@@ -595,7 +595,7 @@ type OrderState = "ready" | "waiting" | "completed" | "blocked" | "skipped";
 /** Static labels: only a running run animates anywhere, and these are states, not activity. */
 const ORDER_WORDS: Record<OrderState, string> = { ready: "Working", waiting: "Waiting", completed: "Done", blocked: "Blocked", skipped: "Skipped" };
 const ORDER_TONE: Record<OrderState, string> = {
-  ready: "bg-brand-100 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200",
+  ready: "bg-brand-950 text-brand-300",
   waiting: "bg-muted text-foreground",
   completed: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
   blocked: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",

@@ -330,7 +330,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
                       onSelect(v.jobId);
                       setOpenStack(null);
                     }}
-                    className={cn("flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", v.jobId === selected && "bg-brand-50")}
+                    className={cn("flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", v.jobId === selected && "bg-brand-950")}
                   >
                     <ShapeIcon shape={shapeOf(v)} size={16} />
                     <span className="min-w-0 flex-1 truncate">

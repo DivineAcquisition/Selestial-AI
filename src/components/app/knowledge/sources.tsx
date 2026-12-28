@@ -100,7 +100,7 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid content-start gap-4">
           {source.status === "awaiting_confirmation" && x?.credits ? (
-            <section className="grid gap-3 rounded-2xl border border-brand-500/30 bg-brand-50/40 px-4 py-4 sm:px-5">
+            <section className="grid gap-3 rounded-2xl border border-brand-500/30 bg-brand-950/40 px-4 py-4 sm:px-5">
               <p className="text-sm font-semibold text-strong">{x.method === "transcript" ? "This recording has to be transcribed" : "This file has to be read by AI"}</p>
               <p className="text-sm text-strong">
                 {x.method === "transcript"
