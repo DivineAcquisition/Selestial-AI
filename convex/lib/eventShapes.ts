@@ -205,6 +205,7 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("marketingConnections"), id: v.id("marketingConnections") }),
   v.object({ table: v.literal("marketingImports"), id: v.id("marketingImports") }),
   v.object({ table: v.literal("marketingRuns"), id: v.id("marketingRuns") }),
+  v.object({ table: v.literal("marketingCreativeSets"), id: v.id("marketingCreativeSets") }),
   // Prospector (convex/lib/prospector/schema.ts).
   v.object({ table: v.literal("prospectorSettings"), id: v.id("prospectorSettings") }),
   v.object({ table: v.literal("prospectorOrganizations"), id: v.id("prospectorOrganizations") }),

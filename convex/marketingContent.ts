@@ -240,6 +240,7 @@ export const setAssetAdUse = managerMutation({
     if (args.state === "approved") {
       if (asset.archivedAt !== undefined) throw userError("Restore it before approving it for ads.");
       const rights = await rightsOf(ctx, asset);
+      if (rights.broken) throw userError(`Something "${asset.label}" was made from is gone, so it can't be approved. Make it again from another photo.`);
       if (rights.real && !permitted(rights)) throw userError(asset.origin === "original" ? "This is a real job photo. Record the customer's permission to use it in marketing first." : "A real job photo in this has no permission to be used in marketing. Record it on the original photo first.");
     }
     const note = line(args.note, 200);

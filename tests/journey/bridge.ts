@@ -12,6 +12,8 @@ import { convexToJson, jsonToConvex } from "convex/values";
 import { person, type T } from "../harness";
 
 const root = path.resolve(import.meta.dirname, "../..");
+/** Where convex-test says its files are. A browser is given the same address on this machine, so a real upload and a real download work. */
+const STORAGE = "https://some-deployment.convex.cloud/api/storage/";
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2" };
 const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Selestial</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css">
@@ -40,6 +42,27 @@ const read = (request: IncomingMessage) =>
     request.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
     request.on("error", reject);
   });
+const bytesOf = (request: IncomingMessage) =>
+  new Promise<Buffer>((resolve, reject) => {
+    const parts: Buffer[] = [];
+    request.on("data", (part: Buffer) => parts.push(part));
+    request.on("end", () => resolve(Buffer.concat(parts)));
+    request.on("error", reject);
+  });
+/** One stored file, by the address convex-test gave it, whole or the part a video player asks for. */
+async function stored(t: T, sha256: string, range: string | undefined) {
+  const file = await t.run(async (ctx) => {
+    const row = (await ctx.db.system.query("_storage").collect()).find((r) => r.sha256 === sha256);
+    const blob = row ? await ctx.storage.get(row._id) : null;
+    return row && blob ? { type: row.contentType ?? "application/octet-stream", bytes: await blob.arrayBuffer() } : null;
+  });
+  if (!file) return null;
+  const body = Buffer.from(file.bytes);
+  const asked = /^bytes=(\d+)-(\d*)$/.exec(range ?? "");
+  const from = asked ? Number(asked[1]) : 0;
+  const to = asked?.[2] ? Math.min(Number(asked[2]), body.length - 1) : body.length - 1;
+  return { status: asked ? 206 : 200, headers: { "content-type": file.type, "accept-ranges": "bytes", "content-length": String(to - from + 1), ...(asked ? { "content-range": `bytes ${from}-${to}/${body.length}` } : {}) }, body: body.subarray(from, to + 1) };
+}
 const failure = (error: unknown) => {
   const data = (error as { data?: unknown }).data;
   // A message meant for a person travels as ConvexError data; anything else is a fault, and the screen says so generically.
@@ -59,8 +82,17 @@ export async function startBridge(t: T): Promise<Bridge> {
       const url = new URL(request.url ?? "/", "http://x");
       const json = (body: unknown) => {
         response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-        response.end(JSON.stringify(body));
+        response.end(JSON.stringify(body).replaceAll(STORAGE, `${bridge.url}/api/storage/`));
       };
+      if (url.pathname === "/api/storage/upload") {
+        const bytes = await bytesOf(request);
+        return json({ storageId: await bridge.t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array(bytes)], { type: request.headers["content-type"] }))) });
+      }
+      if (url.pathname.startsWith("/api/storage/")) {
+        const file = await stored(bridge.t, url.pathname.slice("/api/storage/".length), request.headers.range);
+        response.writeHead(file?.status ?? 404, file?.headers);
+        return response.end(file?.body);
+      }
       if (url.pathname.startsWith("/__journey/")) {
         const who = /(?:^|; )journey=([\w-]+)/.exec(request.headers.cookie ?? "")?.[1] ?? "nobody";
         const as = bridge.t.withIdentity(person(who));

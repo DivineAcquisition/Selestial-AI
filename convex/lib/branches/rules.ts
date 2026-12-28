@@ -229,7 +229,7 @@ export const WHOLE = [
 
 export const HIDDEN_WHOLE = [
   "apiKeys", "applicantImports", "applicationForms", "clientImportRuns", "dataExports", "googleAdDrafts", "hiringNeeds", "historyImports",
-  "integrationConnections", "marketingCampaigns", "marketingContentItems", "marketingExternalCampaigns", "marketingLaunches", "marketingLeadForms", "marketingMetaGrants", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
+  "integrationConnections", "marketingCampaigns", "marketingContentItems", "marketingCreativePresets", "marketingCreativeSets", "marketingExternalCampaigns", "marketingLaunches", "marketingLeadForms", "marketingMetaGrants", "marketingQuotes", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
   "prospectorImports", "prospectorOrganizations", "standingGrants", "webhookEndpoints",
 ] as const;
 
@@ -248,7 +248,8 @@ export const HIDDEN = [
   "impactCoverage", "impactDaily", "inboxRuns", "integrationRequests", "interviewSlots", "interviews", "jobberActions", "jobberFindings",
   "jobberInvites", "jobberRecords", "jobberSyncRuns", "jobberWebhookEvents", "knowledgeErasures", "knowledgeEvalQuestions", "knowledgeExtractions",
   "knowledgeReviews", "learningCases", "learningCorrections", "learningEvaluations", "learningReplays", "mailboxCredentials", "marketingActions",
-  "marketingAdAccounts", "marketingAdAuthorizations", "marketingAdStats", "marketingCampaignVersions", "marketingConversionEvents", "marketingHandoffs", "marketingImports",
+  "marketingAdAccounts", "marketingAdAuthorizations", "marketingAdStats", "marketingCampaignVersions", "marketingConversionEvents", "marketingCreativeItems", "marketingCreativeRenders",
+  "marketingCreativeRevisions", "marketingCreativeUses", "marketingHandoffs", "marketingImports",
   "marketingLaunchVersions", "marketingLeadDeliveries", "marketingMetaOperations", "marketingResearch", "marketingResults",
   "marketingReviews", "marketingRuns", "marketingTouches", "mcpCalls", "mediaJobs", "messagingAttention", "messagingCharges", "metaEvents",
   "migrationFiles", "migrationImportRuns", "migrationLinks", "migrationRecords", "migrationRows", "migrationRuns", "migrationSourceReports",

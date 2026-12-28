@@ -22,6 +22,7 @@ import { entitledBuilders } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { workspaceState } from "./lib/marketing/access";
+import { pickProblem } from "./lib/marketing/creative/sets";
 import { checkStep, instructionsOf, metaPageOf, prepareStep, settle, stampOf } from "./lib/marketing/execution";
 import { fingerprintOf, type MetaInstructions } from "./lib/marketing/instructions";
 import { addDays } from "./lib/marketing/launchPlan";
@@ -91,6 +92,10 @@ async function prepared(ctx: Ctx, company: Doc<"companies">, campaign: Doc<"mark
   const said = campaign.launchId ? await instructionsOf(ctx, campaign, version) : null;
   if (said && !said.ok) return no(said.problems.join(" "));
   const told = said?.ok && said.instructions.platform === "meta" ? said.instructions : undefined;
+  // Read again before every object is asked for: a withdrawn permission or approval stops it here.
+  const launch = campaign.launchId ? await ctx.db.get(campaign.launchId) : null;
+  const wrong = launch ? await pickProblem(ctx, company, launch.brief, version.stages.channel.channel ?? "") : null;
+  if (wrong) return no(wrong);
   const chosen = told?.destination.kind === "instant_form" ? told.destination.formId : null;
   const form = chosen ? (await ctx.db.query("marketingLeadForms").withIndex("by_form", (q) => q.eq("pageId", page.id).eq("formId", chosen)).take(20)).find((f) => f.companyId === company._id) ?? null : choice.formId ? await ctx.db.get(choice.formId) : null;
   const mine = form && form.companyId === company._id && form.pageId === page.id ? form : null;

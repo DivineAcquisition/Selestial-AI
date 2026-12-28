@@ -24,15 +24,19 @@ export type Rights = {
   broken: boolean;
   /** Changes whenever any permission or source under it does. */
   stamp: string;
+  /** It and everything it was made from, once each. */
+  rows: Doc<"mediaAssets">[];
 };
 
 export async function rightsOf(ctx: Ctx, asset: Doc<"mediaAssets">): Promise<Rights> {
   const seen = new Set<string>([asset._id]);
   const queue: Doc<"mediaAssets">[] = [asset];
   const marks: string[] = [];
-  const out: Rights = { real: false, generated: false, missing: [], broken: false, stamp: "" };
+  const out: Rights = { real: false, generated: false, missing: [], broken: false, stamp: "", rows: [] };
   for (let row = queue.shift(); row; row = queue.shift()) {
-    if (row.origin === "generated") out.generated = true;
+    out.rows.push(row);
+    // Made here, or made with AI elsewhere and brought in.
+    if (row.origin === "generated" || row.generation !== undefined || row.imported !== undefined) out.generated = true;
     // A logo is the company's own mark and a voice is made from words. Any other original is real work.
     if (row.origin === "original" && row.kind !== "logo") {
       out.real = true;
@@ -52,6 +56,13 @@ export async function rightsOf(ctx: Ctx, asset: Doc<"mediaAssets">): Promise<Rig
       else queue.push(source);
     }
   }
+  // Followed from the bottom up, everything is reached. What isn't is part of a loop, and a loop has no beginning to ask about.
+  const settled = new Set<string>();
+  for (let size = -1; size !== settled.size; ) {
+    size = settled.size;
+    for (const row of out.rows) if ((row.sources ?? []).every((id) => settled.has(id))) settled.add(row._id);
+  }
+  if (settled.size < out.rows.length) out.broken = true;
   if (out.broken) out.real = true;
   out.stamp = marks.sort().join("|");
   return out;

@@ -68,6 +68,10 @@ export const library = companyQuery({
         marketingPermission: asset.marketingPermission ? { at: asset.marketingPermission.at, note: asset.marketingPermission.note } : null,
         /** That it was made and what was asked for. Who made it is Selestial's to know (Staff › Creative economics). */
         generation: asset.generation ? { prompt: asset.generation.prompt, jobId: asset.generation.jobId } : null,
+        /** Made with AI in another tool and brought in. */
+        imported: asset.imported ? { tool: asset.imported.tool, rights: asset.imported.rights } : null,
+        jobPhoto: asset.evidenceId !== undefined,
+        fromSet: asset.creative ? { setId: asset.creative.setId } : null,
         sources: asset.sources ?? [],
         selectedFor: (asset.selectedFor ?? []).map((row) => row.artifactId),
         /** Whether an Owner or Manager decided it may be used in ads and posts (convex/marketingContent.ts). */
@@ -220,9 +224,34 @@ export const withdrawMarketingPermission = managerMutation({
     const id = ctx.db.normalizeId("mediaAssets", args.assetId);
     const asset = id ? await ctx.db.get(id) : null;
     if (!asset || asset.companyId !== ctx.companyId) notFound();
-    await ctx.db.patch(asset._id, { marketingPermission: undefined, adApproval: undefined });
+    await ctx.db.patch(asset._id, { marketingPermission: undefined, ...(asset.adApproval?.state === "approved" ? { adApproval: undefined } : {}) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "media_asset.permission_withdrawn", actor: byMember(ctx), subject: { table: "mediaAssets", id: asset._id } });
     return null;
+  },
+});
+
+/**
+ * A clip or picture made with AI in another tool, brought in as that. It is labelled AI-made everywhere, it can't be
+ * recorded as real work, and the person says which tool made it and that they may use it.
+ */
+export const importGenerated = managerMutation({
+  args: { storageId: v.id("_storage"), label: v.string(), tool: v.string(), rights: v.string() },
+  handler: async (ctx, args) => {
+    const meta = await freshUpload(ctx, args.storageId);
+    if (!meta) notFound();
+    const type = (meta.contentType ?? "").toLowerCase();
+    const isVideo = VIDEO_TYPES.includes(type);
+    const wrong = !isVideo && !IMAGE_TYPES.includes(type) ? "Bring in an MP4, MOV or WebM video, or a JPEG, PNG or WebP image." : meta.size > (isVideo ? VIDEO_MAX : IMAGE_MAX) ? (isVideo ? "A video can be at most 200 MB." : "An image can be at most 20 MB.") : null;
+    if (wrong) {
+      await ctx.storage.delete(args.storageId);
+      throw userError(wrong);
+    }
+    const now = Date.now();
+    const imported = { tool: text(args.tool, "The tool that made it", 80), rights: text(args.rights, "Your rights to use it", 300), by: ctx.member._id, at: now };
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "marketing_media", source: "creative.media", companyId: ctx.companyId, fromLink: false });
+    const assetId = await ctx.db.insert("mediaAssets", { companyId: ctx.companyId, kind: isVideo ? "video" : "image", origin: "generated", storageId: args.storageId, contentType: type, size: meta.size, label: text(args.label, "The name", 120), imported, createdBy: ctx.member._id, createdAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "media_asset.ai_imported", actor: byMember(ctx), subject: { table: "mediaAssets", id: assetId } });
+    return assetId;
   },
 });
 

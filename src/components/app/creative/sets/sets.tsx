@@ -12,7 +12,7 @@ import { BuyCreditsButton } from "@/components/app/billing/checkout/provider";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
-import { ArrowLeft, BroomIcon, Building2, CheckCircle2, Clapperboard, Coins, Download, Home, InsightsIcon, LayoutGrid, Lightbulb, PackageOpen, PenLine, ShieldCheck, Sparkles, TriangleAlert } from "@/components/icons";
+import { ArrowLeft, BroomIcon, Building2, CheckCircle2, Coins, Download, Home, InsightsIcon, LayoutGrid, Lightbulb, PackageOpen, PenLine, ShieldCheck, Sparkles, TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -648,9 +648,3 @@ function Results({ onOpen }: { onOpen: (setId: string) => void }) {
     </section>
   );
 }
-
-/** Opens a set from anywhere else in Creative Studio. */
-export function StartSetDoor({ onPress }: { onPress: () => void }) {
-  return <Door icon={Clapperboard} title="Create a set" detail="A goal in, a whole set of ads out" onPress={onPress} />;
-}
-
