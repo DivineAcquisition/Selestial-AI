@@ -2808,6 +2808,7 @@
    "testMode": false,
    "tokenConfigured": false
   },
+  "partners:batches": [],
   "partners:reviewQueue": {
    "applications": [],
    "firstPayout": [],

@@ -7,6 +7,7 @@
  * actions a recent second factor. Nothing here edits a commission: corrections are new ledger lines.
  */
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
 import { FormError, useRun } from "@/components/app/form";
@@ -70,6 +71,14 @@ function PartnerDetail({ partnerId, onClose }: { partnerId: Id<"partners">; onCl
   const approvePayout = useMutation(api.partners.approveForPayout);
   const adjust = useMutation(api.partners.adjust);
   const [cents, setCents] = useState("");
+  // One id for each thing asked for: pressed again after a lost answer, it is recorded once.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const record = async (kind: "manual" | "write_off", amount: number, reason: string) => {
+    await adjust({ partnerId, kind, cents: amount, reason, requestId });
+    setRequestId(crypto.randomUUID());
+    setCents("");
+  };
+  const amount = /^[+-]?\d+$/.test(cents.trim()) ? Number(cents) : 0;
   if (!data) return <ListSkeleton rows={4} />;
   const p = data.partner;
   return (
@@ -86,8 +95,8 @@ function PartnerDetail({ partnerId, onClose }: { partnerId: Id<"partners">; onCl
           {!p.approvedForPayout && p.status === "active" ? <ReasonAction label="Approve for payouts" variant="default" onSubmit={(reason) => approvePayout({ partnerId, reason })} /> : null}
           <ReasonAction label={p.hold ? "Lift payout hold" : "Hold payouts"} variant="destructive-outline" onSubmit={(reason) => hold({ partnerId, hold: !p.hold, reason })} />
           <Input aria-label="Adjustment in cents" placeholder="Cents (+/−)" value={cents} onChange={(e) => setCents(e.target.value)} className="h-8 w-32" inputMode="numeric" />
-          <ReasonAction label="Add adjustment" onSubmit={(reason) => adjust({ partnerId, kind: "manual", cents: Number(cents), reason, requestId: crypto.randomUUID() })} />
-          {data.totals.availableCents < 0 ? <ReasonAction label="Write off negative balance" onSubmit={(reason) => adjust({ partnerId, kind: "write_off", cents: -data.totals.availableCents, reason, requestId: crypto.randomUUID() })} /> : null}
+          <ReasonAction label={amount ? `Add adjustment of ${amount > 0 ? "+" : ""}${exact(amount)}` : "Add adjustment"} onSubmit={(reason) => record("manual", amount, reason)} />
+          {data.totals.availableCents < 0 ? <ReasonAction label="Write off negative balance" onSubmit={(reason) => record("write_off", -data.totals.availableCents, reason)} /> : null}
         </div>
         {p.hold ? <p className="text-warning-foreground">On hold: {p.hold.reason}</p> : null}
         <p className="text-muted-foreground">
@@ -131,41 +140,108 @@ function PartnerDetail({ partnerId, onClose }: { partnerId: Id<"partners">; onCl
   );
 }
 
-function Batches() {
-  const prepare = useMutation(api.partners.prepareBatch);
+/** To the cent, whatever the size: these amounts are sent. */
+const exact = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+const monthName = (period: string) => new Date(`${period}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+const partners = (n: number) => `${n} ${n === 1 ? "partner" : "partners"}`;
+
+type Batch = FunctionReturnType<typeof api.partners.batches>[number];
+const PAYOUT: Record<Batch["payouts"][number]["status"], { label: string; variant: "outline" | "info" | "success" | "error" }> = {
+  reserved: { label: "Reserved", variant: "outline" },
+  processing: { label: "Confirming with Stripe", variant: "info" },
+  transferred: { label: "Sent", variant: "success" },
+  paid: { label: "Paid", variant: "success" },
+  failed: { label: "Not sent", variant: "error" },
+  returned: { label: "Returned", variant: "error" },
+};
+
+function BatchRow({ batch }: { batch: Batch }) {
   const release = useMutation(api.partners.releaseBatch);
   const cancel = useMutation(api.partners.cancelBatch);
+  const waiting = batch.payouts.filter((p) => p.status === "reserved");
+  const total = waiting.reduce((sum, p) => sum + p.cents, 0);
+  const sent = batch.payouts.filter((p) => p.status === "transferred" || p.status === "paid");
+  return (
+    <li data-batch={batch.period} className="grid gap-3 border-t border-border p-4 sm:p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold text-strong">{monthName(batch.period)}</h3>
+        <Badge variant={batch.status === "released" ? "success" : batch.status === "draft" ? "warning" : "outline"}>{batch.status === "draft" ? "Prepared, not sent" : batch.status === "released" ? "Released" : "Canceled"}</Badge>
+        <span className="text-xs text-muted-foreground">
+          {batch.status === "released" && batch.releasedAt ? `${formatWhen(batch.releasedAt)} · ${exact(sent.reduce((sum, p) => sum + p.cents, 0))} sent to ${partners(sent.length)}` : `Prepared ${formatWhen(batch.createdAt)}`}
+        </span>
+      </div>
+      {batch.payouts.length === 0 ? (
+        <p className="text-muted-foreground">No partner had a payout this month.</p>
+      ) : batch.status === "canceled" ? (
+        <p className="text-muted-foreground">Nothing was sent. The balances went back to {partners(batch.payouts.length)}.</p>
+      ) : (
+        <ul className="grid gap-2">
+          {batch.payouts.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
+              <span className="flex items-center gap-2">
+                <span className="tabular-nums text-strong">{exact(p.cents)}</span>
+                <Badge variant={PAYOUT[p.status].variant}>{PAYOUT[p.status].label}</Badge>
+              </span>
+              {p.problem ? <span className="w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.problem}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {batch.status === "draft" ? (
+        <div className="flex flex-wrap gap-2">
+          {waiting.length ? <ReasonAction label={`Send ${exact(total)} to ${partners(waiting.length)}`} variant="default" onSubmit={(reason) => release({ batchId: batch.id, reason })} /> : null}
+          <ReasonAction label="Cancel batch" variant="destructive-outline" onSubmit={(reason) => cancel({ batchId: batch.id, reason })} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function Batches() {
+  const prepare = useMutation(api.partners.prepareBatch);
+  const list = useQuery(api.partners.batches, {});
   const { run, busy, error } = useRun();
   const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
-  const [result, setResult] = useState<{ batchId: Id<"partnerPayoutBatches">; payouts: number; skipped: { partnerId: string; reason: string }[] } | null>(null);
+  const [result, setResult] = useState<(FunctionReturnType<typeof api.partners.prepareBatch> & { period: string }) | null>(null);
   return (
     <Panel flush title="Monthly payout batch">
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         <p className="text-muted-foreground">Preparing reserves each eligible partner&rsquo;s available balance. Nothing is sent until the batch is released.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Month" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="h-8 w-40" />
-          <Button size="xs" disabled={busy} onClick={() => void run(async () => setResult(await prepare({ period })))}>
+          <Input aria-label="Month" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="h-8 w-48" />
+          <Button size="xs" disabled={busy || !period} onClick={() => void run(async () => setResult({ ...(await prepare({ period })), period }))}>
             Prepare batch
           </Button>
         </div>
         <FormError message={error} />
         {result ? (
-          <div className="grid gap-2">
+          <div role="status" className="grid gap-1">
             <p>
-              {result.payouts} payouts reserved. {result.skipped.length} partners skipped.
+              {result.already
+                ? `${monthName(result.period)} was already ${result.already === "draft" ? "prepared" : "released"}. Nothing new was reserved.`
+                : `${partners(result.payouts)} reserved for ${monthName(result.period)}. ${result.skipped.length ? `${partners(result.skipped.length)} skipped:` : "Nobody was skipped."}`}
             </p>
-            <ul className="text-xs text-muted-foreground">
-              {result.skipped.slice(0, 20).map((s) => (
-                <li key={s.partnerId}>{s.reason}</li>
-              ))}
-            </ul>
-            <div className="flex flex-wrap gap-2">
-              <ReasonAction label="Release batch (sends money)" variant="default" onSubmit={(reason) => release({ batchId: result.batchId, reason })} />
-              <ReasonAction label="Cancel batch" variant="destructive-outline" onSubmit={(reason) => cancel({ batchId: result.batchId, reason }).then(() => setResult(null))} />
-            </div>
+            {result.skipped.length ? (
+              <ul className="text-xs text-muted-foreground">
+                {result.skipped.slice(0, 20).map((s) => (
+                  <li key={s.partnerId}>
+                    {s.name}: {s.reason}
+                  </li>
+                ))}
+                {result.skipped.length > 20 ? <li>And {result.skipped.length - 20} more.</li> : null}
+              </ul>
+            ) : null}
           </div>
         ) : null}
       </div>
+      {list?.length ? (
+        <ul className="text-sm">
+          {list.map((batch) => (
+            <BatchRow key={batch.id} batch={batch} />
+          ))}
+        </ul>
+      ) : null}
     </Panel>
   );
 }
@@ -187,7 +263,7 @@ export function GrowthPartners() {
           <span className="text-muted-foreground">
             Rules v{data.rules.version}: {data.rules.rateBps / 100}% of the first {data.rules.paidInvoices} paid invoices · {data.rules.holdDays}-day hold · {money(data.rules.minimumPayoutCents)} minimum
           </span>
-          <span className="flex-1" />
+          <span className="flex-1 max-sm:hidden" />
           <ReasonAction label={data.published ? "Return terms to draft" : "Publish terms (after legal review)"} onSubmit={(reason) => program({ published: !data.published, reason })} />
           <ReasonAction label={data.globalHold ? "Resume all payouts" : "Pause all payouts"} variant="destructive-outline" onSubmit={(reason) => program({ globalHold: !data.globalHold, reason })} />
         </div>
