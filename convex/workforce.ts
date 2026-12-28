@@ -184,7 +184,7 @@ export const directory = companyQuery({
         attention: items.length,
         hasPhone: Boolean(cleaner.phone),
         /** Something is open that they do themselves, so a reminder has something to say. Sending checks again. */
-        remindable: isManager(ctx.role) && (cleaner.status === "onboarding" || cleaner.status === "ready") && Boolean(cleaner.phone || cleaner.email) && ready.requirements.some((view) => !view.met && view.cleanerCompletes && (view.state === "not_started" || view.state === "needs_changes" || view.state === "expired")),
+        remindable: isManager(ctx.role) && !cleaner.migration?.held && (cleaner.status === "onboarding" || cleaner.status === "ready") && Boolean(cleaner.phone || cleaner.email) && ready.requirements.some((view) => !view.met && view.cleanerCompletes && (view.state === "not_started" || view.state === "needs_changes" || view.state === "expired")),
         createdAt: cleaner.createdAt,
       });
     }

@@ -25,6 +25,22 @@ async function setup() {
 }
 
 describe("onboarding progress", () => {
+  it("offers no reminder for someone a migration brought in until the team is released, and says why if one is asked for", async () => {
+    const s = await setup();
+    const rosa = await s.add("Rosa Diaz");
+    const seen = async () => ({
+      queue: (await s.as.query(api.onboardingQueue.queue, { companyId: s.companyId, asOf: Date.now() })).rows[0].remindable,
+      people: (await s.as.query(api.workforce.directory, { companyId: s.companyId, asOf: Date.now() })).rows[0].remindable,
+    });
+    expect(await seen()).toEqual({ queue: true, people: true });
+    await s.t.run(async (ctx) => {
+      const migrationId = await ctx.db.insert("migrations", { companyId: s.companyId, status: "imported", step: "review", source: null, wants: [], timezone: "America/Chicago", timezoneConfirmed: true, dateOrder: null, serviceMap: [], groups: [], notes: [], dirty: false, revision: 1, createdBy: { kind: "system" }, createdAt: Date.now(), updatedAt: Date.now() } as never);
+      await ctx.db.patch(rosa, { migration: { migrationId, held: true } });
+    });
+    expect(await seen()).toEqual({ queue: false, people: false });
+    expect(await refusal(s.as.mutation(api.cleanerFollowUps.sendNow, { companyId: s.companyId, cleanerId: rosa, topic: "onboarding" }))).toContain("brought in from your old system");
+  });
+
   it("groups people by who acts next, and keeps all-work, service-specific and pay-only issues apart", async () => {
     const s = await setup();
     const rosa = await s.add("Rosa Diaz");
