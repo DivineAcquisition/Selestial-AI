@@ -64,11 +64,13 @@ export type PhotoPickerProps = {
   /** What the photos are of, for the button's own name and each picture's words. */
   of?: string;
   add?: string;
+  /** Drawn as a tile, for two side by side. */
+  tile?: boolean;
   testId?: string;
 };
 
 /** The photos of one thing, with what is still sending, and the button that adds more. */
-export function PhotoPicker({ kind, itemId, areaKey, photos, required, locked, of, add = "Add photos", testId = kind }: PhotoPickerProps) {
+export function PhotoPicker({ kind, itemId, areaKey, photos, required, locked, of, add = "Add photos", tile, testId = kind }: PhotoPickerProps) {
   const actions = useVisitActions();
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [removeProblem, setRemoveProblem] = useState<string | null>(null);
@@ -116,7 +118,7 @@ export function PhotoPicker({ kind, itemId, areaKey, photos, required, locked, o
         </p>
       ) : null}
       {photos.length > 0 ? (
-        <ul className="grid grid-cols-3 gap-2">
+        <ul className={cn("grid gap-2", tile ? "grid-cols-1" : "grid-cols-3")}>
           {photos.map((entry) => (
             <li key={entry.id} className="relative aspect-square overflow-hidden rounded-xl border border-border bg-muted">
               {/* A stored upload at an address the app does not control, so the image optimizer is not used. */}
@@ -165,8 +167,8 @@ export function PhotoPicker({ kind, itemId, areaKey, photos, required, locked, o
       ) : null}
       {uploads.length > 0 ? <p className="text-xs text-muted-foreground">Photos need a connection. Keep this page open until each one says Received.</p> : null}
       {locked ? null : (
-        <label className={cn("flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border bg-background px-4 text-center text-base font-semibold active:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-500", required && short > 0 ? "border-dashed border-brand-500/60" : "border-border")}>
-          <CameraIcon aria-hidden className="size-5 shrink-0" />
+        <label className={cn("flex w-full cursor-pointer items-center justify-center rounded-xl border bg-background text-center font-semibold active:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-500", tile ? "min-h-20 flex-col gap-1 border-dashed border-field px-2 text-sm" : "min-h-12 gap-2 border-border px-4 text-base", required && short > 0 && "border-dashed border-brand-500/60")}>
+          <CameraIcon aria-hidden className={cn("size-5 shrink-0", tile && "text-brand-300")} />
           {add}
           {of ? <span className="sr-only"> of {of}</span> : null}
           <input ref={input} data-testid={`${testId}-input`} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => choose(event.target.files)} />

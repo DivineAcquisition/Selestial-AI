@@ -7,7 +7,7 @@
  */
 import { createElement, type ReactNode } from "react";
 
-import { BathtubIcon, Bed, BroomIcon, Building2, CameraIcon, Check, CoffeeIcon, CookingPotIcon, CouchIcon, Home, KeyIcon, MinusIcon, Plus, Sparkles, StairsIcon, Store, ToiletIcon, Warehouse, X, type LucideIcon } from "@/components/icons";
+import { BathtubIcon, Bed, BroomIcon, Building2, CameraIcon, Check, CheckCircle2, CoffeeIcon, CookingPotIcon, CouchIcon, Home, KeyIcon, MinusIcon, Plus, Sparkles, StairsIcon, Store, ToiletIcon, Warehouse, X, type LucideIcon } from "@/components/icons";
 import { reviewedWords, totalsWords, type Totals } from "@/lib/app/areas";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +42,7 @@ const LOOKS = {
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** An area's title row: its picture, which area it is, its name and how much is in it. */
-export function AreaHeader({ name, over, count, countLabel, look = "app", heading: Title = "h3", id, className }: { name: string; over?: string; count: ReactNode; /** What the count is of, for a screen reader. */ countLabel: string; look?: Look; heading?: "h2" | "h3" | "h4" | "p"; id?: string; className?: string }) {
+export function AreaHeader({ name, over, count, countLabel, settled, look = "app", heading: Title = "h3", id, className }: { name: string; over?: string; count: ReactNode; /** What the count is of, for a screen reader. */ countLabel: string; /** Said in place of the count once nothing here is left to answer. */ settled?: string; look?: Look; heading?: "h2" | "h3" | "h4" | "p"; id?: string; className?: string }) {
   const style = LOOKS[look];
   return (
     <div className={cn("flex items-center gap-3 border-b px-4 py-3", style.band, className)}>
@@ -55,10 +55,18 @@ export function AreaHeader({ name, over, count, countLabel, look = "app", headin
           {name}
         </Title>
       </div>
-      <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums", style.pill)}>
-        <span aria-hidden>{count}</span>
-        <span className="sr-only">{countLabel}</span>
-      </span>
+      {settled ? (
+        <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-success-foreground">
+          <CheckCircle2 aria-hidden className="size-4" />
+          {settled}
+          <span className="sr-only">, {countLabel}</span>
+        </span>
+      ) : (
+        <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums", style.pill)}>
+          <span aria-hidden>{count}</span>
+          <span className="sr-only">{countLabel}</span>
+        </span>
+      )}
     </div>
   );
 }
@@ -121,7 +129,7 @@ export function ProgressSummary({ totals, className, testId }: { totals: Totals;
         <span className="font-semibold text-strong tabular-nums">{totalsWords(totals)}</span>
         <span className="text-xs text-muted-foreground tabular-nums">{reviewedWords(totals)}</span>
       </p>
-      <div role="progressbar" aria-label="Checklist" aria-valuemin={0} aria-valuemax={totals.total} aria-valuenow={totals.reviewed} aria-valuetext={`${totalsWords(totals)}. ${reviewedWords(totals)}.`} className="flex h-2 overflow-hidden rounded-full bg-muted">
+      <div role="progressbar" aria-label="Checklist" aria-valuemin={0} aria-valuemax={totals.total} aria-valuenow={totals.reviewed} aria-valuetext={`${totalsWords(totals)}. ${reviewedWords(totals)}.`} className="flex h-3 overflow-hidden rounded-full bg-muted">
         <span className="h-full bg-success motion-safe:transition-[width] motion-safe:duration-300" style={width(totals.done)} />
         <span className="h-full bg-warning motion-safe:transition-[width] motion-safe:duration-300" style={width(totals.skipped)} />
       </div>

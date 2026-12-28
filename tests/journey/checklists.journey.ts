@@ -163,10 +163,10 @@ describe("a visit's checklist, on every screen that shows it", () => {
     await lena.getByTestId("skip-reason").fill("Balcony door is locked");
     await shot(lena, "checklist-cleaner-skip-390");
     await lena.getByTestId("confirm-skip").click();
-    await lena.getByText(/Skipped by Lena, .*: Balcony door is locked/).waitFor();
+    await lena.getByText("Skipped: Balcony door is locked", { exact: true }).waitFor();
     release();
     await rosa.getByText(/Lena already marked “Sweep the balcony” skipped \(“Balcony door is locked”\)/).waitFor();
-    await rosa.getByText(/Skipped by Lena, .*: Balcony door is locked/).waitFor();
+    await rosa.getByText("Skipped: Balcony door is locked", { exact: true }).waitFor();
     expect((await items(jobId))[3]).toMatchObject({ state: "skipped", skipReason: "Balcony door is locked", byCleanerId: s.cleaners.Lena });
 
     // The same counts in words, after a reload too, and never "4 of 4 done".

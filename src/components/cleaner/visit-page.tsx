@@ -10,10 +10,10 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { plural } from "@/components/checklists/areas";
-import { Clock, MapPin } from "@/components/icons";
+import { Check, Clock, MapPin, Sparkles } from "@/components/icons";
 import { useStill } from "@/components/still";
-import { groupAreas, totalsOf } from "@/lib/app/areas";
+import { totalsOf } from "@/lib/app/areas";
+import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useAct } from "./act";
@@ -173,14 +173,11 @@ export function TimeCard({ detail, timezone }: { detail: Detail; timezone?: stri
           Check out now if you are still here, or ask the office to correct the time you left.
         </Notice>
       ) : null}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2">
         {time.openWork ? (
           <>
             <Action kind="secondary" busy={busy === "break"} testId="break" onPress={() => void act("break", () => actions.setBreak(!time.openBreak))}>
               {time.openBreak ? "End break" : "Start break"}
-            </Action>
-            <Action kind="secondary" busy={busy === "out"} testId="check-out" onPress={() => void act("out", async () => actions.checkOut(await position()))}>
-              Check out
             </Action>
           </>
         ) : !submitted ? (
@@ -202,7 +199,7 @@ export function TimeCard({ detail, timezone }: { detail: Detail; timezone?: stri
       {correcting ? (
         <CorrectionForm detail={detail} timezone={timezone} onDone={() => setCorrecting(false)} />
       ) : (
-        <button type="button" className="self-start text-sm font-semibold text-brand-600" onClick={() => setCorrecting(true)} data-testid="ask-correction">
+        <button type="button" className="self-start text-sm font-semibold text-brand-300" onClick={() => setCorrecting(true)} data-testid="ask-correction">
           A time is wrong? Ask the office to correct it
         </button>
       )}
@@ -340,7 +337,7 @@ export function IssueCard({ detail }: { detail: Detail }) {
           <p className="font-semibold">In an emergency</p>
           <p className="whitespace-pre-line text-muted-foreground">{safety.guidance}</p>
           {safety.phone ? (
-            <a href={`tel:${safety.phone.replace(/[^\d+]/g, "")}`} className="mt-1 inline-block font-semibold text-brand-600">
+            <a href={`tel:${safety.phone.replace(/[^\d+]/g, "")}`} className="mt-1 inline-block font-semibold text-brand-300">
               Call {safety.phone}
             </a>
           ) : null}
@@ -381,7 +378,7 @@ export function IssueCard({ detail }: { detail: Detail }) {
           </fieldset>
           {category === "running_late" ? (
             <Notice tone="neutral" title="Send your ETA instead">
-              <Link href={actions.delayHref} className="font-semibold text-brand-600">
+              <Link href={actions.delayHref} className="font-semibold text-brand-300">
                 Running late or can&apos;t make it →
               </Link>
             </Notice>
@@ -578,59 +575,98 @@ function Submitted({ data, detail, children }: { data: VisitData; detail: Detail
   );
 }
 
-export function CheckIn({ detail, children }: { detail: Detail; children?: ReactNode }) {
+/**
+ * Arriving, and on the full job leaving: the two things a cleaner does on the clock. `clock` adds the check-out, which a
+ * focused link has no part in.
+ */
+export function CheckIn({ detail, clock = false, children }: { detail: Detail; clock?: boolean; children?: ReactNode }) {
   const actions = useVisitActions();
   const { busy, problem, act } = useAct();
-  if (detail.checkedInAt !== null) return <Notice tone="good" title={`Checked in at ${clockIn(detail.timezone)(detail.checkedInAt)}`} testId="checked-in" />;
+  const still = useStill();
+  const Section = still ? "div" : "section";
+  const Title = still ? "p" : "h2";
+  const arrived = detail.checkedInAt !== null;
+  const button = "min-h-12 w-full rounded-xl px-4 text-base font-semibold text-white disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
   return (
-    <Card title="When you arrive">
-      <Action busy={busy === "check-in"} testId="check-in" onPress={() => void act("check-in", async () => actions.checkIn(await position()))}>
-        Check in
-      </Action>
-      <p className="text-xs text-muted-foreground">Your phone may ask to share your location once, for this check-in. It is not tracked, and check-in works either way.</p>
-      {children}
+    <Section className="grid gap-3 rounded-2xl border border-success/45 bg-success/[0.09] px-5 py-4">
+      <div className="grid gap-1">
+        <Title className="text-sm font-semibold text-strong">{clock ? "Check in and check out" : "Check in"}</Title>
+        <p className="text-xs leading-snug text-success-foreground">
+          {arrived ? (clock ? "Check out when you leave. Submitting the job checks you out too." : "You’re checked in. Submitting the job checks you out.") : "Check in when you arrive. Your phone may ask to share your location once, for this check-in. It is not tracked, and check-in works either way."}
+        </p>
+      </div>
+      {arrived ? (
+        <p className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-success/25 px-4 text-base font-semibold text-success-foreground" data-testid="checked-in">
+          <Check aria-hidden className="size-5" />
+          Checked in at {clockIn(detail.timezone)(detail.checkedInAt!)}
+        </p>
+      ) : (
+        <button type="button" aria-busy={busy === "check-in"} disabled={busy !== null} data-testid="check-in" onClick={() => void act("check-in", async () => actions.checkIn(await position()))} className={cn(button, "bg-[#047857] active:bg-[#065f46]")}>
+          {busy === "check-in" ? "Working…" : "Check in"}
+        </button>
+      )}
+      {clock && arrived && detail.time?.openWork ? (
+        <button type="button" aria-busy={busy === "out"} disabled={busy !== null} data-testid="check-out" onClick={() => void act("out", async () => actions.checkOut(await position()))} className={cn(button, "bg-brand-500 active:bg-brand-600")}>
+          {busy === "out" ? "Working…" : "Check out"}
+        </button>
+      ) : null}
+      {arrived ? null : children}
       <Problem message={problem} />
-    </Card>
+    </Section>
   );
 }
 
 const FOCUS_TITLE = { checklist: "Your checklist", before: "Before photos", after: "After photos" } as const;
 
-/** The visit's own header: whose job it is, what and when, where, and what was added. The page's one title. */
+/**
+ * The visit's card: a violet band with whose job this is and which service, then the facts. How far the checklist is
+ * closes it (ProgressStrip). `title` says which page this is; the service is the page's one heading.
+ */
 function VisitHeader({ data, detail, title }: { data: VisitData; detail: Detail; title: string }) {
   // As the page's plain header does: inside a still it is drawn without a landmark or a heading.
   const still = useStill();
   const Header = still ? "div" : "header";
   const Title = still ? "p" : "h1";
   const address = detail.address;
-  const areas = groupAreas(detail.checklist);
+  const works = detail.checklist.length > 0;
+  const hello = data.state === "submitted" ? null : detail.checkedInAt === null ? `check in when you arrive${works ? ", then work through every line" : ""}` : works ? "work through every line below" : null;
   return (
-    <Header className="grid gap-2 bg-gradient-to-br from-[#4a1fc4] via-[#5a2bdc] to-[#6838ef] px-5 py-4 text-white">
-      <p className="text-sm font-medium text-white/85" data-testid="company">
-        {data.company}
-      </p>
-      <Title className="text-xl leading-tight font-semibold tracking-tight">{title}</Title>
-      {/* The service is on the strip under this, which stays in view; without a checklist there is no strip. */}
-      <p className="text-sm font-medium">{detail.checklist.length ? `${plural(detail.checklist.length, "task")} in ${plural(areas.length, "area")}` : detail.serviceType}</p>
-      <ul className="grid gap-1.5 text-sm text-white/95">
-        <li className="flex items-start gap-2">
-          <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
+    <Header>
+      <div className="grid gap-1.5 bg-gradient-to-br from-[#5a2bdc] via-[#6838ef] to-[#8557ff] px-5 py-4 text-white">
+        <p className="text-xs font-semibold text-white/85">
+          <span data-testid="company">{data.company}</span> · {title}
+        </p>
+        <Title className="flex items-start gap-2 text-xl leading-tight font-bold tracking-tight">
+          <Sparkles aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <span className="min-w-0 break-words">{detail.serviceType}</span>
+        </Title>
+        {hello ? (
+          <p className="text-sm leading-snug text-white/90">
+            Hi {data.cleanerFirstName}, {hello}.
+          </p>
+        ) : null}
+      </div>
+      <div className={cn("grid gap-2 border-x border-brand-500/25 bg-card px-5 pt-4 text-sm text-strong", works ? "pb-2" : "rounded-b-2xl border-b pb-4")}>
+        <p className="flex items-start gap-2">
+          <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
           <span className="min-w-0">
             <span className="sr-only">When: </span>
-            {detail.when}
+            {detail.when} · {detail.duration}
           </span>
-        </li>
+        </p>
         {address ? (
-          <li className="flex items-start gap-2">
-            <MapPin aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <p className="flex items-start gap-2">
+            <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
             <span className="min-w-0 break-words">
               <span className="sr-only">Where: </span>
               {`${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}`}
             </span>
-          </li>
+          </p>
         ) : null}
-      </ul>
-      {detail.place?.length ? <p className="text-xs text-white/85">{detail.place.join(" · ")}</p> : null}
+        {detail.customerFirstName ? <p className="text-muted-foreground">Customer: {detail.customerFirstName}</p> : null}
+        {detail.place?.length ? <p className="text-xs text-muted-foreground">{detail.place.join(" · ")}</p> : null}
+        {detail.extras?.length ? <p className="text-xs break-words text-muted-foreground">Added to this visit: {detail.extras.join(", ")}</p> : null}
+      </div>
     </Header>
   );
 }
@@ -693,7 +729,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
   const submitted = data.state === "submitted";
   const checkedIn = detail.checkedInAt !== null;
   const toVisit = (
-    <Link href={actions.visitHref} className="text-sm font-semibold text-brand-600" data-testid="back-to-job">
+    <Link href={actions.visitHref} className="text-sm font-semibold text-brand-300" data-testid="back-to-job">
       ← Back to your job
     </Link>
   );
@@ -743,14 +779,13 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
           This is not an approval and does not mean payment has been made. If the office or Quality asks for more photos, add them below.
         </Submitted>
       ) : (
-        <CheckIn detail={detail}>
+        <CheckIn detail={detail} clock>
           <Link href={actions.delayHref} className="text-sm font-semibold text-brand-300" data-testid="to-delay">
             Running late or can&apos;t make it?
           </Link>
         </CheckIn>
       )}
       <Card>
-        <Row label="How long">{detail.duration}</Row>
         {detail.mustFinishBy ? <Row label="Must finish by">{detail.mustFinishBy}</Row> : null}
         <Row label="Your role">{detail.role}</Row>
         {detail.estimatedPay ? <Row label="Estimated pay">{detail.estimatedPay}</Row> : null}
@@ -765,7 +800,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
               <br />
               {address.city}, {address.region} {address.postalCode}
             </p>
-            <a className="text-sm font-semibold text-brand-600" href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`} target="_blank" rel="noreferrer noopener">
+            <a className="text-sm font-semibold text-brand-300" href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`} target="_blank" rel="noreferrer noopener">
               Open in maps
             </a>
           </>

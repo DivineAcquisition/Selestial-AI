@@ -35,7 +35,7 @@ describe("the cleaner's checklist", () => {
     expect(cards).toHaveLength(3);
     expect(cards.map((card) => [/<h2[^>]*>([^<]+)</.exec(card)![1], [...card.matchAll(/data-item="(\w+)"/g)].map((m) => m[1])])).toEqual([["Kitchen", ["k1", "k2"]], ["Bath", ["b1"]], ["General", ["g1"]]]);
     // Each control names its own task, so four "Done" buttons are not the same button.
-    for (const label of ["Counters", "Mirror", "Sink", "Bins"]) expect(words(html)).toContain(`Done : ${label}`);
+    for (const label of ["Counters", "Mirror", "Sink", "Bins"]) expect(words(html)).toContain(`Mark done : ${label}`);
   });
 
   it("says 3 done, 1 skipped, 0 left, and labels a full bar as reviewed", () => {
@@ -46,7 +46,12 @@ describe("the cleaner's checklist", () => {
     expect(strip).not.toMatch(/4 of 4 done|all done|complete/i);
     const text = words(draw(detail(answered)));
     expect(text).toContain("Done by Lena, 10:05 AM");
-    expect(text).toContain("Skipped by Lena, 10:05 AM: Balcony door is locked");
+    expect(text).toContain("Skipped: Balcony door is locked by Lena, 10:05 AM");
+    // Three rows struck through, and never the skipped one.
+    expect(draw(detail(answered)).match(/line-through/g)).toHaveLength(3);
+    // An area with a skip is reviewed; only one with none is done.
+    expect(text.match(/Tasks done/g)).toHaveLength(2);
+    expect(text).toContain("All reviewed");
     expect(text).toContain("Undo");
   });
 
