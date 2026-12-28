@@ -34,6 +34,7 @@ import {
   type SectionId,
   type StepId,
 } from "../../../../convex/lib/booking/definition";
+import { policyWords } from "../../../../convex/lib/booking/settings";
 import { contrast } from "@/components/booking/theme";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 import { Disclosure, StoredNumberField } from "@/components/ui/fields";
@@ -41,8 +42,8 @@ import { Disclosure, StoredNumberField } from "@/components/ui/fields";
 export type BuilderData = {
   kind: ExperienceKind;
   services: { key: string; id: string; name: string; category: string; summary: string; method: string; startingCents: number | null; version: number; included: { label: string; section: string | null }[]; promotions: { id: string; label: string; approved: boolean }[]; frequencies: string[] }[];
-  settings: { handle: string | null; profile: { displayName: string; brandColor: string; accentColor: string; phone?: string; email?: string; website?: string }; paymentPolicies: { id: string; label: string; kind: string; percent?: number; cents?: number; balanceTerms: string }[]; agreements: { id: string; label: string }[]; scheduling: { mode: string; noticeHours: number; horizonDays: number; holdMinutes: number } };
-  inherited: { timezone: string; serviceAreas: number; hours: { weekday: number; startMinute: number; endMinute: number }[]; canPayByCard: boolean; plan: string | null };
+  settings: { handle: string | null; profile: { displayName: string; brandColor: string; accentColor: string; phone?: string; email?: string; website?: string }; paymentPolicies: { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[]; agreements: { id: string; label: string }[]; scheduling: { mode: string; noticeHours: number; horizonDays: number; holdMinutes: number } };
+  inherited: { timezone: string; serviceAreas: number; excludedAreas?: number; radii?: number; hours: { weekday: number; startMinute: number; endMinute: number }[]; canPayByCard: boolean; paymentProvider?: "stripe" | "square"; stripeTestMode?: boolean; plan: string | null };
   canEdit: boolean;
   /** The size cards the preview shows now, worked out from the services. */
   sizeCards?: { key: string; label: string }[];
@@ -440,7 +441,7 @@ function SimpleTextPanel({ def, change, which }: Props & { which: "promo" | "out
         </Inherited>
         <Text label="Title" value={def.content.outOfAreaTitle} max={LIMITS.title} onChange={(v) => change((d) => void (d.content.outOfAreaTitle = v))} />
         <Text label="Text" value={def.content.outOfAreaBody} max={LIMITS.subtitle} area onChange={(v) => change((d) => void (d.content.outOfAreaBody = v))} />
-        <Segmented label="What they can do" value={def.behavior.outOfArea} options={[{ id: "request", label: "Leave their details" }, { id: "contact_only", label: "Contact you directly" }]} onChange={(v) => change((d) => void (d.behavior.outOfArea = v))} />
+        <Segmented label="What they can do" value={def.behavior.outOfArea} options={[{ id: "request", label: "Ask about future service" }, { id: "contact_only", label: "Contact you directly" }]} onChange={(v) => change((d) => void (d.behavior.outOfArea = v))} />
       </Panel>
     );
   }
@@ -576,9 +577,16 @@ function moreWords(b: Props["def"]["behavior"], def: Props["def"]): string {
   ].join(" · ");
 }
 
+/** The policy as the customer meets it: what is paid today, and how the rest is collected. */
+function policyWordsFor(policy: BuilderData["settings"]["paymentPolicies"][number]): string {
+  return `${policyWords(policy)}.${policy.balanceTerms ? ` The rest: ${policy.balanceTerms.replace(/\.?$/, ".")}` : ""}`;
+}
+
 function BehaviorPanel({ def, change, data }: Props) {
   const b = def.behavior;
   const policy = data.settings.paymentPolicies.find((p) => p.id === b.paymentPolicyId);
+  const missingPolicy = b.paymentPolicyId !== null && !policy;
+  const provider = data.inherited.paymentProvider === "square" ? "Square" : "Stripe";
   const promotions = data.services.filter((s) => def.services.offered.some((o) => o.serviceKey === s.key)).flatMap((s) => s.promotions.map((p) => ({ ...p, service: s.name })));
   return (
     <Panel title="Booking behavior" description="What finishing this page does. Each rule comes from the company's shared booking rules.">
@@ -596,13 +604,22 @@ function BehaviorPanel({ def, change, data }: Props) {
         })}
       />
       {b.mode === "instant" ? (
-        <Field label="Payment when booking" hint={policy ? `${policy.label}. ${policy.balanceTerms}` : "Nothing is charged online; the visit is invoiced as usual."}>
+        <Field label="Payment when booking" hint={policy ? policyWordsFor(policy) : missingPolicy ? "The policy this form used was removed from the booking rules." : "Nothing is charged online; the visit is invoiced as usual."}>
           <Select value={b.paymentPolicyId ?? ""} onValueChange={(next) => change((d) => void (d.behavior.paymentPolicyId = (next ?? "") || null))} options={data.settings.paymentPolicies.map((p) => ({ value: p.id, label: p.label }))} emptyLabel="No payment online" placeholder="No payment online" searchable="auto" />
         </Field>
       ) : (
         <p className="text-sm text-muted-foreground">A request doesn&apos;t collect payment. To take a card when customers book, choose &ldquo;Book instantly&rdquo;.</p>
       )}
-      {b.mode === "instant" && policy && policy.kind !== "none" && !data.inherited.canPayByCard ? <Notice tone="warning" title="Card payments aren't set up">This page can&apos;t be published with a payment until Revenue takes card payments.</Notice> : null}
+      {b.mode === "instant" && missingPolicy ? <Notice tone="warning" title="Choose how customers pay">Customers can&apos;t finish booking with a policy that no longer exists. Choose another one, or no payment online, then publish.</Notice> : null}
+      {b.mode === "instant" && policy && policy.kind !== "none" ? (
+        data.inherited.canPayByCard ? (
+          <p className="text-sm text-muted-foreground">
+            Paid through your {provider} account{data.inherited.stripeTestMode ? ", in test mode: no real money moves" : ""}. The preview only simulates it: use your published form to see the real checkout.
+          </p>
+        ) : (
+          <Notice tone="warning" title={`${provider} isn't ready to take payments`}>This page can&apos;t be published with a payment until {provider} is set up in Revenue.</Notice>
+        )
+      ) : null}
       <Inherited title="Deposits and payment policies live in the booking rules" href={RULES} label="Open booking rules">
         {data.settings.paymentPolicies.length} polic{data.settings.paymentPolicies.length === 1 ? "y" : "ies"} defined.
       </Inherited>

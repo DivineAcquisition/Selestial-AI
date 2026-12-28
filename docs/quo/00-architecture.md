@@ -37,7 +37,8 @@ conversation never moves between providers on its own.
 - **Registration.** `GET /a2p-registration` is the workspace's 10DLC registration: Quo reports it for the workspace,
   not per number. When Quo shows none (a toll-free number, verified separately), the Owner may confirm it; the
   screens say it was confirmed by the Owner, not verified by Selestial.
-- **Test.** The Owner sends one text to a number they say is their own (five an hour at most). Their reply, arriving
+- **Test.** The Owner sends one text to a number they say is their own (five an hour at most). Setup shows
+  its exact words first (`lib/quo/testText.ts`), under the company's public name. Their reply, arriving
   through the webhook, sets `replyVerifiedAt`. Until then no agent texts through Quo.
 - **Agents.** The Owner chooses which of Sales, Recruiter, Dispatch and Retention may text through Quo. Each shows its
   audience, sender, trigger, approval mode (from its real permission level) and behaviour before it is allowed.
@@ -67,6 +68,12 @@ Quo. No pricing or entitlement changed.
 - **No answer** (timeout): Quo has no idempotency key, so the text is left unconfirmed and checked against
   `GET /messages` for that number and person (`convex/quoSend.ts`). Exactly one unmatched text there settles it as
   sent. None after three checks: not sent, and it is **not** resent on its own. More than one: a person decides.
+
+**Who a text is from, and to.** Customer texts use the public name in Booking rules (`customerFacingName`), never the
+account's legal name, and greet by first name only when the record has one (`lib/greeting.ts`): a phone number, an
+address or an unfilled merge field is greeted with "there". The words are finished before a person approves them, and
+Quo gets exactly those. An AI rewording that drops the company's name is not used. Online booking's own confirmations
+go by email; nothing here adds a text. A reply Selestial didn't write (Quo's auto-reply or Sona) is set in Quo.
 
 ## Receiving (`convex/http.ts`, `convex/lib/quo/events.ts`, `convex/inbound.ts`)
 

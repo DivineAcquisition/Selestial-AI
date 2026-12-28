@@ -24,6 +24,7 @@ import { NEVER_OFFERED, offerWords, RETURN_OFFERS, type ReturnOfferPin } from ".
 import { applyTest } from "../workflows/tests";
 import { retentionSettings } from "./settings";
 import type { CaseStatus, PlanRef, Segment } from "./schema";
+import { customerFacingName } from "../booking/settings";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -408,7 +409,7 @@ export async function prepareWorkflowOffers(ctx: MutationCtx, company: Doc<"comp
     if (!room) break;
     const customer = await ctx.db.get(candidate.customerId);
     if (!customer) continue;
-    const body = offerWords({ name: customer.name, company: company.name, lastService: candidate.lastService });
+    const body = offerWords({ name: customer.name, company: await customerFacingName(ctx, company), lastService: candidate.lastService });
     // A one-setting test on this workflow assigns this customer a side: only the follow-up can differ.
     const own = applyTest(company, RETURN_OFFERS, pin, customer._id);
     const result = await prepareReturnFor(ctx, company, customer, candidate, { body, reason: `${candidate.why} Prepared under “Invite former customers back” (revision ${pin.revision}): their last service was ${pin.afterDays} or more days ago.`, actor: RETENTION, pin: own });

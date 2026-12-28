@@ -87,15 +87,29 @@ export const createLink = internalAction({
       return;
     }
     await ctx.runMutation(internal.financeSquarePay.noteTry, args);
-    const answer = await createPaymentLink(access.config, access.token, {
-      paymentId: payment._id,
-      locationId: square.locationId,
-      amountCents: payment.amountCents,
-      tipCents: payment.tipCents ?? 0,
-      title: `${invoice.number ?? "Invoice"} · ${found.companyName}`,
-      redirectUrl: square.returnUrl,
-      buyerEmail: found.customerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(found.customerEmail) ? found.customerEmail : undefined,
-    });
+    const ask = (buyerEmail?: string) =>
+      createPaymentLink(access.config, access.token, {
+        paymentId: payment._id,
+        locationId: square.locationId,
+        amountCents: payment.amountCents,
+        tipCents: payment.tipCents ?? 0,
+        title: `${invoice.number ?? "Invoice"} · ${found.companyName}`,
+        redirectUrl: square.returnUrl,
+        buyerEmail,
+      });
+    const email = found.customerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(found.customerEmail) ? found.customerEmail : undefined;
+    let answer = await ask(email);
+    // The email only fills in a field on Square's page. Square refuses the whole checkout over one it doesn't accept
+    // ("dana@gmail.con"), so it is asked again without it, under the same key: a refusal made nothing. A key already used
+    // without the email (that answer was lost) is refused the same way here, and answered with its checkout below.
+    if (email && answer.kind === "refused" && (answer.code === "INVALID_EMAIL_ADDRESS" || answer.code === "IDEMPOTENCY_KEY_REUSED")) answer = await ask();
+    if (answer.kind === "refused" && answer.code === "IDEMPOTENCY_KEY_REUSED") {
+      // Square already made this payment's checkout from slightly different words: find it, never make another.
+      const existing = await findLink(access.config, access.token, payment._id);
+      if (existing && existing !== "unknown") await ctx.runMutation(internal.financeSquarePay.linkCreated, { paymentId: payment._id, linkId: existing.id, orderId: existing.orderId, url: existing.url });
+      else await ctx.runMutation(internal.financeSquarePay.linkUnclear, args);
+      return;
+    }
     const link = answer.kind === "ok" ? answer.data.payment_link : undefined;
     if (link?.id && link.order_id && link.url?.startsWith("https://")) {
       await ctx.runMutation(internal.financeSquarePay.linkCreated, { paymentId: payment._id, linkId: link.id, orderId: link.order_id, url: link.url });

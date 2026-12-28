@@ -271,18 +271,26 @@ export function Availability({ inputs }: { inputs: Inputs }) {
   const saveAvailability = useMutation(api.configure.saveAvailability);
   const { state, error, save, dirty } = useSave();
   const [zips, setZips] = useState(inputs.serviceAreas.join(", "));
+  // The list this box was filled from. Sent back with a change, so an old tab can't replace a newer list.
+  const [areasWere, setAreasWere] = useState(inputs.serviceAreas);
   const [hours, setHours] = useState<Hours>(inputs.hours);
   const [copying, setCopying] = useState<{ from: number; to: string[] } | null>(null);
   const disabled = !inputs.canEdit;
-  const commit = (nextHours: Hours, nextZips = zips) => void save(async () => {
-    const result = await saveAvailability({ companyId, serviceAreas: zipsFrom(nextZips), hours: nextHours });
-    setZips(result.serviceAreas.join(", "));
+  const saveHours = (nextHours: Hours) => void save(async () => {
+    await saveAvailability({ companyId, hours: nextHours });
   });
+  const saveZips = (next: string[], clearAreas = false) => void save(async () => {
+    const result = await saveAvailability({ companyId, serviceAreas: next, hours, areasWere, ...(clearAreas ? { clearAreas } : {}) });
+    setZips(result.serviceAreas.join(", "));
+    setAreasWere(result.serviceAreas);
+  });
+  const typed = zipsFrom(zips);
+  const cleared = typed.length === 0 && areasWere.length > 0;
   const dayOf = (weekday: number) => hours.find((h) => h.weekday === weekday) ?? null;
   const setDay = (weekday: number, window: { startMinute: number; endMinute: number } | null, persist: boolean) => {
     const next = [...hours.filter((h) => h.weekday !== weekday), ...(window ? [{ weekday, ...window }] : [])].sort((a, b) => a.weekday - b.weekday);
     setHours(next);
-    if (persist) commit(next);
+    if (persist) saveHours(next);
     else dirty();
   };
 
@@ -301,9 +309,9 @@ export function Availability({ inputs }: { inputs: Inputs }) {
                 </label>
                 {window ? (
                   <span className="flex items-center gap-1.5">
-                    <input aria-label={`${day.label} opens`} type="time" className="h-9 rounded-md border border-field bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.startMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, startMinute: m }, false); }} onBlur={() => commit(hours)} />
+                    <input aria-label={`${day.label} opens`} type="time" className="h-9 rounded-md border border-field bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.startMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, startMinute: m }, false); }} onBlur={() => saveHours(hours)} />
                     <span className="text-muted-foreground">to</span>
-                    <input aria-label={`${day.label} closes`} type="time" className="h-9 rounded-md border border-field bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.endMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, endMinute: m }, false); }} onBlur={() => commit(hours)} />
+                    <input aria-label={`${day.label} closes`} type="time" className="h-9 rounded-md border border-field bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.endMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, endMinute: m }, false); }} onBlur={() => saveHours(hours)} />
                   </span>
                 ) : (
                   <span className="text-muted-foreground">Closed</span>
@@ -337,7 +345,7 @@ export function Availability({ inputs }: { inputs: Inputs }) {
                       onClick={() => {
                         const next = copyHours(hours, day.weekday, copying.to.map(Number));
                         setHours(next);
-                        commit(next);
+                        saveHours(next);
                         setCopying(null);
                       }}
                     >
@@ -356,9 +364,20 @@ export function Availability({ inputs }: { inputs: Inputs }) {
           <p className="text-xs text-muted-foreground">
             This is a real booking rule: an address outside these ZIP codes can&apos;t book online. The areas you described in your company details are only description and limit nothing.
           </p>
-          <Field label="ZIP codes customers may book from" hint="Separate them with commas or spaces. Leave empty to accept any address.">
-            <TextArea value={zips} disabled={disabled} onChange={(e) => { setZips(e.target.value); dirty(); }} onBlur={() => commit(hours)} placeholder="78701, 78702, 78703" rows={2} />
+          <Field label="ZIP codes customers may book from" hint="Separate them with commas or spaces. A ZIP code has 5 digits, and may start with 0.">
+            <TextArea value={zips} disabled={disabled} onChange={(e) => { setZips(e.target.value); dirty(); }} onBlur={() => (cleared ? undefined : typed.join() !== areasWere.join() ? saveZips(typed) : undefined)} placeholder="78701, 78702, 78703" rows={2} />
           </Field>
+          {cleared ? (
+            <div className="grid gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-strong" role="alert">
+              <p>Your {areasWere.length} saved ZIP code{areasWere.length === 1 ? " is" : "s are"} still in use. Remove {areasWere.length === 1 ? "it" : "them"} and accept bookings from everywhere?</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="xs" variant="outline" onClick={() => setZips(areasWere.join(", "))}>Keep my ZIP codes</Button>
+                <Button size="xs" variant="outline" onClick={() => saveZips([], true)}>Accept every ZIP code</Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground" role="status">{areasWere.length ? `${areasWere.length} ZIP code${areasWere.length === 1 ? "" : "s"} saved. Only these can book online.` : inputs.coverageSet ? "No ZIP codes saved. Online booking uses your distance from Company profile." : "No ZIP codes saved. Every ZIP code can book online."}</p>
+          )}
         </div>
       </details>
       {error ? <p role="alert" className="text-sm text-destructive-foreground">{error}</p> : null}

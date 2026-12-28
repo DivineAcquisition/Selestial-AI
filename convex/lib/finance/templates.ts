@@ -8,6 +8,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import { dollars } from "./money";
 import type { FinanceMessageStage } from "./schema";
+import { knownFirstName } from "../greeting";
 
 export type TemplateInput = {
   company: string;
@@ -29,6 +30,8 @@ export type TemplateInput = {
 };
 
 const firstName = (name: string) => {
+  // An invoice for someone known only by a number or an address greets nobody by it.
+  if (!knownFirstName(name)) return "there";
   const first = name.trim().split(/\s+/)[0] ?? "";
   // "The Hollis family" or "Oak Hill Dental" read better whole.
   return /^(the|mr|mrs|ms|dr)\.?$/i.test(first) || name.split(/\s+/).length > 2 ? name.trim() : first;

@@ -51,6 +51,14 @@ export async function bookingSettingsOf(ctx: QueryCtx, company: Doc<"companies">
   return rest;
 }
 
+/**
+ * The name customers know the company by: the public name in the booking rules, or the company's own name. Messages to
+ * customers use this one; the legal or account name ("Alpha Cleaning Holdings LLC") stays on documents.
+ */
+export async function customerFacingName(ctx: QueryCtx, company: Doc<"companies">): Promise<string> {
+  return (await settingsRow(ctx, company._id))?.profile.displayName.trim() || company.name;
+}
+
 const HANDLE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 /** Addresses and page names that are routes of their own. "legal" and "texts" are a company's texting pages (convex/lib/texting/pages.ts). */
 export const RESERVED = new Set(["r", "resume", "unsubscribe", "embed", "preview", "admin", "app", "api", "manage", "test", "selestial", "legal", "texts"]);

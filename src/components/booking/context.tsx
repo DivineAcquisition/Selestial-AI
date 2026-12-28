@@ -20,12 +20,15 @@ export type BookingActions = {
   setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number }) => Promise<Result>;
   selectService: (sel: { serviceKey: string; condition?: string; schedule?: string; units?: number; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result>;
   chooseTime: (startsAt: number) => Promise<Result>;
-  acceptQuote: (inputHash: string, grandTotalCents: number) => Promise<Result>;
-  setDetails: (address: { line1: string; line2?: string; city: string; region: string; postalCode: string }, answers: Record<string, string | number | boolean | string[]>) => Promise<Result & { complete?: boolean }>;
+  /** Accepts exactly the total and the amount due today that are on screen. */
+  acceptQuote: (inputHash: string, grandTotalCents: number, dueNowCents: number) => Promise<Result>;
+  setDetails: (address: { line1: string; line2?: string; city: string; region: string; postalCode: string }, answers: Record<string, string | number | boolean | string[]>) => Promise<Result & { complete?: boolean; outOfArea?: boolean }>;
   sign: (signerName: string, drawn: string | undefined, contentHash: string) => Promise<Result>;
   sendRequest: () => Promise<Result>;
   confirm: () => Promise<Result>;
   startPayment: () => Promise<Result & { paymentId?: string }>;
+  /** Asked just before a card is charged or Square opens: may this attempt still be paid? */
+  checkPayment: (paymentId: string) => Promise<Result>;
   paymentReturned: (paymentId: string) => Promise<{ ok: boolean }>;
   simulatePayment: () => Promise<Result>;
   updateAccess: (notes: string) => Promise<Result>;
@@ -45,6 +48,10 @@ export type BookingCtx = {
   next: () => void;
   back: (() => void) | null;
   preview: boolean;
+  /** False when this browser keeps nothing: a page that leaves could not find the booking again. */
+  persistent: boolean;
+  /** Live page only: leaves this booking as it is and starts another one. */
+  startOver?: () => void;
 };
 
 export const Ctx = createContext<BookingCtx | null>(null);

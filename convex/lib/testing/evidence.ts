@@ -63,12 +63,12 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "dispatch.jobber_reschedule_visit": [],
   "dispatch.override_time_between_jobs": [],
   "sales.reply_and_quote": [
+    "convex/customerTexts.test.ts",
     "convex/deskPreview.test.ts",
     "convex/earnedTrust.test.ts",
     "convex/intelligence/detectors.test.ts",
     "convex/notifications.test.ts",
-    "convex/presenterSales.test.ts",
-    "convex/recordOnly.test.ts"
+    "convex/presenterSales.test.ts"
   ],
   "sales.follow_up": [
     "convex/agents/api.test.ts",

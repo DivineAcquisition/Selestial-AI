@@ -14,6 +14,7 @@ import { amountRequested, inDepositStage, invoiceState } from "./invoiceState";
 import { addressFor, type Channel } from "./outbox";
 import type { FinanceMessageStage } from "./schema";
 import { emailFor, textFor, type TemplateInput } from "./templates";
+import { customerFacingName } from "../booking/settings";
 
 const DAY = 86_400_000;
 
@@ -53,9 +54,10 @@ function dueWords(at: number | undefined, timezone: string): string | null {
   return new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "long", month: "short", day: "numeric" }).format(new Date(at));
 }
 
-export function templateInput(company: Doc<"companies">, customer: Doc<"customers">, invoice: Doc<"invoices">, now: number): TemplateInput {
+/** `from` is the name customers know the company by (lib/booking/settings.ts customerFacingName). */
+export function templateInput(company: Doc<"companies">, from: string, customer: Doc<"customers">, invoice: Doc<"invoices">, now: number): TemplateInput {
   return {
-    company: company.name,
+    company: from,
     customer: customer.name,
     invoice,
     requestedCents: amountRequested(invoice),
@@ -105,7 +107,7 @@ export async function prepareDraft(
   const customer = (await ctx.db.get(invoice.customerId))!;
   const now = Date.now();
   const channel = input.channel ?? defaultChannel(customer);
-  const words = wordsFor(stage, channel, templateInput(company, customer, invoice, now));
+  const words = wordsFor(stage, channel, templateInput(company, await customerFacingName(ctx, company), customer, invoice, now));
   for (const row of existing) {
     if (row.status === "draft" && row.kind === "reminder" && stage !== "invoice") {
       await ctx.db.patch(row._id, { status: "stale", closedReason: "A newer reminder replaced it.", updatedAt: now });
@@ -136,7 +138,7 @@ export async function refreshDraft(ctx: MutationCtx, draft: Doc<"financeMessages
   const company = (await ctx.db.get(invoice.companyId))!;
   const customer = (await ctx.db.get(invoice.customerId))!;
   const now = Date.now();
-  const words = wordsFor(draft.stage, channel, templateInput(company, customer, invoice, now));
+  const words = wordsFor(draft.stage, channel, templateInput(company, await customerFacingName(ctx, company), customer, invoice, now));
   await ctx.db.patch(draft._id, { channel, subject: words.subject, body: words.body, basis: basisOf(invoice, now), edited: false, updatedAt: now });
 }
 
