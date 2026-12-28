@@ -15,6 +15,7 @@ import { api } from "../../../convex/_generated/api";
 import { copyOf, sectionOn, useBooking, type SessionView } from "./context";
 import { BottomBar, Editable, Notice, Pill, StepHeading } from "./parts";
 import { TrustRow } from "./step-start";
+import { useSlow } from "./summary";
 import { money, moneyExact } from "./theme";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
 import { useStill } from "@/components/still";
@@ -140,7 +141,7 @@ function Choices({ offer }: { offer: Offer }) {
                 <div key={x.id} className={cn("flex items-center justify-between rounded-lg border px-3 py-2.5", n > 0 ? "border-[var(--bk-brand)] bg-[rgb(var(--bk-brand-rgb)/0.05)]" : "border-[color:var(--bk-hairline)]")}>
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
                     <Checkbox checked={n > 0} disabled={x.included} onCheckedChange={(checked) => setQty(x.id, checked ? 1 : 0)} />
-                    <span className="truncate text-sm font-medium">{x.label}</span>
+                    <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{x.label}</span>
                     <span className="shrink-0 rounded-full border border-[color:var(--bk-hairline)] px-2 py-0.5 text-[10px]">{x.included ? "Included" : `+${money(x.priceCents)}${x.per === "item" ? ` per ${x.itemWord ?? "item"}` : x.per === "hour" ? " per hour" : ""}`}</span>
                   </label>
                   {n > 0 && x.max > 1 ? <Stepper value={n} min={0} max={x.max} label={x.itemWord ?? x.label} onChange={(q) => setQty(x.id, q)} /> : null}
@@ -190,11 +191,14 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
   const Name = useStill() ? "p" : "h3";
   const selected = view?.selection?.serviceKey === offer.serviceKey;
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const choose = async () => {
     if (selected || busy) return;
     setBusy(true);
-    await actions.selectService({ serviceKey: offer.serviceKey, addOns: [], answers: view?.selection?.answers ?? {} });
+    setError(null);
+    const result = await actions.selectService({ serviceKey: offer.serviceKey, addOns: [], answers: view?.selection?.answers ?? {} });
     setBusy(false);
+    if (!result.ok) return setError(result.why);
     window.setTimeout(() => document.getElementById("bk-schedule")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), 120);
   };
   const card = (
@@ -237,6 +241,17 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
             </li>
           ))}
         </ul>
+        {offer.included.length > offer.benefits.length || offer.excluded.length ? (
+          <details className="text-left text-xs @3xl:text-sm" onClick={(e) => e.stopPropagation()}>
+            <summary className="flex min-h-11 cursor-pointer items-center font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">See everything included ({offer.included.length})</summary>
+            <ul className="mt-1 grid gap-1.5 text-[color:var(--bk-muted-text)]">
+              {offer.included.map((line, i) => (
+                <li key={`${i}-${line}`} className="[overflow-wrap:anywhere]">{line}</li>
+              ))}
+            </ul>
+            {offer.excluded.length ? <p className="mt-2 text-[color:var(--bk-muted-text)]">Not included: {offer.excluded.join("; ")}.</p> : null}
+          </details>
+        ) : null}
         <button
           type="button"
           aria-pressed={selected}
@@ -256,6 +271,7 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
             </>
           )}
         </button>
+        {error ? <p role="alert" className="text-left text-sm text-red-700">{error}</p> : null}
         {selected ? <Choices offer={offer} /> : null}
       </div>
     </div>
@@ -347,8 +363,9 @@ const PERIODS = { morning: { label: "Morning", Icon: Sun }, afternoon: { label: 
 
 /** The date and arrival-window picker. Times come from capacity on the server; a full day is marked in words. */
 export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue: () => void; continueLabel: string; busy: boolean }) {
-  const { token, view, actions } = useBooking();
+  const { token, view, actions, company } = useBooking();
   const days = useQuery(api.bookingSessions.days, token ? { token } : "skip");
+  const daysSlow = useSlow(Boolean(token) && days === undefined);
   const [date, setDate] = useState<string | null>(view?.schedule?.date ?? null);
   const slots = useQuery(api.bookingSessions.slots, token && date ? { token, date } : "skip");
   const [error, setError] = useState<string | null>(null);
@@ -391,7 +408,7 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
         <Heading className="flex items-center gap-2 text-xl font-semibold">
           <CalendarBlank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Pick your date &amp; time
         </Heading>
-        <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? "Choose a preferred time. The team confirms it with you." : "Times shown are open right now and held for you while you finish."}</p>
+        <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? "Choose a preferred time. It isn't reserved: the team confirms it with you, and nothing is charged online." : "Times shown are open right now and held for you while you finish."}</p>
       </div>
       <div className="border-b border-[color:var(--bk-hairline)] p-4 @3xl:p-6">
         <div className="mb-4 flex items-center justify-between">
@@ -410,7 +427,16 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
             </button>
           </div>
         </div>
-        {days === undefined ? (
+        {days === undefined && daysSlow ? (
+          <Notice tone="warn" title="Open times are taking longer than usual to load">
+            <p>Check your connection, or reload the page. Your choices are saved.</p>
+            <button type="button" onClick={() => window.location.reload()} className="bk-btn-outline mt-3 h-11 w-full">Reload</button>
+          </Notice>
+        ) : days && days.days.length > 0 && days.days.every((d) => !d.available) ? (
+          <Notice tone="warn" title={`No times are open in the next ${view.scheduling.horizonDays} days`}>
+            {company.phone ? `Call ${company.phone}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to find a time. Nothing has been booked or charged.
+          </Notice>
+        ) : days === undefined ? (
           <div className="grid grid-cols-7 gap-1" aria-busy="true">
             {Array.from({ length: 35 }, (_, i) => (
               <div key={i} className="aspect-square animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />
@@ -535,14 +561,21 @@ export function ServiceStep() {
   const [error, setError] = useState<string | null>(null);
   const quote = view?.quote;
   const scheduled = Boolean(view?.schedule);
-  const canContinue = Boolean(view?.selection && quote && scheduled && (view.request || quote.outcome === "firm"));
 
   const proceed = async () => {
-    if (!view || !quote) return;
+    if (!view || busy) return;
+    // Says what is still needed instead of leaving a grey button to work out.
+    if (!view.selection || !quote) return setError("Choose a service first.");
+    if (!view.request && quote.outcome === "incomplete") return setError(`We need a little more for your price: ${(view.offers.find((o) => o.serviceKey === quote.serviceKey)?.missing ?? []).join(", ") || "answer the questions on the service you chose"}.`);
+    if (!scheduled) {
+      setError("Choose a date and an arrival time.");
+      document.getElementById("bk-schedule")?.scrollIntoView({ block: "start" });
+      return;
+    }
     setBusy(true);
     setError(null);
     if (!view.request && quote.grandTotalCents !== null) {
-      const accepted = await actions.acceptQuote(quote.inputHash, quote.grandTotalCents);
+      const accepted = await actions.acceptQuote(quote.inputHash, quote.grandTotalCents, quote.dueNowCents);
       if (!accepted.ok) {
         setBusy(false);
         return setError(accepted.why);
@@ -600,7 +633,7 @@ export function ServiceStep() {
         </div>
       ) : null}
       {compare ? <Comparison onClose={() => setCompare(false)} /> : null}
-      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel={view?.request ? "Continue" : "Continue"} disabled={!canContinue} busy={busy} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} />
+      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel="Continue" busy={busy} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} />
     </div>
   );
 }

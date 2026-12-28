@@ -230,6 +230,17 @@ export function Pill({ children, tone = "brand", className }: { children: ReactN
   return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider", tones[tone], className)}>{children}</span>;
 }
 
+/** Puts the person at the first thing to fix. A group of choices takes focus on its first choice. */
+export function focusField(id: string) {
+  window.setTimeout(() => {
+    const field = document.getElementById(id);
+    if (!field) return;
+    const target = field.matches("input, textarea, select, button, [tabindex]") ? field : field.querySelector<HTMLElement>("input, textarea, select, button, [tabindex]");
+    field.scrollIntoView({ block: "center", behavior: "auto" });
+    (target ?? field).focus({ preventScroll: true });
+  }, 0);
+}
+
 export function Field({ id, label, required, help, error, children }: { id: string; label: string; required?: boolean; help?: string; error?: string | null; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -240,7 +251,7 @@ export function Field({ id, label, required, help, error, children }: { id: stri
       {children}
       {help ? <p className="text-left text-xs text-[color:var(--bk-muted-text)]">{help}</p> : null}
       {error ? (
-        <p role="alert" className="text-left text-xs text-red-700">
+        <p id={`${id}-error`} role="alert" className="text-left text-xs text-red-700">
           {error}
         </p>
       ) : null}

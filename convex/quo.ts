@@ -15,7 +15,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { bookingSettingsOf } from "./lib/booking/settings";
+import { customerFacingName } from "./lib/booking/settings";
 import { connectionTestText } from "./lib/quo/testText";
 import { companyQuery, ownerMutation } from "./lib/builders";
 import { normalAddress } from "./lib/compliance/recipients";
@@ -96,7 +96,7 @@ export const connection = companyQuery({
     if (!c) return { state: "not_connected" as const, readiness, canManage: ctx.role === "owner" };
     return {
       state: c.status,
-      testPreview: connectionTestText((await bookingSettingsOf(ctx, ctx.company)).profile.displayName || ctx.company.name),
+      testPreview: connectionTestText(await customerFacingName(ctx, ctx.company)),
       canManage: ctx.role === "owner",
       keyHint: `…${c.keyHint}`,
       keySetAt: c.keySetAt,
@@ -469,7 +469,7 @@ export const companyName = internalQuery({
     const c = await ctx.db.get(args.connectionId);
     const company = c ? await ctx.db.get(c.companyId) : null;
     if (!company) return "Your company";
-    return (await bookingSettingsOf(ctx, company)).profile.displayName || company.name;
+    return customerFacingName(ctx, company);
   },
 });
 

@@ -266,7 +266,7 @@ const copy = (title: string, subtitle: string, button = ""): StepCopy => ({ titl
 function stepsFor(kind: ExperienceKind): StepDef[] {
   const request = kind === "commercial";
   return [
-    { id: "location", copy: copy(request ? "Tell us about your facility." : "Book a cleaning in minutes.", "Enter your ZIP code to check that we serve your area. It does not change the price.", "Continue"), sections: [{ id: "promo_banner", hidden: true }, { id: "trust", hidden: false }] },
+    { id: "location", copy: copy(request ? "Tell us about your facility." : "Book a cleaning in minutes.", "Enter your ZIP code to check that we serve your area.", "Continue"), sections: [{ id: "promo_banner", hidden: true }, { id: "trust", hidden: false }] },
     { id: "size", copy: copy(kind === "short_term_rental" ? "How big is the rental?" : kind === "commercial" ? "How large is the space?" : "How big is your home?", "The price on the next step uses this size. Choose the range that matches."), sections: [] },
     {
       id: "service",

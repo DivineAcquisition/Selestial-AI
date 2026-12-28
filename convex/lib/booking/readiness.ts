@@ -10,13 +10,14 @@ import { verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
 import { onlinePaymentState } from "../finance/provider";
 import { businessSettingsOf } from "../settings/business";
+import { startingCents } from "../services/engine";
 import { publishedCatalog } from "../services/store";
 import type { Spec } from "../services/spec";
 import { prepareAgreement, sampleFacts } from "./agreement";
 import { hasSupply, loadSupply } from "./capacity";
 import type { Definition } from "./definition";
 import { instantBlocker, sizePlan } from "./logic";
-import type { BookingSettings } from "./settings";
+import { dueNow, type BookingSettings } from "./settings";
 
 export type Fix = "services" | "booking_rules" | "agreements" | "finance" | "business" | "experience" | "billing" | "cleaners";
 
@@ -87,6 +88,9 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     if (!policy) block("The chosen payment policy no longer exists in the booking rules.", "booking_rules", "behavior.paymentPolicyId");
     else if (policy.kind !== "none") {
       const online = await onlinePaymentState(ctx, company._id);
+      // A percentage of the least a service can cost: below the provider's minimum, that customer couldn't pay.
+      const least = policy.kind === "deposit_percent" ? Math.min(...specs.map(startingCents).filter((cents): cents is number => cents !== null && cents > 0)) : Infinity;
+      if (Number.isFinite(least) && dueNow(policy, least) < online.minCents) warn(`${policy.percent}% of your smallest price is under $${(online.minCents / 100).toFixed(2)}, the least ${online.provider === "square" ? "Square" : "Stripe"} takes online. Those customers are asked to contact you. Raise the deposit to avoid it.`, "booking_rules", "behavior.paymentPolicyId");
       if (policy.kind === "deposit_fixed" && (policy.cents ?? 0) < online.minCents) block("This deposit is below your payment provider’s minimum. Increase it in booking rules.", "booking_rules", "behavior.paymentPolicyId");
       if (settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
       if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${online.provider === "square" ? "Square" : "Stripe"} aren't ready in Revenue.`, "finance", "behavior.paymentPolicyId");
@@ -121,6 +125,18 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   if (def.behavior.mode === "instant" && settings.scheduling.mode === "capacity") {
     const supply = await loadSupply(ctx, company, Date.now(), Date.now() + 14 * 24 * 60 * 60_000);
     if (!hasSupply(supply)) warn("No ready cleaner has said when they work, so customers can only request a time. Payment is skipped until open times are available.", "cleaners");
+    else {
+      // A cleaner counts for a time only in their own ZIP codes and with the service's skills. A gap in either shows
+      // customers a calendar with every day full, which nobody sees from the form itself.
+      const worked = new Set(supply.cleaners.flatMap((cleaner) => cleaner.areas));
+      const empty = business.serviceAreas.filter((zip) => !worked.has(zip) && !business.excludedAreas.includes(zip));
+      if (empty.length) warn(`No ready cleaner with working hours covers ${empty.length === 1 ? empty[0] : `${empty.length} of your ZIP codes (${empty.slice(0, 4).join(", ")}${empty.length > 4 ? "…" : ""})`}, so customers there see every day as full. Add ${empty.length === 1 ? "it" : "them"} to a cleaner's areas.`, "cleaners");
+      for (const spec of specs) {
+        if (instantBlocker(spec, null)) continue;
+        const able = supply.cleaners.filter((cleaner) => spec.team.skills.every((skill) => cleaner.skills.includes(skill))).length;
+        if (able < spec.team.crewSize) warn(`"${spec.name}" needs ${spec.team.crewSize === 1 ? "a cleaner" : `${spec.team.crewSize} cleaners`}${spec.team.skills.length ? ` with ${spec.team.skills.join(", ")}` : ""}, and ${able === 0 ? "no ready cleaner with working hours fits" : `only ${able} fit${able === 1 ? "s" : ""}`}. Customers see every day as full for it.`, "cleaners");
+      }
+    }
   }
   return items;
 }

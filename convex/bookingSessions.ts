@@ -17,11 +17,11 @@ import { bookingMutation, bookingQuery } from "./lib/builders";
 import { acquireHold, CALENDAR_VISIT_READ, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply } from "./lib/booking/capacity";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { checkAnswer, plain } from "./lib/booking/definition";
-import { cancelStartedPayments } from "./finance";
+import { closeUnpaidCheckout, moneyMoving } from "./lib/booking/checkout";
 import { funnel } from "./lib/booking/funnel";
 import { commitBooking, submitRequest } from "./lib/booking/handoff";
 import { BATHROOM_CHOICES } from "./lib/booking/logic";
-import { startBookingPayment } from "./lib/booking/payments";
+import { checkBookingPayment, startBookingPayment } from "./lib/booking/payments";
 import { currentArea, finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
@@ -70,6 +70,7 @@ export const days = bookingQuery({
     if (!ctx.booking?.open) return null;
     const { session, company } = ctx.booking;
     const L = await load(ctx, session, company);
+    if (currentArea(session, L) === false) return null;
     const n = need(L, session);
     const { earliest, until } = window(L);
     const tz = company.timezone;
@@ -98,7 +99,7 @@ export const slots = bookingQuery({
     const { session, company } = ctx.booking;
     const L = await load(ctx, session, company);
     const n = need(L, session);
-    if (!n || dayStartOf(args.date, company.timezone) === null) return [];
+    if (!n || dayStartOf(args.date, company.timezone) === null || currentArea(session, L) === false) return [];
     const { earliest, until } = window(L);
     const tz = company.timezone;
     const starts = candidateStarts({ date: args.date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest, need: n, timezone: tz }).filter((at) => at < until);
@@ -169,10 +170,19 @@ async function beforeChanging(ctx: MutationCtx & { session: Doc<"bookingSessions
     const L = await load(ctx, ctx.session, ctx.company);
     throw userError(`Your payment for this booking has been received, so it can't be changed here. Please contact ${L.settings.profile.displayName || ctx.company.name} to change it.`);
   }
-  if (state === "started" && ctx.session.invoiceId) {
-    await cancelStartedPayments(ctx, ctx.session.invoiceId);
+  // A declined card's form is still open at the provider and could still be paid, so it is closed like one never finished.
+  if ((state === "started" || state === "failed") && ctx.session.invoiceId) {
+    await closeUnpaidCheckout(ctx, ctx.session, "The booking changed before it was paid.");
     await ctx.db.patch(ctx.session._id, { paymentId: undefined, paymentState: "pending" });
   }
+  // A test's pretend payment was for the booking as it was.
+  if (state === "simulated") await ctx.db.patch(ctx.session._id, { paymentState: "pending" });
+}
+
+/** Prices, times and details are for places the company serves, checked against its coverage as it is now. */
+function mustBeServed(session: Doc<"bookingSessions">, L: Loaded) {
+  if (!session.postalCode) throw userError("Enter your ZIP code first.");
+  if (currentArea(session, L) === false) throw userError(`We don't currently serve ${session.address ? "this address" : session.postalCode}. Change the ZIP code to continue.`);
 }
 
 export const setLocation = bookingMutation({
@@ -182,16 +192,17 @@ export const setLocation = bookingMutation({
     const postal = bookingPostalCode(args.postalCode);
     if (!postal) throw userError("Enter a valid ZIP code.");
     const L = await load(ctx, ctx.session, ctx.company);
-    const changed = postal !== ctx.session.postalCode;
+    // Choosing a ZIP code again after an exact address was refused starts the address over too.
+    const changed = postal !== ctx.session.postalCode || (ctx.session.address !== undefined && currentArea(ctx.session, L) === false);
     const area = inArea(L.business, !changed && ctx.session.address?.postalCode === postal ? ctx.session.address : postal);
     await ctx.db.patch(ctx.session._id, {
       postalCode: postal, inArea: area,
-      ...(changed ? { address: undefined, accessNotes: undefined, accessAnswered: undefined, accepted: undefined, acceptanceId: undefined, propertyId: undefined } : {}),
+      ...(changed ? { address: undefined, areaLookup: undefined, accessNotes: undefined, accessAnswered: undefined, accepted: undefined, acceptanceId: undefined, propertyId: undefined, versionNotice: undefined } : {}),
     });
     // A new area can change the price and who can come, so the reserved time goes.
     if (changed && ctx.session.schedule) {
       await releaseHolds(ctx, ctx.companyId, ctx.session._id);
-      await ctx.db.patch(ctx.session._id, { schedule: undefined });
+      await ctx.db.patch(ctx.session._id, { schedule: undefined, ...(area === false ? {} : { versionNotice: "Your ZIP code changed, so please pick a time again." }) });
     }
     await recalc(ctx, ctx.session._id);
     return { inArea: area };
@@ -201,6 +212,9 @@ export const setLocation = bookingMutation({
 export const setContact = bookingMutation({
   args: { firstName: v.string(), lastName: v.string(), email: v.string(), phone: v.string(), textOk: v.boolean(), textVersion: v.optional(v.number()) },
   handler: async (ctx, args) => {
+    const L = await load(ctx, ctx.session, ctx.company);
+    // Outside the service area, details are taken only as a question about future service, and only when the Owner allows it.
+    if (currentArea(ctx.session, L) === false && L.def.behavior.outOfArea !== "request") throw userError(`We don't currently serve ${ctx.session.postalCode}. Change the ZIP code to continue.`);
     const digits = args.phone.replace(/\D/g, "");
     if (digits.length < 10 || digits.length > 15) throw userError("Enter a phone number we can reach you on.");
     // A yes to texts counts only against the wording on screen, and only while it is still the published version.
@@ -236,6 +250,7 @@ export const setHome = bookingMutation({
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const L = await load(ctx, ctx.session, ctx.company);
+    mustBeServed(ctx.session, L);
     const home = { ...ctx.session.home };
     if (args.sizeKey !== undefined) {
       const card = L.plan.area?.kind === "cards" ? [...L.plan.area.cards].find((c) => c.key === args.sizeKey) : null;
@@ -292,7 +307,7 @@ export const selectService = bookingMutation({
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const L = await load(ctx, ctx.session, ctx.company);
-    if (!ctx.session.postalCode || currentArea(ctx.session, L) === false) throw userError("Choose a ZIP code in our service area first.");
+    mustBeServed(ctx.session, L);
     const row = L.offered.find((r) => r.service.key === args.serviceKey);
     if (!row) throw userError("That service isn't offered here.");
     const spec = row.spec;
@@ -336,7 +351,7 @@ export const chooseTime = bookingMutation({
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const L = await load(ctx, ctx.session, ctx.company);
-    if (!ctx.session.postalCode || currentArea(ctx.session, L) === false) throw userError("Choose a ZIP code in our service area first.");
+    mustBeServed(ctx.session, L);
     const n = need(L, ctx.session);
     if (!n) throw userError("Choose a service first.");
     const tz = ctx.company.timezone;
@@ -364,15 +379,19 @@ export const chooseTime = bookingMutation({
   },
 });
 
-/** The customer accepts the price shown. A price that moved since it was drawn is refused with the new one. */
+/**
+ * The customer accepts the price and what is due today. Either one moving since it was drawn is refused with the
+ * new terms. `dueNowCents` is optional only for a page that was open before it was added.
+ */
 export const acceptQuote = bookingMutation({
-  args: { inputHash: v.string(), grandTotalCents: v.number() },
+  args: { inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.optional(v.number()) },
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const session = await recalc(ctx, ctx.session._id);
     const quote = session.quote;
     if (!quote || quote.grandTotalCents === null) throw userError("There's no price to accept yet.");
     if (quote.inputHash !== args.inputHash || quote.grandTotalCents !== args.grandTotalCents) return { ok: false, grandTotalCents: quote.grandTotalCents, why: `The price is now $${(quote.grandTotalCents / 100).toFixed(2)}. Please review it.` };
+    if (args.dueNowCents !== undefined && args.dueNowCents !== quote.dueNowCents) return { ok: false, grandTotalCents: quote.grandTotalCents, why: `The amount due today is now $${(quote.dueNowCents / 100).toFixed(2)}. Please review it.` };
     await ctx.db.patch(session._id, { accepted: { inputHash: quote.inputHash, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, version: quote.version, acceptedAt: Date.now() } });
     const after = await recalc(ctx, session._id);
     await reached(ctx, after, "details", "service");
@@ -412,12 +431,14 @@ export const setDetails = bookingMutation({
     // The same address keeps the map location it was already given; a changed one is located again.
     const before = ctx.session.address;
     const same = before && before.line1 === address.line1 && before.line2 === address.line2 && before.city === address.city && before.region === address.region && before.postalCode === address.postalCode;
+    // Another address is another property: an open card form was for the first one, and so was its property record.
+    if (!same && before && !moneyMoving(ctx.session)) await beforeChanging(ctx);
     const located = before && same && typeof before.lat === "number" && typeof before.lng === "number" ? { ...address, lat: before.lat, lng: before.lng } : address;
     // Coverage again with the full address: a ZIP can be decided at the first step, a circle needs the location.
     // An answer that can't be given yet replaces the old address's answer, so the team checks the area first.
     const area = inArea(L.business, located);
-    await ctx.db.patch(ctx.session._id, { address: located, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, inArea: area });
-    if (area === undefined && L.business.radii.length > 0) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
+    await ctx.db.patch(ctx.session._id, { address: located, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, inArea: area, areaLookup: area === undefined ? { state: "pending", at: Date.now() } : undefined, ...(same ? {} : { propertyId: undefined }) });
+    if (area === undefined) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");
     // Paid before the details were given: finishing the details finishes the booking.
@@ -426,7 +447,7 @@ export const setDetails = bookingMutation({
       await ctx.db.patch(after._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
       await funnel(ctx, after, "booking_confirmed", { amountCents: after.quote?.grandTotalCents ?? undefined });
     }
-    return { complete: after.answersState === "complete" };
+    return { complete: after.answersState === "complete", outOfArea: after.inArea === false };
   },
 });
 
@@ -438,9 +459,11 @@ export const sendRequest = bookingMutation({
     // A request is a booking too: a closed page, a suspended company or a plan without booking pages takes none
     // (platform review P3-032).
     if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
+    // A request takes no money: a card form left open for the booking it used to be is closed first.
+    await beforeChanging(ctx);
     const session = await recalc(ctx, ctx.session._id);
     const reason = session.inArea === false ? "out_of_area" : finishReason(session, L, session.quote ?? null);
-    if (reason === "out_of_area" && L.def.behavior.outOfArea !== "request") throw userError(REQUEST_WORDS.out_of_area);
+    if (reason === "out_of_area" && L.def.behavior.outOfArea !== "request") throw userError(`We don't currently serve ${session.postalCode}. Change the ZIP code to continue.`);
     if (!reason) throw userError("This booking can be confirmed directly.");
     if (!session.contact) throw userError("Add your name and contact details first.");
     if (reason !== "out_of_area" && session.answersState !== "complete") throw userError("Please finish the details first.");
@@ -480,15 +503,32 @@ export const startPayment = bookingMutation({
   },
 });
 
-/** Back from the card form: ask Stripe now instead of waiting for its notice. Proves nothing by itself. */
+/**
+ * Asked right before a card is charged or Square's page is opened: is this attempt still the one for this booking,
+ * at this price, for a place still served, with its time still held? A page left open in another tab is stopped here.
+ */
+export const checkPayment = bookingMutation({
+  args: { paymentId: v.id("payments") },
+  handler: async (ctx, args) => checkBookingPayment(ctx, await recalc(ctx, ctx.session._id), args.paymentId),
+});
+
+/** Back from the card form: ask the provider now instead of waiting for its notice. Proves nothing by itself. */
 export const paymentReturned = bookingMutation({
   args: { paymentId: v.id("payments") },
+  // The provider's own notice often confirms the booking before the customer is back.
+  afterConfirmation: true,
   handler: async (ctx, args) => {
     const payment = await ctx.db.get(args.paymentId);
     if (!payment || !ctx.session.invoiceId || payment.companyId !== ctx.companyId || payment.invoiceId !== ctx.session.invoiceId || payment.source === "manual") return { ok: false };
     // Share the invoice link's limit so opening the booking on another device cannot double the allowance.
     if (!(await allow(ctx, `pay-return:${payment._id}`, 10, 10 * MINUTE))) return { ok: false };
-    await ctx.scheduler.runAfter(0, payment.source === "square" ? internal.financeSquarePay.syncPayment : internal.financeStripe.syncPayment, { paymentId: payment._id });
+    const square = payment.source === "square";
+    // The provider was asked for a checkout and none came back (the job was lost): the same request again, under the same
+    // key, so it can only ever make the one checkout.
+    const neverMade = payment.status === "awaiting_customer" && !(square ? payment.square?.linkId : payment.stripe?.paymentIntentId);
+    if (neverMade) {
+      if (Date.now() - payment.createdAt > 10_000) await ctx.scheduler.runAfter(0, square ? internal.financeSquarePay.createLink : internal.financeStripe.createIntent, { paymentId: payment._id });
+    } else await ctx.scheduler.runAfter(0, square ? internal.financeSquarePay.syncPayment : internal.financeStripe.syncPayment, { paymentId: payment._id });
     return { ok: true };
   },
 });

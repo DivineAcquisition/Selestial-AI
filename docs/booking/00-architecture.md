@@ -83,7 +83,8 @@ the 100-form limit, and are restored from Archived forms below it.
    A random 256-bit token (`bk_…`) comes back once. Only its SHA-256 is stored. The browser keeps it
    under `selestial.booking.v1.<handle>.<slug>`; nothing else about the visitor is kept in browser
    storage. Campaign words and the referring site are kept; any other query string is dropped.
-2. **Area, size, service.** Out-of-area ZIPs are offered a request. Size cards are built from the union
+2. **Area, size, service.** See section 9 for the service area rule. Out-of-area ZIPs stop here, before contact,
+   prices or times; the visitor may ask about future service when the Owner allows it. Size cards are built from the union
    of the offered services' price bands, or bedrooms/bathrooms, or square footage, or beds for a rental.
    Every price shown comes from `quote()` on the server with the published service version.
 3. **Quote kinds.** A firm price books instantly. Hourly pricing is an estimate. A walkthrough answer,
@@ -92,7 +93,8 @@ the 100-form limit, and are restored from Archived forms below it.
 4. **Time.** Slots come from ready cleaners' weekly windows minus time off, exceptions, active
    assignments, open crew on existing jobs and live holds. Choosing one acquires a hold inside the
    mutation that re-checks supply; a second visitor at the same moment is refused. Holds expire (15
-   minutes by default, 20 while a payment is in flight) and are swept every five minutes. A company
+   minutes by default, 20 while a payment is in flight and at most two hours in all, 24 hours once paid while the
+   customer adds details) and are swept every five minutes. A company
    can choose request-only scheduling instead.
 5. **Accept.** The accepted quote (total, lines, engine version, tax, amount due now) is frozen. If the
    price changes before payment the visitor is asked to accept again; the amount charged is always the
@@ -160,7 +162,9 @@ an active Operate or Expand plan, the publish checklist blocks publishing.
 | Plan | Billing | Checklist blocker |
 
 Deployment settings: `PUBLIC_FORM_SECRET` (Next and Convex), `ACTION_LINK_SECRET`, `LINK_ORIGIN`,
-`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET`, and an email provider.
+`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET` for companies on Stripe,
+`SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET`, `SQUARE_WEBHOOK_SIGNATURE_KEY` and `MAILBOX_TOKEN_KEY` for
+companies on Square (docs/finance/square.md), and an email provider.
 
 ## 7. Feature parity with the reference flow
 
@@ -245,3 +249,50 @@ Chromium at desktop and phone widths against the real Convex functions (screensh
 | Customer portal (history, saved cards, self-serve reschedule) | The higher-plan portal product |
 | Charging the balance off-session after the visit | Saved payment methods in Finance |
 | Sales agent following up on requests and recoveries on its own | The Sales agent's release; today these are tasks for people |
+
+## 9. The rules a first customer depends on (December 2026)
+
+**Service area** (`lib/booking/area.ts`, `currentArea` in `lib/booking/session.ts`). Online booking and staff
+booking use the same saved coverage by different rules:
+
+| Saved | Online booking | Staff booking |
+|---|---|---|
+| ZIP codes (with or without a distance) | Only listed ZIP codes. A distance never adds one. | Listed, or inside a distance, or an Owner's or Manager's approval |
+| A distance only | The exact address, once it is located. Until then nothing is payable or booked. If it can't be located: a request the team answers | The same, or an approval |
+| Nothing | Every ZIP code but the exclusions | Every address but the exclusions |
+| Never-serve list | Always refused | Refused without an approval |
+
+Coverage is worked out again, from what is saved now, by every change to a session, by `checkPayment` just before a
+card is charged, and by the final commit. Leaving the area lets go of the time, the accepted price, the signature and
+the unpaid checkout. A ZIP change also clears the address, its property and access notes. Money already received is
+never dropped: that booking becomes `needs_attention` with one task.
+
+**Payment** (`lib/booking/payments.ts`, `src/components/booking/payment.tsx`). The company's chosen provider only,
+never the other one. A policy a form names but the rules no longer have stops the booking; it never becomes "invoice
+later", and `saveRules` refuses to remove a policy a published form uses. Accepting covers the total **and** the amount
+due today. The page calls `checkPayment` before confirming a card or opening Square; a refusal closes that attempt. When
+one attempt succeeds, every other open one for the booking is canceled at the provider. A checkout the provider never
+answered for is asked for again under the same key (`paymentReturned`). An amount under the provider's minimum is
+refused before the customer tries. Once paid, the quote is the one accepted, whatever Services or the rules change to.
+An unpaid checkout's invoice is voided when the booking changes, leaves the area or is abandoned, and is never chased.
+
+A policy is read live, not frozen with the form: saving a policy changes what new customers of published forms pay at
+once, and anyone part-way through accepts the new amount first. Which policy a form uses is frozen when it is published.
+
+**What was bought** (`lib/booking/summary.ts`). One summary, from the quoted service version, is drawn in the review, the
+confirmation, the visit's scope and the request task. Access answers are never in it.
+
+**Browsers that keep nothing.** The private token then stays in the tab's own address after the `#`, so reload and Back
+work, and Square opens in a second tab. The page Square returns to can't open the booking: it says so and never invites a
+second payment. The token is never in a return address given to Stripe or Square.
+
+**Shared links** (`src/app/b/[handle]/[slug]/{layout,public-preview,share}`). Title, words and picture come from the
+published page, read per request. Unpublished forms and private links say "Online booking" with no picture. On the link
+host, `robots.txt` lets link-preview programs read `/b/` and nobody else (`src/lib/seo/crawlers.ts`).
+
+**Names in customer messages.** `customerFacingName` (Booking rules' public name) and `greetingName` (`lib/greeting.ts`).
+
+**Verified by** `convex/bookingStabilization.test.ts`, `convex/customerTexts.test.ts`,
+`src/components/booking/checkout.test.tsx`, and in a browser `tests/booking` (customers, real site) and
+`tests/journey/booking.journey.ts` (the Owner). Stripe, Square and Quo are stand-ins in all of them; a real provider's
+sandbox still has to be run by hand.

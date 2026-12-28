@@ -25,7 +25,9 @@ import type { Spec } from "../services/spec";
 import { localParts } from "../availability";
 import { sha256 } from "../agreements/hash";
 import { prepareAgreement, type BookingFacts, type Prepared } from "./agreement";
-import { holdLive } from "./capacity";
+import { holdLive, releaseHolds } from "./capacity";
+import { closeUnpaidCheckout, moneyMoving } from "./checkout";
+import { bookingSummary, type BookingSummary } from "./summary";
 import { upgradeDefinition, type BookingMode, type Definition, type OfferedService, type StepId } from "./definition";
 import { confirmationGate, matchesAcceptedPrice, instantBlocker, price, promotionUsable, quoteInputFor, sizeComplete, sizeNeedsRequest, sizePlan, stepsFor, visibleQuestions, type SizePlan } from "./logic";
 import { bookingSettingsOf, policyWords, type BookingSettings } from "./settings";
@@ -52,6 +54,8 @@ export type Loaded = {
   /** The experience can take bookings right now, or why not. */
   eligible: { ok: boolean; why?: string };
   provider: "stripe" | "square";
+  /** The smallest amount that provider takes online. */
+  minCents: number;
   canPayByCard: boolean;
   stripeTestMode: boolean;
 };
@@ -111,6 +115,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     agreementRule,
     eligible,
     provider: online.provider,
+    minCents: online.minCents,
     canPayByCard: online.ready,
     stripeTestMode: online.testMode,
   };
@@ -168,6 +173,30 @@ export const REQUEST_WORDS: Record<string, string> = {
   preferred_time: "You chose a preferred time. The team confirms it with you.",
   area_check: "We're confirming that we serve your address. The team will reply to confirm your booking.",
 };
+
+/**
+ * The exact service version a quote was made from. Once a customer accepted it and paid, or the booking was
+ * sent, the scope and price they saw are these, whatever Services publishes or archives afterwards.
+ */
+export async function quotedRow(ctx: Ctx, L: Loaded, quote: Pick<SessionQuote, "serviceKey" | "versionId" | "serviceId">): Promise<OfferedRow | null> {
+  const live = L.offered.find((r) => r.service.key === quote.serviceKey && r.version._id === quote.versionId);
+  if (live) return live;
+  const version = await ctx.db.get(quote.versionId);
+  const service = await ctx.db.get(quote.serviceId);
+  if (!version || !service || version.companyId !== L.company._id || service.companyId !== L.company._id) return null;
+  const offered = L.def.services.offered.find((o) => o.serviceKey === quote.serviceKey) ?? { serviceKey: quote.serviceKey, displayName: "", blurb: "", benefits: [], badge: "", hidden: false };
+  return { offered, spec: version.spec, service, version };
+}
+
+/** What this session is buying, from the version its quote was made with. Null before a service is chosen. */
+export async function summaryOf(ctx: Ctx, session: Doc<"bookingSessions">, L: Loaded): Promise<BookingSummary | null> {
+  if (!session.selection || !session.quote || session.quote.serviceKey !== session.selection.serviceKey) return null;
+  const row = await quotedRow(ctx, L, session.quote);
+  if (!row) return null;
+  const sizeKey = session.home.sizeKey;
+  const card = sizeKey && L.plan.area?.kind === "cards" ? L.plan.area.cards.find((c) => c.key === sizeKey) : undefined;
+  return bookingSummary(row.spec, { displayName: row.offered.displayName, home: session.home, selection: session.selection, sizeLabel: card?.label ?? null });
+}
 
 /** The quote for the selected service, from the one engine, with tax and the payment split. */
 export async function quoteFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Loaded): Promise<SessionQuote | null> {
@@ -271,12 +300,19 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
   const company = (await ctx.db.get(session.companyId))!;
   if (session.status !== "active") return session;
   const L = await load(ctx, session, company);
+  const paymentRow = session.paymentId ? await ctx.db.get(session.paymentId) : null;
+  const paidFor = moneyMoving(session) || paymentRow?.status === "succeeded" || paymentRow?.status === "processing";
   const area = currentArea(session, L);
   if (session.inArea !== area) {
     await ctx.db.patch(sessionId, { inArea: area });
     session.inArea = area;
   }
-  const quote = await quoteFor(ctx, session, L);
+  // Outside the service area nothing is priced, held or payable. Money already received is never dropped: that
+  // booking goes to a person instead (handoff.commitBooking).
+  if (area === false && !paidFor) await dropOutOfArea(ctx, session);
+  // What the customer accepted and paid for stays as it was: a price or a deposit rule changed since doesn't reopen it.
+  const settled = paidFor && session.quote && matchesAcceptedPrice(session.quote, session.accepted ?? null) ? session.quote : null;
+  const quote = settled ?? (area === false && !paidFor ? null : await quoteFor(ctx, session, L));
   const reason = finishReason(session, L, quote);
   const request = reason !== null;
   const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
@@ -284,7 +320,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
   const prepared = request ? null : await agreementFor(ctx, session, L, quote);
   const acceptance = session.acceptanceId ? await ctx.db.get(session.acceptanceId) : null;
   const agreementState: Doc<"bookingSessions">["agreementState"] = !L.agreementRule || request ? "not_required" : acceptance && prepared?.ok && acceptance.contentHash === prepared.hash ? "accepted" : "pending";
-  const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
+  const payment = session.paymentId ? paymentRow : null;
   const pays = !request && Boolean(quote && quote.dueNowCents > 0);
   // Money that arrived (or is arriving) is never forgotten, even if the booking no longer asks for any.
   const moneyIn = payment !== null && (payment.status === "succeeded" || payment.status === "processing");
@@ -324,6 +360,16 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
     updatedAt: Date.now(),
   });
   return (await ctx.db.get(session._id))!;
+}
+
+/** Forgets what only made sense inside the service area: the held time, the accepted price and signature, and an unpaid checkout. */
+async function dropOutOfArea(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
+  if (!session.schedule && !session.accepted && !session.acceptanceId && !session.paymentId && session.paymentState !== "simulated") return;
+  await releaseHolds(ctx, session.companyId, session._id);
+  await closeUnpaidCheckout(ctx, session, "The address is outside the service area, so the booking wasn't made.");
+  const cleared = { schedule: undefined, accepted: undefined, acceptanceId: undefined, paymentId: undefined, paymentState: "not_required" as const };
+  await ctx.db.patch(session._id, cleared);
+  Object.assign(session, cleared);
 }
 
 // ── The customer's view ─────────────────────────────────────────────────────────────────────────────
@@ -414,11 +460,15 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const L = await load(ctx, session, company);
   if (session.status === "active") session = { ...session, inArea: currentArea(session, L) };
   const quote = session.quote ?? null;
-  const reason = finishReason(session, L, quote);
-  const request = reason !== null;
   const outOfArea = session.inArea === false;
+  const paidFor = moneyMoving(session);
+  // Someone who paid is never asked to "send a request" instead: their booking is finished, or a person takes it.
+  const reason = paidFor ? null : finishReason(session, L, quote);
+  const request = reason !== null;
+  // A customer who paid keeps their steps, whatever happened to the service area since: nobody sends them back to a ZIP form.
+  const stopped = outOfArea && session.status === "active" && !paidFor;
   const pays = !request && Boolean(quote && quote.dueNowCents > 0);
-  const steps = stepsFor(L.def, { mode: L.def.behavior.mode as BookingMode, sizeNeeded: L.plan.needed, outOfArea: outOfArea && session.status === "active", request, pays, detailsFirst: Boolean(L.agreementRule) || session.inArea !== true });
+  const steps = stepsFor(L.def, { mode: L.def.behavior.mode as BookingMode, sizeNeeded: L.plan.needed, outOfArea: stopped, request, pays: pays || paidFor, detailsFirst: Boolean(L.agreementRule) || (session.inArea !== true && !paidFor) });
   const prepared = request || !session.selection ? null : await agreementFor(ctx, session, L, quote);
   const acceptance = session.acceptanceId ? await ctx.db.get(session.acceptanceId) : null;
   const logoUrl = L.settings.profile.logo ? await fileUrl(ctx, L.settings.profile.logo) : null;
@@ -434,7 +484,11 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     request,
     requestWords: reason ? REQUEST_WORDS[reason] ?? null : null,
     outOfArea,
+    /** Which part was refused: the ZIP code itself, or an exact address beyond the company's distance. */
+    outOfAreaPlace: outOfArea && session.address && inArea(L.business, session.postalCode ?? "") !== false ? ("address" as const) : ("zip" as const),
     areaPending: Boolean(session.postalCode && session.inArea === undefined),
+    /** Looking the address up on the map: still running, or it couldn't be placed and the team checks it. */
+    areaLookup: session.address && session.inArea === undefined ? (session.areaLookup ?? null) : null,
     eligible: L.eligible,
     company: {
       name: L.settings.profile.displayName || company.name,
@@ -453,7 +507,10 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     postalCode: session.postalCode ?? null,
     size: L.plan,
     home: session.home,
-    offers: await offersFor(ctx, session, L),
+    // Prices are for places the company serves. Outside them there is nothing to choose from.
+    offers: stopped ? [] : await offersFor(ctx, session, L),
+    /** Everything this booking includes, from the version the customer was quoted. */
+    summary: await summaryOf(ctx, session, L),
     selection: session.selection ?? null,
     quote: quote
       ? {
@@ -511,7 +568,11 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     payment: {
       required: pays,
       state: session.paymentState,
-      provider: payment?.square ? "square" as const : payment?.stripe ? "stripe" as const : L.provider,
+      provider: payment?.square ? ("square" as const) : payment?.stripe ? ("stripe" as const) : L.provider,
+      /** Too small for the provider to take online, so the company has to be contacted. */
+      belowMinimum: pays && !paidFor && quote!.dueNowCents < L.minCents,
+      /** What was actually received, never what was asked for. */
+      paidCents: payment?.status === "succeeded" ? payment.amountCents : 0,
       canPayByCard: L.canPayByCard,
       testMode: L.stripeTestMode,
       paymentId: session.paymentId ?? null,

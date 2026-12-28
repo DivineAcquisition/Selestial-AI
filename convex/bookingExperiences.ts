@@ -37,7 +37,7 @@ import { siteOrigin } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { onlinePaymentState } from "./lib/finance/provider";
-import { stripeState } from "./lib/finance/stripeState";
+import { hasSupply, loadSupply } from "./lib/booking/capacity";
 import { businessSettingsOf } from "./lib/settings/business";
 import { publishedCatalog } from "./lib/services/store";
 import { startingCents } from "./lib/services/engine";
@@ -207,7 +207,7 @@ export const get = companyQuery({
       .order("desc")
       .take(30);
     const published = await publishedCatalog(ctx, ctx.companyId);
-    const stripe = await stripeState(ctx, ctx.companyId);
+    const online = await onlinePaymentState(ctx, ctx.companyId);
     const business = businessSettingsOf(ctx.company);
     const logoUrl = settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null;
     const heroUrl = draft.theme.heroImage ? await fileUrl(ctx, draft.theme.heroImage) : null;
@@ -247,10 +247,13 @@ export const get = companyQuery({
       inherited: {
         timezone: ctx.company.timezone,
         serviceAreas: business.serviceAreas.length,
+        excludedAreas: business.excludedAreas.length,
+        radii: business.radii.length,
         hours: business.hours,
         // The company's chosen provider, Stripe or Square: the same answer publishing and the booking page use.
-        canPayByCard: (await onlinePaymentState(ctx, ctx.companyId)).ready,
-        stripeTestMode: stripe.testMode,
+        canPayByCard: online.ready,
+        paymentProvider: online.provider,
+        stripeTestMode: online.testMode,
         plan: verifiedPlan(ctx.company),
       },
       canDraft: ctx.role === "owner" || ctx.role === "manager",
@@ -267,16 +270,49 @@ function normalizeOrRaw(def: Definition): Definition {
   }
 }
 
+/** The versions customers part-way through a booking are on now, by form. A session keeps the version it started with. */
+async function sessionsUnderWay(ctx: QueryCtx, companyId: Id<"companies">): Promise<Map<string, number[]>> {
+  const recent = await ctx.db
+    .query("bookingSessions")
+    .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
+    .order("desc")
+    .take(200);
+  const out = new Map<string, number[]>();
+  for (const session of recent) {
+    if (session.test || session.status !== "active" || session.expiresAt < Date.now()) continue;
+    out.set(session.experienceId, [...(out.get(session.experienceId) ?? []), session.version]);
+  }
+  return out;
+}
+
+/** Published forms whose payment policy would disappear: their checkout would stop, so the rules can't be saved that way. */
+async function keepLivePolicies(ctx: QueryCtx, companyId: Id<"companies">, before: readonly { id: string; label: string }[], after: readonly { id: string }[]) {
+  const removed = before.filter((policy) => !after.some((p) => p.id === policy.id));
+  if (!removed.length) return;
+  for (const row of await currentExperiences(ctx, companyId, 100)) {
+    if (row.status !== "published" || row.publishedVersion === undefined) continue;
+    const live = (await versionRow(ctx, row, row.publishedVersion))?.definition.behavior;
+    const gone = live?.mode === "instant" ? removed.find((policy) => policy.id === live.paymentPolicyId) : undefined;
+    if (gone) throw userError(`Customers pay with "${gone.label}" on your published form "${row.name}". Choose another payment on that form and publish it, then remove this policy.`);
+  }
+}
+
 /** The company's booking rules, for the rules panel. */
 export const rules = companyQuery({
   args: {},
   handler: async (ctx) => {
     const settings = await bookingSettingsOf(ctx, ctx.company);
     const online = await onlinePaymentState(ctx, ctx.companyId);
+    const underWay = await sessionsUnderWay(ctx, ctx.companyId);
+    // Whether any ready cleaner has said when they work: without one, customers can only ask for a time, and pay nothing.
+    const hasTimes = settings.scheduling.mode === "capacity" && hasSupply(await loadSupply(ctx, ctx.company, Date.now(), Date.now() + 14 * 24 * 60 * 60_000));
     const business = businessSettingsOf(ctx.company);
     return {
       paymentProvider: online.provider,
       paymentReady: online.ready,
+      /** Stripe test mode or Square's sandbox: nothing paid there is real money. */
+      paymentTestMode: online.testMode,
+      paymentMinCents: online.minCents,
       areaCounts: { listed: business.serviceAreas.length, excluded: business.excludedAreas.length, radii: business.radii.length },
       handle: settings.handle ?? null,
       profile: { ...settings.profile, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
@@ -290,8 +326,9 @@ export const rules = companyQuery({
       forms: await Promise.all((await currentExperiences(ctx, ctx.companyId, 100)).map(async (row) => {
         const published = row.status === "published" && row.publishedVersion !== undefined;
         const live = !published ? null : row.draftDiffers ? (await versionRow(ctx, row, row.publishedVersion!))?.definition : row.draft;
-        return { id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published, livePolicyId: live?.behavior.paymentPolicyId ?? null, draftDiffers: row.draftDiffers };
+        return { id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published, liveInstant: live?.behavior.mode === "instant", livePolicyId: live?.behavior.paymentPolicyId ?? null, draftDiffers: row.draftDiffers, publishedVersion: row.publishedVersion ?? null, underWay: underWay.get(row._id)?.length ?? 0, onOlderVersions: (underWay.get(row._id) ?? []).filter((version) => version !== row.publishedVersion).length };
       })),
+      hasTimes,
       canChange: ctx.role === "owner",
     };
   },
@@ -625,6 +662,7 @@ export const saveRules = ownerMutation({
     const current = row?.revision ?? 0;
     if (current !== args.expectedRevision) throw userError("The booking rules were changed somewhere else. Reload to see the latest.");
     const next = normalizeSettings(args);
+    await keepLivePolicies(ctx, ctx.companyId, row?.paymentPolicies ?? [], next.paymentPolicies);
     if (next.handle) {
       const taken = await ctx.db
         .query("bookingSettings")

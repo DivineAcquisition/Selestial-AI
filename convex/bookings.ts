@@ -55,6 +55,8 @@ import { setMilestone } from "./sales";
 import { agentBookingConfirmed } from "./lib/sales/agentBooking";
 import { SALES, view, type Opp } from "./lib/sales/agentOpportunity";
 import { internalMutation } from "./_generated/server";
+import { customerFacingName } from "./lib/booking/settings";
+import { greetingName } from "./lib/greeting";
 
 type MemberCtx = MutationCtx & MemberAccess;
 
@@ -274,10 +276,11 @@ async function sendBookingRequest(ctx: MutationCtx, booking: Doc<"bookings">, ac
   const version = await ctx.db.get(booking.first?.versionId ?? booking.versionId);
   const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
   const pay = booking.requirements.payment;
+  const from = await customerFacingName(ctx, company);
   const lines = [
-    `Hi ${customer.name.split(" ")[0] || "there"},`,
+    `Hi ${greetingName(customer.name)},`,
     "",
-    `Thanks for booking with ${company.name}. Here is what we have for you:`,
+    `Thanks for booking with ${from}. Here is what we have for you:`,
     `${version?.spec.name ?? "Cleaning"}${booking.slot.proposed ? ", proposed for" : ","} ${when}.`,
     `${booking.kind === "recurring" ? "First visit" : "Price"}: ${formatCents(booking.first?.priceCents ?? booking.priceCents)}.`,
   ];
@@ -291,7 +294,7 @@ async function sendBookingRequest(ctx: MutationCtx, booking: Doc<"bookings">, ac
   if (booking.instructions?.customer) lines.push("", booking.instructions.customer);
   lines.push("", "Your booking is confirmed once everything above is done. We'll let you know.");
   const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
-  await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_request", channel: opportunity?.channel ?? channelFor(customer), subject: `Your booking with ${company.name}`, body: lines.join("\n"), links, dedupeKey: `booking-request:${booking._id}`, actor });
+  await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_request", channel: opportunity?.channel ?? channelFor(customer), subject: `Your booking with ${from}`, body: lines.join("\n"), links, dedupeKey: `booking-request:${booking._id}`, actor });
 }
 
 async function startAgreement(ctx: MemberCtx, booking: Doc<"bookings">, pricing: Awaited<ReturnType<typeof priceBooking>>, body: DraftBody): Promise<Id<"agreements">> {
@@ -444,7 +447,7 @@ export const handoff = internalMutation({
       const customer = (await ctx.db.get(booking.customerId))!;
       const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
       const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
-      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${customer.name.split(" ")[0] || "there"},\n\nYou're booked with ${company.name} for ${when}. We'll send a reminder before the visit.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
+      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${await customerFacingName(ctx, company)} for ${when}. We'll send a reminder before the visit.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
     } catch (caught) {
       const problem = caught instanceof Error ? caught.message.slice(0, 300) : "The handoff failed.";
       await ctx.db.patch(booking._id, { handoff: { state: "failed", attempts, problem }, updatedAt: Date.now() });
@@ -562,13 +565,13 @@ export const resend = companyMutation({
     const company = ctx.company;
     const customer = await owned(ctx, booking.customerId);
     const lines = [
-      `A reminder about your booking with ${company.name}.`,
+      `A reminder about your booking with ${await customerFacingName(ctx, company)}.`,
       "",
       `To hold your appointment, please pay ${pay.policy === "deposit" ? `the ${formatCents(pay.dueNowCents)} deposit` : formatCents(pay.dueNowCents)} here:`,
       "{pay}",
     ];
     if (agreement === "sent") lines.push("", "We also sent you the service agreement to review and sign.");
-    await queueSalesMessage(ctx, { company, customer, purpose: "booking_request", channel: channelFor(customer), subject: `Your booking with ${company.name}`, body: lines.join("\n"), links: [{ placeholder: "{pay}", kind: "pay", id: invoice!._id }], dedupeKey: `booking-resend:${booking._id}:${args.clientKey ? args.clientKey.slice(0, 80) : Date.now()}`, actor: byMember(ctx) });
+    await queueSalesMessage(ctx, { company, customer, purpose: "booking_request", channel: channelFor(customer), subject: `Your booking with ${await customerFacingName(ctx, company)}`, body: lines.join("\n"), links: [{ placeholder: "{pay}", kind: "pay", id: invoice!._id }], dedupeKey: `booking-resend:${booking._id}:${args.clientKey ? args.clientKey.slice(0, 80) : Date.now()}`, actor: byMember(ctx) });
     return null;
   },
 });

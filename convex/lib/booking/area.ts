@@ -5,6 +5,8 @@ import { zipSpelling } from "../usStates";
 export function bookingPostalCode(value: string): string | null {
   const code = normalizePostalCode(zipSpelling(value));
   if (/^\d{5}$/.test(code)) return code;
+  // A letter typed for a digit ("021O8", "0210l") is a mistyped ZIP code, not another country's.
+  if (/^[\dOILSB]{5}$/.test(code) && code.replace(/\D/g, "").length >= 3) return null;
   return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9 -]{1,9}[A-Z0-9]$/.test(code) ? code : null;
 }
 

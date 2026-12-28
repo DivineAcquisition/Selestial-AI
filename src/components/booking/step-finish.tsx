@@ -2,26 +2,22 @@
 
 /**
  * Property details and the agreement, checkout, and confirmation: the reference's last three screens.
- * Checkout is one centered column of stacked cards; payment is the company's own Stripe account; and
+ * Checkout is one centered column of stacked cards; payment goes through the company's own provider (payment.tsx); and
  * the confirmation says exactly which state the booking is in, never more.
  */
-import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
-import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
-import { ArrowLeft, Bank, CalendarBlank, CalendarCheck, CheckCircle, Clock, Envelope, House, Lock, MapPin, PencilSimple, Receipt, ShieldCheck, Sparkle, Star, WarningCircle } from "@phosphor-icons/react";
-import { useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Bank, CalendarBlank, CalendarCheck, CheckCircle, Clock, Envelope, House, Lock, MapPin, PencilSimple, Receipt, ShieldCheck, Sparkle, WarningCircle } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
 
 import { AddressSearchInput, type SuggestionLook } from "@/components/address-search";
 import { cn } from "@/lib/utils";
 
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import type { CustomQuestion } from "../../../convex/lib/booking/definition";
 import { copyOf, sectionOn, useBooking } from "./context";
-import { BottomBar, Editable, Field, Notice, Pill, StepHeading } from "./parts";
+import { BottomBar, Editable, Field, focusField, Notice, Pill, StepHeading } from "./parts";
+import { Payment } from "./payment";
 import { Faqs } from "./step-service";
 import { TrustRow } from "./step-start";
+import { SummaryDetails, useSlow } from "./summary";
 import { moneyExact } from "./theme";
 
 import { Checkbox, ChoiceChips, RadioButtonGroup, Select } from "@/components/ui/selection";
@@ -196,10 +192,20 @@ export function DetailsStep() {
   const [zipNote, setZipNote] = useState<string | null>(null);
   if (!view) return null;
   const questions = view.questions.filter((q) => !q.showIf || (q.showIf.kind === "answer_equals" ? String(answers[q.showIf.questionId]) === q.showIf.value : true));
-  const missing = questions.filter((q) => q.required && (answers[q.id] === undefined || answers[q.id] === "") && !(q.purpose === "access" && view.accessSaved));
-  const ready = address.line1.trim() && address.city.trim() && address.region.trim() && missing.length === 0;
+  const missing = [
+    ...(address.line1.trim() ? [] : [{ id: "bk-line1", label: "Street address" }]),
+    ...(address.city.trim() ? [] : [{ id: "bk-city", label: "City" }]),
+    ...(address.region.trim() ? [] : [{ id: "bk-state", label: "State" }]),
+    ...questions.filter((q) => q.required && (answers[q.id] === undefined || answers[q.id] === "" || (Array.isArray(answers[q.id]) && (answers[q.id] as string[]).length === 0)) && !(q.purpose === "access" && view.accessSaved)).map((q) => ({ id: `bk-q-${q.id}`, label: q.label })),
+  ];
+  const paidFor = view.payment.state === "succeeded" || view.payment.state === "simulated";
   const agreementPending = Boolean(view.agreement && !view.agreement.accepted);
   const save = async () => {
+    if (missing.length) {
+      setError(`Please add: ${missing.map((m) => m.label).join(", ")}.`);
+      focusField(missing[0]!.id);
+      return;
+    }
     setBusy(true);
     setError(null);
     const clean: Record<string, string | number | boolean | string[]> = {};
@@ -207,6 +213,8 @@ export function DetailsStep() {
     const result = await actions.setDetails({ line1: address.line1, ...(address.line2.trim() ? { line2: address.line2 } : {}), city: address.city, region: address.region, postalCode: address.postalCode }, clean);
     setBusy(false);
     if (!result.ok) return setError(result.why);
+    // Paid already: finishing the details finishes the booking, and the page follows its new state by itself.
+    if (paidFor || result.outOfArea) return;
     if (result.complete && (!view.agreement || view.agreement.accepted)) next();
   };
   return (
@@ -219,7 +227,7 @@ export function DetailsStep() {
           </div>
           <Editable id="copy:details" label="the heading">
             <h1 data-editable-text className="text-lg font-semibold tracking-tight @3xl:text-xl">{copy.title}</h1>
-            <p data-editable-text className="mx-auto max-w-sm text-sm text-[color:var(--bk-muted-text)]">{view.payment.state === "succeeded" ? "Your payment is received. Add these details to finish your booking." : copy.subtitle}</p>
+            <p data-editable-text className="mx-auto max-w-sm text-sm text-[color:var(--bk-muted-text)]">{paidFor ? "Payment received. Your time is held for you: add these details to finish your booking. You won't be asked to pay again." : copy.subtitle}</p>
           </Editable>
         </div>
         <form
@@ -285,11 +293,11 @@ export function DetailsStep() {
             </Editable>
           ) : null}
           {error ? <Notice tone="bad" title={error} /> : null}
-          <button type="submit" disabled={!ready || busy} className="bk-btn h-12 w-full text-base @3xl:h-14">
-            {busy ? "Saving…" : view.agreement && !view.agreement.accepted ? "Save details" : copy.button || "Continue"}
+          <button type="submit" disabled={busy} className="bk-btn h-12 w-full text-base @3xl:h-14">
+            {busy ? "Saving…" : view.agreement && !view.agreement.accepted ? "Save details" : paidFor ? "Finish my booking" : copy.button || "Continue"}
           </button>
           {view.address ? <Agreement /> : null}
-          {view.address && !agreementPending && view.states.answers === "complete" ? (
+          {view.address && !agreementPending && !paidFor && view.states.answers === "complete" ? (
             <button type="button" onClick={next} className="bk-btn-outline h-11 w-full">
               Continue to checkout
             </button>
@@ -302,173 +310,6 @@ export function DetailsStep() {
 }
 
 // ── Checkout ─────────────────────────────────────────────────────────────────────────────────────
-
-const stripes = new Map<string, Promise<Stripe | null>>();
-function stripeFor(publishableKey: string, accountId: string) {
-  const id = `${publishableKey}:${accountId}`;
-  if (!stripes.has(id)) stripes.set(id, loadStripe(publishableKey, { stripeAccount: accountId }));
-  return stripes.get(id)!;
-}
-
-function PaymentHelp() {
-  const { company } = useBooking();
-  return (
-    <Notice tone="warn" title="We couldn’t load your secure checkout">
-      <p>Reload to check this payment. If you already submitted it, check with {company.name} before trying again.</p>
-      <button type="button" className="bk-btn-outline mt-3 h-11 w-full" onClick={() => window.location.reload()}>Reload checkout</button>
-    </Notice>
-  );
-}
-
-function useSlowLoad(waiting: boolean) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = window.setTimeout(() => setSlow(true), 20000);
-    return () => window.clearTimeout(timer);
-  }, [waiting]);
-  return waiting && slow;
-}
-
-function PayForm({ paymentId, amountCents }: { paymentId: string; amountCents: number }) {
-  const stripe = useStripe();
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const slow = useSlowLoad(!loaded);
-  const elements = useElements();
-  const { actions } = useBooking();
-  const { busy, problem, checkOnly, submit } = usePaymentConfirmation();
-  if (failed) return <PaymentHelp />;
-  return (
-    <form
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (!loaded || !stripe || !elements) return;
-        await submit(() => {
-          const url = new URL(window.location.href);
-          url.search = `?payment=${paymentId}`;
-          return stripe.confirmPayment({ elements, confirmParams: { return_url: url.toString() }, redirect: "if_required" });
-        }, () => actions.paymentReturned(paymentId));
-      }}
-      className="space-y-4"
-    >
-      <div className="rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4">
-        {!loaded ? <p role="status">Loading the Stripe card form…</p> : null}
-        <PaymentElement options={{ layout: "tabs" }} onReady={() => setLoaded(true)} onLoadError={() => setFailed(true)} />
-        {slow ? <PaymentHelp /> : null}
-      </div>
-      {checkOnly && !busy && !problem ? <p role="status" className="my-2 text-sm">Waiting for confirmation. Checking status won’t submit again.</p> : null}
-      {problem ? <Notice tone="bad" title={problem} /> : null}
-      <button type="submit" disabled={!stripe || !elements || !loaded || busy} className="bk-btn h-14 w-full text-lg">
-        {checkOnly ? (busy ? "Checking…" : "Check payment status") : busy ? "Paying…" : `Pay ${moneyExact(amountCents)}`}
-      </button>
-    </form>
-  );
-}
-
-function Payment() {
-  const { token, view, actions } = useBooking();
-  const squareBack = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("square");
-  const [paymentId, setPaymentId] = useState<string | null>(view?.payment.paymentId && (view.payment.state === "started" || view.payment.state === "processing" || view.payment.state === "succeeded") ? view.payment.paymentId : null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const attempt = useQuery(api.bookingSessions.paymentAttempt, token && paymentId ? { token, paymentId: paymentId as Id<"payments"> } : "skip");
-  const waiting = Boolean(paymentId && (attempt === undefined || attempt?.preparing || attempt?.status === "checking"));
-  const slow = useSlowLoad(waiting);
-  const publishableKey = attempt?.publishableKey ?? null;
-  const accountId = attempt?.accountId ?? null;
-  const stripe = useMemo(() => (publishableKey && accountId ? stripeFor(publishableKey, accountId).catch(() => null) : null), [publishableKey, accountId]);
-  useEffect(() => {
-    if (!paymentId || typeof window === "undefined") return;
-    const search = new URLSearchParams(window.location.search);
-    // Back from a card check or Square's checkout: ask the provider now. Being sent back proves nothing.
-    if (search.get("redirect_status") || search.get("square") === paymentId) void actions.paymentReturned(paymentId);
-  }, [paymentId, actions]);
-  if (!view) return null;
-  const ready = view.blockers.every((b) => b === "The payment hasn't been received.");
-  if (view.test) {
-    return (
-      <div className="space-y-3">
-        <Notice tone="warn" title="Test booking">
-          Nothing is charged. This shows the payment step and lets you finish the flow.
-        </Notice>
-        <button type="button" disabled={!ready || busy} onClick={async () => { setBusy(true); const r = await actions.simulatePayment(); setBusy(false); if (!r.ok) setError(r.why); }} className="bk-btn h-14 w-full text-lg">
-          Simulate paying {moneyExact(view.quote?.dueNowCents ?? 0)}
-        </button>
-        {error ? <Notice tone="bad" title={error} /> : null}
-      </div>
-    );
-  }
-  if (view.payment.state === "succeeded") return <Notice tone="good" title="Payment received">Finishing your booking…</Notice>;
-  if (view.payment.state === "processing") return <Notice tone="info" title="Your payment is processing">Please don’t pay again.</Notice>;
-  const provider = view.payment.provider === "square" ? "Square" : "Stripe";
-  if (!view.payment.canPayByCard) return <Notice tone="warn" title="Online payment isn't available right now">Please contact the company to finish your booking.</Notice>;
-  if (!paymentId || attempt?.status === "failed" || attempt?.status === "canceled") {
-    return (
-      <div className="space-y-3">
-        {attempt?.status === "failed" || attempt?.status === "canceled" ? <Notice tone="bad" title="That payment didn't go through">{attempt.problem ?? "Nothing was charged. You can try again."}</Notice> : null}
-        {!ready ? <Notice tone="info" title="Before paying">{view.blockers.filter((b) => b !== "The payment hasn't been received.").join(" ")}</Notice> : null}
-        {error ? <Notice tone="bad" title={error} /> : null}
-        <button
-          type="button"
-          disabled={!ready || busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            const r = await actions.startPayment();
-            setBusy(false);
-            if (!r.ok) setError(r.why);
-            else if (r.paymentId) setPaymentId(r.paymentId);
-            else setError("Reload to check the payment status before continuing.");
-          }}
-          className="bk-btn h-14 w-full text-lg"
-        >
-          {busy ? "Preparing…" : `Open ${provider} checkout · ${moneyExact(view.quote?.dueNowCents ?? 0)}`}
-        </button>
-      </div>
-    );
-  }
-  if (slow || attempt === null) return <PaymentHelp />;
-  if (waiting) {
-    return (
-      <div className="space-y-3 py-2" aria-busy="true">
-        <div className="h-12 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />
-        <div className="h-12 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />
-        <p className="text-center text-sm text-[color:var(--bk-muted-text)]">Preparing {provider} checkout…</p>
-      </div>
-    );
-  }
-  if (attempt?.status === "processing") return <Notice tone="info" title="Your payment is processing">This page updates when it clears. You don&apos;t need to pay again.</Notice>;
-  if (attempt?.status === "succeeded") return <Notice tone="good" title="Payment received">Finishing your booking…</Notice>;
-  if (attempt && attempt.amountCents !== view.quote?.dueNowCents) return <PaymentHelp />;
-  if (attempt?.checkoutUrl !== undefined && attempt?.checkoutUrl !== null && squareBack === paymentId && !attempt.problem) {
-    return (
-      <Notice tone="info" title="We're checking whether your payment completed">
-        This page updates on its own. Please don&apos;t pay again; nothing will be charged twice.{" "}
-        <a href={attempt.checkoutUrl} target="_top" className="font-semibold underline underline-offset-4">
-          I didn&apos;t finish paying
-        </a>
-      </Notice>
-    );
-  }
-  if (attempt?.checkoutUrl) {
-    return (
-      <div className="space-y-3">
-        {attempt.problem ? <Notice tone="bad" title="Square declined the payment">{attempt.problem}</Notice> : null}
-        <a href={attempt.checkoutUrl} target="_top" className="bk-btn flex h-14 w-full items-center justify-center text-lg">
-          {attempt.problem ? "Try another card on Square" : `Continue to Square to pay ${moneyExact(attempt.amountCents)}`}
-        </a>
-        <p className="text-center text-xs text-[color:var(--bk-muted-text)]">You&apos;ll pay on Square&apos;s secure checkout, then come back here to finish.</p>
-      </div>
-    );
-  }
-  if (!stripe || !attempt?.clientSecret) return <PaymentHelp />;
-  return (
-    <Elements key={paymentId} stripe={stripe} options={{ clientSecret: attempt.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: getComputedStyle(document.documentElement).getPropertyValue("--bk-brand") || "#6838ef", borderRadius: "10px" } } }}>
-      <PayForm key={paymentId} paymentId={paymentId} amountCents={attempt.amountCents} />
-    </Elements>
-  );
-}
 
 function Row({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
@@ -506,20 +347,21 @@ function NextSteps({ title = "What happens next" }: { title?: string }) {
 }
 
 export function CheckoutStep() {
-  const { def, view, actions, go, back } = useBooking();
+  const { def, view, actions, go, back, company } = useBooking();
   const copy = copyOf(def, "checkout").copy;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const holdLeft = useHoldLeft(view?.holdExpiresAt ?? null);
+  const lookupSlow = useSlow(view?.areaLookup?.state === "pending", 12_000);
   if (!view) return null;
   const quote = view.quote;
-  const offer = view.offers.find((o) => o.serviceKey === quote?.serviceKey);
-  const extras = (view.selection?.addOns ?? []).flatMap((selected) => {
-    const item = offer?.extras.find((extra) => extra.id === selected.id);
-    return item && !item.included && selected.quantity > 0 ? [`${item.label}${selected.quantity > 1 ? ` × ${selected.quantity}` : ""}`] : [];
-  });
+  const summary = view.summary;
+  const name = summary?.name ?? "—";
   const pays = view.payment.required;
   const request = view.request;
+  const checkingArea = request && view.areaLookup?.state === "pending" && !lookupSlow;
+  const changed = view.states.quote === "changed" && quote !== null && quote.grandTotalCents !== null;
+  const dueChanged = changed && view.accepted?.grandTotalCents === quote!.grandTotalCents;
 
   const finish = async () => {
     setBusy(true);
@@ -528,15 +370,25 @@ export function CheckoutStep() {
     setBusy(false);
     if (!result.ok) setError(result.why);
   };
+  const accept = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await actions.acceptQuote(quote!.inputHash, quote!.grandTotalCents!, quote!.dueNowCents);
+    setBusy(false);
+    if (!result.ok) setError(result.why);
+  };
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-6">
-      <StepHeading id="copy:checkout" title={copy.title} subtitle={request ? (view.requestWords ?? copy.subtitle) : pays && quote ? `${quote.policyWords}. ${quote.balanceTerms}`.trim() : copy.subtitle} size="lg" />
-      {view.states.quote === "changed" && quote?.grandTotalCents !== null && quote ? (
-        <Notice tone="warn" title={`The price is now ${moneyExact(quote.grandTotalCents!)}`}>
-          Review the new total and payment terms. The amount due now is {moneyExact(quote.dueNowCents)}.
-          <button type="button" className="bk-btn mt-3 h-10 w-full" onClick={() => void actions.acceptQuote(quote.inputHash, quote.grandTotalCents!)}>
-            Accept {moneyExact(quote.grandTotalCents!)}
+      <StepHeading id="copy:checkout" title={copy.title} subtitle={request ? (view.requestWords ?? copy.subtitle) : pays && quote ? `${quote.policyWords}.${quote.balanceCents > 0 && quote.balanceTerms ? ` The rest: ${quote.balanceTerms.replace(/\.?$/, ".")}` : ""}` : copy.subtitle} size="lg" />
+      {changed && !request ? (
+        <Notice tone="warn" title={dueChanged ? `The amount due today is now ${moneyExact(quote!.dueNowCents)}` : `The price is now ${moneyExact(quote!.grandTotalCents!)}`}>
+          <p>
+            {dueChanged && view.accepted ? `It was ${moneyExact(view.accepted.dueNowCents)}. Your total is still ${moneyExact(quote!.grandTotalCents!)}` : `${view.accepted ? `It was ${moneyExact(view.accepted.grandTotalCents)}. ` : ""}${moneyExact(quote!.dueNowCents)} is due today`}
+            {quote!.balanceCents > 0 ? `, with ${moneyExact(quote!.balanceCents)} due later.` : "."} Nothing is charged until you accept.
+          </p>
+          <button type="button" disabled={busy} className="bk-btn mt-3 h-11 w-full" onClick={() => void accept()}>
+            {busy ? "Saving…" : dueChanged ? `Accept ${moneyExact(quote!.dueNowCents)} due today` : `Accept ${moneyExact(quote!.grandTotalCents!)}`}
           </button>
         </Notice>
       ) : null}
@@ -558,8 +410,8 @@ export function CheckoutStep() {
           <Sparkle className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {request ? "Your request" : "Your booking"}
         </p>
         <div className="space-y-3">
-          <Row icon={null} label="Service" value={offer?.name ?? "—"} />
-          {quote?.scheduleLabel ? <Row icon={null} label="How often" value={quote.scheduleLabel} /> : null}
+          <Row icon={null} label="Service" value={name} />
+          <Row icon={null} label="How often" value={summary?.frequency ?? "One time"} />
           {quote ? <Row icon={<Clock className="h-3.5 w-3.5" aria-hidden />} label="About" value={`${Math.round((quote.elapsedMinutes / 60) * 2) / 2} hours${quote.crew > 1 ? `, ${quote.crew} cleaners` : ""}`} /> : null}
           <hr className="border-[color:var(--bk-hairline)]" />
           {view.schedule ? (
@@ -577,7 +429,10 @@ export function CheckoutStep() {
           <div className="space-y-2 text-sm" aria-label="Price breakdown">
             {quote.lines.filter((l) => l.kind !== "billed_later").map((line) => (
               <div key={line.key} className="flex items-baseline justify-between gap-4">
-                <span>{line.kind === "base" ? (offer?.name ?? line.label) : line.label}</span>
+                <span>
+                  {line.kind === "base" ? name : line.label}
+                  {line.kind === "add_on" && line.detail && !line.detail.startsWith("1 × ") ? <span className="block text-xs text-[color:var(--bk-muted-text)]">{line.detail}</span> : null}
+                </span>
                 <span className="font-medium tabular-nums">{line.amountCents < 0 ? "−" : ""}{moneyExact(Math.abs(line.amountCents))}</span>
               </div>
             ))}
@@ -620,43 +475,45 @@ export function CheckoutStep() {
         </div>
       ) : null}
 
-      {sectionOn(def, "checkout", "included") && offer && (offer.included.length || offer.excluded.length || extras.length) ? (
+      {summary && (summary.property.length || summary.extras.length || (sectionOn(def, "checkout", "included") && (summary.itemCount || summary.excluded.length))) ? (
         <Editable id="section:included" label="what's included" className="bk-card p-5 text-left">
-          <p className="mb-3 flex items-center gap-2 text-base font-semibold">
-            <Star className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> What&apos;s included
-          </p>
-          <div className="grid gap-1.5 text-sm">
-            {offer.included.map((item, index) => (
-              <div key={`${index}-${item}`} className="flex items-start gap-2">
-                <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
-                <span className="text-[color:var(--bk-muted-text)]">{item}</span>
-              </div>
-            ))}
-            {extras.length ? <p className="mt-2 text-sm">Selected extras · {extras.join(", ")}</p> : null}
-            {offer.excluded.length ? <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">Not included: {offer.excluded.join("; ")}.</p> : null}
-          </div>
+          <SummaryDetails summary={summary} showIncluded={sectionOn(def, "checkout", "included")} />
         </Editable>
       ) : null}
 
       {sectionOn(def, "checkout", "next_steps") && def.content.nextSteps.length ? <NextSteps /> : null}
       {sectionOn(def, "checkout", "faq") && def.content.faqs.length ? <Faqs /> : null}
 
+      <div id="bk-finish" className="scroll-mt-28">
       <Editable id="payment" label="payment" className="bk-card p-5 text-left @2xl:p-6">
         <p className="flex items-center gap-2 text-lg font-semibold">
           {pays ? <Bank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> : <Receipt className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />}
           {pays ? "Payment details" : request ? "Send your request" : "Confirm your booking"}
         </p>
         <p className="mb-4 mt-1 text-sm text-[color:var(--bk-muted-text)]">{pays && quote ? `Pay ${moneyExact(quote.dueNowCents)} now${quote.balanceCents > 0 ? ` · ${moneyExact(quote.balanceCents)} later` : ""}` : request ? "Nothing is charged." : "Nothing is charged now."}</p>
-        {view.eligible?.ok === false ? (
-          <Notice tone="warn" title={view.eligible.why ?? "Online booking is unavailable right now."} />
+        {view.eligible?.ok === false && view.payment.state !== "succeeded" && view.payment.state !== "processing" ? (
+          <Notice tone="warn" title={view.eligible.why ?? "Online booking is unavailable right now."}>
+            Nothing was charged and your booking isn&apos;t confirmed.
+          </Notice>
         ) : pays ? (
           <Payment />
         ) : (
           <>
             {!request && view.blockers.length ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
             {error ? <div className="mt-3"><Notice tone="bad" title={error} /></div> : null}
-            <button type="button" disabled={busy || (!request && view.blockers.length > 0)} onClick={() => void finish()} className="bk-btn mt-3 h-14 w-full text-lg">
-              {busy ? "Sending…" : request ? "Send request" : copy.button || "Confirm booking"}
+            {request ? (
+              checkingArea ? (
+                <Notice tone="info" title="Checking your address">
+                  <p>We&apos;re making sure {company.name} serves it. This takes a few seconds.</p>
+                </Notice>
+              ) : (
+                <Notice tone="info" title="This sends a request, not a booking">
+                  <p>No card is needed and no time is reserved. {company.name} replies to agree the next step with you.</p>
+                </Notice>
+              )
+            ) : null}
+            <button type="button" disabled={busy || checkingArea || (!request && view.blockers.length > 0)} onClick={() => void finish()} className="bk-btn mt-3 h-14 w-full text-lg">
+              {busy ? "Sending…" : checkingArea ? "Checking your address…" : request ? "Send request" : copy.button || "Confirm booking"}
             </button>
           </>
         )}
@@ -671,6 +528,7 @@ export function CheckoutStep() {
           ) : null}
         </div>
       </Editable>
+      </div>
       {sectionOn(def, "checkout", "trust") ? <TrustRow /> : null}
       {back ? (
         <div className="hidden @3xl:block">
@@ -679,7 +537,7 @@ export function CheckoutStep() {
           </button>
         </div>
       ) : null}
-      <BottomBar onBack={back ?? undefined} continueLabel="Pay" priceCents={pays ? quote?.dueNowCents : undefined} priceLabel="Due now" />
+      <BottomBar onBack={back ?? undefined} onContinue={() => document.getElementById("bk-finish")?.scrollIntoView({ block: "center" })} continueLabel={pays ? "Go to payment" : request ? "Go to send request" : "Go to confirm"} priceCents={pays && view.payment.state !== "succeeded" ? quote?.dueNowCents : undefined} priceLabel="Due now" />
     </div>
   );
 }
@@ -706,7 +564,7 @@ function ics(view: NonNullable<ReturnType<typeof useBooking>["view"]>, company: 
 }
 
 export function ConfirmationStep() {
-  const { def, view, company, actions } = useBooking();
+  const { def, view, company, actions, startOver } = useBooking();
   const copy = copyOf(def, "confirmation").copy;
   const [access, setAccess] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
@@ -719,9 +577,39 @@ export function ConfirmationStep() {
   const requested = status === "requested";
   const attention = status === "needs_attention";
   const paidWaiting = !confirmed && view.payment.state === "succeeded" && !attention;
-  const tone = confirmed ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Confirmed" } : requested ? { pill: "brand" as const, label: "Request received" } : attention ? { pill: "warn" as const, label: "Payment received" } : paidWaiting ? { pill: "warn" as const, label: "Payment received" } : { pill: "muted" as const, label: "In progress" };
-  const title = confirmed ? copy.title : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your time." : paidWaiting ? "Your payment is received." : "Almost there.";
-  const body = confirmed ? copy.subtitle : requested ? def.content.requestBody : attention ? `${company.name} will contact you shortly to confirm a time. Nothing else is charged.` : paidWaiting ? "Finishing your booking — add any missing details." : "";
+  const processing = !confirmed && view.payment.state === "processing";
+  // A question about an area the company doesn't serve is neither a booking nor a request for one.
+  const inquiry = requested && view.outOfArea;
+  const summary = view.summary;
+  const paidCents = view.test ? (view.payment.state === "simulated" ? (view.quote?.dueNowCents ?? 0) : 0) : view.payment.paidCents;
+  const total = view.quote?.grandTotalCents ?? null;
+  const tone = confirmed
+    ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Booking confirmed" }
+    : inquiry
+      ? { pill: "brand" as const, label: "Question sent" }
+      : requested
+        ? { pill: "brand" as const, label: "Request received" }
+        : attention
+          ? { pill: "warn" as const, label: "Needs attention" }
+          : paidWaiting
+            ? { pill: "warn" as const, label: "Payment received — details needed" }
+            : processing
+              ? { pill: "muted" as const, label: "Payment processing" }
+              : { pill: "muted" as const, label: "In progress" };
+  const title = confirmed ? copy.title : inquiry ? "Thanks. We've got your question." : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
+  const body = confirmed
+    ? copy.subtitle
+    : inquiry
+      ? `This isn't a booking: nothing is reserved and nothing is charged. ${company.name} will contact you if they can serve ${view.postalCode}.`
+      : requested
+        ? `${def.content.requestBody} No time is reserved until ${company.name} confirms it with you.`
+        : attention
+          ? `Something needs a person before your visit is set. ${company.name} has your payment and will contact you. Please don't pay or book again.`
+          : paidWaiting
+            ? "Add the missing details to finish your booking. You won't be asked to pay again."
+            : processing
+              ? "This page updates when it clears. Please don't pay again."
+              : "";
   return (
     <div className="px-2 py-4 @3xl:px-4 @3xl:py-12">
       <div className="mx-auto max-w-3xl">
@@ -742,7 +630,7 @@ export function ConfirmationStep() {
           <div className="space-y-4 px-4 pb-6 @3xl:space-y-8 @3xl:px-6">
             <div className="rounded-[var(--bk-radius)] border border-[rgb(var(--bk-brand-rgb)/0.2)] bg-[rgb(var(--bk-brand-rgb)/0.05)] p-4 text-left @3xl:p-6">
               <p className="mb-3 flex items-center gap-2 text-base font-semibold @3xl:text-xl">
-                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Your booking details
+                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested ? "What you asked for" : "Your booking details"}
               </p>
               <div className="grid gap-3">
                 {view.schedule ? (
@@ -751,10 +639,14 @@ export function ConfirmationStep() {
                     <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="Arrival" value={view.schedule.windowLabel} />
                   </>
                 ) : null}
-                <Row icon={<House className="h-4 w-4" aria-hidden />} label="Service" value={view.offers.find((o) => o.serviceKey === view.quote?.serviceKey)?.name ?? "—"} />
+                {summary ? <Row icon={<House className="h-4 w-4" aria-hidden />} label="Service" value={summary.name} /> : null}
+                {summary && !inquiry ? <Row icon={null} label="How often" value={summary.frequency ?? "One time"} /> : null}
+                {summary && view.quote && !inquiry ? <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="About" value={`${Math.round((view.quote.elapsedMinutes / 60) * 2) / 2} hours`} /> : null}
+                {inquiry ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="ZIP code" value={view.postalCode ?? "—"} /> : null}
                 {view.address ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="Location" value={`${view.address.line1}, ${view.address.city}, ${view.address.region}`} /> : null}
-                {view.payment.state === "succeeded" || view.payment.state === "simulated" ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Paid" value={moneyExact(view.quote?.dueNowCents ?? 0)} /> : null}
-                {view.quote && view.quote.balanceCents > 0 && (view.payment.state === "succeeded" || view.payment.state === "simulated") ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(view.quote.balanceCents)} /> : null}
+                {total !== null && !inquiry ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested ? "Estimate" : "Total"} value={moneyExact(total)} /> : null}
+                {paidCents > 0 ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : "Paid"} value={moneyExact(paidCents)} /> : null}
+                {total !== null && !requested && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
                 <Row icon={<Envelope className="h-4 w-4" aria-hidden />} label="Reference" value={view.confirmation.reference} />
               </div>
               {confirmed && view.schedule && !view.test ? (
@@ -763,7 +655,12 @@ export function ConfirmationStep() {
                 </a>
               ) : null}
             </div>
-            {sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
+            {summary && !inquiry ? (
+              <div className="bk-card p-5">
+                <SummaryDetails summary={summary} showIncluded={sectionOn(def, "checkout", "included")} />
+              </div>
+            ) : null}
+            {!inquiry && sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
             {sectionOn(def, "confirmation", "trust") ? <TrustRow /> : null}
             {confirmed && !view.test ? (
               <div className="bk-card space-y-4 p-5 text-left">
@@ -784,6 +681,11 @@ export function ConfirmationStep() {
                 </button>
                 {saved ? <p role="status" className="text-sm text-[color:var(--bk-muted-text)]">{saved}</p> : null}
               </div>
+            ) : null}
+            {startOver && (confirmed || requested) && !view.test ? (
+              <button type="button" onClick={startOver} className="mx-auto block min-h-11 text-sm font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
+                {inquiry ? "Try another ZIP code" : "Book another visit"}
+              </button>
             ) : null}
             <p className="text-center text-xs text-[color:var(--bk-muted-text)] @3xl:text-sm">{company.email ? `Questions? Email ${company.email}` : company.phone ? `Questions? Call ${company.phone}` : null}</p>
           </div>
