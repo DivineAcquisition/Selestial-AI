@@ -30,6 +30,7 @@ import { dueProblem } from "./lib/sales/agentFollowUps";
 import { currentQuote, view } from "./lib/sales/agentOpportunity";
 import { quoteService } from "./lib/sales/agentQuotes";
 import { quoteReminderDesign } from "./lib/sales/quoteRule";
+import { agentSender } from "./lib/messaging/sender";
 import { aiTextProblem, APPLICATION_REMINDER_SPEC, cleanDesign, QUOTE_REMINDER_SPEC } from "./lib/workflows/messageDesign";
 import { messageWriter, type WriteInput } from "./lib/workflows/messageWriter";
 import { KIND_WORDS } from "./lib/workflows/quoteWords";
@@ -104,7 +105,7 @@ export const recruiterReminder = internalAction({
     const written = await writer.write(loaded.input);
     await recordMeter(ctx, meter, { agent: "recruiter", task: "recruiter.reminder_writing", executionId });
     // Code decides whether the words may be used: the designer's checks, then Recruiter's own grounding check.
-    const problem = written.text ? (aiTextProblem(written.text, APPLICATION_REMINDER_SPEC, loaded.input.part, loaded.approved) ?? checkDraft(written.text.replace(/\{[a-z_]+\}/g, ""), loaded.grounding)) : written.why;
+    const problem = written.text ? (aiTextProblem(written.text, APPLICATION_REMINDER_SPEC, loaded.input.part, loaded.approved, loaded.input.company) ?? checkDraft(written.text.replace(/\{[a-z_]+\}/g, ""), loaded.grounding)) : written.why;
     await ctx.runMutation(internal.workflowWriting.settleRecruiter, {
       findingId: args.findingId,
       executionId,
@@ -194,7 +195,7 @@ export const salesInput = internalQuery({
     const quote = await currentQuote(ctx, opportunity);
     if (!quote || quote.status !== "sent") return null;
     const facts = [`Service: ${quoteService(quote)}`, `Kind of work: ${KIND_WORDS[opportunity.agent.kind]}`, "Where they are: they have the quote and haven't answered it yet.", `This is reminder ${followUp.attempt} of ${followUp.maxAttempts}.`];
-    const input: WriteInput = { kind: "quote_reminder", part: design.mode === "personalize" ? "line" : "body", company: company.name, channel: opportunity.agent.channel, facts, template: design.mode === "personalize" ? `${design.body}` : null, instructions: design.instructions ?? null };
+    const input: WriteInput = { kind: "quote_reminder", part: design.mode === "personalize" ? "line" : "body", company: await agentSender(ctx, company), channel: opportunity.agent.channel, facts, template: design.mode === "personalize" ? `${design.body}` : null, instructions: design.instructions ?? null };
     // The owner's own words count as approved: they published them.
     return { input, approved: [facts.join("\n"), design.instructions, design.body, design.subject].filter(Boolean).join("\n") };
   },
@@ -256,7 +257,7 @@ export async function writeQuoteReminder(ctx: ActionCtx, followUpId: Id<"salesFo
     written = { text: null, why: "AI didn't answer in time.", byModel: false };
   }
   await recordMeter(ctx, meter, { agent: "sales", task: "sales.reminder_writing", executionId });
-  const problem = written.text ? aiTextProblem(written.text, QUOTE_REMINDER_SPEC, loaded.input.part, loaded.approved) : (written.why ?? "AI wrote nothing usable.");
+  const problem = written.text ? aiTextProblem(written.text, QUOTE_REMINDER_SPEC, loaded.input.part, loaded.approved, loaded.input.company) : (written.why ?? "AI wrote nothing usable.");
   if (!written.text || problem) return { note: problem ?? "AI wrote nothing usable.", executionId, charged: false };
   return { written: loaded.input.part === "line" ? { line: written.text.trim() } : { body: written.text.trim() }, executionId, charged: written.byModel };
 }

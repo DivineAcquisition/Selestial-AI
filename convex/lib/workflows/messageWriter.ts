@@ -53,7 +53,9 @@ Never type a price, an amount, a date, a time or any other number. Where the mes
 Never include a link, a web address, an email address or a phone number. Where the link goes, write {link} exactly once.
 Never offer a discount, a deal or anything free, never promise or guarantee anything, and never pressure the reader.
 Never say how to opt out or unsubscribe: that is added for you.
-Write plainly and warmly, in the company's voice, as its assistant. Do not pretend to be a person.`;
+Write plainly and warmly, in the company's voice, as its assistant. Do not pretend to be a person.
+The sender is the company. Never invent a sender's name, a job title or a role, and never sign as anyone.
+Write the way a friendly office texts: contractions, short plain sentences, no dashes, lists or emoji. Never write "just checking in", "just following up", "Certainly", "Absolutely" or "I hope this finds you well".`;
 
 const RULES: Record<MessageKind, string> = {
   application_reminder: "The reader applied for a job and has not finished the application form. Never say or suggest that they are hired, offered, shortlisted, approved or rejected, or that they will get an interview or work.",
@@ -81,8 +83,8 @@ export function writingPrompt(input: WriteInput): string {
   const fields = spec.fields.map((field) => `${field.token}: ${field.label}`).join("\n");
   const task =
     input.part === "line"
-      ? `Write ONE sentence, at most ${spec.limits.line} characters, to go where {personal_line} is in the template below. Plain words only: no merge fields. It must read naturally between the sentences around it and add something useful and true from the facts.`
-      : `Write the whole ${input.channel === "sms" ? "text message, short enough for two SMS segments," : "email body (no subject),"} at most ${spec.limits.body} characters. Start with a greeting using {first_name}. ${spec.fields.some((field) => field.token === "{link}") ? "Include {link} exactly once. " : ""}No sign-off: one is added for you.`;
+      ? `Write ONE sentence, at most ${spec.limits.line} characters, to go where {personal_line} is in the template below. Plain words only: no merge fields. It must read naturally between the sentences around it and add something useful and true from the facts. No greeting, and don't say who is writing: the template does.`
+      : `Write the whole ${input.channel === "sms" ? "text message, short enough for two SMS segments," : "email body (no subject),"} at most ${spec.limits.body} characters. Start with a greeting using {first_name}, then say it's {company}. ${spec.fields.some((field) => field.token === "{link}") ? "Include {link} exactly once. " : ""}No sign-off: one is added for you.`;
   return `${RULES[input.kind]}
 
 ${task}
