@@ -193,6 +193,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
     if (steps.includes(showStep.step)) setStep(showStep.step);
   }
   const top = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const go = useCallback((s: StepId) => {
     setStep(s);
     top.current?.scrollIntoView({ block: "start" });
@@ -220,7 +221,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
   const theme = resolveTheme(def.theme, company);
   // Inside a still (src/components/still.tsx) the page is drawn without its main landmark.
   const Main = useStill() ? "div" : "main";
-  const value: BookingCtx = { def, company, heroUrl, token, view, actions, step: active, steps, go, next, back, preview, persistent, startOver };
+  const value: BookingCtx = { def, company, heroUrl, token, view, actions, step: active, steps, go, next, back, preview, persistent, startOver, bar };
   const progress = stopped ? null : active === "location" && !view ? { index: 1, total: steps.length, label: "Location" } : progressOf(steps, active);
   // The last step is called "Confirmed", which only a confirmed booking is.
   if (progress && active === "confirmation" && view && view.status !== "confirmed") progress.label = view.status === "requested" ? "Sent" : "Received";
@@ -229,7 +230,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
     <Ctx.Provider value={value}>
       <div ref={top} className={cn("bk @container flex min-h-full flex-col", className)} style={theme.style}>
         <BookingHeader company={company} progress={progress} header={def.header} />
-        <Main className="flex flex-1 flex-col pb-28 @3xl:pb-8" key={active}>
+        <Main className="flex flex-1 flex-col pb-8" key={active}>
           {/* Each step takes this column's width: left to its content, large text made checkout wider than a phone's screen. */}
           <div className="bk-rise flex flex-1 flex-col [&>*]:w-full">
             {view?.status === "active" && view.eligible?.ok === false && active !== "checkout" ? (
@@ -247,7 +248,9 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
             {active === "confirmation" ? <ConfirmationStep /> : null}
           </div>
         </Main>
-        <BookingFooter company={company} note={def.content.footerNote} clearBar={active !== "confirmation"} />
+        <BookingFooter company={company} note={def.content.footerNote} />
+        {/* Sticky, not fixed: it follows whatever scrolls the page, the builder's preview frame included. */}
+        <div ref={setBar} className="sticky bottom-0 z-40 @3xl:hidden" />
       </div>
     </Ctx.Provider>
   );

@@ -7,7 +7,7 @@ import type { Page } from "playwright";
 
 import { ALPHA, BETA, bookingCompany, connectSquare, connectStripe, editForm, records, saveCoverage, saveRules, choosePolicy, type BookingCompany } from "../bookingHarness";
 import { api } from "../../convex/_generated/api";
-import { address, contact, DESKTOP, details, enterZip, focused, forward, PHONE, pressable, service, shot, SITE, size, time, world, type World } from "./journey";
+import { address, contact, DESKTOP, details, enterZip, focused, forward, oneBar, PHONE, pressable, service, shot, SITE, size, time, world, type World } from "./journey";
 
 let w: World;
 let alpha: BookingCompany;
@@ -354,8 +354,11 @@ describe("paying Alpha Cleaning by Stripe", () => {
     await (await pressable(page, "Choose a time")).click();
     await time(page);
     await forward(page);
-    for (const name of [/^(Continue to checkout)$/]) if (await page.getByRole("button", { name }).count()) await page.getByRole("button", { name }).click();
+    // Their details are still there: one press goes on, and the access note they gave stays saved.
+    await page.locator("#bk-line1").waitFor();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByLabel("Test card").waitFor();
+    expect((await mine(alpha, "max@example.com")).sessions[0]!.accessNotes).toContain("4471");
   });
 });
 
@@ -428,6 +431,68 @@ describe("paying Beta Bright by Square", () => {
       await w.t.run(async (ctx) => ctx.db.patch(was._id, { status: was.status }));
     }
     await pressable(page, "Continue to Square to pay $40.00");
+  });
+});
+
+describe("a phone", () => {
+  // The builder shows the page inside a frame of its own that scrolls; customers get the whole screen.
+  it.each(["the whole screen", "the builder's frame"])("keeps one bar of buttons at the bottom of %s, and one way to continue", async (where) => {
+    const { page } = await w.open({ viewport: PHONE });
+    await page.goto(address(alpha));
+    await page.getByLabel("Your ZIP code").waitFor();
+    if (where !== "the whole screen") {
+      await page.evaluate(() => {
+        const frame = document.querySelector(".bk")!.parentElement!;
+        frame.dataset.testFrame = "1";
+        Object.assign(frame.style, { height: "600px", overflowY: "auto", overflowX: "hidden", transform: "translateZ(0)" });
+      });
+    }
+    await enterZip(page, "02108");
+    await contact(page, ["Bar", where === "the whole screen" ? "Whole" : "Framed"]);
+    await page.getByRole("radiogroup", { name: "Bedrooms" }).waitFor();
+    await oneBar(page, "size");
+    await size(page);
+    await service(page);
+    await oneBar(page, "service");
+    await time(page);
+    await shot(page, `one-bar-service-${where === "the whole screen" ? "page" : "frame"}-390`);
+    await oneBar(page, "service, with a time");
+    await forward(page);
+    await page.locator("#bk-line1").waitFor();
+    await oneBar(page, "details");
+    await details(page);
+    await page.getByRole("button", { name: /^(Continue|Save|Review)/ }).first().click();
+    await page.getByLabel("Test card").waitFor();
+    await oneBar(page, "checkout");
+    await page.getByRole("button", { name: "Go to payment" }).click();
+    await page.getByRole("button", { name: "Go to payment" }).waitFor({ state: "detached" });
+    await (await pressable(page, "Pay $35.00")).click();
+    await page.getByText("Booking confirmed").waitFor();
+  });
+});
+
+describe("a test booking", () => {
+  it("shows Stripe's own form for the company's account, charges nothing, and makes nothing", async () => {
+    const { token } = await alpha.as.mutation(api.bookingExperiences.startTest, { companyId: alpha.companyId, experienceId: alpha.experienceId });
+    const { page } = await w.open();
+    await page.goto(`${SITE}/b/resume#${token}`);
+    await enterZip(page, "02108");
+    await contact(page, ["Tess", "Trial"]);
+    await size(page);
+    await service(page);
+    await time(page);
+    await forward(page);
+    await details(page);
+    await page.getByRole("button", { name: /^(Continue|Save|Review)/ }).first().click();
+    await page.getByText("Test booking: nothing is charged").waitFor();
+    await page.getByLabel("Test card").waitFor();
+    const [opened] = await page.evaluate(() => (window as unknown as { __stripe: { key: string; account: string }[] }).__stripe);
+    expect(opened).toMatchObject({ key: "pk_test_fake", account: expect.stringMatching(/^acct_/) });
+    await shot(page, "test-booking-stripe-390");
+    await (await pressable(page, "Simulate paying $35.00")).click();
+    await page.getByText("Test confirmed").waitFor();
+    const got = await mine(alpha, "tess@example.com");
+    expect([got.jobs.length, got.invoices.length, got.payments.length, w.bank.confirmed.length]).toEqual([0, 0, 0, 0]);
   });
 });
 

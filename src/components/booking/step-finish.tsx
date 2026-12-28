@@ -200,6 +200,7 @@ export function DetailsStep() {
   ];
   const paidFor = view.payment.state === "succeeded" || view.payment.state === "simulated";
   const agreementPending = Boolean(view.agreement && !view.agreement.accepted);
+  const saveLabel = agreementPending ? "Save details" : paidFor ? "Finish my booking" : copy.button || "Continue";
   const save = async () => {
     if (missing.length) {
       setError(`Please add: ${missing.map((m) => m.label).join(", ")}.`);
@@ -231,6 +232,7 @@ export function DetailsStep() {
           </Editable>
         </div>
         <form
+          id="bk-details"
           className="space-y-6 px-5 pb-6 @3xl:px-6"
           onSubmit={(e) => {
             e.preventDefault();
@@ -293,18 +295,22 @@ export function DetailsStep() {
             </Editable>
           ) : null}
           {error ? <Notice tone="bad" title={error} /> : null}
-          <button type="submit" disabled={busy} className="bk-btn h-12 w-full text-base @3xl:h-14">
-            {busy ? "Saving…" : view.agreement && !view.agreement.accepted ? "Save details" : paidFor ? "Finish my booking" : copy.button || "Continue"}
-          </button>
+          <div className="hidden @3xl:block">
+            <button type="submit" disabled={busy} className="bk-btn h-14 w-full text-base">
+              {busy ? "Saving…" : saveLabel}
+            </button>
+          </div>
           {view.address ? <Agreement /> : null}
           {view.address && !agreementPending && !paidFor && view.states.answers === "complete" ? (
-            <button type="button" onClick={next} className="bk-btn-outline h-11 w-full">
-              Continue to checkout
-            </button>
+            <div className="hidden @3xl:block">
+              <button type="button" onClick={next} className="bk-btn-outline h-11 w-full">
+                Continue to checkout
+              </button>
+            </div>
           ) : null}
         </form>
       </div>
-      <BottomBar onBack={back ?? undefined} continueLabel="Continue" />
+      <BottomBar onBack={back ?? undefined} form="bk-details" continueLabel={saveLabel} busy={busy} />
     </div>
   );
 }
@@ -353,6 +359,7 @@ export function CheckoutStep() {
   const [error, setError] = useState<string | null>(null);
   const holdLeft = useHoldLeft(view?.holdExpiresAt ?? null);
   const lookupSlow = useSlow(view?.areaLookup?.state === "pending", 12_000);
+  const paying = useOnScreen("bk-finish");
   if (!view) return null;
   const quote = view.quote;
   const summary = view.summary;
@@ -537,9 +544,22 @@ export function CheckoutStep() {
           </button>
         </div>
       ) : null}
-      <BottomBar onBack={back ?? undefined} onContinue={() => document.getElementById("bk-finish")?.scrollIntoView({ block: "center" })} continueLabel={pays ? "Go to payment" : request ? "Go to send request" : "Go to confirm"} priceCents={pays && view.payment.state !== "succeeded" ? quote?.dueNowCents : undefined} priceLabel="Due now" />
+      <BottomBar onBack={back ?? undefined} onContinue={paying ? undefined : () => document.getElementById("bk-finish")?.scrollIntoView({ block: "start" })} continueLabel={pays ? "Go to payment" : request ? "Go to send request" : "Go to confirm"} priceCents={pays && view.payment.state !== "succeeded" ? quote?.dueNowCents : undefined} priceLabel="Due now" />
     </div>
   );
+}
+
+/** Whether that part of the page can be seen now: with the payment on screen, a button leading to it is one too many. */
+function useOnScreen(id: string): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const part = document.getElementById(id);
+    if (!part || typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(([entry]) => setSeen(entry!.isIntersecting), { rootMargin: "0px 0px -140px 0px" });
+    watch.observe(part);
+    return () => watch.disconnect();
+  }, [id]);
+  return seen;
 }
 
 function useHoldLeft(expiresAt: number | null): string | null {

@@ -16,6 +16,8 @@ import { verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
 import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../finance/settings";
 import { onlinePaymentState } from "../finance/provider";
+import { stripeConfig } from "../finance/stripe";
+import { currentStripeAccount } from "../finance/stripeState";
 import { businessSettingsOf, type BusinessSettings } from "../settings/business";
 import { ENGINE_VERSION } from "../services/engine";
 import { dayFullness } from "../services/operations";
@@ -501,6 +503,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const heroUrl = L.def.theme.heroImage ? await fileUrl(ctx, L.def.theme.heroImage) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   const job = session.jobId ? await ctx.db.get(session.jobId) : null;
+  // A test shows Stripe's own form as customers get it: opened with the public key and the company's account, and no payment.
+  const testForm = session.test && L.provider === "stripe" && L.canPayByCard ? { publishableKey: stripeConfig()!.publishableKey!, accountId: (await currentStripeAccount(ctx, company._id))!.accountId! } : null;
   const tz = company.timezone;
   return {
     status: session.status,
@@ -508,7 +512,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     stepReached: session.step as StepId,
     steps,
     request,
-    requestWords: reason ? REQUEST_WORDS[reason] ?? null : null,
+    // A price that couldn't be given says which answer needs a person ("Severe build-up" needs a walkthrough), not that the page does.
+    requestWords: reason ? ((L.def.behavior.mode === "instant" && quote && reason === quote.outcome && quote.reasons[0]) || REQUEST_WORDS[reason] || null) : null,
     outOfArea,
     /** Which part was refused: the ZIP code itself, or an exact address beyond the company's distance. */
     outOfAreaPlace: outOfArea && session.address && inArea(L.business, session.postalCode ?? "") !== false ? ("address" as const) : ("zip" as const),
@@ -604,6 +609,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       /** What was actually received, never what was asked for. */
       paidCents: payment?.status === "succeeded" ? payment.amountCents : 0,
       canPayByCard: L.canPayByCard,
+      testForm,
       testMode: L.stripeTestMode,
       paymentId: session.paymentId ?? null,
       problem: payment?.problem ?? null,

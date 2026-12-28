@@ -174,6 +174,26 @@ export async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
 }
 
+/** A phone's bar of buttons: always at the bottom of what scrolls, the only way on, and never over the page's end. */
+export async function oneBar(page: Page, step: string) {
+  const look = (at: number) => page.evaluate((to) => {
+    const frame = document.querySelector<HTMLElement>("[data-test-frame]");
+    const scroller = frame ?? document.scrollingElement!;
+    scroller.scrollTo({ top: to * scroller.scrollHeight, behavior: "instant" });
+    const bottom = frame ? frame.getBoundingClientRect().bottom : window.innerHeight;
+    const bar = document.querySelector(".bk > .sticky.bottom-0")!.getBoundingClientRect();
+    const ways = [...document.querySelectorAll<HTMLElement>(".bk button")].filter((b) => b.checkVisibility() && /^(Continue|Save details|Finish my booking)/.test(b.innerText.trim()));
+    return { gap: Math.round(bottom - bar.bottom), height: Math.round(bar.height), ways: ways.length };
+  }, at);
+  for (const at of [0, 0.4, 1]) {
+    const seen = await look(at);
+    expect(seen.height, `${step} has no bar`).toBeGreaterThan(40);
+    expect(Math.abs(seen.gap), `${step}: the bar is ${seen.gap}px from the bottom, scrolled to ${at}`).toBeLessThanOrEqual(1);
+    expect(seen.ways, `${step}: ways to continue`).toBeLessThanOrEqual(1);
+  }
+  await look(0);
+}
+
 export async function enterZip(page: Page, zip: string) {
   await page.getByLabel("Your ZIP code").fill(zip);
   await page.getByRole("button", { name: /^(Continue|Check|Get started|See)/ }).first().click();

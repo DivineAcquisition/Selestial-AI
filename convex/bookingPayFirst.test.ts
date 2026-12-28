@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, editForm, giveDetails, records, saveRules, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
+import { ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, editForm, giveDetails, records, saveRules, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { dispatchCleaner, NOW, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
@@ -214,6 +214,23 @@ describe("paid bookings with no active cleaner", () => {
     expect(await session(t, c)).toMatchObject({ status: "active", paymentState: "succeeded" });
     await giveDetails(t, token);
     expect(await see(t, token)).toMatchObject({ status: "confirmed" });
+  });
+
+  it("keeps the saved access note when the details are sent again without it, and drops it for another address", async () => {
+    const { t, c } = await shop();
+    const token = await toCheckout(t, c);
+    expect((await session(t, c)).accessNotes).toContain("4471");
+    await t.mutation(api.bookingSessions.setDetails, { token, address: ADDRESS, answers: { pets: "No pets" } });
+    expect(await session(t, c)).toMatchObject({ answersState: "complete", accessNotes: expect.stringContaining("4471") });
+    await t.mutation(api.bookingSessions.setDetails, { token, address: { ...ADDRESS, line1: "99 Other St" }, answers: { pets: "No pets" } });
+    expect((await session(t, c)).accessNotes).toBeUndefined();
+  });
+
+  it("gives a test booking what Stripe's form needs, and a customer's booking none of it", async () => {
+    const { t, c } = await shop();
+    const { token } = await c.as.mutation(api.bookingExperiences.startTest, { companyId: c.companyId, experienceId: c.experienceId });
+    expect((await see(t, token)).payment.testForm).toEqual({ publishableKey: "pk_test_fake", accountId: expect.stringMatching(/^acct_/) });
+    expect((await see(t, await startBooking(t, c))).payment.testForm).toBeNull();
   });
 
   it("tells the Owner on the form's checklist what this means", async () => {

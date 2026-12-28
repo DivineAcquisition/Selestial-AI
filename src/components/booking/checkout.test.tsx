@@ -143,7 +143,7 @@ describe("the review before paying", () => {
   });
   it("marks a test booking's payment as pretend", () => {
     const page = draw({ test: true, payment: { ...payment, state: "pending", paymentId: null } });
-    expect(page).toContain("this is not a real checkout");
+    expect(page).toContain("Test booking: nothing is charged");
     expect(page).toContain("Simulate paying $35.00");
   });
 });
