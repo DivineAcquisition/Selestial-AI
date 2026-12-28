@@ -107,28 +107,29 @@ const list = [
     await page.getByRole("heading", { name: /Who is it for\?/ }).waitFor();
     assert.deepEqual(await shown(), ["customer"]);
   }],
-  ["booking: the day and time are chosen in one place, which reaches later days and half hours, and clears", STEPS, async (page) => {
+  ["booking: one calendar chooses the day and time, reaches any month, and clears", STEPS, async (page) => {
     await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
-    await page.getByRole("heading", { name: /When should we come\?/ }).waitFor();
     const days = page.getByRole("group", { name: /^(Date|First-service date)$/ });
     const times = page.getByRole("group", { name: "Arrival time" });
     assert.equal(await page.getByRole("combobox", { name: "Arrival time" }).count(), 0, "the arrival time is asked for twice");
-    // The browser's own calendar can't be pressed from here, so its opening and its answer are checked apart.
-    await page.evaluate(() => { HTMLInputElement.prototype.showPicker = function () { window.__opened = this.type; }; });
-    await days.getByRole("button", { name: "Choose a later date" }).click();
-    assert.equal(await page.evaluate(() => window.__opened), "date");
-    await days.locator('input[type="date"]').fill("2027-02-09");
-    const later = days.getByRole("button", { name: /February 9/ });
-    assert.equal(await later.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#schedule").getByRole("group", { name: "Arrival time" }).count(), 1);
+    assert.equal(await days.getByRole("button", { name: "Previous month" }).isDisabled(), true, "a month already over can be opened");
+    assert.equal(await days.getByRole("button", { name: /December 13/ }).isDisabled(), true, "a day already over can be chosen");
+    await days.getByRole("button", { name: "Next month" }).click();
+    await days.getByText("January 2027").waitFor();
+    await days.getByRole("button", { name: "Next month" }).click();
+    const later = days.getByRole("button", { name: "Tuesday, February 9" });
     await later.click();
-    assert.equal(await days.locator('[aria-pressed="true"]').count(), 0, "pressing the chosen day did not clear it");
-    assert.equal(await times.getByRole("button", { name: "2:30 PM", exact: true }).count(), 0);
-    await times.getByRole("button", { name: "Half hours" }).click();
-    await times.getByRole("button", { name: "2:30 PM", exact: true }).click();
-    await times.getByRole("button", { name: "Hours only" }).click();
-    assert.equal(await times.getByRole("button", { name: "2:30 PM", exact: true }).getAttribute("aria-pressed"), "true", "the half hour chosen was lost");
-    await times.getByRole("button", { name: "2:30 PM", exact: true }).click();
-    assert.equal(await times.locator('[aria-pressed="true"]').count(), 0);
+    assert.equal(await later.getAttribute("aria-pressed"), "true");
+    // February 2027 starts on a Monday and has 28 days.
+    assert.equal(await days.getByRole("button", { name: /February/ }).count(), 28);
+    const half = times.getByRole("button", { name: "2:30 PM", exact: true });
+    await half.click();
+    assert.equal(await half.getAttribute("aria-pressed"), "true");
+    await half.click();
+    assert.equal(await times.locator('[aria-pressed="true"]').count(), 0, "pressing the chosen time did not clear it");
+    await later.click();
+    await page.getByText("Choose a day to see its times.").waitFor();
   }],
   ["booking: today offers only the times still ahead, and says when none are left", STEPS, async (page) => {
     await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
@@ -144,7 +145,7 @@ const list = [
     for (const name of ["7:00 AM", "8:00 AM", "9:00 AM"]) assert.equal(await time(name).count(), 0, `${name} has passed and is still offered`);
     await tomorrow.click();
     await time("7:00 AM").waitFor();
-    // 5:10 PM: only a half hour is ahead, so it shows without being asked for.
+    // 5:10 PM: only a half hour is ahead, and it is offered.
     await page.clock.setSystemTime(Date.UTC(2026, 11, 14, 23, 10));
     await today.click();
     await time("5:30 PM").waitFor();
@@ -158,7 +159,7 @@ const list = [
   }],
   ["phone: the day and time fit the screen", { ...STEPS, width: 390, height: 844 }, async (page) => {
     await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
-    await page.getByRole("button", { name: "Choose a later date" }).waitFor();
+    await page.getByRole("button", { name: "Next month" }).waitFor();
   }],
   ["Internal Booking: two presses on New booking ask for one draft", { screen: "sales-booking", address: "/app/agents/sales/internal-booking" }, async (page) => {
     await page.getByRole("heading", { level: 1, name: "Who’s calling?" }).waitFor();

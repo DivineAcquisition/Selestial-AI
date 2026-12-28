@@ -61,7 +61,7 @@ export default {
     {
       id: "when", step: "Check the time", say: ["Now the time Dana asked for. January 7th, 9 AM. Selestial checks your cleaners as you go. One's free, and this visit needs one.", "Then how they'll pay. We'll invoice Dana after the clean."],
       async do(c) {
-        c.say(0); await c.scroll({ to: "#schedule", top: 250 }, { s: 1 }); await c.point((p) => p.getByRole("button", { name: "Choose a later date" })); await c.fill([[(p) => p.getByRole("group", { name: "Date", exact: true }).locator('input[type="date"]'), "2027-01-07"]]); await c.sleep(900); await c.click((p) => p.getByRole("group", { name: "Arrival time" }).getByRole("button", { name: "9:00 AM", exact: true }), { then: words(/^Exactly 1 cleaner free/), settle: 1500, fade: 0.25 });
+        c.say(0); await c.scroll({ to: "#schedule", top: 250 }, { s: 1 }); if (!(await c.page.getByRole("button", { name: "Thursday, January 7" }).count())) await c.click(button("Next month"), { settle: 500, fade: 0.2 }); await c.click(button("Thursday, January 7"), { settle: 600, fade: 0.2 }); await c.sleep(900); await c.click((p) => p.getByRole("group", { name: "Arrival time" }).getByRole("button", { name: "9:00 AM", exact: true }), { then: words(/^Exactly 1 cleaner free/), settle: 1500, fade: 0.25 });
         await c.ring((p) => p.getByText(/^Exactly 1 cleaner free/).first().locator("xpath=ancestor-or-self::*[contains(., 'Last crew available')][1]"), { pad: 7, hold: 4 }); c.unring();
         c.say(1); await c.scroll({ to: "#payment", top: 250 }, { s: 1 }); await c.click(choice(/^Pay after service/), { settle: 2200, fade: 0.25 }); c.wait(0.6);
       },

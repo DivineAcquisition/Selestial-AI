@@ -2,9 +2,9 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
-import { CalendarIcon, TriangleAlert } from "@/components/icons";
+import { CalendarIcon, ChevronLeft, ChevronRight, TriangleAlert } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -12,7 +12,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { addDays, cadenceDates, cadenceProblem, cadenceRate, previewVisits, visitsPerMonth, type Cadence } from "../../../../convex/lib/sales/cadence";
 import type { DraftBody } from "../../../../convex/lib/sales/draft";
 import { CadencePicker } from "./cadence-picker";
-import { Chip, fieldClass, FormSection, minutesToTime } from "./kit";
+import { Chip, fieldClass, FormSection, minutesToTime, WEEKDAYS } from "./kit";
 import type { DraftData, Working } from "./use-draft";
 import { Field } from "@/components/app/form";
 import { Checkbox, cleanerOption, SearchableSelect, Select } from "@/components/ui/selection";
@@ -70,74 +70,82 @@ function CalendarPreview({ cadence, firstDate, endDate, hours }: { cadence: Cade
   );
 }
 
+const DAY = "grid h-10 place-items-center rounded-xl text-sm font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:pointer-events-none disabled:font-normal disabled:text-muted-foreground/50 motion-reduce:transition-none";
+const TURN = "grid size-10 place-items-center rounded-xl text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none";
+const CHOSEN = "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white";
+
 /**
- * The one place the day and arrival time are chosen: the next seven days and the company's hours, to press. "Later" opens the
- * calendar for any other day, "Half hours" adds the times between, and pressing what is chosen clears it. Today offers only the
- * times still ahead; a chosen time that has passed stays in view, so the check under it has something to point at.
+ * The one place the day and arrival time are chosen: a month to press a day in, and that day's times beside it. Pressing what is
+ * chosen clears it. Today offers only the times still ahead; a chosen time that has passed stays in view, so the check under it
+ * has something to point at.
  */
-function Pick({ data, date, minute, onDate, onMinute, times, dateLabel }: { data: DraftData; date: string | undefined; minute: number | undefined; onDate: (date: string | undefined) => void; onMinute: (minute: number | undefined) => void; times: number[]; /** "Date", or "First-service date" for a recurring booking. */ dateLabel: string }) {
-  const calendar = useRef<HTMLInputElement>(null);
-  const [halves, setHalves] = useState(false);
+function DayAndTime({ data, date, minute, onDate, onMinute, times, label }: { data: DraftData; date: string | undefined; minute: number | undefined; onDate: (date: string | undefined) => void; onMinute: (minute: number | undefined) => void; times: number[]; /** "Date", or "First-service date" for a recurring booking. */ label: string }) {
   const first = today(data.timezone);
-  const closed = (day: string) => data.hours.length > 0 && !data.hours.some((hour) => hour.weekday === new Date(`${day}T12:00:00Z`).getUTCDay());
-  const days = Array.from({ length: 7 }, (_, index) => addDays(first, index));
-  const shown = date && !days.includes(date) ? [date, ...days.slice(0, 6)].sort() : days;
+  const [turned, setTurned] = useState<string | null>(null);
+  const month = turned ?? (date ?? first).slice(0, 7);
+  const start = `${month}-01`;
+  const [year, number] = month.split("-").map(Number) as [number, number];
+  const days = Array.from({ length: new Date(Date.UTC(year, number, 0)).getUTCDate() }, (_, index) => addDays(start, index));
+  const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+  const closed = (day: string) => data.hours.length > 0 && !data.hours.some((hour) => hour.weekday === weekday(day));
+  const words = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
   const now = date === first ? minuteNow(data.timezone) : -1;
   const ahead = times.filter((time) => time > now);
-  const hourly = ahead.filter((time) => time % 60 === 0);
-  const offered = halves || !hourly.length ? ahead : hourly;
-  const slots = minute !== undefined && !offered.includes(minute) ? [...offered, minute].sort((one, two) => one - two) : offered;
+  const slots = minute !== undefined && !ahead.includes(minute) ? [...ahead, minute].sort((one, two) => one - two) : ahead;
   return (
-    <div className="grid gap-4">
-      <div role="group" aria-label={dateLabel} className="grid grid-cols-4 gap-2 @xl/main:grid-cols-8">
-        {shown.map((day) => {
-          const on = day === date;
-          const off = closed(day);
-          const at = new Date(`${day}T12:00:00Z`);
-          const words = (options: Intl.DateTimeFormatOptions) => at.toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
-          return (
-            <button
-              key={day}
-              type="button"
-              aria-pressed={on}
-              aria-label={`${words({ weekday: "long", month: "long", day: "numeric" })}${off ? ", closed" : ""}`}
-              onClick={() => onDate(on ? undefined : day)}
-              className={cn(
-                "rounded-[1.25rem] px-1 py-3 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
-                on ? "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white shadow-[0_16px_24px_-16px_rgb(90_43_220/.8)]" : off ? "bg-muted text-muted-foreground" : "bg-card text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60",
-              )}
-            >
-              <span className={cn("block text-sm", on ? "text-white/85" : "text-muted-foreground")}>{day === first ? "Today" : words({ weekday: "short" })}</span>
-              <span className="block font-heading text-2xl leading-tight font-semibold tracking-[-0.04em] tabular-nums">{words({ day: "numeric" })}</span>
-              <span className={cn("block text-xs", on ? "text-white/85" : "text-muted-foreground")}>{off ? "Closed" : words({ month: "short" })}</span>
-            </button>
-          );
-        })}
-        <div className="relative grid">
-          <button type="button" aria-label="Choose a later date" onClick={() => calendar.current?.showPicker()} className="grid place-content-center justify-items-center gap-1.5 rounded-[1.25rem] bg-card px-1 py-3 text-center text-strong ring-1 ring-border transition-colors ring-inset hover:ring-brand-500/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
-            <CalendarIcon aria-hidden className="size-6 text-brand-600" />
-            <span className="text-sm text-muted-foreground">Later</span>
+    <div className="grid overflow-hidden rounded-2xl bg-card ring-1 ring-border ring-inset @2xl/main:grid-cols-2">
+      <div role="group" aria-label={label} className="p-3 @2xl/main:p-4">
+        <div className="flex items-center justify-between">
+          <button type="button" aria-label="Previous month" disabled={month <= first.slice(0, 7)} onClick={() => setTurned(addDays(start, -1).slice(0, 7))} className={TURN}>
+            <ChevronLeft aria-hidden className="size-4" />
           </button>
-          {/* Never seen or tabbed to: it holds the browser's calendar, which opens under the button. */}
-          <input ref={calendar} type="date" aria-hidden tabIndex={-1} min={first} value={date ?? ""} onChange={(event) => onDate(event.target.value || undefined)} className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0" />
+          <p aria-live="polite" className="font-semibold text-strong">{words(start, { month: "long", year: "numeric" })}</p>
+          <button type="button" aria-label="Next month" onClick={() => setTurned(addDays(start, 31).slice(0, 7))} className={TURN}>
+            <ChevronRight aria-hidden className="size-4" />
+          </button>
+        </div>
+        <div aria-hidden className="mt-2 grid grid-cols-7 text-center text-xs text-muted-foreground">
+          {WEEKDAYS.map((name) => <span key={name} className="py-1">{name}</span>)}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {days.map((day, index) => {
+            const on = day === date;
+            const off = closed(day);
+            return (
+              <button
+                key={day}
+                type="button"
+                aria-pressed={on}
+                aria-current={day === first ? "date" : undefined}
+                aria-label={`${words(day, { weekday: "long", month: "long", day: "numeric" })}${off ? ", closed" : ""}`}
+                disabled={day < first && !on}
+                onClick={() => onDate(on ? undefined : day)}
+                style={index === 0 ? { gridColumnStart: weekday(day) + 1 } : undefined}
+                className={cn(DAY, on ? CHOSEN : off ? "font-normal text-muted-foreground line-through hover:bg-muted" : "text-strong hover:bg-brand-500/10", day === first && !on && "ring-1 ring-brand-500/60 ring-inset")}
+              >
+                {index + 1}
+              </button>
+            );
+          })}
         </div>
       </div>
-      <div role="group" aria-label="Arrival time" className="grid grid-cols-3 gap-2 @xl/main:grid-cols-4 @5xl/main:grid-cols-6">
-        {slots.map((time) => {
-          const on = time === minute;
-          return (
-            <button key={time} type="button" aria-pressed={on} onClick={() => onMinute(on ? undefined : time)} className={cn("min-h-12 rounded-2xl text-base font-semibold tracking-[-0.02em] tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none", on ? "bg-brand-soft text-brand-pressed shadow-[inset_0_0_0_2.5px_var(--color-brand-500)] dark:text-brand-200" : "bg-card text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60")}>
-              {minutesToTime(time)}
-            </button>
-          );
-        })}
-        {hourly.length && ahead.length > hourly.length ? (
-          <button type="button" onClick={() => setHalves(!halves)} className="min-h-12 rounded-2xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
-            {halves ? "Hours only" : "Half hours"}
-          </button>
-        ) : null}
+      <div className="border-t border-border p-3 @2xl/main:border-t-0 @2xl/main:border-l @2xl/main:p-4">
+        {date ? (
+          <>
+            <p className="flex min-h-10 items-center font-semibold text-strong">{words(date, { weekday: "long", month: "long", day: "numeric" })}</p>
+            <div role="group" aria-label="Arrival time" className="mt-2 grid grid-cols-3 gap-1.5">
+              {slots.map((time) => (
+                <button key={time} type="button" aria-pressed={time === minute} onClick={() => onMinute(time === minute ? undefined : time)} className={cn("h-9 rounded-xl text-sm font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 motion-reduce:transition-none", time === minute ? CHOSEN : "text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60")}>
+                  {minutesToTime(time)}
+                </button>
+              ))}
+            </div>
+            {ahead.length ? null : <p role="status" className="mt-2 text-sm text-muted-foreground">No arrival times are left today. Choose another day.</p>}
+          </>
+        ) : (
+          <p className="grid h-full min-h-24 place-items-center text-sm text-muted-foreground">Choose a day to see its times.</p>
+        )}
       </div>
-      {ahead.length ? null : <p role="status" className="text-sm text-muted-foreground">No arrival times are left today. Choose another day.</p>}
     </div>
   );
 }
@@ -159,7 +167,7 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
       {recurring ? <CadencePicker cadence={cadence} onChange={setCadence} anchorDate={schedule.date} /> : null}
 
       {recurring ? <p className="text-sm font-medium text-strong">First-service date</p> : null}
-      <Pick data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} dateLabel={recurring ? "First-service date" : "Date"} onDate={(date) => setSchedule({ date })} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
+      <DayAndTime data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} label={recurring ? "First-service date" : "Date"} onDate={(date) => setSchedule({ date })} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
 
       {capacity ? (
         <div role="status" className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm", capacity.state === "fits" ? "border-success/30 bg-success/6" : capacity.state === "tight" ? "border-warning/30 bg-warning/8" : capacity.state === "unknown" ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/6")}>
