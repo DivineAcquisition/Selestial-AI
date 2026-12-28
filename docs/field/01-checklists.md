@@ -77,3 +77,17 @@ JOURNEY_SHOTS=./checklist-shots npm run test:journeys -- tests/journey/checklist
 
 The journey runs the real pages in Chromium over the real server functions in `convex-test`, with real uploads and the
 mock text provider. It is not a deployed Convex backend, and sign-in is a stand-in.
+
+## Under load (December 28, 2026)
+
+Run on the sandbox's real Convex backend, with phones on live connections and made-up records that were deleted after.
+
+- 60 tasks, each skipped by two phones at once with different reasons: one answer kept every time, the other told.
+- 24 photos of one task at once: 10 kept. 40 before photos at once: 30 kept. One photo sent 8 times: one record.
+- 200 photo tasks in 40 areas filled to 600 photos: finished and submitted with no false skip. The phone page opens in
+  about 0.4 s, the office drawer in 0.6 s, Quality's review in 0.3 s.
+- 24 check-ins in one instant and 600 page loads, 60 at a time: no errors.
+- Both cleaners tapping Submit five times at once: one report each and one review per round.
+
+Live Jobs reads every task of every visit on the day. About 150 visits of 200 tasks each passes Convex's limit of 32,000
+records in one read and the screen fails; 200 visits of 40 tasks is well inside it.

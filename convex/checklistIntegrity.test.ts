@@ -245,8 +245,8 @@ describe("the clock and the photos everyone reads", () => {
     await photo(s, lena, "item", "oven-photo-0001", { itemId: oven.id });
     const first = await s.t.run(async (ctx) => (await ctx.db.query("evidence").first())!);
     await s.t.run(async (ctx) => {
-      const { _id, _creationTime, ...row } = first;
-      for (let i = 0; i < 520; i += 1) await ctx.db.insert("evidence", { ...row, kind: "after", checklistItemId: undefined, clientKey: `bulk-photo-${i}`, uploadedAt: first.uploadedAt + 1 + i });
+      const { companyId, assignmentId, cleanerId, storageId } = first;
+      for (let i = 0; i < 520; i += 1) await ctx.db.insert("evidence", { companyId, jobId, assignmentId, cleanerId, storageId, kind: "after", clientKey: `bulk-photo-${i}`, uploadedAt: first.uploadedAt + 1 + i });
     });
     const caseId = await s.t.run(async (ctx) => {
       const member = (await ctx.db.query("members").first())!;
