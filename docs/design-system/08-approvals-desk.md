@@ -10,6 +10,6 @@ is on a sheet comes from `convex/lib/deskPreview.ts` (`shows` on `overview.decis
 - "A yes means" is always on show, in the approval's own words. The reason, what waiting costs, the run and the objective are one press away under "Why Sales asks".
 - Approving takes a held press. The button says what the hold does: send, invite, approve.
 - "Change it" opens the full record. "Skip" asks why.
-- Sheets lie slightly turned on a wide screen and straighten under the pointer. Their colours are fixed in both themes, with their own ink.
+- Sheets lie slightly turned on a wide screen and straighten under the pointer. Each kind has its own colour and ink, light in the light theme and deep in the dark one.
 - Filters appear from five decisions up, or whenever one is on.
 - Home and a department's page keep the compact card (`decision-card.tsx`).

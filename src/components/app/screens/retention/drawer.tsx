@@ -18,7 +18,7 @@ import { useCompany } from "@/components/app/company";
 import { QualityOnRetentionCase } from "@/components/app/screens/quality/context";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { AlertTriangle, ArrowUpRight, ChatIcon, CheckCircle2, Hand, ShieldCheck, Sparkles } from "@/components/icons";
+import { AlertTriangle, ArrowUpRight, ChatIcon, CheckCircle2, ChevronDown, Hand, ShieldCheck, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -29,7 +29,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { BasisTag, Flag, StatusPill, type ActionRow, type Detail, type Entry } from "./shared";
+import { Fold } from "./rows";
+import { BasisTag, Flag, plainDates, StatusPill, type ActionRow, type Detail, type Entry } from "./shared";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { DurationField, MoneyField } from "@/components/ui/fields";
 
@@ -55,9 +56,9 @@ const ACTION_STATE: Record<ActionRow["status"], string> = {
 
 function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <section className="grid gap-3 border-t border-border px-5 py-5 first:border-t-0 sm:px-6">
+    <section className="grid gap-2 px-5 py-3 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
+        <h3 className="text-sm font-semibold text-strong">{title}</h3>
         {aside}
       </div>
       {children}
@@ -67,35 +68,34 @@ function Section({ title, children, aside }: { title: string; children: React.Re
 
 /** What someone outside the company wrote, as text only. */
 function Quote({ children }: { children: string }) {
-  return <blockquote className="rounded-lg border-l-2 border-brand-500/50 bg-muted/60 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-foreground">{children}</blockquote>;
+  return <blockquote className="rounded-lg bg-brand-soft px-3 py-1.5 text-sm leading-snug whitespace-pre-wrap text-foreground">{children}</blockquote>;
 }
 
 function Timeline({ entries, now, timezone }: { entries: Entry[]; now: number; timezone: string }) {
   const KIND: Record<Entry["kind"], string> = { evidence: "Evidence", diagnosis: "Diagnosis", action: "Action", handoff: "Handoff", verification: "Verification", outcome: "Outcome", note: "Note", agent: "Retention" };
   return (
-    <ol className="grid gap-3">
+    <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
       {entries.map((entry) => (
-        <li key={entry.id} className="grid gap-1.5 sm:grid-cols-[6.5rem_1fr] sm:gap-3">
-          <span className="text-xs text-muted-foreground">
-            <span className="block font-medium text-strong">{KIND[entry.kind]}</span>
-            {whenLabel(entry.at, now, timezone)}
+        <li key={entry.id} className="grid gap-1 px-3.5 py-2 text-sm leading-snug">
+          <span className="flex items-start gap-2">
+            {entry.basis ? <BasisTag basis={entry.basis} /> : <span className="shrink-0 text-xs leading-5 font-medium text-muted-foreground">{KIND[entry.kind]}</span>}
+            <span className="min-w-0 flex-1 text-strong">{plainDates(entry.text)}</span>
           </span>
-          <span className="grid gap-1.5">
-            <span className="flex flex-wrap items-start gap-2 text-sm leading-relaxed text-foreground">
-              {entry.basis ? <BasisTag basis={entry.basis} /> : null}
-              <span className="min-w-0 flex-1">{entry.text}</span>
-            </span>
-            {entry.quote ? <Quote>{entry.quote}</Quote> : null}
-            <span className="text-2xs text-muted-foreground">
-              {entry.by}
-              {entry.source ? ` · source: ${entry.source.label}` : ""}
-            </span>
+          {entry.quote ? <Quote>{entry.quote}</Quote> : null}
+          <span className="text-xs text-muted-foreground">
+            {entry.basis ? `${KIND[entry.kind]}, ` : ""}
+            {whenLabel(entry.at, now, timezone)}, {entry.by}
+            {entry.source ? `, source: ${plainDates(entry.source.label)}` : ""}
           </span>
         </li>
       ))}
     </ol>
   );
 }
+
+/** The presses on the violet line: white for the one it waits for, quiet for the other. */
+const ON_STRIP = "border-white bg-white text-[#4f26c6] hover:bg-[#f3eeff] dark:border-white dark:bg-white dark:text-[#4f26c6] dark:hover:bg-[#f3eeff]";
+const QUIET_ON_STRIP = "text-white hover:bg-white/14 hover:text-white dark:text-white dark:hover:bg-white/14";
 
 function ActionCard({ action, detail, now, timezone }: { action: ActionRow; detail: Detail; now: number; timezone: string }) {
   const { companyId } = useCompany();
@@ -116,146 +116,143 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
       const result = await decide({ companyId, approvalId: action.approval!.approvalId, decision });
       setTold(result.carriedOut?.detail ?? (decision === "skipped" ? "Skipped." : "Recorded."));
     });
+  const waits = action.status === "awaiting_approval" || (action.status === "proposed" && detail.can.manage);
+  const when = action.visit?.when ? `${action.visit.when}, ${action.visit.minutes} minutes` : null;
+  const minutes = until(action.approval?.decideBy ?? now, now).text;
   return (
-    <li className={cn("grid gap-3 rounded-xl border bg-background p-4", action.status === "awaiting_approval" ? "border-warning/50" : "border-border")}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-muted-foreground">{action.kindWords}</p>
-          <p className="text-sm font-semibold text-strong">{action.summary}</p>
-        </div>
-        <Flag tone={action.status === "awaiting_approval" ? "warn" : action.status === "failed" || action.status === "blocked" ? "danger" : "neutral"}>{ACTION_STATE[action.status]}</Flag>
-      </div>
-      <p className="text-sm leading-relaxed text-foreground">{action.reason}</p>
-      {action.message ? (
-        action.status === "proposed" && detail.can.manage ? (
-          <Field label={`The ${action.message.channel === "sms" ? "text" : "email"} to the customer`} hint={action.message.hasLink ? "{link} is replaced by the customer's private link when it is sent." : "Edit it if you wish. Approval is of exactly these words."}>
-            <TextArea rows={4} value={body} onChange={(event) => setBody(event.target.value)} />
-          </Field>
-        ) : (
-          <Quote>{action.message.body}</Quote>
-        )
-      ) : null}
-      <dl className="grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2">
-        {action.visit?.when ? (
-          <div>
-            <dt className="text-muted-foreground">When</dt>
-            <dd className="font-medium text-strong">
-              {action.visit.when} · {action.visit.minutes} minutes
-            </dd>
-          </div>
-        ) : null}
-        {action.visit && action.kind === "correction_visit" ? (
-          <div>
-            <dt className="text-muted-foreground">Customer is charged</dt>
-            <dd className="font-medium text-strong">
-              {/* The amount is the Owner's to see; everyone sees whether it is set (platform review P2-088). */}
-              Nothing{action.visit.payBasisCents !== null ? `. Crew pay is worked out from ${money(action.visit.payBasisCents)}, set by the Owner` : action.visit.paySet ? ". Crew pay is set by the Owner" : ". Crew pay is not set yet"}
-            </dd>
-          </div>
-        ) : null}
-        {action.money ? (
-          <div>
-            <dt className="text-muted-foreground">Amount</dt>
-            <dd className="font-medium text-strong">{money(action.money.amountCents)}</dd>
-          </div>
-        ) : null}
-        <div>
-          <dt className="text-muted-foreground">Estimated cost</dt>
-          <dd className="font-medium text-strong">{action.estimatedCostCents !== null ? money(action.estimatedCostCents) : "No reliable estimate"}</dd>
-        </div>
-        {action.actualCostCents !== null ? (
-          <div>
-            <dt className="text-muted-foreground">Actual cost</dt>
-            <dd className="font-medium text-strong">{money(action.actualCostCents)}</dd>
-          </div>
-        ) : null}
-        <div className="sm:col-span-2">
-          <dt className="text-muted-foreground">Permission</dt>
-          <dd className="text-strong">
-            {action.permission.label}
-            {action.permission.ownerOnly ? " (the Owner decides)" : ""}
-          </dd>
-        </div>
-      </dl>
-      {action.costBasis ? <p className="text-xs leading-relaxed text-muted-foreground">{action.costBasis}</p> : null}
-      {action.handoff ? (
-        <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-xs">
-          <p className="font-medium text-strong">
-            With {action.handoff.toWords} · {action.handoff.status === "open" ? "not back yet" : action.handoff.status === "returned" ? "returned" : "did not happen"}
+    <li className="overflow-hidden rounded-xl border border-border bg-card">
+      {/* One line: what it is and the press it waits for. Violet only while it waits on a person. */}
+      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5", waits && "bg-[linear-gradient(100deg,#4a1fc4,#5a2bdc_55%,#4119a8)] text-white")}>
+        <div className="min-w-0 flex-1 basis-60">
+          <p className={cn("text-sm leading-snug font-semibold", !waits && "text-strong")}>{when ? `${action.kindWords}: ${when}` : action.summary}</p>
+          <p className={cn("text-[13px] leading-snug", waits ? "text-white/85" : "text-muted-foreground")}>
+            {[when ? null : action.kindWords, needsPay ? "Booked once the crew’s pay is set" : ACTION_STATE[action.status]].filter(Boolean).join(" · ")}
+            {action.status === "awaiting_approval" && action.approval ? ` · decide ${minutes}` : ""}
           </p>
-          <p className="mt-0.5 text-muted-foreground">Expected back: {action.handoff.expected}</p>
-          {action.handoff.result ? <p className="mt-0.5 text-strong">{action.handoff.result}</p> : null}
         </div>
-      ) : null}
-      {action.delivery ? <p className={cn("text-xs", action.delivery.state === "failed" || action.delivery.state === "not_sent" ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>Message: {action.delivery.words}</p> : null}
-      {action.result && !action.handoff ? <p className="text-xs text-muted-foreground">{action.result}</p> : null}
-      {action.stale && live ? (
-        <p className="flex items-start gap-1.5 text-xs font-medium text-warning-foreground">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          Something this was prepared against has changed since. It will not be carried out as it stands.
-        </p>
-      ) : null}
-      {action.status === "awaiting_approval" && action.approval ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {mayApprove ? (
-            <>
-              <Button size="sm" variant="primary" loading={busy} onClick={() => void approve("approved")}>
-                Approve and carry out
-              </Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void approve("skipped")}>
-                Do not do this
-              </Button>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">{action.permission.ownerOnly ? "Only the Owner approves this." : "An Owner or Manager approves this."}</p>
-          )}
-          <span className="ml-auto text-xs text-muted-foreground">Decide {until(action.approval.decideBy, now).text}</span>
-        </div>
-      ) : null}
-      {needsPay ? (
-        <div className="grid gap-3 border-t border-border pt-3">
-          {detail.can.owner ? (
-            <>
-              <Field
-                label="Crew pay for this visit is worked out from"
-                hint={`Used the way the price is on a paid visit: each cleaner's pay for the correction comes from this amount. The customer is charged nothing.${action.visit?.payHintCents ? ` For reference, the original price in proportion to the time is ${money(action.visit.payHintCents)}.` : ""}`}
-              >
-                <MoneyField placeholder="0.00" value={pay} onChange={(text) => setPayText(text)} />
-              </Field>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  loading={busy}
-                  disabled={centsFrom(pay) === null}
-                  onClick={() => void run(async () => setTold((await setPay({ companyId, actionId: action.actionId as Id<"retentionActions">, payBasisCents: centsFrom(pay) ?? 0 })).detail))}
-                >
-                  Set pay and book the visit
-                </Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => discard({ companyId, actionId: action.actionId as Id<"retentionActions"> }))}>
-                  Set aside
-                </Button>
-              </div>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">The Owner sets what the crew is paid for each correction visit. It is booked once that is set.</p>
-          )}
-        </div>
-      ) : null}
-      {action.status === "proposed" && detail.can.manage && !needsPay ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => setTold((await submit({ companyId, actionId: action.actionId as Id<"retentionActions">, ...(action.message && body !== action.message.body ? { body } : {}) })).detail))}>
+        {action.status === "awaiting_approval" && action.approval && mayApprove ? (
+          <span className="flex items-center gap-1.5">
+            <Button size="sm" variant="outline" className={ON_STRIP} loading={busy} onClick={() => void approve("approved")}>
+              Approve and carry out
+            </Button>
+            <Button size="sm" variant="ghost" className={QUIET_ON_STRIP} disabled={busy} onClick={() => void approve("skipped")}>
+              Do not do this
+            </Button>
+          </span>
+        ) : null}
+        {needsPay && detail.can.owner ? (
+          <form
+            className="flex flex-wrap items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const cents = centsFrom(pay);
+              if (cents !== null) void run(async () => setTold((await setPay({ companyId, actionId: action.actionId as Id<"retentionActions">, payBasisCents: cents })).detail));
+            }}
+          >
+            <span className="w-30 text-foreground">
+              <MoneyField aria-label="Crew pay for this visit is worked out from" placeholder="Crew’s pay" value={pay} onChange={(text) => setPayText(text)} />
+            </span>
+            <Button type="submit" size="sm" variant="outline" className={ON_STRIP} loading={busy} disabled={centsFrom(pay) === null}>
+              Book it
+            </Button>
+          </form>
+        ) : null}
+        {action.status === "proposed" && detail.can.manage && !needsPay ? (
+          <Button size="sm" variant="outline" className={ON_STRIP} loading={busy} onClick={() => void run(async () => setTold((await submit({ companyId, actionId: action.actionId as Id<"retentionActions">, ...(action.message && body !== action.message.body ? { body } : {}) })).detail))}>
             Submit
           </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => discard({ companyId, actionId: action.actionId as Id<"retentionActions"> }))}>
+        ) : null}
+      </div>
+
+      <div className="grid gap-2.5 px-3.5 py-3 text-[13px] leading-snug">
+        {told ? <p className="text-sm font-medium text-strong" role="status">{told}</p> : null}
+        <FormError message={error} />
+        <p className="text-sm leading-relaxed text-foreground">{action.reason}</p>
+        {needsPay ? (
+          <p className="text-muted-foreground">
+            {detail.can.owner
+              ? `Used the way the price is on a paid visit: each cleaner's pay for the correction comes from this amount. The customer is charged nothing.${action.visit?.payHintCents ? ` For reference, the original price in proportion to the time is ${money(action.visit.payHintCents)}.` : ""}`
+              : "The Owner sets what the crew is paid for each correction visit. It is booked once that is set."}
+          </p>
+        ) : null}
+        {action.message ? (
+          action.status === "proposed" && detail.can.manage ? (
+            <Field label={`The ${action.message.channel === "sms" ? "text" : "email"} to the customer`} hint={action.message.hasLink ? "{link} is replaced by the customer's private link when it is sent." : "Edit it if you wish. Approval is of exactly these words."}>
+              <TextArea rows={3} value={body} onChange={(event) => setBody(event.target.value)} />
+            </Field>
+          ) : (
+            <Quote>{action.message.body}</Quote>
+          )
+        ) : null}
+        {action.status === "awaiting_approval" && action.approval && !mayApprove ? <p className="text-muted-foreground">{action.permission.ownerOnly ? "Only the Owner approves this." : "An Owner or Manager approves this."}</p> : null}
+        {action.status === "proposed" && detail.can.manage && !needsPay ? <p className="text-muted-foreground">Submitting routes it by your permission settings: it is carried out, or it goes to Approvals.</p> : null}
+        {action.handoff ? (
+          <p className="text-muted-foreground">
+            <span className="font-medium text-strong">
+              With {action.handoff.toWords}, {action.handoff.status === "open" ? "not back yet" : action.handoff.status === "returned" ? "returned" : "did not happen"}.
+            </span>{" "}
+            {action.handoff.result ?? `Expected back: ${action.handoff.expected}`}
+          </p>
+        ) : null}
+        {action.delivery ? <p className={cn(action.delivery.state === "failed" || action.delivery.state === "not_sent" ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>Message: {action.delivery.words}</p> : null}
+        {action.result && !action.handoff && !needsPay ? <p className="text-muted-foreground">{action.result}</p> : null}
+        {action.stale && live ? (
+          <p className="flex items-start gap-1.5 font-medium text-warning-foreground">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            Something this was prepared against has changed since. It will not be carried out as it stands.
+          </p>
+        ) : null}
+        {action.status === "proposed" && detail.can.manage && (!needsPay || detail.can.owner) ? (
+          <Button size="xs" variant="outline" className="h-8 w-fit" disabled={busy} onClick={() => void run(() => discard({ companyId, actionId: action.actionId as Id<"retentionActions"> }))}>
             Set aside
           </Button>
-          <span className="text-xs text-muted-foreground">Submitting routes it by your permission settings: it is carried out, or it goes to Approvals.</span>
-        </div>
-      ) : null}
-      {told ? <p className="text-xs font-medium text-strong" role="status">{told}</p> : null}
-      <FormError message={error} />
-      <p className="text-2xs text-muted-foreground">Prepared {whenLabel(action.createdAt, now, timezone)}</p>
+        ) : null}
+        <details className="group">
+          <summary className="flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 rounded text-[13px] font-medium text-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+            Cost and permission
+            <ChevronDown aria-hidden className="size-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <dl className="mt-1 grid gap-x-3 gap-y-1 sm:grid-cols-[9rem_minmax(0,1fr)] [&_dd]:text-strong [&_dt]:text-muted-foreground">
+            {action.visit && action.kind === "correction_visit" ? (
+              <>
+                <dt>Customer is charged</dt>
+                <dd>
+                  {/* The amount is the Owner's to see; everyone sees whether it is set (platform review P2-088). */}
+                  Nothing{action.visit.payBasisCents !== null ? `. Crew pay is worked out from ${money(action.visit.payBasisCents)}, set by the Owner` : action.visit.paySet ? ". Crew pay is set by the Owner" : ". Crew pay is not set yet"}
+                </dd>
+              </>
+            ) : null}
+            {action.money ? (
+              <>
+                <dt>Amount</dt>
+                <dd>{money(action.money.amountCents)}</dd>
+              </>
+            ) : null}
+            <dt>Estimated cost</dt>
+            <dd>{action.estimatedCostCents !== null ? money(action.estimatedCostCents) : "No reliable estimate"}</dd>
+            {action.actualCostCents !== null ? (
+              <>
+                <dt>Actual cost</dt>
+                <dd>{money(action.actualCostCents)}</dd>
+              </>
+            ) : null}
+            <dt>Permission</dt>
+            <dd>
+              {action.permission.label}
+              {action.permission.ownerOnly ? " (the Owner decides)" : ""}
+            </dd>
+            {action.handoff?.result ? (
+              <>
+                <dt>Expected back</dt>
+                <dd>{action.handoff.expected}</dd>
+              </>
+            ) : null}
+            <dt>Prepared</dt>
+            <dd>{whenLabel(action.createdAt, now, timezone)}</dd>
+          </dl>
+          {action.costBasis ? <p className="mt-1.5 text-muted-foreground">{action.costBasis}</p> : null}
+        </details>
+      </div>
     </li>
   );
 }
@@ -295,9 +292,9 @@ function ProposeRemedy({ detail, timezone }: { detail: Detail; timezone: string 
       setReason("");
     });
   return (
-    <details className="rounded-xl border border-border bg-background">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-strong">Propose a different step</summary>
-      <div className="grid gap-3 border-t border-border p-4">
+    <details className="rounded-xl border border-border bg-card">
+      <summary className="cursor-pointer px-3.5 py-2 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">Propose a different step</summary>
+      <div className="grid gap-3 border-t border-border p-3.5">
         <Field label="What">
           <Select value={kind} onValueChange={(next) => setKind((next ?? "") as typeof kind)} options={[{ value: "correction_visit", label: "Correction visit, at no charge" }, { value: "inspection", label: "Inspection" }, { value: "different_cleaner", label: "Different cleaner" }, { value: "credit", label: "Credit on an invoice" }, { value: "refund", label: "Refund" }, { value: "message", label: "Message to the customer" }]} />
         </Field>
@@ -364,11 +361,34 @@ function ProposeRemedy({ detail, timezone }: { detail: Detail; timezone: string 
   );
 }
 
-function Controls({ detail }: { detail: Detail }) {
+/** Who has the case: the person takes it, or hands it back. */
+function Holder({ detail }: { detail: Detail }) {
   const { companyId } = useCompany();
   const caseId = detail.card.caseId as Id<"retentionCases">;
   const takeOver = useMutation(api.retentionAgent.takeOver);
   const handBack = useMutation(api.retentionAgent.handBack);
+  const { busy, error, run } = useRun();
+  if (detail.card.status === "closed") return null;
+  return (
+    <>
+      {detail.heldBy ? (
+        <Button size="sm" variant="outline" className="w-fit" loading={busy} disabled={detail.serious !== null} onClick={() => void run(() => handBack({ companyId, caseId }))}>
+          Hand back to Retention
+        </Button>
+      ) : (
+        <Button size="sm" variant={detail.serious ? "primary" : "outline"} className="w-fit" loading={busy} onClick={() => void run(() => takeOver({ companyId, caseId }))}>
+          <Hand aria-hidden />
+          Take this case over
+        </Button>
+      )}
+      <FormError message={error} />
+    </>
+  );
+}
+
+function Controls({ detail }: { detail: Detail }) {
+  const { companyId } = useCompany();
+  const caseId = detail.card.caseId as Id<"retentionCases">;
   const recordAnswer = useMutation(api.retentionAgent.recordAnswer);
   const close = useMutation(api.retentionAgent.close);
   const addNote = useMutation(api.retentionAgent.addNote);
@@ -379,18 +399,6 @@ function Controls({ detail }: { detail: Detail }) {
   if (detail.card.status === "closed") return null;
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap gap-2">
-        {detail.heldBy ? (
-          <Button size="sm" variant="outline" loading={busy} disabled={detail.serious !== null} onClick={() => void run(() => handBack({ companyId, caseId }))}>
-            Hand back to Retention
-          </Button>
-        ) : (
-          <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => takeOver({ companyId, caseId }))}>
-            <Hand aria-hidden />
-            Take this case over
-          </Button>
-        )}
-      </div>
       <Field label="Note, or what the customer told you">
         <TextArea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
@@ -427,7 +435,7 @@ function AskRetention({ detail, now, timezone }: { detail: Detail; now: number; 
   const runTool = useMutation(api.retentionAgent.runTool);
   const { busy, error, run } = useRun();
   const [running, setRunning] = useState<string | null>(null);
-  const { openPanel } = useChat();
+  const { openChat } = useChat();
   const offered = useMemo(() => [{ table: "customers" as const, id: detail.card.customerId as string }], [detail.card.customerId]);
   useOfferChatContext(offered);
   const use = (tool: (typeof TOOLS)[number]["id"]) => {
@@ -443,7 +451,7 @@ function AskRetention({ detail, now, timezone }: { detail: Detail; now: number; 
             {tool.label}
           </Button>
         ))}
-        <Button size="xs" variant="ghost" onClick={() => openPanel()} title="Opens Company Chat with this customer attached. Chat works with your permissions.">
+        <Button size="xs" variant="ghost" onClick={() => openChat()} title="Opens Chat with this customer attached. Chat works with your permissions.">
           <ChatIcon aria-hidden />
           Ask Chat about this customer
         </Button>
@@ -491,9 +499,11 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
   const { card, relationship, site, diagnosis, verification } = detail;
   const due = until(card.dueAt, now);
   const handoffs = detail.actions.filter((action) => action.handoff);
+  const known = detail.timeline.filter((entry) => entry.kind === "evidence" || entry.kind === "note");
+  const history = detail.timeline.filter((entry) => entry.kind !== "evidence" && entry.kind !== "note");
   return (
-    <div>
-      <header className="grid gap-4 bg-card px-5 py-5 sm:px-6">
+    <div className="pb-6">
+      <header className="grid gap-2.5 bg-card px-5 pt-4 pb-3.5 sm:px-6">
         <div className="flex flex-wrap items-center gap-2 pr-8">
           <StatusPill status={card.status} words={card.statusWords} />
           <span className="text-xs text-muted-foreground">
@@ -501,45 +511,126 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
           </span>
           {card.status !== "closed" ? <span className={cn("text-xs", card.overdue ? "font-semibold text-destructive-foreground" : "text-muted-foreground")}>{card.overdue ? `Overdue: ${due.text}` : `Due ${due.text}`}</span> : null}
         </div>
-        <h2 className="font-heading text-xl tracking-tight text-strong">{card.title}</h2>
+        <h2 className="font-heading text-lg leading-tight font-semibold tracking-[-0.02em] text-strong">{card.title}</h2>
         {detail.serious ? (
-          <p className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm text-destructive-foreground">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p className="flex items-start gap-2 text-[13px] leading-snug font-medium text-destructive-foreground">
+            <ShieldCheck className="mt-px size-4 shrink-0" aria-hidden />
             <span>{detail.serious.reason} Retention organises the evidence and tracks it. It proposes no remedy and writes nothing to the customer.</span>
           </p>
         ) : null}
         {detail.heldBy ? (
-          <p className="flex items-center gap-2 rounded-xl border border-border bg-muted px-3.5 py-2.5 text-sm text-strong">
+          <p className="flex items-center gap-2 text-[13px] leading-snug font-medium text-strong">
             <Hand className="size-4 shrink-0" aria-hidden />
             {detail.heldBy.you ? "You have" : `${detail.heldBy.name} has`} this case. Retention sends nothing to the customer until it is handed back.
           </p>
         ) : null}
-        {detail.conversation ? <p className="rounded-xl border border-border bg-muted px-3.5 py-2.5 text-sm text-strong">{detail.conversation}</p> : null}
-        <dl className="grid gap-3">
-          <div>
-            <dt className="text-xs font-semibold text-muted-foreground">What happened</dt>
-            <dd className="mt-0.5 text-sm leading-relaxed text-foreground">{card.happened}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold text-muted-foreground">What Selestial is doing</dt>
-            <dd className="mt-0.5 text-sm leading-relaxed text-foreground">{card.doing}</dd>
-          </div>
-          <div className={cn("rounded-xl border px-3.5 py-3", card.needs ? "border-warning/50 bg-warning/10" : "border-border bg-background")}>
-            <dt className="text-xs font-semibold text-muted-foreground">What needs you</dt>
-            <dd className="mt-0.5 text-sm leading-relaxed font-medium text-strong">{card.needs ?? (card.outcome ? card.outcome.words : "Nothing right now.")}</dd>
-          </div>
+        {detail.conversation ? <p className="text-[13px] leading-snug font-medium text-strong">{detail.conversation}</p> : null}
+        <dl className="grid gap-x-3 gap-y-1 text-sm leading-snug sm:grid-cols-[7.5rem_minmax(0,1fr)] [&_dt]:text-[13px] [&_dt]:text-muted-foreground">
+          <dt>What happened</dt>
+          <dd className="text-foreground">{plainDates(card.happened)}</dd>
+          <dt>Selestial is</dt>
+          <dd className="text-foreground">{card.doing}</dd>
+          <dt>Needs you</dt>
+          <dd className={cn("font-medium", card.needs ? "text-warning-foreground" : "text-strong")}>{card.needs ?? (card.outcome ? card.outcome.words : "Nothing right now.")}</dd>
         </dl>
+        <Holder detail={detail} />
       </header>
 
-      <Section
-        title="Relationship and property"
-        aside={
-          <Link href={`/app/clients/${card.customerId}`} className="inline-flex items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+      <Section title="The next step">
+        {detail.actions.length ? (
+          <ul className="grid gap-2">
+            {detail.actions.map((action) => (
+              <ActionCard key={action.actionId} action={action} detail={detail} now={now} timezone={timezone} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-muted-foreground">{detail.serious ? "None. A person decides what to do about a concern like this." : "No step has been prepared yet."}</p>
+        )}
+        {detail.can.manage && card.status !== "closed" ? <ProposeRemedy detail={detail} timezone={timezone} /> : null}
+      </Section>
+
+      <Section title="What we know">
+        {known.length ? <Timeline entries={known} now={now} timezone={timezone} /> : <p className="text-[13px] text-muted-foreground">Nothing has been gathered yet.</p>}
+        {detail.evidenceGaps.length ? (
+          <p className="text-[13px] leading-snug text-muted-foreground">
+            <span className="font-medium text-strong">What the record does not hold: </span>
+            {detail.evidenceGaps.join(" ")}
+          </p>
+        ) : null}
+      </Section>
+
+      <div className="mt-2 border-b border-border">
+        {diagnosis ? (
+          <Fold title="Why it happened" note={diagnosis.words}>
+            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">
+              {diagnosis.words}
+              <BasisTag basis={diagnosis.basis} />
+              <span className="text-xs font-normal text-muted-foreground">Read by {diagnosis.reader === "person" ? "a person" : diagnosis.reader === "rules" ? "the company's rules" : `${diagnosis.reader} (AI), checked by rules`}</span>
+            </p>
+            <ul className="grid gap-1 text-sm leading-snug text-foreground">
+              {diagnosis.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+            {diagnosis.uncertain.length ? (
+              <p className="text-[13px] leading-snug text-muted-foreground">
+                <span className="font-medium text-strong">Not known: </span>
+                {diagnosis.uncertain.join(" ")}
+              </p>
+            ) : null}
+            <p className="text-xs text-muted-foreground">A diagnosis is about the service. It never changes a cleaner&rsquo;s pay or standing: those are a person&rsquo;s decisions.</p>
+          </Fold>
+        ) : null}
+        {detail.review ? (
+          <Fold title="Service review for this term" note={`${detail.review.totals.completed} completed, ${detail.review.totals.openConcerns} still open`} open>
+          <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
+            {[
+              ["Visits completed", detail.review.totals.completed],
+              ["Visits cancelled", detail.review.totals.cancelled],
+              ["Concerns raised", detail.review.totals.concerns],
+              ["Still open", detail.review.totals.openConcerns],
+            ].map(([label, value]) => (
+              <div key={label} className="flex gap-1.5">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-semibold text-strong tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <table className="w-full text-left text-xs">
+            <caption className="sr-only">Each site, by itself</caption>
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className="py-1 font-medium">Site</th>
+                <th className="py-1 font-medium">Completed</th>
+                <th className="py-1 font-medium">Cancelled</th>
+                <th className="py-1 font-medium">Concerns</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.review.sites.map((row) => (
+                <tr key={row.propertyId} className="border-t border-border text-strong">
+                  <td className="py-1.5">
+                    {row.name}
+                    {row.active ? "" : " (no longer served)"}
+                  </td>
+                  <td className="py-1.5 tabular-nums">{row.completed}</td>
+                  <td className="py-1.5 tabular-nums">{row.cancelled}</td>
+                  <td className="py-1.5 tabular-nums">
+                    {row.concerns}
+                    {row.openConcerns ? ` (${row.openConcerns} open)` : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-xs text-muted-foreground">{detail.review.limits[0]}</p>
+          </Fold>
+        ) : null}
+        <Fold title="Client and property" note={relationship.account.words}>
+          <Link href={`/app/clients/${card.customerId}`} className="inline-flex w-fit items-center gap-1 text-[13px] font-medium text-brand-300 underline-offset-4 hover:underline">
             Open the client
             <ArrowUpRight className="size-3" aria-hidden />
           </Link>
-        }
-      >
         <div className="grid gap-2 text-sm">
           <p className="text-foreground">
             <span className="font-semibold text-strong">{relationship.name}</span> · Account: {relationship.account.words}
@@ -555,7 +646,7 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
         </div>
         <ul className="grid gap-2">
           {relationship.sites.map((row) => (
-            <li key={row.propertyId} className={cn("rounded-xl border bg-background px-3.5 py-3", row.propertyId === site?.propertyId ? "border-brand-500/40" : "border-border")}>
+            <li key={row.propertyId} className={cn("rounded-xl border bg-card px-3.5 py-2", row.propertyId === site?.propertyId ? "border-brand-500/40" : "border-border")}>
               <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="font-semibold text-strong">
                   {row.name}
@@ -591,107 +682,8 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
               .join("; ")}
           </p>
         ) : null}
-      </Section>
-
-      {detail.review ? (
-        <Section title="Service review for this term">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              ["Visits completed", detail.review.totals.completed],
-              ["Visits cancelled", detail.review.totals.cancelled],
-              ["Concerns raised", detail.review.totals.concerns],
-              ["Still open", detail.review.totals.openConcerns],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-xl border border-border bg-background px-3 py-2.5">
-                <p className="text-2xs text-muted-foreground">{label}</p>
-                <p className="font-heading text-xl text-strong tabular-nums">{value}</p>
-              </div>
-            ))}
-          </div>
-          <table className="w-full text-left text-xs">
-            <caption className="sr-only">Each site, by itself</caption>
-            <thead className="text-muted-foreground">
-              <tr>
-                <th className="py-1 font-medium">Site</th>
-                <th className="py-1 font-medium">Completed</th>
-                <th className="py-1 font-medium">Cancelled</th>
-                <th className="py-1 font-medium">Concerns</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.review.sites.map((row) => (
-                <tr key={row.propertyId} className="border-t border-border text-strong">
-                  <td className="py-1.5">
-                    {row.name}
-                    {row.active ? "" : " (no longer served)"}
-                  </td>
-                  <td className="py-1.5 tabular-nums">{row.completed}</td>
-                  <td className="py-1.5 tabular-nums">{row.cancelled}</td>
-                  <td className="py-1.5 tabular-nums">
-                    {row.concerns}
-                    {row.openConcerns ? ` (${row.openConcerns} open)` : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="text-xs text-muted-foreground">{detail.review.limits[0]}</p>
-        </Section>
-      ) : null}
-
-      <Section title="Evidence">
-        {detail.timeline.filter((entry) => entry.kind === "evidence" || entry.kind === "note").length ? <Timeline entries={detail.timeline.filter((entry) => entry.kind === "evidence" || entry.kind === "note")} now={now} timezone={timezone} /> : <p className="text-sm text-muted-foreground">Nothing has been gathered yet.</p>}
-        {detail.evidenceGaps.length ? (
-          <div className="rounded-xl border border-dashed border-border bg-background px-3.5 py-3">
-            <p className="text-xs font-semibold text-strong">What the record does not hold</p>
-            <ul className="mt-1 grid list-disc gap-0.5 pl-4 text-xs text-muted-foreground">
-              {detail.evidenceGaps.map((gap) => (
-                <li key={gap}>{gap}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </Section>
-
-      {diagnosis ? (
-        <Section title="Diagnosis and uncertainty" aside={<span className="text-2xs text-muted-foreground">Read by {diagnosis.reader === "person" ? "a person" : diagnosis.reader === "rules" ? "the company's rules" : `${diagnosis.reader} (AI), checked by rules`}</span>}>
-          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">
-            {diagnosis.words}
-            <BasisTag basis={diagnosis.basis} />
-          </p>
-          <ul className="grid gap-1 text-sm leading-relaxed text-foreground">
-            {diagnosis.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-          {diagnosis.uncertain.length ? (
-            <div className="rounded-xl border border-dashed border-border bg-background px-3.5 py-3">
-              <p className="text-xs font-semibold text-strong">Not known</p>
-              <ul className="mt-1 grid list-disc gap-0.5 pl-4 text-xs text-muted-foreground">
-                {diagnosis.uncertain.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <p className="text-xs text-muted-foreground">A diagnosis is about the service. It never changes a cleaner&rsquo;s pay or standing: those are a person&rsquo;s decisions.</p>
-        </Section>
-      ) : null}
-
-      <Section title="Proposed action, approval and cost">
-        {detail.actions.length ? (
-          <ul className="grid gap-3">
-            {detail.actions.map((action) => (
-              <ActionCard key={action.actionId} action={action} detail={detail} now={now} timezone={timezone} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">{detail.serious ? "None. A person decides what to do about a concern like this." : "No step has been prepared yet."}</p>
-        )}
-        {detail.can.manage && card.status !== "closed" ? <ProposeRemedy detail={detail} timezone={timezone} /> : null}
-      </Section>
-
-      <Section title="Work with other agents">
+        </Fold>
+        <Fold title="Work with other agents" note={handoffs.length ? handoffs.map((action) => action.handoff!.toWords).join(", ") : "Nothing handed over"}>
         {handoffs.length ? (
           <ul className="grid gap-2">
             {handoffs.map((action) => (
@@ -711,9 +703,8 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
         <div className="mt-3">
           <QualityOnRetentionCase caseId={caseId} />
         </div>
-      </Section>
-
-      <Section title="Verification">
+        </Fold>
+        <Fold title="Did it work?" note={verification ? (verification.customerAnswer ? (verification.customerAnswer.answer === "resolved" ? "They confirmed it" : "They said it did not") : verification.customerAsked ? "Asked, no answer yet" : "Not asked yet") : "Nothing to verify yet"}>
         {verification ? (
           <ul className="grid gap-2 text-sm">
             {verification.criteria ? <li className="text-foreground">Counts as recovered when: {verification.criteria}</li> : null}
@@ -724,21 +715,20 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
         ) : (
           <p className="text-sm text-muted-foreground">Nothing to verify yet. A sent message or a booked visit is not a resolved case.</p>
         )}
-      </Section>
-
-      <Section title="Ask Retention">
-        <AskRetention detail={detail} now={now} timezone={timezone} />
-      </Section>
-
-      <Section title="History and outcome">
-        {card.outcome ? (
-          <p className={cn("rounded-xl border px-3.5 py-3 text-sm font-medium", card.outcome.verified ? "border-success/30 bg-success/10 text-success-foreground" : "border-border bg-background text-strong")}>
-            {card.outcome.words} <span className="font-normal text-muted-foreground">· closed {whenLabel(card.outcome.at, now, timezone)}</span>
-          </p>
-        ) : null}
-        <Timeline entries={detail.timeline.filter((entry) => entry.kind !== "evidence" && entry.kind !== "note")} now={now} timezone={timezone} />
-        <Controls detail={detail} />
-      </Section>
+        </Fold>
+        <Fold title="Ask Retention" note={detail.toolRuns.length ? `${detail.toolRuns.length} answered` : null}>
+          <AskRetention detail={detail} now={now} timezone={timezone} />
+        </Fold>
+        <Fold title={card.status === "closed" ? "History and outcome" : "History, notes and closing"} note={`${history.length} ${history.length === 1 ? "entry" : "entries"}`} open={card.status === "closed"}>
+          {card.outcome ? (
+            <p className={cn("text-sm font-medium", card.outcome.verified ? "text-success-foreground" : "text-strong")}>
+              {card.outcome.words} <span className="font-normal text-muted-foreground">Closed {whenLabel(card.outcome.at, now, timezone)}</span>
+            </p>
+          ) : null}
+          <Timeline entries={history} now={now} timezone={timezone} />
+          <Controls detail={detail} />
+        </Fold>
+      </div>
     </div>
   );
 }

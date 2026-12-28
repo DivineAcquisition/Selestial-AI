@@ -14,8 +14,10 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { managerQuery } from "./lib/builders";
+import { settleCharge } from "./lib/prospector/credits";
+import { fileFindings, lookFailed } from "./lib/prospector/watches";
 import { presenterEnvironment } from "./lib/presenter/identity";
-import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, providerCostMicros, SEARCHES_PER_UNIT, TIMEOUT_MS, type Finding } from "./lib/research/grok";
+import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, plainLink, providerCostMicros, SEARCHES_PER_UNIT, TIMEOUT_MS, withoutPoster, type Finding } from "./lib/research/grok";
 import { findingValidator } from "./lib/research/schema";
 
 export const context = internalQuery({
@@ -48,7 +50,9 @@ export const mark = internalMutation({
     if (!run) return;
     const ended = args.state !== "running";
     await ctx.db.patch(run._id, { state: args.state, ...(args.why ? { why: args.why.slice(0, 400) } : {}), attempts: run.attempts + (args.state === "running" ? 1 : 0), ...(ended ? { finishedAt: Date.now() } : {}) });
-    if (ended && run.executionId) await finishExecution(ctx, run.executionId, { ended: "failed" });
+    if (ended && run.receiptId) await settleCharge(ctx, run.receiptId, { done: false, note: args.why });
+    else if (ended && run.executionId) await finishExecution(ctx, run.executionId, { ended: "failed" });
+    if (ended && run.watch) await lookFailed(ctx, run);
   },
 });
 
@@ -79,7 +83,9 @@ export const save = internalMutation({
       finishedAt: Date.now(),
     });
     // A completed answer is one research brief, whatever it found ("a brief that finds nothing usable is still one unit").
-    if (run.executionId) await finishExecution(ctx, run.executionId, { completedUnits: 1 });
+    if (run.receiptId) await settleCharge(ctx, run.receiptId, { done: true, completedUnits: 1, costMicros: args.providerCostMicros, note: `A look for a watch: ${args.findings.length} found.` });
+    else if (run.executionId) await finishExecution(ctx, run.executionId, { completedUnits: 1 });
+    if (run.watch) await fileFindings(ctx, run, run.watch, args.findings);
   },
 });
 
@@ -93,7 +99,7 @@ export const run = internalAction({
     const reserved = await reserveExecution(ctx, read.run.executionId);
     if (!reserved.ok) return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "held", why: `Research didn't run: ${reserved.message}` }));
     await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "running" });
-    const body = buildRequest({ question: read.run.question, location: read.run.location, ...read.run.options }, config.model);
+    const body = buildRequest({ question: read.run.question, location: read.run.location, ...read.run.options, ...(read.run.watch ? { watch: read.run.watch } : {}) }, config.model);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let response: Response;
@@ -118,16 +124,18 @@ export const run = internalAction({
     const now = Date.now();
     const extracted = extractFindings(parsed, now);
     const known = { domains: new Set(read.knownDomains), names: new Set(read.knownNames) };
-    const { findings, skippedKnown, merged } = dedupe(extracted.findings, known);
+    // Two bids from one city, or two posts, are two findings: only businesses are merged and matched to known ones.
+    const bySource = read.run.watch === "bids" || read.run.watch === "x_requests";
+    const { findings, skippedKnown, merged } = bySource ? { findings: read.run.watch === "x_requests" ? extracted.findings.map(withoutPoster) : extracted.findings, skippedKnown: 0, merged: 0 } : dedupe(extracted.findings, known);
     await ctx.runMutation(internal.grokResearch.save, {
       researchId: args.researchId,
       findings: findings as Finding[],
       skippedKnown,
       merged,
-      citations: parsed.citations.map((c) => c.url),
+      citations: parsed.citations.map((c) => plainLink(c.url)),
       usage: { webCalls: parsed.webCalls, xPosts: parsed.xPosts, xUsers: parsed.xUsers, inputTokens: parsed.inputTokens, cachedTokens: parsed.cachedTokens, outputTokens: parsed.outputTokens, reasoningTokens: parsed.reasoningTokens },
       providerCostMicros: providerCostMicros(parsed),
-      ...(extracted.problem ? { problem: extracted.problem } : parsed.webCalls === 0 ? { problem: "No search ran, so nothing here is verified as current." } : {}),
+      ...(extracted.problem ? { problem: extracted.problem } : parsed.webCalls + parsed.xCalls === 0 ? { problem: "No search ran, so nothing here is verified as current." } : {}),
     });
   },
 });

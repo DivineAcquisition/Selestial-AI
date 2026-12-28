@@ -613,6 +613,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("marketingConnections", "The Meta ad account connection, with its sealed token."),
   del("marketingImports", "Results and lead imports."),
   del("marketingAdAuthorizations", "Ad-spend authorizations."),
+  del("marketingLaunches", "Launch plans across channels, and their approvals."),
+  del("marketingLaunchVersions", "Earlier versions of launch plans."),
+  del("marketingAdAccounts", "What each connected ad account said about itself."),
   del("marketingActions", "Marketing's published posts and campaign changes, as recorded."),
   del("marketingPublishConnections", "The Meta publishing connection, with its sealed token."),
   del("marketingMetaGrants", "The Meta connections for leads, conversion feedback and campaigns, with their sealed tokens."),
@@ -645,6 +648,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("prospectorEnrollments", "Which businesses each campaign chose, left out or wrote to."),
   del("prospectorDrafts", "Previewed first emails for a campaign's businesses, and edits to them."),
   del("prospectorTouches", "Calls and visits the team made to those businesses: how each ended, and the notes."),
+  del("prospectorWatches", "What Prospector watches for the company, and when it last looked."),
+  del("prospectorSpotted", "Businesses, bids and public posts those watches found, with their sources."),
   del("prospectorLinks", "The walkthrough and quote links in Prospector's emails, with how often each page was opened."),
   del("prospectorRequests", "Walkthrough and quote requests made from those links: who asked, for which site, and where each went."),
   keep("prospectorMessages", "That a prospecting email was sent or received, when, and how it ended: commercial-email sending records. The words, subject and sender are removed; the recipient is kept only as a hash.", {

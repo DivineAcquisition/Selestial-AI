@@ -180,7 +180,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
             <div className="flex items-center gap-3">
               <span className="relative flex size-12 items-center justify-center rounded-2xl border border-brand-500/30 bg-gradient-to-b from-brand-500/20 to-brand-500/5 text-brand-300" aria-hidden>
                 <Lock className="size-6" />
-                <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-card bg-destructive text-white">
+                <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-card bg-destructive text-white dark:text-background">
                   <XCircle className="size-3" />
                 </span>
               </span>
@@ -320,7 +320,7 @@ export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
   // A bank payment still settling: open (provisionally, if it was locked), never called paid, nothing to pay again.
   if (status?.owner && status.processing && !status.locked) {
     return (
-      <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#e2d9ff] bg-[#f8f9fc] px-4 py-2.5 text-sm text-strong sm:px-6">
+      <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#e2d9ff] dark:border-border bg-surface-canvas px-4 py-2.5 text-sm text-strong sm:px-6">
         <span aria-hidden className="live-pulse size-2 shrink-0 rounded-full bg-[#6838ef]" />
         <p className="min-w-0 flex-1">
           <span className="font-medium">Your payment of {money(status.processing.amountCents, status.processing.currency)} is processing.</span>{" "}

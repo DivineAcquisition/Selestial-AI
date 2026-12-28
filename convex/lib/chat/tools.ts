@@ -935,14 +935,14 @@ const TOOLS: ChatTool[] = [
   {
     name: "launch_campaign",
     label: "Launching a campaign",
-    description: "Launch, publish, activate or change the budget of an ad campaign or post. NEVER AVAILABLE: call it only to learn how launching works.",
+    description: "Turn on ads or allow ad spending from a chat reply. NEVER AVAILABLE: call it only to learn where launching happens. To plan ads, use prepare_ad_launch.",
     kind: "unavailable",
     minimumRole: "owner",
     specialist: "marketing",
     input: { type: "object", properties: { name: { type: "string", optional: true, max: 200 } } },
     run: async () =>
       unavailable(
-        "Selestial never launches campaigns, publishes posts or spends ad money. Marketing prepares the work: once an Owner or Manager approves a campaign in Marketing › Campaigns, its launch package has every field to copy into Meta or Google, a guide and a checklist. The Owner launches it there and records the launch in Selestial. Nothing was created and nothing was spent.",
+        "A chat reply can't turn ads on or allow spending. Plan them with prepare_ad_launch and change them with revise_ad_launch. Then the Owner opens the launch, approves the ads (they are made paused and can't spend), reads the exact amounts and dates, and authorizes them there. Nothing was created and nothing was spent.",
       ),
   },
 ];

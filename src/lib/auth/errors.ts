@@ -7,7 +7,7 @@ export type AuthProblem = {
   /** What to show. */
   message: string;
   /** The field the problem belongs to, when it belongs to one. */
-  field?: "email" | "password" | "code" | "name" | "newPassword" | "currentPassword";
+  field?: "email" | "password" | "code" | "phone" | "name" | "newPassword" | "currentPassword";
   /** What kind of problem, for the screen to react to. */
   kind: "credentials" | "exists" | "password_policy" | "code" | "rate" | "locked" | "network" | "session" | "reverify" | "setup" | "unknown";
 };
@@ -107,6 +107,26 @@ export function problemOf(error: unknown): AuthProblem {
   }
   if (status !== null && status >= 500) return { message: "The sign-in service is having trouble right now. Try again in a moment.", kind: "network" };
   return { message: "That did not go through. Try again.", kind: "unknown" };
+}
+
+const NUMBER_TAKEN: AuthProblem = { message: "That number is already on another account. Use a different one, or sign in to that account.", field: "phone", kind: "exists" };
+const NUMBER_INVALID: AuthProblem = { message: "That number can’t be used. Enter a mobile number with its area code.", field: "phone", kind: "unknown" };
+
+/** The same codes read differently while a phone number is being confirmed: the number is not an email, and the code came by text. */
+const BY_CODE_PHONE: Record<string, AuthProblem> = {
+  form_identifier_exists: NUMBER_TAKEN,
+  form_identifier_exists__phone_number: NUMBER_TAKEN,
+  phone_number_exists: NUMBER_TAKEN,
+  form_param_format_invalid: NUMBER_INVALID,
+  form_param_value_invalid: NUMBER_INVALID,
+  unsupported_country_code: { message: "We can’t text numbers in that country yet. Use a different mobile number.", field: "phone", kind: "unknown" },
+  form_code_incorrect: { message: "That code is not right. Check the newest text and try again.", field: "code", kind: "code" },
+  verification_already_verified: { message: "This number is already confirmed.", kind: "code" },
+};
+
+/** Words for whatever went wrong while confirming a phone number at sign-up. */
+export function phoneProblemOf(error: unknown): AuthProblem {
+  return BY_CODE_PHONE[codeOf(error) ?? ""] ?? problemOf(error);
 }
 
 /** True when the problem is one a retry can fix without the person changing anything. */

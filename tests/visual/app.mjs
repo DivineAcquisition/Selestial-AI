@@ -38,6 +38,7 @@ const SCREENS = [
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
   ["chat", "/app/chat", "chat"],
+  ["chat-dispatch", "/app/chat", "chat", "to=dispatch"],
   ["ask", "/app/chat", "chat", "act=ask"],
   ["live-run", "/app/clients", "live-run"],
   ["quiet-drawings", "/app/clients", "quiet-drawings"],
@@ -57,6 +58,16 @@ const SCREENS = [
   ["calendar", "/app/calendar", "calendar"],
   ["finance", "/app/finance", "finance"],
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
+  ["settings-overview", "/app/settings", "settings-overview"],
+  ["settings-overview-needs", "/app/settings", "settings-overview", "shows=needs"],
+  ["settings-overview-done", "/app/settings", "settings-overview", "shows=done"],
+  ["settings-overview-office", "/app/settings", "settings-overview", "role=office"],
+  ["plan-tab", "/app/settings/billing", "plan-tab", "tab=plan"],
+  ["plan-tab-launch", "/app/settings/billing", "plan-tab", "tab=plan&shows=launch"],
+  ["plan-tab-none", "/app/settings/billing", "plan-tab", "tab=plan&shows=none"],
+  ["plan-tab-ending", "/app/settings/billing", "plan-tab", "tab=plan&shows=ending"],
+  ["plan-tab-overdue", "/app/settings/billing", "plan-tab", "tab=plan&shows=overdue"],
+  ["plan-tab-trial", "/app/settings/billing", "plan-tab", "tab=plan&shows=trial"],
   ["settings-notifications", "/app/settings/notifications", "settings-notifications"],
   ["settings-activity", "/app/settings/activity", "settings-activity"],
   ["settings-assistants", "/app/settings/assistants", "settings-assistants"],
@@ -72,6 +83,16 @@ const SCREENS = [
   ["quality-insights", "/app/agents/quality/insights", "quality-insights"],
   ["care-requests", "/app/agents/customer-care/requests", "care-requests"],
   ["care-follow-ups", "/app/agents/customer-care/follow-ups", "care-follow-ups"],
+  // Retention (tests/fixtures/retentionScreens.json, the test backend's answers): its home, its pages, and a case open over one.
+  ["retention-home", "/app/agents/retention", "retention-home"],
+  ["retention-operations", "/app/agents/retention", "retention-operations", "view=operations"],
+  ["retention-attention", "/app/agents/retention/needs-attention", "retention-attention"],
+  ["retention-recovery", "/app/agents/retention/recovery", "retention-recovery"],
+  ["retention-plans", "/app/agents/retention/continuity-renewals", "retention-plans"],
+  ["retention-back", "/app/agents/retention/re-engagement", "retention-back"],
+  ["retention-case", "/app/agents/retention/recovery", "retention-recovery", "case=000000000000010588retentionCases"],
+  ["retention-serious", "/app/agents/retention/recovery", "retention-recovery", "case=000000000000010533retentionCases"],
+  ["retention-clear", "/app/agents/retention", "retention-clear"],
   ["clients", "/app/clients", "clients"],
   ["booking-forms", "/app/agents/sales/booking-forms", "booking-forms"],
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
@@ -84,6 +105,8 @@ const SCREENS = [
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],
   ["home-office", "/app", "home", "role=office"],
   ["site-buttons", "/", "site-buttons"],
+  // A signed-in person with no company yet: the sign-in frame, in the theme they chose.
+  ["company-form", "/app", "company-form"],
   ["run", "/app/agents/runs/run_1", "run"],
   ["sales-home", "/app/agents/sales", "sales-home"],
   ["sales-booking", "/app/agents/sales/internal-booking", "sales-booking"],
@@ -224,6 +247,8 @@ const SCREENS = [
   ["prospector-visits", "/app/agents/prospector/accounts", "prospector-visits", "view=visit"],
   ["prospector-visits-later", "/app/agents/prospector/accounts", "prospector-visits-later", "view=visit"],
   ["prospector-door", "/app/agents/prospector/accounts", "prospector-door", "view=visit&account=c"],
+  ["prospector-spotted", "/app/agents/prospector/accounts", "prospector-spotted", "view=spotted"],
+  ["prospector-spotted-new", "/app/agents/prospector/accounts", "prospector-spotted-new", "view=spotted"],
   ["prospector-accounts", "/app/agents/prospector/accounts", "prospector-accounts"],
   ["prospector-account", "/app/agents/prospector/accounts", "prospector-accounts", "account=c"],
   ["prospector-conversations", "/app/agents/prospector/conversations", "prospector-conversations"],
@@ -299,6 +324,8 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   // The two sizes a design review compares, for a quick look between changes.
   ["1440", { width: 1440, height: 900 }],
   ["390", { width: 390, height: 844 }],
+] : process.env.VISUAL_SIZES === "1440" ? [
+  ["1440", { width: 1440, height: 900 }],
 ] : [
   ["1440", { width: 1440, height: 900 }],
   ["1366", { width: 1366, height: 768 }],
@@ -306,7 +333,7 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   ["390", { width: 390, height: 844 }],
   ["320", { width: 320, height: 640 }],
 ];
-const THEMES = ["light", "dark"];
+const THEMES = process.env.VISUAL_THEME ? [process.env.VISUAL_THEME] : ["light", "dark"];
 const PERFORMANCE_SIZES = [
   ["1440", { width: 1440, height: 900 }],
   ["1280", { width: 1280, height: 800 }],
@@ -412,7 +439,7 @@ const ACTS = {
     await page.waitForTimeout(350);
   },
   ask: async (page) => {
-    await page.getByLabel("Message Selestial").fill("Cover Thursday and find me two more cleaners");
+    await page.locator("[data-chat-composer] textarea").fill("Cover Thursday and find me two more cleaners");
     await page.waitForTimeout(150);
     await page.clock.runFor(1200);
   },
@@ -441,11 +468,16 @@ const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
 // Prospector's fixture keeps the test backend's clock: Monday, March 1, 2027, 10:00 AM in Austin.
 const BRANCH_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/branchScreens.json"), "utf8")).recordedAt;
 const EXPAND_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/expandScreens.json"), "utf8")).recordedAt;
+// Retention's fixture keeps the test backend's clock too (convex/retentionScreens.test.ts).
+const RETENTION_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/retentionScreens.json"), "utf8")).now;
 const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 // PERFORMANCE_SIZES=all: the dashboard's own sweep (1440, 1280, 1024, 768, 390, 320), both themes at every size.
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
 const failures = [];
 const metrics = {};
+// VISUAL_CONTRAST=1: also measures every piece of text against what is behind it (./contrast-audit.mjs).
+const contrast = process.env.VISUAL_CONTRAST === "1" ? {} : null;
+const { audit } = await import("./contrast-audit.mjs");
 // Each picture has a browser context of its own, so a few can be taken at once (VISUAL_WORKERS, three by default).
 const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
   THEMES.flatMap((theme) =>
@@ -457,7 +489,7 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
   const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
+  await context.clock.install({ time: screen.startsWith("retention-") ? RETENTION_NOW : screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -550,6 +582,7 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
     }, MEASURE);
   }
   const file = `${name}-${theme}-${size}.png`;
+  if (contrast) contrast[`${name}-${theme}-${size}`] = await audit(page);
   await page.screenshot({ path: path.join(shots, file), fullPage: size !== "1366" && !act });
   if (size === "1366" && !act) await page.screenshot({ path: path.join(shots, `${name}-${theme}-${size}-full.png`), fullPage: true });
   if (errors.length) failures.push(`${name} (${theme}, ${size}):\n  ${errors.join("\n  ")}`);
@@ -652,6 +685,7 @@ if (!only.length || only.includes("live")) {
 }
 
 writeFileSync(path.join(shots, "metrics.json"), JSON.stringify(metrics, null, 2));
+if (contrast) writeFileSync(path.join(shots, "contrast.json"), JSON.stringify(contrast, null, 1));
 await close();
 if (failures.length) {
   console.error(`\n${failures.length} screen(s) failed:\n${failures.join("\n")}`);

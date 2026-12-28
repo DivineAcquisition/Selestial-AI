@@ -8,7 +8,7 @@
  * customer will see. Opening a saved link resumes at the first step still to do.
  */
 import { useMutation } from "convex/react";
-import { messageOf } from "@/lib/app/request-error";
+import { failureKind, messageOf } from "@/lib/app/request-error";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { Definition, StepId } from "../../../convex/lib/booking/definition";
+import { WATCHED_KINDS, type FailureKind } from "../../../convex/lib/failures";
 import { progress as progressOf } from "../../../convex/lib/booking/logic";
 import { Ctx, type BookingActions, type BookingCtx, type Result, type SessionView } from "./context";
 import { BookingFooter, BookingHeader, EditorProvider, type CompanyFace, type EditorHooks } from "./parts";
@@ -29,12 +30,13 @@ export function words(error: unknown): string {
   return messageOf(error, "This booking is unavailable. Check your link or contact the company.");
 }
 
-async function attempt<T>(run: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; why: string }> {
+async function attempt<T>(run: () => Promise<T>, failed?: (error: unknown) => void): Promise<{ ok: true; value: T } | { ok: false; why: string }> {
   try {
     const value = await run();
     if (value && typeof value === "object" && "refused" in value && typeof (value as { refused: unknown }).refused === "string") return { ok: false, why: (value as { refused: string }).refused };
     return { ok: true, value };
   } catch (error) {
+    failed?.(error);
     return { ok: false, why: words(error) };
   }
 }
@@ -54,7 +56,7 @@ export function resumeStep(view: SessionView | null, steps: StepId[]): StepId {
 }
 
 /** Mutations for a session, worded for the customer. `start` and `sign` go through Selestial's server. */
-export function useSessionActions(token: string | null, server: { start: (postalCode: string) => Promise<Result & { token?: string }>; sign: (args: { token: string; signerName: string; drawn?: string; contentHash: string }) => Promise<Result> }): BookingActions {
+export function useSessionActions(token: string | null, server: { start: (postalCode: string) => Promise<Result & { token?: string }>; sign: (args: { token: string; signerName: string; drawn?: string; contentHash: string }) => Promise<Result>; failed?: (token: string, kind: FailureKind) => void }): BookingActions {
   const setLocation = useMutation(api.bookingSessions.setLocation);
   const setContact = useMutation(api.bookingSessions.setContact);
   const setHome = useMutation(api.bookingSessions.setHome);
@@ -72,6 +74,11 @@ export function useSessionActions(token: string | null, server: { start: (postal
   const clientKey = useRef<string | null>(null);
   return useMemo<BookingActions>(() => {
     const t = token ?? "";
+    // Sending, confirming or paying failed on Selestial's side: the customer is told here, and staff are told which kind.
+    const failed = (error: unknown) => {
+      const kind = failureKind(error);
+      if (t && WATCHED_KINDS.has(kind)) server.failed?.(t, kind);
+    };
     const ok = <T,>(r: { ok: true; value: T } | { ok: false; why: string }): Result => (r.ok ? { ok: true } : r);
     return {
       start: async (postalCode) => {
@@ -102,9 +109,9 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return r.ok ? { ok: true, complete: (r.value as { complete?: boolean }).complete } : r;
       },
       sign: async (signerName, drawn, contentHash) => server.sign({ token: t, signerName, drawn, contentHash }).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) })),
-      sendRequest: async () => ok(await attempt(() => sendRequest({ token: t }))),
+      sendRequest: async () => ok(await attempt(() => sendRequest({ token: t }), failed)),
       confirm: async () => {
-        const r = await attempt(() => confirm({ token: t }));
+        const r = await attempt(() => confirm({ token: t }), failed);
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; blockers?: string[] };
         return v.ok === false ? { ok: false, why: (v.blockers ?? []).join(" ") || "The booking can't be confirmed yet." } : { ok: true };
@@ -114,7 +121,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const key = clientKey.current;
         // Where Square's checkout sends the customer back: this booking page (the server checks it is Selestial's own).
         const returnTo = typeof window === "undefined" ? undefined : window.location.href;
-        const r = await attempt(() => startPayment({ token: t, clientKey: key, returnTo }));
+        const r = await attempt(() => startPayment({ token: t, clientKey: key, returnTo }), failed);
         clientKey.current = null;
         if (!r.ok) return r;
         return { ok: true, paymentId: (r.value as { paymentId?: string }).paymentId };

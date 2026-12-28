@@ -106,6 +106,7 @@ Off by default, and to stay off until reporting and leads have run cleanly. With
 - **A lost answer** is looked up before anything is made again.
 - **Turning on:** only if Meta still has exactly what was made. The ad set's own end date is set to the authorization's end first, so Meta stops it even if Selestial can't.
 - **Pausing** says pending, then confirmed or **unable to confirm**, with a link to Ads Manager. It is never called paused before Meta says so.
+- **From Launch ads** ([`07-launch.md`](./07-launch.md)) the same worker also takes a total budget, dates, named cities and an Instagram choice, and compares all of it with what was approved before turning anything on.
 - **Kept narrow:** US dollars, ZIP codes, adults, no other targeting, one picture. No ads about jobs, housing or credit. Anything else uses the launch package.
 - **Said on the screen:** Meta may pass the daily budget on one day, and Selestial reads spending every few hours, so a limit can be passed before it is seen.
 

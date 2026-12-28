@@ -70,7 +70,7 @@ Convex (per deployment, `npx convex env set NAME value`; never commit values):
 | --- | --- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Connecting Google (and Gmail hiring inboxes) |
 | `MAILBOX_TOKEN_KEY` | Storing any Google authorization (32 random bytes, base64) |
-| `GOOGLE_ADS_DEVELOPER_TOKEN` (optional `GOOGLE_ADS_API_VERSION`, default `v21`) | Ads accounts, results, Local Services leads, campaign drafts |
+| `GOOGLE_ADS_DEVELOPER_TOKEN` (optional `GOOGLE_ADS_API_VERSION`, default `v26`) | Ads accounts, results, Local Services leads, campaign drafts |
 | `GOOGLE_MAPS_SERVER_KEY` | Drive times (Routes API). Restrict to the Routes API |
 | `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CLOUD_PROJECT` | Day-plan proposals (Route Optimization API) |
 | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_PUBSUB_PUSH_SERVICE_ACCOUNT` | Push notifications for Gmail and Business Profile (timers work without them) |
@@ -94,7 +94,7 @@ Addresses the deployment computes from `CONVEX_SITE_URL` (also printed by `npx c
 
 Approvals Google requires before these work for customers: OAuth consent screen verification for
 sensitive scopes (Calendar, Gmail) and restricted scope review / security assessment for `gmail.readonly`;
-Business Profile API access approval; a Google Ads developer token with Basic or Standard access;
+Business Profile API access approval; Google Ads access for the Cloud project (Explorer level or above; developer tokens were retired in September 2026);
 Local Services Ads API access for the account; Data Manager API access.
 
 ## "Google hasn't verified this app"

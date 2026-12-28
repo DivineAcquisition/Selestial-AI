@@ -199,6 +199,7 @@ export const subjectValidator = v.union(
   // Marketing (convex/lib/marketing/schema.ts).
   v.object({ table: v.literal("marketingSetups"), id: v.id("marketingSetups") }),
   v.object({ table: v.literal("marketingCampaigns"), id: v.id("marketingCampaigns") }),
+  v.object({ table: v.literal("marketingLaunches"), id: v.id("marketingLaunches") }),
   v.object({ table: v.literal("marketingContentItems"), id: v.id("marketingContentItems") }),
   v.object({ table: v.literal("marketingResearch"), id: v.id("marketingResearch") }),
   v.object({ table: v.literal("marketingReviews"), id: v.id("marketingReviews") }),

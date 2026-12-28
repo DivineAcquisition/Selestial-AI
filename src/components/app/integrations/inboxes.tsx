@@ -386,7 +386,7 @@ function InboxesView({ listing, owner, result }: { listing: Listing; owner: bool
         </p>
       ) : null}
       {listing.waiting > 0 ? (
-        <p role="status" className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-900">
+        <p role="status" className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-warning-foreground">
           <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
           {listing.waiting === 1 ? "1 message is" : `${listing.waiting} messages are`} waiting for an inbox to be reconnected. They&apos;ll go from it once it is.
         </p>
@@ -430,7 +430,7 @@ function InboxesView({ listing, owner, result }: { listing: Listing; owner: bool
       ) : null}
 
       <div className="flex items-start gap-3 rounded-xl border border-dashed border-border p-4 opacity-90">
-        <span aria-hidden className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#0078D4]/10 text-sm font-bold text-[#0078D4]">
+        <span aria-hidden className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#0078D4]/10 text-sm font-bold text-[#0078D4] dark:text-[#6cb8f6]">
           O
         </span>
         <div className="min-w-0">

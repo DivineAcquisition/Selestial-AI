@@ -91,7 +91,7 @@ export function RecordsPanel() {
                   {kind !== "client" && kind !== "user" ? (
                     <td className="hidden px-4 py-2.5 sm:table-cell">
                       {row.customerId && row.client ? (
-                        <Link href={`/app/clients/${row.customerId}`} className="text-brand-500 underline-offset-4 hover:underline">
+                        <Link href={`/app/clients/${row.customerId}`} className="text-brand-500 dark:text-brand-300 underline-offset-4 hover:underline">
                           {row.client}
                         </Link>
                       ) : (
@@ -143,7 +143,7 @@ export function ReviewPanel() {
     <div className="grid gap-4">
       <section className="rounded-2xl border border-border bg-card p-5">
         <h3 className="flex items-center gap-2 font-heading text-base text-strong">
-          <Users className="size-4 text-brand-500" aria-hidden />
+          <Users className="size-4 text-brand-500 dark:text-brand-300" aria-hidden />
           Clients that may already be in Selestial
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">Nothing is merged on a guess. Until you decide, these clients&rsquo; Jobber work isn&rsquo;t linked to anyone.</p>
@@ -163,7 +163,7 @@ export function ReviewPanel() {
                   <p className="text-xs text-muted-foreground">{[client.email, client.phone, client.address].filter(Boolean).join(" · ") || "No contact details"}</p>
                   <p className="mt-1 text-xs text-strong">
                     May be{" "}
-                    <Link href={`/app/clients/${client.match.customerId}`} className="font-medium text-brand-500 underline-offset-4 hover:underline">
+                    <Link href={`/app/clients/${client.match.customerId}`} className="font-medium text-brand-500 dark:text-brand-300 underline-offset-4 hover:underline">
                       {client.match.name ?? "a Selestial client"}
                     </Link>{" "}
                     ({client.match.reason})
@@ -187,7 +187,7 @@ export function ReviewPanel() {
 
       <section className="rounded-2xl border border-border bg-card p-5">
         <h3 className="flex items-center gap-2 font-heading text-base text-strong">
-          <UserCheckIcon className="size-4 text-brand-500" aria-hidden />
+          <UserCheckIcon className="size-4 text-brand-500 dark:text-brand-300" aria-hidden />
           Jobber team members
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">Link a team member to their cleaner so Dispatch counts their Jobber visits. A Jobber user isn&rsquo;t always a cleaner; leave office staff unlinked.</p>

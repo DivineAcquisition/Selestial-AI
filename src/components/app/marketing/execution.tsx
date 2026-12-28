@@ -92,7 +92,7 @@ export function RunInGoogleAds({ campaignId, approved, onLimit }: { campaignId: 
           </Button>
         ) : null}
         {e?.state === "paused" && owner && auth ? (
-          <Button size="lg" variant="primary" loading={busy} className="max-sm:flex-1" onClick={() => void run(() => step({ companyId, campaignId, kind: e.pausedBy === "marketing" ? "resume" : "activate" }))}>
+          <Button size="lg" variant="primary" loading={busy} className="max-sm:flex-1" onClick={() => void run(() => step({ companyId, campaignId, kind: e.everRan ? "resume" : "activate" }))}>
             <Play className="size-4" aria-hidden /> Turn it on
           </Button>
         ) : null}

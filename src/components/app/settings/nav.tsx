@@ -83,9 +83,9 @@ export function navResults(query: string, role: SettingsRole) {
   return { sections: searching ? searchSections(query, open) : menuSections(open), shortcuts: searchShortcuts(query, role), searching };
 }
 
-function SearchBox({ id, value, onChange, autoFocus }: { id: string; value: string; onChange: (value: string) => void; autoFocus?: boolean }) {
+export function SearchBox({ id, value, onChange, autoFocus, className = "mb-3" }: { id: string; value: string; onChange: (value: string) => void; autoFocus?: boolean; className?: string }) {
   return (
-    <div className="relative mb-3">
+    <div className={cn("relative", className)}>
       <label className="sr-only" htmlFor={id}>
         Search settings
       </label>

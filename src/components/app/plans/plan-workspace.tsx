@@ -51,8 +51,8 @@ const AGENT_NAMES: Record<string, string> = { recruiter: "Recruiter" };
 function StepIcon({ state }: { state: Step["state"] }) {
   const look = "size-4 shrink-0";
   if (state === "done") return <CheckCircle2 className={cn(look, "text-success")} aria-hidden />;
-  if (state === "running") return <Loader2 className={cn(look, "animate-spin text-brand-500")} aria-hidden />;
-  if (state === "approved") return <Clock className={cn(look, "text-brand-500")} aria-hidden />;
+  if (state === "running") return <Loader2 className={cn(look, "animate-spin text-brand-500 dark:text-brand-300")} aria-hidden />;
+  if (state === "approved") return <Clock className={cn(look, "text-brand-500 dark:text-brand-300")} aria-hidden />;
   if (state === "blocked") return <TriangleAlert className={cn(look, "text-warning-foreground")} aria-hidden />;
   if (state === "failed") return <XCircle className={cn(look, "text-destructive")} aria-hidden />;
   if (state === "canceled" || state === "skipped") return <CircleSlash className={cn(look, "text-muted-foreground")} aria-hidden />;

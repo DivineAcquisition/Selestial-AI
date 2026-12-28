@@ -7,6 +7,7 @@
  * checks in googleChecks.ts are what prove that.
  */
 import { publicApiOrigin } from "../environment";
+import { launchMode } from "../marketing/release";
 import { redirectUri } from "./oauth";
 
 export type PlatformItem = { key: string; label: string; where: "convex" | "vercel"; configured: boolean; unlocks: string };
@@ -27,7 +28,13 @@ export function platformStatus(): PlatformItem[] {
 }
 
 export const pubsubTopic = () => process.env.GOOGLE_PUBSUB_TOPIC?.trim() || null;
-export const adsDeveloperToken = () => process.env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() || null;
+/**
+ * Whether Google Ads is on for this company, and the token to send, or null when it isn't. Google retired developer
+ * tokens on September 9, 2026: it ignores the value, and access belongs to the Google Cloud project behind
+ * GOOGLE_CLIENT_ID. The setting stays as Selestial's own switch, so an unset one keeps Google Ads off for everyone but
+ * the company of a Launch ads test run (lib/marketing/release.ts), which needs none: "" sends no token at all.
+ */
+export const adsDeveloperToken = (companyId: string): string | null => process.env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() || (launchMode(companyId) === "test" ? "" : null);
 export const mapsServerKey = () => process.env.GOOGLE_MAPS_SERVER_KEY?.trim() || null;
 
 /** Where Google sends people and notifications. Built from the deployment's own site address, never invented. */

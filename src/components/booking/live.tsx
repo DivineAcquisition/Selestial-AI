@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from
 import { convexUrl } from "@/lib/app/config";
 
 import { api } from "../../../convex/_generated/api";
-import { noteBookingReturn, signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
+import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
 import { BookingSurface, useSessionActions } from "./renderer";
 
 let client: ConvexReactClient | null = null;
@@ -151,6 +151,7 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
         return r;
       },
       sign: signBookingAgreement,
+      failed: (token: string, kind: string) => void noteBookingFailure({ token, kind }).catch(() => undefined),
     }),
     [handle, slug, key],
   );
@@ -166,7 +167,7 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
 export function ResumeBooking() {
   const token = useToken(RESUME_KEY, "session");
   const view = useQuery(api.bookingSessions.view, token ? { token } : "skip");
-  const server = useMemo(() => ({ start: async () => ({ ok: false as const, why: "Open the company's booking page to start a new booking." }), sign: signBookingAgreement }), []);
+  const server = useMemo(() => ({ start: async () => ({ ok: false as const, why: "Open the company's booking page to start a new booking." }), sign: signBookingAgreement, failed: (token: string, kind: string) => void noteBookingFailure({ token, kind }).catch(() => undefined) }), []);
   const actions = useSessionActions(token ?? null, server);
   if (token === undefined || (token && view === undefined)) return <Loading />;
   if (!token || !view || view.ended) return <Unavailable title="This booking link has ended" body={view?.ended && view.company ? `Please contact ${view.company} for a new link.` : "Please contact the company for a new link."} />;

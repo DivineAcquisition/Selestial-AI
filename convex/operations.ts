@@ -14,7 +14,7 @@ import { managerMutation, managerQuery, staffMutation, staffQuery } from "./lib/
 import { notFound, userError } from "./lib/errors";
 import { AREAS, CLOSE_BY_HAND, KIND_LABELS, SEVERITIES, areaValidator, checkValidator, nextActor, severityRank, stateValidator, type Area, type Severity, type State } from "./lib/operations/catalog";
 import { DETECTORS, detectorFor } from "./lib/operations/detectors";
-import { incidentPhase, incidentScope, PHASE_WORDS, reevaluate, SCOPE_WORDS, resolveIncident, runDetector, stateWords, verifyIncident } from "./lib/operations/incidents";
+import { incidentPhase, incidentScope, PHASE_WORDS, QUIET_WORDS, reevaluate, SCOPE_WORDS, resolveIncident, runDetector, stateWords, verifyIncident } from "./lib/operations/incidents";
 import { ALERT_CHANNELS, ALERT_PROBLEM_WORDS, combineOutcomes, type AlertLine, type AlertProblem } from "./lib/operations/alerts";
 import { environment, isNonProduction } from "./lib/environment";
 import { billingReadiness, messagingCharges, rateCardReadiness } from "./lib/operations/readiness";
@@ -165,14 +165,16 @@ function incidentRow(incident: Doc<"incidents">, names: Map<string, string>) {
     scopeWords: SCOPE_WORDS[scope],
     kind: incident.kind,
     label: KIND_LABELS[incident.kind],
+    /** Closed because reports stopped; nothing showed it fixed. */
+    quiet: incident.closedQuiet === true,
     area: incident.area,
     company: incident.companyId ? { id: incident.companyId, name: names.get(incident.companyId) ?? "Deleted company" } : null,
     provider: incident.provider ?? null,
     severity: incident.severity,
     state: incident.state,
-    stateWords: stateWords(incident.state),
+    stateWords: incident.closedQuiet ? QUIET_WORDS : stateWords(incident.state),
     phase,
-    phaseWords: PHASE_WORDS[phase],
+    phaseWords: incident.closedQuiet ? QUIET_WORDS : PHASE_WORDS[phase],
     reopens: incident.reopens ?? 0,
     release: incident.release ?? null,
     nextActor: nextActor(incident.state),
@@ -239,6 +241,9 @@ export const overview = staffQuery({
       .withIndex("by_sent_at", (q) => q.eq("sentAt", 0))
       .first();
     const delivery = await ctx.db.query("alertDelivery").first();
+    // Read from the staff list and settings as they are now, so a gap shows before an alert is ever raised.
+    const settings = await alertSettings(ctx);
+    const recipients = alertRecipients(await ctx.db.query("staff").take(200), settings).length;
     const undelivered = oldestWaiting !== null && (delivery?.failingSince !== undefined || now - oldestWaiting.at > ALERT_UNDELIVERED_MS);
     return {
       now,
@@ -248,6 +253,10 @@ export const overview = staffQuery({
         waitingSince: oldestWaiting?.at ?? null,
         failingSince: delivery?.failingSince ?? null,
         lastDeliveredAt: delivery?.lastDeliveredAt ?? null,
+        /** How many active staff an alert would go to now. */
+        recipients,
+        /** Why the next alert would reach nobody, or be left out, though none is waiting yet. */
+        gap: recipients === 0 ? ALERT_PROBLEM_WORDS.no_recipients : settings.minSeverity === "critical" ? "Only critical incidents alert. Someone stopped in setup, or a plan that gave no access, is a high incident: it shows here and nobody is emailed." : null,
         problem: undelivered ? (ALERT_PROBLEM_WORDS[delivery?.problem as AlertProblem] ?? "The alert sender has not run, or has not finished, since these alerts were raised.") : null,
       },
       // Deployment settings staff should see here rather than find out from an invoice (docs/billing/03-messaging-billing.md).
@@ -389,7 +398,7 @@ export const recheck = staffMutation({
       return { resolved: false, words: "The check is running again now." };
     }
     const result = await verifyIncident(ctx, detectorFor(found.check), found, now);
-    return result === "resolved" ? { resolved: true, words: "Checked again: the condition is gone, so it is resolved." } : { resolved: false, words: "Checked again: it is still happening." };
+    return result === "resolved" ? { resolved: true, words: detectorFor(found.check).evidence === "reports" ? "Checked again: nobody has reported it in the last 30 minutes, so it is closed. That isn't proof it was fixed." : "Checked again: the condition is gone, so it is resolved." } : { resolved: false, words: "Checked again: it is still happening." };
   },
 });
 

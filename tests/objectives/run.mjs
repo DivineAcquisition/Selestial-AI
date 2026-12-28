@@ -150,8 +150,8 @@ await check("Today: a starter fills the request, and the request opens in Recrui
   // On the Recruiter plan Company Chat isn't included, so the request opens in Recruiter's own chat as a draft.
   same(starters.via, "recruiter", "where the fixture's requests go");
   await page.getByRole("button", { name: "Plan it with Recruiter" }).click();
-  const url = new URL(page.url());
-  same([url.pathname, url.searchParams.get("agent"), url.searchParams.get("draft")], ["/app/agents/chat", "recruiter", starter.text], "where the request went");
+  // Words for the message box, addressed to Recruiter. They are never in an address.
+  same(await asked(page), [{ to: "recruiter", text: starter.text, about: [] }], "where the request went");
   same(await calls(page), [], "what was sent to the backend");
 });
 
@@ -168,7 +168,7 @@ await check("Today on Company Chat: Enter puts the request in the Selestial AI c
   const input = page.getByLabel("Describe what you want accomplished");
   await input.fill("I need three weekend cleaners ready by April 30");
   await input.press("Enter");
-  same(await asked(page), ["I need three weekend cleaners ready by April 30"], "what went to the chat composer");
+  same(await asked(page), [{ text: "I need three weekend cleaners ready by April 30", about: [] }], "what went to the chat composer");
   same(await input.inputValue(), "", "the request after sending");
   same(await calls(page), [], "what was sent to the backend");
 });

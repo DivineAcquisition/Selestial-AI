@@ -65,7 +65,19 @@ export type Review = {
 export type Display =
   | { kind: "records"; title?: string; items: { title: string; subtitle?: string; badge?: string; href?: string }[] }
   | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
-  | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[] }
+  | {
+      kind: "chart";
+      title: string;
+      unit?: string;
+      points: { label: string; value: number }[];
+      /** The dates the numbers cover, and where they come from, in words. */
+      period?: string;
+      source?: string;
+      /** The same figures as a table, with the totals the tool worked out. Without it, the points are the table. */
+      breakdown?: { columns: string[]; rows: string[][]; total?: string[] };
+      /** What is not known, said instead of drawn as zero. */
+      missing?: string[];
+    }
   | { kind: "images"; title?: string; storageIds: Id<"_storage">[] }
   /** A configuration plan (lib/plans): the card opens the plan panel, where the person reviews and approves it. */
   | { kind: "plan"; planId: Id<"configurationPlans"> };

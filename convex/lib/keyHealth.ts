@@ -216,7 +216,7 @@ export const KEY_CHECKS: readonly Check[] = [
       return response.status === 400 ? pass("Google accepted the key for the Routes API (an empty request, refused before anything was billed).") : warn(`Google answered ${response.status}; the key couldn't be confirmed.`);
     },
   },
-  { key: "google_ads", label: "Google Ads developer token", group: "google", names: ["GOOGLE_ADS_DEVELOPER_TOKEN"], run: async (env) => (val(env, "GOOGLE_ADS_DEVELOPER_TOKEN") ? untestable("Set. Google checks it only together with a company's connected Google account, so it is proven the first time a company links Ads.") : missing(["GOOGLE_ADS_DEVELOPER_TOKEN"])) },
+  { key: "google_ads", label: "Google Ads developer token", group: "google", names: ["GOOGLE_ADS_DEVELOPER_TOKEN"], run: async (env) => (val(env, "GOOGLE_ADS_DEVELOPER_TOKEN") ? untestable("Set, so Google Ads is on. Google retired the token in September 2026 and ignores the value. Access is the Google Cloud project's own level, proven the first time a company links Ads.") : missing(["GOOGLE_ADS_DEVELOPER_TOKEN"])) },
 
   // ── CRM, scheduling and ads ────────────────────────────────────────────────────────────────────────────────
   {

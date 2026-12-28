@@ -97,7 +97,7 @@ export function JobberWorkspace() {
   return (
     <div className="grid gap-5">
       {returned ? (
-        <p role="status" className="rounded-xl border border-brand-500/20 bg-[#eee8ff]/60 px-3.5 py-2.5 text-sm text-strong">
+        <p role="status" className="rounded-xl border border-brand-500/20 bg-brand-soft/60 px-3.5 py-2.5 text-sm text-strong">
           {returned}
         </p>
       ) : null}
@@ -152,7 +152,7 @@ function Overview({ status }: { status: JobberStatus }) {
   }
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border bg-[radial-gradient(110%_130%_at_0%_0%,#eee8ff,transparent_50%),var(--card)] p-5 sm:p-6">
+    <section className="relative overflow-hidden rounded-2xl border border-border bg-[radial-gradient(110%_130%_at_0%_0%,var(--brand-soft),transparent_50%),var(--card)] p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <IntegrationMark id="jobber" size="md" />
@@ -203,7 +203,7 @@ function Overview({ status }: { status: JobberStatus }) {
         <ul className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Import progress">
           {status.progress.map((step) => (
             <li key={step.kind} className="flex items-center gap-2.5 rounded-xl border border-border bg-card/80 px-3 py-2.5 text-sm">
-              {step.problem ? <TriangleAlert className="size-4 text-warning-foreground" aria-hidden /> : step.done ? <Check className="size-4 text-success" aria-hidden /> : <Loader2 className="size-4 animate-spin text-brand-500" aria-hidden />}
+              {step.problem ? <TriangleAlert className="size-4 text-warning-foreground" aria-hidden /> : step.done ? <Check className="size-4 text-success" aria-hidden /> : <Loader2 className="size-4 animate-spin text-brand-500 dark:text-brand-300" aria-hidden />}
               <span className="min-w-0 flex-1 truncate text-strong">{KIND_WORDS[step.kind]}</span>
               <span className="tabular-nums text-xs text-muted-foreground">{step.fetched.toLocaleString()}</span>
             </li>
@@ -225,7 +225,7 @@ function Overview({ status }: { status: JobberStatus }) {
           <CalendarIcon className="size-3.5 shrink-0" aria-hidden />
           <span>
             Jobber visits show in the{" "}
-            <Link href="/app/calendar" className="font-medium text-brand-500 underline-offset-4 hover:underline">
+            <Link href="/app/calendar" className="font-medium text-brand-500 dark:text-brand-300 underline-offset-4 hover:underline">
               Calendar
             </Link>
             . Jobber still owns them: change them there.
@@ -294,7 +294,7 @@ function SettingsPanel({ status }: { status: JobberStatus }) {
               const locked = current.kinds.includes(item.id);
               const on = kinds.includes(item.id);
               return (
-                <button key={item.id} type="button" role="checkbox" aria-checked={on} disabled={!status.canManage || locked} onClick={() => setKinds((list) => (on ? list.filter((k) => k !== item.id) : [...list, item.id]))} className={cn(row, on ? "border-brand-500/40 bg-[#eee8ff]/40" : "border-border hover:bg-muted/50")}>
+                <button key={item.id} type="button" role="checkbox" aria-checked={on} disabled={!status.canManage || locked} onClick={() => setKinds((list) => (on ? list.filter((k) => k !== item.id) : [...list, item.id]))} className={cn(row, on ? "border-brand-500/40 bg-brand-soft/40" : "border-border hover:bg-muted/50")}>
                   <span className={cn("mt-0.5 grid size-4.5 shrink-0 place-items-center rounded border", on ? "border-brand-500 bg-brand-500 text-white" : "border-border")}>{on ? <Check className="size-3" aria-hidden /> : null}</span>
                   <span>
                     <span className="block font-medium text-strong">{item.label}</span>
@@ -308,7 +308,7 @@ function SettingsPanel({ status }: { status: JobberStatus }) {
             {AGENT_CHOICES.map((agent) => {
               const on = agents.includes(agent.id);
               return (
-                <button key={agent.id} type="button" role="checkbox" aria-checked={on} disabled={!status.canManage} onClick={() => setAgents((list) => (on ? list.filter((a) => a !== agent.id) : [...list, agent.id]))} className={cn(row, on ? "border-brand-500/40 bg-[#eee8ff]/40" : "border-border hover:bg-muted/50")}>
+                <button key={agent.id} type="button" role="checkbox" aria-checked={on} disabled={!status.canManage} onClick={() => setAgents((list) => (on ? list.filter((a) => a !== agent.id) : [...list, agent.id]))} className={cn(row, on ? "border-brand-500/40 bg-brand-soft/40" : "border-border hover:bg-muted/50")}>
                   <span className={cn("mt-0.5 grid size-4.5 shrink-0 place-items-center rounded border", on ? "border-brand-500 bg-brand-500 text-white" : "border-border")}>{on ? <Check className="size-3" aria-hidden /> : null}</span>
                   <span>
                     <span className="block font-medium text-strong">{agent.name} uses Jobber</span>
@@ -369,7 +369,7 @@ function RecordChoice({ value, onChange }: { value: "keep" | "remove"; onChange:
   return (
     <div role="radiogroup" aria-label="What happens to the records" className="mt-3 grid gap-2">
       {options.map((option) => (
-        <button key={option.id} type="button" role="radio" aria-checked={value === option.id} onClick={() => onChange(option.id)} className={cn("flex items-start gap-3 rounded-xl border p-3 text-left text-sm", value === option.id ? "border-brand-500/50 bg-[#eee8ff]/50" : "border-border hover:bg-muted/50")}>
+        <button key={option.id} type="button" role="radio" aria-checked={value === option.id} onClick={() => onChange(option.id)} className={cn("flex items-start gap-3 rounded-xl border p-3 text-left text-sm", value === option.id ? "border-brand-500/50 bg-brand-soft/50" : "border-border hover:bg-muted/50")}>
           <span className={cn("mt-0.5 size-4 shrink-0 rounded-full border-2", value === option.id ? "border-brand-500 bg-[radial-gradient(circle,#6838ef_40%,transparent_45%)]" : "border-border")} aria-hidden />
           <span>
             <span className="block font-medium text-strong">{option.title}</span>

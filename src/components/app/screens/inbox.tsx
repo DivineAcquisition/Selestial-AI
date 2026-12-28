@@ -228,7 +228,7 @@ function TextConversations() {
         <div className="mb-3 max-w-[19rem]">{header}</div>
         <Panel>
           <div className="grid justify-items-center gap-2 py-10 text-center">
-            <MessagesSquare aria-hidden className="size-8 text-brand-500" />
+            <MessagesSquare aria-hidden className="size-8 text-brand-500 dark:text-brand-300" />
             <p className="max-w-md text-sm text-muted-foreground">No text conversations yet. They appear here as soon as a text is sent or received, from your Selestial number or a connected Quo number.</p>
             <Link href="/app/settings/integrations" className="text-sm font-medium text-strong underline-offset-2 hover:underline">
               Set up texting in Integrations
@@ -244,7 +244,7 @@ function TextConversations() {
   return (
     <>
       {shortcutProblem ? (
-        <p role="status" className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[#e2d9ff] bg-[#f8f9fc] px-3 py-2 text-xs text-strong">
+        <p role="status" className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[#e2d9ff] dark:border-border bg-surface-canvas px-3 py-2 text-xs text-strong">
           <span>{shortcutProblem}</span>
           <button type="button" onClick={() => setShortcutProblem(null)} className="font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
             Dismiss

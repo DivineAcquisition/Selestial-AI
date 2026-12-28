@@ -218,6 +218,24 @@ describe("campaigns are created whole, paused, and never turned on empty", () =>
     expect((await t.run((ctx) => ctx.db.get(draftId)))!.state).toBe("active");
   });
 
+  it("in a Launch ads test run, a campaign made here is also refused in an account Google doesn't call a test one", async () => {
+    const { as, companyId } = await adsCompany(t);
+    vi.stubEnv("AD_LAUNCHES", `test:${companyId}`);
+    const facts: [(call: Call) => boolean, (call: Call) => Reply] = [(c) => isSearch(c, "customer.test_account"), () => ({ body: { results: [{ customer: { descriptiveName: "Alpha", currencyCode: "USD", status: "ENABLED", manager: false, testAccount: false } }] } })];
+    const { draftId } = await as.mutation(api.googleAds.draftCampaign, { companyId, accountId: "1234567890", ...DRAFT });
+    const made = await as.mutation(api.googleAds.approveCampaign, { companyId, draftId, confirmDailyBudgetCents: 2500 });
+    let calls = fakeGoogle([tokenRoute({ "refresh-ads": [SCOPE.ads] }), facts, [(c) => c.url.endsWith("/googleAds:search"), () => ({ body: { results: [] } })]]);
+    expect((await runJob(t, made.jobId)).status).toBe("failed");
+    expect(calls.some((c) => c.url.endsWith(":mutate"))).toBe(false);
+    expect(await t.run((ctx) => ctx.db.get(draftId))).toMatchObject({ state: "failed", problem: expect.stringMatching(/isn't a Google Ads test account/) });
+    await t.run((ctx) => ctx.db.patch(draftId, { state: "created_paused", googleCampaign: "customers/1234567890/campaigns/22", approvedBudgetCents: 2500 }));
+    const { jobId } = await as.mutation(api.googleAds.activateCampaign, { companyId, draftId, confirmDailyBudgetCents: 2500 });
+    calls = fakeGoogle([tokenRoute({ "refresh-ads": [SCOPE.ads] }), facts, [(c) => c.url.endsWith("/googleAds:search"), () => ({ body: { results: [{ any: 1 }] } })]]);
+    expect((await runJob(t, jobId)).status).toBe("failed");
+    expect(calls.some((c) => c.url.endsWith(":mutate"))).toBe(false);
+    expect(await t.run((ctx) => ctx.db.get(draftId))).toMatchObject({ state: "created_paused", problem: expect.stringMatching(/Not turned on: .*isn't a Google Ads test account/) });
+  });
+
   it("builds the mutate operations from the plan alone", () => {
     const ops = campaignOperations("123-456-7890", { name: "X", dailyBudgetMicros: 1_000_000, keywords: ["a"], matchType: "PHRASE", headlines: ["1", "2", "3"], descriptions: ["d1", "d2"], finalUrl: "https://x.test", geoTargets: ["geoTargetConstants/1"] });
     expect(ops.map((op) => Object.keys(op)[0])).toEqual(["campaignBudgetOperation", "campaignOperation", "adGroupOperation", "adGroupCriterionOperation", "adGroupAdOperation", "campaignCriterionOperation"]);
@@ -244,7 +262,7 @@ describe("ad accounts under a manager account", () => {
       [(c) => c.url.endsWith("/customers:listAccessibleCustomers"), () => ({ body: { resourceNames: ["customers/9876543210", "customers/5555555555"] } })],
       [(c) => isSearch(c, "FROM customer LIMIT 1") && c.url.includes("/customers/9876543210/"), () => ({ body: { results: [{ customer: { id: "9876543210", descriptiveName: "Agency MCC", manager: true } }] } })],
       [(c) => isSearch(c, "FROM customer LIMIT 1") && c.url.includes("/customers/5555555555/"), () => ({ body: { results: [{ customer: { id: "5555555555", descriptiveName: "Own account", manager: false } }] } })],
-      [(c) => isSearch(c, "FROM customer_client"), () => ({ body: { results: [{ customerClient: { id: "1234567890", descriptiveName: "Alpha Cleaning", manager: false, status: "ENABLED", level: "1" } }] } })],
+      [(c) => isSearch(c, "FROM customer_client"), () => ({ body: { results: [{ customerClient: { id: "1234567890", descriptiveName: "Alpha Cleaning", manager: false, status: "ENABLED", level: "1" } }, { customerClient: { id: "1112223333", descriptiveName: "Test client", manager: false, status: "CANCELED", level: "1", testAccount: true } }, { customerClient: { id: "4445556666", descriptiveName: "Closed client", manager: false, status: "CANCELED", level: "1" } }] } })],
       [(c) => isSearch(c, "FROM customer LIMIT 1") && c.url.includes("/customers/1234567890/"), () => ({ body: { results: [{ customer: { id: "1234567890", descriptiveName: "Alpha Cleaning", manager: false } }] } })],
       [(c) => isSearch(c, "FROM campaign WHERE segments.date"), () => ({ body: { results: [] } })],
     ]);
@@ -253,6 +271,8 @@ describe("ad accounts under a manager account", () => {
     expect(choices.items).toEqual([
       { id: "5555555555", label: "Own account (555-555-5555)" },
       { id: "1234567890", label: "Alpha Cleaning (123-456-7890) · through Agency MCC (987-654-3210)", detail: "9876543210" },
+      // Google shows a test account as canceled. A real account that is canceled isn't offered.
+      { id: "1112223333", label: "Test client (111-222-3333) · through Agency MCC (987-654-3210)", detail: "9876543210" },
     ]);
     expect(calls.find((c) => isSearch(c, "FROM customer_client"))!.headers["login-customer-id"]).toBe("9876543210");
     const managed = choices.items[1];

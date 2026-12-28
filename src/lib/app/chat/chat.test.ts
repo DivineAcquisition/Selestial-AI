@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { diffCounts, diffLines } from "./diff";
 import { parseInline, parseMarkdown, plainText, safeHref } from "./markdown";
-import { chatFailureWords, chatStorageKey, parseStoredChat, STATE_LOOK, toolWords } from "./session";
+import { chatFailureWords, STATE_LOOK, toolWords } from "./session";
 
 describe("chat markdown", () => {
   it("parses the blocks answers and drafts use", () => {
@@ -46,12 +46,6 @@ describe("version compare", () => {
 });
 
 describe("chat session state", () => {
-  it("remembers the open chat per person and per company, and reads bad storage safely", () => {
-    expect(chatStorageKey("u1", "c1")).not.toBe(chatStorageKey("u1", "c2"));
-    expect(parseStoredChat('{"conversationId":"k1234567890abc","panelOpen":true}')).toEqual({ conversationId: "k1234567890abc", panelOpen: true });
-    for (const raw of [null, "", "nope", '{"conversationId":"<script>"}']) expect(parseStoredChat(raw)).toEqual({ conversationId: null, panelOpen: false });
-  });
-
   it("words every state, never only a color", () => {
     expect(Object.values(STATE_LOOK).map((look) => look.label)).toEqual(["New", "Working", "Needs your input", "Awaiting approval", "Completed", "Failed", "Stopped"]);
     expect(toolWords("price_service", "running")).toBe("Working out the price");

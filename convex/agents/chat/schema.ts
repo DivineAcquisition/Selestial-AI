@@ -7,6 +7,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { contextRefValidator } from "../../lib/chat/schema";
 import { agentValidator } from "../../lib/statuses";
 
 export const agentChatTables = {
@@ -22,6 +23,12 @@ export const agentChatTables = {
     /** The opportunity this Sales thread worked on, and its booking draft once there is one: the estimate beside the chat. */
     selling: v.optional(v.object({ opportunityId: v.id("salesOpportunities"), draftId: v.optional(v.id("salesDrafts")) })),
     title: v.string(),
+    /** Set once the person names the chat themselves. A chat's own title is never replaced. */
+    titleSource: v.optional(v.literal("person")),
+    /** Set while the person keeps this chat pinned. A chat has one owner, so the pin is theirs alone; a feed has none. */
+    pinnedAt: v.optional(v.number()),
+    /** The Selestial AI conversation that handed work to this chat, for the way back. Absent when a person started it. */
+    fromConversationId: v.optional(v.id("conversations")),
     lastAt: v.number(),
     /** What the last message said, for the list. */
     preview: v.optional(v.string()),
@@ -29,7 +36,10 @@ export const agentChatTables = {
   })
     .index("by_company_member_last", ["companyId", "memberId", "lastAt"])
     .index("by_member_agent_last", ["companyId", "memberId", "agent", "lastAt"])
-    .index("by_company_kind_agent", ["companyId", "kind", "agent"]),
+    .index("by_company_kind_agent", ["companyId", "kind", "agent"])
+    .index("by_company_member_pinned", ["companyId", "memberId", "pinnedAt"])
+    // Titles only, never what was said. Every search names the company and the member the chats belong to.
+    .searchIndex("search_title", { searchField: "title", filterFields: ["companyId", "memberId", "agent"] }),
 
   agentThreadMessages: defineTable({
     companyId: v.id("companies"),
@@ -37,10 +47,14 @@ export const agentChatTables = {
     role: v.union(v.literal("user"), v.literal("agent")),
     memberId: v.optional(v.id("members")),
     text: v.string(),
+    /** Written by Selestial AI in the person's name, handing work over. Absent: the person wrote it, or it predates this. */
+    via: v.optional(v.literal("selestial")),
     /** Pictures the person attached (agentChatFiles). */
     images: v.optional(v.array(v.id("_storage"))),
     /** The page they were on, so the agent knows what "this" is. */
     context: v.optional(v.object({ path: v.string(), label: v.optional(v.string()) })),
+    /** Records the person attached, named by the server for someone who may read them (lib/chat/context.ts). */
+    contextRefs: v.optional(v.array(contextRefValidator)),
     /** The run that answers (user) or that this post is about (agent). */
     runId: v.optional(v.id("agentRuns")),
     /**

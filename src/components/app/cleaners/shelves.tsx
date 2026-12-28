@@ -42,7 +42,7 @@ export function Stack({ people, max = 4, size = "sm" }: { people: { name: string
   );
 }
 
-const field = "h-11 min-w-0 rounded-xl border-0 bg-white px-3 text-base font-medium text-[#17102b] [color-scheme:light] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-sm";
+const field = "h-11 min-w-0 rounded-xl border-0 bg-card px-3 text-base font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-sm";
 
 /** "Who's free" as one row: a day, two times, and the answer beside them. */
 export function FreeBar({ value, now, free, onApply, onMore, moreOpen }: { value: string | undefined; now: number; /** Who is free, once asked and answered. */ free: Row[] | null; onApply: (value: string | undefined) => void; onMore: () => void; moreOpen: boolean }) {

@@ -65,10 +65,10 @@ function useUpload() {
 
 /** Whether an ad or a post may use it, in the words that say what to do. Decided by people; read here. */
 function wordsFor(asset: Asset): { words: string; tone: string } {
-  if (asset.realWork && asset.origin === "original" && !asset.marketingPermission) return { words: "Ask the customer first", tone: "bg-[#fff0d2] text-[#7a4600]" };
-  if (asset.adApproval?.state === "not_for_ads") return { words: "Kept out of ads", tone: "bg-[#efecf6] text-[#544c69]" };
-  if (asset.adApproval?.state === "approved") return { words: "OK to use", tone: "bg-[#dcf5e9] text-[#0b6a50]" };
-  return { words: "You decide", tone: "bg-white text-[#2a1a55]" };
+  if (asset.realWork && asset.origin === "original" && !asset.marketingPermission) return { words: "Ask the customer first", tone: "bg-[#fff0d2] text-[#7a4600] dark:bg-[#40301a] dark:text-[#ffd79a]" };
+  if (asset.adApproval?.state === "not_for_ads") return { words: "Kept out of ads", tone: "bg-[#efecf6] text-[#544c69] dark:bg-[#2a273b] dark:text-[#cdc7dc]" };
+  if (asset.adApproval?.state === "approved") return { words: "OK to use", tone: "bg-[#dcf5e9] text-[#0b6a50] dark:bg-[#15382f] dark:text-[#7fe0ba]" };
+  return { words: "You decide", tone: "bg-white text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]" };
 }
 
 function Tile({ asset, onOpen }: { asset: Asset; onOpen: () => void }) {
@@ -88,7 +88,7 @@ function Tile({ asset, onOpen }: { asset: Asset; onOpen: () => void }) {
       <span aria-hidden className="absolute inset-x-2.5 bottom-2.5 flex flex-wrap gap-1.5">
         <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", use.tone)}>{use.words}</span>
         {asset.origin === "generated" ? <span className="rounded-full bg-[#22104f] px-2.5 py-1 text-xs font-semibold text-white">AI generated</span> : null}
-        {asset.kind === "video" ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#2a1a55]">Video</span> : null}
+        {asset.kind === "video" ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]">Video</span> : null}
       </span>
     </button>
   );

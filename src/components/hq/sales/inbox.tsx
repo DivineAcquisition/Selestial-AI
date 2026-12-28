@@ -60,7 +60,7 @@ function Bubble({ m, canSend }: { m: Message; canSend: boolean }) {
   const status = STATUS_WORDS[m.status];
   return (
     <li className={cn("flex", inbound ? "justify-start" : "justify-end")}>
-      <div className={cn("grid max-w-[85%] gap-1 rounded-2xl px-3.5 py-2.5 text-sm sm:max-w-[70%]", inbound ? "rounded-bl-md border border-border bg-card" : m.author === "staff" ? "rounded-br-md bg-brand-500 text-white" : "rounded-br-md border border-brand-500/30 bg-brand-50 text-[#1b0e45] dark:bg-brand-950 dark:text-brand-50")}>
+      <div className={cn("grid max-w-[85%] gap-1 rounded-2xl px-3.5 py-2.5 text-sm sm:max-w-[70%]", inbound ? "rounded-bl-md border border-border bg-card" : m.author === "staff" ? "rounded-br-md bg-brand-500 text-white" : "rounded-br-md border border-brand-500/30 bg-brand-soft text-[#1b0e45] dark:bg-brand-950 dark:text-brand-50")}>
         {m.subject ? <p className="text-xs font-semibold">{m.subject}</p> : null}
         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
         {m.attachments.length ? (
@@ -81,7 +81,7 @@ function Bubble({ m, canSend }: { m: Message; canSend: boolean }) {
           {!inbound && status ? (
             m.author === "staff" ? (
               // On the violet bubble a coloured badge can't be read: the same words on a white chip.
-              <span className="rounded-md bg-white px-1.5 py-px font-medium text-brand-700">{status.label}</span>
+              <span className="rounded-md bg-white px-1.5 py-px font-medium text-[#4f26c6]">{status.label}</span>
             ) : (
               <Badge size="sm" variant={status.variant}>
                 {status.label}
