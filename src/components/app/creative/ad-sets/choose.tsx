@@ -9,7 +9,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { useBottomBar } from "@/components/app/layout";
 import { Modal } from "@/components/app/modal";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronUpIcon, Minus, Play, Plus, X } from "@/components/icons";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronUpIcon, Minus, Plus, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -18,9 +18,9 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { MOST_ADS, SIZE_SPECS, SIZES, STARTING_STYLES, STYLE_SPECS, STYLES, treatmentOf, type MixRow, type Size, type Style, type Treatment } from "../../../../../convex/lib/marketing/creative/catalog";
-import { ExamplePlayer, ExampleThumb } from "./examples";
-import { useWideChange } from "./wide-change";
 import { card, focusRing, type Changing, type CreativeSet, type Studio } from "./shared";
+import { StyleArt } from "./style-art";
+import { useWideChange } from "./wide-change";
 
 const OUTPUT_WORDS = { image: "Picture", carousel: "Carousel", video: "Video" } as const;
 type Bundle = Studio["bundles"][number];
@@ -50,19 +50,14 @@ function StyleTile({ style, studio, set, busy, full, onAdd, onLess, onClear, onT
   // The way that can be made today comes first, so picking a tile never starts with something missing when it needn't.
   const how = mine[0]?.treatment ?? (ways.find((w) => w.ok) ?? ways[0]).id;
   const way = ways.find((w) => w.id === how)!;
-  const treatment = treatmentOf(style, how);
   const outputs = [...new Set(spec.treatments.map((t) => OUTPUT_WORDS[t.output]))];
   return (
     <li className={cn("relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-card shadow-(--elevation-xs) transition-shadow motion-reduce:transition-none", on ? "border-brand-500 ring-3 ring-brand-500" : "border-border")}>
-      <button type="button" onClick={() => onPreview(style)} aria-label={`See an example: ${spec.name}`} className="group relative block w-full focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-brand-500">
-        <ExampleThumb style={style} treatment={how} size="1x1" />
-        {/* Under the picture, so nothing covers the example's own words. */}
+      <button type="button" onClick={() => onPreview(style)} aria-label={`How it works: ${spec.name}`} className="group relative block w-full focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-brand-500">
+        <StyleArt style={style} />
         <span className="flex min-h-11 items-center justify-between gap-2 border-b border-line-subtle px-4 text-sm">
-          <span className="text-muted-foreground">Example</span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-brand-300">
-            {treatment.output === "video" ? <Play className="size-3.5" aria-hidden /> : null}
-            {treatment.output === "carousel" ? "Swipe it" : treatment.output === "video" ? "Play it" : "Look closer"}
-          </span>
+          <span className="text-muted-foreground">{spec.treatments.length === 1 ? "One way" : `${spec.treatments.length} ways`}</span>
+          <span className="font-semibold whitespace-nowrap text-brand-300">How it works</span>
         </span>
       </button>
       <div className="flex flex-1 flex-col gap-3 p-4">
@@ -114,7 +109,7 @@ function Summary({ set, changing, onNext }: { set: CreativeSet | null; changing:
         <ol className="grid gap-1.5">
           {items.map((item, i) => (
             <li key={item.id} className="flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 pl-2">
-              <ExampleThumb small style={item.style} treatment={item.treatment} size="1x1" className="size-11 shrink-0 rounded-xl" />
+              <StyleArt small style={item.style} className="size-11 shrink-0 rounded-xl" />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block text-sm font-semibold text-strong">{item.styleName}</span>
                 <span className="block truncate text-xs text-muted-foreground">{item.treatmentName}</span>
@@ -185,7 +180,7 @@ function BundleCard({ bundle, busy, onUse }: { bundle: Bundle; busy: boolean; on
     <li className={cn("flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-[1.5rem] border bg-card p-4 shadow-(--elevation-xs) sm:w-80", bundle.recommended ? "border-brand-500/60" : "border-border")}>
       <div className="flex gap-1.5" aria-hidden>
         {bundle.mix.map((m, i) => (
-          <ExampleThumb small key={i} style={m.style} treatment={m.treatment} className="min-w-0 flex-1 rounded-xl" />
+          <StyleArt small key={i} style={m.style} className="min-w-0 flex-1 rounded-xl" />
         ))}
       </div>
       <div>
@@ -254,7 +249,7 @@ export function ChooseScreen({ studio, changing, launchId, pending, onSet, onNex
             {studio.sets.map((row) => (
               <li key={row.id} className="shrink-0 snap-start">
                 <button type="button" onClick={() => onSet(row.id, row.drafted ? "ads" : undefined)} className={cn("flex min-h-16 max-w-72 items-center gap-3 rounded-2xl border border-border bg-card p-2 pr-4 text-left hover:border-brand-500/45", focusRing)}>
-                  <ExampleThumb small style={row.styles[0]} size="1x1" className="size-12 shrink-0 rounded-xl" />
+                  <StyleArt small style={row.styles[0]} className="size-12 shrink-0 rounded-xl" />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-strong">{row.name}</span>
                     <span className="block text-xs text-muted-foreground">
@@ -311,7 +306,7 @@ export function ChooseScreen({ studio, changing, launchId, pending, onSet, onNex
             <li key={p.id} className="flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-[1.5rem] border border-border bg-card p-4 sm:w-80">
               <div className="flex gap-1.5" aria-hidden>
                 {p.mix.slice(0, 4).map((m, i) => (
-                  <ExampleThumb small key={i} style={m.style} treatment={m.treatment} className="min-w-0 flex-1 rounded-xl" />
+                  <StyleArt small key={i} style={m.style} className="min-w-0 flex-1 rounded-xl" />
                 ))}
               </div>
               <div>
@@ -359,11 +354,11 @@ export function ChooseScreen({ studio, changing, launchId, pending, onSet, onNex
         </SheetPopup>
       </Sheet>
 
-      <Modal open={looking !== null} onClose={() => setLooking(null)} title={looking ? STYLE_SPECS[looking.style].name : "Example"} description={looking ? STYLE_SPECS[looking.style].useCase : undefined}>
+      <Modal open={looking !== null} onClose={() => setLooking(null)} title={looking ? STYLE_SPECS[looking.style].name : "Kind of ad"} description={looking ? STYLE_SPECS[looking.style].useCase : undefined}>
         {looking ? (
           <div className="grid gap-4">
-            <ExamplePlayer style={looking.style} treatment={looking.treatment} />
-            <p className="text-center text-xs text-muted-foreground">A made-up company, drawn for this page. Yours uses only your own service, photos and words.</p>
+            <StyleArt style={looking.style} className="rounded-3xl" />
+            <p className="text-sm text-muted-foreground">Yours is made from your own service, photos and words. You see it before anything is made.</p>
             <ul className="grid gap-2">
               {STYLE_SPECS[looking.style].treatments.map((t) => {
                 const way = studio.styles.find((s) => s.id === looking.style)!.ways.find((w) => w.id === t.id)!;
