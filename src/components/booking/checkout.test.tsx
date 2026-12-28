@@ -7,6 +7,7 @@ import { bookingSummary } from "../../../convex/lib/booking/summary";
 import { cleanSpec } from "../../../tests/bookingHarness";
 import { Ctx, type BookingCtx } from "./context";
 import { CheckoutStep, ConfirmationStep } from "./step-finish";
+import { SchedulePicker } from "./step-service";
 import { formatPhone, LocationStep } from "./step-start";
 
 /** What each state of a booking says, drawn once from fixed answers. The working forms are checked in a browser (tests/booking/customer.e2e.ts). */
@@ -35,6 +36,22 @@ function draw(patch: Record<string, unknown>, child: ReactNode = <CheckoutStep /
   } as unknown as BookingCtx;
   return renderToStaticMarkup(<Ctx.Provider value={value}>{child}</Ctx.Provider>).replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
 }
+
+describe("the calendar", () => {
+  const month = (days: { date: string; available: boolean }[], schedule: { date: string } | null = null) => {
+    mocks.attempt.mockReturnValueOnce({ days, capacity: true }).mockReturnValue(undefined);
+    const page = draw({ schedule, scheduling: { horizonDays: 60 } }, <SchedulePicker onContinue={() => {}} continueLabel="Continue" busy={false} />);
+    mocks.attempt.mockReset();
+    return page;
+  };
+  it("opens on the first month that has a day to book, so the end of a month never looks full", () => {
+    expect(month([{ date: "2026-12-30", available: false }, { date: "2026-12-31", available: false }, { date: "2027-01-04", available: true }])).toContain("January 2027");
+    expect(month([{ date: "2026-12-30", available: false }, { date: "2026-12-31", available: true }, { date: "2027-01-04", available: true }])).toContain("December 2026");
+  });
+  it("stays on the month of a time the customer already holds, though the day is now full", () => {
+    expect(month([{ date: "2026-12-31", available: false }, { date: "2027-01-04", available: true }], { date: "2026-12-31" })).toContain("December 2026");
+  });
+});
 
 describe("the ZIP code", () => {
   it("says which ZIP code isn't served and offers another one first, before asking for anything personal", () => {
