@@ -70,6 +70,8 @@ export type PolicyInput = {
    * registration and every other check still apply.
    */
   requestedCode?: boolean;
+  /** An agent's own words in a conversation: they wait while a person has it, though the category is operational. */
+  conversation?: boolean;
 };
 
 export type PolicyAnswer = { ok: true } | { ok: false; code: PolicyCode; words: string; retryAt?: number };

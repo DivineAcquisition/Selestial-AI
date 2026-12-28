@@ -50,7 +50,7 @@ export function originOf(actor: Actor): { origin: Origin; agent?: Agent } {
   return { origin: "dispatch" };
 }
 
-export type SendIntent = { category: Category; origin: Origin; agent?: Agent; recipient?: Recipient; reply?: ReplyKind };
+export type SendIntent = { category: Category; origin: Origin; agent?: Agent; recipient?: Recipient; reply?: ReplyKind; conversation?: boolean };
 
 type Plan = {
   companyId: Id<"companies">;
