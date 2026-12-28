@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { BUILTINS, FIELD_KIND_LABELS, FORM_LIMITS, WEEKDAYS, type FieldKind, type FormDefinition, type FormField, type FormSection } from "../../../../convex/lib/recruiter/formDefinition";
 
 export type Catalog = {
-  builtins: { id: string; name: string; kind: FieldKind; label: string; help: string; locked: ("required" | "wording")[] }[];
+  builtins: { id: string; name: string; kind: FieldKind; label: string; help: string; note?: string; locked: ("required" | "wording")[] }[];
   kinds: { kind: FieldKind; label: string }[];
   displays: { id: string; label: string; blurb: string }[];
 };
