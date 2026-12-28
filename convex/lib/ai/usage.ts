@@ -2,6 +2,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
+import { noteAccount } from "./account";
 import { estimateMicros, type Capability, type ModelEntry } from "./registry";
 import { observeCost } from "../economics/governorStore";
 import type { Feature } from "./schema";
@@ -61,6 +62,9 @@ export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<
     errorKind: input.errorKind,
     at: Date.now(),
   });
+  // Work that went through shows the provider's account pays; a refusal for the account alerts staff (account.ts).
+  if (input.outcome === "ok") await noteAccount(ctx, input.model.provider, "ok");
+  else if (input.errorKind === "provider_account") await noteAccount(ctx, input.model.provider, "refused");
   // The cost governor's running month (observes by default; COST_GOVERNOR=off turns it off). A row the caller re-prices later is counted as first estimated.
   await observeCost(ctx, input.companyId, estimatedMicros);
   return id;

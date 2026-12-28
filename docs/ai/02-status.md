@@ -38,6 +38,9 @@ Four levels, used strictly:
    credit_balance_exhausted (provider_account)`. `provider_account` means the account is out of credit or over
    a limit: fix it in the provider's billing settings. `rate_limited` is real traffic, and image requests wait
    up to a minute for it by themselves.
+   **Staff are alerted** when OpenAI refuses for the account (`ai_account_exhausted`, Staff › Operations): from
+   a customer's refused request, or an hourly one-word check on production. OpenAI offers no balance to read, so
+   this says it ran out, not that it is about to. It clears by itself once a request goes through.
 3. **Data terms.** Confirm that each provider's data-retention terms suit company photos and documents.
    Opus 5.5 and Fable-class models need 30-day retention, not zero data retention.
 4. **Run the evaluation.** Run `AI_EVAL=1 npx vitest run convex/ai.eval.test.ts` with keys. Then review

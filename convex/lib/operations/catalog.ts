@@ -122,6 +122,8 @@ export const KINDS = [
   "telnyx_key_refused",
   "telnyx_unreachable",
   "telnyx_balance_low",
+  // Selestial's account with an AI provider is out of credit or over a limit (lib/ai/account.ts).
+  "ai_account_exhausted",
   // A Selestial-wide sending provider paused by its circuit breaker (lib/providerBreaker.ts).
   "provider_paused",
   // A daily sandbox check that failed (convex/testingCenter.ts). Never on production, where none run.
@@ -196,6 +198,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   provider_paused: "Sends paused: provider not answering",
   sandbox_check_failed: "Sandbox check failed",
   telnyx_balance_low: "Telnyx account balance low",
+  ai_account_exhausted: "AI provider account out of credit or over a limit",
   verification_abuse: "Unusual sign-in code traffic",
   platform_sms_failing: "Selestial's own texts failing",
   client_failure_repeated: "Same app failure for several people",

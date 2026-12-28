@@ -15,6 +15,8 @@ import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { setupHealth } from "./setupHealth";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
 import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
+import { accountState, WATCHED_ACCOUNTS } from "../ai/account";
+import { PROVIDER_NAMES } from "../ai/registry";
 import { environment } from "../environment";
 import { isInternalCompany } from "../../intelligence/internal";
 import { blocksOnePerson, parseFingerprint, WATCHED_KINDS } from "../failures";
@@ -1048,6 +1050,29 @@ async function pausedProvider(ctx: QueryCtx, source: Related, now: number): Prom
   };
 }
 
+/** An AI provider refusing Selestial's requests because of the account. Open until a request goes through again. */
+async function exhaustedAccount(ctx: QueryCtx, source: Related): Promise<Finding | null> {
+  const provider = WATCHED_ACCOUNTS.find((name) => name === source.id);
+  const row = provider ? await accountState(ctx, provider) : null;
+  if (!provider || row?.outcome !== "refused") return null;
+  const name = PROVIDER_NAMES[provider];
+  return {
+    key: `provider:${provider}:account`,
+    kind: "ai_account_exhausted",
+    area: "platform",
+    provider,
+    severity: "high",
+    state: "needs_staff",
+    title: `${name} is out of credit or over a limit`,
+    impact: "No company can make or edit images in Creative Studio until this is fixed. Chat can't search a person's drafts, and agents work without related memories. No company is charged for an image that failed.",
+    nextAction: `In ${name}'s billing settings, for the organization that owns this backend's key, add credit or raise the spend limit, and turn on auto-recharge. The next hourly check, or the next image that works, clears this.`,
+    diagnostics: "The exact code is in the backend logs, on the line \"AI provider refused a request\".",
+    source,
+    since: row.at,
+    attempts: 0,
+  };
+}
+
 /**
  * Selestial's own provider accounts, from the hourly read-only probe (convex/providerHealth.ts). The source
  * is the provider, not one probe, so the incident always reads the latest answer and clears once Telnyx
@@ -1067,11 +1092,12 @@ const providerHealth: Detector = {
       .query("providerBreakers")
       .withIndex("by_state", (q) => q.eq("state", "open"))
       .take(20);
-    return [...(latest ? [ref("opsSignals", "telnyx")] : []), ...paused.map((row) => ref("providerBreakers", row.provider)), ...(await checkedScenarios(ctx)).map((key) => ref("testRuns", key))];
+    return [...(latest ? [ref("opsSignals", "telnyx")] : []), ...paused.map((row) => ref("providerBreakers", row.provider)), ...WATCHED_ACCOUNTS.map((name) => ref("aiAccounts", name)), ...(await checkedScenarios(ctx)).map((key) => ref("testRuns", key))];
   },
   evaluate: async (ctx, source, now) => {
     if (source.table === "providerBreakers") return pausedProvider(ctx, source, now);
     if (source.table === "testRuns") return failedCheck(ctx, source);
+    if (source.table === "aiAccounts") return exhaustedAccount(ctx, source);
     if (source.table !== "opsSignals" || source.id !== "telnyx") return null;
     const recent = (
       await ctx.db
