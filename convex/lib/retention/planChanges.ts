@@ -20,12 +20,13 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addDays } from "../agreements/store";
 import { localParts } from "../availability";
 import { refreshClient } from "../clients/directory";
-import { bookAhead, upcomingPlanVisits } from "../clients/plans";
+import { joinPause } from "../clients/pauses";
+import { bookAhead, pausedNow, upcomingPlanVisits } from "../clients/plans";
 import { money } from "../dispatch/pay";
 import { recordEvent, type Actor } from "../events";
 import { cancelVisit } from "../jobs/visits";
 import { cadenceLabel } from "../sales/cadence";
-import { cancelVisitJob, futureVisits, generateVisits, replaceFrom, versionFor, versionsOf } from "../sales/plans";
+import { cancelVisitJob, futureVisits, generateVisits, pausedPlan, replaceFrom, versionFor, versionsOf } from "../sales/plans";
 import { clock, dayName } from "../time";
 import type { PlanChange, PlanRef } from "./schema";
 
@@ -75,7 +76,7 @@ export async function loadPlan(ctx: Ctx, companyId: Id<"companies">, ref: PlanRe
   if (!plan || plan.companyId !== companyId) return null;
   const today = localParts(Date.now(), plan.timezone).day;
   const version = versionFor(await versionsOf(ctx, plan._id), today);
-  return { ref, companyId, customerId: plan.customerId, propertyId: plan.propertyId, state: plan.status === "pending" ? "setup" : plan.status, recurring: true, cadence: version ? cadenceLabel(version.cadence) : "Not set", visitPriceCents: version?.visitPriceCents ?? null, billing: plan.billing, pausedFrom: plan.pause?.from ?? null, pausedUntil: plan.pause?.until ?? null, endsOn: plan.endDate ?? null };
+  return { ref, companyId, customerId: plan.customerId, propertyId: plan.propertyId, state: plan.status === "pending" ? "setup" : plan.status, recurring: true, cadence: version ? cadenceLabel(version.cadence) : "Not set", visitPriceCents: version?.visitPriceCents ?? null, billing: plan.billing, pausedFrom: plan.pause?.from ?? null, pausedUntil: plan.pause?.until ? addDays(plan.pause.until, 1) : null, endsOn: plan.endDate ?? null };
 }
 
 /** The plan's visits that have not started, from a day on, soonest first. */
@@ -117,6 +118,8 @@ export type Preview = {
   from: string | null;
   until: string | null;
 };
+
+const pauseOf = (plan: PlanView) => (plan.pausedFrom ? { from: plan.pausedFrom, until: plan.pausedUntil ?? undefined } : null);
 
 /** Exactly what a change would do, before anything is changed. `amounts` is false where money is not the viewer's to read. */
 export async function previewPlanChange(ctx: Ctx, company: Doc<"companies">, plan: PlanView, input: ChangeInput, amounts = true): Promise<Preview> {
@@ -171,6 +174,8 @@ export async function previewPlanChange(ctx: Ctx, company: Doc<"companies">, pla
   if (input.change === "pause_service") {
     if (plan.state !== "active") return none("Only a running service can be paused.");
     if (until && until <= from) return none("It must resume after the pause starts.");
+    const joined = joinPause(pauseOf(plan), { from, until: until ?? undefined }, today);
+    if ("refused" in joined) return none(joined.refused);
     const visits = await upcomingVisits(ctx, plan, from, until);
     return {
       ...base,
@@ -299,8 +304,11 @@ export async function carryOutPlanChange(ctx: MutationCtx, company: Doc<"compani
       return { ok: true, detail: `Skipped the visit on ${job.planDate}. That day is not booked again. Billing is unchanged.` };
     }
     if (change.change === "pause_service") {
+      const joined = joinPause(pauseOf(plan), { from: preview.from!, until: preview.until ?? undefined }, today);
+      if ("refused" in joined) return { ok: false, detail: joined.refused };
+      const held = joined.pause;
       for (const job of visits) await cancelVisit(scoped, job, `Service paused ${who}: ${reason}`.slice(0, 500), actor, true);
-      await ctx.db.patch(record._id, { state: preview.until ? "active" : "paused", pausedFrom: preview.from!, pausedUntil: preview.until ?? undefined, ...bump });
+      await ctx.db.patch(record._id, { ...pausedNow(record, held), ...bump });
       await recordEvent(ctx, { companyId: company._id, type: "plan.paused", actor, subject, data: { from: preview.from!, until: preview.until ?? "until resumed", cancelled: visits.length, via } });
       await refreshClient(ctx, record.customerId);
       return { ok: true, detail: `Service paused from ${preview.from}${preview.until ? ` until ${preview.until}` : " until it is resumed"}. ${visits.length} ${visits.length === 1 ? "visit was" : "visits were"} cancelled. Billing was not paused: invoices already issued stay due.` };
@@ -331,6 +339,8 @@ export async function carryOutPlanChange(ctx: MutationCtx, company: Doc<"compani
     return { ok: true, detail: `Skipped the visit on ${found.visit.date}. ${record.billing === "per_visit" ? "Nothing is billed for a skipped visit." : "A skipped visit is left out of the month's invoice."}` };
   }
   if (change.change === "pause_service") {
+    const joined = joinPause(pauseOf(plan), { from: preview.from!, until: preview.until ?? undefined }, today);
+    if ("refused" in joined) return { ok: false, detail: joined.refused };
     let cancelled = 0;
     for (const job of visits) {
       const found = byJob.get(job._id as string);
@@ -339,7 +349,7 @@ export async function carryOutPlanChange(ctx: MutationCtx, company: Doc<"compani
       await ctx.db.patch(found.visit._id, { state: "skipped", exception: "Paused", updatedAt: Date.now() });
       cancelled += 1;
     }
-    await ctx.db.patch(record._id, { status: preview.until ? "active" : "paused", pause: { from: preview.from!, ...(preview.until ? { until: addDays(preview.until, -1) } : {}), reason: reason.slice(0, 300) }, updatedAt: Date.now() });
+    await ctx.db.patch(record._id, { ...pausedPlan(record, joined.pause, reason.slice(0, 300)), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: company._id, type: "recurring_plan.paused", actor, subject, data: { from: preview.from!, until: preview.until ?? null, cancelled, via } });
     return { ok: true, detail: `Service paused from ${preview.from}${preview.until ? ` until ${preview.until}` : " until it is resumed"}. ${cancelled} ${cancelled === 1 ? "visit was" : "visits were"} cancelled. Billing was not paused: invoices already issued stay due.` };
   }
