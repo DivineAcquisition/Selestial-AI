@@ -944,6 +944,18 @@ describe("Money that comes back", () => {
     expect(s.stripe.posts()).toHaveLength(2);
   });
 
+  it("canceled in the Stripe Dashboard while still processing: found by reading, owed again and paused, with no second request", async () => {
+    const s = await achCompany();
+    await s.refresh();
+    await s.approve({ who: [s.ana] });
+    await runDue(s.t);
+    s.stripe.world.intents[0].status = "canceled";
+    await later(s.t, 6 * MIN);
+    expect(await s.paymentOf(s.ana)).toMatchObject({ status: "canceled", provider: { state: "canceled", ref: "poi_test_1" } });
+    expect((await s.view()).contractors.find((w) => w.cleanerId === s.ana)).toMatchObject({ readyCents: 0, heldCents: 35_000 });
+    expect(s.stripe.posts()).toHaveLength(1);
+  });
+
   it("a tip that arrives while the pay is on its way isn't lost or paid twice when the transfer comes back", async () => {
     const s = await achCompany({ availableCents: 200_000 });
     await s.refresh();
