@@ -85,7 +85,7 @@ describe("a sales lead, in any order", () => {
       if (open && !paused) {
         expect(row.nextAction, `${where(n)}open (${row.stage}, ${row.milestone}) with no next step`).toBeTruthy();
         if (row.nextBy === "sales" && row.followUps !== "paused") expect(row.nextActionAt! - Date.now(), `${where(n)}Sales owes "${row.nextAction}" and isn't doing it (${row.stage}, ${row.milestone})`).toBeGreaterThan(-2 * HOUR);
-        const thread = () => now.messages.map((m) => `  ${m.at - MONDAY} ${m.direction}/${m.author.kind} ${m.status ?? ""} ${m.body.slice(0, 90)}`).join("\n") + now.actions.map((a) => `\n  action ${a.kind} ${a.status} ${a.summary.slice(0, 80)}`).join("") + now.runs.map((r) => `\n  run ${r.trigger} ${r.status} ${r.result}`).join("");
+        const thread = () => now.messages.map((m) => `  ${m.at - MONDAY} ${m.direction}/${m.author.kind} ${m.body.slice(0, 90)}`).join("\n") + now.actions.map((a) => `\n  action ${a.kind} ${a.status} ${a.summary.slice(0, 80)}`).join("") + now.runs.map((r) => `\n  run ${r.trigger} ${r.status} ${r.result}`).join("");
         const last = now.messages.filter((m) => m.direction !== "note").sort((a, b) => a.at - b.at || a._creationTime - b._creationTime).at(-1)!;
         const thanks = /^(Thanks|ok|Yes, sounds good)$/.test(last.body) && row.milestone !== "quote_sent";
         const asked = now.actions.some((a) => a.status === "awaiting_approval") || row.nextBy === "owner" || row.followUps === "paused" || now.actions.some((a) => a.kind === "escalation" && a.status === "awaiting_approval") || now.tasks.some((k) => k.key?.startsWith("booking-question:"));
