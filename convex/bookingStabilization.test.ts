@@ -536,8 +536,12 @@ describe("lost, late and repeated answers", () => {
     await toAccepted(t, c, token);
     await giveDetails(t, token);
     const id = await pay(t, token);
+    const allowed = async () => {
+      const answer = await t.mutation(api.bookingSessions.checkPayment, { token, paymentId: id });
+      return "ok" in answer && answer.ok;
+    };
     let at = NOW;
-    while (at < NOW + 4 * 60 * MINUTE && (await t.mutation(api.bookingSessions.checkPayment, { token, paymentId: id })).ok) vi.setSystemTime((at += 10 * MINUTE));
+    while (at < NOW + 4 * 60 * MINUTE && (await allowed())) vi.setSystemTime((at += 10 * MINUTE));
     expect(at - NOW).toBeGreaterThan(60 * MINUTE);
     expect(at - NOW).toBeLessThanOrEqual(130 * MINUTE);
   });
