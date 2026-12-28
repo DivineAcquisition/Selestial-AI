@@ -46,7 +46,20 @@ export async function findService(ctx: QueryCtx | MutationCtx, companyId: Doc<"c
 }
 
 /** The draft as it would be published for one price choice. Null: the Owner hasn't chosen, and an example price is never published. */
-export function chosenSpec(spec: Spec, choice: string | undefined): Spec | null {
+/**
+ * What the booking page already asks isn't asked again as part of the price: the size has its own step, and how the
+ * crew gets in is a private answer only the crew sees. Asked here too, no price could be shown until both were typed.
+ */
+const SIZE = new Set(["home-size-sq-ft", "office-size-sq-ft", "store-size-sq-ft"]);
+const ACCESS = "how-will-the-crew-get-in";
+function askedOnce(spec: Spec): Spec {
+  const sized = spec.pricing.method !== "custom_quote";
+  const questions = spec.questions.filter((row) => row.id !== ACCESS && !(sized && SIZE.has(row.id)));
+  return questions.length === spec.questions.length ? spec : { ...spec, questions };
+}
+
+export function chosenSpec(draft: Spec, choice: string | undefined): Spec | null {
+  const spec = askedOnce(draft);
   if (choice === "estimate") return { ...spec, pricing: defaultPricing("custom_quote"), modifiers: { ...spec.modifiers, minimumCents: null, recurring: { ...spec.modifiers.recurring, enabled: false }, firstClean: { ...spec.modifiers.firstClean, enabled: false } }, illustrative: false };
   if (!spec.illustrative) return spec;
   return choice === "standard" ? { ...spec, illustrative: false } : null;

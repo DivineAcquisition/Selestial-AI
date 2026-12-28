@@ -110,4 +110,5 @@ There is no feature flag. Nothing in this release runs for a company until its O
 - `convex/lib/launch/launch.test.ts`: prices, terms by state, staffing, sequences, claims, links
 - `convex/launch.test.ts`: the whole launch, with signed-out customers and applicants, email, recovery, plans, taking back
 - `convex/launchCreative.test.ts`: twenty files for two companies, drawn and read back
-- `tests/journey/go-live.journey.ts`: a real browser at 320 to 1280 pixels
+- `tests/journey/go-live.journey.ts`: the Owner's side in a real browser, 320 to 1280 pixels, with the ten drafts drawn and played
+- `tests/journey/public-pages.journey.ts`: a signed-out customer books and signs, a business asks for a walkthrough, and two people apply

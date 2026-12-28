@@ -125,6 +125,10 @@ describe("a new business that cleans homes and businesses", () => {
       const v = await view(token);
       expect(v.offers.length).toBeGreaterThan(2);
       const service = v.offers.find((row) => row.serviceKey === "standard-clean")!;
+      // The price is on the card as soon as the size is known, before anything else is asked.
+      expect(service.missing).toEqual([]);
+      expect(service.grandTotalCents).toBeGreaterThan(12000);
+      expect(v.offers.find((row) => row.serviceKey === "deep-clean")!.grandTotalCents).toBeGreaterThan(service.grandTotalCents!);
       const answers = Object.fromEntries(service.questions.filter((row) => row.required).map((row) => [row.id, "I'll be home"]));
       await t.mutation(api.bookingSessions.selectService, { token, serviceKey: service.serviceKey, addOns: [], answers });
       return token;
@@ -133,6 +137,8 @@ describe("a new business that cleans homes and businesses", () => {
     const slot = (await t.query(api.bookingSessions.slots, { token, date: "2027-01-12" }))!.find((row) => row.available)!;
     expect(await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: slot.startsAt })).toMatchObject({ ok: true });
     const quoted = await view(token);
+    // Before the address, which terms isn't known yet. The page is told there are some, or it would go past them.
+    expect(quoted.agreement).toMatchObject({ required: true, accepted: false, markdown: null });
     await t.mutation(api.bookingSessions.acceptQuote, { token, inputHash: quoted.quote!.inputHash, grandTotalCents: quoted.quote!.grandTotalCents! });
     await t.mutation(api.bookingSessions.setDetails, { token, address: { line1: "12 Elm St", city: "Baltimore", region: "MD", postalCode: "21201" }, answers: Object.fromEntries(quoted.questions.filter((row) => row.required).map((row) => [row.id, row.options[0] ?? "I'll be home"])) });
     const shown = await view(token);
@@ -431,7 +437,7 @@ describe("around a launch", () => {
     vi.stubEnv("AGENT_PLAN_REQUIRED", "on");
     await approve(owner);
     await pass(t, 200);
-    const held = [...(await items(t, owner.companyId)).values()];
+    expect([...(await items(t, owner.companyId)).values()].some((row) => row.live?.published && row.links.some((link) => link.public))).toBe(false);
     // Nothing public opens, and nothing claims to have.
     expect(await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" })).toBeNull();
     expect((await owner.as.query(api.launch.status, { companyId: owner.companyId }))!.headline.ready).toBe(false);

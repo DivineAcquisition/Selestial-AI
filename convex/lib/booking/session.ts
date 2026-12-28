@@ -505,7 +505,10 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
           accepted: session.agreementState === "accepted",
           signerName: acceptance?.signerName ?? null,
         }
-      : null,
+      : L.agreementGap === "not_known_yet" && !request
+        ? // Which terms depends on the state, so they follow the address. Said now, so the page stops to have them signed.
+          { required: true, title: "service agreement", markdown: null, hash: null, unavailable: null, accepted: false, signerName: null }
+        : null,
     payment: {
       required: pays,
       state: session.paymentState,

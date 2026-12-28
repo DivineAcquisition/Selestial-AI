@@ -121,7 +121,13 @@ export async function publishForm(env: Env): Promise<Outcome> {
     for (const row of def.services.offered) if (row.badge === "Most popular") row.badge = "";
     def.services.featuredKey = services[0].key;
     def.services.comparison.rows = def.services.comparison.rows.map((row) => ({ ...row, included: row.included.filter((key) => services.some((s) => s.key === key)) })).filter((row) => row.included.length);
-    if (line === "commercial" && canonical(def.behavior.questions) === canonical(questionsFor("commercial"))) def.behavior.questions = [...BUSINESS_QUESTIONS, ...def.behavior.questions];
+    if (line === "commercial" && canonical(def.behavior.questions) === canonical(questionsFor("commercial"))) {
+      // Its own step asks the size when a service is priced by it. Otherwise a rough size is one of the questions.
+      const sized = services.some((row) => catalog.get(row.key)!.spec.pricing.method !== "custom_quote");
+      def.behavior.questions = [...BUSINESS_QUESTIONS.filter((row) => !sized || row.id !== "cleanable_area"), ...def.behavior.questions];
+      const size = def.steps.find((row) => row.id === "size");
+      if (size) size.copy.subtitle = "A rough size is fine. We confirm it when we visit.";
+    }
   } else def.services.offered = def.services.offered.filter((row) => catalog.has(row.serviceKey));
   // Never a page that books on terms nobody approved: without them it takes requests, which bind nobody.
   def.behavior.mode = line === "commercial" ? "walkthrough_request" : instant ? (ours || def.behavior.mode === "instant" ? "instant" : def.behavior.mode) : "estimate_request";
