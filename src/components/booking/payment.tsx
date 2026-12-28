@@ -11,7 +11,7 @@
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { blankTab } from "@/lib/app/new-tab";
 import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
@@ -265,6 +265,8 @@ export function Payment() {
   const [asked, setAsked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const begun = useRef<string | null>(null);
+  const [tried, setTried] = useState<string | null>(null);
   const state = view?.payment.state ?? "not_required";
   // The attempt is the booking's own, so a second tab shows the same one instead of starting another.
   const current = view?.payment.paymentId && OPEN.has(state) ? view.payment.paymentId : null;
@@ -285,9 +287,30 @@ export function Payment() {
     return () => window.clearTimeout(timer);
   }, [waiting, paymentId, actions]);
 
+  const others = (view?.blockers ?? []).filter((blocker) => blocker !== NOT_PAID);
+  const ready = view != null && others.length === 0;
+  const start = useCallback(async (key: string | null) => {
+    setBusy(true);
+    setError(null);
+    const result = await actions.startPayment();
+    setBusy(false);
+    setTried(key);
+    if (!result.ok) setError(result.why);
+    else if (result.paymentId) setAsked(result.paymentId);
+  }, [actions]);
+  const changed = Boolean(attempt && !over && !waiting && attempt.amountCents !== view?.quote?.dueNowCents);
+  // Closed because the booking changed, not because a card failed.
+  const closed = attempt?.status === "canceled" ? paymentId : null;
+  // The payment form is there when they arrive: nothing to press to load it. Asked for once for each price they
+  // accepted and each checkout a change closed, so a refusal or a declined card is theirs to try again.
+  const wanted = ready && !view.test && state !== "succeeded" && state !== "processing" && view.payment.canPayByCard && !view.payment.belowMinimum && (!paymentId || changed || closed) ? `${view.quote?.inputHash}:${view.quote?.dueNowCents}:${closed ?? ""}` : null;
+  useEffect(() => {
+    if (!wanted || begun.current === wanted) return;
+    begun.current = wanted;
+    void start(wanted);
+  }, [wanted, start]);
+
   if (!view) return null;
-  const others = view.blockers.filter((blocker) => blocker !== NOT_PAID);
-  const ready = others.length === 0;
   if (view.test) return <TestPayment ready={ready} />;
   if (state === "succeeded" || attempt?.status === "succeeded") return <Notice tone="good" title="Payment received">Finishing your booking…</Notice>;
   if (state === "processing" || attempt?.status === "processing") return <Notice tone="info" title="Payment processing">Your bank is confirming the payment. This page updates when it clears. Please don&apos;t pay again.</Notice>;
@@ -306,16 +329,9 @@ export function Payment() {
       </Notice>
     );
   }
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    const result = await actions.startPayment();
-    setBusy(false);
-    if (!result.ok) setError(result.why);
-    else if (result.paymentId) setAsked(result.paymentId);
-  };
-  const changed = attempt && !over && !waiting && attempt.amountCents !== view.quote?.dueNowCents;
   if (!paymentId || over || changed) {
+    // On its way by itself: drawn as loading from the first moment, so no button flashes past.
+    if (busy || (wanted && tried !== wanted)) return <Preparing words={provider === "Square" ? "Preparing Square checkout…" : "Loading Stripe's card form…"} />;
     return (
       <div className="space-y-3">
         {attempt?.status === "failed" ? (
@@ -327,7 +343,7 @@ export function Payment() {
         ) : null}
         {!ready ? <Notice tone="info" title="Before you can pay">{others.join(" ")}</Notice> : null}
         {error ? <Notice tone="bad" title={error} /> : null}
-        <button type="button" disabled={!ready || busy} onClick={() => void start()} className="bk-btn h-14 w-full text-lg">
+        <button type="button" disabled={!ready || busy} onClick={() => void start(wanted)} className="bk-btn h-14 w-full text-lg">
           {busy ? "Preparing…" : `Pay ${moneyExact(view.quote?.dueNowCents ?? 0)} with ${provider}`}
         </button>
       </div>

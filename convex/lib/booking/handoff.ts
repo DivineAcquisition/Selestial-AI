@@ -7,9 +7,6 @@
  * A request (estimate, walkthrough, recurring set-up, a size past online pricing) never makes a visit:
  * it opens a Sales task for a person, with the customer and what they asked for.
  *
- * With `payForPreferred`, a booking nobody could hold a time for is paid first: it is sent like a request, with its
- * payment, and becomes a visit when a person confirms the time (`confirmPaidTime`).
- *
  * When a paid booking can't be committed (the time was taken after the hold ended), the booking is
  * marked as needing attention and a task is opened. Nobody is told it is confirmed, and no other time is
  * picked for the customer.
@@ -35,7 +32,7 @@ import { funnel } from "./funnel";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
 import { moneyMoving } from "./checkout";
-import { addressLine, customerName, finishReason, load, quotedRow, recalc, summaryOf, type Loaded } from "./session";
+import { addressLine, customerName, finishReason, load, quotedRow, recalc, summaryOf, timeLater, type Loaded } from "./session";
 import { extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
@@ -171,7 +168,7 @@ function instructions(session: Doc<"bookingSessions">, L: Loaded, customer: Doc<
  * Commits a booking whose every requirement is met. Idempotent: a session that already has a visit is
  * left alone, so a retried finalize, a late webhook and a double click make one visit.
  */
-export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSessions">): Promise<"committed" | "already" | "blocked" | "needs_attention" | "time_to_confirm"> {
+export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSessions">): Promise<"committed" | "already" | "blocked" | "needs_attention"> {
   let session = await recalc(ctx, sessionId);
   if (session.jobId || session.status === "confirmed") return "already";
   if (session.status !== "active" || session.test) return "blocked";
@@ -191,7 +188,7 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
 
   // The time: still held, or taken again now if it is still free. Never a different time.
   const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
-  if (session.schedule && !session.schedule.preferredOnly && !holdLive(hold)) {
+  if (session.schedule && (!session.schedule.preferredOnly || timeLater(session, L, quote)) && !holdLive(hold)) {
     const again = await acquireHold(ctx, {
       company,
       sessionId,
@@ -199,12 +196,14 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
       need: { crew: quote.crew, skills: (await quotedRow(ctx, L, quote))?.spec.team.skills ?? [], postalCode: session.postalCode!, elapsedMinutes: quote.elapsedMinutes, windowMinutes: quote.windowMinutes },
       holdMinutes: 10,
       hours: [],
+      openTeam: L.settings.scheduling.payForPreferred,
     });
     if (again.ok) {
-      await ctx.db.patch(sessionId, { schedule: { ...session.schedule, holdId: again.holdId } });
+      await ctx.db.patch(sessionId, { schedule: { ...session.schedule, preferredOnly: false, holdId: again.holdId } });
       session = await recalc(ctx, sessionId);
     } else if (paid) {
-      await needsAttention(ctx, session, L, "The payment was received, but the chosen time was taken after the hold ended. Call the customer to agree a new time, or refund them.");
+      await ctx.db.patch(sessionId, { timeToConfirm: true });
+      await needsAttention(ctx, session, L, "The payment was received, but the chosen time was taken after the hold ended. Call the customer to agree a new time, then press Confirm time in Booking Forms, Recent bookings. Or refund them in Revenue.");
       return "needs_attention";
     }
   }
@@ -217,11 +216,6 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
       return "needs_attention";
     }
     return "blocked";
-  }
-  // Paid for a preferred time: nobody is reserved, so a person confirms it before there is a visit.
-  if (session.schedule?.preferredOnly) {
-    await submitPaidTime(ctx, session, L);
-    return "time_to_confirm";
   }
   await makeVisit(ctx, session, L, paid);
   return "committed";
@@ -306,44 +300,9 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
 
 const longDay = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(at));
 
-/** Paid, with a time the company still has to confirm: sent to the office as a task, and the customer is told exactly that. */
-async function submitPaidTime(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded): Promise<void> {
-  const sessionId = session._id;
-  const kind = KIND[L.experience.kind];
-  const customerId = await ensureCustomer(ctx, session, kind);
-  await ensureProperty(ctx, session, customerId, kind);
-  const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
-  const startsAt = session.schedule!.startsAt;
-  const preferred = new Intl.DateTimeFormat("en-US", { timeZone: L.company.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(startsAt));
-  const key = `booking-time:${sessionId}`;
-  const existing = await liveTaskByKey(ctx, session.companyId, key);
-  const taskId =
-    existing?._id ??
-    (await openTask(ctx, {
-      companyId: session.companyId,
-      agent: "sales",
-      title: `Paid booking: confirm the time for ${customerName(session) || "a customer"}`.slice(0, 200),
-      nextAction: `${payment ? `$${(payment.amountCents / 100).toFixed(2)} was received. ` : ""}Preferred time: ${preferred}. No cleaner is reserved. In Booking Forms, open Recent bookings and press Confirm time, with this time or another you agree with the customer. If you can't cover it, refund the payment in Revenue.`.slice(0, 500),
-      dueAt: Date.now() + 4 * HOUR,
-      completionCondition: "The customer has a confirmed time and a visit, or has been refunded.",
-      about: { table: "bookingSessions", id: sessionId },
-      key,
-      actor: SYSTEM,
-    }));
-  const now = Date.now();
-  const waiting = await liveTaskByKey(ctx, session.companyId, `booking-details:${sessionId}`);
-  if (waiting) await setTaskState(ctx, waiting, "done", { outcome: "The customer added the missing details.", closedAt: now }, SYSTEM);
-  // The customer's link stays open past the visit they asked for, as it does for a confirmed one.
-  await ctx.db.patch(sessionId, { status: "requested", confirmationState: "requested", requestedAt: now, timeToConfirm: true, taskId, blockers: [], expiresAt: Math.max(session.expiresAt, startsAt + MANAGE_LIFE_AFTER_VISIT), updatedAt: now });
-  await recordEvent(ctx, { companyId: session.companyId, type: "booking.requested", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { outOfArea: false, paid: true } });
-  await funnel(ctx, (await ctx.db.get(sessionId))!, "request_sent");
-  // Always sent: they paid, and need it in writing that the time isn't confirmed yet.
-  await queueBookingMessage(ctx, { sessionId, purpose: "booking_request_received", dedupeKey: `booking:${sessionId}:request` });
-}
-
 /** A person settled the time of a paid booking: the visit is made at that time, on the invoice the customer already paid toward. */
 export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSessions">, startsAt: number, actor: Actor): Promise<Id<"jobs">> {
-  if (session.status !== "requested" || !session.timeToConfirm || !session.schedule || !session.quote || session.jobId) throw userError("This booking has no time waiting to be confirmed.");
+  if (!["requested", "needs_attention"].includes(session.status) || !session.timeToConfirm || !session.schedule || !session.quote || session.jobId) throw userError("This booking has no time waiting to be confirmed.");
   if (!Number.isFinite(startsAt) || startsAt <= Date.now()) throw userError("Choose a time that hasn't passed.");
   const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
@@ -357,8 +316,10 @@ export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSes
   if (startsAt !== asked) await ctx.db.patch(invoice._id, { dueAt: startsAt, ...(invoice.memo ? { memo: invoice.memo.replace(longDay(asked, company.timezone), longDay(startsAt, company.timezone)) } : {}), updatedAt: now });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.time_confirmed", actor, subject: { table: "bookingSessions", id: session._id }, data: { moved: startsAt !== asked } });
   const jobId = await makeVisit(ctx, (await ctx.db.get(session._id))!, L, true);
-  const task = await liveTaskByKey(ctx, session.companyId, `booking-time:${session._id}`);
-  if (task) await setTaskState(ctx, task, "done", { outcome: "The time was confirmed and the visit was made.", closedAt: now }, actor);
+  for (const key of [`booking-recovery:${session._id}`, `booking-time:${session._id}`]) {
+    const task = await liveTaskByKey(ctx, session.companyId, key);
+    if (task) await setTaskState(ctx, task, "done", { outcome: "The time was confirmed and the visit was made.", closedAt: now }, actor);
+  }
   return jobId;
 }
 

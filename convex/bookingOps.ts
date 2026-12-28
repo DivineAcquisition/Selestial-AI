@@ -23,8 +23,6 @@ export const finalize = internalMutation({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session || session.test || session.jobId) return { outcome: "skipped" as const };
-    // Paid for a preferred time and already sent to the office: a repeated notice changes nothing.
-    if (session.status === "requested" && session.timeToConfirm) return { outcome: "skipped" as const };
     // Money for a booking that was already closed (sent as a request, or left for a week): a person has to see it.
     if (["requested", "expired", "abandoned"].includes(session.status) && session.paymentState === "succeeded") {
       const company = await ctx.db.get(session.companyId);
@@ -52,7 +50,7 @@ export const paidWithoutDetails = internalMutation({
       companyId: session.companyId,
       agent: "sales",
       title: `Paid booking is missing its details: ${customerName(session) || "a customer"}`.slice(0, 200),
-      nextAction: "The payment was received, but the customer hasn't added the address or answers the visit needs. Contact them and ask them to finish on their booking page. " + (session.schedule?.preferredOnly ? "Their time isn't confirmed yet." : "Their time stays held for a day."),
+      nextAction: "The payment was received, but the customer hasn't added the address or answers the visit needs. Contact them and ask them to finish on their booking page. Their time stays held for a day.",
       dueAt: Date.now() + 4 * 60 * MINUTE,
       completionCondition: "The booking has its details and is confirmed, or the customer is refunded.",
       about: { table: "bookingSessions", id: session._id },

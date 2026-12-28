@@ -344,7 +344,7 @@ export const sweep = internalMutation({
         settingsCache.set(invoice.companyId, on);
       }
       if (!on) continue;
-      // An online booking with no visit is not a debt: nobody finished paying for it, or its time isn't confirmed yet.
+      // An online booking with no visit is not a debt: nobody finished paying for it, or its time still has to be settled.
       if (invoice.bookingSessionId && !invoice.jobId) continue;
       const stage = stageDue(invoice, now);
       if (!stage) continue;
