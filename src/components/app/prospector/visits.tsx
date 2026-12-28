@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
@@ -122,8 +123,8 @@ export function VisitList() {
                 <button type="button" disabled={busy} onClick={() => void start()} className={cn(wayPress, "w-full")} style={wayPaint("visit")}>
                   <MapPin className="size-5 shrink-0" aria-hidden /> <span className="truncate">Start with {first.name}</span>
                 </button>
-                <a href={tripDirections(stops)} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center justify-center rounded-2xl text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-                  Open the whole trip in Google Maps
+                <a href={tripDirections(stops)} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                  <IntegrationMark id="google-maps" size="xs" /> Open the whole trip in Google Maps
                 </a>
                 {mapped < stops.length && !trip.planned && may ? (
                   <button type="button" disabled={busy} onClick={() => void keep(ids)} className="min-h-11 rounded-2xl text-sm font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">

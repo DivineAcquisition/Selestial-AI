@@ -9,6 +9,7 @@
 import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
@@ -37,7 +38,9 @@ function ChannelCard({ launch, channel, editing, onStep }: { launch: Launch; cha
   return (
     <section aria-label={channel.name} data-channel={channel.channel} className={cn(card, "grid gap-5")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold tracking-[-0.02em] text-strong">{channel.name}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-[-0.02em] text-strong">
+          <IntegrationMark id={isMeta(channel.channel) ? "meta" : "google"} size="sm" /> {channel.name}
+        </h2>
         <ChannelStanding channel={channel} />
       </div>
       <p aria-live="polite" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">

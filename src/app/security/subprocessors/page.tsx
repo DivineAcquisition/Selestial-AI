@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { IntegrationMark, logoFile } from "@/components/app/integration-mark";
 import { PublicPage } from "@/components/trust/public-page";
 import { formatDay, loadPublicTrust } from "@/lib/trust/public";
 
@@ -7,6 +8,19 @@ export const metadata: Metadata = { title: "Subprocessors", description: "The pr
 export const revalidate = 300;
 
 const STATUS: Record<string, string> = { in_use: "In use", connected_not_live: "Set up, not live yet" };
+
+/** The logo a provider's row shows, by its key in the trust record. One without a logo here shows its first letter. */
+const LOGO: Record<string, string> = { "google-ai": "google", "google-maps": "google-maps", "google-ads": "google-ads", "google-analytics-4": "google", "meta-pixel": "meta", stripe: "stripe", square: "square", highlevel: "highlevel" };
+
+function ProviderMark({ id, name }: { id: string; name: string }) {
+  const logo = LOGO[id];
+  if (logo && logoFile(logo)) return <IntegrationMark id={logo} size="sm" />;
+  return (
+    <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-md border border-[#e4e7ef] bg-[#f8f9fc] text-xs font-semibold text-[#5126c7]">
+      {name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
 
 /** The providers that handle data for Selestial, from the trust records. Unverified details say so. */
 export default async function Page() {
@@ -37,13 +51,16 @@ export default async function Page() {
                 {rows.map((row) => (
                   <tr key={row.key} className="border-t border-[#e4e7ef] align-top">
                     <th scope="row" className="px-4 py-3 font-semibold text-[#211a35]">
-                      {row.policyUrl ? (
-                        <a href={row.policyUrl} className="underline-offset-4 hover:underline" rel="noreferrer noopener" target="_blank">
-                          {row.name}
-                        </a>
-                      ) : (
-                        row.name
-                      )}
+                      <span className="flex items-center gap-2.5">
+                        <ProviderMark id={row.key} name={row.name} />
+                        {row.policyUrl ? (
+                          <a href={row.policyUrl} className="underline-offset-4 hover:underline" rel="noreferrer noopener" target="_blank">
+                            {row.name}
+                          </a>
+                        ) : (
+                          row.name
+                        )}
+                      </span>
                     </th>
                     <td className="px-4 py-3 text-[#3d3654]">{row.purpose}</td>
                     <td className="px-4 py-3 text-[#3d3654]">{row.dataHandled}</td>

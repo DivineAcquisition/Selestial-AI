@@ -10,11 +10,12 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { StatusPill } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { Clock, XCircle, ExternalLink, Eye, Loader2, Mail, PenLine, SendIcon, Sparkles, TriangleAlert, X } from "@/components/icons";
+import { Clock, XCircle, Eye, Loader2, Mail, PenLine, SendIcon, Sparkles, TriangleAlert, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { whenLabel } from "@/lib/app/format";
@@ -316,7 +317,7 @@ export function PossiblyHiring() {
               </Button>
               {row.openUrl ? (
                 <Button size="xs" variant="ghost" render={<a href={row.openUrl} target="_blank" rel="noreferrer" />}>
-                  <ExternalLink aria-hidden /> Open in Gmail
+                  <IntegrationMark id="gmail" size="xs" /> Open in Gmail
                 </Button>
               ) : null}
             </span>

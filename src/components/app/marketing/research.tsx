@@ -12,6 +12,7 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRef, useState } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -155,7 +156,9 @@ function Source({ title, body, children }: { title: string; body: string; childr
   return (
     <div className="grid content-between gap-2 rounded-xl border border-border p-3">
       <div>
-        <p className="text-sm font-medium text-strong">{title}</p>
+        <p className="flex items-center gap-2 text-sm font-medium text-strong">
+          <BrandMark words={title} /> {title}
+        </p>
         <p className="text-xs text-muted-foreground">{body}</p>
       </div>
       <div>{children}</div>

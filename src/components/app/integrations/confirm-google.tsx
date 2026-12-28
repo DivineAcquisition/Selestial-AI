@@ -10,6 +10,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
@@ -50,9 +51,12 @@ export function ConfirmGoogle({ token, describe }: { token: string; describe: (r
   }
   return (
     <div role="group" aria-label="Confirm the Google account to connect" className="grid gap-3 rounded-xl border border-border bg-card p-4">
-      <div className="grid gap-1">
-        <p className="text-sm text-muted-foreground">Google is ready to connect {pending.label} with this account. Check it before you go on.</p>
-        <p className="break-all text-lg font-semibold text-strong">{pending.email}</p>
+      <div className="flex items-start gap-3">
+        <IntegrationMark id="google" />
+        <div className="grid min-w-0 gap-1">
+          <p className="text-sm text-muted-foreground">Google is ready to connect {pending.label} with this account. Check it before you go on.</p>
+          <p className="break-all text-lg font-semibold text-strong">{pending.email}</p>
+        </div>
       </div>
       <ul className="grid gap-1 text-sm text-muted-foreground">
         <li>{pending.does}</li>

@@ -11,6 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { BrandMark, IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -47,6 +48,7 @@ export function PublishResults({ results }: { results: readonly PublishResult[] 
     <ul className="grid gap-1 text-xs">
       {results.map((r) => (
         <li key={r.target} className="flex flex-wrap items-center gap-1.5">
+          <BrandMark words={TARGET_WORDS[r.target]} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
           <span className="font-medium text-strong">{TARGET_WORDS[r.target]}:</span>
           <span className={r.state === "published" ? "text-success-foreground" : r.state === "failed" ? "text-destructive" : "text-warning-foreground"}>{RESULT_WORDS[r.state]}</span>
           {r.url ? (
@@ -149,8 +151,8 @@ export function PublishingView() {
         <MetaPublishingCard connection={connection} />
         <section aria-labelledby="gbp-publishing" className="grid content-start gap-2 rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 id="gbp-publishing" className="text-sm font-semibold text-strong">
-              Google Business Profile
+            <h3 id="gbp-publishing" className="flex items-center gap-2 text-sm font-semibold text-strong">
+              <IntegrationMark id="google-business-profile" size="sm" /> Google Business Profile
             </h3>
             <span className="text-xs font-medium text-muted-foreground">{overview.targets.google_business.ok ? "Ready" : "Not ready"}</span>
           </div>
@@ -212,8 +214,8 @@ function MetaPublishingCard({ connection }: { connection: FunctionReturnType<typ
   return (
     <section aria-labelledby="meta-publishing" className="grid content-start gap-2 rounded-2xl border border-border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 id="meta-publishing" className="text-sm font-semibold text-strong">
-          Facebook Page and Instagram
+        <h3 id="meta-publishing" className="flex items-center gap-2 text-sm font-semibold text-strong">
+          <IntegrationMark id="meta" size="sm" /> Facebook Page and Instagram
         </h3>
         <span className="text-xs font-medium text-muted-foreground">{state}</span>
       </div>

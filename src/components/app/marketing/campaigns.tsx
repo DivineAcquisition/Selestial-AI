@@ -10,6 +10,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { EmptyState } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
@@ -170,6 +171,7 @@ function AdCard({ row, now, timezone, lead }: { row: CampaignRow; now: number; t
         <Standing state={row.state} className="mb-2 self-start @md/main:hidden" />
         <span className="line-clamp-2 text-lg leading-tight font-semibold tracking-[-0.025em] text-strong [overflow-wrap:anywhere]">{row.name}</span>
         <span className="mt-1 text-sm text-muted-foreground">
+          <BrandMark words={row.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
           {row.channelWords}
           {row.ad?.dailyCents ? `, ${dollars(row.ad.dailyCents)} a day planned` : ""}
         </span>

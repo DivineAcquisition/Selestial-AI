@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Notice, Section, ToneBadge } from "@/components/app/knowledge/shared";
@@ -95,7 +96,7 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
         <div className="flex flex-wrap gap-2">
           {data.connected && picker ? (
             <Button size="sm" disabled={busy} onClick={pick}>
-              Pick from Google Drive
+              <IntegrationMark id="google-drive" size="xs" /> Pick from Google Drive
             </Button>
           ) : null}
           {data.connected ? (
@@ -105,7 +106,7 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
           ) : null}
           {data.sheetsConnected ? (
             <Link href={SHEETS_SETTINGS} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-              Send a spreadsheet from Google Sheets
+              <IntegrationMark id="google-sheets" size="xs" /> Send a spreadsheet from Google Sheets
             </Link>
           ) : null}
           {data.connected && !picker ? <p className="text-xs text-muted-foreground">Google&apos;s file chooser is still being set up by Selestial&apos;s team. Google only lets Selestial read files picked in its own chooser.</p> : null}

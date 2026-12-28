@@ -397,7 +397,7 @@ export const seed = internalMutation({
 });
 
 /**
- * Brings the providers in the record up to SEED (the check of 2026-12-27, and xAI on 2026-12-28): adds the missing ones and corrects those still as first
+ * Brings the providers in the record up to SEED (the check of 2026-12-27, and xAI and Meta on 2026-12-28): adds the missing ones and corrects those still as first
  * seeded on 2026-11-16. One that staff reviewed since is left alone and named in the answer. Run again, it changes nothing.
  * `npx convex run trust:updateProviders`, or from the Convex dashboard with no arguments.
  */

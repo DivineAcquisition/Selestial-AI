@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Door, Doors, Headline, VioletPanel } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
@@ -224,6 +225,7 @@ function AdResult({ row: c, targets, now, timezone, open }: { row: Row; targets:
           <CampaignStatePill state={c.state} words={c.state === "launched" ? "Launched by you" : "Ended"} />
           <PlatformPill platform={c.platform} now={now} />
           <span className="text-sm text-muted-foreground">
+            <BrandMark words={c.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {c.channelWords}, tracking code <code className="font-mono text-strong">{c.trackingCode}</code>
             {c.launchedAt ? `, launched by you ${longDay(c.launchedAt, timezone)}` : ""}
             {c.endedAt ? `, ended ${longDay(c.endedAt, timezone)}` : ""}
@@ -323,13 +325,13 @@ function Sources({ data }: { data: ResultsView }) {
             title="Booking-page visits"
             empty="No booking-page visits."
             head={["Source", "Visits", "Requested", "Confirmed"]}
-            rows={s.bookingPages.map((row) => ({ key: `${row.source}|${row.medium}`, cells: [row.medium ? `${row.source} · ${row.medium}` : row.source, number(row.visits), number(row.requested), number(row.confirmed)] }))}
+            rows={s.bookingPages.map((row) => ({ key: `${row.source}|${row.medium}`, cells: [<Named key="s" words={row.medium ? `${row.source} · ${row.medium}` : row.source} />, number(row.visits), number(row.requested), number(row.confirmed)] }))}
           />
           <SourceTable
             title="Inquiries in Sales"
             empty="No inquiries."
             head={["Source", "Inquiries", "Won", "Lost", "Open"]}
-            rows={s.inquiries.map((row) => ({ key: row.source, cells: [row.source, number(row.inquiries), number(row.won), number(row.lost), number(row.open)] }))}
+            rows={s.inquiries.map((row) => ({ key: row.source, cells: [<Named key="s" words={row.source} />, number(row.inquiries), number(row.won), number(row.lost), number(row.open)] }))}
           />
         </div>
       )}
@@ -339,6 +341,15 @@ function Sources({ data }: { data: ResultsView }) {
 
 const BLOCK = ["bg-[#7146ee]", "bg-[#157f62]", "bg-[#2c6fcb]", "bg-[#a34a07]", "bg-[#a93d78]"];
 /** Everyone who asked, as one bar cut by where they came from. Widths follow the counts; the smallest still fit their words. */
+/** Where someone came from, with Google's or Meta's logo when it was one of them. */
+function Named({ words }: { words: string }) {
+  return (
+    <span className="flex items-center gap-2">
+      <BrandMark words={words} className="max-sm:hidden" /> {words}
+    </span>
+  );
+}
+
 function Blocks({ rows }: { rows: NonNullable<ResultsView["sources"]>["inquiries"] }) {
   const sorted = [...rows].sort((a, b) => Number(isUnknown(a.source)) - Number(isUnknown(b.source)) || b.inquiries - a.inquiries);
   const shown = sorted.slice(0, sorted.length > 5 ? 4 : 5);
@@ -351,7 +362,10 @@ function Blocks({ rows }: { rows: NonNullable<ResultsView["sources"]>["inquiries
           <li key={part.name} className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-white ring-1 ring-white/20 ring-inset @2xl/main:min-w-28 @2xl/main:flex-col @2xl/main:items-start @2xl/main:justify-end @2xl/main:gap-1.5 @2xl/main:p-5", isUnknown(part.name) || part.name.endsWith(" others") ? "bg-[#6d6390]" : BLOCK[index % BLOCK.length])} style={{ flexGrow: Math.max(1, part.count) }}>
             <span className="order-2 ml-auto font-heading text-[2rem] leading-none font-semibold tracking-[-0.05em] tabular-nums @2xl/main:order-none @2xl/main:ml-0 @2xl/main:text-[3.4rem]">{number(part.count)}</span>
             <span className="min-w-0">
-              <span className="line-clamp-2 text-base leading-tight font-semibold [overflow-wrap:anywhere]">{part.name}</span>
+              <span className="flex items-center gap-2">
+                <BrandMark words={part.name} />
+                <span className="line-clamp-2 min-w-0 text-base leading-tight font-semibold [overflow-wrap:anywhere]">{part.name}</span>
+              </span>
               <span className="block text-sm text-white/92">{part.won ? `${number(part.won)} won` : "None won yet"}</span>
             </span>
           </li>
@@ -361,7 +375,7 @@ function Blocks({ rows }: { rows: NonNullable<ResultsView["sources"]>["inquiries
   );
 }
 
-function SourceTable({ title, head, rows, empty }: { title: string; head: string[]; rows: { key: string; cells: string[] }[]; empty: string }) {
+function SourceTable({ title, head, rows, empty }: { title: string; head: string[]; rows: { key: string; cells: React.ReactNode[] }[]; empty: string }) {
   return (
     <section aria-label={title} className="overflow-hidden rounded-[1.75rem] border border-border bg-card">
       <h3 className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-sm font-semibold text-strong">

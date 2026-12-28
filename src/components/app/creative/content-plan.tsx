@@ -11,6 +11,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -334,6 +335,7 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
         <h3 className="min-w-0">
           <span className="block text-lg leading-tight font-semibold tracking-[-0.03em] text-strong">{dayWords(item.day)}</span>
           <span className="block truncate text-sm text-muted-foreground">
+            <BrandMark words={item.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {item.channelWords}, {FORMAT_WORDS[item.format].toLowerCase()}, {item.pillarWords.toLowerCase()}
           </span>
         </h3>

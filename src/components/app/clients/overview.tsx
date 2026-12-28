@@ -8,6 +8,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { ClientYearCard } from "@/components/art/year-ring";
 import { useCompany } from "@/components/app/company";
 import { Modal } from "@/components/app/modal";
@@ -186,7 +187,7 @@ export function OverviewTab({ profile, onBook, compact }: { profile: Profile; on
               <dt className="text-xs text-muted-foreground">Client since</dt>
               <dd className="text-strong">
                 {when(profile.createdAt, timezone)}
-                {profile.source ? <span className="text-muted-foreground"> · {SOURCE_WORDS[profile.source] ?? profile.source}</span> : null}
+                {profile.source ? <span className="text-muted-foreground"> · <BrandMark words={SOURCE_WORDS[profile.source] ?? profile.source} className="mr-1.5 -mt-0.5 inline-flex align-middle" />{SOURCE_WORDS[profile.source] ?? profile.source}</span> : null}
               </dd>
             </div>
           </dl>

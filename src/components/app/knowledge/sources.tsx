@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useNow } from "@/components/app/use-now";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -206,8 +207,8 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
                 <p className="text-muted-foreground">Kept. It can be opened once its file check has finished.</p>
               )
             ) : source.driveLink ? (
-              <a href={source.driveLink} target="_blank" rel="noreferrer noopener" className="font-medium text-brand-600 hover:underline">
-                Open in Google Drive
+              <a href={source.driveLink} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 font-medium text-brand-600 hover:underline">
+                <IntegrationMark id="google-drive" size="xs" /> Open in Google Drive
               </a>
             ) : source.url ? (
               <a href={source.url} target="_blank" rel="noreferrer noopener" className="font-medium text-brand-600 hover:underline">
