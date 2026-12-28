@@ -413,6 +413,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "prospectorImports", index: "by_company_key" },
   { table: "prospectorExclusions", index: "by_company_created" },
   { table: "prospectorTouches", index: "by_company_kind_at" },
+  { table: "prospectorWatches", index: "by_company_kind" },
+  { table: "prospectorSpotted", index: "by_company_status_at" },
   { table: "prospectorCampaigns", index: "by_company_updated" },
   { table: "prospectorEnrollments", index: "by_company_org" },
   { table: "prospectorDrafts", index: "by_company_updated" },

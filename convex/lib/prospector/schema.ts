@@ -26,6 +26,8 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { watchKindValidator } from "../research/schema";
+
 import { literals } from "../statuses";
 import {
   CAMPAIGN_ASKS,
@@ -775,4 +777,48 @@ export const prospectorTables = {
   })
     .index("by_company_kind_value", ["companyId", "kind", "value"])
     .index("by_company_created", ["companyId", "createdAt"]),
+
+  /** One thing Prospector watches for a company (lib/prospector/watches.ts). No row: never turned on. */
+  prospectorWatches: defineTable({
+    companyId: v.id("companies"),
+    kind: watchKindValidator,
+    on: v.boolean(),
+    nextAt: v.optional(v.number()),
+    lastAt: v.optional(v.number()),
+    researchId: v.optional(v.id("publicResearchRuns")),
+    /** Why the last look didn't run, in words. */
+    why: v.optional(v.string()),
+    /** Who last turned it on or off. */
+    by: v.id("members"),
+    updatedAt: v.number(),
+  })
+    .index("by_company_kind", ["companyId", "kind"])
+    .index("by_on_next", ["on", "nextAt"]),
+
+  /** Something a watch found, with its source, until a person adds or dismisses it. */
+  prospectorSpotted: defineTable({
+    companyId: v.id("companies"),
+    kind: watchKindValidator,
+    /** What makes two findings the same one (watches.ts keyOf). */
+    key: v.string(),
+    name: v.string(),
+    domain: v.optional(v.string()),
+    fact: v.string(),
+    place: v.string(),
+    openedOn: v.optional(v.string()),
+    publishedOn: v.optional(v.string()),
+    /** When a bid closes, as its source says. */
+    deadline: v.optional(v.string()),
+    sourceUrl: v.string(),
+    sourceName: v.string(),
+    conflict: v.optional(v.string()),
+    researchId: v.id("publicResearchRuns"),
+    status: v.union(v.literal("new"), v.literal("added"), v.literal("dismissed")),
+    organizationId: v.optional(v.id("prospectorOrganizations")),
+    decidedBy: v.optional(v.id("members")),
+    decidedAt: v.optional(v.number()),
+    at: v.number(),
+  })
+    .index("by_company_status_at", ["companyId", "status", "at"])
+    .index("by_company_key", ["companyId", "key"]),
 };

@@ -113,6 +113,8 @@ crons.interval("demo follow-up: settle due messages", { minutes: 5 }, internal.d
 crons.daily("demo follow-up: delete old records", { hourUTC: 8, minuteUTC: 41 }, internal.demoSequence.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghlTracking.sweep, {});
+// Prospector's watches (docs/prospector/07-watches.md): the ones an Owner turned on, when their next look is due.
+crons.interval("prospector watches take their next look", { hours: 1 }, internal.prospectorWatches.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
 // The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs
 // when its ad-spend authorization ends or its emergency stop or limits trip (docs/marketing/02-execution.md).

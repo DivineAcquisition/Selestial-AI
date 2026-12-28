@@ -24,10 +24,10 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx, type M
 import { reserveExecution } from "./lib/billing/reserve";
 import { authorityFor } from "./lib/authority";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
-import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
 import { agentState, outreachState } from "./lib/prospector/access";
 import { prospectingArea } from "./lib/prospector/area";
+import { placesFor, type Place } from "./lib/prospector/places";
 import { openCharge, recordProviderCost, releaseStale, settleCharge } from "./lib/prospector/credits";
 import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName } from "./lib/prospector/contacts";
 import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
@@ -42,7 +42,6 @@ import { providerFetch } from "./lib/prospector/providers/transport";
 import type { CompanyDetails, DiscoverAnswer, EnrichAnswer, Failure, FinderAnswer, FoundCompany, FoundPerson, PeopleAnswer, PersonAnswer, VerifyAnswer } from "./lib/prospector/providers/types";
 import { readSite, type SiteRead } from "./lib/prospector/research";
 import { finishRun, leaseRun, LEASE_MS, MAX_ATTEMPTS, nextAttemptAfter, withStep } from "./lib/prospector/runs";
-import { stateCode } from "./lib/prospector/schedule";
 import { monthOf, settingsOf } from "./lib/prospector/settings";
 import { GENERAL_RELEASE_AT, isSegment, PROGRESS_WORDS, providerStateValidator, providerValidator, SEGMENT_DEFS, VERIFICATION_TTL_DAYS, type ProgressKey, type Provider, type Role } from "./lib/prospector/spec";
 
@@ -57,7 +56,6 @@ type Run = Doc<"prospectorRuns">;
 type Org = Doc<"prospectorOrganizations">;
 type Settings = Doc<"prospectorSettings">;
 
-type Place = { city?: string; state: string };
 type ContactJob = {
   orgId: Id<"prospectorOrganizations">;
   domain: string | null;
@@ -117,24 +115,6 @@ async function fact(
     ...(input.evidence ? { evidence: input.evidence.slice(0, 300) } : {}),
     usable: input.usable ?? false,
   });
-}
-
-/** Where to look for businesses: the company's own town and the places its radius circles are named after. */
-async function placesFor(ctx: MutationCtx, company: Doc<"companies">): Promise<Place[]> {
-  const out: Place[] = [];
-  const add = (city: string | undefined, state: string | null) => {
-    if (!state) return;
-    const key = `${(city ?? "").toLowerCase()}|${state}`;
-    if (!out.some((p) => `${(p.city ?? "").toLowerCase()}|${p.state}` === key)) out.push({ ...(city ? { city } : {}), state });
-  };
-  const identity = (await readProfile(ctx, company._id)).identity;
-  if (identity.address?.city || identity.address?.region) add(identity.address.city?.trim() || undefined, stateCode(identity.address.region));
-  const area = prospectingArea(company, { excludedPostalCodes: [] });
-  for (const radius of area.radii) {
-    const match = /^\s*([^,]{2,60}),\s*([A-Za-z .]{2,30})\s*$/.exec(radius.label);
-    if (match) add(match[1]!.trim(), stateCode(match[2]));
-  }
-  return out.slice(0, 10);
 }
 
 function keywordsFor(target: string, settings: Settings): string[] {

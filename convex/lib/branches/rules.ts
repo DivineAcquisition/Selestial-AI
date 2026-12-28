@@ -256,7 +256,7 @@ export const HIDDEN = [
   "partnerCommissions", "partnerReferrals", "payProviderEvents", "payReleaseReminders", "playbookVersions", "portalCodes", "presenterOutbox",
   "presenterRuns", "presenterScenarios", "prospectorContacts", "prospectorDrafts", "prospectorEnrollments", "prospectorExclusions",
   "prospectorFacts", "prospectorLinks", "prospectorLocations", "prospectorMessages", "prospectorOAuthStates", "prospectorProviderCredentials",
-  "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorTouches", "providerChecks", "publicResearchRuns",
+  "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorSpotted", "prospectorTouches", "prospectorWatches", "providerChecks", "publicResearchRuns",
   "qualityCredentials", "qualityImprovements", "quickbooksCredentials", "quickbooksStates", "recruiterFindings", "recruiterFreePlaces",
   "recruiterIntros", "recruiterOnboardings", "recruiterSetupChanges", "researchBriefs", "researchSources", "retentionOffers", "revenueEvents",
   "salesBatches", "screenings", "securityEvents", "serviceImports", "setupWork", "situations", "sourceMessages", "squareOAuthStates",
