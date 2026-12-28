@@ -52,6 +52,14 @@ export async function eligibility(ctx: Ctx, company: Doc<"companies">): Promise<
 
 export const NOT_ELIGIBLE_WORDS = "Help & Support requests open once your company has a Selestial plan. Setup guides are open now, and you can write to support@selestial.io.";
 
+// ── Incidents ────────────────────────────────────────────────────────────────────────────────────
+
+/** A request to the team about an open issue: noted on the issue, so its card says support has been told. */
+export async function noteRequestOnIncident(ctx: MutationCtx, incident: Doc<"incidents">, by: string, reference: string, now: number) {
+  await ctx.db.insert("incidentUpdates", { incidentId: incident._id, kind: "note", words: `${by} at the company opened support request ${reference}.`, by: "system", at: now });
+  await ctx.db.patch(incident._id, { notified: { ...(incident.notified ?? {}), support: now } });
+}
+
 // ── Keys and references ──────────────────────────────────────────────────────────────────────────
 
 function randomBytes(count: number): Uint8Array {

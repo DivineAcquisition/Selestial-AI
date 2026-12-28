@@ -8,7 +8,10 @@ import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { AskAbout, seesProactiveHelp } from "@/components/app/help/ask-about";
+import { HelpBoundary } from "@/components/app/help/boundary";
 import { useHelp } from "@/components/app/help/context";
+import { issueQuestion } from "@/components/app/help/findings";
 import { CheckCircle2, ChevronRight, Clock, Mail, RefreshCw, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FACTS } from "@/lib/trust/documents/types";
@@ -20,6 +23,9 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 type Issues = FunctionReturnType<typeof api.operations.issues>;
 type Card = Issues["open"][number];
 export type IssuePlace = "home" | "integrations" | "texting" | "first-work" | "notifications";
+
+/** The page each place is on: what a question asked from its card says it was asked from. */
+const PAGE: Record<IssuePlace, string> = { home: "/app", integrations: "/app/settings/integrations", texting: "/app/texting", "first-work": "/app/first-work", notifications: "/app/settings/notifications" };
 
 const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
 
@@ -40,22 +46,26 @@ export function IssueCards({ place, className }: { place: IssuePlace; className?
     <section aria-label={place === "home" ? "Needs your attention" : "Problems affecting this"} className={cn("grid gap-3", className)}>
       {place === "home" && open.length ? <h2 className="font-heading text-base tracking-tight text-strong">Needs your attention</h2> : null}
       {open.map((card) => (
-        <IssueCard key={card.id} card={card} />
+        <IssueCard key={card.id} card={card} page={PAGE[place]} />
       ))}
       {fixed.length ? <Fixed rows={fixed} /> : null}
     </section>
   );
 }
 
-function IssueCard({ card }: { card: Card }) {
-  const { companyId, timezone, role } = useCompany();
+function IssueCard({ card, page }: { card: Card; page: string }) {
+  const company = useCompany();
+  const { companyId, timezone, role } = company;
   const [open, setOpen] = useState(false);
   const retry = useMutation(api.activation.retry);
   const contact = useMutation(api.supportRequests.fromIssue);
   const help = useHelp();
   const router = useRouter();
   const { busy, error, run } = useRun();
-  const [asked, setAsked] = useState(card.supportAsked);
+  const [told, setTold] = useState(false);
+  // Also once a conversation about it, asked from this card, has been sent to the team.
+  const asked = told || card.supportAsked;
+  const question = seesProactiveHelp(company) ? issueQuestion(card.reference) : null;
   const [request, setRequest] = useState<{ id: Id<"supportRequests">; reference: string } | null>(null);
   // One key per card on screen: pressing again, or a retry after a dropped connection, is the same request.
   const [clientKey] = useState(() => `issue-${card.id}-${Math.random().toString(36).slice(2, 10)}`.slice(0, 64));
@@ -67,7 +77,7 @@ function IssueCard({ card }: { card: Card }) {
   /** A Help & Support request with this issue attached; by email only for a company that has no plan for requests. */
   async function askSupport() {
     const handoff = await contact({ companyId, incidentId: card.id as Id<"incidents">, clientKey: clientKey.replace(/[^A-Za-z0-9_-]/g, "") });
-    setAsked(true);
+    setTold(true);
     if (handoff.kind === "request") {
       setRequest({ id: handoff.requestId, reference: handoff.reference });
       openRequest(handoff.requestId);
@@ -83,7 +93,7 @@ function IssueCard({ card }: { card: Card }) {
           {card.tone === "action" ? <Clock className="size-4" /> : <ShieldCheck className="size-4" />}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="font-medium text-strong">{card.title}</h3>
+          <h3 id={`${detailsId}-title`} className="font-medium text-strong">{card.title}</h3>
           <p className="mt-0.5 text-sm text-muted-foreground">{card.affected}</p>
           <p className="mt-2 flex items-start gap-1.5 text-sm text-strong">
             <RefreshCw aria-hidden className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
@@ -107,6 +117,11 @@ function IssueCard({ card }: { card: Card }) {
             ) : (
               <span className="text-xs text-muted-foreground">The Owner can try it again.</span>
             )
+          ) : null}
+          {question ? (
+            <HelpBoundary quiet>
+              <AskAbout question={question} page={page} incidentId={card.id as Id<"incidents">} describedBy={`${detailsId}-title`} />
+            </HelpBoundary>
           ) : null}
           <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
             Details
