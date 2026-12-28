@@ -191,7 +191,7 @@ export const checkAgain = managerMutation({
   handler: async (ctx, args) => {
     const launch = await ownedLaunch(ctx, args.launchId);
     await checkAccounts(ctx, launch);
-    for (const { campaign } of await channelsOf(ctx, launch)) await observeCampaign(ctx, campaign);
+    for (const { campaign } of await channelsOf(ctx, launch)) await observeCampaign(ctx, campaign, true);
     return null;
   },
 });

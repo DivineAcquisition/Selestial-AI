@@ -7,7 +7,7 @@
  * A Manager sees the same page and sends it to the Owner.
  */
 import { useMutation } from "convex/react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -62,6 +62,7 @@ function ChannelCard({ launch, channel, editing, onStep }: { launch: Launch; cha
           ))}
         </ul>
       ) : null}
+      {channel.differences.length && !channel.running && can ? <LookAgain launch={launch} channel={channel} /> : null}
       <div ref={accounts}>{can && !launch.ran ? channel.platform === "google" ? <GoogleAccount channel={channel} editing={editing} /> : <MetaChoices channel={channel} editing={editing} /> : null}</div>
       <Checks channel={channel} can={can} busy={busy || editing.busy} onFix={(action) => (action === "check_again" ? void run(() => checkAgain({ companyId, launchId: launch.id })) : action === "edit" || action === "choose_photo" ? onStep("plan") : accounts.current?.scrollIntoView({ block: "center" }))} />
       {retry || (redo && launch.can.decide) ? (
@@ -83,6 +84,53 @@ function ChannelCard({ launch, channel, editing, onStep }: { launch: Launch; cha
       ) : null}
       <FormError message={error} />
     </section>
+  );
+}
+/** How long the page waits for the platform's answer before it says so. The queue starts a check within a minute. */
+const ANSWER_MS = 150_000;
+/**
+ * What is in the ad account isn't what was approved. Once it is put back there, this asks the platform again. The answer
+ * is the time the campaign was last seen: until that moves, nothing new is known, and the page says it is waiting.
+ */
+function LookAgain({ launch, channel }: { launch: Launch; channel: LaunchChannel }) {
+  const { companyId } = useCompany();
+  const checkAgain = useMutation(api.marketingLaunches.checkAgain);
+  const { busy, error, run } = useRun();
+  const [asked, setAsked] = useState<{ seenAt: number | null; late: boolean } | null>(null);
+  const answered = asked !== null && asked.seenAt !== channel.seenAt;
+  const waiting = asked !== null && !answered && !asked.late;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setAsked((a) => (a ? { ...a, late: true } : a)), ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const where = channel.platform === "google" ? "Google Ads" : "Meta";
+  return (
+    <div className="grid gap-2.5" data-look-again>
+      <p className="text-sm text-foreground">
+        Put it back in {where}, then check again. Or change the plan here and approve it again.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="outline"
+          loading={busy || waiting}
+          className="max-sm:h-11 max-sm:w-full"
+          onClick={() => {
+            const { seenAt } = channel;
+            void run(async () => {
+              await checkAgain({ companyId, launchId: launch.id });
+              setAsked({ seenAt, late: false });
+            });
+          }}
+        >
+          <RefreshCw className="size-4" aria-hidden /> Check again
+        </Button>
+        <p role="status" className="min-w-0 flex-1 basis-44 text-sm text-muted-foreground">
+          {waiting ? `Asking ${where}. This can take a minute or two.` : answered ? "Checked again. It's still different." : asked?.late ? `${where} hasn't answered yet. Try again.` : null}
+        </p>
+      </div>
+      <FormError message={error} />
+    </div>
   );
 }
 function Row({ label, value }: { label: string; value: string }) {
