@@ -18,7 +18,7 @@ import { receiveSms } from "../../inbound";
 import { normalAddress } from "../compliance/recipients";
 import { recordEvent } from "../events";
 import type { QuoEvent } from "./api";
-import { ensureConversation } from "./route";
+import { ensureConversation, salesStepsBack } from "./route";
 import { qualityOnQuoEvent } from "../quality/comms/quoBridge";
 
 const RACE_MS = 2 * 60_000;
@@ -110,6 +110,7 @@ export async function applyQuoEvent(ctx: MutationCtx, connection: Doc<"quoConnec
       } else {
         await ctx.db.patch(conversation._id, { lastExternalAt: Date.now() });
       }
+      await salesStepsBack(ctx, connection.companyId, to);
       await recordEvent(ctx, { companyId: connection.companyId, type: "quo.external_reply", actor: { kind: "system" }, subject: { table: "companies", id: connection.companyId } });
       return "external";
     }

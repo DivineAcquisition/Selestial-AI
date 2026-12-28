@@ -7,7 +7,7 @@
 import { customerScope } from "./lib/checklist/customerScope";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, finishFileChecks, NOW, refusal, runSteps, start, type T } from "../tests/harness";
+import { addMember, company, dispatchCleaner, finishFileChecks, NOW, refusal, runSteps, start, withoutEmailAddress, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -543,6 +543,36 @@ describe("a residential booking with no payment", () => {
       expect(after.messages.find((m) => m.customerId === existing)).toMatchObject({ status: "not_sent" });
     } finally {
       delete process.env.EMAIL_PROVIDER;
+    }
+  });
+
+  it("emails the confirmation from the address made at sign-up when no other one was ever entered", async () => {
+    // Production, December 28, 2026: a new company's first online booking request got no email.
+    process.env.EMAIL_PROVIDER = "mock";
+    process.env.MANAGED_EMAIL_DOMAIN = "mail.selestial.test";
+    try {
+      const s = await setup({ cleaners: 2 });
+      await s.t.run(async (ctx) => {
+        expect(await ctx.db.query("emailSenders").collect()).not.toHaveLength(0);
+        expect((await ctx.db.query("complianceProfiles").collect())[0]?.messaging.emailFromAddress).toBeUndefined();
+      });
+      await publish(s.as, s.companyId, s.experienceId);
+      mockEmails.length = 0;
+      const token = await begin(s, "first-booking");
+      await throughDetails(s, token);
+      expect(await s.t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
+      await settle(s.t);
+      const mail = mockEmails.filter((row) => row.to === "dana@example.com");
+      expect(mail).toHaveLength(1);
+      expect(mail[0].from).toMatch(/@mail\.selestial\.test>$/);
+      expect((await s.as.query(api.salesInquiries.readiness, { companyId: s.companyId })).find((row) => row.key === "email")).toMatchObject({ ok: true });
+
+      // With no address of any kind, email still says it isn't ready.
+      await withoutEmailAddress(s.t, s.companyId);
+      expect((await s.as.query(api.salesInquiries.readiness, { companyId: s.companyId })).find((row) => row.key === "email")).toMatchObject({ ok: false });
+    } finally {
+      delete process.env.EMAIL_PROVIDER;
+      delete process.env.MANAGED_EMAIL_DOMAIN;
     }
   });
 

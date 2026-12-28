@@ -424,7 +424,6 @@ export async function correctionCompleted(ctx: MutationCtx, company: Doc<"compan
   let row = await ctx.db.get(job.recovery.caseId);
   if (!row || row.status === "closed") return;
   if (row.verification?.correctionCompletedAt !== undefined) return;
-  const customer = (await ctx.db.get(row.customerId))!;
   const what = row.areas.join(", ") || "the reported work";
   row = await moveCase(ctx, row, {
     status: "monitoring",
@@ -437,6 +436,21 @@ export async function correctionCompleted(ctx: MutationCtx, company: Doc<"compan
   // Quality verifies the work against its acceptance criteria, separately from the customer's answer.
   await enqueueQualityRun(ctx, { companyId: company._id, kind: "correction_completed", key: `correction:${job._id}`, jobId: job._id, payload: { retentionCaseId: row._id } });
   if (row.serious || row.heldBy) return;
+  await askWhetherCorrected(ctx, company, row, job._id);
+}
+
+/** Whether the customer was asked about the correction: the question went out, or is on its way. */
+const askedAbout = (action: Pick<Doc<"retentionActions">, "kind" | "status">) => action.kind === "confirm_correction" && (action.status === "underway" || action.status === "done");
+
+/**
+ * Asks the customer whether the correction worked, once. A person who had the case when the visit was done, or before the
+ * question went, is why this can come later: when they hand it back (retentionAgent.handBack).
+ */
+export async function askWhetherCorrected(ctx: MutationCtx, company: Doc<"companies">, row: Case, jobId: Id<"jobs">): Promise<void> {
+  const customer = (await ctx.db.get(row.customerId))!;
+  const what = row.areas.join(", ") || "the reported work";
+  const before = (await actionsOf(ctx, row)).filter((a) => a.kind === "confirm_correction");
+  if (before.some((a) => a.status !== "cancelled")) return;
   const channel = await careChannel(ctx, customer);
   if (!channel) {
     await moveCase(ctx, row, { status: "needs_attention", needs: "The correction is done, and there is no phone or email on file to ask the customer whether it worked. Ask them another way and record the answer." }, SYSTEM);
@@ -444,7 +458,7 @@ export async function correctionCompleted(ctx: MutationCtx, company: Doc<"compan
   }
   const action = await prepareAction(ctx, row, {
     kind: "confirm_correction",
-    key: `confirm:${job._id}`,
+    key: `confirm:${jobId}${before.length ? `:${before.length}` : ""}`,
     summary: `Ask ${customer.name} whether the correction addressed ${what}`,
     reason: "A completed correction is not a recovered relationship until the customer says so.",
     permission: "retention.send_case_message",
@@ -550,7 +564,10 @@ export async function closeQuiet(ctx: MutationCtx, company: Doc<"companies">, no
       const pending = (await actionsOf(ctx, row)).some((a) => a.status === "awaiting_approval" || (a.status === "underway" && a.handoff?.status === "open"));
       if (pending) continue;
       if (row.kind === "recovery") {
-        if (row.verification?.correctionCompletedAt && !row.verification.customerAnswer) {
+        if (row.verification?.correctionCompletedAt && !row.verification.customerAnswer && !(await actionsOf(ctx, row)).some(askedAbout)) {
+          // Never closed as "the customer did not answer" when nobody asked them.
+          await moveCase(ctx, row, { status: "needs_attention", needs: "The correction is done, and the customer has not been asked whether it worked. Ask them and record the answer, or close the case with what you know." }, SYSTEM);
+        } else if (row.verification?.correctionCompletedAt && !row.verification.customerAnswer) {
           await closeCase(ctx, row, "correction_done_unconfirmed", SYSTEM, "The customer was asked and did not answer.");
           closed += 1;
         } else if (status === "waiting_on_customer") {

@@ -7,7 +7,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { AGENT_PROFILES } from "../departments";
-import { senderGaps } from "../messaging/policy";
+import { emailGapsOf, senderGaps } from "../messaging/policy";
 import { currentVersion } from "../trust/documents";
 import { latestAcceptance } from "./agreements";
 import { currentPermission } from "./permissions";
@@ -55,7 +55,7 @@ export async function readiness(ctx: Ctx, company: Doc<"companies">): Promise<Re
   operations.push(sms);
 
   // Email.
-  const emailGaps = senderGaps(profile.messaging, "email").map((gap) => ({ key: gap.key, words: gap.words, next: "Enter the address emails are sent from.", href: `${MESSAGING}#messaging` }));
+  const emailGaps = (await emailGapsOf(ctx, companyId, profile.messaging)).map((gap) => ({ key: gap.key, words: gap.words, next: "Enter the address emails are sent from.", href: `${MESSAGING}#messaging` }));
   operations.push(op("email", "Ready for email", suspended.length ? "Email is suspended" : "Email is not set up", [...suspended, ...emailGaps]));
 
   // Agents.
