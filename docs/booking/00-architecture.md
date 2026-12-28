@@ -296,3 +296,8 @@ host, `robots.txt` lets link-preview programs read `/b/` and nobody else (`src/l
 `src/components/booking/checkout.test.tsx`, and in a browser `tests/booking` (customers, real site) and
 `tests/journey/booking.journey.ts` (the Owner). Stripe, Square and Quo are stand-ins in all of them; a real provider's
 sandbox still has to be run by hand.
+
+**Against the providers' own test systems.** `tests/sandbox` runs the same booking functions against Stripe's test mode:
+a paid deposit, a declined card, a bank check, a changed deposit, two tabs, a lost answer and Stripe's own event. It makes
+real requests, so it is run by hand before a release and never in CI (`tests/sandbox/vitest.config.ts` says how). A live
+key stops it before anything is made. It doesn't draw Stripe's card form or prove that a webhook is delivered.
