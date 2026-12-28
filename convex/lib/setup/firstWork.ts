@@ -98,6 +98,8 @@ export async function firstWork(ctx: QueryCtx, company: Doc<"companies">, setup:
   const agentFor: Record<string, Doc<"setupWork">["agent"] | null> = { sales: "sales", dispatch: "dispatch", recruiter: "recruiter", retention: "retention", pricing: null, booking: null };
   const focus = setup.priority ? agentFor[setup.priority] : null;
   const blockers = (focus ? readiness.filter((r) => r.agent === focus).flatMap((r) => r.gaps) : readiness.flatMap((r) => r.gaps.slice(0, 1)))
+    // Two agents often miss the same thing (a way to send, a published service): it is said once.
+    .filter((gap, at, all) => all.findIndex((other) => other.words === gap.words) === at)
     .slice(0, 3)
     // A service drafted in setup is the way past "no published service": point at it, not at starting another.
     .map((gap) => (service && service.status !== "active" && /service is published/i.test(gap.words) ? { words: gap.words, next: `Review and publish ${service.name}`, href: `/app/services/${service._id}` } : { words: gap.words, next: gap.next, href: gap.href }));
