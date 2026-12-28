@@ -121,6 +121,7 @@ export function BookingFormsHome() {
           </Doors>
           {showSessions ? <Sessions /> : null}
           {showArchived && archived.length ? <ArchivedForms rows={archived} /> : null}
+          <WaitlistCard />
         </>
       )}
       <NewExperience open={creating} onClose={() => setCreating(false)} />
@@ -228,6 +229,45 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
 }
 
 /** Forms taken out of the list. A draft is anyone's who can draft; one that was published is the Owner's to bring back. */
+/** People who asked to hear when their ZIP code is served, by ZIP code. Nothing is sent from here: it shows where to grow. */
+function WaitlistCard() {
+  const { companyId, role } = useCompany();
+  const waiting = useQuery(api.bookingExperiences.waitlist, { companyId });
+  const leave = useMutation(api.bookingExperiences.leaveWaitlist);
+  const { busy, error, run } = useRun();
+  if (!waiting?.total) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="font-heading text-base tracking-tight text-strong">Waitlist outside your area</h2>
+      <p className="text-sm text-muted-foreground">
+        {waiting.total} {waiting.total === 1 ? "person" : "people"} asked to hear if you serve their ZIP code: {waiting.areas.slice(0, 6).map((a) => `${a.postalCode} (${a.count})`).join(", ")}
+        {waiting.areas.length > 6 ? ` and ${waiting.areas.length - 6} more` : ""}. They aren&apos;t customers, and this isn&apos;t permission for marketing.
+      </p>
+      <FormError message={error} />
+      {waiting.people.length ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm font-medium text-brand-300">See their addresses</summary>
+          <ul className="mt-2 divide-y divide-border">
+            {waiting.people.map((person) => (
+              <li key={person.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-strong">{person.email}</span>
+                  <span className="text-muted-foreground">{person.postalCode}</span>
+                </span>
+                {role === "owner" || role === "manager" ? (
+                  <button type="button" disabled={busy} onClick={() => void run(() => leave({ companyId, id: person.id }))} className={buttonVariants({ variant: "ghost", size: "xs" })}>
+                    Remove
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 function ArchivedForms({ rows }: { rows: Overview["archived"] }) {
   const { companyId, role } = useCompany();
   const archive = useMutation(api.bookingExperiences.archive);

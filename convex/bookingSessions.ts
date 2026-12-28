@@ -21,7 +21,9 @@ import { checkAnswer, plain } from "./lib/booking/definition";
 import { closeUnpaidCheckout, moneyMoving } from "./lib/booking/checkout";
 import { funnel } from "./lib/booking/funnel";
 import { commitBooking, submitRequest } from "./lib/booking/handoff";
-import { BATHROOM_CHOICES } from "./lib/booking/logic";
+import { bathroomsOk, choicesNeeded, ROOM_LIMITS, sizeNeedsRequest, waitlistWords } from "./lib/booking/logic";
+import { earliestOn, sameDayOpen, termsAccepted } from "./lib/booking/sameDay";
+import { spacesOf } from "./lib/services/spaces";
 import { checkBookingPayment, startBookingPayment } from "./lib/booking/payments";
 import { choiceQuote, currentArea, finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
 import { newToken, tokenHash } from "./lib/booking/tokens";
@@ -54,7 +56,8 @@ export const view = bookingQuery({
 function window(L: Loaded) {
   const s = L.settings.scheduling;
   const now = Date.now();
-  return { earliest: now + s.noticeHours * HOUR, until: addLocalDays(startOfLocalDay(now, L.company.timezone), s.horizonDays + 1, L.company.timezone) };
+  // Today can open sooner than the ordinary notice, when the Owner gave it a notice of its own.
+  return { now, earliest: now + Math.min(s.noticeHours, s.sameDay?.noticeHours ?? s.noticeHours) * HOUR, until: addLocalDays(startOfLocalDay(now, L.company.timezone), s.horizonDays + 1, L.company.timezone) };
 }
 
 /** Days customers can book in the horizon, each with whether any time is open. */
@@ -68,7 +71,7 @@ export const days = bookingQuery({
     // The price worked out for this read, not the one saved: a rule changed since decides what the calendar can promise.
     const quote = await choiceQuote(ctx, session, L);
     const n = needOf(L, session, quote);
-    const { earliest, until } = window(L);
+    const { now, earliest, until } = window(L);
     const tz = company.timezone;
     // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
     const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ }) : null;
@@ -76,12 +79,15 @@ export const days = bookingQuery({
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);
     const elapsed = n?.elapsedMinutes ?? 60;
-    const out: { date: string; available: boolean }[] = [];
+    const out: { date: string; available: boolean; sameDay?: true }[] = [];
     for (let day = startOfLocalDay(earliest, tz); day < until; day = addLocalDays(day, 1, tz)) {
       const date = localParts(day + 12 * HOUR, tz).day;
-      const starts = candidateStarts({ date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest, need: { elapsedMinutes: elapsed }, timezone: tz }).filter((at) => !isBusy(busy, { startsAt: at, endsAt: at + elapsed * 60_000 }));
+      const from = earliestOn(L, quote?.serviceKey ?? null, date, now);
+      // Today is sold only as a time that is kept (lib/booking/sameDay.ts).
+      const open = from !== null && (!from.sameDay || capacity);
+      const starts = !open ? [] : candidateStarts({ date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest: from.at, need: { elapsedMinutes: elapsed }, timezone: tz }).filter((at) => !isBusy(busy, { startsAt: at, endsAt: at + elapsed * 60_000 }));
       const available = starts.length > 0 && (!capacity || !n || starts.some((at) => spareCrew(supply!, occupied(at, n), n, session.schedule?.holdId) >= n.crew));
-      out.push({ date, available });
+      out.push({ date, available, ...(open && from.sameDay && available ? { sameDay: true as const } : {}) });
     }
     return { capacity, days: out };
   },
@@ -97,12 +103,15 @@ export const slots = bookingQuery({
     const quote = await choiceQuote(ctx, session, L);
     const n = needOf(L, session, quote);
     if (!n || dayStartOf(args.date, company.timezone) === null || currentArea(session, L) === false) return [];
-    const { earliest, until } = window(L);
+    const { now, earliest, until } = window(L);
     const tz = company.timezone;
-    const starts = candidateStarts({ date: args.date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest, need: n, timezone: tz }).filter((at) => at < until);
+    const from = earliestOn(L, quote!.serviceKey, args.date, now);
+    if (!from) return [];
+    const starts = candidateStarts({ date: args.date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest: from.at, need: n, timezone: tz }).filter((at) => at < until);
     const capacity = L.settings.scheduling.mode === "capacity" && requestReason(session, L, quote) === null;
     const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR) : null;
     const counting = Boolean(supply && hasSupply(supply));
+    if (from.sameDay && !counting) return [];
     // A time on a busy block of the Owner's Google Calendar is shown as taken (convex/lib/google/busy.ts).
     const busy = starts.length ? await calendarBusy(ctx, company._id, starts[0]!, starts[starts.length - 1]! + n.elapsedMinutes * 60_000) : [];
     const free = (at: number) => !isBusy(busy, { startsAt: at, endsAt: at + n.elapsedMinutes * 60_000 });
@@ -260,11 +269,10 @@ export const setHome = bookingMutation({
       home.area = number(args.area, "The size", 1_000_000);
       delete home.sizeKey;
     }
-    if (args.bedrooms !== undefined) home.bedrooms = number(args.bedrooms, "Bedrooms", 20);
+    if (args.bedrooms !== undefined) home.bedrooms = number(args.bedrooms, "Bedrooms", ROOM_LIMITS.bedrooms);
     if (args.bathrooms !== undefined) {
-      const total = args.bathrooms + (args.halfBaths ?? 0) * 0.5;
-      if (!BATHROOM_CHOICES.includes(total as never) && !(Number.isInteger(args.bathrooms) && args.bathrooms <= 10)) throw userError("Bathrooms doesn't look right.");
-      home.bathrooms = number(args.bathrooms, "Bathrooms", 10);
+      if (!bathroomsOk(args.bathrooms + (args.halfBaths ?? 0) * 0.5)) throw userError("Bathrooms doesn't look right.");
+      home.bathrooms = number(args.bathrooms, "Bathrooms", ROOM_LIMITS.bathrooms);
       home.halfBaths = number(args.halfBaths ?? 0, "Half baths", 5);
     }
     if (args.beds !== undefined) home.beds = number(args.beds, "Beds", 40);
@@ -272,7 +280,7 @@ export const setHome = bookingMutation({
     // The time is held again for the visit's new length and crew, or let go (lib/booking/holding.ts settleTime).
     const after = await recalc(ctx, ctx.session._id);
     await reached(ctx, after, "service", "size");
-    return { request: finishReason(after, L, after.quote ?? null) };
+    return { request: finishReason(after, L, after.quote ?? null), oversize: sizeNeedsRequest(L.plan, after.home, L.def.behavior.customQuoteAboveArea) };
   },
 });
 
@@ -282,6 +290,8 @@ export const selectService = bookingMutation({
     condition: v.optional(v.string()),
     schedule: v.optional(v.string()),
     units: v.optional(v.number()),
+    /** For a focused clean. Absent: the ones picked here before, if any. */
+    spaces: v.optional(v.array(v.object({ id: v.string(), quantity: v.number() }))),
     addOns: v.array(v.object({ id: v.string(), quantity: v.number() })),
     answers: v.record(v.string(), v.union(v.string(), v.number(), v.boolean())),
   },
@@ -292,6 +302,7 @@ export const selectService = bookingMutation({
     const row = L.offered.find((r) => r.service.key === args.serviceKey);
     if (!row) throw userError("That service isn't offered here.");
     const spec = row.spec;
+    if (L.policyFor(row.service.key).missing) throw userError("The payment terms for this service are unavailable. Choose another, or contact the company.");
     if (args.condition !== undefined && !spec.modifiers.condition.levels.some((l) => l.id === args.condition)) throw userError("Choose one of the conditions shown.");
     if (args.schedule !== undefined && !spec.modifiers.recurring.options.some((o) => o.schedule === args.schedule)) throw userError("Choose one of the schedules shown.");
     for (const a of args.addOns) {
@@ -299,6 +310,14 @@ export const selectService = bookingMutation({
       if (!addOn) throw userError("Choose from the extras shown.");
       if (!Number.isInteger(a.quantity) || a.quantity < 0 || a.quantity > addOn.maxQuantity) throw userError(`Choose up to ${addOn.maxQuantity} of "${addOn.label}".`);
     }
+    const sold = spacesOf(spec);
+    for (const chosen of args.spaces ?? []) {
+      const space = sold.find((row) => row.id === chosen.id);
+      if (!space) throw userError("Choose from the spaces shown.");
+      if (!Number.isInteger(chosen.quantity) || chosen.quantity < 0 || chosen.quantity > space.maxQuantity) throw userError(`Choose up to ${space.maxQuantity} of "${space.label}".`);
+    }
+    const before = ctx.session.spacesBefore ?? [];
+    const spaces = sold.length ? (args.spaces ?? before.find((row) => row.serviceKey === args.serviceKey)?.spaces ?? []).filter((row) => row.quantity > 0 && sold.some((space) => space.id === row.id)) : undefined;
     if (args.units !== undefined && (!Number.isInteger(args.units) || args.units < 1 || args.units > 100)) throw userError("Choose how many.");
     // Answers to the service's own questions, kept by question id so another service asking the same reuses them.
     const answers = { ...(ctx.session.selection?.answers ?? {}) };
@@ -311,11 +330,13 @@ export const selectService = bookingMutation({
       answers[id] = typeof value === "string" ? plain(value, q.label, 500) : value;
     }
     await ctx.db.patch(ctx.session._id, {
-      selection: { serviceKey: args.serviceKey, ...(args.condition ? { condition: args.condition } : {}), ...(args.schedule ? { schedule: args.schedule } : {}), ...(args.units !== undefined ? { units: args.units } : {}), addOns: args.addOns.filter((a) => a.quantity > 0), answers },
+      selection: { serviceKey: args.serviceKey, ...(args.condition ? { condition: args.condition } : {}), ...(args.schedule ? { schedule: args.schedule } : {}), ...(args.units !== undefined ? { units: args.units } : {}), ...(spaces ? { spaces } : {}), addOns: args.addOns.filter((a) => a.quantity > 0), answers },
+      ...(spaces ? { spacesBefore: [...before.filter((row) => row.serviceKey !== args.serviceKey), { serviceKey: args.serviceKey, spaces }].slice(-12) } : {}),
     });
     const after = await recalc(ctx, ctx.session._id);
     if (after.quote) await funnel(ctx, after, "quote_calculated", { amountCents: after.quote.grandTotalCents ?? undefined });
-    return { outcome: after.quote?.outcome ?? null, grandTotalCents: after.quote?.grandTotalCents ?? null };
+    // What the card should bring into view next, before the calendar.
+    return { outcome: after.quote?.outcome ?? null, grandTotalCents: after.quote?.grandTotalCents ?? null, needs: choicesNeeded(spec, after.selection ?? null) };
   },
 });
 
@@ -327,26 +348,29 @@ export const chooseTime = bookingMutation({
     const L = await load(ctx, ctx.session, ctx.company);
     mustBeServed(ctx.session, L);
     const tz = ctx.company.timezone;
-    const { earliest, until } = window(L);
+    const { now, until } = window(L);
     const date = localParts(args.startsAt, tz).day;
+    const from = earliestOn(L, ctx.session.selection?.serviceKey ?? null, date, now);
     // The price on that day decides whether a crew can be reserved: a service priced by how busy the day is has no firm
     // price until there is one.
-    const wanted = { ...ctx.session, schedule: { date, startsAt: args.startsAt, windowMinutes: 0, preferredOnly: false } };
+    const wanted = { ...ctx.session, schedule: { date, startsAt: args.startsAt, windowMinutes: 0, preferredOnly: false, ...(from?.sameDay ? { sameDay: true } : {}) } };
     const quote = await choiceQuote(ctx, wanted, L);
     const n = needOf(L, ctx.session, quote);
     if (!quote || !n) throw userError("Choose a service first.");
-    const starts = candidateStarts({ date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest, need: n, timezone: tz });
+    const starts = from ? candidateStarts({ date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest: from.at, need: n, timezone: tz }) : [];
     if (!starts.includes(args.startsAt) || args.startsAt >= until) throw userError("That time can't be booked. Please choose another.");
     const span = { startsAt: args.startsAt, endsAt: args.startsAt + n.elapsedMinutes * 60_000 };
     if (isBusy(await calendarBusy(ctx, ctx.companyId, span.startsAt, span.endsAt), span)) return { ok: false, why: "That time was just taken. Please choose another." };
     const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR) : null;
     const counting = Boolean(supply && hasSupply(supply)) && requestReason(wanted, L, quote) === null;
+    // Nobody to keep today for: it isn't sold as a request, with or without its charge.
+    if (!counting && from?.sameDay) return { ok: false, why: "Today can't be reserved. Please choose another day." };
     if (!counting) {
       await releaseHolds(ctx, ctx.companyId, ctx.session._id);
       await ctx.db.patch(ctx.session._id, { schedule: { date, startsAt: args.startsAt, windowMinutes: n.windowMinutes, preferredOnly: true }, versionNotice: undefined });
     } else {
       // The time already held is kept unless this one is taken.
-      const held = await holdTime(ctx, ctx.session, L, quote, n, { date, startsAt: args.startsAt });
+      const held = await holdTime(ctx, ctx.session, L, quote, n, { date, startsAt: args.startsAt, sameDay: from?.sameDay });
       if (!held.ok) return { ok: false, why: held.why };
     }
     const after = await recalc(ctx, ctx.session._id);
@@ -361,7 +385,7 @@ export const chooseTime = bookingMutation({
  * only for a page that was open before they were added.
  */
 export const acceptQuote = bookingMutation({
-  args: { inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.optional(v.number()), startsAt: v.optional(v.number()), termsHash: v.optional(v.string()) },
+  args: { inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.optional(v.number()), startsAt: v.optional(v.number()), termsHash: v.optional(v.string()), /** The version of the same-day terms the customer ticked. */ sameDayVersion: v.optional(v.number()) },
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const session = await recalc(ctx, ctx.session._id);
@@ -380,7 +404,15 @@ export const acceptQuote = bookingMutation({
       if (!time) return refuse("Choose a date and an arrival time first.");
       if (!time.preferredOnly && !holdLive(time.holdId ? await ctx.db.get(time.holdId) : null)) return refuse("The time you chose is no longer held. Please choose a time again.");
     }
-    await ctx.db.patch(session._id, { accepted: { inputHash: quote.inputHash, grandTotalCents: total, dueNowCents: quote.dueNowCents, version: quote.version, acceptedAt: Date.now(), ...(quote.termsHash ? { termsHash: quote.termsHash } : {}), serviceKey: quote.serviceKey, ...(time ? { startsAt: time.startsAt } : {}) } });
+    let sameDayAccepted = session.sameDayAccepted;
+    if (time?.sameDay && !termsAccepted(L, time, sameDayAccepted)) {
+      // Asked again here: the cutoff may have passed, or the rule changed, since the time was chosen.
+      if (!sameDayOpen(L, quote.serviceKey, Date.now()) || time.startsAt <= Date.now()) return refuse("Today can't be booked any more. Please choose another day.");
+      const rule = L.settings.scheduling.sameDay!;
+      if (args.sameDayVersion !== rule.termsVersion) return refuse("Please read and accept the terms for a same-day visit first.");
+      sameDayAccepted = { version: rule.termsVersion, date: time.date, at: Date.now() };
+    }
+    await ctx.db.patch(session._id, { ...(sameDayAccepted ? { sameDayAccepted } : {}), accepted: { inputHash: quote.inputHash, grandTotalCents: total, dueNowCents: quote.dueNowCents, version: quote.version, acceptedAt: Date.now(), ...(quote.termsHash ? { termsHash: quote.termsHash } : {}), serviceKey: quote.serviceKey, ...(time ? { startsAt: time.startsAt } : {}) } });
     const after = await recalc(ctx, session._id);
     await reached(ctx, after, "details", "service");
     return { ok: true };
@@ -472,6 +504,73 @@ export const sendRequest = bookingMutation({
     }
     await submitRequest(ctx, session._id, reason === "out_of_area" ? `Outside the service area (${session.postalCode}).` : (REQUEST_WORDS[reason] ?? "Asked for a quote."));
     return { ok: true, test: false };
+  },
+});
+
+/**
+ * A home past what is priced online asks for a quote with what is already known: who they are, about how large it is and a
+ * few words. No arrival time is made up, nothing is reserved, and it is one task for the team however often it is pressed.
+ */
+export const askForQuote = bookingMutation({
+  args: { area: v.optional(v.number()), notes: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const L = await load(ctx, ctx.session, ctx.company);
+    if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
+    mustBeServed(ctx.session, L);
+    if (!ctx.session.contact) throw userError("Add your name and contact details first.");
+    const home = args.area === undefined ? ctx.session.home : { ...ctx.session.home, area: number(args.area, "The size", 1_000_000) };
+    if (!sizeNeedsRequest(L.plan, home, L.def.behavior.customQuoteAboveArea)) throw userError(L.plan.area ? "A home that size can be priced online. Go back and choose its size." : "This home can be priced online.");
+    await beforeChanging(ctx);
+    const notes = args.notes?.trim() ? plain(args.notes, "Your note", 300) : "";
+    await releaseHolds(ctx, ctx.companyId, ctx.session._id);
+    await ctx.db.patch(ctx.session._id, { home, selection: undefined, schedule: undefined, accepted: undefined, versionNotice: undefined, quoteNotes: notes || undefined });
+    const session = await recalc(ctx, ctx.session._id);
+    if (session.test) {
+      await ctx.db.patch(session._id, { status: "requested", confirmationState: "requested", requestedAt: Date.now() });
+      await funnel(ctx, session, "request_sent");
+      return { ok: true };
+    }
+    const unit = L.plan.area?.unit === "sq_m" ? "m²" : "sq ft";
+    await submitRequest(ctx, session._id, `Asked for a custom quote${home.area ? ` for about ${home.area.toLocaleString("en-US")} ${unit}` : ""}.${notes ? ` They wrote: "${notes}"` : ""}`);
+    return { ok: true };
+  },
+});
+
+/** The customer ticks the policies the page asks them to. Kept with the name and address of each, as they saw it. */
+export const acknowledgePolicies = bookingMutation({
+  args: { ids: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const L = await load(ctx, ctx.session, ctx.company);
+    const policies = L.def.content.policies ?? [];
+    if (args.ids.some((id) => !policies.some((policy) => policy.id === id))) throw userError("That policy isn't on this page any more. Reload and try again.");
+    const now = Date.now();
+    const before = ctx.session.policiesAccepted ?? [];
+    const kept = policies.filter((policy) => args.ids.includes(policy.id)).map(({ id, label, url }) => before.find((row) => row.id === id && row.url === url) ?? { id, label, url, at: now });
+    await ctx.db.patch(ctx.session._id, { policiesAccepted: kept });
+    await recalc(ctx, ctx.session._id);
+    return { ok: true };
+  },
+});
+
+/** Leaves an email to hear when the company serves this ZIP code. No customer, no task, no booking, and the same answer twice. */
+export const joinWaitlist = bookingMutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const L = await load(ctx, ctx.session, ctx.company);
+    const postalCode = ctx.session.postalCode;
+    if (!postalCode || currentArea(ctx.session, L) !== false) throw userError("You're in the area this company serves, so you can book now.");
+    if (!L.def.behavior.waitlist) throw userError("This company doesn't keep a waitlist.");
+    const email = checkedEmail(args.email);
+    if (ctx.session.test) return { ok: true };
+    const existing = await ctx.db
+      .query("bookingWaitlist")
+      .withIndex("by_company_postal_email", (q) => q.eq("companyId", ctx.companyId).eq("postalCode", postalCode).eq("email", email))
+      .first();
+    if (!existing) {
+      await ctx.db.insert("bookingWaitlist", { companyId: ctx.companyId, experienceId: ctx.session.experienceId, postalCode, email, disclosure: waitlistWords(L.settings.profile.displayName || ctx.company.name, postalCode), createdAt: Date.now() });
+      await funnel(ctx, ctx.session, "waitlist_joined");
+    }
+    return { ok: true };
   },
 });
 

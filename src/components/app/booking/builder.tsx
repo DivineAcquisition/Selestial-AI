@@ -201,6 +201,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
     settings: data.settings as BuilderData["settings"],
     inherited: data.inherited,
     offers: data.offers,
+    url: data.experience.status === "published" ? data.url : null,
     canEdit,
     sizeCards: liveView?.size.area?.kind === "cards" ? [...liveView.size.area.cards.map((c) => ({ key: c.key, label: c.label })), ...(liveView.size.area.customQuoteFrom !== null ? [{ key: `area-${liveView.size.area.customQuoteFrom}-custom`, label: `${liveView.size.area.customQuoteFrom.toLocaleString()}+ (custom quote)` }] : [])] : [],
   };
@@ -368,7 +369,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-[1.5rem] border border-border bg-card p-5", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the checklist, the link to copy and the results stay usable to read. */}
           {selected === "checklist" ? (
-            <Checklist items={data.items} onPayment={() => select("behavior")} />
+            <Checklist items={data.items} onPayment={() => select("behavior")} onCard={select} />
           ) : selected === "share" ? (
             <Share url={data.url} handle={data.settings.handle} status={data.experience.status} brandColor={data.settings.profile.brandColor} />
           ) : selected === "results" ? (
@@ -444,7 +445,7 @@ function NameField({ experienceId, name, disabled }: { experienceId: Id<"booking
   );
 }
 
-function Checklist({ items, onPayment }: { items: { severity: "blocker" | "warning"; message: string; field?: string; link: { href: string; label: string } | null }[]; onPayment: () => void }) {
+function Checklist({ items, onPayment, onCard }: { items: { severity: "blocker" | "warning"; message: string; field?: string; link: { href: string; label: string } | null }[]; onPayment: () => void; onCard: (id: string) => void }) {
   const blockers = items.filter((i) => i.severity === "blocker");
   const warnings = items.filter((i) => i.severity === "warning");
   return (
@@ -470,6 +471,11 @@ function Checklist({ items, onPayment }: { items: { severity: "blocker" | "warni
           ) : item.field === "behavior.paymentPolicyId" ? (
             <button type="button" onClick={onPayment} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
               Choose how customers pay
+            </button>
+          ) : null}
+          {item.field?.startsWith("service:") ? (
+            <button type="button" onClick={() => onCard(item.field!)} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
+              Open its card
             </button>
           ) : null}
         </div>

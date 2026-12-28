@@ -219,6 +219,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               ))}
             </div>
           </Disclosure>
+          {state.scheduling.mode === "capacity" ? <SameDayRule value={state.scheduling.sameDay} services={rules.services} notice={state.scheduling.noticeHours} onChange={(sameDay) => set({ scheduling: { ...state.scheduling, sameDay } })} /> : null}
           <div className="space-y-1 text-sm text-muted-foreground">
             <p>
               <span className="font-medium text-strong">Service area: </span>
@@ -265,7 +266,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             <Notice tone="warning" title="Customers aren't asked to pay right now">{state.scheduling.mode === "request" ? "Preferred times skip payment. Choose “Open times, held for them”, or choose to take the payment first, above." : "There are no open times to hold, so every booking is a request. Add working hours to a ready cleaner, or choose to take the payment first, above."}</Notice>
           ) : null}
           {rules.forms
-            .filter((f) => [f.published && f.liveInstant ? f.livePolicyId : null, f.instant ? f.policyId : null].some((id) => id !== null && !rules.paymentPolicies.some((p) => p.id === id)))
+            .filter((f) => [...(f.published && f.liveInstant ? f.livePolicies : []), ...f.policies].some((id) => !rules.paymentPolicies.some((p) => p.id === id)))
             .map((f) => (
               <Notice key={f.id} tone="warning" title={`${f.name} uses a payment policy that no longer exists`}>
                 {f.published ? "Customers can't finish booking on it. " : ""}
@@ -299,7 +300,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 {policyExample(p)}
               </Consequence>
               {(p.kind === "deposit_fixed" && p.cents !== undefined && p.cents < rules.paymentMinCents) ? <p role="alert" className="text-sm text-destructive-foreground">{`The least ${rules.paymentProvider === "square" ? "Square" : "Stripe"} takes online is $${(rules.paymentMinCents / 100).toFixed(2)}.`}</p> : null}
-              {JSON.stringify(rules.paymentPolicies.find((x) => x.id === p.id)) !== JSON.stringify(p) && rules.forms.some((f) => f.published && f.livePolicyId === p.id) ? (
+              {JSON.stringify(rules.paymentPolicies.find((x) => x.id === p.id)) !== JSON.stringify(p) && rules.forms.some((f) => f.published && f.livePolicies.includes(p.id)) ? (
                 <p className="text-sm font-medium text-warning-foreground">Saving this changes what customers pay right away on your published forms that use it. Anyone part-way through booking is asked to accept the new amount first. Payments already made stay as they are.</p>
               ) : null}
               <PolicyForms policyId={p.id} saved={rules.paymentPolicies.some((x) => x.id === p.id)} forms={rules.forms} canChange={can} />
@@ -358,16 +359,60 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
   );
 }
 
+type SameDay = NonNullable<RulesData["scheduling"]["sameDay"]>;
+const clockOf = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Visits for the same day: off until the Owner chooses the services, the cutoff and the words customers accept. */
+function SameDayRule({ value, services, notice, onChange }: { value: SameDay | undefined; services: RulesData["services"]; notice: number; onChange: (next: SameDay | undefined) => void }) {
+  const chosen = services.filter((s) => value?.serviceKeys.includes(s.key));
+  const free = chosen.filter((s) => !s.rush);
+  return (
+    <Disclosure title="Same-day visits" summary={value ? `${chosen.length} service${chosen.length === 1 ? "" : "s"} until ${new Date(`2000-01-01T${clockOf(value.cutoffMinute)}:00`).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Off"}>
+      <div className="grid gap-3">
+        <CheckboxRow
+          checked={value !== undefined}
+          onCheckedChange={(on) => onChange(on ? { serviceKeys: [], cutoffMinute: 12 * 60, noticeHours: 3, terms: "", termsVersion: 0 } : undefined)}
+          title="Let customers book for today"
+          description="Only as a time a cleaner can really be held for. Today is never sold as a request."
+          bordered
+        />
+        {value ? (
+          <>
+            <div className="grid gap-1.5">
+              <p className="text-sm font-medium text-strong">Services that can be booked for today</p>
+              {services.map((s) => (
+                <CheckboxRow key={s.key} checked={value.serviceKeys.includes(s.key)} onCheckedChange={(on) => onChange({ ...value, serviceKeys: on ? [...value.serviceKeys, s.key] : value.serviceKeys.filter((key) => key !== s.key) })} title={s.name} description={s.rush ? "Adds its rush charge from Services, once." : "No rush charge set in Services, so today costs the same."} />
+              ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Today closes at" hint="On your company's clock.">
+                <input type="time" className={textInputClass} value={clockOf(value.cutoffMinute)} onChange={(e) => { const [h, m] = e.target.value.split(":").map(Number); if (Number.isFinite(h) && Number.isFinite(m)) onChange({ ...value, cutoffMinute: h * 60 + m || 24 * 60 }); }} />
+              </Field>
+              <Field label="Notice for today" hint={value.noticeHours === undefined ? `Empty: your usual ${notice} hours, which may leave nothing today.` : "Only for today. Every other day keeps your usual notice."}>
+                <StoredNumberField min={0} suffix="hours" number={value.noticeHours ?? null} onNumber={(n) => { const next = { ...value }; if (n === null || n === undefined) delete next.noticeHours; else next.noticeHours = n; onChange(next); }} />
+              </Field>
+            </div>
+            <Field label="What customers accept" hint="Shown beside a box they tick. Say how the charge and changes work. Don't promise a refund you don't give.">
+              <TextArea value={value.terms} maxLength={600} rows={3} onChange={(e) => onChange({ ...value, terms: e.target.value })} />
+            </Field>
+            {free.length ? <p className="text-sm text-muted-foreground">To charge more for today, turn on the rush charge for {free.map((s) => s.name).join(", ")} in <Link href="/app/services" className="font-medium text-brand-300 hover:underline">Services</Link>.</p> : null}
+          </>
+        ) : null}
+      </div>
+    </Disclosure>
+  );
+}
+
 /** Which forms use a payment policy, and one press to use it on every form that books instantly. A policy alone charges nobody. */
 function PolicyForms({ policyId, saved, forms, canChange }: { policyId: string; saved: boolean; forms: RulesData["forms"]; canChange: boolean }) {
   const { companyId } = useCompany();
   const apply = useMutation(api.bookingExperiences.applyPaymentPolicy);
   const { busy, error, run } = useRun();
   if (!saved) return <p className="text-sm text-muted-foreground">Save the booking rules, then choose which forms use this.</p>;
-  const live = forms.filter((f) => f.published && f.liveInstant && f.livePolicyId === policyId);
+  const live = forms.filter((f) => f.published && f.liveInstant && f.livePolicies.includes(policyId));
   const underWay = live.reduce((sum, f) => sum + f.underWay, 0);
   const older = live.reduce((sum, f) => sum + f.onOlderVersions, 0);
-  const using = forms.filter((f) => f.policyId === policyId);
+  const using = forms.filter((f) => f.policies.includes(policyId));
   const others = forms.filter((f) => f.instant && f.policyId !== policyId);
   const unpublished = using.filter((f) => !f.published || f.draftDiffers);
   return (

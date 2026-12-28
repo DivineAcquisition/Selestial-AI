@@ -15,6 +15,8 @@ export type BookingSettings = Omit<Doc<"bookingSettings">, "_id" | "_creationTim
 
 export const SCHEDULING_DEFAULTS = { mode: "capacity" as const, noticeHours: 24, horizonDays: 45, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 };
 
+const SAME_DAY_NOTICE = { min: 0, max: 23 };
+
 export const SCHEDULING_LIMITS = {
   noticeHours: { min: 0, max: 24 * 30 },
   horizonDays: { min: 1, max: 365 },
@@ -167,8 +169,24 @@ export type SettingsInput = {
   agreements: BookingAgreementRule[];
 };
 
+/** The same-day rule, tidied. New words get a new version, so an acceptance always names the words it was for. */
+function sameDay(input: NonNullable<BookingSettings["scheduling"]["sameDay"]>, before: BookingSettings["scheduling"]["sameDay"]): NonNullable<BookingSettings["scheduling"]["sameDay"]> {
+  const serviceKeys = [...new Set(input.serviceKeys.map((key) => plain(key, "A service", 80, false)))];
+  if (!serviceKeys.length) throw userError("Choose at least one service that can be booked for the same day.");
+  if (serviceKeys.length > 60) throw userError("At most 60 services can be booked for the same day.");
+  const terms = plain(input.terms, "What customers accept for a same-day visit", 600);
+  if (!terms) throw userError("Say what customers accept when they book for the same day, for example how the extra charge works.");
+  return {
+    serviceKeys,
+    cutoffMinute: bounded(input.cutoffMinute, "The same-day cutoff", { min: 1, max: 24 * 60 }),
+    ...(input.noticeHours === undefined ? {} : { noticeHours: bounded(input.noticeHours, "Notice for today", SAME_DAY_NOTICE) }),
+    terms,
+    termsVersion: before && before.terms === terms ? before.termsVersion : (before?.termsVersion ?? 0) + 1,
+  };
+}
+
 /** Checks and tidies the whole rules draft. Nothing is written until every part is valid. */
-export function normalizeSettings(input: SettingsInput): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
+export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling">): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
   const policies = input.paymentPolicies.map(normalizePolicy);
   if (policies.length > 8) throw userError("At most 8 payment policies.");
   if (new Set(policies.map((p) => p.id)).size !== policies.length) throw userError("Two payment policies share an id.");
@@ -198,6 +216,7 @@ export function normalizeSettings(input: SettingsInput): Omit<BookingSettings, "
       holdMinutes: bounded(s.holdMinutes, "How long a time is held", SCHEDULING_LIMITS.holdMinutes),
       defaultWindowMinutes: bounded(s.defaultWindowMinutes, "The arrival window", SCHEDULING_LIMITS.defaultWindowMinutes),
       ...(s.payForPreferred ? { payForPreferred: true } : {}),
+      ...(s.sameDay ? { sameDay: sameDay(s.sameDay, before?.scheduling.sameDay) } : {}),
     },
     paymentPolicies: policies,
     agreements,

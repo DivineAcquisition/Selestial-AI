@@ -13,6 +13,7 @@ import { DOC_TYPE_BY_KEY } from "../agreements/catalog";
 import { contentHash, render, type Kit } from "../agreements/compose";
 import type { Terms } from "../agreements/variables";
 import type { Schedule, Spec } from "../services/spec";
+import { scopeFor } from "../services/spaces";
 import { formatCents } from "../services/words";
 import { localParts } from "../availability";
 import type { BookingAgreementRule } from "./schema";
@@ -30,6 +31,8 @@ export type BookingFacts = {
   timezone: string;
   accessNotes?: string;
   schedule?: string;
+  /** For a focused clean: the spaces chosen. Only their rooms are in the agreement. */
+  spaces?: { id: string; quantity: number }[];
 };
 
 /** Every schedule a customer can book: one left out would make a repeating booking's agreement say "One time". */
@@ -47,7 +50,7 @@ export function bookingTerms(facts: BookingFacts): Terms {
     terms.serviceName = facts.spec.name;
     terms.scopeSummary = facts.spec.summary || facts.spec.name;
     if (facts.spec.excluded.length) terms.exclusions = facts.spec.excluded.join("; ");
-    const areas = [...new Set(facts.spec.included.map((item) => item.section).filter((s): s is string => Boolean(s)))];
+    const areas = [...new Set(scopeFor(facts.spec, facts.spaces).map((item) => item.section).filter((s): s is string => Boolean(s)))];
     if (areas.length) terms.areasIncluded = areas;
   }
   const plan = facts.spec?.pricing.method === "recurring_package" ? facts.spec.pricing : null;

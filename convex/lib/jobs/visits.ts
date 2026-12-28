@@ -102,7 +102,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
       if (status === "archived") throw userError(`"${catalog?.service.name ?? legacy?.name}" is archived, so new visits cannot use it. Choose an active service.`);
     }
     const spec = catalog?.version.spec ?? null;
-    const service = legacy ? { name: legacy.name, scope: legacy.scope, defaultCrew: legacy.defaultCrew, skills: legacy.skills, startingPriceCents: legacy.startingPriceCents } : spec ? { name: spec.name, scope: visitScope(spec), defaultCrew: spec.team.crewSize, skills: spec.team.skills, startingPriceCents: undefined } : null;
+    const service = legacy ? { name: legacy.name, scope: legacy.scope, defaultCrew: legacy.defaultCrew, skills: legacy.skills, startingPriceCents: legacy.startingPriceCents } : spec ? { name: spec.name, scope: visitScope(spec, args.quoteInput?.spaces), defaultCrew: spec.team.crewSize, skills: spec.team.skills, startingPriceCents: undefined } : null;
     const serviceType = args.serviceType ?? service?.name;
     const scope = args.scope ?? service?.scope;
     if (serviceType === undefined || scope === undefined) throw userError("Choose a service, or enter the service type and scope.");
@@ -146,7 +146,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
               serviceSnapshot: {
                 serviceId: catalog.service.key,
                 name: spec.name,
-                scope: visitScope(spec),
+                scope: visitScope(spec, args.quoteInput?.spaces),
                 durationMinutes: priced?.result.time.elapsedMinutes ?? Math.max(15, Math.round((times.endsAt - times.startsAt) / 60_000)),
                 defaultCrew: spec.team.crewSize,
                 skills: spec.team.skills,

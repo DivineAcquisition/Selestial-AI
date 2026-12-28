@@ -360,6 +360,43 @@ function HowOften() {
   );
 }
 
+/** The company's own policies: to read, and to tick where the page asks. Kept apart from the signed agreement. */
+function Policies() {
+  const { view, actions } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<string[] | null>(null);
+  const policies = view?.policies ?? [];
+  if (!policies.length) return null;
+  const accepted = ticked ?? policies.filter((p) => p.accepted).map((p) => p.id);
+  const tick = async (id: string, on: boolean) => {
+    const next = on ? [...accepted, id] : accepted.filter((x) => x !== id);
+    setTicked(next);
+    setError(null);
+    const result = await actions.acknowledgePolicies(next);
+    setTicked(null);
+    if (!result.ok) setError(result.why);
+  };
+  const link = (p: (typeof policies)[number]) => (
+    <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2 [overflow-wrap:anywhere]">
+      {p.label}
+    </a>
+  );
+  const plain = policies.filter((p) => !p.acknowledge || view!.request);
+  return (
+    <div className="bk-card space-y-3 p-5 text-left text-sm">
+      <p className="text-base font-semibold">Policies</p>
+      {policies.filter((p) => !plain.includes(p)).map((p) => (
+        <label key={p.id} className="flex cursor-pointer items-start gap-2">
+          <Checkbox className="mt-0.5 shrink-0" checked={accepted.includes(p.id)} onCheckedChange={(on) => void tick(p.id, on)} />
+          <span>I have read and accept the {link(p)}.</span>
+        </label>
+      ))}
+      {plain.length ? <p className="flex flex-wrap gap-x-4 gap-y-1">{plain.map((p) => <span key={p.id}>{link(p)}</span>)}</p> : null}
+      {error ? <Notice tone="bad" title={error} /> : null}
+    </div>
+  );
+}
+
 export function CheckoutStep() {
   const { def, view, actions, go, back, company } = useBooking();
   const copy = copyOf(def, "checkout").copy;
@@ -456,8 +493,8 @@ export function CheckoutStep() {
             {quote.lines.filter((l) => l.kind !== "billed_later").map((line) => (
               <div key={line.key} className="flex items-baseline justify-between gap-4">
                 <span>
-                  {line.kind === "base" ? name : line.label}
-                  {line.kind === "add_on" && line.detail && !line.detail.startsWith("1 × ") ? <span className="block text-xs text-[color:var(--bk-muted-text)]">{line.detail}</span> : null}
+                  {line.kind === "base" && !line.key.startsWith("space:") ? name : line.label}
+                  {(line.kind === "add_on" || line.key.startsWith("space:")) && line.detail && !line.detail.startsWith("1 × ") ? <span className="block text-xs text-[color:var(--bk-muted-text)]">{line.detail}</span> : null}
                 </span>
                 <span className="font-medium tabular-nums">{line.amountCents < 0 ? "−" : ""}{moneyExact(Math.abs(line.amountCents))}</span>
               </div>
@@ -510,6 +547,7 @@ export function CheckoutStep() {
       {sectionOn(def, "checkout", "next_steps") && def.content.nextSteps.length ? <NextSteps /> : null}
       {sectionOn(def, "checkout", "faq") && def.content.faqs.length ? <Faqs /> : null}
 
+      <Policies />
       <div id="bk-finish" className="scroll-mt-28">
       <Editable id="payment" label="payment" className="bk-card p-5 text-left @2xl:p-6">
         <p className="flex items-center gap-2 text-lg font-semibold">

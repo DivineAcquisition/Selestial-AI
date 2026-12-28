@@ -125,6 +125,7 @@ export const quoteInputValidator = v.object({
   bathrooms: v.optional(v.number()),
   halfBaths: v.optional(v.number()),
   units: v.optional(v.number()),
+  spaces: v.optional(v.array(v.object({ id: v.string(), quantity: v.number() }))),
   laborMinutes: v.optional(v.number()),
   elapsedMinutes: v.optional(v.number()),
   crewSize: v.optional(v.number()),

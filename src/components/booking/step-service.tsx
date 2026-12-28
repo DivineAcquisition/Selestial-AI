@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
 import { copyOf, sectionOn, useBooking, type SessionView } from "./context";
-import { BottomBar, Editable, Notice, Pill, StepHeading } from "./parts";
+import { BottomBar, Editable, focusField, Notice, Pill, StepHeading } from "./parts";
 import { TrustRow } from "./step-start";
 import { openOn, pickReducer, stillNeeded } from "./schedule-state";
 import { useSlow } from "./summary";
@@ -89,6 +89,7 @@ function PriceLine({ offer }: { offer: Offer }) {
     return (
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-extrabold tracking-tight text-[color:var(--bk-brand-text)] @3xl:text-4xl">{money(offer.grandTotalCents)}</span>
+        {offer.savings ? <s className="text-base text-[color:var(--bk-muted-text)]" aria-label={`Without the offer ${money(offer.savings.wasCents)}`}>{money(offer.savings.wasCents)}</s> : null}
         <span className="text-sm text-[color:var(--bk-muted-text)]">{offer.pendingDate ? "before you choose a date" : `total / ${offer.per}`}</span>
       </div>
     );
@@ -122,25 +123,95 @@ function Stepper({ value, min, max, onChange, label }: { value: number; min: num
   );
 }
 
-/** The selected card's own choices: condition, frequency, how many, extras and the service's questions. */
-function Choices({ offer }: { offer: Offer }) {
+type Picked = NonNullable<SessionView["selection"]>;
+
+/**
+ * The customer's choices on the cards, for the whole step. What was pressed last is what is on screen and what is sent
+ * last: presses made while an answer is on its way are kept and sent after it, so three quick taps are three ovens and a
+ * slow answer never puts an older choice back.
+ */
+function useChoices() {
   const { view, actions } = useBooking();
-  const sel = view?.selection?.serviceKey === offer.serviceKey ? view.selection : null;
-  const [error, setError] = useState<string | null>(null);
-  const update = async (patch: Partial<NonNullable<SessionView["selection"]>>) => {
-    const base = sel ?? { serviceKey: offer.serviceKey, addOns: [], answers: view?.selection?.answers ?? {} };
-    const next = { ...base, ...patch };
-    const result = await actions.selectService({ serviceKey: offer.serviceKey, condition: next.condition, schedule: next.schedule, units: next.units, addOns: next.addOns, answers: next.answers });
-    setError(result.ok ? null : result.why);
+  const [draft, setDraft] = useState<Picked | null>(null);
+  const [error, setError] = useState<{ serviceKey: string; why: string } | null>(null);
+  const waiting = useRef<Picked | null>(null);
+  const sending = useRef<Promise<string[]> | null>(null);
+  const shown = draft ?? view?.selection ?? null;
+
+  const run = async (): Promise<string[]> => {
+    let needs: string[] = [];
+    while (waiting.current) {
+      const now = waiting.current;
+      const result = await actions.selectService({ serviceKey: now.serviceKey, condition: now.condition, schedule: now.schedule, units: now.units, spaces: now.spaces, addOns: now.addOns, answers: now.answers });
+      if (waiting.current !== now) continue;
+      waiting.current = null;
+      if (result.ok) needs = result.needs ?? [];
+      else setError({ serviceKey: now.serviceKey, why: result.why });
+    }
+    sending.current = null;
+    setDraft(null);
+    return needs;
   };
+  /** Sends what is chosen now. Answers with what the card still needs once the last choice is in. */
+  const send = (next: Picked): Promise<string[]> => {
+    waiting.current = next;
+    setDraft(next);
+    setError(null);
+    sending.current ??= run();
+    return sending.current;
+  };
+  const change = (serviceKey: string, patch: Partial<Picked>) => {
+    const base = waiting.current ?? view?.selection;
+    return send({ ...(base?.serviceKey === serviceKey ? base : { serviceKey, addOns: [], answers: base?.answers ?? {} }), ...patch });
+  };
+  return { shown, pending: draft !== null, error, change };
+}
+type ChoiceState = ReturnType<typeof useChoices>;
+
+/** Where a choice is on the page, by what the server says is still needed. */
+const choiceId = (need: string) => `bk-choice-${need}`;
+
+/** The selected card's own choices: spaces, condition, frequency, how many, extras and the service's questions. */
+function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
+  const sel = choices.shown?.serviceKey === offer.serviceKey ? choices.shown : null;
+  const update = (patch: Partial<Picked>) => choices.change(offer.serviceKey, patch);
+  const error = choices.error?.serviceKey === offer.serviceKey ? choices.error.why : null;
   if (!sel) return null;
+  const spaces = (id: string) => sel.spaces?.find((s) => s.id === id)?.quantity ?? 0;
+  const setSpace = (id: string, quantity: number) => void update({ spaces: [...(sel.spaces ?? []).filter((s) => s.id !== id), ...(quantity > 0 ? [{ id, quantity }] : [])] });
   const qty = (id: string) => sel.addOns.find((a) => a.id === id)?.quantity ?? 0;
   const setQty = (id: string, quantity: number) => void update({ addOns: [...sel.addOns.filter((a) => a.id !== id), ...(quantity > 0 ? [{ id, quantity }] : [])] });
   const chip = (active: boolean) => cn("rounded-lg border px-3 py-2 text-xs font-medium @2xl:text-sm", active ? "border-[var(--bk-brand)] bg-[rgb(var(--bk-brand-rgb)/0.1)] text-[color:var(--bk-brand-text)]" : "border-[color:var(--bk-hairline)] text-[color:var(--bk-muted-text)] hover:border-[rgb(var(--bk-brand-rgb)/0.4)]");
   return (
     <div className="space-y-4 border-t border-[color:var(--bk-hairline)] pt-4 bk-rise" onClick={(e) => e.stopPropagation()}>
+      {offer.spaces.length ? (
+        <fieldset id={choiceId("spaces")} className="scroll-mt-28">
+          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">
+            What should we clean? <span className="text-red-700">*</span>
+          </legend>
+          <div className="grid gap-2">
+            {offer.spaces.map((space) => {
+              const n = spaces(space.id);
+              return (
+                <div key={space.id} className={cn("flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5", n > 0 ? "border-[var(--bk-brand)] bg-[rgb(var(--bk-brand-rgb)/0.05)]" : "border-[color:var(--bk-hairline)]")}>
+                  <label className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
+                    <Checkbox checked={n > 0} onCheckedChange={(checked) => setSpace(space.id, checked ? 1 : 0)} />
+                    <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{space.label}</span>
+                    <span className="shrink-0 rounded-full border border-[color:var(--bk-hairline)] px-2 py-0.5 text-[10px]">
+                      {money(space.priceCents)}
+                      {space.max > 1 ? " each" : ""}
+                    </span>
+                  </label>
+                  {n > 0 && space.max > 1 ? <Stepper value={n} min={0} max={space.max} label={space.label} onChange={(q) => setSpace(space.id, q)} /> : null}
+                </div>
+              );
+            })}
+          </div>
+          {sel.spaces?.length ? null : <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">Choose at least one. Only the spaces you choose are cleaned and charged.</p>}
+        </fieldset>
+      ) : null}
       {offer.unitWord ? (
-        <div className="flex items-center justify-between">
+        <div id={choiceId("units")} className="flex scroll-mt-28 items-center justify-between">
           <p className="text-sm font-medium">How many {offer.unitWord}s?</p>
           <Stepper value={sel.units ?? 0} min={1} max={30} label={`${offer.unitWord}s`} onChange={(n) => void update({ units: n })} />
         </div>
@@ -195,7 +266,7 @@ function Choices({ offer }: { offer: Offer }) {
       {offer.questions.map((q) => {
         const answer = sel.answers[q.id];
         return (
-          <div key={q.id} className="space-y-1.5 text-left">
+          <div key={q.id} id={choiceId(`q-${q.id}`)} className="scroll-mt-28 space-y-1.5 text-left">
             <p className="text-sm font-medium">
               {q.label}
               {q.required ? <span className="text-red-700"> *</span> : null}
@@ -227,19 +298,18 @@ function Choices({ offer }: { offer: Offer }) {
   );
 }
 
-function OfferCard({ offer, index }: { offer: Offer; index: number }) {
-  const { view, actions, def } = useBooking();
+function OfferCard({ offer, index, choices }: { offer: Offer; index: number; choices: ChoiceState }) {
+  const { view } = useBooking();
   const Name = useStill() ? "p" : "h3";
-  const selected = view?.selection?.serviceKey === offer.serviceKey;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const selected = choices.shown?.serviceKey === offer.serviceKey;
+  // Pressed, and not yet the service the server has.
+  const busy = selected && view?.selection?.serviceKey !== offer.serviceKey;
+  const error = !selected && choices.error?.serviceKey === offer.serviceKey ? choices.error.why : null;
   const choose = async () => {
-    if (selected || busy) return;
-    setBusy(true);
-    setError(null);
-    const result = await actions.selectService({ serviceKey: offer.serviceKey, addOns: [], answers: view?.selection?.answers ?? {} });
-    setBusy(false);
-    if (!result.ok) return setError(result.why);
+    if (selected) return;
+    const needs = await choices.change(offer.serviceKey, {});
+    // What this service still needs comes first; the calendar only once it has a price.
+    if (needs.length) return focusField(choiceId(needs[0]!));
     window.setTimeout(() => document.getElementById("bk-schedule")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), 120);
   };
   const card = (
@@ -260,6 +330,7 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
         </div>
         <div className="text-left">
           <PriceLine offer={offer} />
+          {offer.savings ? <p className="mt-1 text-xs font-medium text-emerald-800">You save {moneyExact(offer.savings.cents)}: {offer.savings.label}</p> : null}
           <Split outcome={offer.outcomeFor} />
         </div>
         <ul className="space-y-2 text-left">
@@ -301,7 +372,7 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
           )}
         </button>
         {error ? <p role="alert" className="text-left text-sm text-red-700">{error}</p> : null}
-        {selected ? <Choices offer={offer} /> : null}
+        {selected ? <Choices offer={offer} choices={choices} /> : null}
       </div>
     </div>
   );
@@ -316,7 +387,6 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
       {card}
     </div>
   );
-  void def;
 }
 
 function Comparison({ onClose }: { onClose: () => void }) {
@@ -409,7 +479,13 @@ export function useSchedule() {
     waiting.current = false;
     send({ type: "answer", press, ok: result.ok, ...(result.ok ? {} : { why: result.why }) });
   };
-  return { state, reserved, expired, needed: stillNeeded(state, reserved, expired), pick, look: (date: string) => send({ type: "day", date }), say: (why: string) => send({ type: "need", why }) };
+  // Ticked for the words on screen, for this day: other words or another day start unticked.
+  const [ticked, setTicked] = useState<string | null>(null);
+  const today = view?.sameDay && !expired ? view.sameDay : null;
+  const words = today ? `${today.version}:${reserved?.date}` : null;
+  const agreed = Boolean(today?.accepted || (words && ticked === words));
+  const needed = stillNeeded(state, reserved, expired) ?? (today && !agreed ? "Please read and accept the terms for a same-day visit." : null);
+  return { state, reserved, expired, today, agreed, agree: (on: boolean) => setTicked(on ? words : null), sameDayVersion: today && agreed ? today.version : undefined, needed, pick, look: (date: string) => send({ type: "day", date }), say: (why: string) => send({ type: "need", why }) };
 }
 export type Schedule = ReturnType<typeof useSchedule>;
 
@@ -423,6 +499,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
   // The first day that can be booked: late in a month, the current month may have none left and would look like nothing is open.
   const first = (days?.days.find((d) => d.available) ?? days?.days[0])?.date ?? null;
   const [month, setMonth] = useState<string | null>(null);
+  const sameDays = useMemo(() => new Set((days?.days ?? []).filter((d) => d.sameDay).map((d) => d.date)), [days]);
   const byDate = useMemo(() => new Map((days?.days ?? []).map((d) => [d.date, d.available])), [days]);
   // A chosen day somebody else filled no longer holds the calendar on its month, unless the time on it is already theirs.
   const chosen = date && (byDate.get(date) !== false || view?.schedule?.date === date) ? date : null;
@@ -446,7 +523,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
   // A time that ran out is no longer anybody's: it can be pressed again, like any other.
   const selectedTime = schedule.expired ? null : (view.schedule?.startsAt ?? null);
   const preferredOnly = slots?.some((s) => s.preferredOnly) ?? !days?.capacity;
-  const complete = schedule.needed === null;
+  const complete = schedule.needed === null || (schedule.today !== null && stillNeeded(schedule.state, schedule.reserved, schedule.expired) === null);
   // Another day is on screen while a time is still kept: said, with a way back, so nobody thinks it moved.
   const kept = view.schedule && !schedule.expired && date !== view.schedule.date && choosing === null ? view.schedule : null;
 
@@ -512,11 +589,12 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
                     type="button"
                     disabled={disabled}
                     aria-pressed={isSelected}
-                    aria-label={`${new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}${full ? ", full" : ""}`}
+                    aria-label={`${new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}${full ? ", full" : sameDays.has(day) ? ", today" : ""}`}
                     onClick={() => schedule.look(day)}
                     className={cn("relative grid aspect-square place-items-center rounded-lg text-sm font-medium transition-colors", disabled ? "cursor-not-allowed opacity-30" : "hover:bg-[rgb(var(--bk-brand-rgb)/0.1)]", isSelected && "bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)] shadow-md hover:bg-[var(--bk-brand)]")}
                   >
                     {Number(day.slice(8))}
+                    {sameDays.has(day) && !isSelected ? <span aria-hidden className="absolute bottom-0.5 text-[9px] font-semibold leading-none text-[color:var(--bk-brand-text)]">Today</span> : null}
                     {full && !isSelected ? <span aria-hidden className="absolute bottom-1 h-1 w-1 rounded-full bg-rose-500" /> : null}
                   </button>
                 );
@@ -572,6 +650,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
             <p className="text-xs text-[color:var(--bk-muted-text)]">The time is when the team arrives. The visit itself takes {view.quote ? `about ${Math.round((view.quote.elapsedMinutes / 60) * 2) / 2} hours` : "longer"}.</p>
           </div>
         )}
+        {schedule.today ? <SameDayTerms schedule={schedule} /> : null}
         {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
       </div>
       <div className="border-t border-[color:var(--bk-hairline)] bg-gradient-to-r from-[var(--bk-muted)] to-white p-4 @3xl:p-6">
@@ -617,6 +696,21 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
   );
 }
 
+/** Today's own charge and the company's words for it, ticked before going on. */
+function SameDayTerms({ schedule }: { schedule: Schedule }) {
+  const { view } = useBooking();
+  const charge = view?.quote?.lines.find((line) => line.key === "rush");
+  return (
+    <div id="bk-same-day" className="mt-4 scroll-mt-28 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+      <p className="font-semibold">This visit is today{charge ? `, with a ${moneyExact(charge.amountCents)} same-day charge in the total` : ""}.</p>
+      <label className="mt-2 flex cursor-pointer items-start gap-2">
+        <Checkbox className="mt-0.5 shrink-0" checked={schedule.agreed} disabled={schedule.today?.accepted} onCheckedChange={(on) => schedule.agree(on)} />
+        <span className="[overflow-wrap:anywhere]">{schedule.today?.terms}</span>
+      </label>
+    </div>
+  );
+}
+
 /** The amounts for the time that is chosen: the same ones as the card, the review and the payment. */
 function Amounts() {
   const { view } = useBooking();
@@ -647,21 +741,27 @@ export function ServiceStep() {
   const [error, setError] = useState<string | null>(null);
   const quote = view?.quote;
   const schedule = useSchedule();
+  const choices = useChoices();
 
   const proceed = async () => {
-    if (!view || busy) return;
+    if (!view || busy || choices.pending) return;
     // Says what is still needed instead of leaving a grey button to work out.
     if (!view.selection || !quote) return setError("Choose a service first.");
-    if (!view.request && quote.outcome === "incomplete") return setError(`We need a little more for your price: ${(view.offers.find((o) => o.serviceKey === quote.serviceKey)?.missing ?? []).join(", ") || "answer the questions on the service you chose"}.`);
+    if (!view.request && quote.outcome === "incomplete") {
+      const chosen = view.offers.find((o) => o.serviceKey === quote.serviceKey);
+      if (chosen?.needs.length) focusField(choiceId(chosen.needs[0]!));
+      return setError(`We need a little more for your price: ${(chosen?.missing ?? []).join(", ") || "answer the questions on the service you chose"}.`);
+    }
     if (schedule.needed) {
       schedule.say(schedule.needed);
-      document.getElementById(schedule.state.date ? "bk-time" : "bk-schedule")?.scrollIntoView({ block: "start" });
+      const at = !schedule.state.date ? "bk-schedule" : schedule.today && !schedule.agreed ? "bk-same-day" : "bk-time";
+      document.getElementById(at)?.scrollIntoView({ block: at === "bk-same-day" ? "center" : "start" });
       return;
     }
     setBusy(true);
     setError(null);
     if (!view.request && quote.grandTotalCents !== null) {
-      const accepted = await actions.acceptQuote({ ...quote, grandTotalCents: quote.grandTotalCents }, view.schedule?.startsAt);
+      const accepted = await actions.acceptQuote({ ...quote, grandTotalCents: quote.grandTotalCents }, view.schedule?.startsAt, schedule.sameDayVersion);
       if (!accepted.ok) {
         setBusy(false);
         return setError(accepted.why);
@@ -700,12 +800,12 @@ export function ServiceStep() {
       ) : null}
       {view?.versionNotice ? <Notice tone="warn" title={view.versionNotice} /> : null}
       <div className="mx-auto grid max-w-xl gap-5 @3xl:gap-6">
-        {offers.length === 0 ? <Notice tone="info" title="No services to show yet">{view ? "This page has no services that can be booked right now." : "Saving…"}</Notice> : offers.map((offer, i) => <OfferCard key={offer.serviceKey} offer={offer} index={i} />)}
+        {offers.length === 0 ? <Notice tone="info" title="No services to show yet">{view ? "This page has no services that can be booked right now." : "Saving…"}</Notice> : offers.map((offer, i) => <OfferCard key={offer.serviceKey} offer={offer} index={i} choices={choices} />)}
       </div>
       {view?.selection && quote ? (
         <div id="bk-schedule" className="mx-auto max-w-4xl scroll-mt-28 bk-rise">
           {view.request && view.requestWords ? <div className="mx-auto mb-4 max-w-xl"><Notice tone="info" title={view.requestWords} /></div> : null}
-          <SchedulePicker schedule={schedule} onContinue={() => void proceed()} continueLabel={copy.button || (view.request ? "Continue" : "Continue with this price")} busy={busy} />
+          <SchedulePicker schedule={schedule} onContinue={() => void proceed()} continueLabel={copy.button || (view.request ? "Continue" : "Continue with this price")} busy={busy || choices.pending} />
         </div>
       ) : null}
       {error ? <div className="mx-auto max-w-xl"><Notice tone="bad" title={error} /></div> : null}
@@ -719,7 +819,7 @@ export function ServiceStep() {
         </div>
       ) : null}
       {compare ? <Comparison onClose={() => setCompare(false)} /> : null}
-      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel="Continue" busy={busy || schedule.state.asking !== null} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} priceNote={dueWords(view?.outcome)} />
+      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel="Continue" busy={busy || choices.pending || schedule.state.asking !== null} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} priceNote={dueWords(view?.outcome)} />
     </div>
   );
 }

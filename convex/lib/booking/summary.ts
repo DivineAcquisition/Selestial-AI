@@ -8,6 +8,7 @@
  */
 import { quote as runQuote, scheduleFacts, type QuoteInput } from "../services/engine";
 import { formatCents, scheduleLabel } from "../services/words";
+import { chosenSpaces, scopeFor, spaceWords } from "../services/spaces";
 import type { Schedule, Spec } from "../services/spec";
 import type { HomeFacts, Selection } from "./logic";
 
@@ -58,6 +59,8 @@ function propertyFacts(spec: Spec, home: HomeFacts, selection: Selection | null,
   }
   if (spec.str?.enabled && home.beds !== undefined) out.push({ label: "Beds", value: String(home.beds) });
   if (spec.pricing.method === "per_unit" && selection?.units !== undefined) out.push({ label: "Quantity", value: plural(selection.units, spec.pricing.unitWord) });
+  const spaces = chosenSpaces(spec, selection?.spaces);
+  if (spaces.length) out.push({ label: "Spaces", value: spaceWords(spaces) });
   const levels = spec.modifiers.condition.enabled ? spec.modifiers.condition.levels : [];
   if (levels.length) {
     const level = levels.find((l) => l.id === selection?.condition) ?? levels[0]!;
@@ -120,8 +123,13 @@ export function laterVisit(spec: Spec, input: QuoteInput): number | null {
 
 export function bookingSummary(spec: Spec, input: { displayName?: string; home: HomeFacts; selection: Selection | null; sizeLabel?: string | null; quoteInput?: QuoteInput }): BookingSummary {
   const sections: BookingSummary["sections"] = [];
-  for (const item of spec.included) {
-    const title = item.section?.trim() ?? "";
+  // A focused clean covers the spaces chosen: their tasks, how many of each, and nothing from the rooms left out.
+  const spaces = chosenSpaces(spec, input.selection?.spaces);
+  const included = scopeFor(spec, input.selection?.spaces);
+  for (const item of included) {
+    const own = item.section?.trim() ?? "";
+    const many = spaces.find(({ space, quantity }) => quantity > 1 && space.section?.trim().toLowerCase() === own.toLowerCase())?.quantity;
+    const title = own && many ? `${own} × ${many}` : own;
     let section = sections.find((s) => s.title === title);
     if (!section) sections.push((section = { title, items: [] }));
     section.items.push(item.label);
@@ -140,7 +148,7 @@ export function bookingSummary(spec: Spec, input: { displayName?: string; home: 
     name: input.displayName?.trim() || spec.name,
     description: spec.summary,
     sections,
-    itemCount: spec.included.length,
+    itemCount: included.length,
     excluded: spec.excluded.filter((line) => !bought.has(line.trim().toLowerCase())),
     extras,
     frequency: cadence.kind === "one_time" ? null : cadence.visits,

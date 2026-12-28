@@ -185,6 +185,7 @@ const pricingField: Field = {
     unitCents: num("Price per unit."),
     minimumUnits: num("Least units charged.", 1000),
     laborMinutesPerUnit: num("Labor-minutes per unit.", 10_000),
+    spaces: { type: "array", optional: true, maxItems: 20, items: { type: "object", properties: { label: { type: "string", max: 40, description: "One space, singular: Kitchen, Bedroom." }, unitCents: num("Price for each one."), laborMinutes: num("Labor-minutes for each one.", 10_000), maxQuantity: num("The most one visit covers.", 50), section: { type: "string", optional: true, max: 60, description: "The scope section whose tasks go with it. Defaults to its name." } } } },
     monthlyCents: num("Price per calendar month."),
     basis: { type: "string", optional: true, enum: ["schedule", "included"] },
     schedule: { type: "string", optional: true, enum: SCHEDULES },
@@ -202,7 +203,10 @@ function mergePricing(current: Spec["pricing"], raw: Record<string, unknown>): S
   for (const [key, value] of Object.entries(raw)) {
     if (key === "method" || !(key in start)) continue;
     if (key === "bands") next.bands = (value as { from: number; to?: number; amountCents: number; laborMinutes: number }[]).map((b) => ({ from: b.from, to: b.to ?? null, amountCents: b.amountCents ?? 0, laborMinutes: b.laborMinutes ?? 0 }));
-    else next[key] = value;
+    else if (key === "spaces") {
+      const taken = new Set<string>();
+      next.spaces = (value as { label: string; unitCents?: number; laborMinutes?: number; maxQuantity?: number; section?: string }[]).map((space) => ({ id: uniqueId(space.label, taken), label: space.label, unitCents: space.unitCents ?? 0, laborMinutes: space.laborMinutes ?? 0, maxQuantity: space.maxQuantity ?? 1, section: space.section ?? space.label, conditionApplies: true }));
+    } else next[key] = value;
   }
   return next as Spec["pricing"];
 }

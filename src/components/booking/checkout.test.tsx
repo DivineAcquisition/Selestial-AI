@@ -177,7 +177,7 @@ describe("after it is sent", () => {
 describe("one booking says one thing", () => {
   const money = { grandTotalCents: 22000, dueNowCents: 11000, balanceCents: 11000 };
   const split = describeOutcome({ reason: null, payThenConfirm: false, pendingDate: false, reserves: true, quote: { outcome: "firm", ...money, balanceTerms: "Invoiced after the visit" } });
-  const offer = { serviceKey: "home", serviceName: "Standard clean", name: "Standard clean", summary: "", blurb: "", benefits: [], badge: "", featured: false, included: [], excluded: [], per: "visit", outcome: "firm", ...money, fromCents: null, reasons: [], missing: [], pendingDate: false, outcomeFor: split, request: null, extras: [], conditions: [], frequencies: [], questions: [], unitWord: null };
+  const offer = { serviceKey: "home", serviceName: "Standard clean", name: "Standard clean", summary: "", blurb: "", benefits: [], badge: "", featured: false, included: [], excluded: [], per: "visit", outcome: "firm", ...money, fromCents: null, reasons: [], missing: [], pendingDate: false, outcomeFor: split, request: null, extras: [], conditions: [], frequencies: [], questions: [], unitWord: null, spaces: [], needs: [], savings: null as { cents: number; wasCents: number; label: string } | null };
   const reserved = { date: "2027-01-04", startsAt: Date.UTC(2027, 0, 4, 15), windowMinutes: 60, preferredOnly: false, label: "Monday, January 4", windowLabel: "Arrives 10:00 AM–11:00 AM" };
   const step = (patch: Record<string, unknown>) => {
     mocks.attempt.mockReturnValue(undefined);
@@ -218,6 +218,16 @@ describe("one booking says one thing", () => {
       expect(page).toContain("whether it has 2 or 3 visits");
       expect(page).not.toContain("One time");
     }
+  });
+  it("shows a saving beside the price it was really taken from, and nothing without one", () => {
+    expect(step({ offers: [{ ...offer, savings: { cents: 2000, wasCents: 24000, label: "Spring offer" } }] })).toMatch(/<s[^>]*>\$240<\/s>.*You save \$20\.00: Spring offer/);
+    expect(step({})).not.toMatch(/<s |You save/);
+  });
+  it("asks for the spaces of a focused clean, with each one's price", () => {
+    const page = step({ selection: { serviceKey: "home", addOns: [], answers: {}, spaces: [] }, offers: [{ ...offer, outcome: "incomplete", grandTotalCents: null, needs: ["spaces"], missing: ["At least one space to clean"], spaces: [{ id: "kitchen", label: "Kitchen", priceCents: 6000, max: 1 }, { id: "bedroom", label: "Bedroom", priceCents: 2500, max: 6 }] }] });
+    expect(page).toContain('id="bk-choice-spaces"');
+    expect(page).toContain("Choose at least one");
+    expect(page).toContain("$25 each");
   });
   it("asks to accept a time that moved, and a booking that changed at the same price", () => {
     const states = { quote: "changed" };

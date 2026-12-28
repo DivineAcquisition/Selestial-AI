@@ -44,6 +44,8 @@ export const DEFAULT_BALANCE_TERMS = "Invoiced after the visit.";
 export const OUTCOME_KINDS = [
   /** The price or the choice needs an answer first. */
   "needs_info",
+  /** The service's payment terms are missing from the booking rules, so nobody can book it until the Owner fixes them. */
+  "unavailable",
   /** A person takes it from here. Nothing is reserved and nothing is collected. */
   "request",
   /** Books a held time with nothing due today. */
@@ -81,6 +83,7 @@ export type Outcome = {
 };
 
 export type OutcomeFacts = {
+  unavailable?: boolean;
   reason: RequestReason | null;
   payThenConfirm: boolean;
   quote: { outcome: string; grandTotalCents: number | null; dueNowCents: number; balanceCents: number; balanceTerms: string } | null;
@@ -103,6 +106,7 @@ export function describeOutcome(f: OutcomeFacts): Outcome {
     if (f.payment.needsPerson) return { ...none, ...rest, kind: "recovery", badge: "Needs a person", headline: "Your payment was received. The team will contact you to settle the time. Please don't pay again." };
     return { ...none, ...rest, kind: "paid", badge: "Paid", headline: "Your payment was received. There's nothing more to pay today." };
   }
+  if (f.unavailable) return { ...none, kind: "unavailable", badge: "Not available online", headline: "The payment terms for this service are unavailable. Please contact the company.", why: "The payment terms for this service are unavailable. Please contact the company.", reserves: false };
   if (f.reason) return { ...none, kind: "request", reason: f.reason, badge: REQUEST_BADGES[f.reason], headline: "This sends a request. No time is reserved and nothing is due today.", why: REQUEST_WORDS[f.reason], reserves: false };
   if (!f.quote || total === null) return { ...none, kind: "needs_info", badge: "Priced for you", headline: "Answer a few questions to see the price." };
   const { dueNowCents, balanceCents } = f.quote;

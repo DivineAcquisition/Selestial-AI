@@ -26,7 +26,8 @@ import { VARIABLE_BY_KEY } from "./lib/agreements/variables";
 import { allow } from "./lib/rateLimit";
 import { queueBookingMessage } from "./lib/booking/messages";
 import { blockersOf, catalogOf, FIX_LINKS, readiness, offerNotes } from "./lib/booking/readiness";
-import { bookingAgreementValidator, paymentPolicyValidator } from "./lib/booking/schema";
+import { bookingAgreementValidator, paymentPolicyValidator, sameDayValidator } from "./lib/booking/schema";
+import { policiesUsed } from "./lib/booking/logic";
 import { bookingSettingsOf, normalizeSettings, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS } from "./lib/booking/settings";
 import { unsubscribeLinksConfigured } from "./lib/booking/unsubscribe";
 import { customerName } from "./lib/booking/session";
@@ -244,6 +245,7 @@ export const get = companyQuery({
           included: row.version.spec.included.map((i) => ({ label: i.label, section: i.section ?? null })),
           promotions: row.version.spec.modifiers.promotions.map((p) => ({ id: p.id, label: p.label, approved: p.approved, startsOn: p.startsOn, endsOn: p.endsOn })),
           frequencies: row.version.spec.modifiers.recurring.enabled ? row.version.spec.modifiers.recurring.options.map((o) => scheduleLabel(o.schedule)) : [],
+          schedules: row.version.spec.modifiers.recurring.enabled && row.version.spec.pricing.method !== "recurring_package" ? row.version.spec.modifiers.recurring.options.map((o) => ({ schedule: o.schedule, label: scheduleLabel(o.schedule) })) : [],
           spec: row.version.spec,
         })),
       settings: {
@@ -303,8 +305,9 @@ async function keepLivePolicies(ctx: QueryCtx, companyId: Id<"companies">, befor
   if (!removed.length) return;
   for (const row of await currentExperiences(ctx, companyId, 100)) {
     if (row.status !== "published" || row.publishedVersion === undefined) continue;
-    const live = (await versionRow(ctx, row, row.publishedVersion))?.definition.behavior;
-    const gone = live?.mode === "instant" ? removed.find((policy) => policy.id === live.paymentPolicyId) : undefined;
+    const live = (await versionRow(ctx, row, row.publishedVersion))?.definition;
+    const used = live ? policiesUsed(live) : [];
+    const gone = removed.find((policy) => used.includes(policy.id));
     if (gone) throw userError(`Customers pay with "${gone.label}" on your published form "${row.name}". Choose another payment on that form and publish it, then remove this policy.`);
   }
 }
@@ -334,15 +337,47 @@ export const rules = companyQuery({
       revision: settings.revision,
       limits: SCHEDULING_LIMITS,
       templates: await templateChoices(ctx, ctx.companyId),
+      /** Published services, for choosing which can be booked for the same day, and whether each has a rush charge. */
+      services: (await publishedCatalog(ctx, ctx.companyId)).filter((row) => row.service.status === "active").map((row) => ({ key: row.service.key, name: row.version.spec.name, rush: row.version.spec.modifiers.rush.enabled })),
       // Read the actual version when draft rules differ. Saving a draft never changes a live form.
       forms: await Promise.all((await currentExperiences(ctx, ctx.companyId, 100)).map(async (row) => {
         const published = row.status === "published" && row.publishedVersion !== undefined;
         const live = !published ? null : row.draftDiffers ? (await versionRow(ctx, row, row.publishedVersion!))?.definition : row.draft;
-        return { id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published, liveInstant: live?.behavior.mode === "instant", livePolicyId: live?.behavior.paymentPolicyId ?? null, draftDiffers: row.draftDiffers, publishedVersion: row.publishedVersion ?? null, underWay: underWay.get(row._id)?.length ?? 0, onOlderVersions: (underWay.get(row._id) ?? []).filter((version) => version !== row.publishedVersion).length };
+        return { id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published, liveInstant: live?.behavior.mode === "instant", livePolicyId: live?.behavior.paymentPolicyId ?? null, /** Every policy its services use, the form's and their own: on the draft, and on the page customers see. */ policies: policiesUsed(row.draft), livePolicies: live ? policiesUsed(live) : [], draftDiffers: row.draftDiffers, publishedVersion: row.publishedVersion ?? null, underWay: underWay.get(row._id)?.length ?? 0, onOlderVersions: (underWay.get(row._id) ?? []).filter((version) => version !== row.publishedVersion).length };
       })),
       hasTimes,
       canChange: ctx.role === "owner",
     };
+  },
+});
+
+/** Where people who aren't served yet are waiting, by ZIP code. Their addresses are for the Owner and Managers. */
+export const waitlist = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query("bookingWaitlist")
+      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId))
+      .order("desc")
+      .take(1000);
+    const byZip = new Map<string, { count: number; latest: number }>();
+    for (const row of rows) byZip.set(row.postalCode, { count: (byZip.get(row.postalCode)?.count ?? 0) + 1, latest: Math.max(byZip.get(row.postalCode)?.latest ?? 0, row.createdAt) });
+    const named = ctx.role === "owner" || ctx.role === "manager";
+    return {
+      total: rows.length,
+      areas: [...byZip].map(([postalCode, row]) => ({ postalCode, ...row })).sort((a, b) => b.count - a.count || b.latest - a.latest).slice(0, 100),
+      people: named ? rows.slice(0, 200).map((row) => ({ id: row._id, email: row.email, postalCode: row.postalCode, createdAt: row.createdAt })) : [],
+    };
+  },
+});
+
+/** Takes someone off the waitlist: they were told, or asked not to be. */
+export const leaveWaitlist = managerMutation({
+  args: { id: v.id("bookingWaitlist") },
+  handler: async (ctx, args) => {
+    const row = await owned(ctx, args.id);
+    await ctx.db.delete(row._id);
+    return { ok: true };
   },
 });
 
@@ -667,7 +702,7 @@ export const saveRules = ownerMutation({
     expectedRevision: v.number(),
     handle: v.optional(v.string()),
     profile: v.object({ displayName: v.string(), phone: v.optional(v.string()), email: v.optional(v.string()), website: v.optional(v.string()), logo: v.optional(v.id("_storage")), brandColor: v.string(), accentColor: v.string(), mailingAddress: v.optional(v.string()) }),
-    scheduling: v.object({ mode: v.union(v.literal("capacity"), v.literal("request")), noticeHours: v.number(), horizonDays: v.number(), slotMinutes: v.number(), holdMinutes: v.number(), defaultWindowMinutes: v.number(), payForPreferred: v.optional(v.boolean()) }),
+    scheduling: v.object({ mode: v.union(v.literal("capacity"), v.literal("request")), noticeHours: v.number(), horizonDays: v.number(), slotMinutes: v.number(), holdMinutes: v.number(), defaultWindowMinutes: v.number(), payForPreferred: v.optional(v.boolean()), sameDay: v.optional(sameDayValidator) }),
     paymentPolicies: v.array(paymentPolicyValidator),
     agreements: v.array(bookingAgreementValidator),
   },
@@ -675,7 +710,10 @@ export const saveRules = ownerMutation({
     const row = await settingsRow(ctx, ctx.companyId);
     const current = row?.revision ?? 0;
     if (current !== args.expectedRevision) throw userError("The booking rules were changed somewhere else. Reload to see the latest.");
-    const next = normalizeSettings(args);
+    // A service taken out of Services since the rules were opened quietly leaves the same-day list.
+    const live = new Set(args.scheduling.sameDay ? (await publishedCatalog(ctx, ctx.companyId)).filter((s) => s.service.status === "active").map((s) => s.service.key) : []);
+    const scheduling = args.scheduling.sameDay ? { ...args.scheduling, sameDay: { ...args.scheduling.sameDay, serviceKeys: args.scheduling.sameDay.serviceKeys.filter((key) => live.has(key)) } } : args.scheduling;
+    const next = normalizeSettings({ ...args, scheduling }, row ?? undefined);
     await keepLivePolicies(ctx, ctx.companyId, row?.paymentPolicies ?? [], next.paymentPolicies);
     if (next.handle) {
       const taken = await ctx.db

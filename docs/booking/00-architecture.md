@@ -363,3 +363,52 @@ new fields the next time it changes. Nothing is migrated.
 
 **Verified by** `convex/bookingOffers.test.ts`, `src/components/booking/schedule-state.test.ts`, `checkout.test.tsx`, and in a
 browser `tests/booking/offers.e2e.ts`.
+
+## 11. What an Owner can set for each offer (January 2027)
+
+Everything here is optional and off, or the same as before, until an Owner sets it. A form or a rule saved earlier has none
+of these fields and behaves as it did.
+
+**Payment, per service** (`services.offered[].paymentPolicyId`, on the card in the builder). Absent: the form's policy. Null:
+nothing is paid online for this one. Otherwise a policy from the booking rules, by id. `policyIdFor` in `lib/booking/logic.ts` is
+the only place it is resolved, so the card, the acceptance, the invoice, readiness and the provider's minimum agree. A policy a
+published form's service uses can't be removed from the rules. One lost some other way blocks publishing, names the card, and
+stops only that service. A request collects nothing whatever is chosen.
+
+**Savings.** A card shows a lower price beside the old one only when the engine took an approved discount off that very quote.
+The old price is the engine's for the same scope without it. A code, a campaign or a claim is never a saving.
+
+**Focused cleaning** (pricing method `spaces` in Services, `lib/services/spaces.ts`). Each space has a price, a time, the most per
+visit, whether the condition changes it, and the scope section whose tasks go with it. At least one has to be chosen. There is
+no base for the whole home, and a space can't also be sold as an extra. The condition, the minimum charge and everything after
+follow the engine's usual order. The spaces chosen decide the scope on the review, the invoice lines, the agreement's areas, the
+visit's time and the crew's checklist. Looking at another service and coming back keeps them. The size of the home doesn't stop
+a focused clean.
+
+**Same-day visits** (`scheduling.sameDay`, `lib/booking/sameDay.ts`). The Owner chooses the services, the cutoff on the company's
+clock, the words a customer accepts, and, only if they want it, a shorter notice for today. The charge is the service's rush charge
+from Services, added once. Today is offered only as a time a crew is really held for, never as a request. The rule is checked
+when the time is chosen, when it is accepted (with the version of the words) and before paying. Something accepted before the
+cutoff can still be paid while its time is held. Another date drops the charge and the acceptance. A visit chosen before midnight
+for the next day doesn't become a same-day one when the clock passes it.
+
+**The size.** Bedrooms go from a studio to 5 as buttons, and any other number is typed, up to 20. Bathrooms count by halves. Zero
+and half baths are kept. A home past what is priced online gets a short form (about how large, a note) instead of a price, a
+calendar and an address: `askForQuote` opens one Sales task. Coverage and contact details are still asked first.
+
+**Questions.** Type of home, floors, pets, parking and access can be added with one press. Each keeps one id, so none is asked
+twice. Parking and access go to the crew alone.
+
+**Links** (`lib/booking/entry.ts`). `?service=`, `?size=` and `?every=` open the page with a choice already made. The card in the
+builder writes them. Each is checked against the published version when the ZIP code is; anything not offered there is left out.
+Nothing else in an address is read, so a price, a discount, a promise or a name can't arrive that way. A booking already open in
+the browser is not changed by a link.
+
+**Policies** (`content.policies`). Links to the company's own https pages, shown at checkout. One marked as required must be ticked
+before paying or confirming; the name, address and time are kept on the session. The signed agreement is separate and unchanged.
+
+**The waitlist** (`behavior.waitlist`, table `bookingWaitlist`). Outside the area, a visitor can leave an email for that ZIP code. It
+makes no customer, task or booking and is not marketing permission. Booking Forms shows the Owner and Managers who is waiting.
+Nothing is sent from it: telling people is still a person's job.
+
+**Verified by** `convex/bookingOfferRules.test.ts`, `convex/lib/services/engine.test.ts`, and in a browser `tests/booking/choices.e2e.ts`.

@@ -35,7 +35,8 @@ import { allow } from "../rateLimit";
 import { ensureCustomer, ensureProperty } from "./handoff";
 import { funnel } from "./funnel";
 import { matchesAccepted, matchesAcceptedPrice } from "./logic";
-import { customerName, finishReason, load, timeLater } from "./session";
+import { termsAccepted } from "./sameDay";
+import { customerName, finishReason, load, policiesPending, timeLater, type Loaded } from "./session";
 import { liveTaskByKey, openTask } from "../taskState";
 
 const MINUTE = 60_000;
@@ -56,10 +57,23 @@ export function invoiceLines(quote: NonNullable<Doc<"bookingSessions">["quote"]>
     const discount = line.amountCents < 0;
     // More than one of an extra says how many on the invoice too ("2 × $25.00 per oven"), as the customer's review does.
     const many = line.kind === "add_on" && line.detail && !line.detail.startsWith("1 × ") ? ` (${line.detail})` : "";
-    const label = line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : `${line.label}${many}`;
+    const label = line.key.startsWith("space:") ? `${serviceName}: ${line.label} (${line.detail})` : line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : `${line.label}${many}`;
     lines.push({ id: `bk${i}`, kind: discount ? "discount" : line.kind === "add_on" ? "item" : "service", description: label.slice(0, 190), quantity: 1, unitCents: line.amountCents, amountCents: line.amountCents, taxable, ...(line.kind === "base" ? { serviceId: quote.serviceKey } : {}) });
   }
   return cleanLines(lines);
+}
+
+/**
+ * Why a visit booked for today can't be paid for any more, or null. The cutoff was checked when the time was chosen and
+ * when its terms were accepted; what was accepted in time is still theirs while it is held. A rule that was turned off,
+ * a service taken out of it, new words, or a start that has passed stop it here.
+ */
+function sameDayStop(session: Doc<"bookingSessions">, L: Loaded): string | null {
+  const time = session.schedule;
+  if (!time?.sameDay) return null;
+  const rule = L.settings.scheduling.sameDay;
+  if (!rule || !session.selection || !rule.serviceKeys.includes(session.selection.serviceKey) || time.startsAt <= Date.now()) return "Today can't be booked any more, so nothing was charged. Please choose another day.";
+  return termsAccepted(L, time, session.sameDayAccepted) ? null : "The terms for a same-day visit changed, so nothing was charged. Please read and accept them first.";
 }
 
 /**
@@ -95,6 +109,9 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
   if (!matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt)) return { refused: "The arrival time changed. Review and accept it before paying." };
   if (quote.dueNowCents <= 0) throw userError("Nothing needs to be paid now.");
+  const today = sameDayStop(session, L);
+  if (today) return { refused: today };
+  if (policiesPending(session, L)) throw userError("Please acknowledge the policies first.");
   const later = timeLater(session, L, quote);
   if (session.capacityState !== "held" && !later) throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
   if (session.agreementState === "pending") throw userError("Please sign the agreement first.");
@@ -219,7 +236,11 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   if (session.paymentId !== paymentId || payment.invoiceId !== session.invoiceId || !invoice || invoice.status !== "open") return { ok: false, why: "This checkout was replaced by a newer one. Reload the page to continue." };
   if (session.inArea !== true) return stop("The service area for this booking changed, so nothing was charged. Check your ZIP code and address.");
   if (!quote || !matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price, the amount due today changed or your time did, so nothing was charged. Please review and accept it.");
-  if (session.capacityState !== "held" && !timeLater(session, await load(ctx, session, (await ctx.db.get(session.companyId))!), quote)) return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
+  const L = await load(ctx, session, (await ctx.db.get(session.companyId))!);
+  const today = sameDayStop(session, L);
+  if (today) return stop(today);
+  if (policiesPending(session, L)) return stop("Please acknowledge the policies before paying.");
+  if (session.capacityState !== "held" && !timeLater(session, L, quote)) return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
   if (session.agreementState === "pending") return stop("Please sign the agreement before paying.");
   const online = await onlinePaymentState(ctx, session.companyId);
   if (online.provider !== (payment.square ? "square" : "stripe") || !online.ready) return stop("This company's online payments changed, so nothing was charged. Please start the payment again.");

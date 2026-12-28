@@ -6,12 +6,13 @@
  * each says where it comes from and links there, so changing display words can't change what is sold.
  */
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { Field, TextArea, TextInput } from "@/components/app/form";
 import { Notice, Segmented, Toggle } from "@/components/app/services/shared";
 import { ArrowDown, ArrowSquareOut as ExternalLink, ArrowUp, Plus, Trash } from "@phosphor-icons/react";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { copyText } from "@/lib/app/clipboard";
 import { cn } from "@/lib/utils";
 
 import {
@@ -20,7 +21,7 @@ import {
   defaultDefinition,
   FIELD_TYPE_LABELS,
   FIELD_TYPES,
-  LIMITS,
+  LIMITS, QUESTION_PRESETS,
   RADII,
   SECTION_LABELS,
   SECTION_PLACES,
@@ -41,10 +42,12 @@ import { Disclosure, StoredNumberField } from "@/components/ui/fields";
 
 export type BuilderData = {
   kind: ExperienceKind;
-  services: { key: string; id: string; name: string; category: string; summary: string; method: string; startingCents: number | null; version: number; included: { label: string; section: string | null }[]; promotions: { id: string; label: string; approved: boolean }[]; frequencies: string[] }[];
+  services: { key: string; id: string; name: string; category: string; summary: string; method: string; startingCents: number | null; version: number; included: { label: string; section: string | null }[]; schedules?: { schedule: string; label: string }[]; promotions: { id: string; label: string; approved: boolean }[]; frequencies: string[] }[];
   settings: { handle: string | null; profile: { displayName: string; brandColor: string; accentColor: string; phone?: string; email?: string; website?: string }; paymentPolicies: { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[]; agreements: { id: string; label: string }[]; scheduling: { mode: string; noticeHours: number; horizonDays: number; holdMinutes: number } };
   inherited: { timezone: string; serviceAreas: number; excludedAreas?: number; radii?: number; hours: { weekday: number; startMinute: number; endMinute: number }[]; canPayByCard: boolean; paymentProvider?: "stripe" | "square"; stripeTestMode?: boolean; plan: string | null };
   canEdit: boolean;
+  /** The published page's address, or null while it isn't live. */
+  url?: string | null;
   /** What each service's card does for a customer, and where that is changed (convex/lib/booking/readiness.ts offerNotes). */
   offers?: Record<string, { kind: string; badge: string; why: string | null; link: { href: string; label: string } | null }>;
   /** The size cards the preview shows now, worked out from the services. */
@@ -294,6 +297,72 @@ function OnThePage({ note }: { note?: NonNullable<BuilderData["offers"]>[string]
   );
 }
 
+const INHERIT = "form";
+const NOTHING = "none";
+
+/** What this service asks for when it is booked. "Same as the form" and "nothing" are different choices, and say so. */
+function ServicePayment({ def, change, data, index }: Omit<Props, "selected"> & { index: number }) {
+  const own = def.services.offered[index].paymentPolicyId;
+  const policies = data.settings.paymentPolicies;
+  const form = policies.find((p) => p.id === def.behavior.paymentPolicyId);
+  const chosen = own === undefined ? form : policies.find((p) => p.id === own);
+  const gone = Boolean(own) && !chosen;
+  const hint = gone
+    ? "The policy this service used was removed from the booking rules. Customers can't book it until you choose another."
+    : own === null
+      ? "Nothing is charged online for this service, whatever the form asks."
+      : chosen
+        ? policyWordsFor(chosen)
+        : "Nothing is charged online; the visit is invoiced as usual.";
+  return (
+    <Field label="Payment for this service" hint={hint}>
+      <Select
+        value={own === undefined ? INHERIT : own === null ? NOTHING : `policy:${own}`}
+        onValueChange={(next) =>
+          change((d) => {
+            const card = d.services.offered[index];
+            if (!next || next === INHERIT) delete card.paymentPolicyId;
+            else card.paymentPolicyId = next === NOTHING ? null : next.slice("policy:".length);
+          })
+        }
+        options={[{ value: INHERIT, label: `Same as the form (${form?.label ?? "no payment online"})` }, { value: NOTHING, label: "No payment online" }, ...policies.map((p) => ({ value: `policy:${p.id}`, label: p.label }))]}
+        searchable="auto"
+      />
+    </Field>
+  );
+}
+
+/** A link that opens the page with this service, a size or a schedule already picked. Customers still give their ZIP code and can change all of it. */
+function CardLink({ def, data, serviceKey, frequencies }: { def: Definition; data: BuilderData; serviceKey: string; frequencies: { schedule: string; label: string }[] }) {
+  const [size, setSize] = useState("");
+  const [every, setEvery] = useState("");
+  const [copied, setCopied] = useState(false);
+  if (!data.url) return <p className="text-sm text-muted-foreground">Publish this form to get a link that opens it with this service chosen.</p>;
+  const url = `${data.url}?${new URLSearchParams({ service: serviceKey, ...(size ? { size } : {}), ...(every && def.services.showFrequencies ? { every } : {}) }).toString()}`;
+  const sizes = (data.sizeCards ?? []).filter((card) => !card.key.endsWith("-custom"));
+  return (
+    <Disclosure title="Link to this service" summary="For ads, texts and your website">
+      <div className="grid gap-3">
+        {sizes.length ? (
+          <Field label="Size">
+            <Select value={size} onValueChange={(next) => setSize(next ?? "")} options={sizes.map((card) => ({ value: card.key, label: card.label }))} emptyLabel="They choose" placeholder="They choose" searchable="auto" />
+          </Field>
+        ) : null}
+        {frequencies.length && def.services.showFrequencies ? (
+          <Field label="How often">
+            <Select value={every} onValueChange={(next) => setEvery(next ?? "")} options={frequencies.map((f) => ({ value: f.schedule, label: f.label }))} emptyLabel="They choose" placeholder="They choose" searchable="auto" />
+          </Field>
+        ) : null}
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs [overflow-wrap:anywhere] text-strong">{url}</p>
+        <button type="button" onClick={async () => { setCopied(await copyText(url)); window.setTimeout(() => setCopied(false), 2000); }} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          {copied ? "Copied" : "Copy link"}
+        </button>
+        <p className="text-xs text-muted-foreground">Add your own utm_campaign words for ads. A price or a discount can&apos;t be put in a link: those come from Services. Only what the published page offers is opened.</p>
+      </div>
+    </Disclosure>
+  );
+}
+
 function ServiceCardPanel({ def, change, data, serviceKey }: Props & { serviceKey: string }) {
   const index = def.services.offered.findIndex((o) => o.serviceKey === serviceKey);
   const svc = data.services.find((s) => s.key === serviceKey);
@@ -308,6 +377,7 @@ function ServiceCardPanel({ def, change, data, serviceKey }: Props & { serviceKe
       <Text label="Display name" value={o.displayName} max={LIMITS.name} onChange={(v) => change((d) => void (d.services.offered[index].displayName = v))} />
       <Text label="One-line description" value={o.blurb} max={LIMITS.blurb} area onChange={(v) => change((d) => void (d.services.offered[index].blurb = v))} />
       <Text label="Card label (featured card only)" value={o.badge} max={30} onChange={(v) => change((d) => void (d.services.offered[index].badge = v))} />
+      {def.behavior.mode === "instant" ? <ServicePayment def={def} change={change} data={data} index={index} /> : null}
       <Toggle label="Featured" checked={def.services.featuredKey === serviceKey} onChange={(v) => change((d) => void (d.services.featuredKey = v ? serviceKey : null))} />
       <div className="space-y-2">
         <p className="text-sm font-medium text-strong">Benefit lines</p>
@@ -334,6 +404,7 @@ function ServiceCardPanel({ def, change, data, serviceKey }: Props & { serviceKe
           ) : null}
         </div>
       </div>
+      <CardLink def={def} data={data} serviceKey={serviceKey} frequencies={svc?.schedules ?? []} />
     </Panel>
   );
 }
@@ -460,6 +531,7 @@ function SimpleTextPanel({ def, change, which }: Props & { which: "promo" | "out
         <Text label="Title" value={def.content.outOfAreaTitle} max={LIMITS.title} onChange={(v) => change((d) => void (d.content.outOfAreaTitle = v))} />
         <Text label="Text" value={def.content.outOfAreaBody} max={LIMITS.subtitle} area onChange={(v) => change((d) => void (d.content.outOfAreaBody = v))} />
         <Segmented label="What they can do" value={def.behavior.outOfArea} options={[{ id: "request", label: "Ask about future service" }, { id: "contact_only", label: "Contact you directly" }]} onChange={(v) => change((d) => void (d.behavior.outOfArea = v))} />
+        <Toggle label="Offer a waitlist" description="They can leave an email to hear if you start serving their ZIP code. It isn't a question for the team, a customer or a permission for marketing. See who is waiting in Booking Forms." checked={def.behavior.waitlist === true} onChange={(v) => change((d) => { if (v) d.behavior.waitlist = true; else delete d.behavior.waitlist; })} />
       </Panel>
     );
   }
@@ -518,6 +590,23 @@ function QuestionsPanel({ def, change, data }: Props) {
           <Plus aria-hidden /> Add a question
         </button>
       ) : null}
+      {(() => {
+        // One press for the usual property questions. One already asked isn't offered again.
+        const left = QUESTION_PRESETS.filter((preset) => !qs.some((q) => q.id === preset.id));
+        return left.length && qs.length < LIMITS.questions ? (
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-strong">Add a usual question</p>
+            <div className="flex flex-wrap gap-1.5">
+              {left.map((preset) => (
+                <button key={preset.id} type="button" onClick={() => change((d) => void d.behavior.questions.push(structuredClone(preset)))} className={buttonVariants({ variant: "outline", size: "xs" })}>
+                  <Plus aria-hidden /> {preset.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">Parking and how the team gets in are shown only to the assigned crew.</p>
+          </div>
+        ) : null;
+      })()}
       <div className="flex justify-end border-t border-border pt-3">
         <ResetButton onReset={() => change((d) => void (d.behavior.questions = defaultDefinition(data.kind).behavior.questions))} />
       </div>
@@ -600,6 +689,38 @@ function policyWordsFor(policy: BuilderData["settings"]["paymentPolicies"][numbe
   return `${policyWords(policy)}.${policy.balanceTerms ? ` The rest: ${policy.balanceTerms.replace(/\.?$/, ".")}` : ""}`;
 }
 
+/** Links to the company's own policies, shown before booking. Separate from the agreement, which is signed. */
+function PolicyLinks({ def, change }: Pick<Props, "def" | "change">) {
+  const policies = def.content.policies ?? [];
+  const set = (index: number, patch: Partial<(typeof policies)[number]>) => change((d) => void Object.assign(d.content.policies![index]!, patch));
+  return (
+    <Disclosure title="Policies to show" summary={policies.length ? policies.map((p) => `${p.label || "Untitled"}${p.acknowledge ? " (must be accepted)" : ""}`).join(" · ") : "None linked"}>
+      <div className="grid gap-3">
+        <p className="text-sm text-muted-foreground">Cancellation, satisfaction or privacy pages on your own site. Customers read them before booking; what you publish here is what they are shown.</p>
+        {policies.map((p, i) => (
+          <div key={p.id} className="space-y-2 rounded-lg border border-border p-3">
+            <Field label="Name">
+              <TextInput value={p.label} maxLength={LIMITS.policyLabel} placeholder="Cancellation policy" onChange={(e) => set(i, { label: e.target.value })} />
+            </Field>
+            <Field label="Link">
+              <TextInput value={p.url} maxLength={LIMITS.policyUrl} inputMode="url" placeholder="https://example.com/cancellation" onChange={(e) => set(i, { url: e.target.value })} />
+            </Field>
+            <Toggle label="Customers must accept it to book" checked={p.acknowledge} onChange={(v) => set(i, { acknowledge: v })} />
+            <button type="button" onClick={() => change((d) => { d.content.policies!.splice(i, 1); if (!d.content.policies!.length) delete d.content.policies; })} className={buttonVariants({ variant: "ghost", size: "xs" })}>
+              <Trash aria-hidden /> Remove
+            </button>
+          </div>
+        ))}
+        {policies.length < LIMITS.policies ? (
+          <button type="button" onClick={() => change((d) => void (d.content.policies = [...(d.content.policies ?? []), { id: uid("policy"), label: "", url: "", acknowledge: false }]))} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Plus aria-hidden /> Add a policy
+          </button>
+        ) : null}
+      </div>
+    </Disclosure>
+  );
+}
+
 function BehaviorPanel({ def, change, data }: Props) {
   const b = def.behavior;
   const policy = data.settings.paymentPolicies.find((p) => p.id === b.paymentPolicyId);
@@ -644,6 +765,7 @@ function BehaviorPanel({ def, change, data }: Props) {
       <Field label="Agreement to sign" hint="An approved customer template from Company Agreements, filled with each booking's facts.">
         <Select value={b.agreementId ?? ""} onValueChange={(next) => change((d) => void (d.behavior.agreementId = (next ?? "") || null))} options={data.settings.agreements.map((a) => ({ value: a.id, label: a.label }))} emptyLabel="None" placeholder="None" searchable="auto" />
       </Field>
+      <PolicyLinks def={def} change={change} />
       <Segmented label="Property details are taken" value={b.detailsTiming} options={[{ id: "before_payment", label: "Before payment" }, { id: "after_payment", label: "After payment" }]} onChange={(v) => change((d) => void (d.behavior.detailsTiming = v))} />
       {b.detailsTiming === "after_payment" ? <Notice tone="info" title="Paid bookings wait for their details">A visit is created only once the customer adds them. Until then the booking shows as &ldquo;payment received, details incomplete&rdquo;.</Notice> : null}
       <Field label="Apply a promotion" hint="Only approved promotions on the offered services, inside their dates.">

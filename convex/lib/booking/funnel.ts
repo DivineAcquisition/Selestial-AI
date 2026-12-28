@@ -16,6 +16,7 @@ export const FUNNEL_EVENTS = [
   "payment_verified",
   "booking_confirmed",
   "request_sent",
+  "waitlist_joined",
   "needs_attention",
   "recovery_offered",
   "recovery_completed",

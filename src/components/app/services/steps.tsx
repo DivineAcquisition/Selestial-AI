@@ -191,6 +191,7 @@ const METHOD_LOOK: Record<PricingMethod, { Icon: LucideIcon; example: string }> 
   hourly_per_crew: { Icon: Users, example: "$80 × hours on site, whole crew" },
   per_area: { Icon: Square, example: "$0.08 × square feet" },
   per_unit: { Icon: ListChecks, example: "$12 × windows" },
+  spaces: { Icon: LayoutGrid, example: "Kitchen $60, bedrooms $25 each" },
   recurring_package: { Icon: RefreshCw, example: "$480 a month on a schedule" },
   custom_quote: { Icon: Footprints, example: "Walkthrough first, then a price" },
 };
@@ -224,7 +225,9 @@ function MethodPicker({ value, onPick, disabled }: { value: PricingMethod; onPic
 /** The base of a usual job, worked out by the engine from what is typed: "4 cleaner-hours × $45.00 = $180.00". */
 function UsualJob({ spec }: { spec: Spec }) {
   const result = useMemo(() => quote(spec, defaultInput(spec)), [spec]);
-  const base = result.lines.find((l) => l.kind === "base");
+  const parts = result.lines.filter((l) => l.kind === "base");
+  // A focused clean has one line per space; they are its base together.
+  const base = parts.length > 1 ? { detail: parts.map((l) => `${l.label} ${l.detail}`).join(" + "), amountCents: parts.reduce((sum, l) => sum + l.amountCents, 0) } : parts[0];
   // A fixed price is its own working-out; saying "$150 per visit = $150" adds nothing.
   if (!base || !base.detail || base.amountCents <= 0 || spec.pricing.method === "fixed") return null;
   return (
@@ -234,6 +237,53 @@ function UsualJob({ spec }: { spec: Spec }) {
       <span className="text-strong">{base.detail}</span>
       <span className="font-semibold tabular-nums text-strong">= {formatCents(base.amountCents)}</span>
     </p>
+  );
+}
+
+/**
+ * The spaces a customer picks from in a focused clean: what each costs and takes, how many, whether the property's
+ * condition changes it, and which of the listed tasks go with it. There is no base price: what is chosen is the service.
+ */
+function SpacesEditor({ spec, edit, disabled }: StepProps) {
+  if (spec.pricing.method !== "spaces") return null;
+  const { spaces } = spec.pricing;
+  const sections = [...new Set(spec.included.map((item) => item.section?.trim()).filter((s): s is string => Boolean(s)))];
+  const write = (next: typeof spaces) => edit((s) => ({ ...s, pricing: { method: "spaces", spaces: next } }));
+  const set = (index: number, patch: Partial<(typeof spaces)[number]>) => write(spaces.map((space, i) => (i === index ? { ...space, ...patch } : space)));
+  const add = () => {
+    const taken = new Set(spaces.map((space) => space.id));
+    let n = spaces.length + 1;
+    while (taken.has(`space-${n}`)) n += 1;
+    write([...spaces, { id: `space-${n}`, label: "", unitCents: 0, laborMinutes: 30, maxQuantity: 1, section: null, conditionApplies: true }]);
+  };
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      <p className="text-sm text-muted-foreground">Customers choose at least one. Set the least a visit costs under Adjustments, as the minimum charge.</p>
+      {spaces.map((space, i) => (
+        <fieldset key={space.id} disabled={disabled} className="grid items-start gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
+          <legend className="px-1 text-sm font-medium text-strong">{space.label || `Space ${i + 1}`}</legend>
+          <Field label="Name">
+            <TextInput value={space.label} disabled={disabled} maxLength={40} placeholder="Kitchen, Bathroom, Bedroom" onChange={(event) => set(i, { label: event.target.value })} />
+          </Field>
+          <MoneyInput label="Price" unit="for each one" cents={space.unitCents} disabled={disabled} onCents={(c) => set(i, { unitCents: c ?? 0 })} />
+          <NumberInput label="Time" unit="cleaner-minutes each" disabled={disabled} value={space.laborMinutes} onValue={(v) => set(i, { laborMinutes: v ?? 0 })} />
+          <Stepper label="Most per visit" value={space.maxQuantity} min={1} max={50} disabled={disabled} onValue={(maxQuantity) => set(i, { maxQuantity })} />
+          <label className="grid grid-cols-1 gap-1.5 text-sm">
+            <span className="font-medium text-strong">Tasks that go with it</span>
+            <Select value={space.section ?? ""} disabled={disabled} onValueChange={(next) => set(i, { section: next || null })} options={[...new Set([...sections, ...(space.section ? [space.section] : [])])].map((s) => ({ value: s, label: s }))} emptyLabel="None listed" placeholder="None listed" searchable="auto" />
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Toggle label="Condition changes it" checked={space.conditionApplies} disabled={disabled} onChange={(conditionApplies) => set(i, { conditionApplies })} />
+            <button type="button" disabled={disabled} onClick={() => write(spaces.filter((_, n) => n !== i))} className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-strong">
+              Remove
+            </button>
+          </div>
+        </fieldset>
+      ))}
+      <button type="button" disabled={disabled || spaces.length >= 20} onClick={add} className="w-fit text-sm font-medium text-brand-300 hover:underline">
+        Add a space
+      </button>
+    </div>
   );
 }
 
@@ -298,6 +348,7 @@ export function PricingStep({ spec, edit, disabled }: StepProps) {
             <NumberInput label="Set-up time" unit="cleaner-minutes" disabled={disabled} value={p.baseLaborMinutes} onValue={(v) => setP({ baseLaborMinutes: v ?? 0 })} />
           </div>
         ) : null}
+        {p.method === "spaces" ? <SpacesEditor spec={spec} edit={edit} disabled={disabled} /> : null}
         {p.method === "recurring_package" ? (
           <div className="grid grid-cols-1 gap-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

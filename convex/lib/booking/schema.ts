@@ -49,6 +49,19 @@ export type BookingAgreementRule = typeof bookingAgreementValidator.type;
 
 export const SCHEDULING_MODES = ["capacity", "request"] as const;
 
+/** Visits booked for the same day (sameDay.ts). Absent: today follows the ordinary notice. */
+export const sameDayValidator = v.object({
+  /** The services that may be booked for today, by key. */
+  serviceKeys: v.array(v.string()),
+  /** Minutes past midnight on the company's clock from which today can't be chosen any more. */
+  cutoffMinute: v.number(),
+  /** Today's own notice, in hours. Absent: the ordinary notice, which usually leaves nothing today. */
+  noticeHours: v.optional(v.number()),
+  /** What a customer accepts before booking for today, in the company's words, and which version of them this is. */
+  terms: v.string(),
+  termsVersion: v.number(),
+});
+
 export const bookingSettingsFields = {
   companyId: v.id("companies"),
   /** The company's public handle in booking links: /b/<handle>/<experience>. Lower case, unique. */
@@ -83,6 +96,7 @@ export const bookingSettingsFields = {
     defaultWindowMinutes: v.number(),
     /** Customers pay for a time nobody could hold for them, and a person confirms it afterwards. Absent: such a booking is a request and takes no money. */
     payForPreferred: v.optional(v.boolean()),
+    sameDay: v.optional(sameDayValidator),
   }),
   paymentPolicies: v.array(paymentPolicyValidator),
   agreements: v.array(bookingAgreementValidator),
@@ -229,11 +243,15 @@ export const bookingTables = {
         schedule: v.optional(v.string()),
         /** For a per-unit service (rooms, windows): how many. */
         units: v.optional(v.number()),
+        /** For a focused clean: the spaces chosen, and how many of each. */
+        spaces: v.optional(v.array(v.object({ id: v.string(), quantity: v.number() }))),
         addOns: v.array(v.object({ id: v.string(), quantity: v.number() })),
         /** Answers to the service's own quoting questions, by question id, shared across services. */
         answers: v.record(v.string(), v.union(v.string(), v.number(), v.boolean())),
       }),
     ),
+    /** The spaces picked for each focused clean, so looking at another service and coming back keeps them. */
+    spacesBefore: v.optional(v.array(v.object({ serviceKey: v.string(), spaces: v.array(v.object({ id: v.string(), quantity: v.number() })) }))),
     quote: v.optional(sessionQuoteValidator),
     /** The quote the customer accepted, exactly as shown. A later change asks them again. */
     accepted: v.optional(v.object({ inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.number(), version: v.number(), acceptedAt: v.number(), termsHash: v.optional(v.string()), serviceKey: v.optional(v.string()), startsAt: v.optional(v.number()) })),
@@ -249,8 +267,16 @@ export const bookingTables = {
         holdId: v.optional(v.id("bookingHolds")),
         /** It was reserved until another choice made the booking a request. Reserved again if that choice is undone. */
         wasHeld: v.optional(v.boolean()),
+        /** Chosen on the day itself, under the same-day rule. */
+        sameDay: v.optional(v.boolean()),
       }),
     ),
+    /** The policies this customer acknowledged, as they were named and linked, and when. */
+    policiesAccepted: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), at: v.number() }))),
+    /** What they wrote when asking for a custom quote. For the office, never for analytics. */
+    quoteNotes: v.optional(v.string()),
+    /** The same-day words this customer accepted, for that date. Cleared when the date changes. */
+    sameDayAccepted: v.optional(v.object({ version: v.number(), date: v.string(), at: v.number() })),
     /** lat/lng: found by the background lookup (convex/coverage.ts locateSession) when a coverage circle needs them. */
     address: v.optional(v.object({ line1: v.string(), line2: v.optional(v.string()), city: v.string(), region: v.string(), postalCode: v.string(), lat: v.optional(v.number()), lng: v.optional(v.number()) })),
     /** The address's map lookup, for companies that serve a distance: still running, or no location was found. */
@@ -353,6 +379,22 @@ export const bookingTables = {
     ipHash: v.optional(v.string()),
     userAgent: v.optional(v.string()),
   }).index("by_company_session", ["companyId", "sessionId"]),
+
+  /**
+   * People outside the service area who asked to hear when it reaches them (`behavior.waitlist`). Not customers, not a
+   * request and not a permission for anything else: one address and one ZIP code, with the words they agreed to.
+   */
+  bookingWaitlist: defineTable({
+    companyId: v.id("companies"),
+    experienceId: v.id("bookingExperiences"),
+    postalCode: v.string(),
+    email: v.string(),
+    /** The exact words shown beside the button. */
+    disclosure: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_company_postal_email", ["companyId", "postalCode", "email"]),
 
   /** The booking funnel, step by step. Holds no personal information. Test sessions are marked and counted apart. */
   bookingEvents: defineTable({

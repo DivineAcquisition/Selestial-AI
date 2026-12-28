@@ -17,14 +17,20 @@ export type BookingActions = {
   start: (postalCode: string) => Promise<Result>;
   setLocation: (postalCode: string) => Promise<Result & { inArea?: boolean }>;
   setContact: (c: { firstName: string; lastName: string; email: string; phone: string; textOk: boolean; textVersion?: number }) => Promise<Result>;
-  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number }) => Promise<Result>;
-  selectService: (sel: { serviceKey: string; condition?: string; schedule?: string; units?: number; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result>;
+  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number }) => Promise<Result & { oversize?: boolean }>;
+  /** `needs`: what still has to be chosen on the card before it has a price, first one first. */
+  selectService: (sel: { serviceKey: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result & { needs?: string[] }>;
   chooseTime: (startsAt: number) => Promise<Result>;
   /** Accepts exactly what is on screen: the total, the amount due today, the terms behind them and the arrival time. */
-  acceptQuote: (shown: { inputHash: string; termsHash?: string | null; grandTotalCents: number; dueNowCents: number }, startsAt: number | undefined) => Promise<Result>;
+  acceptQuote: (shown: { inputHash: string; termsHash?: string | null; grandTotalCents: number; dueNowCents: number }, startsAt: number | undefined, sameDayVersion?: number) => Promise<Result>;
   setDetails: (address: { line1: string; line2?: string; city: string; region: string; postalCode: string }, answers: Record<string, string | number | boolean | string[]>) => Promise<Result & { complete?: boolean; outOfArea?: boolean }>;
   sign: (signerName: string, drawn: string | undefined, contentHash: string) => Promise<Result>;
   sendRequest: () => Promise<Result>;
+  /** A home past what is priced online: sends what is known, with a size and a note, without a made-up time. */
+  askForQuote: (ask: { area?: number; notes?: string }) => Promise<Result>;
+  /** The policies ticked on the page, all of them each time. */
+  acknowledgePolicies: (ids: string[]) => Promise<Result>;
+  joinWaitlist: (email: string) => Promise<Result>;
   confirm: () => Promise<Result>;
   startPayment: () => Promise<Result & { paymentId?: string }>;
   /** Asked just before a card is charged or Square opens: may this attempt still be paid? */
