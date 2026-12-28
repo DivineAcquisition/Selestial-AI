@@ -94,7 +94,7 @@ export const bookingSettingsFields = {
     holdMinutes: v.number(),
     /** Arrival window when the service has none. */
     defaultWindowMinutes: v.number(),
-    /** Customers pay for a time nobody could hold for them, and a person confirms it afterwards. Absent: such a booking is a request and takes no money. */
+    /** With no ready cleaner who has said when they work, the company's opening hours can still be booked, one visit at a time: held, paid and confirmed like any open time, and staffed afterwards. Absent: such a booking is a request and takes no money. */
     payForPreferred: v.optional(v.boolean()),
     sameDay: v.optional(sameDayValidator),
   }),
@@ -298,9 +298,9 @@ export const bookingTables = {
     acceptanceId: v.optional(v.id("bookingAcceptances")),
     invoiceId: v.optional(v.id("invoices")),
     paymentId: v.optional(v.id("payments")),
-    /** The payment was started for a preferred time, which the customer was told a person still confirms. */
+    /** The payment was started for a time that was only a preference (one release did this). The time is taken when the money arrives. */
     payBeforeTime: v.optional(v.boolean()),
-    /** Paid, sent, and waiting for a person to confirm the time (handoff.confirmPaidTime). */
+    /** Paid, but the time they chose couldn't be kept: a person settles another one (handoff.confirmPaidTime). */
     timeToConfirm: v.optional(v.boolean()),
     customerId: v.optional(v.id("customers")),
     propertyId: v.optional(v.id("properties")),

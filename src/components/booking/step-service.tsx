@@ -77,7 +77,6 @@ function Split({ outcome }: { outcome: Outcome }) {
         </div>
       ) : null}
       {outcome.conditional ? <p className="pt-1 text-[color:var(--bk-muted-text)]">{outcome.conditional}</p> : null}
-      {outcome.kind === "pay_then_confirm" ? <p className="pt-1 text-[color:var(--bk-muted-text)]">The team confirms your time after you pay.</p> : null}
     </div>
   );
 }
@@ -533,7 +532,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
         <Heading className="flex items-center gap-2 text-xl font-semibold">
           <CalendarBlank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Pick your date &amp; time
         </Heading>
-        <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? (view.scheduling.payForPreferred ? `Choose a preferred time. You pay to book, then ${company.name} confirms this time or agrees another with you.` : "Choose a preferred time. It isn't reserved: the team confirms it with you, and nothing is charged online.") : "Times shown are open right now and held for you while you finish."}</p>
+        <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? "Choose a preferred time. It isn't reserved: the team confirms it with you, and nothing is charged online." : "Times shown are open right now and held for you while you finish."}</p>
       </div>
       <div className="border-b border-[color:var(--bk-hairline)] p-4 @3xl:p-6">
         <div className="mb-4 flex items-center justify-between">
@@ -683,7 +682,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
               </p>
             )}
           </div>
-          {/* A phone continues from the bar at the bottom. Both press the same thing. */}
+          {/* On a phone the bar at the bottom is the one way on, and it presses the same thing. A wrapper hides this: .bk-btn sets its own display. */}
           <div className="hidden @3xl:block">
             <button type="button" onClick={onContinue} disabled={busy || choosing !== null} className="bk-btn h-12 min-w-[200px] px-6">
               {busy ? "Working…" : continueLabel}

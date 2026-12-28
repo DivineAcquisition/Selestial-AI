@@ -97,13 +97,16 @@ the 100-form limit, and are restored from Archived forms below it.
    customer adds details) and are swept every five minutes. A company
    can choose request-only scheduling instead. Without a ready cleaner who has said when they work, or with
    request-only scheduling, a chosen time is only a preference: nothing is reserved, and the booking is sent as a
-   request that takes no payment. The Owner can choose **Take the payment before the time is confirmed**
-   (`scheduling.payForPreferred`, off by default). Then a firm price with something due now is accepted, signed and
-   paid as usual, the customer is told at every step that the time isn't confirmed, and the paid booking waits as
-   `requested` with `timeToConfirm`. An Owner or Manager presses Confirm time in Recent bookings
-   (`bookingExperiences.confirmTime`), with the time asked for or another they agreed; only then is there a visit, on
-   the invoice already paid toward, and a confirmation. A fully refunded payment can't be confirmed. Someone who
-   already paid keeps these terms if the setting is turned off.
+   request that takes no payment. The Owner can choose **Take paid bookings when no cleaner is active**
+   (`scheduling.payForPreferred`, off by default). Then, while no ready cleaner has said when they work, the company's
+   opening hours are offered instead, one visit at a time (`Supply.openTeam`): a time overlapping any visit or live hold
+   is taken. It is held, paid and confirmed like any open time, and Dispatch raises the visit as one that needs a cleaner.
+   A ready cleaner's own hours take over as soon as there is one. If a paid booking's time was taken after its hold
+   ended, the booking needs attention with `timeToConfirm`: an Owner or Manager presses Confirm time in Recent bookings
+   (`bookingExperiences.confirmTime`) with a time they agreed, and the visit is made on the invoice already paid toward.
+   Any booking whose payment is refunded in full before it has a visit is closed (`bookingOps.refunded`): it can't be
+   finished or confirmed, its time is let go, its invoice is voided, the office's tasks about it are done, and the
+   customer's page says the payment was refunded.
 5. **Accept.** The accepted quote (total, lines, engine version, tax, amount due now) is frozen. If the
    price changes before payment the visitor is asked to accept again; the amount charged is always the
    amount accepted, checked against the invoice before an intent is created.
@@ -111,7 +114,8 @@ the 100-form limit, and are restored from Archived forms below it.
    When the agreement rule applies, the approved template is rendered with the booking's facts and
    accepted inline by typed name (optionally drawn), with the content hash, time and IP hash kept as
    evidence. There is no production e-signature provider yet, so this is click-to-accept evidence.
-7. **Payment.** A Finance invoice (with `depositCents`) and payment are created idempotently
+7. **Payment.** Started by itself when the customer reaches checkout with nothing else missing, so Stripe's card form
+   (or the button to Square's page) is there without a button to load it. A Finance invoice (with `depositCents`) and payment are created idempotently
    (`clientKey`), and Stripe is called on the company's own connected account with the payment's own
    idempotency key. The return redirect proves nothing: only the verified `payment_intent.succeeded`
    webhook (deduplicated by `providerReceipts`) moves `paymentState` to succeeded. From then on nothing
@@ -328,10 +332,9 @@ them (`readiness.ts` `offerNotes`, in `bookingExperiences.get` as `offers`).
 
 | Kind | When | Due today |
 |---|---|---|
-| `request` | Nobody ready has said when they work, preferred-time rules, an estimate, a walkthrough, terms not approved, an address still being checked, a repeating schedule or plan | Nothing, ever |
+| `request` | Nobody ready has said when they work (unless the Owner takes paid bookings without a cleaner, which holds opening hours), preferred-time rules, an estimate, a walkthrough, terms not approved, an address still being checked, a repeating schedule or plan | Nothing, ever |
 | `book` | A time is held and the policy asks for nothing | Nothing, with the company's own balance terms |
 | `book_and_pay` | A time is held once chosen, with a deposit or full payment | The split. Before a time is held it says it is charged only once one is |
-| `pay_then_confirm` | The Owner turned on **Take the payment before the time is confirmed** and nobody can be held | The split, and that the time is confirmed afterwards |
 | `processing`, `paid`, `recovery` | Money is on its way or here | Nothing more |
 
 A day that is staffed but full is not a request: its times are shown as taken. A crew is counted as a pool, so no cleaner

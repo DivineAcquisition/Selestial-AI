@@ -42,7 +42,9 @@ export type CleanerSupply = { id: Id<"cleaners">; skills: string[]; areas: strin
 export type Demand = { span: Span; crew: number; holdId?: Id<"bookingHolds"> };
 
 /** `through`, when a read was cut short: where what was read ends. Nothing reaching past it is offered. */
-export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string; through?: number };
+export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string; through?: number;
+  /** No ready cleaner, and the Owner takes bookings anyway: every visit already made, so one more is offered only where there is none. */
+  openTeam?: Span[] };
 
 /**
  * Everything capacity needs for times between two instants, read once, with the visits and holds within the travel
@@ -50,7 +52,7 @@ export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinute
  * its cleaner just the same (platform review P2-086). Only live visits and holds are read, nearest first, up to
  * `visits` of each; when a read is cut short, `through` says where it stopped (platform review P3-066).
  */
-export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number, options: { visits?: number } = {}): Promise<Supply> {
+export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number, options: { visits?: number; openTeam?: boolean } = {}): Promise<Supply> {
   const tz = company.timezone;
   const bufferMinutes = dispatchSettings(company).travelBufferMinutes;
   const buffer = bufferMinutes * MINUTE;
@@ -72,11 +74,13 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
   }
   const busyByCleaner = new Map<string, Span[]>();
   const demand: Demand[] = [];
+  const visits: Span[] = [];
   for (const job of live) {
     const span = { startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE };
     // Judged by when the cleaner may still be there (the arrival window included) plus the travel buffer. The visit's
     // end alone, against `from`, left out a visit that runs until the time asked for (platform review P2-086).
     if (span.endsAt + buffer <= from) continue;
+    visits.push(span);
     const assignments = await ctx.db
       .query("assignments")
       .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
@@ -122,7 +126,7 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
     }
     cleaners.push({ id: cleaner._id, skills: cleaner.skills, areas: cleaner.serviceAreas.map(normalizePostalCode), windows: windows.map((w) => ({ weekday: w.weekday, startMinute: w.startMinute, endMinute: w.endMinute })), off, busy: busyByCleaner.get(cleaner._id) ?? [] });
   }
-  return { cleaners, demand, bufferMinutes, timezone: tz, ...(Number.isFinite(through) ? { through } : {}) };
+  return { cleaners, demand, bufferMinutes, timezone: tz, ...(Number.isFinite(through) ? { through } : {}), ...(options.openTeam && !cleaners.length ? { openTeam: visits } : {}) };
 }
 
 /** The local midnight a YYYY-MM-DD names, on the company's clock. */
@@ -149,6 +153,10 @@ export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"b
   const padded = { startsAt: span.startsAt - buffer, endsAt: span.endsAt + buffer };
   // Past where a read was cut short, what is booked is unknown: a full day was shown as open there (platform review P3-066).
   if (supply.through !== undefined && padded.endsAt > supply.through) return 0;
+  if (supply.openTeam) {
+    const taken = [...supply.openTeam, ...supply.demand.filter((d) => d.holdId !== undefined && d.holdId !== except).map((d) => d.span)];
+    return taken.some((other) => overlaps(other, padded)) ? 0 : need.crew;
+  }
   const postal = normalizePostalCode(need.postalCode);
   let free = 0;
   for (const c of supply.cleaners) {
@@ -166,9 +174,9 @@ export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"b
   return free - taken;
 }
 
-/** True when anyone at all could be offered work: a ready cleaner who has said when they work. */
+/** True when times can be held: a ready cleaner has said when they work, or the Owner takes bookings without one. */
 export function hasSupply(supply: Supply): boolean {
-  return supply.cleaners.length > 0;
+  return supply.cleaners.length > 0 || supply.openTeam !== undefined;
 }
 
 /** The same answer without reading any visits: for a page that only needs to know whether times are reserved at all. */
@@ -231,7 +239,7 @@ export function slotOf(startsAt: number, windowMinutes: number, timezone: string
 /** Holds a time for a session, after checking it again inside this transaction. Releases the session's earlier hold. */
 export async function acquireHold(
   ctx: MutationCtx,
-  input: { company: Doc<"companies">; sessionId: Id<"bookingSessions">; startsAt: number; need: Need; holdMinutes: number; hours: WeeklyWindow[] },
+  input: { company: Doc<"companies">; sessionId: Id<"bookingSessions">; startsAt: number; need: Need; holdMinutes: number; hours: WeeklyWindow[]; openTeam?: boolean },
 ): Promise<{ ok: true; holdId: Id<"bookingHolds"> } | { ok: false; why: string }> {
   const span = occupied(input.startsAt, input.need);
   const existing = await ctx.db
@@ -239,7 +247,7 @@ export async function acquireHold(
     .withIndex("by_company_session", (q) => q.eq("companyId", input.company._id).eq("sessionId", input.sessionId))
     .take(20);
   const mine = existing.filter((h) => h.status === "held");
-  const supply = await loadSupply(ctx, input.company, span.startsAt - MINUTE, span.endsAt + MINUTE);
+  const supply = await loadSupply(ctx, input.company, span.startsAt - MINUTE, span.endsAt + MINUTE, { openTeam: input.openTeam });
   const ownLive = mine.find((h) => h.expiresAt > Date.now());
   if (spareCrew(supply, span, input.need, ownLive?._id) < input.need.crew) return { ok: false, why: "That time was just taken. Please choose another." };
   const now = Date.now();

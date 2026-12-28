@@ -56,6 +56,8 @@ export type BookingCtx = {
   preview: boolean;
   /** False when this browser keeps nothing: a page that leaves could not find the booking again. */
   persistent: boolean;
+  /** Where a phone's bar of buttons is drawn: the end of the page, so it can stick to the bottom of whatever scrolls. */
+  bar?: HTMLElement | null;
   /** Live page only: leaves this booking as it is and starts another one. */
   startOver?: () => void;
 };

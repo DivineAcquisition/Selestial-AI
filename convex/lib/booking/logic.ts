@@ -291,7 +291,7 @@ export type ConfirmationFacts = {
   /** Money was received, but not for this booking as it now stands (a different price, or it became a request). */
   paymentMismatch?: boolean;
   capacity: "none" | "held" | "expired" | "committed" | "requested" | "unavailable";
-  /** The customer pays for a preferred time and a person confirms it afterwards. */
+  /** Money arrived for a preferred time: it is taken, or settled by a person, as the booking is made. */
   timeLater?: boolean;
   /** The company can take this booking: still publishing, still serving the area, not suspended. */
   eligible: boolean;

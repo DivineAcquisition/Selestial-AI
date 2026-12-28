@@ -89,7 +89,9 @@ describe("the review before paying", () => {
   it("shows every task under its room, the extras with quantities, what is left out, and both amounts", () => {
     const page = draw({ payment: { ...payment, state: "pending", paymentId: null } });
     for (const text of ["Kitchen", "Living areas", "Empty the trash", "Mop hard floors", "Inside the oven × 2", "Exterior windows", "Bedrooms", "$35.00", "$105.00", "$140.00", "(14)"]) expect(page).toContain(text);
-    expect(page).toContain("Pay $35.00 with Stripe");
+    // The form loads by itself, with nothing to press first.
+    expect(page).toContain("Loading Stripe's card form");
+    expect(page).not.toContain("with Stripe");
   });
   it("asks again when only the amount due today changed, and says what it was", () => {
     const page = draw({ states: { quote: "changed" }, accepted: { grandTotalCents: 14000, dueNowCents: 3500 }, quote: { serviceKey: "home", dueNowCents: 7000, balanceCents: 7000, grandTotalCents: 14000, lines: [], elapsedMinutes: 120 }, payment: { ...payment, state: "pending", paymentId: null } });
@@ -112,8 +114,7 @@ describe("the review before paying", () => {
   it("doesn't open a checkout made for another amount", () => {
     mocks.attempt.mockReturnValue({ status: "awaiting_customer", checkoutUrl: "https://square.example/old", amountCents: 7000 });
     const page = draw({ payment: { ...payment, provider: "square" } });
-    expect(page).toContain("The amount due today changed");
-    expect(page).toContain("Pay $35.00 with Square");
+    expect(page).toContain("Preparing Square checkout");
     expect(page).not.toContain("Continue to Square");
   });
   it("never offers a second payment once one is processing or received", () => {
@@ -148,7 +149,7 @@ describe("the review before paying", () => {
   });
   it("marks a test booking's payment as pretend", () => {
     const page = draw({ test: true, payment: { ...payment, state: "pending", paymentId: null } });
-    expect(page).toContain("this is not a real checkout");
+    expect(page).toContain("Test booking: nothing is charged");
     expect(page).toContain("Simulate paying $35.00");
   });
 });
@@ -176,7 +177,7 @@ describe("after it is sent", () => {
 
 describe("one booking says one thing", () => {
   const money = { grandTotalCents: 22000, dueNowCents: 11000, balanceCents: 11000 };
-  const split = describeOutcome({ reason: null, payThenConfirm: false, pendingDate: false, reserves: true, quote: { outcome: "firm", ...money, balanceTerms: "Invoiced after the visit" } });
+  const split = describeOutcome({ reason: null, pendingDate: false, reserves: true, quote: { outcome: "firm", ...money, balanceTerms: "Invoiced after the visit" } });
   const offer = { serviceKey: "home", serviceName: "Standard clean", name: "Standard clean", summary: "", blurb: "", benefits: [], badge: "", featured: false, included: [], excluded: [], per: "visit", outcome: "firm", ...money, fromCents: null, reasons: [], missing: [], pendingDate: false, outcomeFor: split, request: null, extras: [], conditions: [], frequencies: [], questions: [], unitWord: null, spaces: [], needs: [], savings: null as { cents: number; wasCents: number; label: string } | null };
   const reserved = { date: "2027-01-04", startsAt: Date.UTC(2027, 0, 4, 15), windowMinutes: 60, preferredOnly: false, label: "Monday, January 4", windowLabel: "Arrives 10:00 AM–11:00 AM" };
   const step = (patch: Record<string, unknown>) => {
@@ -186,23 +187,25 @@ describe("one booking says one thing", () => {
     return page;
   };
 
-  it("shows the same total, amount due today and rest on the card, the picker and the bar", () => {
+  it("shows the same total, amount due today and rest on the card and the picker", () => {
     const page = step({});
-    expect(page.match(/\$220(\.00)?/g)!.length).toBeGreaterThanOrEqual(3);
-    expect(page.match(/\$110\.00 due today/g)!.length).toBeGreaterThanOrEqual(2);
+    // The phone's bar draws outside the page, so the browser tests check its words (tests/booking/offers.e2e.ts).
+    expect(page.match(/\$220(\.00)?/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(page.match(/\$110\.00/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(page).toContain("$110.00 due today");
     expect(page).toContain("$110.00 later");
     expect(page).toContain("Invoiced after the visit");
     expect(page).not.toContain("once your time is held");
   });
   it("shows no deposit and no later payment for a request, on any of them", () => {
-    const request = describeOutcome({ reason: "preferred_time", payThenConfirm: false, pendingDate: false, reserves: false, quote: { outcome: "firm", ...money, balanceTerms: "" } });
+    const request = describeOutcome({ reason: "preferred_time", pendingDate: false, reserves: false, quote: { outcome: "firm", ...money, balanceTerms: "" } });
     const page = step({ request: true, requestWords: request.why, outcome: request, offers: [{ ...offer, outcomeFor: request, request: request.why, dueNowCents: 0 }], schedule: { ...reserved, preferredOnly: true } });
     expect(page).toContain("Request a time");
     expect(page).toContain("Nothing due today");
     expect(page).not.toMatch(/\$110|Deposit|Invoiced after/);
   });
   it("says a price and its split still wait for a date", () => {
-    const waits = describeOutcome({ reason: null, payThenConfirm: false, pendingDate: true, reserves: false, quote: { outcome: "estimate", grandTotalCents: 20000, dueNowCents: 10000, balanceCents: 10000, balanceTerms: "" } });
+    const waits = describeOutcome({ reason: null, pendingDate: true, reserves: false, quote: { outcome: "estimate", grandTotalCents: 20000, dueNowCents: 10000, balanceCents: 10000, balanceTerms: "" } });
     const page = step({ schedule: null, selection: null, quote: null, outcome: null, offers: [{ ...offer, outcome: "estimate", grandTotalCents: 20000, pendingDate: true, outcomeFor: waits }] });
     expect(page).toContain("About $200");
     expect(page).toContain("until you choose a date");

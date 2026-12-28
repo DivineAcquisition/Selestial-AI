@@ -173,13 +173,6 @@ export const overview = companyQuery({
       .query("bookingSessions")
       .withIndex("by_company_status_updated", (q) => q.eq("companyId", ctx.companyId).eq("status", "needs_attention"))
       .take(20);
-    // Paid for a time nobody has confirmed yet: a person is needed there too.
-    const timesWaiting = await ctx.db
-      .query("bookingSessions")
-      .withIndex("by_company_status_updated", (q) => q.eq("companyId", ctx.companyId).eq("status", "requested"))
-      .order("desc")
-      .filter((q) => q.and(q.eq(q.field("timeToConfirm"), true), q.eq(q.field("test"), false)))
-      .take(20);
     return {
       handle: settings.handle ?? null,
       linkBase: `${siteOrigin()}/b/`,
@@ -187,7 +180,7 @@ export const overview = companyQuery({
       experiences,
       /** Kept out of the list, and restorable from below it. */
       archived: archived.map((row) => ({ id: row._id, name: row.name, kindLabel: KIND_LABELS[row.kind].label, archivedAt: row.archivedAt ?? row.updatedAt, everPublished: row.publishedVersion !== undefined })),
-      needsAttention: attention.length + timesWaiting.length,
+      needsAttention: attention.length,
       plan: verifiedPlan(ctx.company),
       canDraft: ctx.role === "owner" || ctx.role === "manager",
       canPublish: ctx.role === "owner",
@@ -437,7 +430,7 @@ export const sessions = companyQuery({
         source: s.attribution.source || null,
         campaign: s.attribution.campaign || null,
         recoveryOfferedAt: s.recoveryOfferedAt ?? null,
-        /** Paid for a preferred time that a person still has to confirm, and what the customer asked for. */
+        /** Paid, but the time couldn't be kept: a person settles one, starting from what the customer asked for. */
         confirmTime: s.timeToConfirm && !s.test && s.schedule ? { date: s.schedule.date, minute: localParts(s.schedule.startsAt, tz).minute } : null,
         canRecover: !s.test && s.status === "active" && Boolean(s.contact?.email) && !s.recoveryOfferedAt,
         createdAt: s.createdAt,
@@ -890,8 +883,8 @@ export const sendRecovery = managerMutation({
 });
 
 /**
- * Confirms the time of a booking that was paid for before anyone could be reserved: the time the customer asked for,
- * or another they agreed to. The visit is made on the invoice they already paid toward, and they get the confirmation.
+ * Settles the time of a paid booking whose chosen time couldn't be kept: that time if it can be done after all, or
+ * another the customer agreed to. The visit is made on the invoice they already paid toward, and they get the confirmation.
  */
 export const confirmTime = managerMutation({
   fullPlan: true,

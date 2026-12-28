@@ -36,7 +36,7 @@ import { ensureCustomer, ensureProperty } from "./handoff";
 import { funnel } from "./funnel";
 import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { termsAccepted } from "./sameDay";
-import { customerName, finishReason, load, policiesPending, timeLater, type Loaded } from "./session";
+import { customerName, finishReason, load, policiesPending, type Loaded } from "./session";
 import { liveTaskByKey, openTask } from "../taskState";
 
 const MINUTE = 60_000;
@@ -112,8 +112,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const today = sameDayStop(session, L);
   if (today) return { refused: today };
   if (policiesPending(session, L)) throw userError("Please acknowledge the policies first.");
-  const later = timeLater(session, L, quote);
-  if (session.capacityState !== "held" && !later) throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
+  if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
   if (session.agreementState === "pending") throw userError("Please sign the agreement first.");
   if (L.def.behavior.detailsTiming === "before_payment" && session.answersState !== "complete") throw userError("Please finish the property details first.");
   if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
@@ -208,7 +207,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
     const hold = await ctx.db.get(holdId);
     if (hold && hold.status === "held") await ctx.db.patch(holdId, { expiresAt: Math.max(hold.expiresAt, now + 20 * MINUTE), updatedAt: now });
   }
-  await ctx.db.patch(session._id, { paymentId, paymentState: "started", payBeforeTime: later || undefined, updatedAt: now });
+  await ctx.db.patch(session._id, { paymentId, paymentState: "started", payBeforeTime: undefined, updatedAt: now });
   await funnel(ctx, (await ctx.db.get(session._id))!, "payment_started", { amountCents: quote.dueNowCents });
   if (online.provider === "stripe") await ctx.scheduler.runAfter(0, internal.financeStripe.createIntent, { paymentId });
   return { paymentId };
@@ -235,12 +234,12 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const invoice = await ctx.db.get(session.invoiceId);
   if (session.paymentId !== paymentId || payment.invoiceId !== session.invoiceId || !invoice || invoice.status !== "open") return { ok: false, why: "This checkout was replaced by a newer one. Reload the page to continue." };
   if (session.inArea !== true) return stop("The service area for this booking changed, so nothing was charged. Check your ZIP code and address.");
-  if (!quote || !matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price, the amount due today changed or your time did, so nothing was charged. Please review and accept it.");
+  if (!quote || !matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price or the amount due today changed, or your time moved, so nothing was charged. Please review and accept it.");
   const L = await load(ctx, session, (await ctx.db.get(session.companyId))!);
   const today = sameDayStop(session, L);
   if (today) return stop(today);
   if (policiesPending(session, L)) return stop("Please acknowledge the policies before paying.");
-  if (session.capacityState !== "held" && !timeLater(session, L, quote)) return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
+  if (session.capacityState !== "held") return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
   if (session.agreementState === "pending") return stop("Please sign the agreement before paying.");
   const online = await onlinePaymentState(ctx, session.companyId);
   if (online.provider !== (payment.square ? "square" : "stripe") || !online.ready) return stop("This company's online payments changed, so nothing was charged. Please start the payment again.");

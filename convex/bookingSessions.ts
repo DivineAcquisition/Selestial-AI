@@ -74,7 +74,7 @@ export const days = bookingQuery({
     const { now, earliest, until } = window(L);
     const tz = company.timezone;
     // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
-    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ }) : null;
+    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ, openTeam: L.settings.scheduling.payForPreferred }) : null;
     const capacity = Boolean(supply && hasSupply(supply)) && requestReason(session, L, quote) === null;
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);
@@ -109,7 +109,7 @@ export const slots = bookingQuery({
     if (!from) return [];
     const starts = candidateStarts({ date: args.date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest: from.at, need: n, timezone: tz }).filter((at) => at < until);
     const capacity = L.settings.scheduling.mode === "capacity" && requestReason(session, L, quote) === null;
-    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR) : null;
+    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
     const counting = Boolean(supply && hasSupply(supply));
     if (from.sameDay && !counting) return [];
     // A time on a busy block of the Owner's Google Calendar is shown as taken (convex/lib/google/busy.ts).
@@ -361,7 +361,7 @@ export const chooseTime = bookingMutation({
     if (!starts.includes(args.startsAt) || args.startsAt >= until) throw userError("That time can't be booked. Please choose another.");
     const span = { startsAt: args.startsAt, endsAt: args.startsAt + n.elapsedMinutes * 60_000 };
     if (isBusy(await calendarBusy(ctx, ctx.companyId, span.startsAt, span.endsAt), span)) return { ok: false, why: "That time was just taken. Please choose another." };
-    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR) : null;
+    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
     const counting = Boolean(supply && hasSupply(supply)) && requestReason(wanted, L, quote) === null;
     // Nobody to keep today for: it isn't sold as a request, with or without its charge.
     if (!counting && from?.sameDay) return { ok: false, why: "Today can't be reserved. Please choose another day." };
@@ -451,13 +451,15 @@ export const setDetails = bookingMutation({
     // The same address keeps the map location it was already given; a changed one is located again.
     const before = ctx.session.address;
     const same = before && before.line1 === address.line1 && before.line2 === address.line2 && before.city === address.city && before.region === address.region && before.postalCode === address.postalCode;
+    // Saved access details are never shown again, so sending the page without them means "as before", as the page says.
+    const keepAccess = Boolean(same && !access.length && ctx.session.accessNotes);
     // Another address is another property: an open card form was for the first one, and so was its property record.
     if (!same && before && !moneyMoving(ctx.session)) await beforeChanging(ctx);
     const located = before && same && typeof before.lat === "number" && typeof before.lng === "number" ? { ...address, lat: before.lat, lng: before.lng } : address;
     // Coverage again with the full address: a ZIP can be decided at the first step, a circle needs the location.
     // An answer that can't be given yet replaces the old address's answer, so the team checks the area first.
     const area = inArea(L.business, located);
-    await ctx.db.patch(ctx.session._id, { address: located, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, inArea: area, areaLookup: area === undefined ? { state: "pending", at: Date.now() } : undefined, ...(same ? {} : { propertyId: undefined }) });
+    await ctx.db.patch(ctx.session._id, { address: located, answers, ...(keepAccess ? {} : { accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered }), inArea: area, areaLookup: area === undefined ? { state: "pending", at: Date.now() } : undefined, ...(same ? {} : { propertyId: undefined }) });
     if (area === undefined) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");
@@ -470,14 +472,9 @@ export const setDetails = bookingMutation({
   },
 });
 
-/** How a test ends: as the same booking would for a customer, without a visit, a message or money. */
+/** How a test ends: confirmed, without a visit, a message or money. */
 async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
-  const now = Date.now();
-  if (session.schedule?.preferredOnly) {
-    await ctx.db.patch(session._id, { status: "requested", confirmationState: "requested", requestedAt: now, timeToConfirm: true });
-    return funnel(ctx, session, "request_sent");
-  }
-  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: now });
+  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
   await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined });
 }
 
@@ -587,7 +584,7 @@ export const confirm = bookingMutation({
     }
     const outcome = await commitBooking(ctx, session._id);
     const after = (await ctx.db.get(session._id))!;
-    return { ok: outcome === "committed" || outcome === "already" || outcome === "time_to_confirm", blockers: after.blockers };
+    return { ok: outcome === "committed" || outcome === "already", blockers: after.blockers };
   },
 });
 

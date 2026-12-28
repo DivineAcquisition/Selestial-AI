@@ -16,6 +16,8 @@ import { verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
 import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../finance/settings";
 import { onlinePaymentState } from "../finance/provider";
+import { stripeConfig } from "../finance/stripe";
+import { currentStripeAccount } from "../finance/stripeState";
 import { businessSettingsOf, type BusinessSettings } from "../settings/business";
 import { ENGINE_VERSION, type QuoteInput } from "../services/engine";
 import { dayFullness } from "../services/operations";
@@ -68,7 +70,7 @@ export type Loaded = {
   stripeTestMode: boolean;
   /** How full the company's day around this instant is. Read once per day, however many services are priced for it. */
   fullness: (at: number) => Promise<number | undefined>;
-  /** Whether times are reserved at all: the company books by capacity and somebody ready has said when they work. */
+  /** Whether times are reserved at all: the company books by capacity, and somebody ready has said when they work or the Owner takes bookings without one. */
   timesHeld: () => Promise<boolean>;
 };
 
@@ -158,7 +160,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     canPayByCard: online.ready,
     stripeTestMode: online.testMode,
     fullness: once((at: number) => dayFullness(ctx, company, at), (at) => localParts(at, company.timezone).day),
-    timesHeld: once(async () => settings.scheduling.mode === "capacity" && (await anyoneWorks(ctx, company._id)), () => "") as () => Promise<boolean>,
+    timesHeld: once(async () => settings.scheduling.mode === "capacity" && (settings.scheduling.payForPreferred === true || (await anyoneWorks(ctx, company._id))), () => "") as () => Promise<boolean>,
   };
 }
 
@@ -217,18 +219,11 @@ export function finishReason(session: Doc<"bookingSessions">, L: Loaded, quote: 
 }
 
 /**
- * The Owner chose to take the payment for a preferred time (`payForPreferred`): this booking is priced, signed and
- * paid like any other, and a person confirms its time afterwards. Only with a firm price and something due today;
- * otherwise it stays a request. Once someone paid this way, turning the setting off doesn't change what they were told.
+ * Money arrived for a time that was only a preference when the payment was started (one release did this). It isn't a
+ * request any more: the time is taken now, or a person settles another (handoff.commitBooking).
  */
 export function timeLater(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
-  if (!session.schedule?.preferredOnly) return false;
-  return paysForPreferred(session, L, quote) || Boolean(session.payBeforeTime && moneyMoving(session) && requestReason(session, L, quote) === null);
-}
-
-/** Whether a preferred time chosen now would be paid for: what the calendar says before one is chosen. */
-function paysForPreferred(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
-  return Boolean(L.settings.scheduling.payForPreferred && quote && quote.outcome === "firm" && quote.dueNowCents > 0) && requestReason(session, L, quote) === null;
+  return Boolean(session.schedule?.preferredOnly && session.payBeforeTime && moneyMoving(session)) && requestReason(session, L, quote) === null;
 }
 
 export { REQUEST_WORDS };
@@ -552,6 +547,9 @@ function savingsOf(spec: Spec, quote: SessionQuote, L: Loaded, serviceKey: strin
 
 const choiceOf = (session: Doc<"bookingSessions">, serviceKey: string): Selection | null => (session.selection?.serviceKey === serviceKey ? session.selection : null);
 
+/** A price that couldn't be given says which answer needs a person ("Severe build-up" needs a walkthrough), not that the page does. */
+const whyWords = (L: Loaded, reason: RequestReason | null, quote: Pick<SessionQuote, "reasons"> | null): string | undefined => (L.def.behavior.mode === "instant" && (reason === "needs_walkthrough" || reason === "estimated_price") ? quote?.reasons[0] : undefined);
+
 /** What a price means for a session: the shared outcome, with the split it would have once the visit has a date. */
 async function offerOutcome(session: Doc<"bookingSessions">, L: Loaded, row: OfferedRow, quote: SessionQuote, pendingDate: boolean): Promise<Outcome> {
   const own = choiceOf(session, row.service.key);
@@ -560,11 +558,10 @@ async function offerOutcome(session: Doc<"bookingSessions">, L: Loaded, row: Off
   // A date-less price is worked out as if nothing else moved it, so its deposit is only what it would be.
   const about = quote.awaitingDate && quote.grandTotalCents !== null ? dueNow(quote.policy ?? L.policyFor(row.service.key).policy, quote.grandTotalCents) : quote.dueNowCents;
   const held = time ? !time.preferredOnly : await L.timesHeld();
-  const payFirst = Boolean(L.settings.scheduling.payForPreferred && reason === null && about > 0);
   return describeOutcome({
     unavailable: reason === null && L.policyFor(row.service.key).missing,
-    reason: reason ?? (held || payFirst || quote.outcome === "incomplete" ? null : "preferred_time"),
-    payThenConfirm: !held && payFirst,
+    reason: reason ?? (held || quote.outcome === "incomplete" ? null : "preferred_time"),
+    why: whyWords(L, reason, quote),
     quote: { outcome: quote.outcome, grandTotalCents: quote.grandTotalCents, dueNowCents: about, balanceCents: (quote.grandTotalCents ?? 0) - about, balanceTerms: quote.policy?.balanceTerms ?? "" },
     pendingDate,
     reserves: Boolean(own && time && !time.preferredOnly && (session.capacityState === "held" || session.capacityState === "committed")),
@@ -647,16 +644,21 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const heroUrl = L.def.theme.heroImage ? await fileUrl(ctx, L.def.theme.heroImage) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   const job = session.jobId ? await ctx.db.get(session.jobId) : null;
+  // A test shows Stripe's own form as customers get it: opened with the public key and the company's account, and no payment.
+  const testForm = session.test && L.provider === "stripe" && L.canPayByCard ? { publishableKey: stripeConfig()!.publishableKey!, accountId: (await currentStripeAccount(ctx, company._id))!.accountId! } : null;
   const tz = company.timezone;
   // Prices are for places the company serves. Outside them there is nothing to choose from.
   const offers = stopped ? [] : await offersFor(ctx, session, L);
   const chosen = session.selection ? offers.find((o) => o.serviceKey === session.selection!.serviceKey) : undefined;
   const paidCents = payment?.status === "succeeded" ? payment.amountCents : session.paymentState === "simulated" ? (quote?.dueNowCents ?? 0) : 0;
+  // Refunded and closed: nothing is due, and nothing is left to do.
   const outcome =
-    paidFor || session.paymentState === "simulated"
-      ? describeOutcome({ reason: null, payThenConfirm: false, pendingDate: false, reserves: session.capacityState === "held" || session.capacityState === "committed", quote: quote ? { outcome: quote.outcome, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, balanceCents: quote.balanceCents, balanceTerms: quote.policy?.balanceTerms ?? "" } : null, payment: { state: session.paymentState, paidCents, needsPerson: session.status === "needs_attention" } })
+    session.status === "cancelled"
+      ? null
+      : paidFor || session.paymentState === "simulated"
+      ? describeOutcome({ reason: null, pendingDate: false, reserves: session.capacityState === "held" || session.capacityState === "committed", quote: quote ? { outcome: quote.outcome, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, balanceCents: quote.balanceCents, balanceTerms: quote.policy?.balanceTerms ?? "" } : null, payment: { state: session.paymentState, paidCents, needsPerson: session.status === "needs_attention" } })
       : reason
-        ? describeOutcome({ reason, payThenConfirm: false, pendingDate: false, reserves: false, quote: null })
+        ? describeOutcome({ reason, why: whyWords(L, reason, quote), pendingDate: false, reserves: false, quote: null })
         : (chosen?.outcomeFor ?? null);
   // Before a time is chosen the saved price still carries the split it would have. Where choosing one only asks for it,
   // the price says what the card says: nothing is due.
@@ -667,7 +669,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     stepReached: session.step as StepId,
     steps,
     request,
-    requestWords: reason ? REQUEST_WORDS[reason] ?? null : null,
+    // The same words as on the card and in the review.
+    requestWords: outcome?.why ?? (reason ? (REQUEST_WORDS[reason] ?? null) : null),
     /** What finishing this booking does, and what is due today: the same facts as its card (outcome.ts). */
     outcome,
     outOfArea,
@@ -723,9 +726,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     accepted: session.accepted ?? null,
     /** What moved since it was accepted, when something did. */
     changed: quote && session.accepted && session.quoteState === "changed" ? whatChanged(session.accepted, { serviceKey: quote.serviceKey, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, startsAt: session.schedule?.startsAt }) : null,
-    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays, payForPreferred: paysForPreferred(session, L, quote) },
-    /** Paid (or to be paid) before a person confirms the preferred time. */
-    timeToConfirm: Boolean(session.timeToConfirm) || (session.status === "active" && timeLater(session, L, quote)),
+    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays },
     schedule: session.schedule
       ? {
           date: session.schedule.date,
@@ -777,6 +778,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       /** What was actually received, never what was asked for. */
       paidCents: payment?.status === "succeeded" ? payment.amountCents : 0,
       canPayByCard: L.canPayByCard,
+      testForm,
       testMode: L.stripeTestMode,
       paymentId: session.paymentId ?? null,
       problem: payment?.problem ?? null,

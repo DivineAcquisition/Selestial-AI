@@ -52,8 +52,6 @@ export const OUTCOME_KINDS = [
   "book",
   /** Books a held time once the amount due today is paid. */
   "book_and_pay",
-  /** The Owner takes the payment first and confirms the time afterwards (`scheduling.payForPreferred`). */
-  "pay_then_confirm",
   "processing",
   "paid",
   /** Paid, and a person has to settle it. */
@@ -85,7 +83,8 @@ export type Outcome = {
 export type OutcomeFacts = {
   unavailable?: boolean;
   reason: RequestReason | null;
-  payThenConfirm: boolean;
+  /** Why, in the words of the answer that made it one, when there is one. */
+  why?: string;
   quote: { outcome: string; grandTotalCents: number | null; dueNowCents: number; balanceCents: number; balanceTerms: string } | null;
   /** The price is worked out without the visit's date, which can change it. The split is then only what it would be. */
   pendingDate: boolean;
@@ -107,7 +106,7 @@ export function describeOutcome(f: OutcomeFacts): Outcome {
     return { ...none, ...rest, kind: "paid", badge: "Paid", headline: "Your payment was received. There's nothing more to pay today." };
   }
   if (f.unavailable) return { ...none, kind: "unavailable", badge: "Not available online", headline: "The payment terms for this service are unavailable. Please contact the company.", why: "The payment terms for this service are unavailable. Please contact the company.", reserves: false };
-  if (f.reason) return { ...none, kind: "request", reason: f.reason, badge: REQUEST_BADGES[f.reason], headline: "This sends a request. No time is reserved and nothing is due today.", why: REQUEST_WORDS[f.reason], reserves: false };
+  if (f.reason) return { ...none, kind: "request", reason: f.reason, badge: REQUEST_BADGES[f.reason], headline: "This sends a request. No time is reserved and nothing is due today.", why: f.why ?? REQUEST_WORDS[f.reason], reserves: false };
   if (!f.quote || total === null) return { ...none, kind: "needs_info", badge: "Priced for you", headline: "Answer a few questions to see the price." };
   const { dueNowCents, balanceCents } = f.quote;
   const waits = f.pendingDate ? "The final price and what's due today depend on your date." : null;
@@ -116,7 +115,6 @@ export function describeOutcome(f: OutcomeFacts): Outcome {
   const about = f.pendingDate ? "About " : "";
   const badge = balanceCents > 0 ? `${about}${short(dueNowCents)} due today` : "Paid when booking";
   const split = `${about}${usd(dueNowCents)} is due today${balanceCents > 0 ? `, ${usd(balanceCents)} later` : ""}.`;
-  if (f.payThenConfirm) return { ...none, ...later, kind: "pay_then_confirm", badge, headline: `${split} The team confirms your time after you pay.`, dueNowCents, conditional: waits, approximate: f.pendingDate, reserves: false };
   return { ...none, ...later, kind: "book_and_pay", badge, headline: split, dueNowCents, conditional: waits ?? (f.reserves ? null : "Charged only once your time is held."), approximate: f.pendingDate };
 }
 

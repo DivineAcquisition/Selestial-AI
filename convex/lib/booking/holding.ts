@@ -21,7 +21,7 @@ export function needOf(L: Loaded, session: Pick<Session, "postalCode">, quote: S
 
 /** Reserves a time for the session and writes it down. The time it held before is let go only when this one is taken. */
 export async function holdTime(ctx: MutationCtx, session: Session, L: Loaded, quote: SessionQuote, need: Need, at: { date: string; startsAt: number; sameDay?: boolean }): Promise<{ ok: true } | { ok: false; why: string }> {
-  const held = await acquireHold(ctx, { company: L.company, sessionId: session._id, startsAt: at.startsAt, need, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours });
+  const held = await acquireHold(ctx, { company: L.company, sessionId: session._id, startsAt: at.startsAt, need, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours, openTeam: L.settings.scheduling.payForPreferred });
   if (!held.ok) return held;
   await ctx.db.patch(held.holdId, { serviceKey: quote.serviceKey });
   const schedule = { date: at.date, startsAt: at.startsAt, windowMinutes: need.windowMinutes, preferredOnly: false, holdId: held.holdId, ...(at.sameDay ? { sameDay: true } : {}) };

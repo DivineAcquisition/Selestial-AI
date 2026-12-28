@@ -7,9 +7,12 @@
  */
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Phone } from "@phosphor-icons/react";
 import { createContext, useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { useStill } from "@/components/still";
 import { cn } from "@/lib/utils";
+
+import { useBooking } from "./context";
 
 // ── Editing hooks: the builder's preview makes regions selectable; the live page ignores them ──────
 
@@ -121,10 +124,11 @@ export function StepHeading({ id, title, subtitle, icon, size = "md", eyebrow }:
 
 // ── Mobile bottom bar ───────────────────────────────────────────────────────────────────────────
 
-export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, priceNote, busy }: { onBack?: () => void; onContinue?: () => void; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; /** What is due today, beside the total. */ priceNote?: string | null; busy?: boolean }) {
-  if (!onBack && !onContinue) return null;
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[color:var(--bk-hairline)] bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(var(--bk-brand-rgb)/0.18)] backdrop-blur-xl @3xl:hidden">
+export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, priceNote, busy, form }: { onBack?: () => void; onContinue?: () => void; /** Sends this form instead of calling `onContinue`. */ form?: string; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; /** What is due today, beside the total. */ priceNote?: string | null; busy?: boolean }) {
+  const { bar } = useBooking();
+  if (!bar || (!onBack && !onContinue && !form)) return null;
+  return createPortal(
+    <div className="border-t border-[color:var(--bk-hairline)] bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(var(--bk-brand-rgb)/0.18)] backdrop-blur-xl">
       {priceCents !== undefined && priceCents !== null ? (
         <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-[13px]">
           <span className="text-[color:var(--bk-muted-text)]">
@@ -139,23 +143,24 @@ export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCe
             <ArrowLeft className="h-5 w-5" aria-hidden />
           </button>
         ) : null}
-        {onContinue ? (
-          <button type="button" onClick={onContinue} disabled={disabled || busy} className="bk-btn h-12 flex-1 text-base">
+        {onContinue || form ? (
+          <button type={form ? "submit" : "button"} form={form} onClick={onContinue} disabled={disabled || busy} className="bk-btn h-12 flex-1 text-base">
             {busy ? "Working…" : continueLabel}
             <ArrowRight className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
       </div>
-    </div>
+    </div>,
+    bar,
   );
 }
 
 // ── Footer ───────────────────────────────────────────────────────────────────────────────────────
 
-export function BookingFooter({ company, note, clearBar }: { company: CompanyFace; note: string; clearBar?: boolean }) {
+export function BookingFooter({ company, note }: { company: CompanyFace; note: string }) {
   const Footer = useStill() ? "div" : "footer";
   return (
-    <Footer className={cn("mt-auto border-t border-[color:var(--bk-hairline)] bg-white px-4 pb-8 pt-8", clearBar && "pb-36 @3xl:pb-8")}>
+    <Footer className="mt-auto border-t border-[color:var(--bk-hairline)] bg-white px-4 pb-8 pt-8">
       <div className="mx-auto flex max-w-4xl flex-col items-center gap-3 text-center">
         <p className="text-sm font-semibold">{company.name}</p>
         <p className="text-xs leading-5 text-zinc-700">

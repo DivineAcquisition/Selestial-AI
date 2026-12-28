@@ -259,13 +259,16 @@ describe("a request says it is one, and never advertises a deposit", () => {
     expect((await outcomes(far.t, waiting)).booking).toMatchObject({ ...REQUEST, reason: "area_check" });
   });
 
-  it("names the Owner's choice to take payment first, instead of calling it a booking or a request", async () => {
+  it("reserves and charges for an opening-hours time when the Owner takes bookings without a cleaner", async () => {
     const { t, c } = await shop(flatSpec(), { cleaners: 0 });
     await saveRules(c, { scheduling: { ...RULES, payForPreferred: true } });
     const token = await toCalendar(t, c);
-    expect((await outcomes(t, token)).offer).toMatchObject({ kind: "pay_then_confirm", dueNowCents: 10000, reserves: false });
+    expect((await outcomes(t, token)).offer).toMatchObject({ kind: "book_and_pay", dueNowCents: 10000 });
     await chooseOn(t, token, await openDay(t, token, 1));
-    expect((await outcomes(t, token)).booking).toMatchObject({ kind: "pay_then_confirm", dueNowCents: 10000, reserves: false });
+    expect((await outcomes(t, token)).booking).toMatchObject({ kind: "book_and_pay", dueNowCents: 10000, reserves: true });
+    expect((await records(t, c.companyId)).holds).toMatchObject([{ status: "held" }]);
+    const offers = (await c.as.query(api.bookingExperiences.get, { companyId: c.companyId, experienceId: c.experienceId })).offers;
+    expect(offers[c.serviceKey]).toMatchObject({ kind: "book", why: expect.stringContaining("one visit at a time"), link: { href: "/app/cleaners" } });
   });
 
   it("tells the Owner which offers become requests, why, and where that is changed", async () => {

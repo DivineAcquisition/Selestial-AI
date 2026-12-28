@@ -90,15 +90,14 @@ describe.each([["360", { width: 360, height: 740 }], ["820", { width: 820, heigh
     await time(page);
     await forward(page);
     await details(page);
-    await page.getByRole("button", { name: /^(Continue|Save|Review)/ }).first().click();
+    await forward(page);
     await page.getByLabel("Price breakdown").first().waitFor();
     const review = await page.locator("main").innerText();
     for (const words of ["Kitchen", "Bedrooms × 3", "Make beds"]) expect(review).toContain(words);
     expect(review).not.toContain("Scrub the shower");
-    // The policy comes first, then the money.
-    expect(await page.getByRole("button", { name: "Pay $120.00 with Stripe" }).isDisabled()).toBe(true);
+    // The policy comes first, then the card form opens by itself.
+    expect(await page.getByLabel("Test card").count()).toBe(0);
     await page.getByRole("checkbox", { name: /Cancellation policy/ }).click();
-    await page.getByRole("button", { name: "Pay $120.00 with Stripe" }).and(page.locator("button:enabled")).click();
     await page.getByLabel("Test card").waitFor();
     await shot(page, `focused-checkout-${label}`);
     await page.getByRole("button", { name: /^Pay \$120\.00/ }).click();

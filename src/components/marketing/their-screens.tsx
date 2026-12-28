@@ -226,7 +226,7 @@ function bookingView(step: BookingStep): SessionView {
   const chosen = step === "time" || booked;
   const { firstName, lastName, email, phone, postalCode } = BOOKING.customer;
   // The same words the live page's server gives for a time that is held with nothing due today.
-  const outcome = describeOutcome({ reason: null, payThenConfirm: false, pendingDate: false, reserves: chosen, quote: { outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, balanceTerms: "" } });
+  const outcome = describeOutcome({ reason: null, pendingDate: false, reserves: chosen, quote: { outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, balanceTerms: "" } });
   return {
     status: booked ? "confirmed" : "active",
     test: false,

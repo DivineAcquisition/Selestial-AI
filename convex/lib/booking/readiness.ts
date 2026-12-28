@@ -118,8 +118,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${provider} aren't ready in Revenue.`, "finance", chosenBy);
   }
   if (collects) {
-    if (settings.scheduling.payForPreferred && settings.scheduling.mode === "request") warn("Customers pay before you confirm their time. Confirm each one in Recent bookings, or refund it.", "booking_rules");
-    else if (settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
+    if (settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
   } else if (![...using.keys()].length && settings.paymentPolicies.some((p) => p.kind !== "none")) {
     // The company set up a way to be paid and this form doesn't use it: say so here, where the form is published.
     warn(def.behavior.mode === "instant" ? "This form doesn't collect payment. Your booking rules have a payment policy, but it isn't chosen on this form." : "This form sends a request, so it doesn't collect payment. Choose \"Book instantly\" to use a payment policy.", "experience", "behavior.paymentPolicyId");
@@ -161,8 +160,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   if (!business.hours.length) warn("No booking hours are set, so times are offered Monday to Saturday, 8 AM to 6 PM.", "business");
   if (def.behavior.mode === "instant" && settings.scheduling.mode === "capacity") {
     const supply = await loadSupply(ctx, company, Date.now(), Date.now() + 14 * 24 * 60 * 60_000);
-    const paysFirst = settings.scheduling.payForPreferred && collects;
-    if (!hasSupply(supply) && paysFirst) warn("No ready cleaner has said when they work, so customers pay for a time that isn't confirmed yet. Confirm each one in Recent bookings, or refund it.", "cleaners");
+    if (!hasSupply(supply) && settings.scheduling.payForPreferred) warn("No ready cleaner has said when they work. Customers can still book your opening hours, one visit at a time. Assign a cleaner to each visit in Dispatch.", "cleaners");
     else if (!hasSupply(supply)) warn("No ready cleaner has said when they work, so customers can only request a time. Payment is skipped until open times are available.", "cleaners");
     else {
       // A cleaner counts for a time only in their own ZIP codes and with the service's skills. A gap in either shows
@@ -181,7 +179,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
 }
 
 /** What one offered service does on the page before a customer gives any answer, and what makes it a request. */
-export type OfferNote = { kind: "book" | "request" | "pay_then_confirm"; badge: string; why: string | null; fix: Fix | null };
+export type OfferNote = { kind: "book" | "request"; badge: string; why: string | null; fix: Fix | null };
 
 /**
  * The Owner's side of the customer's badge (outcome.ts): which cards book, which only send a request, and where that is
@@ -189,7 +187,9 @@ export type OfferNote = { kind: "book" | "request" | "pay_then_confirm"; badge: 
  */
 export async function offerNotes(ctx: QueryCtx, company: Doc<"companies">, def: Definition, settings: BookingSettings, catalog: Catalog): Promise<Record<string, OfferNote>> {
   const out: Record<string, OfferNote> = {};
-  const holds = settings.scheduling.mode === "capacity" && (await anyoneWorks(ctx, company._id));
+  const works = await anyoneWorks(ctx, company._id);
+  // Without a ready cleaner, the Owner can still take bookings in the opening hours, one visit at a time.
+  const holds = settings.scheduling.mode === "capacity" && (works || settings.scheduling.payForPreferred === true);
   const request = (badge: string, why: string, fix: Fix): OfferNote => ({ kind: "request", badge, why, fix });
   for (const offered of def.services.offered) {
     const spec = catalog.get(offered.serviceKey)?.spec;
@@ -205,12 +205,10 @@ export async function offerNotes(ctx: QueryCtx, company: Doc<"companies">, def: 
           : spec.pricing.method === "hourly_per_cleaner" || spec.pricing.method === "hourly_per_crew"
             ? request("Request an estimate", "It is priced by the hour, so customers see an estimate.", "services")
             : holds
-              ? { kind: "book", badge: policy && policy.kind !== "none" ? `Books. ${policyWords(policy)}` : "Books with nothing due today", why: null, fix: null }
-              : settings.scheduling.payForPreferred && policy && policy.kind !== "none"
-                ? { kind: "pay_then_confirm", badge: "Paid, then you confirm the time", why: "Nobody can be held for a time, and your booking rules take the payment first.", fix: "booking_rules" }
-                : settings.scheduling.mode === "request"
-                  ? request("Request a time", "Your booking rules take preferred times. Choose open times to reserve them and take payment.", "booking_rules")
-                  : request("Request a time", "No ready cleaner has said when they work, so no time can be reserved and nothing is charged.", "cleaners");
+              ? { kind: "book", badge: policy && policy.kind !== "none" ? `Books. ${policyWords(policy)}` : "Books with nothing due today", why: works ? null : "No ready cleaner has said when they work, so your opening hours are booked, one visit at a time.", fix: works ? null : "cleaners" }
+              : settings.scheduling.mode === "request"
+                ? request("Request a time", "Your booking rules take preferred times. Choose open times to reserve them and take payment.", "booking_rules")
+                : request("Request a time", "No ready cleaner has said when they work, so no time can be reserved and nothing is charged.", "cleaners");
   }
   return out;
 }
