@@ -11,7 +11,7 @@ import { WORKFLOW_DEFAULTS, type WorkflowKey } from "./followUp";
 import { decide, salesSequencesAllowed, type PipelineEvent } from "./pipeline";
 import { mergeAnswers, recommendedAgents, scoreAnswers, type Answer, type QuestionId } from "./scoring";
 import { normalPhone } from "../growth/policy";
-import { growthSettings, journeysSending, onCaptured, onStageChanged } from "../growth/records";
+import { consentFollowsAddress, growthSettings, journeysSending, onCaptured, onStageChanged } from "../growth/records";
 
 /** The calendars a booked call can come from (lib/prospects/schema.ts). */
 export type CalendarProvider = Doc<"prospectAppointments">["provider"];
@@ -108,6 +108,7 @@ export async function upsertProspect(ctx: MutationCtx, facts: Facts, actor: Acto
       if (current === undefined || (current !== value && key !== "iclosedContactId" && key !== "ghlContactId" && key !== "email")) patch[key] = value;
     }
     if (Object.keys(patch).length) await ctx.db.patch(existing._id, { ...patch, updatedAt: now });
+    await consentFollowsAddress(ctx, existing);
     return { prospect: (await ctx.db.get(existing._id))!, created: false };
   }
   const id = await ctx.db.insert("prospects", {
