@@ -1,5 +1,7 @@
 /** Clients: its addresses, profile tabs and directory views. Plain data, shared by pages and components. */
 
+import type { Schedule } from "../../../convex/lib/services/spec";
+
 export const CLIENTS_PATH = "/app/clients";
 
 export const TABS = [
@@ -62,4 +64,5 @@ export const RELATIONSHIP_LABELS = { prospect: "Prospect", active: "Active", pau
 
 export const PROPERTY_KIND_LABELS: Record<string, string> = { home: "Home", short_term_rental: "Short-term rental", property_manager: "Managed property", commercial: "Commercial", office: "Office" };
 
-export const CADENCE_LABELS: Record<string, string> = { every_7_days: "Every week", every_14_days: "Every 2 weeks", twice_per_month: "Twice a month", once_per_month: "Once a month" };
+/** Every schedule a service plan can have: one left out here would show as "undefined" on a client's page. */
+export const CADENCE_LABELS: Record<Schedule, string> = { every_7_days: "Every week", every_14_days: "Every 2 weeks", every_28_days: "Every 4 weeks", twice_per_month: "Twice a month", once_per_month: "Once a month" };

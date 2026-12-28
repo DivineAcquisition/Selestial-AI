@@ -12,7 +12,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { DOC_TYPE_BY_KEY } from "../agreements/catalog";
 import { contentHash, render, type Kit } from "../agreements/compose";
 import type { Terms } from "../agreements/variables";
-import type { Spec } from "../services/spec";
+import type { Schedule, Spec } from "../services/spec";
 import { localParts } from "../availability";
 import type { BookingAgreementRule } from "./schema";
 
@@ -31,7 +31,8 @@ export type BookingFacts = {
   schedule?: string;
 };
 
-const FREQUENCY: Record<string, string> = { every_7_days: "Weekly", every_14_days: "Every two weeks", twice_per_month: "Twice a month", once_per_month: "Monthly" };
+/** Every schedule a customer can book: one left out would make a repeating booking's agreement say "One time". */
+const FREQUENCY: Record<Schedule, string> = { every_7_days: "Weekly", every_14_days: "Every two weeks", every_28_days: "Every four weeks", twice_per_month: "Twice a month", once_per_month: "Monthly" };
 
 /** What a booking knows, as agreement answers. Only facts the customer gave or the service states. */
 export function bookingTerms(facts: BookingFacts): Terms {
@@ -48,7 +49,7 @@ export function bookingTerms(facts: BookingFacts): Terms {
     const areas = [...new Set(facts.spec.included.map((item) => item.section).filter((s): s is string => Boolean(s)))];
     if (areas.length) terms.areasIncluded = areas;
   }
-  terms.frequency = facts.schedule ? (FREQUENCY[facts.schedule] ?? "One time") : "One time";
+  terms.frequency = facts.schedule ? (FREQUENCY[facts.schedule as Schedule] ?? "One time") : "One time";
   if (facts.priceCents !== undefined && facts.priceCents !== null) terms.pricePerVisitCents = facts.priceCents;
   if (facts.depositCents !== undefined) terms.depositCents = facts.depositCents;
   if (facts.startsAt !== undefined) {
