@@ -1,11 +1,11 @@
 /**
- * Ad creative sets (docs/marketing/09-creative-sets.md) over the product's own functions. Meta and the credit ledger are the
- * repository's stand-ins; the browser's drawing is stood in for by tests/creativeHarness.ts and is tested for real in
+ * Ad creative sets (docs/marketing/11-ad-creative-sets.md) over the product's own functions. Meta and the credit ledger are the
+ * repository's stand-ins; the browser's drawing is stood in for by tests/adSetsHarness.ts and is tested for real in
  * tests/journey/creative-sets.journey.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { approveAds, asset, edit, makeAll, ops, put, render, see, start } from "../tests/creativeHarness";
+import { approveAds, asset, edit, makeAll, ops, put, render, see, start } from "../tests/adSetsHarness";
 import { addMember, company, finishFileChecks, start as begin } from "../tests/harness";
 import { approve, authorize, connectMeta, draft, editBy, LAUNCH_ENV, maple, view, work, type Maple } from "../tests/launchHarness";
 import { billing } from "../tests/setupBilling";

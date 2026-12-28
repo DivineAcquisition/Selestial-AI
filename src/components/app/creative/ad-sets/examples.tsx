@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The styles, shown as ads (docs/marketing/09-creative-sets.md). Every example is drawn by the code that draws the real ones,
+ * The styles, shown as ads (docs/marketing/11-ad-creative-sets.md). Every example is drawn by the code that draws the real ones,
  * from a made-up company and Selestial's own room drawings. They exist only here, each says "Example", and nothing in
  * them can reach a customer's draft: a new set starts from the company's own records.
  */

@@ -1,6 +1,6 @@
 /**
  * What one ad says and shows, as data: its words, its cards or timed scenes, and which of the company's files it uses
- * (docs/marketing/09-creative-sets.md). Pure. The first draft is put together here from the company's own published
+ * (docs/marketing/11-ad-creative-sets.md). Pure. The first draft is put together here from the company's own published
  * service, prices and confirmed claims; the rules that stop an ad from saying more than that are here too, and run on
  * every read, before a file is made, and again at approval.
  */

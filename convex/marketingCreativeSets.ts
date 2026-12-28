@@ -1,5 +1,5 @@
 /**
- * Marketing › Creative Studio › Ad creative sets (docs/marketing/09-creative-sets.md): a saved collection of ads with one
+ * Marketing › Creative Studio › Ad creative sets (docs/marketing/11-ad-creative-sets.md): a saved collection of ads with one
  * brief. The functions behind the screens and behind "Choose creative set" in Launch ads.
  *
  * A set never makes an ad set, a budget or an audience, and nothing here can turn an ad on. Files are made in the browser

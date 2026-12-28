@@ -208,7 +208,7 @@ own part took about 3 seconds on local stand-ins. **No person has been timed.** 
 ## Known limits
 
 - Meta creates single-photo ads, in the one ad account and Page connected in Ad accounts. No video, carousels or audiences. A creative set can hold those
-  ([09-creative-sets.md](09-creative-sets.md)): the owner picks one square picture from it to run here, and downloads the rest.
+  ([11-ad-creative-sets.md](11-ad-creative-sets.md)): the owner picks one square picture from it to run here, and downloads the rest.
 - The photo is the one part of a Meta ad that isn't compared after it is made: Meta doesn't give back something to compare.
 - An instant form is made and published in Meta. Selestial uses it as it is.
 - A campaign that has run can have only its budget changed. Anything else is a new launch.

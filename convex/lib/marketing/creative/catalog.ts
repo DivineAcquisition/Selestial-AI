@@ -1,5 +1,5 @@
 /**
- * Ad creative sets (docs/marketing/09-creative-sets.md): the styles an owner picks from, what each needs, the sizes, and
+ * Ad creative sets (docs/marketing/11-ad-creative-sets.md): the styles an owner picks from, what each needs, the sizes, and
  * the starting mixes. Pure, so the screens, the server's rules and the tests read the same lists.
  *
  * Three things stay apart. A style is what kind of ad it is. A treatment is how that one ad is made: a before-and-after

@@ -1,5 +1,5 @@
 /**
- * Creative Studio's drawing, on a canvas, from the words and photos it is given (docs/marketing/09-creative-sets.md).
+ * Creative Studio's drawing, on a canvas, from the words and photos it is given (docs/marketing/11-ad-creative-sets.md).
  * Deterministic: the same ad draws the same picture, in the preview and in the file. Photos are framed and cropped,
  * never retouched or stretched. In a creative set, words that don't fit are reported, so nobody publishes half a
  * sentence; nothing is cut to make it fit.

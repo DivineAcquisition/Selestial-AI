@@ -3,7 +3,7 @@
  * real photos rests on each of them: one whose permission was withdrawn, that is gone, or that belongs to someone else
  * stops everything made from it. Anything that can't be followed to its end is refused, never assumed to be fine.
  *
- * `strict` is for something being made or approved now (docs/marketing/09-creative-sets.md): it also refuses a source that
+ * `strict` is for something being made or approved now (docs/marketing/11-ad-creative-sets.md): it also refuses a source that
  * was archived or kept out of ads. A finished composition already in use keeps working when a source is only archived.
  */
 import type { Doc, Id } from "../../_generated/dataModel";

@@ -1,5 +1,5 @@
 /**
- * Ad creative sets in a real browser (docs/marketing/09-creative-sets.md): the product's own screens over its own functions,
+ * Ad creative sets in a real browser (docs/marketing/11-ad-creative-sets.md): the product's own screens over its own functions,
  * with files really drawn, encoded, uploaded, read back and downloaded. Nothing is sent to a generator or an ad platform:
  * Google and Meta are the stand-ins in tests/fakeAds.ts.
  *

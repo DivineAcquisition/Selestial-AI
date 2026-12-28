@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Launch ads › Choose creative set (docs/marketing/09-creative-sets.md). Shows which ad of the set could run here, which are for
+ * Launch ads › Choose creative set (docs/marketing/11-ad-creative-sets.md). Shows which ad of the set could run here, which are for
  * download, and what the others wait for. Selestial runs one picture ad on Facebook and Instagram, and a person says which:
  * nothing is picked for them, and nothing that can't run is turned into something that can.
  */

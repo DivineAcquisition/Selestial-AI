@@ -23,7 +23,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 
 import { PublishingView } from "../marketing/publishing";
-import { CreativeSets } from "./sets/screen";
+import { CreativeSets } from "./ad-sets/screen";
 import { ContentPlanView, monthNow } from "./content-plan";
 
 type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; imported: { tool: string; rights: string } | null; containsGenerated: boolean; fromSet: { setId: string } | null; generation: { model: string; provider: string; prompt: string; provenance: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };

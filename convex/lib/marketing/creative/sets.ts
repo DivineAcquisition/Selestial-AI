@@ -1,5 +1,5 @@
 /**
- * Ad creative sets, read against the company's records as they are now (docs/marketing/09-creative-sets.md). Every screen,
+ * Ad creative sets, read against the company's records as they are now (docs/marketing/11-ad-creative-sets.md). Every screen,
  * every job, the approval, the export and Launch ads ask the same functions here whether an ad may be made or used, so
  * none of them can say yes to what another refuses. Nothing here reaches an ad platform, a generator or a budget.
  */

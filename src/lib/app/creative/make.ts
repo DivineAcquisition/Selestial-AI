@@ -1,6 +1,6 @@
 /**
  * Making a creative set's files in the browser: pictures as PNG, and videos as real, playable files
- * (docs/marketing/09-creative-sets.md). Selestial's servers can't draw or encode video, and the footage is already here,
+ * (docs/marketing/11-ad-creative-sets.md). Selestial's servers can't draw or encode video, and the footage is already here,
  * so nothing real is sent anywhere to be made. Every frame comes from ./draw.ts, the same code the preview uses.
  *
  * Videos are H.264 in MP4 at 30 frames a second. A browser that can't write that makes a WebM and says so. Sound is the

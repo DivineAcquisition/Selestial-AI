@@ -45,7 +45,7 @@ read December 28, 2026). These pictures have words on them, so a taller one is o
 | Marketing's writer for sets | `startCreativeWords` in `lib/marketing/runs.ts`, `runCreative` in `convex/marketingWork.ts` |
 | A file's whole source chain | `convex/lib/ai/lineage.ts` |
 | Drawing, and making files | `src/lib/app/creative/draw.ts`, `make.ts` |
-| Screens | `src/components/app/creative/sets/`, `src/components/app/marketing/launch-ads/creative-picker.tsx` |
+| Screens | `src/components/app/creative/ad-sets/`, `src/components/app/marketing/launch-ads/creative-picker.tsx` |
 
 **Records.** `marketingCreativeSets`, `…Items`, `…Revisions` (never changed after they are written), `…Renders` (one row for each version and size, for good), `…Presets`,
 `…Uses`, and `marketingQuotes`. Files are ordinary `mediaAssets`, with `creative` naming the exact revision, size and card. New optional fields: `mediaAssets.imported`,
