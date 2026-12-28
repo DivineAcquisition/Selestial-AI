@@ -140,6 +140,26 @@ describe("proposals", () => {
     });
   });
 
+  it("emails the client again when the same version is sent again, and once for one click", async () => {
+    await withLinkSecret(async () => {
+      const { t, as, companyId, keys } = await setup();
+      const { propertyIds, draftId } = await client(as, companyId, "commercial", [{ line1: "1 Main St" }]);
+      await saveBody(as, companyId, draftId, { sites: [{ key: "s1", propertyId: propertyIds[0], label: "HQ", serviceKey: keys.office, input: { area: 5000 }, cadence: { kind: "weekly", weekdays: [2] } }], terms: { invoiceFrequency: "monthly", expiresInDays: 7 } });
+      const draft = await as.query(api.sales.draft, { companyId, draftId });
+      const { proposalId, version } = await as.mutation(api.proposals.saveVersion, { companyId, draftId, revision: draft.draft.revision });
+      const send = (clientKey: string) => as.mutation(api.proposals.send, { companyId, proposalId, version, clientKey });
+      const emails = () => t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.purpose === "proposal_sent").length);
+      await send("click-1");
+      await send("click-1");
+      expect(await emails()).toBe(1);
+      // It expired. Sending it again opens it again, so the client has to hear about it.
+      vi.setSystemTime(NOW + 8 * DAY);
+      await send("click-2");
+      expect((await as.query(api.proposals.get, { companyId, proposalId })).proposal.status).toBe("sent");
+      expect(await emails()).toBe(2);
+    });
+  });
+
   it("refuses answers to an older version, and expired proposals", async () => {
     await withLinkSecret(async () => {
       const { t, as, companyId, keys } = await setup();

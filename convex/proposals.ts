@@ -158,7 +158,11 @@ export const saveVersion = companyMutation({
 /** Sends the latest version. Refused while anything is unresolved or custom rates are unapproved. */
 export const send = companyMutation({
   fullPlan: true,
-  args: { proposalId: v.id("proposals"), version: v.number(), message: v.optional(v.string()) },
+  /**
+   * clientKey: the same for every retry of one click, so a retry after a lost answer sends nothing twice. A later click
+   * has its own, so sending the same version again (it expired, or the client lost it) emails the client again.
+   */
+  args: { proposalId: v.id("proposals"), version: v.number(), message: v.optional(v.string()), clientKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const proposal = await owned(ctx, args.proposalId);
     const status = effectiveStatus(proposal);
@@ -185,7 +189,7 @@ export const send = companyMutation({
       subject: `${row.version > 1 ? "Updated proposal" : "Your proposal"} from ${ctx.company.name}`,
       body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
       links: [{ placeholder: "{proposal}", kind: "proposal", id: proposal._id }],
-      dedupeKey: `proposal:${proposal._id}:v${row.version}`,
+      dedupeKey: `proposal:${proposal._id}:v${row.version}${args.clientKey ? `:${args.clientKey.slice(0, 80)}` : ""}`,
       actor: byMember(ctx),
     });
     await setMilestone(ctx, proposal.opportunityId, "proposal_sent", "Follow up if the client hasn't answered");
