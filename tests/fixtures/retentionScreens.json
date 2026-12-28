@@ -1,0 +1,5467 @@
+{
+ "now": 1805524200132,
+ "overview": {
+  "counts": {
+   "firstVisits": 3,
+   "needsOwner": 3,
+   "open": 7,
+   "overdue": 0,
+   "recovering": 1,
+   "renewals": 1,
+   "signals": 2,
+   "working": 4
+  },
+  "missing": [
+   {
+    "key": "memberships",
+    "title": "Memberships and prepaid cleaning credits",
+    "words": "Selestial has no memberships, prepaid packages or expiring cleaning credits for customers. A paid entitlement is read from invoices: money paid for a visit that was cancelled."
+   },
+   {
+    "key": "reservations",
+    "title": "Short-term rental reservations",
+    "words": "No reservation calendar is connected, so Selestial cannot know which turnovers a host gave to someone else. A property with no upcoming turnover is shown as that, never as a lost account."
+   },
+   {
+    "key": "messaging_balance",
+    "title": "Messaging balance",
+    "words": "Texts and emails are not metered in Selestial yet, so there is no balance to check before sending. Consent, opt-outs, quiet hours and sender setup are checked every time."
+   },
+   {
+    "key": "inbound_email",
+    "title": "Customer email replies",
+    "words": "Replies by email from existing customers are not received in Selestial yet. Texts are, and so are answers on a customer's private link."
+   }
+  ],
+  "needsOwner": [
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010533retentionCases",
+    "closedAt": null,
+    "createdAt": 1805427000090,
+    "customer": "Lee Chen",
+    "customerId": "00000000000000000010082customers",
+    "diagnosis": "Serious concern, handled by a person",
+    "doing": "Organising the evidence for the person handling this. Selestial proposes no remedy and writes nothing to the customer.",
+    "dueAt": 1805599800090,
+    "happened": "Lee Chen reported a concern after the standard service on Thu, Mar 18.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "A person authorized to handle safety, damage, theft or staff-conduct concerns must take this.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": "take",
+    "property": "9 Cedar Ct",
+    "said": "Your cleaner broke a lamp in the hallway.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": true,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Lee Chen: a concern at 9 Cedar Ct",
+    "updatedAt": 1805427000090,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010588retentionCases",
+    "closedAt": null,
+    "createdAt": 1805524200120,
+    "customer": "Hannah Morales",
+    "customerId": "00000000000000000010072customers",
+    "diagnosis": "Quality miss",
+    "doing": "A correction visit is prepared. It is not booked.",
+    "dueAt": 1805697000120,
+    "happened": "Hannah Morales reported a problem with shower after the standard service on Fri, Mar 19.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "Set the crew's pay for the correction visit prepared for Tue, Mar 23 at 9:00 AM. The Owner sets what the crew is paid for each correction visit. It is booked once that is set.",
+    "nextAction": "Decide: Correction visit for shower at 418 Alder St, Tue, Mar 23 at 9:00 AM",
+    "outcome": null,
+    "overdue": false,
+    "press": "set_pay",
+    "property": "418 Alder St",
+    "said": "Lovely crew, but the shower was not cleaned.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Hannah Morales: shower at 418 Alder St",
+    "updatedAt": 1805524200120,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010630retentionCases",
+    "closedAt": null,
+    "createdAt": 1805524200127,
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "diagnosis": null,
+    "doing": "The service review is assembled from the term's records.",
+    "dueAt": 1806184800000,
+    "happened": "\"Office cleaning agreement\" renews automatically on 2027-04-26. Notice is due by 2027-03-27.",
+    "held": false,
+    "kind": "renewal",
+    "kindWords": "Renewal",
+    "needs": "No decision-maker is recorded for this account. Add the person who decides the renewal, then decide how to approach it.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": null,
+    "said": null,
+    "segment": "commercial",
+    "segmentWords": "Commercial",
+    "serious": false,
+    "status": "needs_context",
+    "statusWords": "Needs context",
+    "title": "Lakeview Dental Group: renewal on 2027-04-26",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   }
+  ],
+  "outcomes": [
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010325retentionCases",
+    "closedAt": 1805524200127,
+    "createdAt": 1804722300031,
+    "customer": "Priya Nair",
+    "customerId": "00000000000000000010062customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1805327100042,
+    "happened": "The first service for Priya Nair (standard) was completed and reviewed on Wed, Mar 10.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "4 Oak Ave",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Priya Nair: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010200retentionCases",
+    "closedAt": 1805524200127,
+    "createdAt": 1804111200025,
+    "customer": "Theo Grant",
+    "customerId": "00000000000000000010052customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1804716000036,
+    "happened": "The first service for Theo Grant (standard) was completed and reviewed on Wed, Mar 3.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "22 Birch Ave",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Theo Grant: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010148retentionCases",
+    "closedAt": 1805524200127,
+    "createdAt": 1804014000001,
+    "customer": "Erin Lane",
+    "customerId": "00000000000000000010112customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1804618800012,
+    "happened": "The first service for Erin Lane (standard) was completed and reviewed on Tue, Mar 2.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "5 Pine Rd",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Erin Lane: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010231retentionCases",
+    "closedAt": 1804625100024,
+    "createdAt": 1804111200048,
+    "customer": "Theo Grant",
+    "customerId": "00000000000000000010052customers",
+    "diagnosis": "Quality miss",
+    "doing": "Closed.",
+    "dueAt": 1805229900012,
+    "happened": "Theo Grant reported a problem with shower after the standard service on Wed, Mar 3.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1804625100024,
+     "code": "customer_confirmed",
+     "verified": true,
+     "words": "Customer confirmed the correction."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "22 Birch Ave",
+    "said": "The shower was missed.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Theo Grant: shower at 22 Birch Ave",
+    "updatedAt": 1804625100024,
+    "waitingOn": null
+   }
+  ],
+  "overdue": [],
+  "paused": false,
+  "readiness": [
+   {
+    "detail": "Ready. Consent, opt-outs and quiet hours are checked on every send.",
+    "key": "sms",
+    "label": "Texting",
+    "ok": true
+   },
+   {
+    "detail": "Ready.",
+    "key": "email",
+    "label": "Email",
+    "ok": true
+   },
+   {
+    "detail": "Ready. Each link is scoped to one customer, expires, and can be closed.",
+    "key": "links",
+    "label": "Customer links",
+    "ok": true
+   },
+   {
+    "detail": "Customer messages are read by the company's rules. No AI reader is connected, and no credits are used.",
+    "key": "reader",
+    "label": "AI reading",
+    "ok": false
+   },
+   {
+    "detail": "Messaging usage is not metered in Selestial yet, so there is no balance to check.",
+    "key": "balance",
+    "label": "Messaging balance",
+    "ok": false
+   }
+  ],
+  "renewals": [
+   {
+    "agreementId": "0000000000000000010450agreements",
+    "autoRenew": true,
+    "caseId": "000000000000010630retentionCases",
+    "caseStatus": "needs_context",
+    "customer": "Lakeview Dental Group",
+    "noticeBy": "2027-03-27",
+    "noticePassed": false,
+    "signers": [
+     "Lakeview Dental Group"
+    ],
+    "status": "renewal_due",
+    "statusWords": "Needs context",
+    "target": "2027-04-26",
+    "termMonths": 12,
+    "title": "Office cleaning agreement",
+    "words": "Renews automatically 2027-04-26"
+   }
+  ],
+  "state": "needs_you",
+  "working": [
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010463retentionCases",
+    "closedAt": null,
+    "createdAt": 1805329800043,
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1805934600054,
+    "happened": "The first service for Lakeview Dental Group (standard) was completed and reviewed on Wed, Mar 17.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "200 Lake St",
+    "said": null,
+    "segment": "office",
+    "segmentWords": "Office",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Lakeview Dental Group: first service follow-through",
+    "updatedAt": 1805329800054,
+    "waitingOn": "the customer"
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010506retentionCases",
+    "closedAt": null,
+    "createdAt": 1805427000067,
+    "customer": "Lee Chen",
+    "customerId": "00000000000000000010082customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1806031800078,
+    "happened": "The first service for Lee Chen (standard) was completed and reviewed on Thu, Mar 18.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "9 Cedar Ct",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Lee Chen: first service follow-through",
+    "updatedAt": 1805427000078,
+    "waitingOn": "the customer"
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010561retentionCases",
+    "closedAt": null,
+    "createdAt": 1805524200097,
+    "customer": "Hannah Morales",
+    "customerId": "00000000000000000010072customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1806129000108,
+    "happened": "The first service for Hannah Morales (standard) was completed and reviewed on Fri, Mar 19.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "418 Alder St",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Hannah Morales: first service follow-through",
+    "updatedAt": 1805524200108,
+    "waitingOn": "the customer"
+   },
+   {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010356retentionCases",
+    "closedAt": null,
+    "createdAt": 1804722300054,
+    "customer": "Priya Nair",
+    "customerId": "00000000000000000010062customers",
+    "diagnosis": "Quality miss",
+    "doing": "Asked the customer whether the correction addressed the problem.",
+    "dueAt": 1805837400012,
+    "happened": "Priya Nair reported a problem with shower after the standard service on Wed, Mar 10.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "4 Oak Ave",
+    "said": "The shower still had soap marks.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "monitoring",
+    "statusWords": "Monitoring recovery",
+    "title": "Priya Nair: shower at 4 Oak Ave",
+    "updatedAt": 1805232600012,
+    "waitingOn": "the customer"
+   }
+  ]
+ },
+ "cases": {
+  "attention": [
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010533retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805427000090,
+    "customer": "Lee Chen",
+    "customerId": "00000000000000000010082customers",
+    "diagnosis": "Serious concern, handled by a person",
+    "doing": "Organising the evidence for the person handling this. Selestial proposes no remedy and writes nothing to the customer.",
+    "dueAt": 1805599800090,
+    "happened": "Lee Chen reported a concern after the standard service on Thu, Mar 18.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "A person authorized to handle safety, damage, theft or staff-conduct concerns must take this.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": "take",
+    "property": "9 Cedar Ct",
+    "said": "Your cleaner broke a lamp in the hallway.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": true,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Lee Chen: a concern at 9 Cedar Ct",
+    "updatedAt": 1805427000090,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010588retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805524200120,
+    "customer": "Hannah Morales",
+    "customerId": "00000000000000000010072customers",
+    "diagnosis": "Quality miss",
+    "doing": "A correction visit is prepared. It is not booked.",
+    "dueAt": 1805697000120,
+    "happened": "Hannah Morales reported a problem with shower after the standard service on Fri, Mar 19.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "Set the crew's pay for the correction visit prepared for Tue, Mar 23 at 9:00 AM. The Owner sets what the crew is paid for each correction visit. It is booked once that is set.",
+    "nextAction": "Decide: Correction visit for shower at 418 Alder St, Tue, Mar 23 at 9:00 AM",
+    "outcome": null,
+    "overdue": false,
+    "press": "set_pay",
+    "property": "418 Alder St",
+    "said": "Lovely crew, but the shower was not cleaned.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Hannah Morales: shower at 418 Alder St",
+    "updatedAt": 1805524200120,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010630retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805524200127,
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "diagnosis": null,
+    "doing": "The service review is assembled from the term's records.",
+    "dueAt": 1806184800000,
+    "happened": "\"Office cleaning agreement\" renews automatically on 2027-04-26. Notice is due by 2027-03-27.",
+    "held": false,
+    "kind": "renewal",
+    "kindWords": "Renewal",
+    "needs": "No decision-maker is recorded for this account. Add the person who decides the renewal, then decide how to approach it.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": null,
+    "said": null,
+    "segment": "commercial",
+    "segmentWords": "Commercial",
+    "serious": false,
+    "status": "needs_context",
+    "statusWords": "Needs context",
+    "title": "Lakeview Dental Group: renewal on 2027-04-26",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   }
+  ],
+  "recovery": [
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010533retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805427000090,
+    "customer": "Lee Chen",
+    "customerId": "00000000000000000010082customers",
+    "diagnosis": "Serious concern, handled by a person",
+    "doing": "Organising the evidence for the person handling this. Selestial proposes no remedy and writes nothing to the customer.",
+    "dueAt": 1805599800090,
+    "happened": "Lee Chen reported a concern after the standard service on Thu, Mar 18.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "A person authorized to handle safety, damage, theft or staff-conduct concerns must take this.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": "take",
+    "property": "9 Cedar Ct",
+    "said": "Your cleaner broke a lamp in the hallway.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": true,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Lee Chen: a concern at 9 Cedar Ct",
+    "updatedAt": 1805427000090,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010588retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805524200120,
+    "customer": "Hannah Morales",
+    "customerId": "00000000000000000010072customers",
+    "diagnosis": "Quality miss",
+    "doing": "A correction visit is prepared. It is not booked.",
+    "dueAt": 1805697000120,
+    "happened": "Hannah Morales reported a problem with shower after the standard service on Fri, Mar 19.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "Set the crew's pay for the correction visit prepared for Tue, Mar 23 at 9:00 AM. The Owner sets what the crew is paid for each correction visit. It is booked once that is set.",
+    "nextAction": "Decide: Correction visit for shower at 418 Alder St, Tue, Mar 23 at 9:00 AM",
+    "outcome": null,
+    "overdue": false,
+    "press": "set_pay",
+    "property": "418 Alder St",
+    "said": "Lovely crew, but the shower was not cleaned.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Hannah Morales: shower at 418 Alder St",
+    "updatedAt": 1805524200120,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010463retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805329800043,
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1805934600054,
+    "happened": "The first service for Lakeview Dental Group (standard) was completed and reviewed on Wed, Mar 17.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "200 Lake St",
+    "said": null,
+    "segment": "office",
+    "segmentWords": "Office",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Lakeview Dental Group: first service follow-through",
+    "updatedAt": 1805329800054,
+    "waitingOn": "the customer"
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010506retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805427000067,
+    "customer": "Lee Chen",
+    "customerId": "00000000000000000010082customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1806031800078,
+    "happened": "The first service for Lee Chen (standard) was completed and reviewed on Thu, Mar 18.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "9 Cedar Ct",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Lee Chen: first service follow-through",
+    "updatedAt": 1805427000078,
+    "waitingOn": "the customer"
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010561retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805524200097,
+    "customer": "Hannah Morales",
+    "customerId": "00000000000000000010072customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1806129000108,
+    "happened": "The first service for Hannah Morales (standard) was completed and reviewed on Fri, Mar 19.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "418 Alder St",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Hannah Morales: first service follow-through",
+    "updatedAt": 1805524200108,
+    "waitingOn": "the customer"
+   },
+   {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010356retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1804722300054,
+    "customer": "Priya Nair",
+    "customerId": "00000000000000000010062customers",
+    "diagnosis": "Quality miss",
+    "doing": "Asked the customer whether the correction addressed the problem.",
+    "dueAt": 1805837400012,
+    "happened": "Priya Nair reported a problem with shower after the standard service on Wed, Mar 10.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "4 Oak Ave",
+    "said": "The shower still had soap marks.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "monitoring",
+    "statusWords": "Monitoring recovery",
+    "title": "Priya Nair: shower at 4 Oak Ave",
+    "updatedAt": 1805232600012,
+    "waitingOn": "the customer"
+   }
+  ],
+  "continuity": [],
+  "renewals": [
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010630retentionCases",
+    "checkInAt": null,
+    "closedAt": null,
+    "createdAt": 1805524200127,
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "diagnosis": null,
+    "doing": "The service review is assembled from the term's records.",
+    "dueAt": 1806184800000,
+    "happened": "\"Office cleaning agreement\" renews automatically on 2027-04-26. Notice is due by 2027-03-27.",
+    "held": false,
+    "kind": "renewal",
+    "kindWords": "Renewal",
+    "needs": "No decision-maker is recorded for this account. Add the person who decides the renewal, then decide how to approach it.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": null,
+    "said": null,
+    "segment": "commercial",
+    "segmentWords": "Commercial",
+    "serious": false,
+    "status": "needs_context",
+    "statusWords": "Needs context",
+    "title": "Lakeview Dental Group: renewal on 2027-04-26",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   }
+  ],
+  "reactivation": [],
+  "closed": [
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010325retentionCases",
+    "checkInAt": null,
+    "closedAt": 1805524200127,
+    "createdAt": 1804722300031,
+    "customer": "Priya Nair",
+    "customerId": "00000000000000000010062customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1805327100042,
+    "happened": "The first service for Priya Nair (standard) was completed and reviewed on Wed, Mar 10.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "4 Oak Ave",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Priya Nair: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010200retentionCases",
+    "checkInAt": null,
+    "closedAt": 1805524200127,
+    "createdAt": 1804111200025,
+    "customer": "Theo Grant",
+    "customerId": "00000000000000000010052customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1804716000036,
+    "happened": "The first service for Theo Grant (standard) was completed and reviewed on Wed, Mar 3.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "22 Birch Ave",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Theo Grant: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010148retentionCases",
+    "checkInAt": null,
+    "closedAt": 1805524200127,
+    "createdAt": 1804014000001,
+    "customer": "Erin Lane",
+    "customerId": "00000000000000000010112customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1804618800012,
+    "happened": "The first service for Erin Lane (standard) was completed and reviewed on Tue, Mar 2.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "5 Pine Rd",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Erin Lane: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010231retentionCases",
+    "checkInAt": null,
+    "closedAt": 1804625100024,
+    "createdAt": 1804111200048,
+    "customer": "Theo Grant",
+    "customerId": "00000000000000000010052customers",
+    "diagnosis": "Quality miss",
+    "doing": "Closed.",
+    "dueAt": 1805229900012,
+    "happened": "Theo Grant reported a problem with shower after the standard service on Wed, Mar 3.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1804625100024,
+     "code": "customer_confirmed",
+     "verified": true,
+     "words": "Customer confirmed the correction."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "22 Birch Ave",
+    "said": "The shower was missed.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Theo Grant: shower at 22 Birch Ave",
+    "updatedAt": 1804625100024,
+    "waitingOn": null
+   }
+  ]
+ },
+ "signals": [
+  {
+   "affects": "77 Maple Dr",
+   "basis": "fact",
+   "basisWords": "Fact from the record",
+   "caseId": null,
+   "caseStatus": null,
+   "customer": "Sam Okafor",
+   "customerId": "00000000000000000010092customers",
+   "deadlineAt": null,
+   "kind": "plan_missing_visit",
+   "kindWords": "Recurring plan with no next visit",
+   "late": false,
+   "missing": [
+    "Whether the day could not be booked (hours, area, capacity) or was removed by a person."
+   ],
+   "occurredAt": 1805524200127,
+   "priority": "high",
+   "seen": 1,
+   "segmentWords": "Residential recurring",
+   "signalId": "0000000000010624retentionSignals",
+   "source": {
+    "id": "00000000000000010439servicePlans",
+    "label": "Service plan",
+    "table": "servicePlans"
+   },
+   "status": "open",
+   "suggestedAction": "Book the next visit, or pause or end the plan if that is what the customer wants.",
+   "what": "The recurring service at 77 Maple Dr is running and no visit is booked. The schedule's next day is 2027-03-30."
+  },
+  {
+   "affects": "31 Elm St",
+   "basis": "fact",
+   "basisWords": "Fact from the record",
+   "caseId": null,
+   "caseStatus": null,
+   "customer": "Marcus Reed",
+   "customerId": "00000000000000000010102customers",
+   "deadlineAt": null,
+   "kind": "paid_without_service",
+   "kindWords": "Paid, with no service scheduled",
+   "late": false,
+   "missing": [
+    "Whether the customer was told, and whether they want the visit rebooked or the money back."
+   ],
+   "occurredAt": 1805232600042,
+   "priority": "high",
+   "seen": 1,
+   "segmentWords": "Residential one-time",
+   "signalId": "0000000000010626retentionSignals",
+   "source": {
+    "at": 1805232600042,
+    "id": "000000000000000000010447invoices",
+    "label": "Invoice INV-1001",
+    "table": "invoices"
+   },
+   "status": "open",
+   "suggestedAction": "Prepare a correction: rebook the visit, or ask the Owner to refund or credit it. Money changes are the Owner's.",
+   "what": "Invoice INV-1001 has $160.00 paid for a visit on 2027-03-18 that was cancelled (\"No cleaner available\"). No visit is booked at the property."
+  },
+  {
+   "affects": "The agreement",
+   "basis": "fact",
+   "basisWords": "Fact from the record",
+   "caseId": "000000000000010630retentionCases",
+   "caseStatus": "Needs context",
+   "customer": "Lakeview Dental Group",
+   "customerId": "00000000000000000010122customers",
+   "deadlineAt": 1806184800000,
+   "kind": "renewal_approaching",
+   "kindWords": "Renewal or notice deadline approaching",
+   "late": false,
+   "missing": [
+    "Whether the customer intends to renew."
+   ],
+   "occurredAt": 1805524200127,
+   "priority": "high",
+   "seen": 1,
+   "segmentWords": "Commercial",
+   "signalId": "0000000000010628retentionSignals",
+   "source": {
+    "id": "0000000000000000010450agreements",
+    "label": "Office cleaning agreement",
+    "table": "agreements"
+   },
+   "status": "in_case",
+   "suggestedAction": "Assemble the service review and decide: renew, adjust the scope, or let it end. Selestial never renews an agreement itself.",
+   "what": "\"Office cleaning agreement\" renews automatically on 2027-04-26. Notice is due by 2027-03-27."
+  }
+ ],
+ "continuity": {
+  "missing": [
+   {
+    "key": "memberships",
+    "title": "Memberships and prepaid cleaning credits",
+    "words": "Selestial has no memberships, prepaid packages or expiring cleaning credits for customers. A paid entitlement is read from invoices: money paid for a visit that was cancelled."
+   },
+   {
+    "key": "reservations",
+    "title": "Short-term rental reservations",
+    "words": "No reservation calendar is connected, so Selestial cannot know which turnovers a host gave to someone else. A property with no upcoming turnover is shown as that, never as a lost account."
+   }
+  ],
+  "plans": [
+   {
+    "billing": "Billed per visit, after it happens. Not paused by a service pause.",
+    "cadence": "Every 2 weeks",
+    "customer": "Sam Okafor",
+    "customerId": "00000000000000000010092customers",
+    "mismatches": [
+     {
+      "kindWords": "Recurring plan with no next visit",
+      "priority": "high",
+      "signalId": "0000000000010624retentionSignals",
+      "what": "The recurring service at 77 Maple Dr is running and no visit is booked. The schedule's next day is 2027-03-30."
+     }
+    ],
+    "nextVisit": "None booked",
+    "nextVisitAt": null,
+    "plan": {
+     "id": "00000000000000010439servicePlans",
+     "kind": "service"
+    },
+    "property": "77 Maple Dr",
+    "recurring": true,
+    "service": "Running",
+    "servicePaused": false
+   },
+   {
+    "billing": "Billed per visit, after it happens. Not paused by a service pause.",
+    "cadence": "Every week",
+    "customer": "Dana Whitfield",
+    "customerId": "00000000000000000010012customers",
+    "mismatches": [],
+    "nextVisit": "Sat, Mar 20 at 4:30 PM",
+    "nextVisitAt": 1805578200030,
+    "plan": {
+     "id": "00000000000000010425servicePlans",
+     "kind": "service"
+    },
+    "property": "12 Elm St",
+    "recurring": true,
+    "service": "Running",
+    "servicePaused": false
+   }
+  ],
+  "renewals": [
+   {
+    "agreementId": "0000000000000000010450agreements",
+    "autoRenew": true,
+    "caseId": "000000000000010630retentionCases",
+    "caseStatus": "Needs context",
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "due": true,
+    "noticeBy": "2027-03-27",
+    "noticePassed": false,
+    "signers": [
+     "Lakeview Dental Group"
+    ],
+    "status": "renewal_due",
+    "target": "2027-04-26",
+    "termMonths": 12,
+    "title": "Office cleaning agreement",
+    "words": "Renews automatically 2027-04-26"
+   }
+  ]
+ },
+ "reengagement": {
+  "candidates": [
+   {
+    "basis": "A person marked this relationship as former.",
+    "cancelled": false,
+    "caseId": null,
+    "completedVisits": 1,
+    "contact": {
+     "channel": "email",
+     "ok": true,
+     "words": "May be contacted by email."
+    },
+    "customerId": "00000000000000000010112customers",
+    "eligible": true,
+    "lastService": "standard",
+    "lastServiceAt": 1804003200000,
+    "name": "Erin Lane",
+    "openIssues": 0,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "statedReason": {
+     "source": "Note recorded by the office",
+     "words": "Moving, back in spring."
+    },
+    "why": "Eligible. A person writes or reviews the message; nothing goes to a list."
+   }
+  ],
+  "rule": "A customer is listed when a person marked the relationship former, or their recurring service ended and nothing is booked. Nobody is listed only because time has passed."
+ },
+ "outcomes": {
+  "asOf": 1805524200132,
+  "closedCases": 4,
+  "cohorts": [],
+  "measures": [
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No recurring plan started in the last six months.",
+    "key": "recurring_cohorts",
+    "label": "Recurring plans still running",
+    "meaning": "Of the recurring plans that started in each of the last six months, how many are running today.",
+    "numerator": null,
+    "period": "Last six months",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No recovery case has been closed long enough to observe what followed.",
+    "key": "visits_after",
+    "label": "Service continued after a recovery",
+    "meaning": "Of recovery cases closed at least 14 days ago, how many properties had another ordinary service completed afterwards.",
+    "numerator": null,
+    "period": "Recovery cases closed 14 to 90 days ago",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No correction has had its next service completed yet.",
+    "key": "repeat_issue",
+    "label": "Same issue reported again",
+    "meaning": "Of corrections whose next ordinary service has been completed, how many had the same area reported again.",
+    "numerator": null,
+    "period": "Cases closed in the last 90 days",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": 1,
+    "empty": null,
+    "key": "resolution_days",
+    "label": "Median days to close a recovery",
+    "meaning": "From the concern being recorded to the case closing with an outcome. Closing is not the same as the customer confirming: see the outcomes.",
+    "numerator": null,
+    "period": "Cases closed in the last 90 days",
+    "unit": "days",
+    "value": 5.9
+   },
+   {
+    "breakdown": [],
+    "denominator": 7,
+    "empty": null,
+    "key": "overdue",
+    "label": "Commitments past their deadline",
+    "meaning": "Open cases whose next commitment was due before now.",
+    "numerator": 0,
+    "period": "Open cases, right now",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No customer agreement reached its end of term in this period.",
+    "key": "renewal_rate",
+    "label": "Contracts renewed",
+    "meaning": "Of customer agreements that reached their end of term, how many were replaced by a new signed agreement.",
+    "numerator": null,
+    "period": "End of term in the last 180 days",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No commercial, office, managed or rental property was served in the earlier period.",
+    "key": "site_retention",
+    "label": "Sites still served",
+    "meaning": "Of commercial, office, managed and rental properties served in the previous 90 days, how many were served again.",
+    "numerator": null,
+    "period": "Served 91 to 180 days ago, observed over the last 90 days",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No one-time first service falls in the period that can be observed yet.",
+    "key": "repeat_purchase",
+    "label": "One-time customers who bought again",
+    "meaning": "Of home customers whose first service was a one-time job, how many booked another one-time service within 90 days.",
+    "numerator": null,
+    "period": "First service 91 to 180 days ago, observed for 90 days each",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No return offer has closed in this period.",
+    "key": "reactivation",
+    "label": "Former customers who returned",
+    "meaning": "Of return offers that have closed, how many were followed by a completed service.",
+    "numerator": null,
+    "period": "Cases closed in the last 90 days",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No recurring-plan offer has closed in this period.",
+    "key": "recurring_offers",
+    "label": "Recurring plans started after an offer",
+    "meaning": "Of recurring-plan offers handed to Sales that have closed, how many were followed by a recurring plan on record.",
+    "numerator": null,
+    "period": "Cases closed in the last 90 days",
+    "unit": "ratio",
+    "value": null
+   },
+   {
+    "breakdown": [],
+    "denominator": 2,
+    "empty": null,
+    "key": "recovery_cost",
+    "label": "Recovery costs",
+    "meaning": "Crew pay and recorded expenses on correction visits, plus credits and refunds recorded for retention cases. Office time is not included.",
+    "numerator": null,
+    "period": "Actions in the last 90 days",
+    "unit": "cents",
+    "value": 4000
+   },
+   {
+    "breakdown": [],
+    "denominator": null,
+    "empty": "No service has been completed after a verified recovery in the observable period.",
+    "key": "revenue_after",
+    "label": "Services completed after a verified recovery",
+    "meaning": "The price of ordinary services completed after a recovery case closed with a verified outcome, less recovery costs. Not a claim about what would have happened otherwise.",
+    "numerator": null,
+    "period": "Recovery cases closed 14 to 90 days ago",
+    "unit": "cents",
+    "value": null
+   }
+  ],
+  "outcomes": [
+   {
+    "code": "no_response",
+    "count": 3,
+    "verified": false,
+    "words": "No response. Outcome unknown."
+   },
+   {
+    "code": "customer_confirmed",
+    "count": 1,
+    "verified": true,
+    "words": "Customer confirmed the correction."
+   }
+  ]
+ },
+ "details": {
+  "000000000000010148retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010155retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.request_feedback: approved by a person",
+     "costBasis": null,
+     "createdAt": 1804014000001,
+     "delivery": {
+      "state": "delivered",
+      "words": "Delivered"
+     },
+     "doneAt": 1804014000014,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "request_feedback",
+     "kindWords": "Ask for feedback",
+     "link": {
+      "expiresAt": 1805223600012,
+      "purpose": "feedback",
+      "state": "revoked"
+     },
+     "message": {
+      "body": "Hi Erin, thank you for choosing Alpha Cleaning. How did your first service go? It takes a minute, and if anything was not right you can tell us there: {link}",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.request_feedback",
+      "label": "Request feedback, invite a review, send reminders",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
+     "result": "Delivered.",
+     "stale": false,
+     "status": "done",
+     "summary": "Ask Erin Lane how their first service went",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010148retentionCases",
+    "closedAt": 1805524200127,
+    "createdAt": 1804014000001,
+    "customer": "Erin Lane",
+    "customerId": "00000000000000000010112customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1804618800012,
+    "happened": "The first service for Erin Lane (standard) was completed and reviewed on Tue, Mar 2.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "5 Pine Rd",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Erin Lane: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": null,
+   "diagnosis": null,
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "service_completed",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": "Moving, back in spring.",
+     "relationship": "former",
+     "type": "person",
+     "words": "Former client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010112customers",
+    "health": {
+     "status": "none",
+     "words": "No known open issues"
+    },
+    "name": "Erin Lane",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "none",
+       "words": "No known open issues"
+      },
+      "kind": "home",
+      "lastServiceAt": 1804003200000,
+      "name": "5 Pine Rd",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [],
+      "plans": [],
+      "propertyId": "0000000000000000010117properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 4,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010132jobs",
+    "service": "standard",
+    "startsAt": 1804003200000,
+    "status": "completed",
+    "when": "Tue, Mar 2 at 10:00 AM"
+   },
+   "site": {
+    "health": {
+     "status": "none",
+     "words": "No known open issues"
+    },
+    "kind": "home",
+    "lastServiceAt": 1804003200000,
+    "name": "5 Pine Rd",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [],
+    "plans": [],
+    "propertyId": "0000000000000000010117properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1804014000001,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010152retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804003200000,
+      "id": "0000000000000000000000010132jobs",
+      "label": "First service",
+      "table": "jobs"
+     },
+     "text": "The visit was booked with a written scope."
+    },
+    {
+     "at": 1804014000001,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010153retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "No preferences or notes are recorded for this customer or property."
+    },
+    {
+     "at": 1804014000001,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010154retentionEntries",
+     "kind": "note",
+     "quote": null,
+     "source": null,
+     "text": "This was a one-time service. Its completion is not a lost recurring customer, and no offer is made before feedback is in and clear of issues."
+    },
+    {
+     "at": 1804014000001,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010156retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Erin Lane how their first service went"
+    },
+    {
+     "at": 1804014000001,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010161retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Erin Lane how their first service went. This is set to Ask me first."
+    },
+    {
+     "at": 1804014000012,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010171retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010167messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Sent: Ask Erin Lane how their first service went"
+    },
+    {
+     "at": 1805524200127,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010612retentionEntries",
+     "kind": "outcome",
+     "quote": null,
+     "source": null,
+     "text": "No response. Outcome unknown."
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010200retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010207retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.request_feedback: approved by a person",
+     "costBasis": null,
+     "createdAt": 1804111200025,
+     "delivery": {
+      "state": "delivered",
+      "words": "Delivered"
+     },
+     "doneAt": 1804111200038,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "request_feedback",
+     "kindWords": "Ask for feedback",
+     "link": {
+      "expiresAt": 1805320800036,
+      "purpose": "feedback",
+      "state": "revoked"
+     },
+     "message": {
+      "body": "Hi Theo, thank you for choosing Alpha Cleaning. How did your first service go? It takes a minute, and if anything was not right you can tell us there: {link}",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.request_feedback",
+      "label": "Request feedback, invite a review, send reminders",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
+     "result": "Delivered.",
+     "stale": false,
+     "status": "done",
+     "summary": "Ask Theo Grant how their first service went",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010200retentionCases",
+    "closedAt": 1805524200127,
+    "createdAt": 1804111200025,
+    "customer": "Theo Grant",
+    "customerId": "00000000000000000010052customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1804716000036,
+    "happened": "The first service for Theo Grant (standard) was completed and reviewed on Wed, Mar 3.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "22 Birch Ave",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Theo Grant: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": null,
+   "diagnosis": null,
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "service_completed",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010052customers",
+    "health": {
+     "status": "none",
+     "words": "No known open issues"
+    },
+    "name": "Theo Grant",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "none",
+       "words": "No known open issues"
+      },
+      "kind": "home",
+      "lastServiceAt": 1804100400024,
+      "name": "22 Birch Ave",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [],
+      "plans": [],
+      "propertyId": "0000000000000000010057properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 4,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010186jobs",
+    "service": "standard",
+    "startsAt": 1804100400024,
+    "status": "completed",
+    "when": "Wed, Mar 3 at 1:00 PM"
+   },
+   "site": {
+    "health": {
+     "status": "none",
+     "words": "No known open issues"
+    },
+    "kind": "home",
+    "lastServiceAt": 1804100400024,
+    "name": "22 Birch Ave",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [],
+    "plans": [],
+    "propertyId": "0000000000000000010057properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1804111200025,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010204retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804100400024,
+      "id": "0000000000000000000000010186jobs",
+      "label": "First service",
+      "table": "jobs"
+     },
+     "text": "The visit was booked with a written scope."
+    },
+    {
+     "at": 1804111200025,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010205retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "No preferences or notes are recorded for this customer or property."
+    },
+    {
+     "at": 1804111200025,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010206retentionEntries",
+     "kind": "note",
+     "quote": null,
+     "source": null,
+     "text": "This was a one-time service. Its completion is not a lost recurring customer, and no offer is made before feedback is in and clear of issues."
+    },
+    {
+     "at": 1804111200025,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010208retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Theo Grant how their first service went"
+    },
+    {
+     "at": 1804111200025,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010214retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Theo Grant how their first service went. This is set to Ask me first."
+    },
+    {
+     "at": 1804111200036,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010224retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010220messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Sent: Ask Theo Grant how their first service went"
+    },
+    {
+     "at": 1805524200127,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010616retentionEntries",
+     "kind": "outcome",
+     "quote": null,
+     "source": null,
+     "text": "No response. Outcome unknown."
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010231retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010244retentionActions",
+     "actualCostCents": 2000,
+     "approval": null,
+     "authorization": "retention.remedy_within_limit: pay set and booked by the Owner",
+     "costBasis": "Estimate: 45 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+     "createdAt": 1804111200048,
+     "delivery": null,
+     "doneAt": 1804625100001,
+     "estimatedCostCents": 3000,
+     "handoff": {
+      "expected": "An accepted crew for the correction visit on Tue, Mar 9 at 1:00 PM, and the visit completed.",
+      "jobId": "0000000000000000000000010254jobs",
+      "result": "The correction visit was completed.",
+      "returnedAt": 1804625100001,
+      "status": "returned",
+      "taskId": "000000000000000000000010256tasks",
+      "to": "dispatch",
+      "toWords": "Dispatch"
+     },
+     "kind": "correction_visit",
+     "kindWords": "Correction visit",
+     "link": null,
+     "message": null,
+     "money": null,
+     "permission": {
+      "key": "retention.remedy_within_limit",
+      "label": "Re-clean or credit inside the limit",
+      "money": true,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area. A targeted correction of 45 minutes, at no charge to the customer.",
+     "result": "The correction visit was completed.",
+     "stale": false,
+     "status": "done",
+     "summary": "Correction visit for shower at 22 Birch Ave, Tue, Mar 9 at 1:00 PM",
+     "visit": {
+      "areas": [
+       "shower"
+      ],
+      "avoiding": 0,
+      "jobId": "0000000000000000000000010254jobs",
+      "minutes": 45,
+      "payBasisCents": 3000,
+      "payHintCents": 6000,
+      "paySet": true,
+      "scope": "targeted",
+      "startsAt": 1804618800000,
+      "when": "Tue, Mar 9 at 1:00 PM"
+     }
+    },
+    {
+     "actionId": "0000000000010277retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.send_case_message: approved by a person",
+     "costBasis": null,
+     "createdAt": 1804625100001,
+     "delivery": {
+      "state": "delivered",
+      "words": "Delivered"
+     },
+     "doneAt": 1804625100014,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "confirm_correction",
+     "kindWords": "Ask whether the correction worked",
+     "link": {
+      "expiresAt": 1805834700012,
+      "purpose": "confirm",
+      "state": "revoked"
+     },
+     "message": {
+      "body": "Hi Theo, we came back to take care of shower. Did that put it right? Tell us here, yes or no: {link} - Alpha Cleaning",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.send_case_message",
+      "label": "Write to a customer about an open concern: acknowledge it, ask a question, explain the scope, or ask whether a correction worked",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "A completed correction is not a recovered relationship until the customer says so.",
+     "result": "Delivered.",
+     "stale": false,
+     "status": "done",
+     "summary": "Ask Theo Grant whether the correction addressed shower",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010231retentionCases",
+    "closedAt": 1804625100024,
+    "createdAt": 1804111200048,
+    "customer": "Theo Grant",
+    "customerId": "00000000000000000010052customers",
+    "diagnosis": "Quality miss",
+    "doing": "Closed.",
+    "dueAt": 1805229900012,
+    "happened": "Theo Grant reported a problem with shower after the standard service on Wed, Mar 3.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1804625100024,
+     "code": "customer_confirmed",
+     "verified": true,
+     "words": "Customer confirmed the correction."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "22 Birch Ave",
+    "said": "The shower was missed.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Theo Grant: shower at 22 Birch Ave",
+    "updatedAt": 1804625100024,
+    "waitingOn": null
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": "The shower was missed.",
+   "diagnosis": {
+    "at": 1804111200048,
+    "basis": "fact",
+    "category": "quality_miss",
+    "reader": "rules",
+    "reasons": [
+     "The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area."
+    ],
+    "uncertain": [
+     "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+     "No photos were uploaded for this visit."
+    ],
+    "words": "Quality miss"
+   },
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "conversation",
+   "outcomeChoices": [
+    {
+     "code": "customer_confirmed",
+     "words": "Customer confirmed the correction."
+    },
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010052customers",
+    "health": {
+     "status": "none",
+     "words": "No known open issues"
+    },
+    "name": "Theo Grant",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "none",
+       "words": "No known open issues"
+      },
+      "kind": "home",
+      "lastServiceAt": 1804100400024,
+      "name": "22 Birch Ave",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [],
+      "plans": [],
+      "propertyId": "0000000000000000010057properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 10,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010186jobs",
+    "service": "standard",
+    "startsAt": 1804100400024,
+    "status": "completed",
+    "when": "Wed, Mar 3 at 1:00 PM"
+   },
+   "site": {
+    "health": {
+     "status": "none",
+     "words": "No known open issues"
+    },
+    "kind": "home",
+    "lastServiceAt": 1804100400024,
+    "name": "22 Birch Ave",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [],
+    "plans": [],
+    "propertyId": "0000000000000000010057properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1804111200048,
+     "basis": "customer_stated",
+     "by": "owner-a",
+     "id": "0000000000010235retentionEntries",
+     "kind": "evidence",
+     "quote": "The shower was missed.",
+     "source": {
+      "at": 1804100400024,
+      "id": "0000000000000000000000010186jobs",
+      "label": "The service this is about",
+      "table": "jobs"
+     },
+     "text": "The customer's description:"
+    },
+    {
+     "at": 1804111200048,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010236retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804100400024,
+      "id": "0000000000000000000000010186jobs",
+      "label": "standard on 2027-03-03",
+      "table": "jobs"
+     },
+     "text": "The concern is about standard on 2027-03-03. It was booked with 2 listed tasks and 1 named exclusion."
+    },
+    {
+     "at": 1804111200048,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010237retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804100400024,
+      "id": "0000000000000000000000010186jobs",
+      "label": "standard on 2027-03-03",
+      "table": "jobs"
+     },
+     "text": "\"Bathroom: Clean the shower\" is part of the service this visit was booked with."
+    },
+    {
+     "at": 1804111200048,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010238retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804100400024,
+      "id": "0000000000000000000000010186jobs",
+      "label": "standard on 2027-03-03",
+      "table": "jobs"
+     },
+     "text": "The crew marked \"Clean the shower\" skipped: Ran out of time."
+    },
+    {
+     "at": 1804111200048,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010239retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804100400024,
+      "id": "0000000000000000000000010186jobs",
+      "label": "standard on 2027-03-03",
+      "table": "jobs"
+     },
+     "text": "A person reviewed the crew's report and closed the visit."
+    },
+    {
+     "at": 1804111200048,
+     "basis": "fact",
+     "by": "Retention",
+     "id": "0000000000010240retentionEntries",
+     "kind": "diagnosis",
+     "quote": null,
+     "source": null,
+     "text": "Quality miss. The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area. Not known: The company has not written its service guarantee in Retention's Playbook, so none is applied. No photos were uploaded for this visit."
+    },
+    {
+     "at": 1804111200048,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010245retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Correction visit for shower at 22 Birch Ave, Tue, Mar 9 at 1:00 PM"
+    },
+    {
+     "at": 1804111200048,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010247retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for the Owner: Correction visit for shower at 22 Birch Ave, Tue, Mar 9 at 1:00 PM. The Owner sets what the crew is paid for each correction visit. It is booked once that is set."
+    },
+    {
+     "at": 1804111200054,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010253retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "The Owner set the crew's pay basis for the correction visit: $30.00."
+    },
+    {
+     "at": 1804111200054,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010263retentionEntries",
+     "kind": "handoff",
+     "quote": null,
+     "source": {
+      "at": 1804618800000,
+      "id": "0000000000000000000000010254jobs",
+      "label": "Correction visit",
+      "table": "jobs"
+     },
+     "text": "Handed to Dispatch: staff the correction visit on Tue, Mar 9 at 1:00 PM at 22 Birch Ave. Expected back: An accepted crew for the correction visit on Tue, Mar 9 at 1:00 PM, and the visit completed."
+    },
+    {
+     "at": 1804625100001,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010274retentionEntries",
+     "kind": "verification",
+     "quote": null,
+     "source": {
+      "at": 1804618800000,
+      "id": "0000000000000000000000010254jobs",
+      "label": "Correction visit",
+      "table": "jobs"
+     },
+     "text": "The correction visit was completed and reviewed by a person. That is the work done. Whether it addressed the problem is the customer's to say."
+    },
+    {
+     "at": 1804625100001,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010278retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Theo Grant whether the correction addressed shower"
+    },
+    {
+     "at": 1804625100001,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010284retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Theo Grant whether the correction addressed shower. This is set to Ask me first."
+    },
+    {
+     "at": 1804625100001,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010287retentionEntries",
+     "kind": "handoff",
+     "quote": null,
+     "source": null,
+     "text": "Back from Dispatch: The correction visit was completed."
+    },
+    {
+     "at": 1804625100012,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010295retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010291messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Sent: Ask Theo Grant whether the correction addressed shower"
+    },
+    {
+     "at": 1804625100024,
+     "basis": "customer_stated",
+     "by": "The customer",
+     "id": "0000000000010301retentionEntries",
+     "kind": "verification",
+     "quote": null,
+     "source": null,
+     "text": "The customer said the correction addressed the problem."
+    },
+    {
+     "at": 1804625100024,
+     "basis": null,
+     "by": "The customer",
+     "id": "0000000000010302retentionEntries",
+     "kind": "outcome",
+     "quote": null,
+     "source": null,
+     "text": "Customer confirmed the correction."
+    }
+   ],
+   "toolRuns": [],
+   "verification": {
+    "correctionCompletedAt": 1804625100001,
+    "correctionJobId": "0000000000000000000000010254jobs",
+    "criteria": "The correction visit is completed, and the customer confirms that shower was addressed.",
+    "customerAnswer": {
+     "answer": "resolved",
+     "at": 1804625100024
+    },
+    "customerAsked": {
+     "at": 1804625100012,
+     "linkId": "000000000000010289retentionLinks"
+    }
+   }
+  },
+  "000000000000010325retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010332retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.request_feedback: approved by a person",
+     "costBasis": null,
+     "createdAt": 1804722300031,
+     "delivery": {
+      "state": "delivered",
+      "words": "Delivered"
+     },
+     "doneAt": 1804722300044,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "request_feedback",
+     "kindWords": "Ask for feedback",
+     "link": {
+      "expiresAt": 1805931900042,
+      "purpose": "feedback",
+      "state": "revoked"
+     },
+     "message": {
+      "body": "Hi Priya, thank you for choosing Alpha Cleaning. How did your first service go? It takes a minute, and if anything was not right you can tell us there: {link}",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.request_feedback",
+      "label": "Request feedback, invite a review, send reminders",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
+     "result": "Delivered.",
+     "stale": false,
+     "status": "done",
+     "summary": "Ask Priya Nair how their first service went",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010325retentionCases",
+    "closedAt": 1805524200127,
+    "createdAt": 1804722300031,
+    "customer": "Priya Nair",
+    "customerId": "00000000000000000010062customers",
+    "diagnosis": null,
+    "doing": "Closed.",
+    "dueAt": 1805327100042,
+    "happened": "The first service for Priya Nair (standard) was completed and reviewed on Wed, Mar 10.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": {
+     "at": 1805524200127,
+     "code": "no_response",
+     "verified": false,
+     "words": "No response. Outcome unknown."
+    },
+    "overdue": false,
+    "press": null,
+    "property": "4 Oak Ave",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "closed",
+    "statusWords": "Closed",
+    "title": "Priya Nair: first service follow-through",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": null,
+   "diagnosis": null,
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "service_completed",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010062customers",
+    "health": {
+     "status": "monitoring",
+     "words": "Monitoring recovery"
+    },
+    "name": "Priya Nair",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "monitoring",
+       "words": "Monitoring recovery"
+      },
+      "kind": "home",
+      "lastServiceAt": 1804711500030,
+      "name": "4 Oak Ave",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [
+       {
+        "caseId": "000000000000010356retentionCases",
+        "kind": "recovery",
+        "status": "monitoring",
+        "title": "Priya Nair: shower at 4 Oak Ave"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010067properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 4,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010311jobs",
+    "service": "standard",
+    "startsAt": 1804711500030,
+    "status": "completed",
+    "when": "Wed, Mar 10 at 2:45 PM"
+   },
+   "site": {
+    "health": {
+     "status": "monitoring",
+     "words": "Monitoring recovery"
+    },
+    "kind": "home",
+    "lastServiceAt": 1804711500030,
+    "name": "4 Oak Ave",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [
+     {
+      "caseId": "000000000000010356retentionCases",
+      "kind": "recovery",
+      "status": "monitoring",
+      "title": "Priya Nair: shower at 4 Oak Ave"
+     }
+    ],
+    "plans": [],
+    "propertyId": "0000000000000000010067properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1804722300031,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010329retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804711500030,
+      "id": "0000000000000000000000010311jobs",
+      "label": "First service",
+      "table": "jobs"
+     },
+     "text": "The visit was booked with a written scope."
+    },
+    {
+     "at": 1804722300031,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010330retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "No preferences or notes are recorded for this customer or property."
+    },
+    {
+     "at": 1804722300031,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010331retentionEntries",
+     "kind": "note",
+     "quote": null,
+     "source": null,
+     "text": "This was a one-time service. Its completion is not a lost recurring customer, and no offer is made before feedback is in and clear of issues."
+    },
+    {
+     "at": 1804722300031,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010333retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Priya Nair how their first service went"
+    },
+    {
+     "at": 1804722300031,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010339retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Priya Nair how their first service went. This is set to Ask me first."
+    },
+    {
+     "at": 1804722300042,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010349retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010345messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Sent: Ask Priya Nair how their first service went"
+    },
+    {
+     "at": 1805524200127,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010620retentionEntries",
+     "kind": "outcome",
+     "quote": null,
+     "source": null,
+     "text": "No response. Outcome unknown."
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010356retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010369retentionActions",
+     "actualCostCents": 2000,
+     "approval": null,
+     "authorization": "retention.remedy_within_limit: pay set and booked by the Owner",
+     "costBasis": "Estimate: 45 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+     "createdAt": 1804722300054,
+     "delivery": null,
+     "doneAt": 1805232600001,
+     "estimatedCostCents": 3000,
+     "handoff": {
+      "expected": "An accepted crew for the correction visit on Tue, Mar 16 at 2:45 PM, and the visit completed.",
+      "jobId": "0000000000000000000000010379jobs",
+      "result": "The correction visit was completed.",
+      "returnedAt": 1805232600001,
+      "status": "returned",
+      "taskId": "000000000000000000000010381tasks",
+      "to": "dispatch",
+      "toWords": "Dispatch"
+     },
+     "kind": "correction_visit",
+     "kindWords": "Correction visit",
+     "link": null,
+     "message": null,
+     "money": null,
+     "permission": {
+      "key": "retention.remedy_within_limit",
+      "label": "Re-clean or credit inside the limit",
+      "money": true,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area. A targeted correction of 45 minutes, at no charge to the customer.",
+     "result": "The correction visit was completed.",
+     "stale": false,
+     "status": "done",
+     "summary": "Correction visit for shower at 4 Oak Ave, Tue, Mar 16 at 2:45 PM",
+     "visit": {
+      "areas": [
+       "shower"
+      ],
+      "avoiding": 0,
+      "jobId": "0000000000000000000000010379jobs",
+      "minutes": 45,
+      "payBasisCents": 3000,
+      "payHintCents": 6000,
+      "paySet": true,
+      "scope": "targeted",
+      "startsAt": 1805226300000,
+      "when": "Tue, Mar 16 at 2:45 PM"
+     }
+    },
+    {
+     "actionId": "0000000000010402retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.send_case_message: approved by a person",
+     "costBasis": null,
+     "createdAt": 1805232600001,
+     "delivery": {
+      "state": "delivered",
+      "words": "Delivered"
+     },
+     "doneAt": 1805232600014,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "confirm_correction",
+     "kindWords": "Ask whether the correction worked",
+     "link": {
+      "expiresAt": 1806442200012,
+      "purpose": "confirm",
+      "state": "active"
+     },
+     "message": {
+      "body": "Hi Priya, we came back to take care of shower. Did that put it right? Tell us here, yes or no: {link} - Alpha Cleaning",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.send_case_message",
+      "label": "Write to a customer about an open concern: acknowledge it, ask a question, explain the scope, or ask whether a correction worked",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "A completed correction is not a recovered relationship until the customer says so.",
+     "result": "Delivered.",
+     "stale": false,
+     "status": "done",
+     "summary": "Ask Priya Nair whether the correction addressed shower",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010356retentionCases",
+    "closedAt": null,
+    "createdAt": 1804722300054,
+    "customer": "Priya Nair",
+    "customerId": "00000000000000000010062customers",
+    "diagnosis": "Quality miss",
+    "doing": "Asked the customer whether the correction addressed the problem.",
+    "dueAt": 1805837400012,
+    "happened": "Priya Nair reported a problem with shower after the standard service on Wed, Mar 10.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "4 Oak Ave",
+    "said": "The shower still had soap marks.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "monitoring",
+    "statusWords": "Monitoring recovery",
+    "title": "Priya Nair: shower at 4 Oak Ave",
+    "updatedAt": 1805232600012,
+    "waitingOn": "the customer"
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": "The shower still had soap marks.",
+   "diagnosis": {
+    "at": 1804722300054,
+    "basis": "fact",
+    "category": "quality_miss",
+    "reader": "rules",
+    "reasons": [
+     "The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area."
+    ],
+    "uncertain": [
+     "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+     "No photos were uploaded for this visit."
+    ],
+    "words": "Quality miss"
+   },
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "conversation",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010062customers",
+    "health": {
+     "status": "monitoring",
+     "words": "Monitoring recovery"
+    },
+    "name": "Priya Nair",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "monitoring",
+       "words": "Monitoring recovery"
+      },
+      "kind": "home",
+      "lastServiceAt": 1804711500030,
+      "name": "4 Oak Ave",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [
+       {
+        "caseId": "000000000000010356retentionCases",
+        "kind": "recovery",
+        "status": "monitoring",
+        "title": "Priya Nair: shower at 4 Oak Ave"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010067properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 8,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010311jobs",
+    "service": "standard",
+    "startsAt": 1804711500030,
+    "status": "completed",
+    "when": "Wed, Mar 10 at 2:45 PM"
+   },
+   "site": {
+    "health": {
+     "status": "monitoring",
+     "words": "Monitoring recovery"
+    },
+    "kind": "home",
+    "lastServiceAt": 1804711500030,
+    "name": "4 Oak Ave",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [
+     {
+      "caseId": "000000000000010356retentionCases",
+      "kind": "recovery",
+      "status": "monitoring",
+      "title": "Priya Nair: shower at 4 Oak Ave"
+     }
+    ],
+    "plans": [],
+    "propertyId": "0000000000000000010067properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1804722300054,
+     "basis": "customer_stated",
+     "by": "owner-a",
+     "id": "0000000000010360retentionEntries",
+     "kind": "evidence",
+     "quote": "The shower still had soap marks.",
+     "source": {
+      "at": 1804711500030,
+      "id": "0000000000000000000000010311jobs",
+      "label": "The service this is about",
+      "table": "jobs"
+     },
+     "text": "The customer's description:"
+    },
+    {
+     "at": 1804722300054,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010361retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804711500030,
+      "id": "0000000000000000000000010311jobs",
+      "label": "standard on 2027-03-10",
+      "table": "jobs"
+     },
+     "text": "The concern is about standard on 2027-03-10. It was booked with 2 listed tasks and 1 named exclusion."
+    },
+    {
+     "at": 1804722300054,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010362retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804711500030,
+      "id": "0000000000000000000000010311jobs",
+      "label": "standard on 2027-03-10",
+      "table": "jobs"
+     },
+     "text": "\"Bathroom: Clean the shower\" is part of the service this visit was booked with."
+    },
+    {
+     "at": 1804722300054,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010363retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804711500030,
+      "id": "0000000000000000000000010311jobs",
+      "label": "standard on 2027-03-10",
+      "table": "jobs"
+     },
+     "text": "The crew marked \"Clean the shower\" skipped: Ran out of time."
+    },
+    {
+     "at": 1804722300054,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010364retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1804711500030,
+      "id": "0000000000000000000000010311jobs",
+      "label": "standard on 2027-03-10",
+      "table": "jobs"
+     },
+     "text": "A person reviewed the crew's report and closed the visit."
+    },
+    {
+     "at": 1804722300054,
+     "basis": "fact",
+     "by": "Retention",
+     "id": "0000000000010365retentionEntries",
+     "kind": "diagnosis",
+     "quote": null,
+     "source": null,
+     "text": "Quality miss. The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area. Not known: The company has not written its service guarantee in Retention's Playbook, so none is applied. No photos were uploaded for this visit."
+    },
+    {
+     "at": 1804722300054,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010370retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Correction visit for shower at 4 Oak Ave, Tue, Mar 16 at 2:45 PM"
+    },
+    {
+     "at": 1804722300054,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010372retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for the Owner: Correction visit for shower at 4 Oak Ave, Tue, Mar 16 at 2:45 PM. The Owner sets what the crew is paid for each correction visit. It is booked once that is set."
+    },
+    {
+     "at": 1804722300060,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010378retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "The Owner set the crew's pay basis for the correction visit: $30.00."
+    },
+    {
+     "at": 1804722300060,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010388retentionEntries",
+     "kind": "handoff",
+     "quote": null,
+     "source": {
+      "at": 1805226300000,
+      "id": "0000000000000000000000010379jobs",
+      "label": "Correction visit",
+      "table": "jobs"
+     },
+     "text": "Handed to Dispatch: staff the correction visit on Tue, Mar 16 at 2:45 PM at 4 Oak Ave. Expected back: An accepted crew for the correction visit on Tue, Mar 16 at 2:45 PM, and the visit completed."
+    },
+    {
+     "at": 1805232600001,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010399retentionEntries",
+     "kind": "verification",
+     "quote": null,
+     "source": {
+      "at": 1805226300000,
+      "id": "0000000000000000000000010379jobs",
+      "label": "Correction visit",
+      "table": "jobs"
+     },
+     "text": "The correction visit was completed and reviewed by a person. That is the work done. Whether it addressed the problem is the customer's to say."
+    },
+    {
+     "at": 1805232600001,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010403retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Priya Nair whether the correction addressed shower"
+    },
+    {
+     "at": 1805232600001,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010409retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Priya Nair whether the correction addressed shower. This is set to Ask me first."
+    },
+    {
+     "at": 1805232600001,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010412retentionEntries",
+     "kind": "handoff",
+     "quote": null,
+     "source": null,
+     "text": "Back from Dispatch: The correction visit was completed."
+    },
+    {
+     "at": 1805232600012,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010420retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010416messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Sent: Ask Priya Nair whether the correction addressed shower"
+    }
+   ],
+   "toolRuns": [],
+   "verification": {
+    "correctionCompletedAt": 1805232600001,
+    "correctionJobId": "0000000000000000000000010379jobs",
+    "criteria": "The correction visit is completed, and the customer confirms that shower was addressed.",
+    "customerAsked": {
+     "at": 1805232600012,
+     "linkId": "000000000000010414retentionLinks"
+    }
+   }
+  },
+  "000000000000010463retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010470retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.request_feedback: approved by a person",
+     "costBasis": null,
+     "createdAt": 1805329800043,
+     "delivery": {
+      "state": "delivered",
+      "words": "Delivered"
+     },
+     "doneAt": 1805329800056,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "request_feedback",
+     "kindWords": "Ask for feedback",
+     "link": {
+      "expiresAt": 1806539400054,
+      "purpose": "feedback",
+      "state": "active"
+     },
+     "message": {
+      "body": "Hi Lakeview, thank you for choosing Alpha Cleaning. How did your first service go? It takes a minute, and if anything was not right you can tell us there: {link}",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.request_feedback",
+      "label": "Request feedback, invite a review, send reminders",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
+     "result": "Delivered.",
+     "stale": false,
+     "status": "done",
+     "summary": "Ask Lakeview Dental Group how their first service went",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010463retentionCases",
+    "closedAt": null,
+    "createdAt": 1805329800043,
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1805934600054,
+    "happened": "The first service for Lakeview Dental Group (standard) was completed and reviewed on Wed, Mar 17.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "200 Lake St",
+    "said": null,
+    "segment": "office",
+    "segmentWords": "Office",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Lakeview Dental Group: first service follow-through",
+    "updatedAt": 1805329800054,
+    "waitingOn": "the customer"
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": null,
+   "diagnosis": null,
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "This visit had no checklist, so there is no record of which tasks were marked done.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "service_completed",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "business",
+     "words": "Active client"
+    },
+    "accountCases": [
+     {
+      "caseId": "000000000000010630retentionCases",
+      "kind": "renewal",
+      "status": "needs_context",
+      "title": "Lakeview Dental Group: renewal on 2027-04-26"
+     }
+    ],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010122customers",
+    "health": {
+     "status": "needs_context",
+     "words": "Needs context"
+    },
+    "name": "Lakeview Dental Group",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "waiting_on_customer",
+       "words": "Waiting on customer"
+      },
+      "kind": "office",
+      "lastServiceAt": 1805319000042,
+      "name": "200 Lake St",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": null,
+      "openCases": [
+       {
+        "caseId": "000000000000010463retentionCases",
+        "kind": "follow_through",
+        "status": "waiting_on_customer",
+        "title": "Lakeview Dental Group: first service follow-through"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010126properties",
+      "segment": "office",
+      "segmentWords": "Office"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 3,
+   "scope": {
+    "excluded": [],
+    "included": []
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010451jobs",
+    "service": "standard",
+    "startsAt": 1805319000042,
+    "status": "completed",
+    "when": "Wed, Mar 17 at 4:30 PM"
+   },
+   "site": {
+    "health": {
+     "status": "waiting_on_customer",
+     "words": "Waiting on customer"
+    },
+    "kind": "office",
+    "lastServiceAt": 1805319000042,
+    "name": "200 Lake St",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": null,
+    "openCases": [
+     {
+      "caseId": "000000000000010463retentionCases",
+      "kind": "follow_through",
+      "status": "waiting_on_customer",
+      "title": "Lakeview Dental Group: first service follow-through"
+     }
+    ],
+    "plans": [],
+    "propertyId": "0000000000000000010126properties",
+    "segment": "office",
+    "segmentWords": "Office"
+   },
+   "timeline": [
+    {
+     "at": 1805329800043,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010467retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805319000042,
+      "id": "0000000000000000000000010451jobs",
+      "label": "First service",
+      "table": "jobs"
+     },
+     "text": "The visit has almost no written scope, so there is little on record of what was agreed."
+    },
+    {
+     "at": 1805329800043,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010468retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "No preferences or notes are recorded for this customer or property."
+    },
+    {
+     "at": 1805329800043,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010469retentionEntries",
+     "kind": "note",
+     "quote": null,
+     "source": null,
+     "text": "This was a one-time service. Its completion is not a lost recurring customer, and no offer is made before feedback is in and clear of issues."
+    },
+    {
+     "at": 1805329800043,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010471retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Lakeview Dental Group how their first service went"
+    },
+    {
+     "at": 1805329800043,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010477retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Lakeview Dental Group how their first service went. This is set to Ask me first."
+    },
+    {
+     "at": 1805329800054,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010487retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010483messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Sent: Ask Lakeview Dental Group how their first service went"
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010506retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010513retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.request_feedback: approved by a person",
+     "costBasis": null,
+     "createdAt": 1805427000067,
+     "delivery": {
+      "state": "pending",
+      "words": "It is within quiet hours for this person (no texts 9 PM to 8 AM their time). It can go at 8:00 AM."
+     },
+     "doneAt": null,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "request_feedback",
+     "kindWords": "Ask for feedback",
+     "link": {
+      "expiresAt": 1806636600078,
+      "purpose": "feedback",
+      "state": "active"
+     },
+     "message": {
+      "body": "Hi Lee, thank you for choosing Alpha Cleaning. How did your first service go? It takes a minute, and if anything was not right you can tell us there: {link}",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.request_feedback",
+      "label": "Request feedback, invite a review, send reminders",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
+     "result": "This is set to Ask me first.",
+     "stale": false,
+     "status": "underway",
+     "summary": "Ask Lee Chen how their first service went",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010506retentionCases",
+    "closedAt": null,
+    "createdAt": 1805427000067,
+    "customer": "Lee Chen",
+    "customerId": "00000000000000000010082customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1806031800078,
+    "happened": "The first service for Lee Chen (standard) was completed and reviewed on Thu, Mar 18.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "9 Cedar Ct",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Lee Chen: first service follow-through",
+    "updatedAt": 1805427000078,
+    "waitingOn": "the customer"
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": null,
+   "diagnosis": null,
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "service_completed",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010082customers",
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "name": "Lee Chen",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "needs_attention",
+       "words": "Needs attention"
+      },
+      "kind": "home",
+      "lastServiceAt": 1805416200066,
+      "name": "9 Cedar Ct",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [
+       {
+        "caseId": "000000000000010533retentionCases",
+        "kind": "recovery",
+        "status": "needs_attention",
+        "title": "Lee Chen: a concern at 9 Cedar Ct"
+       },
+       {
+        "caseId": "000000000000010506retentionCases",
+        "kind": "follow_through",
+        "status": "waiting_on_customer",
+        "title": "Lee Chen: first service follow-through"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010087properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 3,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010494jobs",
+    "service": "standard",
+    "startsAt": 1805416200066,
+    "status": "completed",
+    "when": "Thu, Mar 18 at 7:30 PM"
+   },
+   "site": {
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "kind": "home",
+    "lastServiceAt": 1805416200066,
+    "name": "9 Cedar Ct",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [
+     {
+      "caseId": "000000000000010533retentionCases",
+      "kind": "recovery",
+      "status": "needs_attention",
+      "title": "Lee Chen: a concern at 9 Cedar Ct"
+     },
+     {
+      "caseId": "000000000000010506retentionCases",
+      "kind": "follow_through",
+      "status": "waiting_on_customer",
+      "title": "Lee Chen: first service follow-through"
+     }
+    ],
+    "plans": [],
+    "propertyId": "0000000000000000010087properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1805427000067,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010510retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805416200066,
+      "id": "0000000000000000000000010494jobs",
+      "label": "First service",
+      "table": "jobs"
+     },
+     "text": "The visit was booked with a written scope."
+    },
+    {
+     "at": 1805427000067,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010511retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "No preferences or notes are recorded for this customer or property."
+    },
+    {
+     "at": 1805427000067,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010512retentionEntries",
+     "kind": "note",
+     "quote": null,
+     "source": null,
+     "text": "This was a one-time service. Its completion is not a lost recurring customer, and no offer is made before feedback is in and clear of issues."
+    },
+    {
+     "at": 1805427000067,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010514retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Lee Chen how their first service went"
+    },
+    {
+     "at": 1805427000067,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010520retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Lee Chen how their first service went. This is set to Ask me first."
+    },
+    {
+     "at": 1805427000078,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010530retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010526messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Held for later: Ask Lee Chen how their first service went"
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010533retentionCases": {
+   "actions": [],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010533retentionCases",
+    "closedAt": null,
+    "createdAt": 1805427000090,
+    "customer": "Lee Chen",
+    "customerId": "00000000000000000010082customers",
+    "diagnosis": "Serious concern, handled by a person",
+    "doing": "Organising the evidence for the person handling this. Selestial proposes no remedy and writes nothing to the customer.",
+    "dueAt": 1805599800090,
+    "happened": "Lee Chen reported a concern after the standard service on Thu, Mar 18.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "A person authorized to handle safety, damage, theft or staff-conduct concerns must take this.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": "take",
+    "property": "9 Cedar Ct",
+    "said": "Your cleaner broke a lamp in the hallway.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": true,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Lee Chen: a concern at 9 Cedar Ct",
+    "updatedAt": 1805427000090,
+    "waitingOn": null
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": "Your cleaner broke a lamp in the hallway.",
+   "diagnosis": {
+    "at": 1805427000090,
+    "basis": "customer_stated",
+    "category": "serious_incident",
+    "reader": "rules",
+    "reasons": [
+     "The customer's words include \"broke\". Safety, damage, theft and staff-conduct concerns are handled by a person."
+    ],
+    "uncertain": [
+     "What happened has not been established. A person gathers the facts."
+    ],
+    "words": "Serious concern, handled by a person"
+   },
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "conversation",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010082customers",
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "name": "Lee Chen",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "needs_attention",
+       "words": "Needs attention"
+      },
+      "kind": "home",
+      "lastServiceAt": 1805416200066,
+      "name": "9 Cedar Ct",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [
+       {
+        "caseId": "000000000000010533retentionCases",
+        "kind": "recovery",
+        "status": "needs_attention",
+        "title": "Lee Chen: a concern at 9 Cedar Ct"
+       },
+       {
+        "caseId": "000000000000010506retentionCases",
+        "kind": "follow_through",
+        "status": "waiting_on_customer",
+        "title": "Lee Chen: first service follow-through"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010087properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 2,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": {
+    "at": 1805427000090,
+    "reason": "The customer's words include \"broke\". Safety, damage, theft and staff-conduct concerns are handled by a person."
+   },
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010494jobs",
+    "service": "standard",
+    "startsAt": 1805416200066,
+    "status": "completed",
+    "when": "Thu, Mar 18 at 7:30 PM"
+   },
+   "site": {
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "kind": "home",
+    "lastServiceAt": 1805416200066,
+    "name": "9 Cedar Ct",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [
+     {
+      "caseId": "000000000000010533retentionCases",
+      "kind": "recovery",
+      "status": "needs_attention",
+      "title": "Lee Chen: a concern at 9 Cedar Ct"
+     },
+     {
+      "caseId": "000000000000010506retentionCases",
+      "kind": "follow_through",
+      "status": "waiting_on_customer",
+      "title": "Lee Chen: first service follow-through"
+     }
+    ],
+    "plans": [],
+    "propertyId": "0000000000000000010087properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1805427000090,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010537retentionEntries",
+     "kind": "note",
+     "quote": null,
+     "source": null,
+     "text": "The customer's words include \"broke\". Safety, damage, theft and staff-conduct concerns are handled by a person."
+    },
+    {
+     "at": 1805427000090,
+     "basis": "customer_stated",
+     "by": "owner-a",
+     "id": "0000000000010541retentionEntries",
+     "kind": "evidence",
+     "quote": "Your cleaner broke a lamp in the hallway.",
+     "source": {
+      "at": 1805416200066,
+      "id": "0000000000000000000000010494jobs",
+      "label": "The service this is about",
+      "table": "jobs"
+     },
+     "text": "The customer's description:"
+    },
+    {
+     "at": 1805427000090,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010542retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805416200066,
+      "id": "0000000000000000000000010494jobs",
+      "label": "standard on 2027-03-18",
+      "table": "jobs"
+     },
+     "text": "The concern is about standard on 2027-03-18. It was booked with 2 listed tasks and 1 named exclusion."
+    },
+    {
+     "at": 1805427000090,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010543retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805416200066,
+      "id": "0000000000000000000000010494jobs",
+      "label": "standard on 2027-03-18",
+      "table": "jobs"
+     },
+     "text": "A person reviewed the crew's report and closed the visit."
+    },
+    {
+     "at": 1805427000090,
+     "basis": "customer_stated",
+     "by": "Retention",
+     "id": "0000000000010544retentionEntries",
+     "kind": "diagnosis",
+     "quote": null,
+     "source": null,
+     "text": "Serious concern, handled by a person. The customer's words include \"broke\". Safety, damage, theft and staff-conduct concerns are handled by a person. Not known: What happened has not been established. A person gathers the facts."
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010561retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010568retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": "retention.request_feedback: approved by a person",
+     "costBasis": null,
+     "createdAt": 1805524200097,
+     "delivery": {
+      "state": "pending",
+      "words": "It is within quiet hours for this person (no texts 9 PM to 8 AM their time). It can go at 8:00 AM."
+     },
+     "doneAt": null,
+     "estimatedCostCents": null,
+     "handoff": null,
+     "kind": "request_feedback",
+     "kindWords": "Ask for feedback",
+     "link": {
+      "expiresAt": 1806733800108,
+      "purpose": "feedback",
+      "state": "active"
+     },
+     "message": {
+      "body": "Hi Hannah, thank you for choosing Alpha Cleaning. How did your first service go? It takes a minute, and if anything was not right you can tell us there: {link}",
+      "channel": "sms",
+      "hasLink": true,
+      "subject": null
+     },
+     "money": null,
+     "permission": {
+      "key": "retention.request_feedback",
+      "label": "Request feedback, invite a review, send reminders",
+      "money": false,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
+     "result": "This is set to Ask me first.",
+     "stale": false,
+     "status": "underway",
+     "summary": "Ask Hannah Morales how their first service went",
+     "visit": null
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010561retentionCases",
+    "closedAt": null,
+    "createdAt": 1805524200097,
+    "customer": "Hannah Morales",
+    "customerId": "00000000000000000010072customers",
+    "diagnosis": null,
+    "doing": "Waiting for the customer's answer.",
+    "dueAt": 1806129000108,
+    "happened": "The first service for Hannah Morales (standard) was completed and reviewed on Fri, Mar 19.",
+    "held": false,
+    "kind": "follow_through",
+    "kindWords": "New-customer follow-through",
+    "needs": null,
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": "418 Alder St",
+    "said": null,
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "waiting_on_customer",
+    "statusWords": "Waiting on customer",
+    "title": "Hannah Morales: first service follow-through",
+    "updatedAt": 1805524200108,
+    "waitingOn": "the customer"
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": null,
+   "diagnosis": null,
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "service_completed",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010072customers",
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "name": "Hannah Morales",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "needs_attention",
+       "words": "Needs attention"
+      },
+      "kind": "home",
+      "lastServiceAt": 1805513400096,
+      "name": "418 Alder St",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [
+       {
+        "caseId": "000000000000010588retentionCases",
+        "kind": "recovery",
+        "status": "needs_attention",
+        "title": "Hannah Morales: shower at 418 Alder St"
+       },
+       {
+        "caseId": "000000000000010561retentionCases",
+        "kind": "follow_through",
+        "status": "waiting_on_customer",
+        "title": "Hannah Morales: first service follow-through"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010077properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 3,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010547jobs",
+    "service": "standard",
+    "startsAt": 1805513400096,
+    "status": "completed",
+    "when": "Fri, Mar 19 at 10:30 PM"
+   },
+   "site": {
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "kind": "home",
+    "lastServiceAt": 1805513400096,
+    "name": "418 Alder St",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [
+     {
+      "caseId": "000000000000010588retentionCases",
+      "kind": "recovery",
+      "status": "needs_attention",
+      "title": "Hannah Morales: shower at 418 Alder St"
+     },
+     {
+      "caseId": "000000000000010561retentionCases",
+      "kind": "follow_through",
+      "status": "waiting_on_customer",
+      "title": "Hannah Morales: first service follow-through"
+     }
+    ],
+    "plans": [],
+    "propertyId": "0000000000000000010077properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1805524200097,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010565retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805513400096,
+      "id": "0000000000000000000000010547jobs",
+      "label": "First service",
+      "table": "jobs"
+     },
+     "text": "The visit was booked with a written scope."
+    },
+    {
+     "at": 1805524200097,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010566retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "No preferences or notes are recorded for this customer or property."
+    },
+    {
+     "at": 1805524200097,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010567retentionEntries",
+     "kind": "note",
+     "quote": null,
+     "source": null,
+     "text": "This was a one-time service. Its completion is not a lost recurring customer, and no offer is made before feedback is in and clear of issues."
+    },
+    {
+     "at": 1805524200097,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010569retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Ask Hannah Morales how their first service went"
+    },
+    {
+     "at": 1805524200097,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010575retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for approval: Ask Hannah Morales how their first service went. This is set to Ask me first."
+    },
+    {
+     "at": 1805524200108,
+     "basis": null,
+     "by": "owner-a",
+     "id": "0000000000010585retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": {
+      "id": "000000000000000000010581messages",
+      "label": "Message",
+      "table": "messages"
+     },
+     "text": "Held for later: Ask Hannah Morales how their first service went"
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010588retentionCases": {
+   "actions": [
+    {
+     "actionId": "0000000000010601retentionActions",
+     "actualCostCents": null,
+     "approval": null,
+     "authorization": null,
+     "costBasis": "Estimate: 45 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+     "createdAt": 1805524200120,
+     "delivery": null,
+     "doneAt": null,
+     "estimatedCostCents": 3000,
+     "handoff": null,
+     "kind": "correction_visit",
+     "kindWords": "Correction visit",
+     "link": null,
+     "message": null,
+     "money": null,
+     "permission": {
+      "key": "retention.remedy_within_limit",
+      "label": "Re-clean or credit inside the limit",
+      "money": true,
+      "ownerOnly": false
+     },
+     "planChange": null,
+     "reason": "The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area. A targeted correction of 45 minutes, at no charge to the customer.",
+     "result": "The Owner sets what the crew is paid for each correction visit. It is booked once that is set.",
+     "stale": false,
+     "status": "proposed",
+     "summary": "Correction visit for shower at 418 Alder St, Tue, Mar 23 at 9:00 AM",
+     "visit": {
+      "areas": [
+       "shower"
+      ],
+      "avoiding": 0,
+      "jobId": null,
+      "minutes": 45,
+      "payBasisCents": null,
+      "payHintCents": 6000,
+      "paySet": false,
+      "scope": "targeted",
+      "startsAt": 1805810400000,
+      "when": "Tue, Mar 23 at 9:00 AM"
+     }
+    }
+   ],
+   "agreement": null,
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [
+     "shower"
+    ],
+    "caseId": "000000000000010588retentionCases",
+    "closedAt": null,
+    "createdAt": 1805524200120,
+    "customer": "Hannah Morales",
+    "customerId": "00000000000000000010072customers",
+    "diagnosis": "Quality miss",
+    "doing": "A correction visit is prepared. It is not booked.",
+    "dueAt": 1805697000120,
+    "happened": "Hannah Morales reported a problem with shower after the standard service on Fri, Mar 19.",
+    "held": false,
+    "kind": "recovery",
+    "kindWords": "Service recovery",
+    "needs": "Set the crew's pay for the correction visit prepared for Tue, Mar 23 at 9:00 AM. The Owner sets what the crew is paid for each correction visit. It is booked once that is set.",
+    "nextAction": "Decide: Correction visit for shower at 418 Alder St, Tue, Mar 23 at 9:00 AM",
+    "outcome": null,
+    "overdue": false,
+    "press": "set_pay",
+    "property": "418 Alder St",
+    "said": "Lovely crew, but the shower was not cleaned.",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time",
+    "serious": false,
+    "status": "needs_attention",
+    "statusWords": "Needs attention",
+    "title": "Hannah Morales: shower at 418 Alder St",
+    "updatedAt": 1805524200120,
+    "waitingOn": null
+   },
+   "conversation": null,
+   "costHint": {
+    "basis": "Estimate: 60 of the original 120 minutes, at what the original crew was paid ($80.00). Other costs, such as supplies or travel, are not included.",
+    "estimateCents": 4000,
+    "payHintCents": 8000
+   },
+   "crew": [
+    {
+     "cleanerId": "000000000000000000010019cleaners",
+     "name": "Lena"
+    }
+   ],
+   "customerWords": "Lovely crew, but the shower was not cleaned.",
+   "diagnosis": {
+    "at": 1805524200120,
+    "basis": "fact",
+    "category": "quality_miss",
+    "reader": "rules",
+    "reasons": [
+     "The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area."
+    ],
+    "uncertain": [
+     "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+     "No photos were uploaded for this visit."
+    ],
+    "words": "Quality miss"
+   },
+   "evidenceGaps": [
+    "The company has not written its service guarantee in Retention's Playbook, so none is applied.",
+    "No photos were uploaded for this visit."
+   ],
+   "guarantee": {
+    "set": false
+   },
+   "heldBy": null,
+   "invoices": [],
+   "origin": "conversation",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "person",
+     "words": "Active client"
+    },
+    "accountCases": [],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010072customers",
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "name": "Hannah Morales",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "needs_attention",
+       "words": "Needs attention"
+      },
+      "kind": "home",
+      "lastServiceAt": 1805513400096,
+      "name": "418 Alder St",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": "One-time service completed. This is not a recurring customer who stopped.",
+      "openCases": [
+       {
+        "caseId": "000000000000010588retentionCases",
+        "kind": "recovery",
+        "status": "needs_attention",
+        "title": "Hannah Morales: shower at 418 Alder St"
+       },
+       {
+        "caseId": "000000000000010561retentionCases",
+        "kind": "follow_through",
+        "status": "waiting_on_customer",
+        "title": "Hannah Morales: first service follow-through"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010077properties",
+      "segment": "residential_one_time",
+      "segmentWords": "Residential one-time"
+     }
+    ]
+   },
+   "review": null,
+   "revision": 4,
+   "scope": {
+    "excluded": [
+     "Inside the oven"
+    ],
+    "included": [
+     "Bathroom: Clean the shower",
+     "Kitchen: Wipe kitchen counters"
+    ]
+   },
+   "serious": null,
+   "service": {
+    "isCorrection": false,
+    "jobId": "0000000000000000000000010547jobs",
+    "service": "standard",
+    "startsAt": 1805513400096,
+    "status": "completed",
+    "when": "Fri, Mar 19 at 10:30 PM"
+   },
+   "site": {
+    "health": {
+     "status": "needs_attention",
+     "words": "Needs attention"
+    },
+    "kind": "home",
+    "lastServiceAt": 1805513400096,
+    "name": "418 Alder St",
+    "nextDeadlineAt": null,
+    "nextVisitAt": null,
+    "note": "One-time service completed. This is not a recurring customer who stopped.",
+    "openCases": [
+     {
+      "caseId": "000000000000010588retentionCases",
+      "kind": "recovery",
+      "status": "needs_attention",
+      "title": "Hannah Morales: shower at 418 Alder St"
+     },
+     {
+      "caseId": "000000000000010561retentionCases",
+      "kind": "follow_through",
+      "status": "waiting_on_customer",
+      "title": "Hannah Morales: first service follow-through"
+     }
+    ],
+    "plans": [],
+    "propertyId": "0000000000000000010077properties",
+    "segment": "residential_one_time",
+    "segmentWords": "Residential one-time"
+   },
+   "timeline": [
+    {
+     "at": 1805524200120,
+     "basis": "customer_stated",
+     "by": "owner-a",
+     "id": "0000000000010592retentionEntries",
+     "kind": "evidence",
+     "quote": "Lovely crew, but the shower was not cleaned.",
+     "source": {
+      "at": 1805513400096,
+      "id": "0000000000000000000000010547jobs",
+      "label": "The service this is about",
+      "table": "jobs"
+     },
+     "text": "The customer's description:"
+    },
+    {
+     "at": 1805524200120,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010593retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805513400096,
+      "id": "0000000000000000000000010547jobs",
+      "label": "standard on 2027-03-19",
+      "table": "jobs"
+     },
+     "text": "The concern is about standard on 2027-03-19. It was booked with 2 listed tasks and 1 named exclusion."
+    },
+    {
+     "at": 1805524200120,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010594retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805513400096,
+      "id": "0000000000000000000000010547jobs",
+      "label": "standard on 2027-03-19",
+      "table": "jobs"
+     },
+     "text": "\"Bathroom: Clean the shower\" is part of the service this visit was booked with."
+    },
+    {
+     "at": 1805524200120,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010595retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805513400096,
+      "id": "0000000000000000000000010547jobs",
+      "label": "standard on 2027-03-19",
+      "table": "jobs"
+     },
+     "text": "The crew marked \"Clean the shower\" skipped: Ran out of time."
+    },
+    {
+     "at": 1805524200120,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010596retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "at": 1805513400096,
+      "id": "0000000000000000000000010547jobs",
+      "label": "standard on 2027-03-19",
+      "table": "jobs"
+     },
+     "text": "A person reviewed the crew's report and closed the visit."
+    },
+    {
+     "at": 1805524200120,
+     "basis": "fact",
+     "by": "Retention",
+     "id": "0000000000010597retentionEntries",
+     "kind": "diagnosis",
+     "quote": null,
+     "source": null,
+     "text": "Quality miss. The crew's checklist shows \"Clean the shower\" was skipped, and the customer reported the same area. Not known: The company has not written its service guarantee in Retention's Playbook, so none is applied. No photos were uploaded for this visit."
+    },
+    {
+     "at": 1805524200120,
+     "basis": null,
+     "by": "Retention",
+     "id": "0000000000010602retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Prepared: Correction visit for shower at 418 Alder St, Tue, Mar 23 at 9:00 AM"
+    },
+    {
+     "at": 1805524200120,
+     "basis": null,
+     "by": "Selestial",
+     "id": "0000000000010604retentionEntries",
+     "kind": "action",
+     "quote": null,
+     "source": null,
+     "text": "Waiting for the Owner: Correction visit for shower at 418 Alder St, Tue, Mar 23 at 9:00 AM. The Owner sets what the crew is paid for each correction visit. It is booked once that is set."
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  },
+  "000000000000010630retentionCases": {
+   "actions": [],
+   "agreement": {
+    "agreementId": "0000000000000000010450agreements",
+    "autoRenew": true,
+    "noticeBy": "2027-03-27",
+    "noticePassed": false,
+    "signers": [
+     "Lakeview Dental Group"
+    ],
+    "status": "renewal_due",
+    "target": "2027-04-26",
+    "termMonths": 12,
+    "title": "Office cleaning agreement",
+    "words": "Renews automatically 2027-04-26"
+   },
+   "can": {
+    "manage": true,
+    "owner": true
+   },
+   "card": {
+    "approvalId": null,
+    "areas": [],
+    "caseId": "000000000000010630retentionCases",
+    "closedAt": null,
+    "createdAt": 1805524200127,
+    "customer": "Lakeview Dental Group",
+    "customerId": "00000000000000000010122customers",
+    "diagnosis": null,
+    "doing": "The service review is assembled from the term's records.",
+    "dueAt": 1806184800000,
+    "happened": "\"Office cleaning agreement\" renews automatically on 2027-04-26. Notice is due by 2027-03-27.",
+    "held": false,
+    "kind": "renewal",
+    "kindWords": "Renewal",
+    "needs": "No decision-maker is recorded for this account. Add the person who decides the renewal, then decide how to approach it.",
+    "nextAction": null,
+    "outcome": null,
+    "overdue": false,
+    "press": null,
+    "property": null,
+    "said": null,
+    "segment": "commercial",
+    "segmentWords": "Commercial",
+    "serious": false,
+    "status": "needs_context",
+    "statusWords": "Needs context",
+    "title": "Lakeview Dental Group: renewal on 2027-04-26",
+    "updatedAt": 1805524200127,
+    "waitingOn": null
+   },
+   "conversation": null,
+   "costHint": null,
+   "crew": [],
+   "customerWords": null,
+   "diagnosis": null,
+   "evidenceGaps": [],
+   "guarantee": null,
+   "heldBy": null,
+   "invoices": [],
+   "origin": "signal",
+   "outcomeChoices": [
+    {
+     "code": "correction_done_unconfirmed",
+     "words": "Correction completed. The customer has not confirmed it."
+    },
+    {
+     "code": "customer_not_satisfied",
+     "words": "Customer said the correction did not address the problem."
+    },
+    {
+     "code": "subsequent_service_completed",
+     "words": "Next service completed without a repeat report. The customer did not confirm."
+    },
+    {
+     "code": "feedback_no_issue",
+     "words": "Customer gave feedback and reported no issue."
+    },
+    {
+     "code": "no_response",
+     "words": "No response. Outcome unknown."
+    },
+    {
+     "code": "plan_adjusted",
+     "words": "Plan adjusted as the customer asked."
+    },
+    {
+     "code": "plan_resumed",
+     "words": "Service resumed."
+    },
+    {
+     "code": "customer_cancelled",
+     "words": "Customer chose to cancel."
+    },
+    {
+     "code": "contract_renewed",
+     "words": "Contract renewed."
+    },
+    {
+     "code": "contract_ended",
+     "words": "Contract ended."
+    },
+    {
+     "code": "reactivated",
+     "words": "Customer returned: a new service was completed."
+    },
+    {
+     "code": "recurring_started",
+     "words": "Customer started a recurring plan after the offer."
+    },
+    {
+     "code": "offer_made_no_plan",
+     "words": "A recurring plan was offered. None has been started."
+    },
+    {
+     "code": "declined_contact",
+     "words": "Customer asked not to be contacted."
+    },
+    {
+     "code": "handled_by_person",
+     "words": "Handled by a person."
+    },
+    {
+     "code": "no_action_needed",
+     "words": "Reviewed: nothing needed."
+    },
+    {
+     "code": "unknown",
+     "words": "Outcome unknown."
+    }
+   ],
+   "relationship": {
+    "account": {
+     "heldByPerson": false,
+     "note": null,
+     "relationship": "active",
+     "type": "business",
+     "words": "Active client"
+    },
+    "accountCases": [
+     {
+      "caseId": "000000000000010630retentionCases",
+      "kind": "renewal",
+      "status": "needs_context",
+      "title": "Lakeview Dental Group: renewal on 2027-04-26"
+     }
+    ],
+    "agreements": [],
+    "contacts": [],
+    "customerId": "00000000000000000010122customers",
+    "health": {
+     "status": "needs_context",
+     "words": "Needs context"
+    },
+    "name": "Lakeview Dental Group",
+    "preferences": null,
+    "sites": [
+     {
+      "health": {
+       "status": "waiting_on_customer",
+       "words": "Waiting on customer"
+      },
+      "kind": "office",
+      "lastServiceAt": 1805319000042,
+      "name": "200 Lake St",
+      "nextDeadlineAt": null,
+      "nextVisitAt": null,
+      "note": null,
+      "openCases": [
+       {
+        "caseId": "000000000000010463retentionCases",
+        "kind": "follow_through",
+        "status": "waiting_on_customer",
+        "title": "Lakeview Dental Group: first service follow-through"
+       }
+      ],
+      "plans": [],
+      "propertyId": "0000000000000000010126properties",
+      "segment": "office",
+      "segmentWords": "Office"
+     }
+    ]
+   },
+   "review": {
+    "from": 1776661200000,
+    "limits": [
+     "Counts are of records in Selestial for this period. Inspections outside Selestial, and conversations by phone, are not in them."
+    ],
+    "repeatedAreas": [],
+    "sites": [
+     {
+      "active": true,
+      "cancelled": 0,
+      "completed": 1,
+      "concerns": 0,
+      "lastServiceAt": 1805319000042,
+      "name": "200 Lake St",
+      "openConcerns": 0,
+      "propertyId": "0000000000000000010126properties",
+      "returned": 0,
+      "reviewed": 1,
+      "skipped": 0
+     }
+    ],
+    "to": 1805524200132,
+    "totals": {
+     "cancelled": 0,
+     "closedConcerns": 0,
+     "completed": 1,
+     "concerns": 0,
+     "confirmedByCustomer": 0,
+     "medianDaysToClose": null,
+     "openConcerns": 0
+    }
+   },
+   "revision": 2,
+   "scope": null,
+   "serious": null,
+   "service": null,
+   "site": null,
+   "timeline": [
+    {
+     "at": 1805524200127,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010637retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "id": "0000000000000000010450agreements",
+      "label": "Office cleaning agreement",
+      "table": "agreements"
+     },
+     "text": "\"Office cleaning agreement\" renews automatically on 2027-04-26. Notice is due by 2027-03-27."
+    },
+    {
+     "at": 1805524200127,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010638retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "Since 2026-04-20: 1 visit completed and 0 cancelled across 1 site. 0 concerns were raised; 0 still open; 0 confirmed resolved by the customer."
+    },
+    {
+     "at": 1805524200127,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010639retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": {
+      "id": "0000000000000000010126properties",
+      "label": "200 Lake St",
+      "table": "properties"
+     },
+     "text": "200 Lake St: 1 completed, 0 cancelled, 0 concerns."
+    },
+    {
+     "at": 1805524200127,
+     "basis": "fact",
+     "by": "Selestial",
+     "id": "0000000000010640retentionEntries",
+     "kind": "evidence",
+     "quote": null,
+     "source": null,
+     "text": "No primary, billing or signing contact is recorded for this account. The agreement was signed by Lakeview Dental Group."
+    }
+   ],
+   "toolRuns": [],
+   "verification": null
+  }
+ }
+}

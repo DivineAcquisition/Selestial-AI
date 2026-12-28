@@ -16,7 +16,7 @@ const listed = readFileSync(path.join(here, "app.mjs"), "utf8");
 const SCREENS = [...listed.matchAll(/^ {2}\["([\w-]+)", "([^"]+)", "([\w-]+)"(?:, "([^"]*)")?\],/gm)].map((m) => ({ name: m[1], address: m[2], screen: m[3], extra: m[4] ?? "" })).filter((row) => !row.extra.includes("act=") && !/^(controls|controls-dialog|site-buttons|agent-art)$/.test(row.name));
 const [part, parts] = (process.env.PRESS_PART ?? "1/1").split("/").map(Number);
 const wanted = SCREENS.filter((row) => !process.argv[2] || new RegExp(process.argv[2]).test(row.name)).filter((_, index) => index % parts === part - 1);
-const clockOf = (screen) => (screen.startsWith("prospector") || screen.startsWith("commercial") ? JSON.parse(readFileSync(path.join(here, "../fixtures/prospectorScreens.json"), "utf8")).recordedAt : screen === "performance" ? Date.UTC(2026, 11, 18, 13, 5) : Date.UTC(2026, 11, 14, 15, 0));
+const clockOf = (screen) => (screen.startsWith("retention-") ? JSON.parse(readFileSync(path.join(here, "../fixtures/retentionScreens.json"), "utf8")).now : screen.startsWith("prospector") || screen.startsWith("commercial") ? JSON.parse(readFileSync(path.join(here, "../fixtures/prospectorScreens.json"), "utf8")).recordedAt : screen === "performance" ? Date.UTC(2026, 11, 18, 13, 5) : Date.UTC(2026, 11, 14, 15, 0));
 
 /** Presses that rightly change nothing here, by what they are. */
 const QUIET = [

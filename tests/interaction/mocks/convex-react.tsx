@@ -30,7 +30,9 @@ const answer = (ref: Ref, args?: unknown) => {
     const asked = (w.__unanswered ??= []);
     if (!asked.includes(name)) asked.push(name);
   }
-  return w.__answers?.[name];
+  const found = w.__answers?.[name];
+  // An answer that depends on what was asked (one record of several) is a function of the arguments.
+  return typeof found === "function" ? (found as (args: unknown) => unknown)(args) : found;
 };
 
 /** window.__ConvexError: what the server throws when it refuses, for an __afterCall that refuses. */

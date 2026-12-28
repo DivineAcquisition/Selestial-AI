@@ -157,6 +157,7 @@ const AGENT_PAGES: DocPage[] = [
     steps: [
       "Open Retention › Playbook and check how concerns, feedback and plan changes are handled.",
       "In Settings › Agent permissions, review Retention's actions. Re-clean or credit inside the limit needs a limit per action and per day before it can run without approval.",
+      "Open Retention to see who to look after, one row a client. Press a name to read the case, or the button at the end of the row for its next step.",
       "Follow open concerns in Retention › Needs Attention and Recovery.",
       "Recurring customers who skip, pause or end show in Continuity & Renewals.",
     ],

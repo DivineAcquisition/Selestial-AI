@@ -40,6 +40,14 @@ and leave everything behind a door unreadable. A press that saves, sends or star
 - `convex/redesignedPages.test.ts` checks what the pages' actions save, for the ones no other test runs.
 - A new page: look first for the page it would be a view of. Two pages never show the same thing.
 
+## Small pages
+
+The owner's correction of December 27, 2026: banners and choices had grown too big. On a working page the headline is 24px, not 48px; the
+one thing to act on is a line of about 57px or a lit button in its row, never a tall panel with a picture; a choice is a 32px pill;
+other parts are small links, not door cards. The pieces are in `src/components/app/screens/retention/rows.tsx`, and Retention
+(`docs/retention/02-pages.md`) is the first agent made of them. A page already built with `VioletPanel` and `Door` keeps them until the
+owner asks.
+
 ## Choices
 
 `SelectionCards compact` on a working screen: options of a few words are pills, ones that need explaining are slim rows. Onboarding

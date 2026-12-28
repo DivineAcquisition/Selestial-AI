@@ -16,6 +16,8 @@ import { useCompany } from "../company";
 import { useNow } from "../use-now";
 import { useRecordLink } from "../agentic/record-split";
 import { MarketingHome } from "../marketing/home";
+import { CaseDrawer } from "../screens/retention/drawer";
+import { RetentionHome } from "../screens/retention/home";
 import { SalesHome } from "../screens/sales-agent/home";
 import { Briefing, type BriefProps, type Entry } from "./briefing";
 
@@ -96,11 +98,8 @@ function Records({ data, ...props }: Props & { data?: Work }) {
       </section>
     );
   const count = decisions.length;
-  const noun =
-    { sales: "opportunity", dispatch: "visit", retention: "case", "customer-care": "request", quality: "review", marketing: "campaign" }[props.agent] ?? "item";
-  const title = count
-    ? (count === 1 ? "One " + noun + " needs" : quantity(count, noun, noun === "opportunity" ? "opportunities" : undefined) + " need") + " your attention."
-    : label;
+  const noun = { sales: "opportunity", dispatch: "visit", retention: "case", "customer-care": "request", quality: "review", marketing: "campaign" }[props.agent] ?? "item";
+  const title = count ? (count === 1 ? "One " + noun + " needs" : quantity(count, noun, noun === "opportunity" ? "opportunities" : undefined) + " need") + " your attention." : label;
   return (
     <Briefing
       {...props}
@@ -160,8 +159,7 @@ function Sales(props: Props) {
       {...props}
       data={{
         label: "Review opportunities",
-        summary:
-          quantity(data.counts.followUpsDue, "follow-up") + " due in the next day · " + quantity(data.counts.quotesWithCustomer, "quote") + " with customers",
+        summary: quantity(data.counts.followUpsDue, "follow-up") + " due in the next day · " + quantity(data.counts.quotesWithCustomer, "quote") + " with customers",
         prompt: FOLLOW_UP_PROMPT,
         next: "Draft follow-ups",
         handoff: "Open pipeline",
@@ -204,11 +202,7 @@ function Dispatch(props: Props) {
   const needs = data.jobs.filter(
     (job) =>
       job.status !== "cancelled" &&
-      (late.has(job.jobId) ||
-        missed.has(job.jobId) ||
-        job.group === "awaiting_approval" ||
-        job.group === "awaiting_completion_review" ||
-        (job.status === "scheduled" && job.openPlaces > 0)),
+      (late.has(job.jobId) || missed.has(job.jobId) || job.group === "awaiting_approval" || job.group === "awaiting_completion_review" || (job.status === "scheduled" && job.openPlaces > 0)),
   );
   const decisions = needs
     .map((job) => ({
@@ -245,9 +239,7 @@ function Dispatch(props: Props) {
         recent: data.jobs
           .flatMap((job) =>
             job.crew.flatMap((member) =>
-              member.checkedInAt
-                ? [{ title: job.customer ?? job.serviceType, detail: member.name + " checked in", at: member.checkedInAt, href: recordHref("job", job.jobId) }]
-                : [],
+              member.checkedInAt ? [{ title: job.customer ?? job.serviceType, detail: member.name + " checked in", at: member.checkedInAt, href: recordHref("job", job.jobId) }] : [],
             ),
           )
           .sort((a, b) => b.at - a.at),
@@ -256,13 +248,37 @@ function Dispatch(props: Props) {
   );
 }
 
+const QUIET_PROMPT = "Find regular customers who stopped booking. Show last visits, reasons and exclusions. Draft check-ins for review without sending or applying discounts.";
+
 function Retention(props: Props) {
   const { companyId } = useCompany();
   const now = useNow();
   const former = useStableQuery(api.retentionAgent.reengagement, props.preview && now ? { companyId, asOf: now } : "skip");
   const data = useStableQuery(api.retentionAgent.overview, now ? { companyId, asOf: now } : "skip");
+  const [opened, setOpened] = useState<string | null>(null);
   if (!data || (props.preview && !former)) return <Records {...props} />;
   const href = (id: string) => linkTo("retention.recovery") + "?case=" + id;
+  if (!props.preview)
+    return (
+      <>
+        <RetentionHome overview={data} now={now} actions={props.controls} onOpen={setOpened}>
+          <section aria-label="Ask Retention" className="grid gap-2">
+            {props.composer}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => props.ask(QUIET_PROMPT)}>
+                <Sparkles aria-hidden />
+                Find quiet clients
+              </Button>
+              <Button size="sm" variant="outline" render={<Link href={linkTo("retention") + "?work=records"} />}>
+                <ListChecks aria-hidden />
+                Review recovery
+              </Button>
+            </div>
+          </section>
+        </RetentionHome>
+        <CaseDrawer id={opened} onClose={() => setOpened(null)} />
+      </>
+    );
   const overdue = new Set(data.overdue.map((row) => row.caseId));
   const decisions = [
     ...data.overdue.map((row) => ({
@@ -290,8 +306,7 @@ function Retention(props: Props) {
       data={{
         label: "Review recovery",
         summary: quantity(data.counts.working, "case") + " in progress · " + quantity(data.counts.renewals, "renewal decision") + " coming up",
-        prompt:
-          "Find regular customers who stopped booking. Show last visits, reasons and exclusions. Draft check-ins for review without sending or applying discounts.",
+        prompt: QUIET_PROMPT,
         next: "Find quiet clients",
         handoff: "Re-engagement",
         address: linkTo("retention.re-engagement")!,
@@ -308,16 +323,12 @@ function Retention(props: Props) {
           ...(former?.candidates ?? []).map((row) => ({
             title: row.name,
             at: row.lastServiceAt,
-            detail: [row.lastService, row.basis, row.statedReason?.words, row.eligible ? "May be asked" : "Not now", row.why, row.contact.words]
-              .filter(Boolean)
-              .join(" · "),
+            detail: [row.lastService, row.basis, row.statedReason?.words, row.eligible ? "May be asked" : "Not now", row.why, row.contact.words].filter(Boolean).join(" · "),
             action: row.caseId ? "Open case" : "Open client",
             href: row.caseId ? href(row.caseId) : recordHref("client", row.customerId),
           })),
         ],
-        recent: data.outcomes
-          .filter((row) => row.outcome)
-          .map((row) => ({ title: row.title, detail: row.outcome?.words, at: row.outcome?.at, href: href(row.caseId) })),
+        recent: data.outcomes.filter((row) => row.outcome).map((row) => ({ title: row.title, detail: row.outcome?.words, at: row.outcome?.at, href: href(row.caseId) })),
       }}
     />
   );
@@ -401,9 +412,7 @@ function Quality(props: Props) {
         handoff: "All reviews",
         address: linkTo("quality.reviews")!,
         decisions,
-        recent: data.outcomes
-          .filter((row) => row.closed)
-          .map((row) => ({ title: row.title, detail: row.stageWords, at: row.closed?.at, href: recordHref("qualityCase", row.id) })),
+        recent: data.outcomes.filter((row) => row.closed).map((row) => ({ title: row.title, detail: row.stageWords, at: row.closed?.at, href: recordHref("qualityCase", row.id) })),
       }}
     />
   );

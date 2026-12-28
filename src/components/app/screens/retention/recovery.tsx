@@ -12,17 +12,16 @@ import { AddMenu, ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
-import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/app/agentic";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, useCaseParam, type CaseCard } from "./shared";
+import { CaseRow, NoneYet, Rows, SmallHeadline } from "./rows";
+import { useCaseParam, type CaseCard, plural } from "./shared";
 import { Checkbox, customerOption, SearchableSelect, Select } from "@/components/ui/selection";
 
 function NewCase({ open, onClose, onOpened }: { open: boolean; onClose: () => void; onOpened: (id: string) => void }) {
@@ -101,15 +100,11 @@ export function RetentionRecoveryScreen() {
   const done = closed ? closed.filter((card) => card.kind === "recovery" || card.kind === "follow_through") : undefined;
   const list = view === "open" ? cases : done;
   const shown = (list ?? []).filter((card) => recoveryMatches(card, query));
+  const waiting = (cases ?? []).filter((card) => card.kind === "recovery").length;
   return (
-    <>
-      <PageHeader
-        title="Recovery"
-        lead="Every concern has a responsible person or agent, a next step, a deadline and a completion condition. A correction that was carried out is not a recovered relationship until the customer says so."
-        actions={<AddMenu actions={[{ label: "Open a case", onSelect: () => setAdding(true) }]} />}
-      />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <SmallHeadline over="Retention, recovery" title={!cases ? "Reading the cases." : waiting ? `${plural(waiting, "concern")} still open.` : "No concern is open."} actions={<AddMenu actions={[{ label: "Open a case", onSelect: () => setAdding(true) }]} />} />
       <ListToolbar
-        className="mb-4"
         views={
           <ViewTabs
             label="Recovery cases"
@@ -123,25 +118,26 @@ export function RetentionRecoveryScreen() {
         }
         search={<ListSearch label="Search recovery cases" placeholder="Search customer, property or what happened" value={query} onChange={setQuery} />}
       />
-      <section aria-label={view === "open" ? "Open cases" : "Closed in the last 90 days"}>
+      <section aria-label={view === "open" ? "Open cases" : "Closed in the last 90 days"} className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {!list ? (
           <Skeleton className="h-40 rounded-xl" />
         ) : shown.length ? (
-          <div className="grid gap-3">
+          <Rows>
             {shown.map((card) => (
-              <CaseCardView key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} checkInAt={view === "open" ? card.checkInAt : undefined} />
+              <CaseRow key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} checkInAt={view === "open" ? card.checkInAt : undefined} status />
             ))}
-          </div>
+          </Rows>
         ) : list.length ? (
           <NoMatches detail={`No ${view === "open" ? "open" : "recently closed"} case matches "${query.trim()}".`} onClear={() => setQuery("")} />
         ) : view === "open" ? (
-          <EmptyState title="No concern is open" detail="A case opens when a customer describes an issue in their feedback, texts about a problem, or a person records one here. It is always linked to the service it is about." action={<Button size="sm" variant="outline" onClick={() => setAdding(true)}>Open a case</Button>} />
+          <NoneYet title="Nothing to put right" detail="A case opens when a customer describes an issue in their feedback, texts about a problem, or a person records one here. It is always linked to the service it is about." action={<Button size="sm" variant="outline" onClick={() => setAdding(true)}>Open a case</Button>} />
         ) : (
-          <EmptyState art="chart" title="Nothing has closed yet" detail="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
+          <NoneYet title="Nothing has closed yet" detail="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
         )}
+        <p className="text-[13px] text-muted-foreground">A correction that was carried out is not a recovered relationship until the customer says so.</p>
       </section>
       <NewCase open={adding} onClose={() => setAdding(false)} onOpened={open} />
       <CaseDrawer id={openId} onClose={close} />
-    </>
+    </div>
   );
 }
