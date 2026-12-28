@@ -564,7 +564,7 @@ const marketingObserve: Executor = async (ctx, { job, token, payload }) => {
     if (daily.length) await ctx.runMutation(internal.marketingResults.storeReported, { companyId: job.companyId, source: "google", rows: daily.map((row) => ({ campaignId, ...row })), statuses: [] });
   }
   const what = googleDelivery(live, 0);
-  await ctx.runMutation(internal.marketingExecution.observed, { campaignId, draftId: draft._id, ...what, running: live?.status === "ENABLED" && what.delivery !== "ended", resultsRead: seen.externalId !== null, ...(live && draft.exactAreas ? { readback: compareGoogle(planOf(draft), live, todayUtc()) } : {}), ...(live?.dailyMicros ? { liveDailyCents: Math.round(live.dailyMicros / 10_000) } : {}) });
+  await ctx.runMutation(internal.marketingExecution.observed, { campaignId, draftId: draft._id, ...what, running: live?.status === "ENABLED" && what.delivery !== "ended", stateThen: seen.stateThen, resultsRead: seen.externalId !== null, ...(live && draft.exactAreas ? { readback: compareGoogle(planOf(draft), live, todayUtc()) } : {}), ...(live?.dailyMicros ? { liveDailyCents: Math.round(live.dailyMicros / 10_000) } : {}) });
   return { result: { delivery: what.delivery } };
 };
 
