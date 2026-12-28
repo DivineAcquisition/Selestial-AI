@@ -462,5 +462,6 @@ describe("the browser tests' leftover companies", () => {
       expect(requests[0]).toMatchObject({ status: "completed", notify: { state: "not_configured" } });
     });
     expect(await staff.query(api.companyDeletion.tests, {})).toMatchObject({ deleted: 1, companies: [{ state: "kept" }, { state: "kept" }] });
-  });
+    // A whole deletion run, every table and its check: about four seconds alone, more on a busy CI machine.
+  }, 30_000);
 });
