@@ -10,8 +10,10 @@
  * Checked against ElevenLabs' models overview and API reference on December 6, 2026. Not yet called live.
  */
 import { AiError, aiError } from "./errors";
-import { providerFetch } from "./http";
-import { PROVIDER_KEYS, REGISTRY } from "./registry";
+import { captionsFrom } from "../creative/manifest";
+import type { Caption } from "../creative/scene";
+import { base64ToBytes, providerFetch, readJson } from "./http";
+import { PROVIDER_KEYS, REGISTRY, type ModelEntry } from "./registry";
 
 export const TRANSCRIBE_URL = "https://api.elevenlabs.io/v1/speech-to-text";
 
@@ -95,4 +97,30 @@ export async function transcribe(input: { url: string; mimeType: string }): Prom
           : "Transcription isn't available right now. Nothing was charged; try again shortly.";
     return { ok: false, kind, note };
   }
+}
+
+/** The licensed voice narration uses. A deployment setting, never a choice sent from a browser. */
+export const narrationVoice = (env: Record<string, string | undefined> = process.env): string | null => {
+  const id = env.ELEVENLABS_VOICE_ID?.trim() ?? "";
+  return /^[A-Za-z0-9]{10,40}$/.test(id) ? id : null;
+};
+
+/**
+ * Reads a script aloud: POST /v1/text-to-speech/{voice_id}/with-timestamps, which answers with the sound and when each
+ * character is said, so captions follow the voice itself. Checked against ElevenLabs' reference on December 28, 2026; not
+ * called live. One request: a lost answer is uncertain and is never sent again by itself.
+ */
+export async function speak(model: ModelEntry, input: { text: string }): Promise<{ bytes: Uint8Array; durationMs: number; captions: Caption[] }> {
+  const key = process.env[PROVIDER_KEYS.elevenlabs]?.trim();
+  const voice = narrationVoice();
+  if (!key || !voice) throw aiError("not_configured", "Narration isn’t set up yet.");
+  const response = await providerFetch("elevenlabs", `https://api.elevenlabs.io/v1/text-to-speech/${voice}/with-timestamps?output_format=mp3_44100_128`, { method: "POST", timeoutMs: model.timeoutMs, waitWhenBusy: true, headers: { "xi-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ text: input.text, model_id: model.model }) });
+  const body = await readJson<{ audio_base64?: unknown; alignment?: { characters?: unknown; character_start_times_seconds?: unknown; character_end_times_seconds?: unknown } | null }>(response);
+  const at = body.alignment;
+  const numbers = (value: unknown): number[] | null => (Array.isArray(value) && value.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0) ? (value as number[]) : null);
+  const characters = Array.isArray(at?.characters) ? (at.characters as unknown[]).map(String) : null;
+  const starts = numbers(at?.character_start_times_seconds);
+  const ends = numbers(at?.character_end_times_seconds);
+  if (typeof body.audio_base64 !== "string" || !body.audio_base64 || !characters?.length || !starts || !ends || starts.length !== characters.length || ends.length !== characters.length) throw aiError("invalid_output", "The voice came back without its timing, so it wasn’t used.");
+  return { bytes: base64ToBytes(body.audio_base64), durationMs: Math.round(Math.max(...ends) * 1000), captions: captionsFrom({ characters, starts, ends }) };
 }

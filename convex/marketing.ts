@@ -13,6 +13,7 @@ import { endCampaignSpending } from "./marketingSpend";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { entitledBuilders } from "./lib/builders";
+import { rightsOf } from "./lib/creative/rights";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { activeConnection } from "./lib/google/connection";
@@ -374,7 +375,7 @@ async function packageFor(ctx: Ctx, company: Doc<"companies">, campaign: Doc<"ma
   for (const raw of version.stages.creative.assetIds) {
     const id = ctx.db.normalizeId("mediaAssets", raw);
     const asset = id ? await ctx.db.get(id) : null;
-    if (asset && asset.companyId === company._id) assets.push({ id: raw, label: asset.label, kind: asset.kind, generated: asset.origin === "generated" || asset.generation !== undefined });
+    if (asset && asset.companyId === company._id) assets.push({ id: raw, label: asset.label, kind: asset.kind, generated: (await rightsOf(ctx, asset)).generated });
   }
   return launchPackage({
     campaign: { name: campaign.name, trackingCode: campaign.trackingCode, channel },

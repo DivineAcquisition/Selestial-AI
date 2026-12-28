@@ -17,7 +17,7 @@ import { usageOf } from "../ai/meter";
 type Env = Record<string, string | undefined>;
 
 /** Hosts that bill per model call. A request to any of them is a live-AI call. */
-export const MODEL_HOSTS: readonly string[] = ["api.anthropic.com", "openrouter.ai", "api.openai.com", "generativelanguage.googleapis.com", "gateway.ai.cloudflare.com", "api.elevenlabs.io", "fal.run", "queue.fal.run"];
+export const MODEL_HOSTS: readonly string[] = ["api.anthropic.com", "openrouter.ai", "api.openai.com", "generativelanguage.googleapis.com", "gateway.ai.cloudflare.com", "api.elevenlabs.io", "fal.run", "queue.fal.run", "api.higgsfield.ai"];
 
 /** What a call whose usage could not be read is charged, in cents. Deliberately high: an unknown is never free. */
 export const UNMEASURED_CALL_CENTS = 5;

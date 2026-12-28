@@ -146,6 +146,8 @@ export const trackingStageValidator = v.object({
   /** utm_source and utm_medium. utm_campaign is always the campaign's tracking code. */
   source: v.string(),
   medium: v.string(),
+  /** utm_content: the code of the one creative the link belongs to, so its leads can be told from another's. */
+  content: v.optional(v.string()),
   /** How Sales should treat these leads: what they were promised, and how fast to answer. */
   salesNote: v.string(),
   speedToLeadMinutes: v.optional(v.number()),

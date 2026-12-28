@@ -11,19 +11,48 @@ import { CAPABILITIES, PROVIDERS } from "./registry";
 export const capabilityValidator = literals(CAPABILITIES);
 export const providerValidator = literals(PROVIDERS);
 
-export const FEATURES = ["chat", "recruiter_mail", "photo_review", "video_review", "image_generate", "image_edit", "video_generate", "embed", "document_search", "receipt_read", "agent_work", "setup_read", "knowledge_read"] as const;
+export const FEATURES = ["chat", "recruiter_mail", "photo_review", "video_review", "image_generate", "image_edit", "video_generate", "embed", "document_search", "receipt_read", "agent_work", "setup_read", "knowledge_read", "speech_generate", "ad_render"] as const;
 export type Feature = (typeof FEATURES)[number];
 export const featureValidator = literals(FEATURES);
 
 export const EVALUATIONS = ["not_evaluated", "evaluating", "approved", "rejected"] as const;
 export const evaluationValidator = literals(EVALUATIONS);
 
-export const JOB_STATES = ["queued", "running", "completed", "failed", "uncertain", "cancel_requested", "cancelled"] as const;
+/** "waiting": part of an approved creative set whose credits aren't all held yet, or that needs another part first. Nothing has been sent. */
+export const JOB_STATES = ["waiting", "queued", "running", "completed", "failed", "uncertain", "cancel_requested", "cancelled"] as const;
 export type JobState = (typeof JOB_STATES)[number];
 export const jobStateValidator = literals(JOB_STATES);
 
 export const ASSET_ORIGINS = ["original", "composed", "generated"] as const;
 export const assetOriginValidator = literals(ASSET_ORIGINS);
+
+export const JOB_KINDS = ["image_generate", "image_edit", "video_generate", "speech_generate", "ad_render"] as const;
+export type JobKind = (typeof JOB_KINDS)[number];
+
+/**
+ * What a job may have cost Selestial, kept apart from what the customer was charged.
+ *   none        nothing was sent, or it is confirmed that nothing is billed
+ *   unresolved  sent, and whether it billed isn't known yet. Never read as zero.
+ *   estimated   finished: billed at the estimate or the published price
+ *   measured    read from the provider's own record
+ *   refunded    the provider confirmed it failed, was refused or was canceled in the queue
+ */
+export const COST_STATES = ["none", "unresolved", "estimated", "measured", "refunded"] as const;
+export type CostState = (typeof COST_STATES)[number];
+export const jobCostValidator = v.object({
+  state: literals(COST_STATES),
+  /** What it was expected to cost when approved, and at the regular price without any promotion. Null: not known. */
+  estimateMicros: v.union(v.number(), v.null()),
+  regularMicros: v.union(v.number(), v.null()),
+  /** What it did cost, once known. */
+  micros: v.optional(v.union(v.number(), v.null())),
+  at: v.number(),
+  /** The adapter's version, and a fingerprint of the exact request the estimate was for. */
+  config: v.optional(v.string()),
+  fingerprint: v.optional(v.string()),
+  note: v.optional(v.string()),
+});
+export type JobCost = typeof jobCostValidator.type;
 
 export const aiTables = {
   /** One row per model call (or per media job), with the provider's own usage kept as it came. */
@@ -45,6 +74,8 @@ export const aiTables = {
       images: v.optional(v.number()),
       videoSeconds: v.optional(v.number()),
       audioSeconds: v.optional(v.number()),
+      characters: v.optional(v.number()),
+      renderSeconds: v.optional(v.number()),
       resolution: v.optional(v.string()),
     }),
     /** From published rates; null when a rate is unknown. Never invented. */
@@ -96,7 +127,7 @@ export const aiTables = {
    */
   mediaAssets: defineTable({
     companyId: v.id("companies"),
-    kind: v.union(v.literal("image"), v.literal("video"), v.literal("logo")),
+    kind: v.union(v.literal("image"), v.literal("video"), v.literal("logo"), v.literal("audio")),
     origin: assetOriginValidator,
     storageId: v.id("_storage"),
     contentType: v.string(),
@@ -115,6 +146,16 @@ export const aiTables = {
     marketingPermission: v.optional(v.object({ by: v.id("members"), at: v.number(), note: v.string() })),
     /** Chosen for a campaign draft. Selecting is explicit and recorded. */
     selectedFor: v.optional(v.array(v.object({ artifactId: v.id("chatArtifacts"), by: v.id("members"), at: v.number() }))),
+    /** A piece made for an ad in a creative set (a shot, a voice), not something to use on its own: left out of the library. */
+    component: v.optional(v.boolean()),
+    /** A finished ad from a creative set: which one, which version of it and which shape. `code` names it in links and ad names. */
+    ad: v.optional(v.object({ setId: v.id("creativeSets"), itemId: v.id("creativeItems"), version: v.number(), ratio: v.string(), code: v.string(), slide: v.optional(v.number()), width: v.number(), height: v.number(), durationMs: v.number() })),
+    /** Captions for a video, as WebVTT. */
+    captions: v.optional(v.string()),
+    /** Words with their timing, for a voice. */
+    timing: v.optional(v.object({ durationMs: v.number(), captions: v.array(v.object({ startMs: v.number(), endMs: v.number(), text: v.string() })) })),
+    /** Someone who appears in it agreed in writing to be in ads. Required before their video is a presenter ad. */
+    appearance: v.optional(v.object({ by: v.id("members"), at: v.number(), note: v.string() })),
     createdBy: v.optional(v.id("members")),
     archivedAt: v.optional(v.number()),
     /** An Owner's or Manager's decision that it may be used in ads and posts (Marketing). Generated media stays labelled generated. */
@@ -123,6 +164,8 @@ export const aiTables = {
   })
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_evidence", ["companyId", "evidenceId"])
+    .index("by_company_item", ["companyId", "ad.itemId"])
+    .index("by_company_code", ["companyId", "ad.code"])
     .index("by_storage", ["storageId"]),
 
   /** A generation that runs on a provider. Durable: it survives refreshes, restarts and closed tabs. */
@@ -131,7 +174,7 @@ export const aiTables = {
     requestedBy: v.id("members"),
     /** The credits held for this generation (convex/lib/billing). */
     executionId: v.optional(v.id("aiExecutions")),
-    kind: v.union(v.literal("image_generate"), v.literal("image_edit"), v.literal("video_generate")),
+    kind: literals(JOB_KINDS),
     capability: capabilityValidator,
     provider: v.string(),
     model: v.string(),
@@ -152,12 +195,43 @@ export const aiTables = {
     errorKind: v.optional(v.string()),
     /** Set when a person asks to stop. The provider may still finish and bill; the job says so. */
     cancelRequestedAt: v.optional(v.number()),
+    /** The month its allowance was set aside in. Older rows: the month the job was made. */
+    allowanceMonth: v.optional(v.string()),
+    /** Part of an approved creative set: the quote it was approved in, and the ads it is for. Its ads' charges stand for it; it has none of its own. */
+    set: v.optional(v.object({ setId: v.id("creativeSets"), quoteId: v.id("creativeQuotes"), itemIds: v.array(v.id("creativeItems")), step: v.string(), after: v.array(v.id("mediaJobs")) })),
+    /**
+     * The exact request to a premium provider and the key it is always sent under, both saved before anything is sent, so
+     * a lost answer is asked about again with the same words and never paid for twice.
+     */
+    request: v.optional(
+      v.object({
+        endpoint: v.string(),
+        body: v.string(),
+        key: v.string(),
+        webhook: v.union(v.string(), v.null()),
+        attempts: v.number(),
+        /** "unknown": sent at least once with no readable answer. */
+        sent: v.union(v.literal("no"), v.literal("unknown"), v.literal("accepted"), v.literal("refused")),
+        correlationId: v.optional(v.string()),
+        acceptedAt: v.optional(v.number()),
+        expiresAt: v.optional(v.number()),
+        polls: v.number(),
+        imports: v.number(),
+      }),
+    ),
+    /** The most this request may cost at the provider for the quote it was approved in, in millionths of a dollar. */
+    ceilingMicros: v.optional(v.number()),
+    cost: v.optional(jobCostValidator),
+    usageId: v.optional(v.id("aiUsage")),
     heartbeatAt: v.number(),
     createdAt: v.number(),
     finishedAt: v.optional(v.number()),
   })
     .index("by_company_created", ["companyId", "createdAt"])
-    .index("by_state_heartbeat", ["state", "heartbeatAt"]),
+    .index("by_state_heartbeat", ["state", "heartbeatAt"])
+    .index("by_quote", ["set.quoteId"])
+    .index("by_provider_ref", ["providerRef"])
+    .index("by_cost_state", ["cost.state", "createdAt"]),
 
   /** Generations used and set aside per company per month. Changed only in mutations, so it is never oversold. */
   mediaAllowances: defineTable({

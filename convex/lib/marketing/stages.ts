@@ -102,7 +102,7 @@ export function cleanStage<S extends Stage>(stage: S, value: Stages[S]): Stages[
     case "tracking": {
       const v = value as Stages["tracking"];
       const tag = (text: string) => line(text, 40).toLowerCase().replace(/[^a-z0-9_.-]/g, "_");
-      return { source: tag(v.source), medium: tag(v.medium), salesNote: para(v.salesNote, 600), ...(v.speedToLeadMinutes !== undefined && Number.isFinite(v.speedToLeadMinutes) ? { speedToLeadMinutes: Math.max(1, Math.min(1440, Math.round(v.speedToLeadMinutes))) } : {}), autoTagging: Boolean(v.autoTagging), pixel: Boolean(v.pixel) } as Stages[S];
+      return { source: tag(v.source), medium: tag(v.medium), ...(v.content ? { content: tag(v.content) } : {}), salesNote: para(v.salesNote, 600), ...(v.speedToLeadMinutes !== undefined && Number.isFinite(v.speedToLeadMinutes) ? { speedToLeadMinutes: Math.max(1, Math.min(1440, Math.round(v.speedToLeadMinutes))) } : {}), autoTagging: Boolean(v.autoTagging), pixel: Boolean(v.pixel) } as Stages[S];
     }
     case "review": {
       const v = value as Stages["review"];

@@ -14,7 +14,7 @@ export type UsageInput = {
   model: Pick<ModelEntry, "provider" | "model" | "rates">;
   runId?: Id<"chatRuns">;
   jobId?: Id<"mediaJobs">;
-  units: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; images?: number; videoSeconds?: number; audioSeconds?: number; resolution?: string };
+  units: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; images?: number; videoSeconds?: number; audioSeconds?: number; characters?: number; renderSeconds?: number; resolution?: string };
   raw?: unknown;
   reconciledMicros?: number;
   /** An estimate the caller already worked out (the agent runtime prices with its provider's rates). Null: unknown. */
@@ -40,7 +40,9 @@ export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<
         ? perAudioHour == null
           ? null
           : Math.round((input.units.audioSeconds / 3600) * perAudioHour * 1e6)
-        : null;
+        : input.units.characters && input.model.rates.perThousandCharacters != null
+          ? Math.ceil((input.units.characters / 1000) * input.model.rates.perThousandCharacters * 1e6)
+          : null;
   const estimatedMicros = input.estimatedMicros !== undefined ? input.estimatedMicros : (tokenEstimate ?? mediaEstimate);
   const id = await ctx.db.insert("aiUsage", {
     companyId: input.companyId,
@@ -62,6 +64,19 @@ export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<
   // The cost governor's running month (observes by default; COST_GOVERNOR=off turns it off). A row the caller re-prices later is counted as first estimated.
   await observeCost(ctx, input.companyId, estimatedMicros);
   return id;
+}
+
+/**
+ * Replaces a call's estimate with what the provider says it cost. The estimate stays on the row for comparison; every
+ * total reads the reconciled figure instead of it, and the governor's month gets only the difference.
+ */
+export async function reconcileUsage(ctx: MutationCtx, usageId: Id<"aiUsage">, micros: number): Promise<void> {
+  const row = await ctx.db.get(usageId);
+  if (!row || row.reconciledMicros === micros) return;
+  const counted = row.reconciledMicros ?? row.estimatedMicros;
+  await ctx.db.patch(usageId, { reconciledMicros: micros });
+  // A month already closed keeps what it was observed at; its cost record has the reconciled figure.
+  if (monthKey(row.at) === monthKey(Date.now())) await observeCost(ctx, row.companyId, micros - (counted ?? 0), Date.now(), process.env, counted === null);
 }
 
 /**
@@ -109,7 +124,7 @@ export async function reserve(ctx: MutationCtx, company: Doc<"companies">, want:
  */
 export async function settle(ctx: MutationCtx, job: Doc<"mediaJobs">, used: { images: number; videos: number }) {
   if (job.settled) return;
-  const row = await allowanceRow(ctx, job.companyId, monthKey(job.createdAt));
+  const row = await allowanceRow(ctx, job.companyId, job.allowanceMonth ?? monthKey(job.createdAt));
   if (row) {
     await ctx.db.patch(row._id, {
       imagesReserved: Math.max(0, row.imagesReserved - job.reserved.images),
