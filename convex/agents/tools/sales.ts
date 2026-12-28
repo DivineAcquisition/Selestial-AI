@@ -13,7 +13,8 @@ import { planFollowUp } from "../../lib/sales/agentFollowUps";
 import { load, SALES, view, type Opp } from "../../lib/sales/agentOpportunity";
 import { LIVE_QUOTES, openTimes, priceOpportunity, quoteService, quoteTotal, reviewReason, saveAgentQuote } from "../../lib/sales/agentQuotes";
 import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../../lib/sales/agentSchema";
-import { asksIfAutomated, threadState, usableFirstName } from "../../lib/messaging/smsVoice";
+import { knownFirstName } from "../../lib/greeting";
+import { asksIfAutomated, threadState } from "../../lib/messaging/smsVoice";
 import { salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
@@ -107,7 +108,7 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
   if (problem) return refuse("Customer message", problem);
   // As on the templates' path (lib/sales/words.ts closer): the first text says how to stop them.
   if (voice.thread === "first" && channel === "sms" && ctx.approvedBy === undefined && !/\breply stop\b/i.test(words.join(" "))) return refuse("Customer message", 'This is the first text to them. End it with "Reply STOP to opt out."');
-  const first = usableFirstName(customer.name) ?? "the customer";
+  const first = knownFirstName(customer.name) ?? "the customer";
   const review: Review = { summary: summary(first), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "salesOpportunities", opportunity._id) };
   // Before the Owner has seen any of Sales's work, every message waits for them, whatever the level (lib/sales/actions.ts routeAction).
   if (salesSettings(ctx.company).firstBatchDecidedAt === null) {
@@ -190,7 +191,7 @@ export const SALES_TOOLS: AgentTool[] = [
           channel: opportunity.agent.channel,
           /** first: say it is the company's assistant, and on a text end with "Reply STOP to opt out." active: no introduction. */
           conversationIs: threadState({ first: opportunity.firstResponseAt === undefined, active: conversationState(opportunity, ctx.now).active }),
-          customerFirstName: usableFirstName((await ctx.db.get(opportunity.customerId))?.name),
+          customerFirstName: knownFirstName((await ctx.db.get(opportunity.customerId))?.name),
           takenOverByPerson: opportunity.agent.takeover !== null,
           facts: opportunity.agent.facts,
           next: opportunity.agent.next,

@@ -4,8 +4,8 @@
  */
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { Category, Channel, Recipient } from "../../lib/compliance/schema";
-import { readProfile } from "../../lib/compliance/profile";
-import { senderNameOf, voiceProblem, type VoiceRules } from "../../lib/messaging/smsVoice";
+import { agentNames } from "../../lib/messaging/sender";
+import { voiceProblem, type VoiceRules } from "../../lib/messaging/smsVoice";
 import { ownedWords, type Owned } from "../../lib/workflows/ownership";
 import { outboundProblem } from "../runtime/safety";
 import { consentProblem } from "../runtime/send";
@@ -88,7 +88,7 @@ export type Voice = Pick<VoiceRules, "thread" | "askedIfAutomated"> & {
 async function introductionProblem(ctx: ToolCtx, words: string[], voice: Voice = {}): Promise<string | null> {
   const written = words.filter((text) => text.trim());
   if (ctx.approvedBy !== undefined || !written.length) return null;
-  const names = [...new Set([senderNameOf(await readProfile(ctx, ctx.company._id), ctx.company), ctx.company.name])];
+  const names = await agentNames(ctx, ctx.company);
   // A name the person asking gave ("tell her it's Sam") isn't invented.
   const approved = [voice.signedAs ?? "", forPerson(ctx.run) ? ctx.run.goal : ""].join("\n");
   const { thread, askedIfAutomated } = voice;

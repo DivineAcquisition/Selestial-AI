@@ -22,14 +22,16 @@ import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { recordEvent, type Actor } from "../events";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
-import { saveQuote, visitScope } from "../services/operations";
+import { saveQuote } from "../services/operations";
 import { normalizePostalCode } from "../settings/business";
-import { liveTaskByKey, openTask } from "../taskState";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { acquireHold, holdLive } from "./capacity";
 import { funnel } from "./funnel";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
-import { addressLine, customerName, finishReason, load, recalc, type Loaded } from "./session";
+import { moneyMoving } from "./checkout";
+import { addressLine, customerName, finishReason, load, quotedRow, recalc, summaryOf, type Loaded } from "./session";
+import { extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
 import { phoneKeyOf } from "../compliance/recipients";
@@ -175,6 +177,12 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   // A request (a preferred time included) never becomes a visit here: it goes to the office as a request. A payment
   // that arrived anyway is caught below by its blocker and handed to the office (platform review P2-078).
   if (!paid && finishReason(session, L, session.quote ?? null)) return "blocked";
+  if (!paid && session.inArea !== true) return "blocked";
+  // The company stopped serving this place after it was paid for: a person decides, now, not after more questions.
+  if (paid && session.inArea === false) {
+    await needsAttention(ctx, session, L, `The payment was received, but ${session.postalCode ?? "the address"} is no longer in your service area. Agree to serve it, or refund the customer.`);
+    return "needs_attention";
+  }
 
   // The time: still held, or taken again now if it is still free. Never a different time.
   const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
@@ -183,7 +191,7 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
       company,
       sessionId,
       startsAt: session.schedule.startsAt,
-      need: { crew: quote.crew, skills: L.offered.find((r) => r.service.key === quote.serviceKey)?.spec.team.skills ?? [], postalCode: session.postalCode!, elapsedMinutes: quote.elapsedMinutes, windowMinutes: quote.windowMinutes },
+      need: { crew: quote.crew, skills: (await quotedRow(ctx, L, quote))?.spec.team.skills ?? [], postalCode: session.postalCode!, elapsedMinutes: quote.elapsedMinutes, windowMinutes: quote.windowMinutes },
       holdMinutes: 10,
       hours: [],
     });
@@ -206,7 +214,10 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
     return "blocked";
   }
 
-  const row = L.offered.find((r) => r.service.key === quote.serviceKey)!;
+  // The version the customer was quoted, even when Services has published a newer one since.
+  const row = (await quotedRow(ctx, L, quote))!;
+  const summary = await summaryOf(ctx, session, L);
+  const scope = summary ? summaryScope(summary) : row.spec.summary || row.spec.name;
   const kind = KIND[L.experience.kind];
   const customerId = await ensureCustomer(ctx, session, kind);
   const propertyId = (await ensureProperty(ctx, session, customerId, kind))!;
@@ -221,12 +232,12 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
     customerId,
     propertyId,
     serviceType: row.spec.name.slice(0, 80),
-    scope: visitScope(row.spec),
+    scope,
     requiredSkills: row.spec.team.skills,
     serviceSnapshot: {
       serviceId: row.service.key,
       name: row.spec.name,
-      scope: visitScope(row.spec),
+      scope,
       durationMinutes: quote.elapsedMinutes,
       defaultCrew: row.spec.team.crewSize,
       skills: row.spec.team.skills,
@@ -267,6 +278,9 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.confirmed", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { jobId, amountCents: quote.grandTotalCents ?? 0, paid } });
   await funnel(ctx, (await ctx.db.get(sessionId))!, "booking_confirmed", { amountCents: quote.grandTotalCents ?? undefined });
   if (session.recoveryOfferedAt) await funnel(ctx, (await ctx.db.get(sessionId))!, "recovery_completed");
+  // A task opened while the paid booking waited for its details has nothing left to do.
+  const waiting = await liveTaskByKey(ctx, session.companyId, `booking-details:${sessionId}`);
+  if (waiting) await setTaskState(ctx, waiting, "done", { outcome: "The customer added the missing details and the booking was confirmed.", closedAt: now }, SYSTEM);
   // Dispatch looks at the new visit in this same step, as it does for any visit.
   await coverJob(ctx, jobId);
   await queueBookingMessage(ctx, { sessionId, purpose: "booking_confirmation", dedupeKey: `booking:${sessionId}:confirmation` });
@@ -283,7 +297,9 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
   const customerId = session.inArea === false ? null : await ensureCustomer(ctx, session, kind);
   if (customerId) await ensureProperty(ctx, session, customerId, kind);
   const fresh = (await ctx.db.get(sessionId))!;
-  const service = fresh.quote ? L.offered.find((r) => r.service.key === fresh.quote!.serviceKey)?.spec.name : undefined;
+  const summary = await summaryOf(ctx, fresh, L);
+  const service = summary?.name;
+  const extras = summary?.extras.length ? `Extras: ${summary.extras.map(extraWords).join("; ")}.` : null;
   const preferred = fresh.schedule ? new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(fresh.schedule.startsAt)) : null;
   const key = `booking-request:${sessionId}`;
   const existing = await liveTaskByKey(ctx, session.companyId, key);
@@ -293,7 +309,7 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
       companyId: session.companyId,
       agent: "sales",
       title: `${fresh.inArea === false ? "Out-of-area request" : "Booking request"}: ${customerName(fresh) || "a customer"}${service ? ` · ${service}` : ""}`.slice(0, 200),
-      nextAction: [words, addressLine(fresh.address) ? `Address: ${addressLine(fresh.address)}.` : null, preferred ? `Preferred time: ${preferred}.` : null, fresh.quote?.grandTotalCents ? `Online estimate: $${(fresh.quote.grandTotalCents / 100).toFixed(2)}.` : null, "Contact the customer and agree the next step."].filter(Boolean).join(" ").slice(0, 500),
+      nextAction: [words, extras, addressLine(fresh.address) ? `Address: ${addressLine(fresh.address)}.` : null, preferred ? `Preferred time: ${preferred}.` : null, fresh.quote?.grandTotalCents ? `Online estimate: $${(fresh.quote.grandTotalCents / 100).toFixed(2)}.` : null, "Contact the customer and agree the next step."].filter(Boolean).join(" ").slice(0, 500),
       dueAt: Date.now() + 4 * HOUR,
       completionCondition: "The customer has a quote, a walkthrough time, or a clear answer.",
       about: { table: "bookingSessions", id: sessionId },
@@ -309,7 +325,7 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
 
 /** A paid booking that couldn't be committed: visible to the office as a task, honest to the customer. */
 export async function needsAttention(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, why: string): Promise<void> {
-  if (session.status === "needs_attention") return;
+  if (session.status === "needs_attention" || !moneyMoving(session) || !session.contact) return;
   const kind = KIND[L.experience.kind];
   const customerId = await ensureCustomer(ctx, session, kind);
   await ensureProperty(ctx, session, customerId, kind);

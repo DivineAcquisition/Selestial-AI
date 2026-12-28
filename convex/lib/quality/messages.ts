@@ -3,7 +3,7 @@
  * sends. Pure: no database, safe to import in the browser.
  */
 import type { RequestPurpose } from "./schema";
-import { greetingName } from "../messaging/smsVoice";
+import { greetingName } from "../greeting";
 
 
 /** The request for a cleaner's account, or for missing photos and answers. `{link}` is their private page. */

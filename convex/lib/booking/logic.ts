@@ -189,6 +189,7 @@ export type FlowFacts = {
   request: boolean;
   /** Payment is required for this booking. */
   pays: boolean;
+  detailsFirst?: boolean;
 };
 
 /**
@@ -200,7 +201,12 @@ export function stepsFor(def: Definition, facts: FlowFacts): StepId[] {
   for (const step of def.steps) {
     if (step.id === "size" && !facts.sizeNeeded) continue;
     if (facts.outOfArea && step.id !== "location") continue;
-    out.push(step.id);
+    if (step.id !== "details" && step.id !== "checkout") out.push(step.id);
+    if (step.id === "checkout") {
+      const later = facts.pays && !facts.request && !facts.detailsFirst && def.behavior.detailsTiming === "after_payment";
+      if (later) out.push("checkout", "details");
+      else out.push("details", "checkout");
+    }
   }
   return out;
 }
@@ -220,8 +226,8 @@ export function visibleQuestions(questions: CustomQuestion[], facts: { answers: 
 export type ConfirmationFacts = {
   request: boolean;
   answersComplete: boolean;
-  quote: { outcome: string; grandTotalCents: number | null; inputHash: string } | null;
-  accepted: { inputHash: string; grandTotalCents: number } | null;
+  quote: { outcome: string; grandTotalCents: number | null; inputHash: string; dueNowCents?: number } | null;
+  accepted: { inputHash: string; grandTotalCents: number; dueNowCents?: number } | null;
   agreementRequired: boolean;
   agreementAccepted: boolean;
   paymentRequired: boolean;
@@ -235,6 +241,11 @@ export type ConfirmationFacts = {
   eligibilityWhy?: string;
 };
 
+/** A different deposit requires fresh acceptance even if the total is unchanged. */
+export function matchesAcceptedPrice(quote: NonNullable<ConfirmationFacts["quote"]>, accepted: ConfirmationFacts["accepted"]): boolean {
+  return !!accepted && accepted.inputHash === quote.inputHash && accepted.grandTotalCents === quote.grandTotalCents && accepted.dueNowCents === quote.dueNowCents;
+}
+
 export type Gate = { ready: boolean; blockers: string[] };
 
 /**
@@ -247,7 +258,7 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
   if (!f.answersComplete) blockers.push("Some required details are missing.");
   if (!f.request) {
     if (!f.quote || f.quote.outcome !== "firm" || f.quote.grandTotalCents === null) blockers.push("There is no firm price for this booking.");
-    else if (!f.accepted || f.accepted.inputHash !== f.quote.inputHash || f.accepted.grandTotalCents !== f.quote.grandTotalCents) blockers.push("The price changed and needs to be accepted again.");
+    else if (!matchesAcceptedPrice(f.quote, f.accepted)) blockers.push("The price changed and needs to be accepted again.");
     if (f.capacity !== "held" && f.capacity !== "committed") blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
   }
   if (f.agreementRequired && !f.agreementAccepted) blockers.push("The service agreement hasn't been signed.");

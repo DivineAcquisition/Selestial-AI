@@ -8,11 +8,11 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { enqueueAgentRun } from "../../../agents/runtime/runs";
-import { readProfile } from "../../compliance/profile";
 import { coverJob } from "../../dispatch/workflow";
 import { handOff } from "../../dispatch/handoffs";
 import type { Actor } from "../../events";
-import { senderNameOf, usableFirstName } from "../../messaging/smsVoice";
+import { knownFirstName } from "../../greeting";
+import { agentSender } from "../../messaging/sender";
 import { handOff as handToSales } from "../../prospector/handoff";
 import { liveApplicantLink } from "../../recruiter/links";
 import { queueApplicantMessage } from "../../recruiter/outbox";
@@ -70,7 +70,7 @@ function salesChannel(step: StepOf<"action">, loaded: Loaded, opportunity: Opp |
 
 /** The details a message's fields are filled from, from the records as they are now. */
 async function valuesFor(ctx: Ctx, company: Doc<"companies">, kind: MessageKind, loaded: Loaded): Promise<MergeValues> {
-  const values: MergeValues = { "{first_name}": usableFirstName(loaded.customer?.name), "{company}": senderNameOf(await readProfile(ctx, company._id), company) };
+  const values: MergeValues = { "{first_name}": knownFirstName(loaded.customer?.name), "{company}": await agentSender(ctx, company) };
   if (kind === "proposal_reminder") {
     const proposal = await ctx.db.get(loaded.id as Id<"proposals">);
     values["{proposal}"] = proposal?.title ?? null;
@@ -116,7 +116,7 @@ export async function wordsFor(ctx: Ctx, company: Doc<"companies">, step: StepOf
   const one = compose(step.message, spec, await valuesFor(ctx, company, kind, loaded), written ?? undefined);
   if (kind === "client_update" || kind === "client_check_in") return { words: { subject: one.subject, body: one.body, byAi } };
   const channel = kind === "proposal_reminder" ? "email" : salesChannel(step, loaded, opportunity);
-  const voice: Voice = opportunity ? { ...(await voiceOf(ctx, company, opportunity)), channel } : { company: senderNameOf(await readProfile(ctx, company._id), company), tone: "warm", signature: null, firstContact: false, channel };
+  const voice: Voice = opportunity ? { ...(await voiceOf(ctx, company, opportunity)), channel } : { company: await agentSender(ctx, company), tone: "warm", signature: null, firstContact: false, channel };
   return { words: { subject: one.subject, body: `${one.body}${closer(voice)}`, channel, byAi } };
 }
 
@@ -152,7 +152,7 @@ export async function writingFor(ctx: Ctx, company: Doc<"companies">, step: Step
     const wanted = step.inputs?.channel;
     channel = kind === "proposal_reminder" ? "email" : wanted === "sms" || wanted === "best" ? "sms" : kind === "client_update" || kind === "client_check_in" ? "email" : salesChannel(step, loaded, opportunity);
   }
-  const input: WriteInput = { kind, part, company: kind === "application_reminder" ? company.name : senderNameOf(await readProfile(ctx, company._id), company), channel, facts, template: part === "line" ? `${design.body}` : null, instructions: design.instructions ?? null };
+  const input: WriteInput = { kind, part, company: kind === "application_reminder" ? company.name : await agentSender(ctx, company), channel, facts, template: part === "line" ? `${design.body}` : null, instructions: design.instructions ?? null };
   const agent: WritingAgent = action.agent === "recruiter" ? "recruiter" : action.agent === "customer-care" || action.agent === "retention" ? action.agent : "sales";
   return { agent, input, approved: [facts.join("\n"), design.instructions, design.body, design.subject].filter(Boolean).join("\n") };
 }

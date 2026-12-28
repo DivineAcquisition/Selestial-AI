@@ -173,9 +173,11 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   const started = useRef(false);
   useEffect(() => {
     if (started.current || !canEdit) return;
-    started.current = true;
     // Starting the test booking talks to the server; the token arrives in its callback.
-    const timerId = window.setTimeout(() => void restartTest(), 0);
+    const timerId = window.setTimeout(() => {
+      started.current = true;
+      void restartTest();
+    }, 0);
     return () => window.clearTimeout(timerId);
   }, [restartTest, canEdit]);
   const view = useQuery(api.bookingSessions.view, token ? { token } : "skip");
@@ -356,7 +358,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
                 <div className="h-64 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
               </div>
             ) : (
-              <BookingSurface def={draft} company={company} heroUrl={data.heroUrl} token={token} view={liveView} actions={actions} preview editor={{ selected, onSelect: select }} showStep={showStep} className="min-h-full" />
+              <BookingSurface key={token ?? "new"} def={draft} company={company} heroUrl={data.heroUrl} token={token} view={liveView} actions={actions} preview editor={{ selected, onSelect: select }} showStep={showStep} className="min-h-full" />
             )}
           </div>
         </section>

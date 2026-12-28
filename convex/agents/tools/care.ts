@@ -10,7 +10,8 @@ import { CARE, entriesOf, isOpen, type Request } from "../../lib/clientCare/requ
 import type { StepKind } from "../../lib/clientCare/schema";
 import { carryOut, prepareStep } from "../../lib/clientCare/steps";
 import { conversationState } from "../../lib/clientCare/workflows";
-import { asksIfAutomated, threadState, usableFirstName } from "../../lib/messaging/smsVoice";
+import { knownFirstName } from "../../lib/greeting";
+import { asksIfAutomated, threadState } from "../../lib/messaging/smsVoice";
 import { whenWords } from "../../lib/dispatch/workflow";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { complaintOwnedBy } from "../../lib/workflows/ownership";
@@ -98,7 +99,7 @@ export const CARE_TOOLS: AgentTool[] = [
           channel: request.conversation.channel,
           /** first: say it is the company's assistant. active: no introduction. */
           conversationIs: threadState(await conversationState(ctx, request, ctx.now)),
-          clientFirstName: usableFirstName(request.authority.name),
+          clientFirstName: knownFirstName(request.authority.name),
           conversation: entries.slice(-20).map((entry) => (entry.kind === "received" ? { kind: entry.kind, at: entry.at, untrusted: entry.text.slice(0, 1500) } : { kind: entry.kind, at: entry.at, text: entry.text.slice(0, 600) })),
           visits: visits.slice(0, 15).map((job) => ({ jobId: job._id, when: whenWords(job.startsAt, ctx.company.timezone), startsAt: job.startsAt, endsAt: job.endsAt, status: job.status })),
         },

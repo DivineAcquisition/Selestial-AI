@@ -17,6 +17,7 @@ import { Field, FormError, TextArea, TextInput, textInputClass, useRun } from "@
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { Notice, Segmented } from "@/components/app/services/shared";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { dueNow } from "../../../../convex/lib/booking/settings";
 import { Consequence, Select, type Option } from "@/components/ui/selection";
 
 import { api } from "../../../../convex/_generated/api";
@@ -70,6 +71,22 @@ function policyEffect(p: Policy): string {
 }
 
 const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 7)}`;
+
+/** The same policy on one round booking, so an amount can be checked at a glance. Worked out by the rule checkout uses. */
+function policyExample(p: Policy): string {
+  if (p.kind === "none" || p.kind === "full") return "";
+  const due = dueNow(p, 140_00);
+  if (due <= 0) return "";
+  return ` For example, on a $140.00 booking: $${(due / 100).toFixed(2)} when they book, $${((140_00 - due) / 100).toFixed(2)} later.`;
+}
+
+/** Which addresses can book online, from what is saved. A list of ZIP codes is the whole answer; a distance needs the address. */
+export function onlineAreaWords(counts: { listed: number; excluded: number; radii: number }): string {
+  const never = counts.excluded ? ` ${counts.excluded} ZIP code${counts.excluded === 1 ? " is" : "s are"} never served.` : "";
+  if (counts.listed) return `Only your ${counts.listed} saved ZIP code${counts.listed === 1 ? "" : "s"} can book online.${counts.radii ? " Your distance applies to bookings your team makes." : ""}${never}`;
+  if (counts.radii) return `An address inside your distance can book online, once it is found on the map.${never}`;
+  return `Every ZIP code can book online: no ZIP codes or distance are saved.${never}`;
+}
 
 type RulesData = NonNullable<FunctionReturnType<typeof api.bookingExperiences.rules>>;
 
@@ -202,15 +219,49 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               ))}
             </div>
           </Disclosure>
-          <p className="text-xs text-muted-foreground">Booking hours and ZIP codes come from Company profile. The arrival window is when the team arrives, not how long the visit takes; a service&apos;s own window is used when it has one.</p>
+          <div className="space-y-1 text-sm text-muted-foreground">
+            <p>
+              <span className="font-medium text-strong">Service area: </span>
+              {onlineAreaWords(rules.areaCounts)}
+            </p>
+            <p>
+              <span className="font-medium text-strong">Open times: </span>
+              {state.scheduling.mode === "request" ? "Customers ask for a time and you confirm it." : rules.hasTimes ? "Counted from your ready cleaners' working hours." : "No ready cleaner has said when they work, so customers can only ask for a time."}
+            </p>
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <Link href="/app/settings/business" className="font-medium text-brand-300 hover:underline">Review ZIP codes and hours</Link>
+              <Link href="/app/cleaners" className="font-medium text-brand-300 hover:underline">Review cleaners&apos; working hours</Link>
+            </p>
+          </div>
         </div>
 
         <div className="space-y-4">
           <h3 className="font-medium text-strong">Payment policies</h3>
-          <p className="flex items-start gap-2.5 text-sm text-muted-foreground">
-            <IntegrationMark id="stripe" size="sm" />
-            <span>Card payments go to your own Stripe account through Revenue. The rest is collected with a Revenue invoice after the visit.</span>
-          </p>
+          <div className="flex items-start gap-2.5 text-sm text-muted-foreground">
+            <IntegrationMark id={rules.paymentProvider} size="sm" />
+            <div className="space-y-1">
+              <p className="text-strong">
+                <span className="font-medium">{rules.paymentProvider === "square" ? "Square's hosted checkout" : "Stripe's card form"}</span> · {rules.paymentReady ? "Ready to take payments" : "Not ready"}
+                {rules.paymentTestMode ? " · Test mode: no real money moves" : ""}
+              </p>
+              <p>Customers pay when they book an open time on a published form that books instantly. Requests, preferred times and test bookings never take a payment.</p>
+              <Link href="/app/finance/setup" className="font-medium text-brand-300 hover:underline">{rules.paymentReady ? "Payment setup in Revenue" : "Finish payment setup in Revenue"}</Link>
+            </div>
+          </div>
+          {!rules.paymentReady && state.policies.some((p) => p.kind !== "none") ? (
+            <Notice tone="warning" title={`${rules.paymentProvider === "square" ? "Square" : "Stripe"} can't take payments yet`}>Published forms that ask for a payment stop at checkout until this is fixed. Selestial never switches to another provider for you.</Notice>
+          ) : null}
+          {state.policies.some((p) => p.kind !== "none") && (state.scheduling.mode === "request" || !rules.hasTimes) ? (
+            <Notice tone="warning" title="Customers aren't asked to pay right now">{state.scheduling.mode === "request" ? "Preferred times skip payment. Choose “Open times, held for them” to take a payment when customers book." : "There are no open times to hold, so every booking is a request. Add working hours to a ready cleaner to take payments."}</Notice>
+          ) : null}
+          {rules.forms
+            .filter((f) => [f.published && f.liveInstant ? f.livePolicyId : null, f.instant ? f.policyId : null].some((id) => id !== null && !rules.paymentPolicies.some((p) => p.id === id)))
+            .map((f) => (
+              <Notice key={f.id} tone="warning" title={`${f.name} uses a payment policy that no longer exists`}>
+                {f.published ? "Customers can't finish booking on it. " : ""}
+                <Link href={`/app/agents/sales/booking-forms/${f.id}`} className="font-medium text-brand-300 hover:underline">Open the form</Link>, choose how customers pay, then publish.
+              </Notice>
+            ))}
           {state.policies.map((p, i) => (
             <div key={p.id} className="space-y-3 rounded-xl border border-border p-3">
               <div className="flex gap-2">
@@ -233,7 +284,14 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                   </Field>
                 ) : null}
               </div>
-              <Consequence>{policyEffect(p)}</Consequence>
+              <Consequence>
+                {policyEffect(p)}
+                {policyExample(p)}
+              </Consequence>
+              {(p.kind === "deposit_fixed" && p.cents !== undefined && p.cents < rules.paymentMinCents) ? <p role="alert" className="text-sm text-destructive-foreground">{`The least ${rules.paymentProvider === "square" ? "Square" : "Stripe"} takes online is $${(rules.paymentMinCents / 100).toFixed(2)}.`}</p> : null}
+              {JSON.stringify(rules.paymentPolicies.find((x) => x.id === p.id)) !== JSON.stringify(p) && rules.forms.some((f) => f.published && f.livePolicyId === p.id) ? (
+                <p className="text-sm font-medium text-warning-foreground">Saving this changes what customers pay right away on your published forms that use it. Anyone part-way through booking is asked to accept the new amount first. Payments already made stay as they are.</p>
+              ) : null}
               <PolicyForms policyId={p.id} saved={rules.paymentPolicies.some((x) => x.id === p.id)} forms={rules.forms} canChange={can} />
               {p.kind !== "full" ? (
                 <Field label="How the rest is collected" hint="Shown to customers word for word.">
@@ -296,15 +354,23 @@ function PolicyForms({ policyId, saved, forms, canChange }: { policyId: string; 
   const apply = useMutation(api.bookingExperiences.applyPaymentPolicy);
   const { busy, error, run } = useRun();
   if (!saved) return <p className="text-sm text-muted-foreground">Save the booking rules, then choose which forms use this.</p>;
+  const live = forms.filter((f) => f.published && f.liveInstant && f.livePolicyId === policyId);
+  const underWay = live.reduce((sum, f) => sum + f.underWay, 0);
+  const older = live.reduce((sum, f) => sum + f.onOlderVersions, 0);
   const using = forms.filter((f) => f.policyId === policyId);
   const others = forms.filter((f) => f.instant && f.policyId !== policyId);
   const unpublished = using.filter((f) => !f.published || f.draftDiffers);
   return (
     <div className="space-y-2 text-sm">
-      <p className={using.length ? "text-muted-foreground" : "font-medium text-warning-foreground"}>{using.length ? `Used by ${using.map((f) => f.name).join(", ")}.` : "No booking form uses this yet, so customers aren't asked to pay this way."}</p>
+      <p className={live.length ? "text-muted-foreground" : "font-medium text-warning-foreground"}>{live.length ? `Customers pay this way now on ${live.map((f) => `${f.name} (version ${f.publishedVersion})`).join(", ")}.` : "No published form uses this, so no customer pays this way yet."}</p>
+      {underWay ? (
+        <p className="text-muted-foreground">
+          {underWay} customer{underWay === 1 ? " is" : "s are"} part-way through booking{older ? `, ${older} on an earlier version. They keep the version they started with` : ""}.
+        </p>
+      ) : null}
       {unpublished.length ? (
         <p className="text-muted-foreground">
-          Publish to show customers your latest changes:{" "}
+          Chosen in the draft. Open and publish to use it with customers:{" "}
           {unpublished.map((f, i) => (
             <span key={f.id}>
               {i ? ", " : ""}

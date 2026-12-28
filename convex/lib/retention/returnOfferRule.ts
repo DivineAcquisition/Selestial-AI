@@ -23,8 +23,8 @@ import { v } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
 import { workflowPaused, workflowsOn } from "../dispatch/coverRule";
-import { greetingName } from "../messaging/smsVoice";
 import { returnOfferPinValidator } from "./returnOfferPin";
+import { greetingName } from "../greeting";
 
 export const RETURN_OFFERS = "retention.return_offers";
 
@@ -65,14 +65,16 @@ export function followUpFor(company: Pick<Doc<"companies">, "workflows">, row: P
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────
 
+const firstName = greetingName;
+
 /** Retention's standard return offer. It names no price, discount or anything free: offers follow approved pricing. */
 export function offerWords(input: { name: string; company: string; lastService: string | null }): string {
-  return `Hi ${greetingName(input.name)}, this is ${input.company}. It's been a while since your last ${input.lastService ? input.lastService.toLowerCase() : "visit"}. If you'd like us back, reply here and we'll find a time that works for you.`;
+  return `Hi ${firstName(input.name)}, this is ${input.company}. It's been a while since your last ${input.lastService ? input.lastService.toLowerCase() : "visit"}. If you'd like us back, reply here and we'll find a time that works for you.`;
 }
 
 /** The one follow-up. It says plainly that there is no need to answer. */
 export function followUpWords(input: { name: string; company: string }): string {
-  return `Hi ${greetingName(input.name)}, one more note from ${input.company}: if you'd like us back, just reply here. If not, there's no need to answer and we won't write about this again.`;
+  return `Hi ${firstName(input.name)}, one more note from ${input.company}: if you'd like us back, just reply here. If not, there's no need to answer and we won't write about this again.`;
 }
 
 /** What Retention's offers never say, checked again before anything is prepared. Matches the check on a person's offer. */

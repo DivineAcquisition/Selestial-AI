@@ -6,7 +6,8 @@
  *
  * Sales never pretends to be a person. It introduces itself once as the company's assistant (lib/messaging/smsVoice.ts).
  */
-import { greetingName, introducesSender, introduction, usableFirstName, voiceProblem } from "../messaging/smsVoice";
+import { greetingName, knownFirstName } from "../greeting";
+import { introducesSender, introduction, voiceProblem } from "../messaging/smsVoice";
 import { formatCents } from "../services/words";
 import { cleanDesign, compose, QUOTE_REMINDER_SPEC, type MergeValues, type MessageDesign } from "../workflows/messageDesign";
 import type { Requirement } from "./facts";
@@ -96,7 +97,7 @@ export function quoteReminder(name: string, voice: Voice, input: { service: stri
 
 /** A quote reminder's details, by merge field. A record with no first name to greet by leaves it to the fallback. */
 export function quoteReminderValues(name: string, voice: Pick<Voice, "company">, input: { service: string; totalCents: number; validUntil: string }): MergeValues {
-  return { "{first_name}": usableFirstName(name), "{service}": input.service, "{price}": formatCents(input.totalCents), "{valid_until}": input.validUntil, "{company}": voice.company };
+  return { "{first_name}": knownFirstName(name), "{service}": input.service, "{price}": formatCents(input.totalCents), "{valid_until}": input.validUntil, "{company}": voice.company };
 }
 
 /**
@@ -152,10 +153,11 @@ const tokens = (value: string, pattern: RegExp) => new Set((value.match(pattern)
  * A rewording is kept only if it says what the draft says and nothing it did not: every number in one is in the other
  * (the price, the deposit, the date), the link placeholder is where it was (once, or not at all), it carries no address
  * of its own, it makes no promise the draft did not make, and it is signed the same. It introduces the sender exactly
- * where the draft does, and never as a person or by a role (`names`: what the business goes by). Anything else and the
+ * where the draft does, and never as a person or by a role (`goesBy`: the name or names of the business). Anything else and the
  * draft goes out as written.
  */
-export function acceptWording(draft: string, candidate: string | null, channel: "sms" | "email", names: readonly string[]): string | null {
+export function acceptWording(draft: string, candidate: string | null, channel: "sms" | "email", goesBy: string | readonly string[]): string | null {
+  const names = typeof goesBy === "string" ? [goesBy] : goesBy;
   if (!candidate) return null;
   const text = candidate.trim();
   if (text.length < 10 || text.length > (channel === "sms" ? 640 : 2400)) return null;
@@ -168,13 +170,15 @@ export function acceptWording(draft: string, candidate: string | null, channel: 
   for (const number of allowed) if (!kept.has(number)) return null;
   const promised = tokens(draft, PROMISES);
   for (const promise of tokens(text, PROMISES)) if (!promised.has(promise)) return null;
+  // A message that says which company is writing must still say it, by that name.
+  if (names.some((name) => name && draft.includes(name)) && !names.some((name) => name && text.includes(name))) return null;
   // A text that opted the person in to stopping must still say so.
   if (/Reply STOP/i.test(draft) && !/Reply STOP/i.test(text)) return null;
   // The signature is the line the draft ends with (`closer`).
   const signed = draft.includes("\n") ? draft.slice(draft.lastIndexOf("\n") + 1).trim() : "";
   if (signed && !text.endsWith(signed)) return null;
   const introduced = introducesSender(draft, names);
-  if (introduced && !introducesSender(text, names)) return null;
+  if (/'s assistant\./.test(draft) && !/\bassistant\b/i.test(text)) return null;
   if (voiceProblem(text, { names, approved: draft, askedIfAutomated: draft.includes("automated assistant"), ...(introduced ? {} : { thread: "active" as const }) })) return null;
   return text;
 }

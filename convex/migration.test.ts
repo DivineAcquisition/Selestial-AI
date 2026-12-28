@@ -16,6 +16,9 @@ import { dateOrderOf, guessKind, guessMapping, isOptOut, parseAvailability, pars
 import { CHOOSABLE, DATASETS, guideFor, NO_PASSWORDS, SOURCE_CARDS, templateCsv } from "./lib/migration/sources";
 import { blankSpec, type Spec } from "./lib/services/spec";
 
+// The first test in a file also loads the whole backend: 2.5 to 5 seconds on CI, against a default limit of 5.
+vi.setConfig({ testTimeout: 30_000 });
+
 const notice = { required: false, note: "" };
 
 describe("Reading a file: deterministic rules", () => {

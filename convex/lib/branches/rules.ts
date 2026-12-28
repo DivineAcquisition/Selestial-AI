@@ -148,6 +148,8 @@ export const BY = {
   supplyMoves: ["propertyId"],
   supportAssistantRuns: ["requestId"],
   supportAttachments: ["requestId"],
+  supportEmailCases: ["requestId"],
+  supportEmailTurns: ["requestId"],
   supportMessages: ["requestId"],
   taxDocuments: ["cleanerId"],
   teamPayments: ["cleanerId"],
@@ -200,6 +202,7 @@ export const OWN = {
   notificationPreferences: "memberId",
   performanceViews: "memberId",
   supportDrafts: "memberId",
+  supportEmailOptOuts: "memberId",
   supportRequests: "requesterId",
   tutorialProgress: "memberId",
 } as const satisfies Record<string, string>;

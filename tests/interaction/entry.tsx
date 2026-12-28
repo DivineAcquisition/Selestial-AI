@@ -31,6 +31,7 @@ import { LeaveDemo, RecoveryDemo } from "./recovery-demo";
 import { TestingCenterView } from "@/components/staff/testing-center";
 import { prepareSidebar, SidebarDemo } from "./sidebar";
 import { prepareStudio, StudioDemo } from "./studio";
+import { prepareSupportEmail, SupportEmailDemo } from "./support-email";
 import { prepareSupport, SupportHelpDemo } from "./support-help";
 
 /** A button that asks for a reason the way the real screens do, and shows what came back. */
@@ -144,6 +145,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   sidebar: () => <SidebarDemo />,
   testing: () => <TestingCenterView />,
   support: () => <SupportHelpDemo />,
+  "support-email": () => <SupportEmailDemo />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,
@@ -170,6 +172,7 @@ if (screen === "sidebar") {
   prepareSidebar();
 }
 if (screen === "support") prepareSupport();
+if (screen === "support-email") prepareSupportEmail();
 if (screen === "workspace") {
   document.body.replaceChildren(host);
   prepareWorkspace();

@@ -14,7 +14,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
 import { recordEvent } from "../events";
-import { asksForPerson, asksIfAutomated, automationAnswer, usableFirstName } from "../messaging/smsVoice";
+import { knownFirstName } from "../greeting";
+import { asksForPerson, asksIfAutomated, automationAnswer } from "../messaging/smsVoice";
 import { publishedCatalog } from "../services/store";
 import { formatCents } from "../services/words";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
@@ -66,7 +67,7 @@ export type RunInput = {
 export type RunOutput = { steps: RunStep[]; result: string; drafts: Id<"salesActions">[]; usedWritten?: boolean };
 
 /** A first name to greet by, or a neutral word when the record only has a number or an address for them. */
-const firstName = (name: string, fallback: string) => usableFirstName(name) ?? fallback;
+const firstName = (name: string, fallback: string) => knownFirstName(name) ?? fallback;
 
 
 export async function advance(ctx: MutationCtx, company: Doc<"companies">, opportunityId: Id<"salesOpportunities">, input: RunInput): Promise<RunOutput> {

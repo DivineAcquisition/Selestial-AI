@@ -5,7 +5,7 @@
  *
  *  - the business is named on first contact, and an active text thread is not introduced again;
  *  - the sender is the business or its assistant. Never an invented person, and never an agent's job title;
- *  - a person is greeted by a first name only when the record has one that reads like a name.
+ *  - a person is greeted by a first name only when the record has one that reads like a name (lib/greeting.ts).
  *
  * `voiceProblem` recognises common English introductions. It can't judge every paraphrase or another language: a
  * person reviews those. Someone who asks whether they are talking to a machine is always told the truth.
@@ -28,37 +28,7 @@ export function threadState(state: { first: boolean; active: boolean }): "first"
 const plain = (text: string) => text.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"');
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// ── Names ────────────────────────────────────────────────────────────────────────────────────────
-
-/** Records made from a call, a form or an import carry these where a name should be. */
-const PLACEHOLDER_NAME = /^(unknown|unnamed|anonymous|undefined|null|none|nil|n\/?a|tbd|test|lead|customer|client|prospect|applicant|candidate|cleaner|guest|visitor|caller|user|contact|homeowner|resident|tenant|there|name|first ?name|(no|new|website|web|wireless|private|blocked|sms|text|phone|valued|dear)\s.*)$/i;
-const PLACEHOLDER_FIRST = /^(unknown|unnamed|anonymous|undefined|null|lead|customer|client|prospect|applicant|candidate|cleaner|visitor|caller|homeowner)$/i;
-const TITLE = /^(mr|mrs|ms|miss|mx|dr|prof|rev|sir|madam)\.?$/i;
-const BUSINESS_NAME = /\b(llc|l\.l\.c|inc|ltd|corp|gmbh|plc)\b\.?/i;
-
-/** The first name to greet by, or null when the record has only a number, an address or a placeholder for the person. */
-export function usableFirstName(name: string | null | undefined): string | null {
-  const whole = plain(name ?? "").trim().replace(/\s+/g, " ");
-  if (!whole || PLACEHOLDER_NAME.test(whole) || BUSINESS_NAME.test(whole)) return null;
-  // "Lopez, Maria", as many systems export a name.
-  const listed = /^[^,]+,\s*([^,]+)$/.exec(whole)?.[1] ?? whole;
-  const first = listed.trim().split(" ")[0].replace(/[,;:]+$/, "");
-  if (PLACEHOLDER_FIRST.test(first) || TITLE.test(first)) return null;
-  // Letters in any script, with the marks names carry. A number, an address, a link or a merge field has others.
-  return /^\p{L}[\p{L}\p{M}'.-]*$/u.test(first) && (first.length > 1 || !/^[a-z]$/i.test(first)) ? first : null;
-}
-
-/** The first name, or "there": what "Hi ..." uses. */
-export function greetingName(name: string | null | undefined): string {
-  return usableFirstName(name) ?? "there";
-}
-
 // ── What templates say ───────────────────────────────────────────────────────────────────────────
-
-/** The company's configured sender name, or its own name. */
-export function senderNameOf(profile: { messaging: { senderName?: string } }, company: { name: string }): string {
-  return profile.messaging.senderName?.trim() || company.name;
-}
 
 /** The one introduction, for a first contact: "this is Alpha Cleaning's assistant." */
 export function introduction(company: string): string {
@@ -146,6 +116,8 @@ const ROLE_INTRO = new RegExp(String.raw`\b${LEAD} (?:(?:(?:the|your|an?|our|one
 /** "this is Sales", "it's Care from ...": an agent's name in place of the business. */
 const AGENT_INTRO = new RegExp(String.raw`\b(?:[Tt]his is|[Ii]t's|[Ii]'m) (?:the )?(?:${CO}(?:'s)? )?(?:Sales|Care|Customer Care|Dispatch|Retention|Recruiter|Quality|Prospector)${AFTER}`);
 const ASSISTANT_INTRO = new RegExp(String.raw`\b${LEAD} (?:(?:the|your|an?) )?(?:${CO}(?:'s)? )?(?:[a-z]+ ){0,2}(?:assistant|automated system)\b`, "i");
+/** "Alpha Cleaning's assistant here." */
+const ASSISTANT_HERE = new RegExp(String.raw`${CO}'s (?:[a-z]+ )?assistant here\b`, "i");
 const BUSINESS_INTRO = new RegExp(String.raw`\b(?:this is|it's|it is|i'm|i am|we're|we are) (?:(?:the (?:team|office|crew|folks)|your friends) (?:at|from|with) |the )?${CO}${AFTER}`, "i");
 
 const NAME = String.raw`(\p{Lu}[\p{L}'-]*\p{L}(?:\s\p{Lu}[\p{L}'-]*\.?)?)`;
@@ -216,7 +188,7 @@ export function voiceProblem(text: string, rules: VoiceRules): string | null {
 /** The business's name in full, anywhere. A short form ("Alpha") counts only in an introduction, where it can't be another word. */
 const namesBusiness = (text: string, names: readonly string[]) => names.some((name) => name.trim() !== "" && plain(text).toLowerCase().includes(plain(name).trim().toLowerCase()));
 
-const introduces = (read: string) => ASSISTANT_INTRO.test(read) || BUSINESS_INTRO.test(read);
+const introduces = (read: string) => ASSISTANT_INTRO.test(read) || BUSINESS_INTRO.test(read) || ASSISTANT_HERE.test(read);
 
 /** Whether a text introduces its sender: the business, or an assistant. */
 export function introducesSender(text: string, names: readonly string[]): boolean {

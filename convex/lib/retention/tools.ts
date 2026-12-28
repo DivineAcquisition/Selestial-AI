@@ -17,7 +17,8 @@ import { entriesOf, OUTCOME_WORDS, propertyName, STATUS_WORDS } from "./cases";
 import { DIAGNOSIS_WORDS } from "./diagnose";
 import { about, gatherEvidence } from "./evidence";
 import { assess, originalVisit, planRecovery, targetedMinutes } from "./recovery";
-import { greetingName } from "../messaging/smsVoice";
+import { greetingName } from "../greeting";
+import { customerFacingName } from "../booking/settings";
 
 export const TOOL_NAMES = ["explain_attention", "prepare_recovery_plan", "show_original_scope", "find_correction_visit", "draft_response", "review_after_correction"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
@@ -34,6 +35,7 @@ export const TOOL_WORDS: Record<ToolName, string> = {
 export type ToolResult = { outcome: "done" | "proposed" | "refused"; authorization: string; title: string; lines: string[]; data: Record<string, unknown> };
 
 const refused = (tool: ToolName, why: string): ToolResult => ({ outcome: "refused", authorization: "read", title: TOOL_WORDS[tool], lines: [why], data: {} });
+const first = greetingName;
 
 export async function runCaseTool(ctx: MutationCtx, company: Doc<"companies">, row: Doc<"retentionCases">, tool: ToolName, actor: Actor): Promise<ToolResult> {
   const tz = company.timezone;
@@ -120,10 +122,11 @@ export async function runCaseTool(ctx: MutationCtx, company: Doc<"companies">, r
     const actions = await actionsOf(ctx, row);
     const visit = actions.find((a) => a.kind === "correction_visit" && a.status === "underway" && a.visit?.startsAt);
     const what = row.areas.join(", ") || "your recent service";
+    const companyWords = await customerFacingName(ctx, company);
     // Only what the record supports: a booked visit is named; an unapproved one is not promised.
     const body = visit
-      ? `Hi ${greetingName(customer.name)}, thank you for telling us about ${what}. We are sorry it was not right. We have booked a visit to correct it on ${whenWords(visit.visit!.startsAt!, tz)}, at no charge. Reply here if that time does not work. - ${company.name}`
-      : `Hi ${greetingName(customer.name)}, thank you for telling us about ${what}. We are sorry it was not right. We are looking at what happened on your visit and will come back to you with how we will put it right. - ${company.name}`;
+      ? `Hi ${first(customer.name)}, thank you for telling us about ${what}. We are sorry it was not right. We have booked a visit to correct it on ${whenWords(visit.visit!.startsAt!, tz)}, at no charge. Reply here if that time does not work. - ${companyWords}`
+      : `Hi ${first(customer.name)}, thank you for telling us about ${what}. We are sorry it was not right. We are looking at what happened on your visit and will come back to you with how we will put it right. - ${companyWords}`;
     const count = actions.filter((a) => a.kind === "message" && a.key.includes(":draft-")).length;
     const action = await prepareAction(ctx, row, { kind: "message", key: `draft-${count + 1}`, summary: `Reply to ${customer.name} about ${what}`, reason: visit ? "Acknowledges the concern and names the correction visit that is booked." : "Acknowledges the concern. It promises no time and no remedy, because none is approved yet.", permission: "retention.send_case_message", message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body }, actor });
     return { outcome: "proposed", authorization: "drafted, not sent", title, lines: [`Draft ${channel === "sms" ? "text" : "email"} to ${customer.name}:`, body, row.heldBy ? "A person is handling this case, so this is theirs to edit and send." : "Nothing is sent until it is submitted and, where the Owner's settings ask for it, approved."], data: { actionId: action._id, channel } };

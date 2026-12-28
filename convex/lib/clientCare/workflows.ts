@@ -15,7 +15,6 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { readProfile } from "../compliance/profile";
 import { workflowHeld } from "../dispatch/coverRule";
 import { money } from "../dispatch/pay";
 import { planMove } from "../dispatch/reschedule";
@@ -38,7 +37,8 @@ import { addEntry, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRe
 import type { Pending, StepPayload } from "./schema";
 import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
-import { asksIfAutomated, senderNameOf, threadActive } from "../messaging/smsVoice";
+import { agentSender } from "../messaging/sender";
+import { asksIfAutomated, threadActive } from "../messaging/smsVoice";
 import { compose, numbered, placeName, type Voice } from "./words";
 import { agentConsult, workContext } from "../knowledge/use";
 import { onTriage } from "./triage";
@@ -69,8 +69,7 @@ export async function conversationState(ctx: Pick<Ctx, "db">, request: Request, 
 }
 
 async function voiceFor(ctx: Ctx, company: Doc<"companies">, request: Request): Promise<Voice> {
-  const profile = await readProfile(ctx, company._id);
-  return { tone: careSettings(company).tone, sender: senderNameOf(profile, company), clientName: request.authority.name, channel: request.conversation.channel, ...(await conversationState(ctx, request, Date.now())) };
+  return { tone: careSettings(company).tone, sender: await agentSender(ctx, company), clientName: request.authority.name, channel: request.conversation.channel, ...(await conversationState(ctx, request, Date.now())) };
 }
 
 /** One step, prepared and routed. Its key names the request, the version it was prepared on and what it is. */

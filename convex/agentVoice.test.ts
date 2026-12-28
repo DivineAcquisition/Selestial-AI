@@ -17,6 +17,7 @@ import type { MutationCtx } from "./_generated/server";
 import { mockAgentLLM, resetMockAgentLLM } from "./agents/runtime/providers/mock";
 import { enqueueAgentRun } from "./agents/runtime/runs";
 import { mockOutbox } from "./lib/messaging/provider";
+import { agentSender } from "./lib/messaging/sender";
 import { SYSTEM } from "./lib/recruiter/applications";
 import { recordTextConsent } from "./lib/recruiter/consent";
 import { mockSalesModel } from "./lib/sales/model";
@@ -77,6 +78,17 @@ describe("Sales' templates", () => {
     const quote = s.textsTo(PROSPECT.phone).at(-1)!;
     expect(quote).toMatch(/^Got it, 2 bathrooms\. Your quote for Standard clean is ready: \$185\.00/);
     expect(quote).not.toMatch(/bedroom|assistant|Reply STOP/);
+  });
+
+  it("writes as the public name in the booking rules when no sender name is set, never the account's", async () => {
+    const s = await agentSetup({ autonomous: true, name: "Alpha Holdings LLC" });
+    await sendAs(s, "");
+    await s.t.run((ctx) => ctx.db.insert("bookingSettings", { companyId: s.companyId, handle: "alpha", profile: { displayName: "Alpha Bright", brandColor: "#1f5fbf", accentColor: "#1f5fbf" }, scheduling: { mode: "capacity", noticeHours: 24, horizonDays: 45, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 }, paymentPolicies: [], agreements: [], revision: 1, updatedAt: Date.now() }));
+    const sender = () => s.t.run(async (ctx) => agentSender(ctx, (await ctx.db.get(s.companyId))!));
+    expect(await sender()).toBe("Alpha Bright");
+    // The company's own sender name wins over it.
+    await sendAs(s, "Alpha Home Care");
+    expect(await sender()).toBe("Alpha Home Care");
   });
 
   it("answers what they asked before asking for anything", async () => {

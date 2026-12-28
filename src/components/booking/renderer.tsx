@@ -9,7 +9,7 @@
  */
 import { useMutation } from "convex/react";
 import { failureKind, messageOf } from "@/lib/app/request-error";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -19,7 +19,7 @@ import type { Definition, StepId } from "../../../convex/lib/booking/definition"
 import { WATCHED_KINDS, type FailureKind } from "../../../convex/lib/failures";
 import { progress as progressOf } from "../../../convex/lib/booking/logic";
 import { Ctx, type BookingActions, type BookingCtx, type Result, type SessionView } from "./context";
-import { BookingFooter, BookingHeader, EditorProvider, type CompanyFace, type EditorHooks } from "./parts";
+import { BookingFooter, BookingHeader, EditorProvider, Notice, type CompanyFace, type EditorHooks } from "./parts";
 import { CheckoutStep, ConfirmationStep, DetailsStep } from "./step-finish";
 import { ServiceStep } from "./step-service";
 import { LocationStep, SizeStep } from "./step-start";
@@ -41,15 +41,20 @@ async function attempt<T>(run: () => Promise<T>, failed?: (error: unknown) => vo
   }
 }
 
+/** The payment is in: the customer keeps their booking and finishes it, whatever changed around it. */
+function paid(view: SessionView): boolean {
+  return view.payment.state === "succeeded" || view.payment.state === "simulated";
+}
+
 /** The step a saved session should open on: the first one still to do. */
 export function resumeStep(view: SessionView | null, steps: StepId[]): StepId {
   if (!view) return "location";
   if (view.status === "confirmed" || view.status === "requested" || view.status === "needs_attention") return "confirmation";
+  if (paid(view)) return view.states.answers !== "complete" ? "details" : "checkout";
   if (!view.contact || view.outOfArea) return "location";
   const has = (s: StepId) => steps.includes(s);
   if (has("size") && view.size.needed && !view.selection && (view.home.area === undefined && view.home.bedrooms === undefined && view.home.beds === undefined)) return "size";
   if (!view.selection || !view.schedule || (!view.request && !view.accepted)) return "service";
-  if (view.payment.state === "succeeded" && view.states.answers !== "complete") return "details";
   const detailsFirst = steps.indexOf("details") < steps.indexOf("checkout");
   if (detailsFirst && (view.states.answers !== "complete" || view.states.agreement === "pending")) return "details";
   return "checkout";
@@ -67,6 +72,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
   const sendRequest = useMutation(api.bookingSessions.sendRequest);
   const confirm = useMutation(api.bookingSessions.confirm);
   const startPayment = useMutation(api.bookingSessions.startPayment);
+  const checkPayment = useMutation(api.bookingSessions.checkPayment);
   const paymentReturned = useMutation(api.bookingSessions.paymentReturned);
   const simulatePayment = useMutation(api.bookingSessions.simulatePayment);
   const updateAccess = useMutation(api.bookingSessions.updateAccess);
@@ -98,15 +104,16 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "That time can't be held." } : { ok: true };
       },
-      acceptQuote: async (inputHash, grandTotalCents) => {
-        const r = await attempt(() => acceptQuote({ token: t, inputHash, grandTotalCents }));
+      acceptQuote: async (inputHash, grandTotalCents, dueNowCents) => {
+        const r = await attempt(() => acceptQuote({ token: t, inputHash, grandTotalCents, dueNowCents }));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "The price changed." } : { ok: true };
       },
       setDetails: async (address, answers) => {
         const r = await attempt(() => setDetails({ token: t, address, answers }));
-        return r.ok ? { ok: true, complete: (r.value as { complete?: boolean }).complete } : r;
+        const v = r.ok ? (r.value as { complete?: boolean; outOfArea?: boolean }) : null;
+        return r.ok ? { ok: true, complete: v?.complete, outOfArea: v?.outOfArea } : r;
       },
       sign: async (signerName, drawn, contentHash) => server.sign({ token: t, signerName, drawn, contentHash }).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) })),
       sendRequest: async () => ok(await attempt(() => sendRequest({ token: t }), failed)),
@@ -120,11 +127,18 @@ export function useSessionActions(token: string | null, server: { start: (postal
         clientKey.current ??= `bk-${crypto.randomUUID()}`;
         const key = clientKey.current;
         // Where Square's checkout sends the customer back: this booking page (the server checks it is Selestial's own).
-        const returnTo = typeof window === "undefined" ? undefined : window.location.href;
+        const returnTo = typeof window === "undefined" ? undefined : `${window.location.origin}${window.location.pathname}`;
         const r = await attempt(() => startPayment({ token: t, clientKey: key, returnTo }), failed);
-        clientKey.current = null;
+        // Kept when the answer was lost: pressing again names the same attempt, so it can't become a second one.
         if (!r.ok) return r;
+        clientKey.current = null;
         return { ok: true, paymentId: (r.value as { paymentId?: string }).paymentId };
+      },
+      checkPayment: async (paymentId) => {
+        const r = await attempt(() => checkPayment({ token: t, paymentId: paymentId as Id<"payments"> }));
+        if (!r.ok) return r;
+        const v = r.value as { ok: boolean; why?: string };
+        return v.ok ? { ok: true } : { ok: false, why: v.why ?? "This checkout can't be used any more. Reload the page." };
       },
       paymentReturned: async (paymentId) => {
         const result = await attempt(() => paymentReturned({ token: t, paymentId: paymentId as Id<"payments"> }));
@@ -139,7 +153,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
       updateAccess: async (notes) => ok(await attempt(() => updateAccess({ token: t, notes }))),
       requestChange: async (kind, message) => ok(await attempt(() => requestChange({ token: t, kind, message }))),
     };
-  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, confirm, startPayment, paymentReturned, simulatePayment, updateAccess, requestChange]);
+  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange]);
 }
 
 export type SurfaceProps = {
@@ -155,10 +169,13 @@ export type SurfaceProps = {
   showStep?: { step: StepId; n: number } | null;
   /** The step to open on, when it is one of this session's steps. Absent: the first step still to do. */
   startAt?: StepId;
+  /** False when this browser refuses to keep anything (convex token storage in live.tsx). */
+  persistent?: boolean;
+  startOver?: () => void;
   className?: string;
 };
 
-export function BookingSurface({ def, company, heroUrl, token, view, actions, preview = false, editor, showStep, startAt, className }: SurfaceProps) {
+export function BookingSurface({ def, company, heroUrl, token, view, actions, preview = false, editor, showStep, startAt, persistent = true, startOver, className }: SurfaceProps) {
   const steps = useMemo<StepId[]>(() => view?.steps ?? def.steps.map((s) => s.id), [view?.steps, def.steps]);
   const [step, setStep] = useState<StepId>(() => (startAt && steps.includes(startAt) ? startAt : resumeStep(view, steps)));
   // When the record moves on its own (a payment confirmed by Stripe), the page follows it.
@@ -167,6 +184,9 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
     setSeenStatus(view?.status);
     if (view && (view.status === "confirmed" || view.status === "requested" || view.status === "needs_attention")) setStep("confirmation");
   }
+  // If coverage changed while this page was open, a corrected ZIP starts at location again.
+  const stopped = view?.status === "active" && view.outOfArea && !paid(view) && view.payment.state !== "processing";
+  if (stopped && step !== "location") setStep("location");
   const [seenAsk, setSeenAsk] = useState(showStep?.n);
   if (showStep && showStep.n !== seenAsk) {
     setSeenAsk(showStep.n);
@@ -177,18 +197,31 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
     setStep(s);
     top.current?.scrollIntoView({ block: "start" });
   }, []);
-  const active: StepId = steps.includes(step) ? step : steps[0];
+  const needsDetails = view?.status === "active" && paid(view) && view.states.answers !== "complete" && steps.includes("details");
+  const active: StepId = needsDetails ? "details" : steps.includes(step) ? step : steps[0];
   const index = steps.indexOf(active);
   const next = useCallback(() => {
-    const i = steps.indexOf(step);
+    const i = steps.indexOf(active);
     if (i >= 0 && i < steps.length - 1) go(steps[i + 1]);
-  }, [steps, step, go]);
-  const back = index > 0 && active !== "confirmation" ? () => go(steps[index - 1]) : null;
+  }, [steps, active, go]);
+  const back = !needsDetails && index > 0 && active !== "confirmation" ? () => go(steps[index - 1]) : null;
+  // A new step starts at its heading, on screen and for a keyboard or a screen reader, not where the last button was. A
+  // payment moves the page on by itself, so this is where the customer first sees that they are booked.
+  const drawn = useRef(active);
+  useEffect(() => {
+    if (drawn.current === active) return;
+    drawn.current = active;
+    if (preview) return;
+    top.current?.scrollIntoView({ block: "start" });
+    const heading = top.current?.querySelector<HTMLElement>("main h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }, [active, preview]);
   const theme = resolveTheme(def.theme, company);
   // Inside a still (src/components/still.tsx) the page is drawn without its main landmark.
   const Main = useStill() ? "div" : "main";
-  const value: BookingCtx = { def, company, heroUrl, token, view, actions, step: active, steps, go, next, back, preview };
-  const progress = active === "location" && !view ? { index: 1, total: steps.length, label: "Location" } : progressOf(steps, active);
+  const value: BookingCtx = { def, company, heroUrl, token, view, actions, step: active, steps, go, next, back, preview, persistent, startOver };
+  const progress = stopped ? null : active === "location" && !view ? { index: 1, total: steps.length, label: "Location" } : progressOf(steps, active);
 
   const body = (
     <Ctx.Provider value={value}>
@@ -196,6 +229,13 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
         <BookingHeader company={company} progress={progress} header={def.header} />
         <Main className="flex flex-1 flex-col pb-28 @3xl:pb-8" key={active}>
           <div className="bk-rise flex flex-1 flex-col">
+            {view?.status === "active" && view.eligible?.ok === false && active !== "checkout" ? (
+              <div className="mx-auto w-full max-w-xl px-4 pt-6">
+                <Notice tone="warn" title={view.eligible.why ?? "Online booking is unavailable right now."}>
+                  {company.phone ? `Call ${company.phone} to book.` : company.email ? `Email ${company.email} to book.` : `Contact ${company.name} to book.`}
+                </Notice>
+              </div>
+            ) : null}
             {active === "location" ? <LocationStep /> : null}
             {active === "size" ? <SizeStep /> : null}
             {active === "service" ? <ServiceStep /> : null}

@@ -5,7 +5,8 @@
  * (lib/messaging/smsVoice.ts).
  */
 import type { Doc } from "../../_generated/dataModel";
-import { greetingName, introduction, usableFirstName } from "../messaging/smsVoice";
+import { greetingName, knownFirstName } from "../greeting";
+import { introduction } from "../messaging/smsVoice";
 
 export type Voice = {
   tone: "warm" | "direct" | "formal";
@@ -22,7 +23,7 @@ export type Voice = {
 
 /** How a message starts. Nothing, in a text conversation already under way. */
 export function greet(voice: Voice): string {
-  const hello = voice.tone === "formal" ? `Hello ${greetingName(voice.clientName)},` : voice.tone === "direct" && usableFirstName(voice.clientName) ? `${usableFirstName(voice.clientName)},` : `Hi ${greetingName(voice.clientName)},`;
+  const hello = voice.tone === "formal" ? `Hello ${greetingName(voice.clientName)},` : voice.tone === "direct" && knownFirstName(voice.clientName) ? `${knownFirstName(voice.clientName)},` : `Hi ${greetingName(voice.clientName)},`;
   if (voice.first) return `${hello} ${introduction(voice.sender)}`;
   if (voice.channel === "email") return hello;
   // A text shows no sender name, so one after a quiet spell says again which business it is from.

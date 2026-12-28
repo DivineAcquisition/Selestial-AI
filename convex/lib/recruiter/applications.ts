@@ -6,7 +6,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
-import { usableFirstName } from "../messaging/smsVoice";
+import { knownFirstName } from "../greeting";
 import { assertChange } from "../statuses";
 import { revokePortalLink } from "../cleaners/portal";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
@@ -25,7 +25,7 @@ export function isActive(application: Pick<Doc<"applications">, "stage">): boole
 }
 
 export function firstName(name: string | undefined): string | null {
-  const first = usableFirstName(name);
+  const first = knownFirstName(name);
   return first && /^[\p{L}'-]{2,30}$/u.test(first) ? first : null;
 }
 

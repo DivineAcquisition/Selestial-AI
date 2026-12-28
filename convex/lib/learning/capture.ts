@@ -17,10 +17,10 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
-import { readProfile } from "../compliance/profile";
 import { retrieve } from "../knowledge/retrieve";
 import { workContext } from "../knowledge/use";
-import { senderNameOf, usableFirstName } from "../messaging/smsVoice";
+import { knownFirstName } from "../greeting";
+import { agentSender } from "../messaging/sender";
 import { publishedByKey } from "../services/store";
 import { FOLLOW_UP } from "../sales/actions";
 import { quoteTotal } from "../sales/agentQuotes";
@@ -102,12 +102,12 @@ export async function captureFollowUp(ctx: QueryCtx, companyId: Id<"companies">,
   const snapshot: QuoteSnapshot = {
     caseId: `live:${followUp._id}`,
     companyRef: companyId,
-    companyName: senderNameOf(await readProfile(ctx, companyId), company),
+    companyName: await agentSender(ctx, company),
     timezone: company.timezone,
     asOf,
     trigger: "follow_up_due",
     customerRef: customer._id,
-    firstName: usableFirstName(customer.name) ?? "",
+    firstName: knownFirstName(customer.name) ?? "",
     opportunity: { ref: row._id, stage: opportunity.agent.stage, takeover: opportunity.agent.takeover !== null, nextBy: (row.nextBy as "owner" | "sales" | "customer" | undefined) ?? null, lastInboundAt: inbound?.at ?? null, channel: opportunity.agent.channel },
     followUp: { ref: followUp._id, purpose: followUp.purpose, attempt: followUp.attempt, maxAttempts: followUp.maxAttempts, status: followUp.doneAt ? "sent" : "scheduled", basis: { lastInboundAt: followUp.basis.lastInboundAt, quoteRef: followUp.basis.quoteId } },
     quote: live

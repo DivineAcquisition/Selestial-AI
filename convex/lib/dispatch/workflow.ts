@@ -8,6 +8,7 @@
  * gets two tasks, two proposals or two offers from it. It never throws for an ordinary state, because
  * it runs inside the mutation that changed the job.
  */
+import { briefScope } from "../booking/summary";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -32,7 +33,8 @@ import { offerProblem, placeOffer, type OfferKind } from "./offers";
 import { money, payFor } from "./pay";
 import { crewPayOf, dispatchPolicy } from "./policy";
 import { dispatchSettings, opensAt, type DispatchSettings } from "./settings";
-import { greetingName, usableFirstName } from "../messaging/smsVoice";
+import { greetingName, knownFirstName } from "../greeting";
+import { agentSender } from "../messaging/sender";
 
 export const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const SYSTEM: Actor = { kind: "system" };
@@ -210,8 +212,8 @@ async function prepareCareUpdates(ctx: MutationCtx, company: Doc<"companies">, j
     const draft = careUpdateDraft({
       customerFirstName: greetingName(customer?.name),
       when: whenWords(job.startsAt, company.timezone),
-      cleanerFirstName: usableFirstName(cleaner?.name),
-      companyName: company.name,
+      cleanerFirstName: knownFirstName(cleaner?.name),
+      companyName: await agentSender(ctx, company),
     });
     await handOff(ctx, {
       companyId: job.companyId,
@@ -551,7 +553,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
         summary,
         reason: `${lead}${fitWords(candidate, Math.max(0, eligibleOthers))}${short}${overHours ? ` This would give them ${overHours}.` : ""}`,
         authorizes:
-          `Dispatch will offer this visit to ${cleaner.name}: ${job.scope}. Their pay is ${money(payCents)} (${pay.basis}). ` +
+          `Dispatch will offer this visit to ${cleaner.name}: ${briefScope(job.scope)}. Their pay is ${money(payCents)} (${pay.basis}). ` +
           `They get ${windowMinutes} minutes to answer, or until the visit starts if that is sooner. The visit is confirmed only if they accept.`,
         ifWaiting: `The visit stays without a cleaner. This proposal expires ${whenWords(decideBy, company.timezone)}, and the visit then waits for you.`,
         proposal: { kind: "offer_assignment", jobId: job._id, cleanerId: cleaner._id, payCents, respondWithinMinutes: windowMinutes },

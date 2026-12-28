@@ -6,8 +6,8 @@ company uses it. It is pure: no database, safe in the browser.
 ## The rules
 
 - **First contact names the business.** Sales and Care open with "Hi Dana, this is Alpha Cleaning's assistant.", by text
-  or email. The name is the company's configured sender name, or its own name. Sales' first text also ends with "Reply
-  STOP to opt out."
+  or email. The name is the sender name in messaging settings, else the public name in the booking rules, else the
+  company's own (`lib/messaging/sender.ts`). Sales' first text also ends with "Reply STOP to opt out."
 - **An active text thread isn't introduced again.** With a message in the last 24 hours, a text starts with what it is
   about, without a greeting. After a quiet spell it says "Hi Dana, it's Alpha Cleaning.", because a text shows no sender
   name. Emails greet each time.
@@ -16,7 +16,7 @@ company uses it. It is pure: no database, safe in the browser.
 - **"Is this a bot?" gets the true answer.** Sales says so and carries on. Care says so and passes the message to a
   person. Someone who asks Sales for a person goes to one, and the agent sends nothing.
 - **A first name is used only when it reads like one.** Never a number, an address, a placeholder ("Unknown Caller",
-  "Lead 12") or a title. Otherwise the greeting is "Hi there".
+  "Lead 12") or a title. Otherwise the greeting is "Hi there" (`lib/greeting.ts`).
 - **A room count is said back once**, in the reply to the text that gave it, and never from a form or an import. An
   approved answer to their question comes first.
 

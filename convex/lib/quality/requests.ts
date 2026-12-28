@@ -29,7 +29,7 @@ import { queueQualityMessage } from "./outbox";
 import type { RequestPurpose, RequirementResult } from "./schema";
 import { qualitySettings } from "./settings";
 import { DAY, HOUR, PURPOSE_WORDS, QUALITY, SYSTEM } from "./words";
-import { greetingName } from "../messaging/smsVoice";
+import { greetingName } from "../greeting";
 
 type Ctx = QueryCtx | MutationCtx;
 type Request = Doc<"qualityRequests">;

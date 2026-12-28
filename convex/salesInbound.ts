@@ -102,11 +102,16 @@ export const fetch = internalAction({
       // "fail" from the receiving server means the sender's domain says this mail is not theirs.
       failedAuthentication: authentication.dmarc === "fail" || (authentication.spf === "fail" && authentication.dkim === "fail"),
       receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
+      authentication: { ...(typeof authentication.spf === "string" ? { spf: authentication.spf } : {}), ...(typeof authentication.dkim === "string" ? { dkim: authentication.dkim } : {}), ...(typeof authentication.dmarc === "string" ? { dmarc: authentication.dmarc } : {}) },
+      ...(headers["message-id"] ? { messageId: headers["message-id"].slice(0, 300) } : {}),
     });
   },
 });
 
-const receiveArgs = { providerId: v.string(), from: v.string(), recipients: v.array(v.string()), subject: v.string(), text: v.string(), automatic: v.boolean(), failedAuthentication: v.boolean(), receivedAt: v.number() };
+const receiveArgs = { providerId: v.string(), from: v.string(), recipients: v.array(v.string()), subject: v.string(), text: v.string(), automatic: v.boolean(), failedAuthentication: v.boolean(), receivedAt: v.number(),
+  /** The provider's own findings, passed on as they are. Absent means nothing is proven. */
+  authentication: v.optional(v.object({ spf: v.optional(v.string()), dkim: v.optional(v.string()), dmarc: v.optional(v.string()) })),
+  messageId: v.optional(v.string()) };
 export type ReceiveArgs = ObjectType<typeof receiveArgs>;
 
 export const receive = internalMutation({
