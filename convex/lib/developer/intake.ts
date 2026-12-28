@@ -56,7 +56,8 @@ async function recordConsent(ctx: MutationCtx, auth: Authorized, input: { recipi
     }
     const existing = await currentPermission(ctx, auth.company._id, input.recipient, entry.channel, input.category);
     const suppressed = (await activeSuppressions(ctx, auth.company._id, entry.channel, onRecord)).length > 0;
-    if (existing?.status === "withdrawn" || suppressed) {
+    // Ended by a changed number, not by them: what they agree to now counts for the new one.
+    if ((existing?.status === "withdrawn" && !existing.numberChanged) || suppressed) {
       out.push({ channel: entry.channel, recorded: false });
       continue;
     }
