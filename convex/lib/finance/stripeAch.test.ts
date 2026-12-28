@@ -200,25 +200,39 @@ describe("Company-funded Stripe ACH: one transfer", () => {
 
 describe("Company-funded Stripe ACH: looking for a lost answer", () => {
   const other = { ...answer, id: "poi_other", metadata: { selestial_operation: "rel_other" } };
+  const NOW = Date.UTC(2027, 2, 9);
+  const made = (daysAgo: number) => ({ ...other, created: new Date(NOW - daysAgo * 86_400_000).toISOString() });
   it("reads every page of the company's own payouts, and verifies what it finds", async () => {
     reply({ data: [other], next_page_url: "https://evil.example/v2/x?page=abc" }); reply({ data: [answer], next_page_url: null }); reply({ ...answer, status: "posted" });
-    expect(await find(s.company, t)).toEqual({ complete: true, found: { ref: answer.id, state: "posted", left: true } });
+    expect(await find(s.company, t, NOW)).toEqual({ complete: true, found: { ref: answer.id, state: "posted", left: true } });
     // Only the page token is taken from Stripe's answer, never the address.
     expect(String(request.mock.calls[1][0])).toBe("https://api.stripe.com/v2/money_management/payout_intents?limit=100&page=abc");
     expect(request.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
   });
   it("says nothing is there only after reading everything", async () => {
     reply({ data: [other], next_page_url: null });
-    expect(await find(s.company, t)).toEqual({ complete: true, found: null });
+    expect(await find(s.company, t, NOW)).toEqual({ complete: true, found: null });
     reply({ data: [{ id: "poi_x" }], next_page_url: null });
-    expect(await find(s.company, t)).toEqual({ complete: false, found: null });
+    expect(await find(s.company, t, NOW)).toEqual({ complete: false, found: null });
     for (let i = 0; i < 10; i += 1) reply({ data: [other], next_page_url: `/v2/money_management/payout_intents?page=${i}` });
-    expect(await find(s.company, t)).toEqual({ complete: false, found: null });
+    expect(await find(s.company, t, NOW)).toEqual({ complete: false, found: null });
+  });
+  it("stops once a list seen to run newest first is well before the request, and reads any other order whole", async () => {
+    const more = "/v2/money_management/payout_intents?page=2";
+    reply({ data: [made(0), made(0.5), made(3)], next_page_url: more });
+    expect(await find(s.company, t, NOW)).toEqual({ complete: true, found: null });
+    expect(request).toHaveBeenCalledTimes(1);
+    // A day's margin: half a day before the request isn't far enough. Out of order, or undated, nothing is assumed.
+    for (const data of [[made(0), made(0.5)], [made(3), made(0), made(3)], [made(0), other, made(3)]]) {
+      reply({ data, next_page_url: more }); reply({ data: [made(9)], next_page_url: null });
+      expect(await find(s.company, t, NOW)).toEqual({ complete: true, found: null });
+    }
+    expect(request).toHaveBeenCalledTimes(7);
   });
   it("links neither of two payouts under one key, nor one that doesn't match", async () => {
     reply({ data: [answer, { ...answer, id: "poi_twin" }], next_page_url: null });
-    expect(await failure(find(s.company, t))).toMatchObject({ code: "duplicate_operation" });
+    expect(await failure(find(s.company, t, NOW))).toMatchObject({ code: "duplicate_operation" });
     reply({ data: [answer], next_page_url: null }); reply({ ...answer, amount: { value: 1, currency: "usd" } });
-    expect(await failure(find(s.company, t))).toMatchObject({ code: "intent_mismatch" });
+    expect(await failure(find(s.company, t, NOW))).toMatchObject({ code: "intent_mismatch" });
   });
 });

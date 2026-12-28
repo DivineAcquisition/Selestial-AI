@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { achCompany, AFTER, approveAll, asked, DAY, directDeposit, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
+import { achCompany, AFTER, approveAll, asked, crowd, DAY, directDeposit, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
 import { addMember, company, dispatchCleaner, person, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -405,6 +405,23 @@ describe("Stopping it", () => {
     await s.approve();
     await runDue(s.t);
     expect(asked(s)).toHaveLength(2);
+  });
+});
+
+describe("The largest payday, held to Convex's limits", () => {
+  it("can be paused in the middle, and every job not sent is owed again", { timeout: 120_000 }, async () => {
+    const s = await setup({ availableCents: 1_000_000_000 });
+    const everyone = await crowd(s, 8);
+    await s.authorize({ contractors: everyone.map((cleanerId) => ({ cleanerId, capCents: 1_000_000 })), runLimitCents: 100_000_000 });
+    let reads = 0;
+    s.stripe.world.before = async ({ path }) => {
+      if (path.includes("financial_accounts") && (reads += 1) === 3) expect(await s.as.mutation(api.payAutopay.pause, { companyId: s.companyId })).toEqual({ canceled: 49, already: false });
+    };
+    await s.reach(at(FIRST) + MIN);
+    expect(asked(s)).toHaveLength(1);
+    expect((await s.plan()).status).toBe("paused");
+    const count = await s.t.run(async (ctx) => (await ctx.db.query("earnings").collect()).filter((e) => e.status === "approved").length);
+    expect(count).toBe(392);
   });
 });
 

@@ -142,6 +142,12 @@ export function PayRelease({ period, onPeriod }: { period: { from: string; to: s
         </Notice>
       ) : null}
 
+      {data.partial ? (
+        <Notice tone="warning" title="There is more pay than fits here">
+          Some older records aren&apos;t in these figures. What is owed is never lost: pay or approve some of it, or look someone up under Jobs to approve.
+        </Notice>
+      ) : null}
+
       <section aria-label="Contractors" className="grid gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex min-h-11 items-center gap-2 text-sm">

@@ -747,6 +747,11 @@ export const financeTables = {
     checks: v.optional(v.number()),
     /** Selestial stopped the whole run before any transfer was requested. */
     stopped: v.optional(v.object({ code: v.string(), at: v.number(), shortfallCents: v.optional(v.number()) })),
+    /**
+     * Ended before all of it was sent: nothing in it can be requested from the moment this is written. Each unsent
+     * payment is then put back as this says, a few at a time, so a large run never outgrows one transaction.
+     */
+    undo: v.optional(v.object({ state: v.union(v.literal("canceled"), v.literal("failed")), reason: v.string(), code: v.optional(v.string()), by: v.optional(v.id("members")), at: v.number() })),
     /** Opened by recurring autopay under this exact authorization, for this payday. Absent: an Owner released it. */
     autopay: v.optional(v.object({ autopayId: v.id("payAutopays"), authorizationId: v.id("payAutopayAuthorizations"), revision: v.number(), dueOn: v.string() })),
     /** What Stripe actually charged for this run, entered from the company's Stripe statement. Absent: not known. */

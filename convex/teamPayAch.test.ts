@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { achCompany, AFTER, approveAll, asked, DAY, directDeposit, HOUR, later, MIN, PERIOD, runDue, worked, type AchCompany } from "../tests/achHarness";
+import { achCompany, AFTER, approveAll, asked, crowd, DAY, directDeposit, HOUR, later, MIN, PERIOD, runDue, worked, type AchCompany } from "../tests/achHarness";
 import { addMember, company, dispatchCleaner, person, refusal, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -520,6 +520,18 @@ describe("Workers that die, answers that don't come", () => {
     expect(await again.t.mutation(internal.payRelease.authorizeAch, held)).toBe(false);
   });
 
+  it.each(["ended", "left out"] as const)("the worker whose turn it is can't send once the run is %s, before anything was put back", async (how) => {
+    const s = await achCompany();
+    await toAnasTurn(s);
+    const p = await s.paymentOf(s.ana);
+    const token = (await s.t.run((ctx) => ctx.db.query("achLanes").collect()))[0].token;
+    await s.t.run((ctx) => how === "ended" ? ctx.db.patch(p.batchId!, { undo: { state: "canceled", reason: "Stopped", at: Date.now() } }) : ctx.db.patch(p._id, { provider: { ...p.provider!, failureCode: "held" } }));
+    expect(await s.t.mutation(internal.payRelease.achWork, { paymentId: p._id, token })).toBeNull();
+    expect(await s.t.mutation(internal.payRelease.authorizeAch, { paymentId: p._id, token, balance: covered(s) })).toBe(false);
+    await later(s.t, 3 * MIN, MIN);
+    expect(asked(s).filter(([bank]) => bank === "usba_ana")).toEqual([]);
+  });
+
   it("a worker that comes back after its turn ended can't send, even though nothing was sent yet", async () => {
     const s = await achCompany();
     await toAnasTurn(s);
@@ -743,6 +755,133 @@ describe("A large run", () => {
     expect(new Set(sent.map(([bank]) => bank)).size).toBe(50);
     expect(sent.reduce((sum, [, cents]) => sum + cents, 0)).toBe((await s.runs())[0].totalCents);
     expect((await stages(s)).run).toBe("processing");
+  });
+});
+
+describe("The largest run: 50 contractors and 400 jobs, held to Convex's limits", () => {
+  const tally = (s: AchCompany) => s.t.run(async (ctx) => {
+    const count: Record<string, number> = {};
+    for (const e of await ctx.db.query("earnings").collect()) count[e.status] = (count[e.status] ?? 0) + 1;
+    return count;
+  });
+
+  it("stops a cent short, puts all 400 jobs back, and leaves the way clear for the next run", { timeout: 120_000 }, async () => {
+    const s = await achCompany({ availableCents: 1 });
+    const everyone = await crowd(s, 8);
+    await s.approve({ who: everyone, at: AFTER + DAY });
+    expect(await tally(s)).toEqual({ payment_started: 400 });
+    await later(s.t, DAY + 10 * MIN, HOUR);
+    expect((await stages(s))).toMatchObject({ run: "failed", words: expect.stringMatching(/didn't cover the whole run/) });
+    expect((await s.t.run((ctx) => ctx.db.query("payReleaseBatches").first()))!).toMatchObject({ status: "canceled", checks: 1, stopped: { code: "insufficient_funds" } });
+    expect(await tally(s)).toEqual({ approved: 400 });
+    s.stripe.world.available = 100_000_000;
+    await s.refresh();
+    await s.approve({ who: [s.ben] });
+    await runDue(s.t);
+    expect(asked(s)).toHaveLength(1);
+  });
+
+  it("is canceled at once: nothing in it can be requested while its pay is still being put back", { timeout: 120_000 }, async () => {
+    const s = await achCompany({ availableCents: 1_000_000_000 });
+    const everyone = await crowd(s, 8);
+    const { batchId } = await s.approve({ who: everyone });
+    let reads = 0;
+    s.stripe.world.before = async ({ path }) => {
+      // Stopped as the third contractor's turn is being checked.
+      if (path.includes("financial_accounts") && (reads += 1) === 4) {
+        expect(await s.cancel(batchId)).toEqual({ canceled: 48, requested: 2 });
+        expect((await stages(s)).transfers["Cleaner"]).toBe("canceled");
+        expect(await refusal(s.cancel(batchId))).toMatch(/already submitted/);
+      }
+    };
+    await runDue(s.t);
+    expect(asked(s)).toHaveLength(2);
+    expect(await tally(s)).toEqual({ payment_started: 16, approved: 384 });
+  });
+
+  it("refuses a contractor with more jobs than one transfer can cover, in words", { timeout: 120_000 }, async () => {
+    const s = await achCompany({ availableCents: 1_000_000_000 });
+    s.configure({ maxRunCents: 1_000_000_000 });
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...e } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.ana)!;
+      void [_id, _creationTime];
+      for (let i = 0; i < 150; i += 1) await ctx.db.insert("earnings", e);
+    });
+    await s.refresh();
+    expect(await refusal(s.approve({ who: [s.ana] }))).toMatch(/Ana Lopez has more than 150 jobs/);
+  });
+});
+
+describe("Time passing between approval and sending", () => {
+  const tip = async (s: AchCompany, amountCents: number) => {
+    const jobId = await s.t.run(async (ctx) => (await ctx.db.query("earnings").collect()).find((e) => e.cleanerId === s.ana)!.jobId);
+    return s.as.mutation(api.teamPay.recordTip, { companyId: s.companyId, jobId, amountCents, note: null, confirmedReceived: true });
+  };
+
+  it("a tip that comes in meanwhile doesn't stop the approved pay, and is owed on its own", async () => {
+    const s = await achCompany();
+    await s.refresh();
+    await s.approve({ at: AFTER + DAY });
+    await tip(s, 500);
+    await later(s.t, DAY + 10 * MIN, HOUR);
+    expect(asked(s)).toEqual([["usba_ana", 35_000], ["usba_ben", 23_000]]);
+    expect(await s.ready(s.ana)).toBe(500);
+  });
+
+  it("a tip taken back meanwhile does stop it: that isn't what was earned", async () => {
+    const s = await achCompany();
+    const { tipId } = await tip(s, 500);
+    await approveAll(s.as, s.companyId);
+    await s.refresh();
+    await s.approve({ at: AFTER + DAY });
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(tipId, { status: "refunded" });
+      const e = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.ana)!;
+      await ctx.db.patch(e._id, { tipCents: 0 });
+    });
+    await later(s.t, DAY + 10 * MIN, HOUR);
+    expect(asked(s)).toEqual([["usba_ben", 23_000]]);
+    expect((await s.paymentOf(s.ana)).provider).toMatchObject({ state: "failed", failureCode: "amounts_changed" });
+  });
+
+  it("send now counts its hour from the approval, not from when the review was opened", async () => {
+    const s = await achCompany();
+    await s.refresh();
+    // Approved 59 and a half minutes after opening it, and each request takes 40 seconds.
+    s.stripe.world.before = ({ method }) => { if (method === "POST") vi.setSystemTime(Date.now() + 40_000); };
+    await s.approve({ asOf: Date.now() - 59.5 * MIN });
+    for (let i = 0; i < 80; i += 1) {
+      await vi.advanceTimersByTimeAsync(1000);
+      await s.t.finishInProgressScheduledFunctions();
+    }
+    expect(asked(s)).toEqual([["usba_ana", 35_000], ["usba_ben", 23_000]]);
+  });
+});
+
+describe("Records that outgrow one look", () => {
+  it("settles a refusal on an account with thousands of older payouts", async () => {
+    const s = await achCompany();
+    const old = { id: "", object: "v2.money_management.payout_intent", livemode: false, status: "posted", amount: { value: 1, currency: "usd" }, from: {}, to: {}, metadata: {}, created: "2027-01-01T00:00:00Z", status_transitions: {} };
+    for (let i = 0; i < 2500; i += 1) s.stripe.world.intents.push({ ...old, id: `poi_old_${i}` });
+    s.stripe.world.behavior.set("usba_ana", "refuse");
+    await s.refresh();
+    await s.approve({ who: [s.ana] });
+    await runDue(s.t);
+    expect(await s.paymentOf(s.ana)).toMatchObject({ status: "canceled", provider: { state: "failed", failureCode: "refused:payout_method_unsupported" } });
+    expect(await s.ready(s.ana)).toBe(35_000);
+  });
+
+  it("still shows a new tip on a paid job behind 600 older ones, and says figures are missing", async () => {
+    const s = await achCompany();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...e } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.ana)!;
+      void _creationTime;
+      await ctx.db.patch(_id, { status: "paid", tipCents: 700, tipsPaidCents: 0 });
+      for (let i = 0; i < 600; i += 1) await ctx.db.insert("earnings", { ...e, status: "paid", cleanerId: s.ben, jobStartsAt: e.jobStartsAt - 40 * DAY });
+    });
+    const view = await s.view();
+    expect(view.contractors.find((w) => w.cleanerId === s.ana)!.readyCents).toBe(700);
+    expect(view.partial).toBe(true);
   });
 });
 

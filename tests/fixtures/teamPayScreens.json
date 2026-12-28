@@ -17,6 +17,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -243,6 +244,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -752,6 +754,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -1262,6 +1265,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -1782,6 +1786,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -2190,7 +2195,7 @@
   }
  },
  "history": {
-  "now": 1804609380051,
+  "now": 1804609380056,
   "period": {
    "from": "2027-03-01",
    "to": "2027-03-07"
@@ -2210,15 +2215,15 @@
      "items": [
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804606200016,
+       "approvedAt": 1804608480050,
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
-       "bind": "000000000000000000010127earnings:payment_started:35000:0:0",
+       "bind": "000000000000000000010366earnings:payment_started:35000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010127earnings",
+       "earningId": "000000000000000000010366earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010106jobs",
+       "jobId": "0000000000000000000000010345jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -2231,49 +2236,7 @@
       },
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804607160026,
-       "baseCents": 35000,
-       "basis": "50% of the $700.00 job price",
-       "bind": "000000000000000000010199earnings:payment_started:35000:0:0",
-       "completed": true,
-       "date": "2027-03-02",
-       "earningId": "000000000000000000010199earnings",
-       "inPeriod": true,
-       "jobId": "0000000000000000000000010178jobs",
-       "lateTipCents": 0,
-       "minutes": 120,
-       "owedCents": 0,
-       "service": "standard",
-       "state": "in_flight",
-       "status": "payment_started",
-       "tipCents": 0,
-       "totalCents": 35000,
-       "why": "Payment started; it counts as paid only once you confirm it arrived."
-      },
-      {
-       "adjustmentCents": 0,
-       "approvedAt": 1804607760032,
-       "baseCents": 35000,
-       "basis": "50% of the $700.00 job price",
-       "bind": "000000000000000000010255earnings:payment_started:35000:0:0",
-       "completed": true,
-       "date": "2027-03-02",
-       "earningId": "000000000000000000010255earnings",
-       "inPeriod": true,
-       "jobId": "0000000000000000000000010234jobs",
-       "lateTipCents": 0,
-       "minutes": 120,
-       "owedCents": 0,
-       "service": "standard",
-       "state": "in_flight",
-       "status": "payment_started",
-       "tipCents": 0,
-       "totalCents": 35000,
-       "why": "Payment started; it counts as paid only once you confirm it arrived."
-      },
-      {
-       "adjustmentCents": 0,
-       "approvedAt": 1804608120039,
+       "approvedAt": 1804608120043,
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010314earnings:payment_started:35000:0:0",
@@ -2294,15 +2257,57 @@
       },
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804608480045,
+       "approvedAt": 1804607760035,
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
-       "bind": "000000000000000000010366earnings:payment_started:35000:0:0",
+       "bind": "000000000000000000010255earnings:payment_started:35000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010366earnings",
+       "earningId": "000000000000000000010255earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010345jobs",
+       "jobId": "0000000000000000000000010234jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 0,
+       "service": "standard",
+       "state": "in_flight",
+       "status": "payment_started",
+       "tipCents": 0,
+       "totalCents": 35000,
+       "why": "Payment started; it counts as paid only once you confirm it arrived."
+      },
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804607160028,
+       "baseCents": 35000,
+       "basis": "50% of the $700.00 job price",
+       "bind": "000000000000000000010199earnings:payment_started:35000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010199earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010178jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 0,
+       "service": "standard",
+       "state": "in_flight",
+       "status": "payment_started",
+       "tipCents": 0,
+       "totalCents": 35000,
+       "why": "Payment started; it counts as paid only once you confirm it arrived."
+      },
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804606200017,
+       "baseCents": 35000,
+       "basis": "50% of the $700.00 job price",
+       "bind": "000000000000000000010127earnings:payment_started:35000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010127earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010106jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -2365,15 +2370,15 @@
      "items": [
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804606200016,
+       "approvedAt": 1804608480050,
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
-       "bind": "000000000000000000010125earnings:payment_started:23000:0:0",
+       "bind": "000000000000000000010364earnings:payment_started:23000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010125earnings",
+       "earningId": "000000000000000000010364earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010119jobs",
+       "jobId": "0000000000000000000000010358jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -2386,49 +2391,7 @@
       },
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804607160026,
-       "baseCents": 23000,
-       "basis": "50% of the $460.00 job price",
-       "bind": "000000000000000000010197earnings:payment_started:23000:0:0",
-       "completed": true,
-       "date": "2027-03-02",
-       "earningId": "000000000000000000010197earnings",
-       "inPeriod": true,
-       "jobId": "0000000000000000000000010191jobs",
-       "lateTipCents": 0,
-       "minutes": 120,
-       "owedCents": 0,
-       "service": "standard",
-       "state": "in_flight",
-       "status": "payment_started",
-       "tipCents": 0,
-       "totalCents": 23000,
-       "why": "Payment started; it counts as paid only once you confirm it arrived."
-      },
-      {
-       "adjustmentCents": 0,
-       "approvedAt": 1804607760032,
-       "baseCents": 23000,
-       "basis": "50% of the $460.00 job price",
-       "bind": "000000000000000000010253earnings:payment_started:23000:0:0",
-       "completed": true,
-       "date": "2027-03-02",
-       "earningId": "000000000000000000010253earnings",
-       "inPeriod": true,
-       "jobId": "0000000000000000000000010247jobs",
-       "lateTipCents": 0,
-       "minutes": 120,
-       "owedCents": 0,
-       "service": "standard",
-       "state": "in_flight",
-       "status": "payment_started",
-       "tipCents": 0,
-       "totalCents": 23000,
-       "why": "Payment started; it counts as paid only once you confirm it arrived."
-      },
-      {
-       "adjustmentCents": 0,
-       "approvedAt": 1804608120039,
+       "approvedAt": 1804608120043,
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010312earnings:payment_started:23000:0:0",
@@ -2449,15 +2412,57 @@
       },
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804608480045,
+       "approvedAt": 1804607760035,
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
-       "bind": "000000000000000000010364earnings:payment_started:23000:0:0",
+       "bind": "000000000000000000010253earnings:payment_started:23000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010364earnings",
+       "earningId": "000000000000000000010253earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010358jobs",
+       "jobId": "0000000000000000000000010247jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 0,
+       "service": "standard",
+       "state": "in_flight",
+       "status": "payment_started",
+       "tipCents": 0,
+       "totalCents": 23000,
+       "why": "Payment started; it counts as paid only once you confirm it arrived."
+      },
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804607160028,
+       "baseCents": 23000,
+       "basis": "50% of the $460.00 job price",
+       "bind": "000000000000000000010197earnings:payment_started:23000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010197earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010191jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 0,
+       "service": "standard",
+       "state": "in_flight",
+       "status": "payment_started",
+       "tipCents": 0,
+       "totalCents": 23000,
+       "why": "Payment started; it counts as paid only once you confirm it arrived."
+      },
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804606200017,
+       "baseCents": 23000,
+       "basis": "50% of the $460.00 job price",
+       "bind": "000000000000000000010125earnings:payment_started:23000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010125earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010119jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -2518,6 +2523,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -2556,7 +2562,7 @@
   "payAch:setup": {
    "balance": {
     "availableCents": 1000000,
-    "checkedAt": 1804609380050,
+    "checkedAt": 1804609380055,
     "committedCents": 35200,
     "inboundPendingCents": 0,
     "ok": true,
@@ -2566,7 +2572,7 @@
    "contractors": [
     {
      "bank": "Bank ending 1111",
-     "checkedAt": 1804609380050,
+     "checkedAt": 1804609380055,
      "cleanerId": "000000000000000000010011cleaners",
      "name": "Ana Lopez",
      "next": null,
@@ -2575,7 +2581,7 @@
     },
     {
      "bank": "Bank ending 2222",
-     "checkedAt": 1804609380050,
+     "checkedAt": 1804609380055,
      "cleanerId": "000000000000000000010020cleaners",
      "name": "Ben Ortiz",
      "next": null,
@@ -2640,7 +2646,7 @@
   },
   "payRelease:batches": [
    {
-    "approvedAt": 1804609380050,
+    "approvedAt": 1804609380055,
     "batchId": "000000000010391payReleaseBatches",
     "period": {
      "from": "2027-03-01",
@@ -2655,7 +2661,7 @@
       "payout": {
        "history": [
         {
-         "at": 1804609380050,
+         "at": 1804609380055,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         }
@@ -2683,7 +2689,7 @@
       "payout": {
        "history": [
         {
-         "at": 1804609380050,
+         "at": 1804609380055,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         }
@@ -2719,14 +2725,14 @@
      "startedAt": null,
      "words": "Sends Thu, Mar 11, 2027, 2:23 AM CST"
     },
-    "scheduledFor": 1804753380049,
+    "scheduledFor": 1804753380054,
     "scheduledWords": "Thu, Mar 11, 2027, 2:23 AM CST",
     "status": "scheduled",
     "testMode": true,
     "totalCents": 81000
    },
    {
-    "approvedAt": 1804608480046,
+    "approvedAt": 1804608480051,
     "batchId": "000000000010371payReleaseBatches",
     "period": {
      "from": "2027-03-01",
@@ -2741,12 +2747,12 @@
       "payout": {
        "history": [
         {
-         "at": 1804608480046,
+         "at": 1804608480051,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804609080045,
+         "at": 1804609080050,
          "state": "failed",
          "words": "Your Stripe balance didn't cover the whole run and its fee buffer. Nothing was sent."
         }
@@ -2774,12 +2780,12 @@
       "payout": {
        "history": [
         {
-         "at": 1804608480046,
+         "at": 1804608480051,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804609080045,
+         "at": 1804609080050,
          "state": "failed",
          "words": "Your Stripe balance didn't cover the whole run and its fee buffer. Nothing was sent."
         }
@@ -2815,14 +2821,14 @@
      "startedAt": null,
      "words": "Stopped before anything was sent. Your Stripe balance didn't cover the whole run and its fee buffer."
     },
-    "scheduledFor": 1804609080044,
+    "scheduledFor": 1804609080049,
     "scheduledWords": "Tue, Mar 9, 2027, 10:18 AM CST",
     "status": "canceled",
     "testMode": true,
     "totalCents": 81000
    },
    {
-    "approvedAt": 1804608120040,
+    "approvedAt": 1804608120044,
     "batchId": "000000000010319payReleaseBatches",
     "period": {
      "from": "2027-03-01",
@@ -2837,17 +2843,17 @@
       "payout": {
        "history": [
         {
-         "at": 1804608120040,
+         "at": 1804608120044,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804608120042,
+         "at": 1804608120047,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804608120042,
+         "at": 1804608120047,
          "state": "uncertain",
          "words": "No answer from Stripe. It stays reserved while Selestial looks for it."
         }
@@ -2859,10 +2865,10 @@
       "status": "started",
       "transfer": {
        "action": "find",
-       "checkedAt": 1804609020044,
+       "checkedAt": 1804609020049,
        "estimatedFeeCents": null,
        "next": "Stripe's list shows no transfer with this reference. Contact Selestial Support before paying them another way.",
-       "requestedAt": 1804608120042,
+       "requestedAt": 1804608120047,
        "stage": "unknown",
        "words": "No answer from Stripe. It may have been sent, so it stays reserved and is never sent again by itself."
       }
@@ -2880,17 +2886,17 @@
      "next": null,
      "shortfallCents": null,
      "stage": "needs_attention",
-     "startedAt": 1804608120040,
+     "startedAt": 1804608120045,
      "words": "1 with no answer"
     },
-    "scheduledFor": 1804608120039,
+    "scheduledFor": 1804608120044,
     "scheduledWords": "Tue, Mar 9, 2027, 10:02 AM CST",
     "status": "submitted",
     "testMode": true,
     "totalCents": 35000
    },
    {
-    "approvedAt": 1804607760033,
+    "approvedAt": 1804607760036,
     "batchId": "000000000010260payReleaseBatches",
     "period": {
      "from": "2027-03-01",
@@ -2905,17 +2911,17 @@
       "payout": {
        "history": [
         {
-         "at": 1804607760033,
+         "at": 1804607760036,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804607760035,
+         "at": 1804607760039,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804607760035,
+         "at": 1804607760039,
          "state": "uncertain",
          "words": "Stripe accepted it and is processing it."
         }
@@ -2927,10 +2933,10 @@
       "status": "started",
       "transfer": {
        "action": "check",
-       "checkedAt": 1804608660037,
+       "checkedAt": 1804608660041,
        "estimatedFeeCents": 50,
        "next": null,
-       "requestedAt": 1804607760035,
+       "requestedAt": 1804607760039,
        "stage": "processing",
        "words": "Stripe accepted it and is processing it. It hasn't left your account yet."
       }
@@ -2943,22 +2949,22 @@
       "payout": {
        "history": [
         {
-         "at": 1804607760033,
+         "at": 1804607760036,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804607760036,
+         "at": 1804607760040,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804607760036,
+         "at": 1804607760040,
          "state": "uncertain",
          "words": "Stripe accepted it and is processing it."
         },
         {
-         "at": 1804608060038,
+         "at": 1804608060042,
          "state": "uncertain",
          "words": "Stripe stopped it: the bank account doesn't exist. It stays reserved."
         }
@@ -2970,10 +2976,10 @@
       "status": "started",
       "transfer": {
        "action": "stop_in_stripe",
-       "checkedAt": 1804608660038,
+       "checkedAt": 1804608660042,
        "estimatedFeeCents": 50,
        "next": "Don't retry it in Stripe. Stop it for good here and their pay is owed again.",
-       "requestedAt": 1804607760036,
+       "requestedAt": 1804607760040,
        "stage": "needs_attention",
        "words": "Stripe stopped it: the bank account doesn't exist. Their pay stays reserved because it can still be retried in Stripe."
       }
@@ -2991,17 +2997,17 @@
      "next": null,
      "shortfallCents": null,
      "stage": "needs_attention",
-     "startedAt": 1804607760033,
+     "startedAt": 1804607760037,
      "words": "1 processing, 1 needing attention"
     },
-    "scheduledFor": 1804607760032,
+    "scheduledFor": 1804607760036,
     "scheduledWords": "Tue, Mar 9, 2027, 9:56 AM CST",
     "status": "submitted",
     "testMode": true,
     "totalCents": 104000
    },
    {
-    "approvedAt": 1804607160027,
+    "approvedAt": 1804607160029,
     "batchId": "000000000010204payReleaseBatches",
     "period": {
      "from": "2027-03-01",
@@ -3016,17 +3022,17 @@
       "payout": {
        "history": [
         {
-         "at": 1804607160027,
+         "at": 1804607160029,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804607160029,
+         "at": 1804607160032,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804607160029,
+         "at": 1804607160032,
          "state": "submitted",
          "words": "It left your account. Confirm it once the contractor says it arrived."
         }
@@ -3038,10 +3044,10 @@
       "status": "started",
       "transfer": {
        "action": "confirm_receipt",
-       "checkedAt": 1804608060031,
+       "checkedAt": 1804608060034,
        "estimatedFeeCents": 50,
        "next": "Confirm it once the contractor says it arrived.",
-       "requestedAt": 1804607160029,
+       "requestedAt": 1804607160032,
        "stage": "sent",
        "words": "It left your account. The bank hasn't been confirmed as credited."
       }
@@ -3054,17 +3060,17 @@
       "payout": {
        "history": [
         {
-         "at": 1804607160027,
+         "at": 1804607160029,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804607160030,
+         "at": 1804607160033,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804607160030,
+         "at": 1804607160033,
          "state": "failed",
          "words": "Stripe didn't accept this transfer. Nothing was sent."
         }
@@ -3079,7 +3085,7 @@
        "checkedAt": null,
        "estimatedFeeCents": null,
        "next": "Check them and your account in Stripe, then review the run again.",
-       "requestedAt": 1804607160030,
+       "requestedAt": 1804607160033,
        "stage": "failed",
        "words": "Not sent. Stripe didn't accept it. Their pay is owed again."
       }
@@ -3097,17 +3103,17 @@
      "next": null,
      "shortfallCents": null,
      "stage": "partial",
-     "startedAt": 1804607160027,
+     "startedAt": 1804607160030,
      "words": "1 sent, 1 not sent"
     },
-    "scheduledFor": 1804607160026,
+    "scheduledFor": 1804607160029,
     "scheduledWords": "Tue, Mar 9, 2027, 9:46 AM CST",
     "status": "submitted",
     "testMode": true,
     "totalCents": 81000
    },
    {
-    "approvedAt": 1804606200017,
+    "approvedAt": 1804606200018,
     "batchId": "000000000010132payReleaseBatches",
     "period": {
      "from": "2027-03-01",
@@ -3122,17 +3128,17 @@
       "payout": {
        "history": [
         {
-         "at": 1804606200017,
+         "at": 1804606200018,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804606200019,
+         "at": 1804606200021,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804606200019,
+         "at": 1804606200021,
          "state": "submitted",
          "words": "It left your account. Confirm it once the contractor says it arrived."
         }
@@ -3144,10 +3150,10 @@
       "status": "started",
       "transfer": {
        "action": "confirm_receipt",
-       "checkedAt": 1804607100021,
+       "checkedAt": 1804607100023,
        "estimatedFeeCents": 50,
        "next": "Confirm it once the contractor says it arrived.",
-       "requestedAt": 1804606200019,
+       "requestedAt": 1804606200021,
        "stage": "sent",
        "words": "It left your account. The bank hasn't been confirmed as credited."
       }
@@ -3160,27 +3166,27 @@
       "payout": {
        "history": [
         {
-         "at": 1804606200017,
+         "at": 1804606200018,
          "state": "reserved",
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804606200020,
+         "at": 1804606200022,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804606200020,
+         "at": 1804606200022,
          "state": "submitted",
          "words": "It left your account. Confirm it once the contractor says it arrived."
         },
         {
-         "at": 1804606500022,
+         "at": 1804606500024,
          "state": "uncertain",
          "words": "Stripe stopped it: the bank account is closed. It stays reserved."
         },
         {
-         "at": 1804606560024,
+         "at": 1804606560026,
          "state": "returned",
          "words": "The transfer came back. Their pay is owed again."
         }
@@ -3192,10 +3198,10 @@
       "status": "paid",
       "transfer": {
        "action": "review_pause",
-       "checkedAt": 1804606560024,
+       "checkedAt": 1804606560026,
        "estimatedFeeCents": 50,
        "next": "Paused so it can't be sent again by itself. Find out why, then resume their pay.",
-       "requestedAt": 1804606200020,
+       "requestedAt": 1804606200022,
        "stage": "returned",
        "words": "It came back after you confirmed it arrived. The original record is kept and their pay is owed again."
       }
@@ -3213,10 +3219,10 @@
      "next": null,
      "shortfallCents": null,
      "stage": "needs_attention",
-     "startedAt": 1804606200017,
+     "startedAt": 1804606200019,
      "words": "1 sent, 1 returned"
     },
-    "scheduledFor": 1804606200016,
+    "scheduledFor": 1804606200018,
     "scheduledWords": "Tue, Mar 9, 2027, 9:30 AM CST",
     "status": "submitted",
     "testMode": true,
@@ -3243,12 +3249,12 @@
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804605600012,
+         "at": 1804605600013,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804605600012,
+         "at": 1804605600013,
          "state": "submitted",
          "words": "It left your account. Confirm it once the contractor says it arrived."
         }
@@ -3260,10 +3266,10 @@
       "status": "paid",
       "transfer": {
        "action": "check",
-       "checkedAt": 1804606500014,
+       "checkedAt": 1804606500015,
        "estimatedFeeCents": 50,
        "next": null,
-       "requestedAt": 1804605600012,
+       "requestedAt": 1804605600013,
        "stage": "receipt_confirmed",
        "words": "You confirmed they received it."
       }
@@ -3281,12 +3287,12 @@
          "words": "Approved and set aside, not sent yet"
         },
         {
-         "at": 1804605600013,
+         "at": 1804605600014,
          "state": "uncertain",
          "words": "Asked Stripe to send it. Waiting for the answer."
         },
         {
-         "at": 1804605600013,
+         "at": 1804605600014,
          "state": "submitted",
          "words": "It left your account. Confirm it once the contractor says it arrived."
         }
@@ -3298,10 +3304,10 @@
       "status": "paid",
       "transfer": {
        "action": "check",
-       "checkedAt": 1804606500015,
+       "checkedAt": 1804606500016,
        "estimatedFeeCents": 50,
        "next": null,
-       "requestedAt": 1804605600013,
+       "requestedAt": 1804605600014,
        "stage": "receipt_confirmed",
        "words": "You confirmed they received it."
       }
@@ -3322,10 +3328,10 @@
      "next": null,
      "shortfallCents": null,
      "stage": "receipt_confirmed",
-     "startedAt": 1804605600010,
+     "startedAt": 1804605600011,
      "words": "You confirmed every contractor received it."
     },
-    "scheduledFor": 1804605600009,
+    "scheduledFor": 1804605600010,
     "scheduledWords": "Tue, Mar 9, 2027, 9:20 AM CST",
     "status": "submitted",
     "testMode": true,
@@ -3368,7 +3374,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "1d1687b02e967d792e384386",
+    "bindsTo": "9b00400903bd5691a3a565db",
     "currency": "USD",
     "excluded": [
      {
@@ -3402,7 +3408,7 @@
     "when": {
      "arrival": "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately.",
      "scheduled": false,
-     "scheduledFor": 1804609380051,
+     "scheduledFor": 1804609380056,
      "timezone": "America/Chicago",
      "words": "Tue, Mar 9, 2027, 10:23 AM CST"
     }
@@ -3448,7 +3454,7 @@
     }
    },
    "outside": {
-    "bindsTo": "d0c898341574e66ef568f24f",
+    "bindsTo": "bc8a1417d00da56dbd42ed8c",
     "currency": "USD",
     "excluded": [
      {
@@ -3482,7 +3488,7 @@
     "when": {
      "arrival": "When it arrives depends on how you pay. It stays in flight until you confirm they received it.",
      "scheduled": false,
-     "scheduledFor": 1804609380051,
+     "scheduledFor": 1804609380056,
      "timezone": "America/Chicago",
      "words": "Tue, Mar 9, 2027, 10:23 AM CST"
     }
@@ -3490,7 +3496,7 @@
   }
  },
  "autopayOff": {
-  "now": 1804609380052,
+  "now": 1804609380057,
   "period": {
    "from": "2027-03-01",
    "to": "2027-03-07"
@@ -3498,7 +3504,7 @@
   "payRelease:view": {
    "contractors": [
     {
-     "bind": "000000000000000000010011cleaners:contractor:000000000010062payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "bind": "000000000000000000010011cleaners:contractor:000000000010062payoutPreferences:confirmed:bank_transfer:1804609380057:",
      "blockedCents": 0,
      "cleanerId": "000000000000000000010011cleaners",
      "dueOn": "2027-03-16",
@@ -3510,7 +3516,7 @@
      "items": [
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804609380052,
+       "approvedAt": 1804609380057,
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010058earnings:approved:35000:0:0",
@@ -3533,7 +3539,7 @@
      "method": {
       "id": "000000000010062payoutPreferences",
       "label": "Direct deposit",
-      "recordedAt": 1804609380052,
+      "recordedAt": 1804609380057,
       "verified": true
      },
      "name": "Ana Lopez",
@@ -3548,7 +3554,7 @@
      "warnings": []
     },
     {
-     "bind": "000000000000000000010020cleaners:contractor:000000000010063payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "bind": "000000000000000000010020cleaners:contractor:000000000010063payoutPreferences:confirmed:bank_transfer:1804609380057:",
      "blockedCents": 0,
      "cleanerId": "000000000000000000010020cleaners",
      "dueOn": "2027-03-16",
@@ -3560,7 +3566,7 @@
      "items": [
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804609380052,
+       "approvedAt": 1804609380057,
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010056earnings:approved:23000:0:0",
@@ -3583,7 +3589,7 @@
      "method": {
       "id": "000000000010063payoutPreferences",
       "label": "Direct deposit",
-      "recordedAt": 1804609380052,
+      "recordedAt": 1804609380057,
       "verified": true
      },
      "name": "Ben Ortiz",
@@ -3608,6 +3614,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -3646,7 +3653,7 @@
   "payAch:setup": {
    "balance": {
     "availableCents": 1000000,
-    "checkedAt": 1804609380052,
+    "checkedAt": 1804609380057,
     "committedCents": 0,
     "inboundPendingCents": 0,
     "ok": true,
@@ -3656,7 +3663,7 @@
    "contractors": [
     {
      "bank": "Bank ending 1111",
-     "checkedAt": 1804609380052,
+     "checkedAt": 1804609380057,
      "cleanerId": "000000000000000000010011cleaners",
      "name": "Ana Lopez",
      "next": null,
@@ -3665,7 +3672,7 @@
     },
     {
      "bank": "Bank ending 2222",
-     "checkedAt": 1804609380052,
+     "checkedAt": 1804609380057,
      "cleanerId": "000000000000000000010020cleaners",
      "name": "Ben Ortiz",
      "next": null,
@@ -3765,7 +3772,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "9e06553712a9662a88fea195",
+    "bindsTo": "b0b71bb44ad7ed8c48f1d6af",
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -3780,7 +3787,7 @@
     ],
     "plan": {
      "bufferPerTransferCents": 200,
-     "checkedAt": 1804609380052,
+     "checkedAt": 1804609380057,
      "clearedAvailableCents": 1000000,
      "contractorPayCents": 58000,
      "feeBufferCents": 400,
@@ -3840,13 +3847,13 @@
     "when": {
      "arrival": "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately.",
      "scheduled": false,
-     "scheduledFor": 1804609380052,
+     "scheduledFor": 1804609380057,
      "timezone": "America/Chicago",
      "words": "Tue, Mar 9, 2027, 10:23 AM CST"
     }
    },
    "later": {
-    "bindsTo": "1b9240784f27a8a76e3d1741",
+    "bindsTo": "45e098117b18b27ab90e2b0a",
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -3861,7 +3868,7 @@
     ],
     "plan": {
      "bufferPerTransferCents": 200,
-     "checkedAt": 1804609380052,
+     "checkedAt": 1804609380057,
      "clearedAvailableCents": 1000000,
      "contractorPayCents": 58000,
      "feeBufferCents": 400,
@@ -3927,7 +3934,7 @@
     }
    },
    "outside": {
-    "bindsTo": "2871197da52c093627e7a4b9",
+    "bindsTo": "8f5ef1b6e542fb5de4993991",
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -3991,7 +3998,7 @@
     "when": {
      "arrival": "When it arrives depends on how you pay. It stays in flight until you confirm they received it.",
      "scheduled": false,
-     "scheduledFor": 1804609380052,
+     "scheduledFor": 1804609380057,
      "timezone": "America/Chicago",
      "words": "Tue, Mar 9, 2027, 10:23 AM CST"
     }
@@ -4089,7 +4096,7 @@
   "payRelease:view": {
    "contractors": [
     {
-     "bind": "000000000000000000010011cleaners:contractor:000000000010062payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "bind": "000000000000000000010011cleaners:contractor:000000000010062payoutPreferences:confirmed:bank_transfer:1804609380057:",
      "blockedCents": 0,
      "cleanerId": "000000000000000000010011cleaners",
      "dueOn": "2027-04-08",
@@ -4101,7 +4108,7 @@
      "items": [
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804609380052,
+       "approvedAt": 1804609380057,
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010058earnings:payment_started:35000:0:0",
@@ -4145,7 +4152,7 @@
      "method": {
       "id": "000000000010062payoutPreferences",
       "label": "Direct deposit",
-      "recordedAt": 1804609380052,
+      "recordedAt": 1804609380057,
       "verified": true
      },
      "name": "Ana Lopez",
@@ -4160,7 +4167,7 @@
      "warnings": []
     },
     {
-     "bind": "000000000000000000010020cleaners:contractor:000000000010063payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "bind": "000000000000000000010020cleaners:contractor:000000000010063payoutPreferences:confirmed:bank_transfer:1804609380057:",
      "blockedCents": 0,
      "cleanerId": "000000000000000000010020cleaners",
      "dueOn": null,
@@ -4172,7 +4179,7 @@
      "items": [
       {
        "adjustmentCents": 0,
-       "approvedAt": 1804609380052,
+       "approvedAt": 1804609380057,
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010056earnings:payment_started:23000:0:0",
@@ -4195,7 +4202,7 @@
      "method": {
       "id": "000000000010063payoutPreferences",
       "label": "Direct deposit",
-      "recordedAt": 1804609380052,
+      "recordedAt": 1804609380057,
       "verified": true
      },
      "name": "Ben Ortiz",
@@ -4220,6 +4227,7 @@
     "other"
    ],
    "others": [],
+   "partial": false,
    "period": {
     "from": "2027-03-01",
     "to": "2027-03-07"
@@ -4454,7 +4462,7 @@
   "payAutopay:panel": {
    "agreements": [
     {
-     "at": 1804609380053,
+     "at": 1804609380058,
      "by": "owner-a",
      "contractors": [
       {

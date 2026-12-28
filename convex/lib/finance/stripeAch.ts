@@ -249,23 +249,32 @@ export async function cancelStopped(company: string, t: Instruction, ref: string
 
 const PAGES = 10;
 
+/** Clocks may differ, and a request may take a while: payouts this much older than the request can't be it. */
+const BEFORE = 24 * 60 * 60_000;
+
 /**
  * Looks for a payout whose answer was lost, by the operation key written on it. Reads only. `complete` is true only when
- * every payout on the account was read and could be compared, so "not found" is never claimed from a partial look.
+ * every payout that could be it was read and could be compared, so "not found" is never claimed from a partial look: the
+ * whole list, or a list seen to run newest to oldest down to well before `askedAt`. A list in any other order is read whole.
  */
-export async function find(company: string, t: Instruction): Promise<{ complete: boolean; found: Result | null }> {
+export async function find(company: string, t: Instruction, askedAt: number): Promise<{ complete: boolean; found: Result | null }> {
   checkInstruction(t);
   let page: string | null = null;
   let complete = true;
+  let last = Number.POSITIVE_INFINITY;
+  let newestFirst = true;
   const hits: string[] = [];
   for (let i = 0; i < PAGES; i += 1) {
     const list = (await call(company, t.mode, `money_management/payout_intents?limit=100${page ? `&page=${encodeURIComponent(page)}` : ""}`)) as { data?: unknown; next_page_url?: unknown };
     if (!Array.isArray(list.data)) throw new AchError("unverified", "Unexpected payout list");
-    for (const row of list.data as { id?: unknown; metadata?: { selestial_operation?: unknown } | null }[]) {
+    for (const row of list.data as { id?: unknown; created?: unknown; metadata?: { selestial_operation?: unknown } | null }[]) {
+      const created = typeof row?.created === "string" ? Date.parse(row.created) : Number.NaN;
+      newestFirst = newestFirst && created <= last;
+      last = created;
       if (row?.metadata === undefined) complete = false;
       else if (row.metadata?.selestial_operation === t.key && typeof row.id === "string") hits.push(row.id);
     }
-    if (!list.next_page_url) {
+    if (!list.next_page_url || (newestFirst && last < askedAt - BEFORE)) {
       page = null;
       break;
     }

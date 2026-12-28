@@ -30,7 +30,7 @@ import { achAlert, recipientStage, refuseImpersonation, runStage } from "./lib/f
 import { autopayProblem } from "./lib/finance/autopay";
 import * as ach from "./lib/finance/stripeAch";
 import { accountWords, contractorWords, stopWords, stripeReason } from "./lib/finance/achWords";
-import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, takeLane, unanswered, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
+import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, JOBS_EACH, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, sendable, takeLane, unanswered, UNDO_JOBS, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
 import { memberMayUse } from "./lib/areas";
 import { holds, requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
@@ -61,16 +61,20 @@ const EARNINGS_READ = 600;
 async function loadEarnings(ctx: Ctx, fromStart: number) {
   const out: Doc<"earnings">[] = [];
   let cut = false;
+  let partial = false;
   for (const status of ["calculated", "needs_review", "approved", "payment_started", "paid"] as const) {
     const rows = await ctx.db
       .query("earnings")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? fromStart - 120 * 86_400_000 : 0))
+      // What is owed, oldest first. What is already paid or on its way, newest first: that is where a late tip is.
+      .order(status === "paid" || status === "payment_started" ? "desc" : "asc")
       .take(EARNINGS_READ);
     // More approved work than one read holds: a transfer run says so instead of quietly paying part of it.
     if (status === "approved" && rows.length === EARNINGS_READ) cut = true;
+    if (rows.length === EARNINGS_READ) partial = true;
     out.push(...rows);
   }
-  return { rows: out, cut };
+  return { rows: out, cut, partial };
 }
 
 /**
@@ -84,7 +88,7 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
   const fromStart = startOfLocalDate(period.from, tz);
   const toEnd = startOfLocalDate(period.to, tz) + 86_400_000; // the next local midnight, approximately; refined by date keys below
   void toEnd;
-  const { rows: earnings, cut } = await loadEarnings(ctx, fromStart);
+  const { rows: earnings, cut, partial } = await loadEarnings(ctx, fromStart);
   const holds = await ctx.db.query("payHolds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(500);
   const facts = await companyFacts(ctx, ctx.company);
   const today = localDateKey(now, tz);
@@ -201,7 +205,7 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
     });
   }
   workers.sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.name.localeCompare(b.name));
-  return { workers, settings, nextOn, today, tz, cut, cleaners };
+  return { workers, settings, nextOn, today, tz, cut, partial, cleaners };
 }
 
 /** "Mar 1, 2027" from "2027-03-01". */
@@ -227,6 +231,8 @@ export const view = ownerQuery({
       timezone: f.tz,
       totals: { periodCents: sum("periodCents"), outstandingCents: sum("outstandingCents"), pendingReviewCents: sum("pendingReviewCents"), readyCents: sum("readyCents"), heldCents: sum("heldCents"), inFlightCents: sum("inFlightCents"), paidCents: sum("paidCents") },
       contractors,
+      /** Some kind of pay has more records than one look holds, so the figures here leave some out. */
+      partial: f.partial,
       others: f.workers.filter((w) => w.route !== "contractor").map((w) => ({ cleanerId: w.cleanerId, name: w.name, route: w.route, reasons: w.reasons, outstandingCents: w.outstandingCents })),
       schedule: {
         cadence: f.settings?.cadence ?? "manual",
@@ -332,6 +338,8 @@ async function achPlan(ctx: Ctx, f: Pick<Facts, "cleaners" | "cut">, sel: Select
     targets.push(target);
     if (!target.ok) stop(`${worker.name}: ${contractorWords(target.code).words} ${contractorWords(target.code).next}`);
   }
+  const crowded = sel.recipients.find((r) => r.items.length > JOBS_EACH);
+  if (crowded) stop(`${crowded.worker.name} has more than ${JOBS_EACH} jobs to pay, which is too many for one transfer. Choose an earlier last day and pay them in order.`);
   if (f.cut) stop("There are too many approved jobs to check in one run. Pay some of them first.");
   if (scheduledFor !== undefined && (scheduledFor <= now || scheduledFor > now + MONTH)) stop("Choose a future time within 30 days, or send now.");
   const row = usableBalance(await balanceRow(ctx, ctx.companyId), s, now);
@@ -477,7 +485,8 @@ export const release = ownerMutation({
     if (!plan.gate.ok) throw userError(plan.gate.words);
     await requireSame(args.bindsTo, "team_pay.release", await reviewFacts(ctx, sel, plan, args.route, scheduledFor, period));
     if (sel.recipients.length === 0) throw userError("Nobody selected has anything ready to pay.");
-    return openRun(ctx, { sel, plan, route: args.route, period, scheduledFor, bindsTo: args.bindsTo, clientKey: args.clientKey, request, method: args.method, now });
+    // "Now" is when it is approved, not when the review was opened: the hour a run has to start counts from here.
+    return openRun(ctx, { sel, plan, route: args.route, period, scheduledFor: args.scheduledFor ?? now, bindsTo: args.bindsTo, clientKey: args.clientKey, request, method: args.method, now });
   },
 });
 
@@ -559,16 +568,40 @@ export const cancelScheduled = ownerMutation({
 });
 
 export async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatches">, reason: string, actor: Actor, by: Id<"members">): Promise<number> {
-  if (batch.status === "canceled" || (batch.status === "submitted" && batch.route !== "live_provider")) return 0;
-  let canceled = 0;
-  for (const r of batch.recipients) {
-    if ((await ctx.db.get(r.paymentId))?.provider?.state !== "reserved") continue;
-    await settleNotPaid(ctx, r.paymentId, "canceled", reason, actor);
-    canceled += 1;
-  }
-  if (batch.status === "scheduled") await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: Date.now(), by, reason } });
-  return canceled;
+  if (batch.status === "canceled" || batch.undo || (batch.status === "submitted" && batch.route !== "live_provider")) return 0;
+  let unsent = 0;
+  for (const r of batch.recipients) if ((await ctx.db.get(r.paymentId))?.provider?.state === "reserved") unsent += 1;
+  if (!unsent) return 0;
+  const now = Date.now();
+  await ctx.db.patch(batch._id, { undo: { state: "canceled", reason, ...(actor.kind === "member" ? { by } : {}), at: now }, ...(batch.status === "scheduled" ? { status: "canceled" as const, canceled: { at: now, by, reason } } : {}) });
+  await undoUnsent(ctx, batch._id);
+  return unsent;
 }
+
+/**
+ * Puts back what an ended run never sent: every job and tip owed again, once each. Nothing here can race a transfer,
+ * because the run was marked ended first and every request checks that. A few payments a transaction, however large the run.
+ */
+async function undoUnsent(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): Promise<void> {
+  const batch = (await ctx.db.get(batchId))!;
+  if (!batch.undo) return;
+  const { state, reason, code, by } = batch.undo;
+  let jobs = 0;
+  for (const r of batch.recipients) {
+    const p = await ctx.db.get(r.paymentId);
+    if (p?.provider?.state !== "reserved") continue;
+    if (jobs > 0 && jobs + p.parts.length > UNDO_JOBS) {
+      await ctx.scheduler.runAfter(0, internal.payRelease.undoRun, { batchId });
+      return;
+    }
+    if (p.provider.failureCode) await leaveOut(ctx, p, p.provider.failureCode);
+    else await settleNotPaid(ctx, p._id, state, reason, by ? { kind: "member", memberId: by } : SYSTEM, code);
+    jobs += p.parts.length;
+  }
+}
+export const undoRun = internalMutation({ args: { batchId: v.id("payReleaseBatches") }, handler: async (ctx, args) => undoUnsent(ctx, args.batchId) });
+
+const leaveOut = (ctx: MutationCtx, p: Doc<"teamPayments">, code: string) => settleNotPaid(ctx, p._id, "failed", `${stopWords(code).words} Not sent.`, SYSTEM, code);
 
 // ── Provider lifecycle ────────────────────────────────────────────────────────
 
@@ -641,7 +674,13 @@ async function pump(ctx: MutationCtx, companyId: Id<"companies">): Promise<void>
   const lane = await laneRow(ctx, companyId);
   if (lane?.work && lane.until > Date.now()) return;
   const queue = await waiting(ctx, companyId);
-  const next = queue.filter(({ batch }) => batch.status === "submitted").sort((a, b) => (a.batch.startedAt ?? 0) - (b.batch.startedAt ?? 0) || a.payment._creationTime - b.payment._creationTime)[0];
+  const next = queue.filter(({ batch }) => batch.status === "submitted" && !batch.undo).sort((a, b) => (a.batch.startedAt ?? 0) - (b.batch.startedAt ?? 0) || a.payment._creationTime - b.payment._creationTime)[0];
+  if (next?.payment.provider?.failureCode) {
+    // Left out when its run started. Put back on its own, then on to whatever is next.
+    await leaveOut(ctx, next.payment, next.payment.provider.failureCode);
+    await ctx.scheduler.runAfter(0, internal.payRelease.pumpAch, { companyId });
+    return;
+  }
   if (next) {
     const token = await takeLane(ctx, companyId, next.payment._id, LANE.payment);
     if (token === null) return;
@@ -674,11 +713,11 @@ export const pumpAch = internalMutation({ args: { companyId: v.id("companies") }
 /** Stops a run before any transfer was requested: everything in it is owed again, and the Owner is told why. */
 async function stopRun(ctx: MutationCtx, batch: Batch, code: string, shortfallCents?: number): Promise<void> {
   const reason = `${stopWords(code).words} Nothing was sent.`;
-  for (const r of batch.recipients) await settleNotPaid(ctx, r.paymentId, "failed", reason, SYSTEM, code);
   const now = Date.now();
-  await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: now, by: batch.approvedBy, reason }, stopped: { code, at: now, ...(shortfallCents ? { shortfallCents } : {}) } });
+  await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: now, by: batch.approvedBy, reason }, undo: { state: "failed", reason, code, at: now }, stopped: { code, at: now, ...(shortfallCents ? { shortfallCents } : {}) } });
   await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.release_stopped", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, code, ...(shortfallCents ? { shortfallCents } : {}) } });
   await achAlert(ctx, batch.companyId, `run:${batch._id}:stopped`, "A pay run didn't send", `${stopWords(code).words} Nothing was sent and everyone's pay is owed again. ${stopWords(code).next}`);
+  await undoUnsent(ctx, batch._id);
 }
 
 /** What must still be true of the run itself, just before the first transfer and before every one after it. */
@@ -713,8 +752,10 @@ async function recipientProblem(ctx: MutationCtx, p: Payment, batch: Batch): Pro
   if (pauses.some((h) => h.status === "active" && (!h.earningIds.length || p.parts.some((part) => h.earningIds.includes(part.earningId))))) return "held";
   for (const part of p.parts) {
     const e = await ctx.db.get(part.earningId);
-    if (!e || e.companyId !== p.companyId || e.cleanerId !== p.cleanerId || (e.tipsPaidCents ?? 0) < part.tipCents ||
-        (part.jobCents && (e.paymentId !== p._id || e.status !== "payment_started" || (e.totalCents ?? 0) - e.tipCents !== part.jobCents - part.tipCents))) return "amounts_changed";
+    // The approved total, frozen while it is being paid. A tip that came since is owed on its own and changes nothing
+    // here; a tip taken back since (less than what this pays) does.
+    if (!e || e.companyId !== p.companyId || e.cleanerId !== p.cleanerId || (e.tipsPaidCents ?? 0) < part.tipCents || e.tipCents < (e.tipsPaidCents ?? 0) ||
+        (part.jobCents && (e.paymentId !== p._id || e.status !== "payment_started" || e.approved === undefined || e.totalCents !== e.approved.totalCents || part.jobCents > e.approved.totalCents))) return "amounts_changed";
   }
   return null;
 }
@@ -783,7 +824,8 @@ async function startRun(ctx: MutationCtx, batch: Batch, balance: { ok: true; bal
   const now = Date.now();
   await ctx.db.patch(batch._id, { status: "submitted", startedAt: now, availableCents: balance.balance.availableCents });
   await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.release_started", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, recipients: going.length, amountCents: funding.contractorPayCents, bufferCents: funding.feeBufferCents, availableCents: balance.balance.availableCents } });
-  for (const { p, code } of out) await settleNotPaid(ctx, p._id, "failed", `${stopWords(code).words} Not sent.`, SYSTEM, code);
+  // Marked here, so none of them can be sent, and each put back in its own turn (pump).
+  for (const { p, code } of out) await ctx.db.patch(p._id, { provider: { ...p.provider!, failureCode: code }, updatedAt: now });
   if (out.length) await notePartial(ctx, batch._id);
 }
 
@@ -793,7 +835,7 @@ async function notePartial(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): 
   await achAlert(ctx, batch.companyId, `run:${batchId}:partial`, "Part of a pay run wasn't sent", "Some transfers in your pay run were not sent. Their pay is owed again. The rest go on as you approved.");
 }
 
-type Work = { company: Id<"companies">; t: ach.Instruction; ref?: string; generation: number };
+type Work = { company: Id<"companies">; t: ach.Instruction; askedAt: number; ref?: string; generation: number };
 const instruction = (p: Payment): ach.Instruction => {
   const { account, recipient, bank, mode, reserveCents, preference } = p.provider!.ach!;
   return { account, recipient, bank, mode, reserveCents, preference, amount: p.amountCents, key: p.provider!.operationKey };
@@ -821,14 +863,14 @@ export const achWork = internalMutation({
     if (!p || provider?.adapter !== "stripe_ach" || !provider.ach || !p.batchId || p.status === "canceled") return null;
     if (provider.state === "reserved") {
       const batch = await ctx.db.get(p.batchId);
-      if (args.recoverRef || args.search || batch?.status !== "submitted" || !(await hasLane(ctx, p.companyId, p._id, args.token))) return null;
-      return { company: p.companyId, t: instruction(p), generation: 1 };
+      if (args.recoverRef || args.search || batch?.status !== "submitted" || !sendable(p, batch) || !(await hasLane(ctx, p.companyId, p._id, args.token))) return null;
+      return { company: p.companyId, t: instruction(p), askedAt: Date.now(), generation: 1 };
     }
     if (provider.state !== "uncertain" && provider.state !== "submitted") return null;
     const ref = provider.ref ?? args.recoverRef;
     if (args.search ? provider.ref !== undefined : !ref || !ach.isRef(ref)) return null;
     const generation = await takeRead(ctx, p);
-    return generation === null ? null : { company: p.companyId, t: instruction(p), ...(ref ? { ref } : {}), generation };
+    return generation === null ? null : { company: p.companyId, t: instruction(p), askedAt: provider.submittedAt ?? p.startedAt, ...(ref ? { ref } : {}), generation };
   },
 });
 
@@ -843,7 +885,7 @@ export const authorizeAch = internalMutation({
     // A worker that lost its lane, or a repeated delivery: nothing happens.
     if (!p?.batchId || p.provider?.adapter !== "stripe_ach" || !p.provider.ach || !(await hasLane(ctx, p.companyId, p._id, args.token))) return false;
     const batch = await ctx.db.get(p.batchId);
-    if (p.status !== "started" || p.provider.state !== "reserved" || !batch || batch.status !== "submitted") {
+    if (p.status !== "started" || p.provider.state !== "reserved" || !batch || batch.status !== "submitted" || !sendable(p, batch)) {
       await leaveLane(ctx, p.companyId, p._id, args.token);
       await pump(ctx, p.companyId);
       return false;
@@ -975,7 +1017,7 @@ export const sendAch = internalAction({
     } catch (error) {
       if (error instanceof ach.AchError && error.kind === "refused") {
         // Stripe says it didn't take the request. Believed only once its own list shows nothing under this key.
-        const look = await ach.find(work.company, work.t).catch(() => null);
+        const look = await ach.find(work.company, work.t, work.askedAt).catch(() => null);
         result = look?.found ?? null;
         refused = { code: error.code ?? "request", nothingThere: look !== null && look.complete && look.found === null };
       }
@@ -990,7 +1032,7 @@ export const findAch = internalAction({
   handler: async (ctx, { paymentId }): Promise<void> => {
     const work: Work | null = await ctx.runMutation(internal.payRelease.achWork, { paymentId, search: true });
     if (!work) return;
-    const look = await ach.find(work.company, work.t).catch(() => null);
+    const look = await ach.find(work.company, work.t, work.askedAt).catch(() => null);
     await ctx.runMutation(internal.payRelease.saveAch, { paymentId, generation: work.generation, result: look?.found ?? null, searched: { complete: look?.complete ?? false } });
   },
 });
@@ -1235,7 +1277,7 @@ export const batches = ownerQuery({
         batchId: b._id, route: b.route, testMode: b.source?.mode === "test" || b.route === "test_provider", period: b.period, status: b.status, totalCents: b.totalCents, scheduledFor: b.scheduledFor, scheduledWords, approvedAt: b.approvedAt, recipients,
         run: live ? {
           ...runStage(b, recipients.map((r) => r.transfer!.stage), checking, scheduledWords),
-          canCancel: b.recipients.length > 0 && recipients.some((r) => r.payout?.state === "reserved"),
+          canCancel: !b.undo && recipients.some((r) => r.payout?.state === "reserved"),
           approvedBy: approver?.name ?? "An Owner", autopay: b.autopay ? { payday: b.autopay.dueOn, revision: b.autopay.revision } : null, startedAt: b.startedAt ?? null, bufferCents: b.reserveCents ?? 0, availableCents: b.availableCents ?? null, shortfallCents: b.stopped?.shortfallCents ?? null,
           next: b.stopped ? stopWords(b.stopped.code).next : null,
           actualFees: b.actualFees ? { cents: b.actualFees.cents, reference: b.actualFees.reference } : null,

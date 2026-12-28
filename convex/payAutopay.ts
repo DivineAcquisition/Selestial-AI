@@ -17,7 +17,7 @@ import { payoutOf } from "./lib/cleaners/guided";
 import { money } from "./lib/dispatch/pay";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
-import { contractorTarget, fundingFor, WINDOW } from "./lib/finance/achFunding";
+import { contractorTarget, fundingFor, JOBS_EACH, WINDOW } from "./lib/finance/achFunding";
 import { achAlert, recipientStage, refuseImpersonation, runStage } from "./lib/finance/achRuns";
 import { contractorWords, leftWords, stopWords } from "./lib/finance/achWords";
 import { requireFinance } from "./lib/finance/authority";
@@ -339,6 +339,8 @@ async function openPayday(ctx: MutationCtx, plan: Plan, a: Authorization, compan
       continue;
     }
     if (!items.length) continue;
+    // Too many for one transfer, or one read: a person decides how to split it, never this.
+    if (items.length > JOBS_EACH) return { outcome: "blocked", code: "too_many", leftOut };
     const readyCents = items.reduce((sum, i) => sum + i.owedCents, 0);
     if (readyCents > allowed.capCents) {
       over = true;

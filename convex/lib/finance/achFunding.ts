@@ -16,6 +16,10 @@ export const BALANCE_FRESH = 15 * MINUTE;
 export const ENROLLMENT_FRESH = DAY;
 /** A run that hasn't started this long after its time is reviewed again, never sent late. */
 export const WINDOW = 60 * MINUTE;
+/** The most jobs one transfer can cover, so checking it and putting it back each fit in one transaction. */
+export const JOBS_EACH = 150;
+/** About how many jobs are put back in one transaction when a run ends early. The rest follow in their own. */
+export const UNDO_JOBS = 40;
 
 export type Funding = {
   contractorPayCents: number;
@@ -68,13 +72,16 @@ export async function waiting(ctx: QueryCtx | MutationCtx, companyId: Id<"compan
   return out;
 }
 
+/** Still going out: its run hasn't been ended, and it wasn't left out when the run started. */
+export const sendable = (p: Payment, batch: Doc<"payReleaseBatches">): boolean => batch.undo === undefined && p.provider?.failureCode === undefined;
+
 /**
  * What this company already committed from the same account: transfers with no answer, runs that have started, and (for
  * a run planned for `before`) runs scheduled ahead of it. `except` is the run being checked.
  */
 export async function committed(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, options: { except?: Id<"payReleaseBatches">; before?: number } = {}): Promise<number> {
   const lost = await unanswered(ctx, companyId);
-  const ahead = (await waiting(ctx, companyId)).filter(({ batch }) => batch._id !== options.except && (batch.status === "submitted" || (batch.status === "scheduled" && options.before !== undefined && batch.scheduledFor <= options.before)));
+  const ahead = (await waiting(ctx, companyId)).filter(({ payment, batch }) => sendable(payment, batch) && batch._id !== options.except && (batch.status === "submitted" || (batch.status === "scheduled" && options.before !== undefined && batch.scheduledFor <= options.before)));
   return lost.reduce((sum, p) => sum + needs(p), 0) + ahead.reduce((sum, row) => sum + needs(row.payment), 0);
 }
 

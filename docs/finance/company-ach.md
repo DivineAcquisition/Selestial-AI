@@ -47,7 +47,7 @@ Names only. Never put a value in source control, a ticket, a chat or a log.
 }
 ```
 
-Safe defaults: everything unset, so the route is closed. Any part missing, malformed, for another company or for another deployment closes it, and the Owner's checklist says which part (never its value). A run is limited to 50 contractors and `maxRunCents` including buffers. That is a per-run limit, not a daily one.
+Safe defaults: everything unset, so the route is closed. Any part missing, malformed, for another company or for another deployment closes it, and the Owner's checklist says which part (never its value). A run is limited to 50 contractors, 150 jobs each and `maxRunCents` including buffers. That is a per-run limit, not a daily one.
 
 **Why an operator does this.** Stripe's permissions for Stripe Apps list `payout_intent_*` and `recipient_verification_*`, and no financial-account permission, so an app-issued restricted key could not read the balance this depends on (checked December 28, 2026). Until Stripe offers an authorization that covers it, setup is operator-assisted and labelled "Pilot setup" in the product. Owners are never asked for a key or a bank number.
 
@@ -110,7 +110,7 @@ Monthly: open the company's Stripe statement, compare each run's transfers by re
 
 ## Stripe contract used
 
-API version `2026-12-16.endive`, checked December 28, 2026: [PayoutIntent create](https://docs.stripe.com/api/v2/money-management/payout-intents/create), [list](https://docs.stripe.com/api/v2/money-management/payout-intents/list), [cancel](https://docs.stripe.com/api/v2/money-management/payout-intents/cancel), [financial account](https://docs.stripe.com/api/v2/money-management/financial-accounts/retrieve), [payout method](https://docs.stripe.com/api/v2/money-management/payout-methods/retrieve), [account](https://docs.stripe.com/api/v2/core/accounts/retrieve), [sending and returns](https://docs.stripe.com/global-payouts/send-money), [app permissions](https://docs.stripe.com/stripe-apps/reference/permissions). ACH is requested with `to.payout_method_options.bank_account.preferred_networks: ["ach"]`. The PayoutIntent list has no filter, so recovery reads up to 1,000 payouts and says when it couldn't read them all.
+API version `2026-12-16.endive`, checked December 28, 2026: [PayoutIntent create](https://docs.stripe.com/api/v2/money-management/payout-intents/create), [list](https://docs.stripe.com/api/v2/money-management/payout-intents/list), [cancel](https://docs.stripe.com/api/v2/money-management/payout-intents/cancel), [financial account](https://docs.stripe.com/api/v2/money-management/financial-accounts/retrieve), [payout method](https://docs.stripe.com/api/v2/money-management/payout-methods/retrieve), [account](https://docs.stripe.com/api/v2/core/accounts/retrieve), [sending and returns](https://docs.stripe.com/global-payouts/send-money), [app permissions](https://docs.stripe.com/stripe-apps/reference/permissions). ACH is requested with `to.payout_method_options.bank_account.preferred_networks: ["ach"]`. The PayoutIntent list has no filter, so recovery reads back until a day before the request when the list is seen to run newest first, and otherwise up to 1,000 payouts, and says when it couldn't read far enough.
 
 ## What is proven
 
@@ -133,7 +133,7 @@ With Stripe's test banks (routing `110000000`): `000123456789` succeeds, `000111
 3. A scheduled run canceled, and one that sends.
 4. A return and a failure: *Needs attention*, then *Stop for good*, then *Returned* or *Canceled* and paused.
 5. Turn `ACH_SEND` off mid-run. Remove a contractor's ACH capability. Change a bank.
-6. Confirm: the restricted key's permissions are enough and no wider; accounts accept the metadata; a bank method from another recipient is refused; `posted_at` is present on a returned intent; where fees post.
+6. Confirm: the restricted key's permissions are enough and no wider; accounts accept the metadata; a bank method from another recipient is refused; `posted_at` is present on a returned intent; where fees post; the PayoutIntent list runs newest first.
 
 ## Before any live pilot
 

@@ -69,7 +69,7 @@ export async function later(t: T, ms: number, step = 5 * MIN) {
 }
 
 export async function achCompany(options: { availableCents?: number; feeCents?: number; t?: T; subject?: string; name?: string } = {}) {
-  const t = options.t ?? start();
+  const t = options.t ?? start({ limits: true });
   const { as, companyId } = await company(t, options.subject ?? "owner-a", options.name ?? "Alpha Cleaning");
   const ownerId = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!._id);
   const ana = await dispatchCleaner(as, companyId, "Ana Lopez");
@@ -128,3 +128,30 @@ export const asked = (s: AchCompany) => s.stripe.posts().map((c) => {
   const body = c.body as { amount: { value: number }; to: { payout_method: string } };
   return [body.to.payout_method, body.amount.value] as const;
 });
+
+/** Fifty contractors, each owed for `jobs` jobs copied from Ana's own, all enrolled: the largest run there can be. */
+export async function crowd(s: AchCompany, jobs: number): Promise<Id<"cleaners">[]> {
+  s.configure({ maxRunCents: 1_000_000_000 });
+  const everyone = [s.ana, s.ben];
+  for (let i = everyone.length; i < 50; i += 1) {
+    const id = await dispatchCleaner(s.as, s.companyId, `Cleaner ${String(i).padStart(2, "0")}`);
+    s.stripe.enroll(id, `c${i}`, { last4: String(3000 + i) });
+    s.configure({ destinations: { ...s.config.destinations, [id]: { recipient: `acct_c${i}`, bank: `usba_c${i}`, preference: await directDeposit(s.t, s.companyId, id, s.ownerId) } } });
+    everyone.push(id);
+  }
+  for (const cleanerId of everyone)
+    await s.t.run(async (ctx) => {
+      const { _id: earningId, _creationTime: made, ...earning } = (await ctx.db.query("earnings").collect()).find((e) => e.cleanerId === s.ana)!;
+      const { _id: oldJob, _creationTime: madeJob, ...job } = (await ctx.db.get(earning.jobId))!;
+      const { _id: oldAssignment, _creationTime: madeAssignment, ...assignment } = (await ctx.db.get(earning.assignmentId))!;
+      void [earningId, made, oldJob, madeJob, oldAssignment, madeAssignment];
+      const already = cleanerId === s.ana || cleanerId === s.ben ? 1 : 0;
+      for (let i = already; i < jobs; i += 1) {
+        const jobId = await ctx.db.insert("jobs", job);
+        const assignmentId = await ctx.db.insert("assignments", { ...assignment, jobId, cleanerId });
+        await ctx.db.insert("earnings", { ...earning, jobId, assignmentId, cleanerId });
+      }
+    });
+  await s.refresh();
+  return everyone;
+}

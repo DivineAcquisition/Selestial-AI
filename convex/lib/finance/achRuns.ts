@@ -17,11 +17,13 @@ export type Stage = (typeof STAGES)[number];
 export type SafeAction = "cancel_run" | "check" | "find" | "stop_in_stripe" | "confirm_receipt" | "review_pause" | "review_again" | null;
 export type StageView = { stage: Stage; words: string; next: string | null; action: SafeAction };
 
-export function recipientStage(p: Doc<"teamPayments"> | null, batch: Pick<Doc<"payReleaseBatches">, "status">, checking: boolean): StageView {
+export function recipientStage(p: Doc<"teamPayments"> | null, batch: Pick<Doc<"payReleaseBatches">, "status" | "undo">, checking: boolean): StageView {
   const provider = p?.provider;
   if (!p || !provider) return { stage: "canceled", words: "This payment's record is gone.", next: null, action: null };
-  const code = provider.failureCode;
-  switch (provider.state) {
+  const code = provider.failureCode ?? batch.undo?.code;
+  // Ended or left out already, and about to be put back: it reads as it will be, because it can't be sent any more.
+  const state = provider.state === "reserved" && (batch.undo || provider.failureCode) ? (provider.failureCode ? "failed" : batch.undo!.state) : provider.state;
+  switch (state) {
     case "reserved":
       if (batch.status === "scheduled") return checking
         ? { stage: "checking_funds", words: "Checking your balance and their bank. Nothing is sent until the whole run is covered.", next: null, action: null }
