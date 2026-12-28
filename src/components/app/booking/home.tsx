@@ -315,7 +315,7 @@ function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
         });
       }}
     >
-      <p className="text-sm text-muted-foreground">{row.name} asked for {row.asked} and already paid. This makes the visit, sends them the confirmation, and passes it to Dispatch to find a cleaner.</p>
+      <p className="text-sm text-muted-foreground">{row.name} asked for {row.asked} and already paid, but that time couldn&apos;t be kept. This makes the visit, sends them the confirmation, and passes it to Dispatch to find a cleaner.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Date"><TextInput type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></Field>
         <Field label="Start time" hint="On your company's clock."><TextInput type="time" required value={time} onChange={(event) => setTime(event.target.value)} /></Field>
@@ -380,7 +380,7 @@ function Sessions() {
                   <td className="py-2 pr-3">
                     <span className={cn("inline-flex items-center gap-1 text-strong", (r.status === "needs_attention" || r.confirmTime) && "text-warning-foreground")}>
                       {r.status === "needs_attention" || r.confirmTime ? <Warning aria-hidden className="size-4" /> : null}
-                      {r.status === "active" && r.states.payment === "succeeded" ? "Payment received, details needed" : r.status === "active" && r.states.payment === "processing" ? "Payment processing" : r.confirmTime ? "Paid. Time to confirm" : (SESSION_WORDS[r.status] ?? r.status)}
+                      {r.status === "active" && r.states.payment === "succeeded" ? "Payment received, details needed" : r.status === "active" && r.states.payment === "processing" ? "Payment processing" : r.confirmTime ? "Paid. Needs a time" : (SESSION_WORDS[r.status] ?? r.status)}
                     </span>
                     {r.status === "active" ? <span className="block text-xs text-muted-foreground">Reached {STEP_WORDS[r.step] ?? r.step}</span> : null}
                     {r.blockers.length && r.status !== "confirmed" ? <span className="block max-w-[260px] text-xs text-muted-foreground">{r.blockers[0]}</span> : null}

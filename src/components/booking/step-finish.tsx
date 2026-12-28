@@ -200,6 +200,7 @@ export function DetailsStep() {
   ];
   const paidFor = view.payment.state === "succeeded" || view.payment.state === "simulated";
   const agreementPending = Boolean(view.agreement && !view.agreement.accepted);
+  const saveLabel = agreementPending ? "Save details" : paidFor ? "Finish my booking" : copy.button || "Continue";
   const save = async () => {
     if (missing.length) {
       setError(`Please add: ${missing.map((m) => m.label).join(", ")}.`);
@@ -231,6 +232,7 @@ export function DetailsStep() {
           </Editable>
         </div>
         <form
+          id="bk-details"
           className="space-y-6 px-5 pb-6 @3xl:px-6"
           onSubmit={(e) => {
             e.preventDefault();
@@ -293,18 +295,22 @@ export function DetailsStep() {
             </Editable>
           ) : null}
           {error ? <Notice tone="bad" title={error} /> : null}
-          <button type="submit" disabled={busy} className="bk-btn h-12 w-full text-base @3xl:h-14">
-            {busy ? "Saving…" : view.agreement && !view.agreement.accepted ? "Save details" : paidFor ? "Finish my booking" : copy.button || "Continue"}
-          </button>
+          <div className="hidden @3xl:block">
+            <button type="submit" disabled={busy} className="bk-btn h-14 w-full text-base">
+              {busy ? "Saving…" : saveLabel}
+            </button>
+          </div>
           {view.address ? <Agreement /> : null}
           {view.address && !agreementPending && !paidFor && view.states.answers === "complete" ? (
-            <button type="button" onClick={next} className="bk-btn-outline h-11 w-full">
-              Continue to checkout
-            </button>
+            <div className="hidden @3xl:block">
+              <button type="button" onClick={next} className="bk-btn-outline h-11 w-full">
+                Continue to checkout
+              </button>
+            </div>
           ) : null}
         </form>
       </div>
-      <BottomBar onBack={back ?? undefined} continueLabel="Continue" />
+      <BottomBar onBack={back ?? undefined} form="bk-details" continueLabel={saveLabel} busy={busy} />
     </div>
   );
 }
@@ -353,6 +359,7 @@ export function CheckoutStep() {
   const [error, setError] = useState<string | null>(null);
   const holdLeft = useHoldLeft(view?.holdExpiresAt ?? null);
   const lookupSlow = useSlow(view?.areaLookup?.state === "pending", 12_000);
+  const paying = useOnScreen("bk-finish");
   if (!view) return null;
   const quote = view.quote;
   const summary = view.summary;
@@ -496,14 +503,7 @@ export function CheckoutStep() {
             Nothing was charged and your booking isn&apos;t confirmed.
           </Notice>
         ) : pays ? (
-          <div className="space-y-4">
-            {view.timeToConfirm && view.payment.state !== "succeeded" ? (
-              <Notice tone="info" title="Your time isn't confirmed yet">
-                <p>You pay now, then {company.name} confirms your preferred time or agrees another with you.</p>
-              </Notice>
-            ) : null}
-            <Payment />
-          </div>
+          <Payment />
         ) : (
           <>
             {!request && view.blockers.length ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
@@ -544,9 +544,22 @@ export function CheckoutStep() {
           </button>
         </div>
       ) : null}
-      <BottomBar onBack={back ?? undefined} onContinue={() => document.getElementById("bk-finish")?.scrollIntoView({ block: "center" })} continueLabel={pays ? "Go to payment" : request ? "Go to send request" : "Go to confirm"} priceCents={pays && view.payment.state !== "succeeded" ? quote?.dueNowCents : undefined} priceLabel="Due now" />
+      <BottomBar onBack={back ?? undefined} onContinue={paying ? undefined : () => document.getElementById("bk-finish")?.scrollIntoView({ block: "start" })} continueLabel={pays ? "Go to payment" : request ? "Go to send request" : "Go to confirm"} priceCents={pays && view.payment.state !== "succeeded" ? quote?.dueNowCents : undefined} priceLabel="Due now" />
     </div>
   );
+}
+
+/** Whether that part of the page can be seen now: with the payment on screen, a button leading to it is one too many. */
+function useOnScreen(id: string): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const part = document.getElementById(id);
+    if (!part || typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(([entry]) => setSeen(entry!.isIntersecting), { rootMargin: "0px 0px -140px 0px" });
+    watch.observe(part);
+    return () => watch.disconnect();
+  }, [id]);
+  return seen;
 }
 
 function useHoldLeft(expiresAt: number | null): string | null {
@@ -583,9 +596,9 @@ export function ConfirmationStep() {
   const confirmed = status === "confirmed";
   const requested = status === "requested";
   const attention = status === "needs_attention";
-  // Paid for a preferred time: received, and not a confirmed visit until the company says so.
-  const timeWaiting = requested && view.timeToConfirm;
-  const paidWaiting = !confirmed && !timeWaiting && view.payment.state === "succeeded" && !attention;
+  // The company gave the money back before there was a visit. Nothing is left to wait for or to finish.
+  const refunded = status === "cancelled";
+  const paidWaiting = !confirmed && !refunded && view.payment.state === "succeeded" && !attention;
   const processing = !confirmed && view.payment.state === "processing";
   // A question about an area the company doesn't serve is neither a booking nor a request for one.
   const inquiry = requested && view.outOfArea;
@@ -594,10 +607,10 @@ export function ConfirmationStep() {
   const total = view.quote?.grandTotalCents ?? null;
   const tone = confirmed
     ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Booking confirmed" }
+    : refunded
+      ? { pill: "muted" as const, label: "Payment refunded" }
     : inquiry
       ? { pill: "brand" as const, label: "Question sent" }
-      : timeWaiting
-        ? { pill: "brand" as const, label: view.test ? "Test paid. Time not confirmed" : "Payment received. Time not confirmed" }
       : requested
         ? { pill: "brand" as const, label: "Request received" }
         : attention
@@ -607,13 +620,13 @@ export function ConfirmationStep() {
             : processing
               ? { pill: "muted" as const, label: "Payment processing" }
               : { pill: "muted" as const, label: "In progress" };
-  const title = confirmed ? copy.title : inquiry ? "Thanks. We've got your question." : timeWaiting ? `${company.name} will confirm your time.` : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
+  const title = confirmed ? copy.title : refunded ? "This booking was closed." : inquiry ? "Thanks. We've got your question." : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
   const body = confirmed
     ? copy.subtitle
+    : refunded
+      ? `${company.name} refunded your payment, and no visit is booked. It can take your bank several days to show the refund.`
     : inquiry
       ? `This isn't a booking: nothing is reserved and nothing is charged. ${company.name} will contact you if they can serve ${view.postalCode}.`
-      : timeWaiting
-        ? `Your payment is received, and your visit isn't set yet. ${company.name} will confirm the time you asked for, or agree another with you. Please don't pay or book again.`
       : requested
         ? `${def.content.requestBody} No time is reserved until ${company.name} confirms it with you.`
         : attention
@@ -643,10 +656,10 @@ export function ConfirmationStep() {
           <div className="space-y-4 px-4 pb-6 @3xl:space-y-8 @3xl:px-6">
             <div className="rounded-[var(--bk-radius)] border border-[rgb(var(--bk-brand-rgb)/0.2)] bg-[rgb(var(--bk-brand-rgb)/0.05)] p-4 text-left @3xl:p-6">
               <p className="mb-3 flex items-center gap-2 text-base font-semibold @3xl:text-xl">
-                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested && !timeWaiting ? "What you asked for" : "Your booking details"}
+                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested || refunded ? "What you asked for" : "Your booking details"}
               </p>
               <div className="grid gap-3">
-                {view.schedule ? (
+                {view.schedule && !refunded ? (
                   <>
                     <Row icon={<CalendarBlank className="h-4 w-4" aria-hidden />} label="Date" value={view.schedule.label} />
                     <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="Arrival" value={view.schedule.windowLabel} />
@@ -657,9 +670,9 @@ export function ConfirmationStep() {
                 {summary && view.quote && !inquiry ? <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="About" value={`${Math.round((view.quote.elapsedMinutes / 60) * 2) / 2} hours`} /> : null}
                 {inquiry ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="ZIP code" value={view.postalCode ?? "—"} /> : null}
                 {view.address ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="Location" value={`${view.address.line1}, ${view.address.city}, ${view.address.region}`} /> : null}
-                {total !== null && !inquiry ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested && !timeWaiting ? "Estimate" : "Total"} value={moneyExact(total)} /> : null}
-                {paidCents > 0 ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : "Paid"} value={moneyExact(paidCents)} /> : null}
-                {total !== null && (!requested || timeWaiting) && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
+                {total !== null && !inquiry ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested ? "Estimate" : "Total"} value={moneyExact(total)} /> : null}
+                {paidCents > 0 ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : refunded ? "Refunded" : "Paid"} value={moneyExact(paidCents)} /> : null}
+                {total !== null && !requested && !refunded && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
                 <Row icon={<Envelope className="h-4 w-4" aria-hidden />} label="Reference" value={view.confirmation.reference} />
               </div>
               {confirmed && view.schedule && !view.test ? (
@@ -673,7 +686,7 @@ export function ConfirmationStep() {
                 <SummaryDetails summary={summary} showIncluded={sectionOn(def, "checkout", "included")} />
               </div>
             ) : null}
-            {!inquiry && sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
+            {!inquiry && !refunded && sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
             {sectionOn(def, "confirmation", "trust") ? <TrustRow /> : null}
             {confirmed && !view.test ? (
               <div className="bk-card space-y-4 p-5 text-left">
@@ -695,7 +708,7 @@ export function ConfirmationStep() {
                 {saved ? <p role="status" className="text-sm text-[color:var(--bk-muted-text)]">{saved}</p> : null}
               </div>
             ) : null}
-            {startOver && (confirmed || requested) && !view.test ? (
+            {startOver && (confirmed || requested || refunded) && !view.test ? (
               <button type="button" onClick={startOver} className="mx-auto block min-h-11 text-sm font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
                 {inquiry ? "Try another ZIP code" : "Book another visit"}
               </button>

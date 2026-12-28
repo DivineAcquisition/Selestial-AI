@@ -11,7 +11,7 @@
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { blankTab } from "@/lib/app/new-tab";
 import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
@@ -37,6 +37,12 @@ function stripeFor(publishableKey: string, accountId: string): Promise<Stripe | 
     if (!stripe) stripes.delete(id);
   });
   return loading;
+}
+
+/** Stripe draws its form. The company's color and rounder corners are all the page asks for. */
+function appearance() {
+  const brand = getComputedStyle(document.querySelector(".bk") ?? document.documentElement).getPropertyValue("--bk-brand").trim() || "#6838ef";
+  return { theme: "stripe" as const, variables: { colorPrimary: brand, borderRadius: "10px" } };
 }
 
 function ContactLine() {
@@ -144,9 +150,8 @@ function StripeCheckout({ paymentId, amountCents, clientSecret, publishableKey, 
   }
   if (slow) return <Stuck title="The card form is taking longer than usual">Nothing was charged. Reload to load it again.</Stuck>;
   if (waiting) return <Preparing words="Loading Stripe's card form…" />;
-  const brand = getComputedStyle(document.documentElement).getPropertyValue("--bk-brand") || "#6838ef";
   return (
-    <Elements key={paymentId} stripe={loaded!.stripe} options={{ clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: brand, borderRadius: "10px" } } }}>
+    <Elements key={paymentId} stripe={loaded!.stripe} options={{ clientSecret, appearance: appearance() }}>
       <StripeForm key={paymentId} paymentId={paymentId} amountCents={amountCents} />
     </Elements>
   );
@@ -226,16 +231,52 @@ function Preparing({ words }: { words: string }) {
   );
 }
 
+/** Stripe's own form in a test booking, exactly as customers get it. It is only shown: nothing typed in it is ever submitted. */
+function TestStripeForm({ publishableKey, accountId, amountCents }: { publishableKey: string; accountId: string; amountCents: number }) {
+  const [stripe, setStripe] = useState<Stripe | null | undefined>(undefined);
+  const [loaded, setLoaded] = useState(false);
+  const [refused, setRefused] = useState<{ code: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void stripeFor(publishableKey, accountId).then((found) => {
+      if (live) setStripe(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [publishableKey, accountId]);
+  if (stripe === null || refused) {
+    return (
+      <Notice tone="bad" title="Stripe's form didn't load">
+        {refused && refused.code !== "api_connection_error" ? `Stripe refused to open it for your account (${refused.code}). Check Stripe in Revenue. Customers would be asked to contact you.` : "A browser extension or a weak connection can block it. Reload to try again."}
+      </Notice>
+    );
+  }
+  if (stripe === undefined) return <Preparing words="Loading Stripe's card form…" />;
+  return (
+    <Elements key={amountCents} stripe={stripe} options={{ mode: "payment", amount: amountCents, currency: "usd", appearance: appearance() }}>
+      <div className="rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4">
+        {!loaded ? <p role="status" className="text-sm text-[color:var(--bk-muted-text)]">Loading Stripe&apos;s card form…</p> : null}
+        <PaymentElement options={{ layout: "tabs" }} onReady={() => setLoaded(true)} onLoadError={({ error }) => setRefused({ code: error.code ?? error.type })} />
+      </div>
+    </Elements>
+  );
+}
+
 function TestPayment({ ready }: { ready: boolean }) {
-  const { view, actions } = useBooking();
+  const { view, actions, company } = useBooking();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const provider = view!.payment.provider === "square" ? "Square" : "Stripe";
+  const due = view!.quote?.dueNowCents ?? 0;
+  const form = view!.payment.testForm;
   return (
     <div className="space-y-3">
-      <Notice tone="warn" title="Test booking: this is not a real checkout">
-        Customers pay here on {provider}. In a test nothing is charged, no invoice is made and no message is sent.
+      <Notice tone="warn" title="Test booking: nothing is charged">
+        {form ? "This is the Stripe form your customers get. It isn't connected to a payment here, so you don't need to enter a card." : `Customers pay here on ${provider}.`} No invoice is made and no message is sent.
       </Notice>
+      {!view!.payment.canPayByCard ? <Notice tone="bad" title={`${company.name} can't take online payments right now`}>Customers can&apos;t finish booking until {provider} is ready in Revenue.</Notice> : null}
+      {form && !view!.payment.belowMinimum && due > 0 ? <TestStripeForm publishableKey={form.publishableKey} accountId={form.accountId} amountCents={due} /> : null}
       <button
         type="button"
         disabled={!ready || busy}
@@ -248,7 +289,7 @@ function TestPayment({ ready }: { ready: boolean }) {
         }}
         className="bk-btn h-14 w-full text-lg"
       >
-        {busy ? "Working…" : `Simulate paying ${moneyExact(view!.quote?.dueNowCents ?? 0)}`}
+        {busy ? "Working…" : `Simulate paying ${moneyExact(due)}`}
       </button>
       {error ? <Notice tone="bad" title={error} /> : null}
     </div>
@@ -265,6 +306,8 @@ export function Payment() {
   const [asked, setAsked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const begun = useRef<string | null>(null);
+  const [tried, setTried] = useState<string | null>(null);
   const state = view?.payment.state ?? "not_required";
   // The attempt is the booking's own, so a second tab shows the same one instead of starting another.
   const current = view?.payment.paymentId && OPEN.has(state) ? view.payment.paymentId : null;
@@ -285,9 +328,30 @@ export function Payment() {
     return () => window.clearTimeout(timer);
   }, [waiting, paymentId, actions]);
 
+  const others = (view?.blockers ?? []).filter((blocker) => blocker !== NOT_PAID);
+  const ready = view != null && others.length === 0;
+  const start = useCallback(async (key: string | null) => {
+    setBusy(true);
+    setError(null);
+    const result = await actions.startPayment();
+    setBusy(false);
+    setTried(key);
+    if (!result.ok) setError(result.why);
+    else if (result.paymentId) setAsked(result.paymentId);
+  }, [actions]);
+  const changed = Boolean(attempt && !over && !waiting && attempt.amountCents !== view?.quote?.dueNowCents);
+  // Closed because the booking changed, not because a card failed.
+  const closed = attempt?.status === "canceled" ? paymentId : null;
+  // The payment form is there when they arrive: nothing to press to load it. Asked for once for each price they
+  // accepted and each checkout a change closed, so a refusal or a declined card is theirs to try again.
+  const wanted = ready && !view.test && state !== "succeeded" && state !== "processing" && view.payment.canPayByCard && !view.payment.belowMinimum && (!paymentId || changed || closed) ? `${view.quote?.inputHash}:${view.quote?.dueNowCents}:${closed ?? ""}` : null;
+  useEffect(() => {
+    if (!wanted || begun.current === wanted) return;
+    begun.current = wanted;
+    void start(wanted);
+  }, [wanted, start]);
+
   if (!view) return null;
-  const others = view.blockers.filter((blocker) => blocker !== NOT_PAID);
-  const ready = others.length === 0;
   if (view.test) return <TestPayment ready={ready} />;
   if (state === "succeeded" || attempt?.status === "succeeded") return <Notice tone="good" title="Payment received">Finishing your booking…</Notice>;
   if (state === "processing" || attempt?.status === "processing") return <Notice tone="info" title="Payment processing">Your bank is confirming the payment. This page updates when it clears. Please don&apos;t pay again.</Notice>;
@@ -306,16 +370,9 @@ export function Payment() {
       </Notice>
     );
   }
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    const result = await actions.startPayment();
-    setBusy(false);
-    if (!result.ok) setError(result.why);
-    else if (result.paymentId) setAsked(result.paymentId);
-  };
-  const changed = attempt && !over && !waiting && attempt.amountCents !== view.quote?.dueNowCents;
   if (!paymentId || over || changed) {
+    // On its way by itself: drawn as loading from the first moment, so no button flashes past.
+    if (busy || (wanted && tried !== wanted)) return <Preparing words={provider === "Square" ? "Preparing Square checkout…" : "Loading Stripe's card form…"} />;
     return (
       <div className="space-y-3">
         {attempt?.status === "failed" ? (
@@ -327,7 +384,7 @@ export function Payment() {
         ) : null}
         {!ready ? <Notice tone="info" title="Before you can pay">{others.join(" ")}</Notice> : null}
         {error ? <Notice tone="bad" title={error} /> : null}
-        <button type="button" disabled={!ready || busy} onClick={() => void start()} className="bk-btn h-14 w-full text-lg">
+        <button type="button" disabled={!ready || busy} onClick={() => void start(wanted)} className="bk-btn h-14 w-full text-lg">
           {busy ? "Preparing…" : `Pay ${moneyExact(view.quote?.dueNowCents ?? 0)} with ${provider}`}
         </button>
       </div>

@@ -83,7 +83,9 @@ describe("the review before paying", () => {
   it("shows every task under its room, the extras with quantities, what is left out, and both amounts", () => {
     const page = draw({ payment: { ...payment, state: "pending", paymentId: null } });
     for (const text of ["Kitchen", "Living areas", "Empty the trash", "Mop hard floors", "Inside the oven × 2", "Exterior windows", "Bedrooms", "$35.00", "$105.00", "$140.00", "(14)"]) expect(page).toContain(text);
-    expect(page).toContain("Pay $35.00 with Stripe");
+    // The form loads by itself, with nothing to press first.
+    expect(page).toContain("Loading Stripe's card form");
+    expect(page).not.toContain("with Stripe");
   });
   it("asks again when only the amount due today changed, and says what it was", () => {
     const page = draw({ states: { quote: "changed" }, accepted: { grandTotalCents: 14000, dueNowCents: 3500 }, quote: { serviceKey: "home", dueNowCents: 7000, balanceCents: 7000, grandTotalCents: 14000, lines: [], elapsedMinutes: 120 }, payment: { ...payment, state: "pending", paymentId: null } });
@@ -106,8 +108,7 @@ describe("the review before paying", () => {
   it("doesn't open a checkout made for another amount", () => {
     mocks.attempt.mockReturnValue({ status: "awaiting_customer", checkoutUrl: "https://square.example/old", amountCents: 7000 });
     const page = draw({ payment: { ...payment, provider: "square" } });
-    expect(page).toContain("The amount due today changed");
-    expect(page).toContain("Pay $35.00 with Square");
+    expect(page).toContain("Preparing Square checkout");
     expect(page).not.toContain("Continue to Square");
   });
   it("never offers a second payment once one is processing or received", () => {
@@ -142,7 +143,7 @@ describe("the review before paying", () => {
   });
   it("marks a test booking's payment as pretend", () => {
     const page = draw({ test: true, payment: { ...payment, state: "pending", paymentId: null } });
-    expect(page).toContain("this is not a real checkout");
+    expect(page).toContain("Test booking: nothing is charged");
     expect(page).toContain("Simulate paying $35.00");
   });
 });

@@ -9,9 +9,9 @@ export const bookingAnswers = (now: number): Record<string, unknown> => ({
     experiences: [form(1, "Homes in Evanston and Skokie", "residential", "#0f6b6b", 41, 12), form(2, "Lakefront rentals", "short_term_rental", "#a93d78", 16, 5), form(3, "Offices", "commercial", "#2465bf", 0, 0, { status: "draft", url: null, publishedVersion: null, mode: "walkthrough_request" })],
     archived: [{ id: "experience_4", name: "Spring special", kindLabel: "Campaign", archivedAt: now - 2 * 86_400_000, everPublished: false }],
   },
-  // One customer paid for a time that nobody has confirmed yet.
+  // One customer paid, and the time they chose was taken before the money arrived.
   "bookingExperiences:sessions": [
-    { id: "session_1", experienceId: "experience_1", test: false, status: "requested", step: "checkout", name: "Dana Whitfield", hasEmail: true, service: "standard", totalCents: 14000, when: "Tue, Jan 5, 10:00 AM", states: { answers: "complete", quote: "firm", agreement: "not_required", payment: "succeeded", capacity: "requested", confirmation: "requested" }, blockers: [], jobId: null, invoiceId: "invoice_1", taskId: "task_1", source: null, campaign: null, recoveryOfferedAt: null, confirmTime: { date: "2027-01-05", minute: 600 }, canRecover: false, createdAt: now - 3_600_000, updatedAt: now - 3_000_000 },
+    { id: "session_1", experienceId: "experience_1", test: false, status: "needs_attention", step: "checkout", name: "Dana Whitfield", hasEmail: true, service: "standard", totalCents: 14000, when: "Tue, Jan 5, 10:00 AM", states: { answers: "complete", quote: "firm", agreement: "not_required", payment: "succeeded", capacity: "expired", confirmation: "needs_attention" }, blockers: [], jobId: null, invoiceId: "invoice_1", taskId: "task_1", source: null, campaign: null, recoveryOfferedAt: null, confirmTime: { date: "2027-01-05", minute: 600 }, canRecover: false, createdAt: now - 3_600_000, updatedAt: now - 3_000_000 },
   ],
   // The full amount is set in the rules, one form uses it (not published yet) and one doesn't.
   "bookingExperiences:rules": {

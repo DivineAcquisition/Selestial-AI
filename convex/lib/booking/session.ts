@@ -16,6 +16,8 @@ import { verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
 import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../finance/settings";
 import { onlinePaymentState } from "../finance/provider";
+import { stripeConfig } from "../finance/stripe";
+import { currentStripeAccount } from "../finance/stripeState";
 import { businessSettingsOf, type BusinessSettings } from "../settings/business";
 import { ENGINE_VERSION } from "../services/engine";
 import { dayFullness } from "../services/operations";
@@ -181,18 +183,11 @@ export function finishReason(session: Doc<"bookingSessions">, L: Loaded, quote: 
 }
 
 /**
- * The Owner chose to take the payment for a preferred time (`payForPreferred`): this booking is priced, signed and
- * paid like any other, and a person confirms its time afterwards. Only with a firm price and something due today;
- * otherwise it stays a request. Once someone paid this way, turning the setting off doesn't change what they were told.
+ * Money arrived for a time that was only a preference when the payment was started (one release did this). It isn't a
+ * request any more: the time is taken now, or a person settles another (handoff.commitBooking).
  */
 export function timeLater(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
-  if (!session.schedule?.preferredOnly) return false;
-  return paysForPreferred(session, L, quote) || Boolean(session.payBeforeTime && moneyMoving(session) && requestReason(session, L, quote) === null);
-}
-
-/** Whether a preferred time chosen now would be paid for: what the calendar says before one is chosen. */
-function paysForPreferred(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
-  return Boolean(L.settings.scheduling.payForPreferred && quote && quote.outcome === "firm" && quote.dueNowCents > 0) && requestReason(session, L, quote) === null;
+  return Boolean(session.schedule?.preferredOnly && session.payBeforeTime && moneyMoving(session)) && requestReason(session, L, quote) === null;
 }
 
 export const REQUEST_WORDS: Record<string, string> = {
@@ -508,6 +503,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const heroUrl = L.def.theme.heroImage ? await fileUrl(ctx, L.def.theme.heroImage) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   const job = session.jobId ? await ctx.db.get(session.jobId) : null;
+  // A test shows Stripe's own form as customers get it: opened with the public key and the company's account, and no payment.
+  const testForm = session.test && L.provider === "stripe" && L.canPayByCard ? { publishableKey: stripeConfig()!.publishableKey!, accountId: (await currentStripeAccount(ctx, company._id))!.accountId! } : null;
   const tz = company.timezone;
   return {
     status: session.status,
@@ -515,7 +512,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     stepReached: session.step as StepId,
     steps,
     request,
-    requestWords: reason ? REQUEST_WORDS[reason] ?? null : null,
+    // A price that couldn't be given says which answer needs a person ("Severe build-up" needs a walkthrough), not that the page does.
+    requestWords: reason ? ((L.def.behavior.mode === "instant" && quote && reason === quote.outcome && quote.reasons[0]) || REQUEST_WORDS[reason] || null) : null,
     outOfArea,
     /** Which part was refused: the ZIP code itself, or an exact address beyond the company's distance. */
     outOfAreaPlace: outOfArea && session.address && inArea(L.business, session.postalCode ?? "") !== false ? ("address" as const) : ("zip" as const),
@@ -567,9 +565,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
         }
       : null,
     accepted: session.accepted ?? null,
-    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays, payForPreferred: paysForPreferred(session, L, quote) },
-    /** Paid (or to be paid) before a person confirms the preferred time. */
-    timeToConfirm: Boolean(session.timeToConfirm) || (session.status === "active" && timeLater(session, L, quote)),
+    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays },
     schedule: session.schedule
       ? {
           date: session.schedule.date,
@@ -613,6 +609,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       /** What was actually received, never what was asked for. */
       paidCents: payment?.status === "succeeded" ? payment.amountCents : 0,
       canPayByCard: L.canPayByCard,
+      testForm,
       testMode: L.stripeTestMode,
       paymentId: session.paymentId ?? null,
       problem: payment?.problem ?? null,

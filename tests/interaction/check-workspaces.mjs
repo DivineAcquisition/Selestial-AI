@@ -131,6 +131,46 @@ export async function checkWorkspaces({ check, base, shots }) {
     { viewport: { width: 1366, height: 820 } },
   );
   await check(
+    "Opening Chat on its list leaves nothing over the app: the list is beside the conversation, or in a drawer that closes",
+    async (page) => {
+      page.setDefaultTimeout(8000);
+      await page.goto(root);
+      // The app's router follows the link in place; here a link is a plain one.
+      const follow = async () => {
+        const href = await page.getByRole("link", { name: /^Conversations/ }).getAttribute("href");
+        assert.match(href, /^\/app\/chat\?view=history/);
+        await page.evaluate((to) => history.pushState(null, "", to), href);
+      };
+      await follow();
+      const rail = page.getByRole("complementary").getByRole("navigation", { name: "Conversations" });
+      await rail.waitFor();
+      // A backdrop that never finished closing would take every press from here on.
+      await page.locator("[data-new-chat]").click({ position: { x: 5, y: 5 } });
+      assert.equal(await page.locator('[data-slot="sheet-backdrop"]').count(), 0);
+      // Hiding the list, or unfolding the sidebar over its room, only does that.
+      await page.getByRole("button", { name: "Hide conversations" }).click();
+      await rail.waitFor({ state: "detached" });
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      await page.getByRole("button", { name: "Show conversations" }).click();
+      await rail.waitFor();
+      await page.getByRole("button", { name: "Expand sidebar" }).click();
+      await rail.waitFor({ state: "detached" });
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      await page.getByRole("button", { name: "Collapse sidebar" }).click();
+      await rail.waitFor();
+      await page.goBack();
+      await page.getByText("Two applicants are ready for review.").waitFor();
+      // On a phone the same link opens the list over the page, and it goes away when closed.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await follow();
+      await page.getByRole("dialog").getByRole("button", { name: "Close conversations" }).click();
+      await page.locator('[data-slot="sheet-backdrop"]').waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Open menu" }).click();
+      await page.getByRole("dialog").getByRole("link", { name: "Chat", exact: true }).waitFor();
+    },
+    { viewport: { width: 1366, height: 820 } },
+  );
+  await check(
     "An agent's page address for one conversation opens it in Chat, and its work reads step by step there",
     async (page) => {
       page.setDefaultTimeout(8000);
