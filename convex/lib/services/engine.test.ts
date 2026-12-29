@@ -521,3 +521,37 @@ describe("a property's own extras", () => {
     expect(here.lines.find((l) => l.key === "addon:counters-x")).toMatchObject({ amountCents: 0, detail: "Already included in this service, so not charged" });
   });
 });
+
+describe("chosen spaces", () => {
+  const spaces: Spec["pricing"] = {
+    method: "spaces",
+    spaces: [
+      { id: "kitchen", label: "Kitchen", unitCents: 6000, laborMinutes: 60, maxQuantity: 1, section: "Kitchen", conditionApplies: true },
+      { id: "bedroom", label: "Bedroom", unitCents: 2500, laborMinutes: 30, maxQuantity: 6, section: "Bedrooms", conditionApplies: false },
+    ],
+  };
+  const levels = [{ id: "kept", label: "Kept up", pricePercent: 0, timePercent: 0, requiresWalkthrough: false }, { id: "work", label: "Needs work", pricePercent: 20, timePercent: 50, requiresWalkthrough: false }];
+  const spec = service({ pricing: spaces, included: [{ id: "a", label: "Wipe counters", section: "Kitchen", requiresPhoto: false }, { id: "b", label: "Make beds", section: "Bedrooms", requiresPhoto: false }, { id: "c", label: "Empty bins", requiresPhoto: false }], modifiers: { ...defaultModifiers(), condition: { enabled: true, levels } } });
+  const picked: QuoteInput = { condition: "kept", spaces: [{ id: "bedroom", quantity: 2 }, { id: "kitchen", quantity: 1 }] };
+
+  it("prices only what is chosen, in the service's order, with no base for the whole place", () => {
+    const result = quote(spec, picked);
+    expect(result).toMatchObject({ outcome: "firm", totalCents: 11000, time: { laborMinutes: 120 }, includedScope: ["Wipe counters", "Make beds", "Empty bins"] });
+    expect(result.lines.map((line) => [line.key, line.amountCents])).toEqual([["space:kitchen", 6000], ["space:bedroom", 5000]]);
+    expect(sumOfLines(result.lines)).toBe(result.totalCents);
+    expect(quote(spec, { ...picked, spaces: [{ id: "kitchen", quantity: 1 }] }).includedScope).toEqual(["Wipe counters", "Empty bins"]);
+  });
+  it("lets the condition change only the spaces it applies to, in price and time", () => {
+    expect(quote(spec, { ...picked, condition: "work" })).toMatchObject({ totalCents: 12200, time: { laborMinutes: 150 } });
+  });
+  it("has no price without a space, and holds a quantity to what is sold", () => {
+    expect(quote(spec, { condition: "kept" })).toMatchObject({ outcome: "incomplete", missing: ["At least one space to clean"] });
+    expect(quote(spec, { condition: "kept", spaces: [{ id: "garage", quantity: 1 }] }).outcome).toBe("incomplete");
+    expect(quote(spec, { condition: "kept", spaces: [{ id: "bedroom", quantity: 99 }] }).totalCents).toBe(15000);
+  });
+  it("won't publish a space that is also sold as an extra", () => {
+    const twice = service({ pricing: spaces, addOns: [{ id: "k", label: "Kitchen", priceCents: 5000, per: "visit", laborMinutes: 30, maxQuantity: 1 }] });
+    expect(checkSpec(twice).filter((p) => p.severity === "blocker").map((p) => p.message).join(" ")).toContain("charged twice");
+    expect(startingCents(spec)).toBe(2500);
+  });
+});

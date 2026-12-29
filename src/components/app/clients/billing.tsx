@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { CreditCard } from "./credit";
 import { OpeningBalances } from "./imported";
 import { Card, money } from "./bits";
 import type { Profile } from "./profile";
@@ -105,6 +106,7 @@ export function BillingTab({ profile }: { profile: Profile }) {
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">Card and bank details are never shown here. They stay with the payment provider.</p>
           </Card>
+          <CreditCard profile={profile} />
         </div>
       </div>
     </div>

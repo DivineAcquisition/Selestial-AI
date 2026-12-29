@@ -92,9 +92,17 @@ export async function step(page: Page, who: Person): Promise<string> {
 /** Carries on until the booking is confirmed or sent. Throws with the trail when it never gets there. */
 export async function finish(page: Page, who: Person, steps = 45): Promise<{ how: Screen; trail: string[] }> {
   const trail: string[] = [];
+  let waited = 0;
   for (let i = 0; i < steps; i += 1) {
     const at = await screen(page).catch(() => "loading" as const);
     if (at === "confirmed" || at === "sent") return { how: at, trail };
+    // A connection that dropped while the page was loading leaves it waiting: like a person, it waits and presses Reload.
+    if (at === "loading" && trail.slice(-3).every((was) => was === "loading") && trail.length > 2) {
+      const again = page.getByRole("button", { name: "Reload the page" });
+      if (await again.waitFor({ timeout: 500 }).then(() => true, () => false)) await again.click({ timeout: 2_000 }).catch(() => undefined);
+      waited += 1;
+      if (waited < 60) i -= 1;
+    }
     trail.push(await step(page, who));
   }
   const words = await page.locator("body").innerText().catch(() => "?");

@@ -11,6 +11,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { activeVersions, scopeAt, seed } from "../commercial/contracts";
 import { stillExcluded } from "../commercial/scope";
+import { chosenScope } from "../dispatch/templates";
 import { PROPERTY_TASKS_HEADING } from "../services/propertyPrices";
 import type { Spec } from "../services/spec";
 import { groupAreas } from "./areas";
@@ -112,11 +113,12 @@ const listed = (rows: readonly { section?: string; label: string }[]) => groupAr
 export async function customerScope(ctx: Ctx, job: Doc<"jobs">): Promise<CustomerScope> {
   const version = await bookedVersion(ctx, job);
   const added = version ? extraWords(version.spec, await chosenExtras(ctx, job)) : [];
+  const chosen = await chosenScope(ctx, job);
   if (version && !job.recovery) {
     const contract = await contractTasks(ctx, job);
     if (contract?.length) return { kind: "list", areas: listed(contract), added, excluded: stillExcluded(version.spec.excluded, [...contract.map((row) => row.label), ...added]) };
     if (!contract && version.spec.included.length && keepsServiceScope(job, version.spec)) {
-      return { kind: "list", areas: listed(version.spec.included.map((item) => ({ section: item.section, label: item.label }))), added, excluded: stillExcluded(version.spec.excluded, added) };
+      return { kind: "list", areas: listed(version.spec.included.filter((item) => !chosen || chosen(item.section)).map((item) => ({ section: item.section, label: item.label }))), added, excluded: stillExcluded(version.spec.excluded, added) };
     }
   }
   return {

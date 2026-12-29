@@ -23,7 +23,11 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { cancelVisit } from "./lib/jobs/visits";
 import { isManager } from "./lib/roles";
-import { quote, type QuoteInput } from "./lib/services/engine";
+import { dayOfMonth } from "./lib/booking/repeat";
+import { collectSoon } from "./lib/finance/savedCard";
+import { billMonth } from "./lib/finance/planBilling";
+import { quote, scheduleFacts, type QuoteInput } from "./lib/services/engine";
+import { scheduleLabel } from "./lib/services/words";
 import { dayOf, engineInput, priceInForce } from "./lib/services/propertyPrices";
 import { quoteInputValidator } from "./lib/services/schema";
 import { scheduleValidator, type Schedule } from "./lib/services/spec";
@@ -48,12 +52,18 @@ async function pricePlan(ctx: Ctx, input: { propertyId: Id<"properties">; servic
   const first = quote(live.spec, { ...base, firstVisit: true });
   if (regular.outcome === "incomplete") throw userError(`The price needs: ${regular.missing.join(", ")}.`);
   if (regular.outcome === "walkthrough" || regular.totalCents === null) throw userError("This job needs a walkthrough before it has a price. Book the walkthrough first, or give the property its own price in Services.");
-  const firstDiffers = first.totalCents !== regular.totalCents || first.time.elapsedMinutes !== regular.time.elapsedMinutes;
+  // A package's total is a month's fee, never one visit's price: a visit carries its yearly average part of it.
+  const pricing = live.spec.pricing;
+  const monthlyCents = pricing.method === "recurring_package" ? regular.totalCents : null;
+  if (pricing.method === "recurring_package" && input.cadence && (pricing.basis !== "schedule" || pricing.schedule !== input.cadence)) throw userError(pricing.basis === "schedule" ? `This package is for visits ${scheduleLabel(pricing.schedule).toLowerCase()}. Choose that schedule.` : "This package includes a number of visits a month without set days. Book its visits one by one, or publish it with a schedule.");
+  const perVisitCents = monthlyCents === null ? regular.totalCents : Math.round((monthlyCents * 12) / scheduleFacts((pricing as { schedule: Schedule }).schedule).visitsPerYear);
+  const firstDiffers = monthlyCents === null && (first.totalCents !== regular.totalCents || first.time.elapsedMinutes !== regular.time.elapsedMinutes);
   return {
     property,
     service,
     version: live.version,
-    perVisitCents: regular.totalCents,
+    perVisitCents,
+    monthlyCents,
     durationMinutes: Math.max(15, regular.time.elapsedMinutes),
     crewSize: regular.time.crewSize,
     estimate: regular.outcome === "estimate",
@@ -78,7 +88,7 @@ export const preview = companyQuery({
   handler: async (ctx, args) => {
     const priced = await pricePlan(ctx, { ...args, cadence: args.kind === "recurring" ? args.cadence : null, quoteInput: args.quoteInput as QuoteInput });
     const days = args.kind === "recurring" && args.cadence ? seriesDays({ cadence: args.cadence, startsOn: args.startsOn, skipped: [], state: "active" }, args.startsOn, addDays(args.startsOn, 90)).slice(0, 6) : [];
-    return { perVisitCents: priced.perVisitCents, durationMinutes: priced.durationMinutes, crewSize: priced.crewSize, estimate: priced.estimate, lines: priced.lines, firstVisit: priced.firstVisit, propertyPrice: priced.propertyPrice, version: priced.version, firstDays: days };
+    return { perVisitCents: priced.perVisitCents, monthlyCents: priced.monthlyCents, durationMinutes: priced.durationMinutes, crewSize: priced.crewSize, estimate: priced.estimate, lines: priced.lines, firstVisit: priced.firstVisit, propertyPrice: priced.propertyPrice, version: priced.version, firstDays: days };
   },
 });
 
@@ -115,6 +125,7 @@ export const forClient = companyQuery({
         priceCents: plan.priceCents,
         firstVisit: plan.firstVisit,
         scopeNote: plan.scopeNote,
+        billing: plan.billing ? { kind: plan.billing.kind, cents: plan.billing.cents, collect: plan.billing.collect, nextOn: plan.billing.nextOn ?? null, words: plan.billing.words ?? null, online: plan.billing.sessionId !== undefined } : null,
         agreement: agreement && agreement.companyId === ctx.companyId ? { id: agreement._id, title: agreement.title, workflow: agreement.workflow } : null,
         bookedThrough: plan.bookedThrough ?? null,
         pausedFrom: plan.pausedFrom ?? null,
@@ -175,6 +186,8 @@ export const create = managerMutation({
       scopeNote: optionalText(args.scopeNote, "Notes for the crew", 1000) ?? "",
       preferredCleanerIds: [],
       ...(args.agreementId ? { agreementId: args.agreementId } : {}),
+      // A month's fee is drafted for the Owner on the plan's own date each month. Its visits are never invoiced one by one.
+      ...(priced.monthlyCents !== null && args.kind === "recurring" ? { billing: { kind: "monthly" as const, cents: priced.monthlyCents, collect: "draft" as const, nextOn: args.startsOn, anchorDay: dayOfMonth(args.startsOn) } } : {}),
       skipped: [],
       revision: 1,
       createdBy: byMember(ctx),
@@ -335,6 +348,43 @@ export const changeSeries = managerMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.series_changed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, cancelled } });
     const result = await bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
     return { cancelled, ...result };
+  },
+});
+
+/** Books a plan that just started online through the horizon. Its first visit is already on it. */
+export const bookPlan = internalMutation({
+  args: { planId: v.id("servicePlans") },
+  handler: async (ctx, args) => {
+    const plan = await ctx.db.get(args.planId);
+    return plan ? bookAhead(ctx, plan, { kind: "system" }) : null;
+  },
+});
+
+/** Daily: plans charged by the month whose date has come. Each is billed in its own step, so one can't stop the rest. */
+export const billMonths = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    // The latest calendar day anywhere: each plan's own company calendar is checked in its step.
+    const latest = new Date(Date.now() + 14 * 60 * 60_000).toISOString().slice(0, 10);
+    const page = await ctx.db
+      .query("servicePlans")
+      .withIndex("by_next_charge", (q) => q.gt("billing.nextOn", "").lte("billing.nextOn", latest))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const plan of page.page) await ctx.scheduler.runAfter(0, internal.servicePlans.billPlanMonth, { planId: plan._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.servicePlans.billMonths, { cursor: page.continueCursor });
+    return { due: page.page.length };
+  },
+});
+
+export const billPlanMonth = internalMutation({
+  args: { planId: v.id("servicePlans") },
+  handler: async (ctx, args) => {
+    const plan = await ctx.db.get(args.planId);
+    const company = plan ? await ctx.db.get(plan.companyId) : null;
+    if (!plan || !company || company.suspendedAt) return null;
+    const invoiceId = await billMonth(ctx, plan._id, dayOf(Date.now(), company.timezone));
+    if (invoiceId) await collectSoon(ctx, invoiceId);
+    return invoiceId;
   },
 });
 

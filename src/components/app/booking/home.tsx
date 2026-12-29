@@ -121,6 +121,7 @@ export function BookingFormsHome() {
           </Doors>
           {showSessions ? <Sessions /> : null}
           {showArchived && archived.length ? <ArchivedForms rows={archived} /> : null}
+          <WaitlistCard />
         </>
       )}
       <NewExperience open={creating} onClose={() => setCreating(false)} />
@@ -228,6 +229,45 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
 }
 
 /** Forms taken out of the list. A draft is anyone's who can draft; one that was published is the Owner's to bring back. */
+/** People who asked to hear when their ZIP code is served, by ZIP code. Nothing is sent from here: it shows where to grow. */
+function WaitlistCard() {
+  const { companyId, role } = useCompany();
+  const waiting = useQuery(api.bookingExperiences.waitlist, { companyId });
+  const leave = useMutation(api.bookingExperiences.leaveWaitlist);
+  const { busy, error, run } = useRun();
+  if (!waiting?.total) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="font-heading text-base tracking-tight text-strong">Waitlist outside your area</h2>
+      <p className="text-sm text-muted-foreground">
+        {waiting.total} {waiting.total === 1 ? "person" : "people"} asked to hear if you serve their ZIP code: {waiting.areas.slice(0, 6).map((a) => `${a.postalCode} (${a.count})`).join(", ")}
+        {waiting.areas.length > 6 ? ` and ${waiting.areas.length - 6} more` : ""}. They aren&apos;t customers, and this isn&apos;t permission for marketing.
+      </p>
+      <FormError message={error} />
+      {waiting.people.length ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm font-medium text-brand-300">See their addresses</summary>
+          <ul className="mt-2 divide-y divide-border">
+            {waiting.people.map((person) => (
+              <li key={person.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-strong">{person.email}</span>
+                  <span className="text-muted-foreground">{person.postalCode}</span>
+                </span>
+                {role === "owner" || role === "manager" ? (
+                  <button type="button" disabled={busy} onClick={() => void run(() => leave({ companyId, id: person.id }))} className={buttonVariants({ variant: "ghost", size: "xs" })}>
+                    Remove
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 function ArchivedForms({ rows }: { rows: Overview["archived"] }) {
   const { companyId, role } = useCompany();
   const archive = useMutation(api.bookingExperiences.archive);
@@ -292,7 +332,7 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
-type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number };
+type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number; /** The second of two visits sold together. */ followUp?: { date: string; minute: number } };
 const clockValue = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
 /** Settles the time of a booking that is already paid: the one the customer asked for, or another they agreed to. */
@@ -302,7 +342,9 @@ function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
   const { busy, error, run } = useRun();
   const [date, setDate] = useState(row.date);
   const [time, setTime] = useState(clockValue(row.minute));
-  const moved = date !== row.date || time !== clockValue(row.minute);
+  const [secondDate, setSecondDate] = useState(row.followUp?.date ?? "");
+  const [secondTime, setSecondTime] = useState(row.followUp ? clockValue(row.followUp.minute) : "");
+  const moved = date !== row.date || time !== clockValue(row.minute) || (row.followUp !== undefined && (secondDate !== row.followUp.date || secondTime !== clockValue(row.followUp.minute)));
   return (
     <form
       className="space-y-4"
@@ -310,15 +352,22 @@ function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
         event.preventDefault();
         const [hours, minutes] = time.split(":").map(Number);
         void run(async () => {
-          await confirm({ companyId, sessionId: row.id, date, minute: hours! * 60 + minutes! });
+          const [secondHours, secondMinutes] = secondTime.split(":").map(Number);
+          await confirm({ companyId, sessionId: row.id, date, minute: hours! * 60 + minutes!, ...(row.followUp ? { followUp: { date: secondDate, minute: secondHours! * 60 + secondMinutes! } } : {}) });
           onDone();
         });
       }}
     >
       <p className="text-sm text-muted-foreground">{row.name} asked for {row.asked} and already paid, but that time couldn&apos;t be kept. This makes the visit, sends them the confirmation, and passes it to Dispatch to find a cleaner.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Date"><TextInput type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+        <Field label={row.followUp ? "First visit" : "Date"}><TextInput type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></Field>
         <Field label="Start time" hint="On your company's clock."><TextInput type="time" required value={time} onChange={(event) => setTime(event.target.value)} /></Field>
+        {row.followUp ? (
+          <>
+            <Field label="Second visit"><TextInput type="date" required value={secondDate} onChange={(event) => setSecondDate(event.target.value)} /></Field>
+            <Field label="Start time" hint="Both visits are made together."><TextInput type="time" required value={secondTime} onChange={(event) => setSecondTime(event.target.value)} /></Field>
+          </>
+        ) : null}
       </div>
       {moved ? <Notice tone="warning" title="Agree this with the customer first">It isn&apos;t the time they asked for.</Notice> : null}
       <FormError message={error} />
@@ -385,13 +434,13 @@ function Sessions() {
                     {r.status === "active" ? <span className="block text-xs text-muted-foreground">Reached {STEP_WORDS[r.step] ?? r.step}</span> : null}
                     {r.blockers.length && r.status !== "confirmed" ? <span className="block max-w-[260px] text-xs text-muted-foreground">{r.blockers[0]}</span> : null}
                   </td>
-                  <td className="py-2 pr-3 text-muted-foreground">{r.when ?? "—"}<span className="block text-xs">{r.states.capacity === "held" ? "Held" : r.states.capacity === "committed" ? "Reserved" : r.states.capacity === "requested" ? "Preferred only" : r.states.capacity === "expired" ? "Hold ended" : ""}</span></td>
+                  <td className="py-2 pr-3 text-muted-foreground">{r.when ?? "—"}{r.pair ? <span className="block">{r.pair.when ? `Then ${r.pair.when}` : "Second visit not chosen"}</span> : null}<span className="block text-xs">{r.states.capacity === "held" ? "Held" : r.states.capacity === "committed" ? "Reserved" : r.states.capacity === "requested" ? "Preferred only" : r.states.capacity === "expired" ? "Hold ended" : ""}</span></td>
                   <td className="py-2 pr-3 text-muted-foreground">{{ not_required: "None now", pending: "Not started", started: "Started", processing: "Processing", succeeded: "Received", failed: "Didn't go through", simulated: "Simulated" }[r.states.payment] ?? r.states.payment}</td>
                   <td className="py-2 pr-3 text-muted-foreground">{r.campaign ? `${r.source ?? ""} · ${r.campaign}` : (r.source ?? "Direct")}</td>
                   <td className="py-2 text-right">
                     <span className="flex flex-wrap justify-end gap-1">
                       {canAct && r.confirmTime ? (
-                        <button type="button" onClick={() => setConfirming({ id: r.id, name: r.name ?? "this customer", asked: r.when ?? "", ...r.confirmTime! })} className={buttonVariants({ size: "xs" })}>
+                        <button type="button" onClick={() => setConfirming({ id: r.id, name: r.name ?? "this customer", asked: [r.when, r.pair?.when].filter(Boolean).join(" and "), ...r.confirmTime! })} className={buttonVariants({ size: "xs" })}>
                           Confirm time
                         </button>
                       ) : null}

@@ -17,7 +17,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { Definition, StepId } from "../../../convex/lib/booking/definition";
 import { WATCHED_KINDS, type FailureKind } from "../../../convex/lib/failures";
-import { progress as progressOf } from "../../../convex/lib/booking/logic";
+import { progress as progressOf, sizeComplete } from "../../../convex/lib/booking/logic";
 import { Ctx, type BookingActions, type BookingCtx, type Result, type SessionView } from "./context";
 import { BookingFooter, BookingHeader, EditorProvider, Notice, type CompanyFace, type EditorHooks } from "./parts";
 import { CheckoutStep, ConfirmationStep, DetailsStep } from "./step-finish";
@@ -53,11 +53,19 @@ export function resumeStep(view: SessionView | null, steps: StepId[]): StepId {
   if (paid(view)) return view.states.answers !== "complete" ? "details" : "checkout";
   if (!view.contact || view.outOfArea) return "location";
   const has = (s: StepId) => steps.includes(s);
-  if (has("size") && view.size.needed && !view.selection && (view.home.area === undefined && view.home.bedrooms === undefined && view.home.beds === undefined && view.home.units === undefined)) return "size";
+  // A link can name the service in advance; the size is still asked before its price means anything. None is an answer.
+  if (has("size") && view.size.needed && !sizeComplete(view.size, view.home) && !view.schedule) return "size";
+  if (view.oversize && !view.selection) return "size";
   if (!view.selection || !view.schedule || (!view.request && !view.accepted)) return "service";
   const detailsFirst = steps.indexOf("details") < steps.indexOf("checkout");
   if (detailsFirst && (view.states.answers !== "complete" || view.states.agreement === "pending")) return "details";
   return "checkout";
+}
+
+/** An answer the server gave in words rather than refused: whether it worked, and why not. */
+function answered(value: unknown): Result & { words?: string } {
+  const v = value as { ok?: boolean; why?: string; words?: string };
+  return v.ok === false ? { ok: false, why: v.why ?? "That didn't work. Please try again." } : { ok: true, ...(v.words ? { words: v.words } : {}) };
 }
 
 /** Mutations for a session, worded for the customer. `start` and `sign` go through Selestial's server. */
@@ -70,6 +78,10 @@ export function useSessionActions(token: string | null, server: { start: (postal
   const acceptQuote = useMutation(api.bookingSessions.acceptQuote);
   const setDetails = useMutation(api.bookingSessions.setDetails);
   const sendRequest = useMutation(api.bookingSessions.sendRequest);
+  const askForQuote = useMutation(api.bookingSessions.askForQuote);
+  const acknowledgePolicies = useMutation(api.bookingSessions.acknowledgePolicies);
+  const joinWaitlist = useMutation(api.bookingSessions.joinWaitlist);
+  const allowAutopay = useMutation(api.bookingSessions.allowAutopay);
   const confirm = useMutation(api.bookingSessions.confirm);
   const startPayment = useMutation(api.bookingSessions.startPayment);
   const checkPayment = useMutation(api.bookingSessions.checkPayment);
@@ -77,6 +89,12 @@ export function useSessionActions(token: string | null, server: { start: (postal
   const simulatePayment = useMutation(api.bookingSessions.simulatePayment);
   const updateAccess = useMutation(api.bookingSessions.updateAccess);
   const requestChange = useMutation(api.bookingSessions.requestChange);
+  const askCreditCode = useMutation(api.bookingSessions.askCreditCode);
+  const enterCreditCode = useMutation(api.bookingSessions.enterCreditCode);
+  const applyCredit = useMutation(api.bookingSessions.useCredit);
+  const enterReferral = useMutation(api.bookingSessions.enterReferral);
+  const shareCode = useMutation(api.bookingSessions.shareCode);
+  const stopCard = useMutation(api.bookingSessions.stopCard);
   const clientKey = useRef<string | null>(null);
   return useMemo<BookingActions>(() => {
     const t = token ?? "";
@@ -96,16 +114,22 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return r.ok ? { ok: true, inArea: (r.value as { inArea?: boolean }).inArea } : r;
       },
       setContact: async (c) => ok(await attempt(() => setContact({ token: t, ...c }))),
-      setHome: async (facts) => ok(await attempt(() => setHome({ token: t, ...facts }))),
-      selectService: async (sel) => ok(await attempt(() => selectService({ token: t, ...sel }))),
-      chooseTime: async (startsAt) => {
-        const r = await attempt(() => chooseTime({ token: t, startsAt }));
+      setHome: async (facts) => {
+        const r = await attempt(() => setHome({ token: t, ...facts }));
+        return r.ok ? { ok: true, oversize: (r.value as { oversize?: boolean } | null)?.oversize === true } : r;
+      },
+      selectService: async (sel) => {
+        const r = await attempt(() => selectService({ token: t, ...sel }));
+        return r.ok ? { ok: true, needs: (r.value as { needs?: string[] } | null)?.needs ?? [] } : r;
+      },
+      chooseTime: async (startsAt, visit) => {
+        const r = await attempt(() => chooseTime({ token: t, startsAt, ...(visit === 2 ? { visit } : {}) }));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "That time can't be held." } : { ok: true };
       },
-      acceptQuote: async (inputHash, grandTotalCents, dueNowCents) => {
-        const r = await attempt(() => acceptQuote({ token: t, inputHash, grandTotalCents, dueNowCents }));
+      acceptQuote: async (shown, startsAt, more) => {
+        const r = await attempt(() => acceptQuote({ token: t, inputHash: shown.inputHash, grandTotalCents: shown.grandTotalCents, dueNowCents: shown.dueNowCents, ...(shown.termsHash ? { termsHash: shown.termsHash } : {}), ...(startsAt !== undefined ? { startsAt } : {}), ...(more?.followUpStartsAt !== undefined ? { followUpStartsAt: more.followUpStartsAt } : {}), ...(more?.sameDayVersion !== undefined ? { sameDayVersion: more.sameDayVersion } : {}) }));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "The price changed." } : { ok: true };
@@ -117,6 +141,10 @@ export function useSessionActions(token: string | null, server: { start: (postal
       },
       sign: async (signerName, drawn, contentHash) => server.sign({ token: t, signerName, drawn, contentHash }).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) })),
       sendRequest: async () => ok(await attempt(() => sendRequest({ token: t }), failed)),
+      askForQuote: async (ask) => ok(await attempt(() => askForQuote({ token: t, ...ask }), failed)),
+      acknowledgePolicies: async (ids) => ok(await attempt(() => acknowledgePolicies({ token: t, ids }))),
+      joinWaitlist: async (email) => ok(await attempt(() => joinWaitlist({ token: t, email }))),
+      allowAutopay: async (allow, hash) => ok(await attempt(() => allowAutopay({ token: t, allow, hash }))),
       confirm: async () => {
         const r = await attempt(() => confirm({ token: t }), failed);
         if (!r.ok) return r;
@@ -151,9 +179,27 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return v.blockers?.length ? { ok: false, why: v.blockers.join(" ") } : { ok: true };
       },
       updateAccess: async (notes) => ok(await attempt(() => updateAccess({ token: t, notes }))),
+      askCreditCode: async () => {
+        const r = await attempt(() => askCreditCode({ token: t }));
+        return r.ok ? answered(r.value) : r;
+      },
+      enterCreditCode: async (code) => {
+        const r = await attempt(() => enterCreditCode({ token: t, code }));
+        return r.ok ? answered(r.value) : r;
+      },
+      useCredit: async (use) => ok(await attempt(() => applyCredit({ token: t, use }))),
+      enterReferral: async (code) => {
+        const r = await attempt(() => enterReferral({ token: t, code }));
+        return r.ok ? answered(r.value) : r;
+      },
+      shareCode: async () => {
+        const r = await attempt(() => shareCode({ token: t }));
+        return r.ok ? { ok: true, code: (r.value as { code?: string | null }).code ?? null } : r;
+      },
+      stopCard: async () => ok(await attempt(() => stopCard({ token: t }))),
       requestChange: async (kind, message) => ok(await attempt(() => requestChange({ token: t, kind, message }))),
     };
-  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange]);
+  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange, askCreditCode, enterCreditCode, applyCredit, enterReferral, shareCode, stopCard]);
 }
 
 export type SurfaceProps = {

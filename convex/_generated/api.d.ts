@@ -196,6 +196,7 @@ import type * as fieldOps from "../fieldOps.js";
 import type * as fieldTime from "../fieldTime.js";
 import type * as fileChecks from "../fileChecks.js";
 import type * as finance from "../finance.js";
+import type * as financeAutopay from "../financeAutopay.js";
 import type * as financeMessages from "../financeMessages.js";
 import type * as financeSquare from "../financeSquare.js";
 import type * as financeSquarePay from "../financeSquarePay.js";
@@ -1740,6 +1741,7 @@ declare const fullApi: ApiFromModules<{
   fieldTime: typeof fieldTime;
   fileChecks: typeof fileChecks;
   finance: typeof finance;
+  financeAutopay: typeof financeAutopay;
   financeMessages: typeof financeMessages;
   financeSquare: typeof financeSquare;
   financeSquarePay: typeof financeSquarePay;

@@ -12,7 +12,10 @@ import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { noteReturn, noteTouch } from "./lib/marketing/records";
 import { upgradeDefinition } from "./lib/booking/definition";
+import { capabilityOn } from "./lib/booking/capabilities";
+import { applyWanted, wantedValidator } from "./lib/booking/entry";
 import { funnel } from "./lib/booking/funnel";
+import { codeFor } from "./lib/booking/referral";
 import { inArea, load, recalc, agreementFor } from "./lib/booking/session";
 import { newToken, OPEN_SESSION_LIFE, sessionForToken, tokenHash } from "./lib/booking/tokens";
 import { bookingPostalCode } from "./lib/booking/area";
@@ -132,7 +135,7 @@ export const returned = serverMutation({
  * once. A visitor may start a few bookings an hour; a page may start a few hundred.
  */
 export const start = serverMutation({
-  args: { handle: v.string(), slug: v.string(), postalCode: v.string(), attribution: attributionValidator, visitorKey: v.string() },
+  args: { handle: v.string(), slug: v.string(), postalCode: v.string(), attribution: attributionValidator, visitorKey: v.string(), /** What the link named: a service, a size and a schedule the page offers. */ wanted: v.optional(wantedValidator) },
   handler: async (ctx, args) => {
     const found = await published(ctx, args.handle, args.slug);
     if (!found) throw userError("This booking page isn't available.", "not_found");
@@ -172,7 +175,12 @@ export const start = serverMutation({
       createdAt: now,
       updatedAt: now,
     });
-    void settings;
+    const sentBy = args.wanted?.ref && capabilityOn(settings, "referrals") ? await codeFor(ctx, company._id, args.wanted.ref) : null;
+    if (sentBy) await ctx.db.patch(sessionId, { referral: { codeId: sentBy._id, at: now } });
+    if (args.wanted) {
+      const opened = (await ctx.db.get(sessionId))!;
+      await applyWanted(ctx, opened, await load(ctx, opened, company), args.wanted);
+    }
     // A Marketing campaign's tracking code in utm_campaign: an exact match, one touch per session.
     const content = (args.attribution.content ?? "").replace(/[^\w .:/-]/g, "").trim().slice(0, 80);
     await noteTouch(ctx, { companyId: company._id, campaignWord: campaignWord(args.attribution) || def.attribution.campaign, ...(args.attribution.platformId ? { platformId: args.attribution.platformId } : {}), kind: "booking_session", recordId: sessionId, ...(args.attribution.clickKind ? { clickKind: args.attribution.clickKind } : {}), ...(content && !/@|\d{7,}/.test(content) ? { content } : {}), at: now });

@@ -9,6 +9,7 @@ import type { Actor } from "../events";
 import { addLocalDays, startOfLocalDay } from "../time";
 import { ENGINE_VERSION, quote, type PropertyPrice, type Quote, type QuoteInput } from "./engine";
 import { canonical, inputHash } from "./store";
+import { scopeFor, type ChosenSpace } from "./spaces";
 import type { Spec } from "./spec";
 
 /**
@@ -81,8 +82,8 @@ export async function saveQuote(ctx: MutationCtx, input: { companyId: Id<"compan
 }
 
 /** The scope a visit carries from its service: the description and every included task, in words the crew reads. */
-export function visitScope(spec: Spec): string {
-  const tasks = spec.included.map((item) => `- ${item.section ? `${item.section}: ` : ""}${item.label}`);
+export function visitScope(spec: Spec, spaces?: readonly ChosenSpace[]): string {
+  const tasks = scopeFor(spec, spaces).map((item) => `- ${item.section ? `${item.section}: ` : ""}${item.label}`);
   const excluded = spec.excluded.length ? `\nNot included: ${spec.excluded.join("; ")}.` : "";
   return `${spec.summary || spec.name}${tasks.length ? `\n${tasks.join("\n")}` : ""}${excluded}`.slice(0, 2000);
 }

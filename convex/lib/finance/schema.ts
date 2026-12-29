@@ -382,6 +382,8 @@ export const financeTables = {
     coveredJobIds: v.optional(v.array(v.id("jobs"))),
     /** Which line bills which covered visit, so a line taken off a draft frees its visit to be invoiced on its own. */
     coveredLines: v.optional(v.array(v.object({ lineId: v.string(), jobId: v.id("jobs") }))),
+    /** A service plan's later visit, or one of its months: which days it pays for (convex/servicePlans.ts billMonths). It lists no visits. */
+    servicePlan: v.optional(v.object({ planId: v.id("servicePlans"), month: v.optional(v.object({ from: v.string(), through: v.string() })) })),
     /** The plan and calendar month (YYYY-MM) a monthly invoice was drafted for. */
     monthly: v.optional(v.object({ planId: v.id("recurringPlans"), month: v.string() })),
     /** A fixed monthly fee: the contract and calendar month it bills (convex/lib/commercial/feeDrafts.ts). It lists no visits. */
@@ -396,7 +398,8 @@ export const financeTables = {
     .index("by_company_issued", ["companyId", "issuedAt"])
     .index("by_company_due", ["companyId", "status", "dueAt"])
     .index("by_status_due", ["status", "dueAt"])
-    .index("by_publicId", ["publicId"]),
+    .index("by_publicId", ["publicId"])
+    .index("by_company_service_plan", ["companyId", "servicePlan.planId", "createdAt"]),
 
   /**
    * Money a customer paid, or started to pay. A card payment is created when the customer starts paying
@@ -466,6 +469,12 @@ export const financeTables = {
         recordedBy: v.id("members"),
       }),
     ),
+    /**
+     * The customer's own permission this payment uses (paymentAuthorizations). On a payment they make themselves it saves
+     * the card for later; with `automatic`, Selestial charges the saved card and no customer is at the page.
+     */
+    authorizationId: v.optional(v.id("paymentAuthorizations")),
+    automatic: v.optional(v.boolean()),
     /** Why it failed or could not be confirmed, in words for a person. */
     problem: v.optional(v.string()),
     /** Refunds that went through, so the payment shows what is left to refund. */
@@ -495,6 +504,74 @@ export const financeTables = {
     // Payments that were ever disputed, read directly: a company's deletion check found an open dispute only among its
     // first 2,000 payments (platform review P5-012).
     .index("by_company_dispute", ["companyId", "dispute.status"]),
+
+  /**
+   * Credit a company owes a customer, to use on a booking (lib/booking/credit.ts). What is left is its amount less its uses;
+   * no total is stored, so none can drift.
+   */
+  customerCredits: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    cents: v.number(),
+    reason: v.string(),
+    source: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("referral"), referralId: v.id("referrals") })),
+    expiresAt: v.optional(v.number()),
+    /** Taken back by the Owner. What was already used stays used. */
+    withdrawn: v.optional(v.object({ at: v.number(), by: v.id("members") })),
+    createdAt: v.number(),
+  }).index("by_company_customer", ["companyId", "customerId"]),
+
+  /** Some of one credit, kept for one booking, then applied to its invoice or given back. */
+  creditUses: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    creditId: v.id("customerCredits"),
+    sessionId: v.id("bookingSessions"),
+    invoiceId: v.optional(v.id("invoices")),
+    cents: v.number(),
+    status: v.union(v.literal("reserved"), v.literal("applied"), v.literal("released")),
+    reservedUntil: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_session", ["companyId", "sessionId"])
+    .index("by_company_invoice", ["companyId", "invoiceId"])
+    .index("by_status_until", ["status", "reservedUntil"]),
+
+  /**
+   * A customer's permission to charge the card they paid with again, for one booking's balance or one plan
+   * (autopay.ts). Paying a deposit is never this by itself: it is its own box, ticked beside these exact words. Holds
+   * Stripe's ids for the customer and the card on the company's own account, never a card number.
+   */
+  paymentAuthorizations: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    /** What it covers. Nothing else is ever charged with it. */
+    scope: v.union(v.object({ kind: v.literal("booking"), sessionId: v.id("bookingSessions") }), v.object({ kind: v.literal("plan"), sessionId: v.id("bookingSessions"), planId: v.optional(v.id("servicePlans")) })),
+    /** The words the customer ticked, and their hash. */
+    words: v.string(),
+    wordsHash: v.string(),
+    /** The most one charge may be. More than this is asked for with a pay link instead. */
+    maxCents: v.number(),
+    /** A plan's first invoice, when what is left of it is another amount. */
+    firstMaxCents: v.optional(v.number()),
+    /** pending: the payment that saves the card hasn't arrived. unavailable: Stripe didn't save the card. */
+    status: v.union(v.literal("pending"), v.literal("active"), v.literal("stopped"), v.literal("unavailable")),
+    stripe: v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) }),
+    grantedAt: v.number(),
+    /** When its next charge should be looked at. Set by a completed visit or a plan's date, cleared once it is settled. */
+    collectAt: v.optional(v.number()),
+    /** The invoice that look is for. */
+    collectInvoiceId: v.optional(v.id("invoices")),
+    stopped: v.optional(v.object({ at: v.number(), by: v.union(v.literal("customer"), v.id("members")) })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_session", ["companyId", "scope.sessionId"])
+    .index("by_company_plan", ["companyId", "scope.planId"])
+    .index("by_collect", ["collectAt"]),
 
   /** Money given back on one payment. A Stripe refund follows Stripe's answer; a manual one is recorded. */
   refunds: defineTable({
@@ -963,7 +1040,9 @@ export const financeTables = {
     reason: v.string(),
     /** The refund this credit came with, when it did. */
     refundId: v.optional(v.id("refunds")),
-    by: v.id("members"),
+    /** The customer's own credit, used on an online booking. No member added it. */
+    customerCredit: v.optional(v.boolean()),
+    by: v.optional(v.id("members")),
     at: v.number(),
     reversed: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string() })),
   })
