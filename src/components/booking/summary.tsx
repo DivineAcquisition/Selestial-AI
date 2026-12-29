@@ -110,7 +110,7 @@ export function SummaryDetails({ summary, showIncluded }: { summary: Summary; sh
       {showIncluded && !summary.visits && summary.itemCount ? (
         <section aria-label="What's included">
           <p className="mb-2 flex items-center gap-2 text-base font-semibold">
-            <CheckCircle className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> What&apos;s included
+            <CheckCircle className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {summary.firstName ? `In the first visit: ${summary.firstName}` : "What's included"}
             <span className="text-sm font-normal text-[color:var(--bk-muted-text)]">({summary.itemCount})</span>
           </p>
           <IncludedList sections={summary.sections} count={summary.itemCount} />

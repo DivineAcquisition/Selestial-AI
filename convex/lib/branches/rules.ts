@@ -118,6 +118,7 @@ export const BY = {
   recurringPlanVersions: ["planId"],
   recurringPlans: ["propertyId"],
   refunds: ["invoiceId", "customerId"],
+  paymentAuthorizations: ["customerId"],
   replyReadings: ["assignmentId", "cleanerId"],
   retentionActions: ["caseId"],
   retentionCases: ["propertyId", "jobId", "customerId"],
@@ -223,7 +224,7 @@ export const READABLE = [
 export const WHOLE = [
   "branches",
   "agentRuntimeCompany", "agentRuntimeSettings", "agreementTemplateVersions", "agreementTemplates", "bookingExperienceVersions",
-  "bookingExperiences", "bookingImages", "bookingSettings", "bookingWaitlist", "paymentAuthorizations", "checklistTemplates", "companyFacts", "companyKnowledge", "companySetups",
+  "bookingExperiences", "bookingImages", "bookingSettings", "bookingWaitlist", "checklistTemplates", "companyFacts", "companyKnowledge", "companySetups",
   "complianceProfiles", "consentDisclosures", "customWorkflowRevisions", "customWorkflows", "emailDomains", "emailSenders", "emailSettings",
   "expenseRules", "financeSettings", "googleSettings", "impactAssumptions", "knowledgeCollections", "knowledgeEntries", "knowledgePassages",
   "knowledgeSources", "knowledgeVersions", "objectiveSettings", "onboardingConfigs", "payReleaseSettings", "performanceGoals", "permissions",

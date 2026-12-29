@@ -242,6 +242,10 @@ function bookingView(step: BookingStep): SessionView {
     home,
     offers: [
       {
+        id: BOOKING.service.key,
+        pair: null,
+        plan: null,
+        firsts: [],
         serviceKey: BOOKING.service.key,
         serviceName: spec.name,
         summary: spec.summary,

@@ -310,6 +310,8 @@ export const selectService = bookingMutation({
     serviceKey: v.string(),
     /** A two-visit offer of this form, by id. `serviceKey` is then its first service. */
     pairId: v.optional(v.string()),
+    /** A plan's first visit is this service instead, one the form offers for it. */
+    firstKey: v.optional(v.string()),
     condition: v.optional(v.string()),
     schedule: v.optional(v.string()),
     units: v.optional(v.number()),
@@ -330,6 +332,7 @@ export const selectService = bookingMutation({
     if (pair && args.schedule !== undefined) throw userError("Two visits are booked together. Choose a single service to repeat it.");
     if (L.policyFor({ serviceKey: row.service.key, pairId: args.pairId }).missing) throw userError("The payment terms for this service are unavailable. Choose another, or contact the company.");
     if (args.condition !== undefined && !spec.modifiers.condition.levels.some((l) => l.id === args.condition)) throw userError("Choose one of the conditions shown.");
+    if (args.firstKey !== undefined && (pair || row.offered.repeat?.firstKey !== args.firstKey || !L.firsts.some((r) => r.service.key === args.firstKey))) throw userError("That first visit isn't offered any more. Please choose again.");
     if (args.schedule !== undefined && !spec.modifiers.recurring.options.some((o) => o.schedule === args.schedule)) throw userError("Choose one of the schedules shown.");
     for (const a of args.addOns) {
       const addOn = spec.addOns.find((x) => x.id === a.id);
@@ -356,7 +359,7 @@ export const selectService = bookingMutation({
       answers[id] = typeof value === "string" ? plain(value, q.label, 500) : value;
     }
     await ctx.db.patch(ctx.session._id, {
-      selection: { serviceKey: args.serviceKey, ...(pair ? { pairId: pair.pair.id } : {}), ...(args.condition ? { condition: args.condition } : {}), ...(args.schedule ? { schedule: args.schedule } : {}), ...(args.units !== undefined ? { units: args.units } : {}), ...(spaces ? { spaces } : {}), addOns: args.addOns.filter((a) => a.quantity > 0), answers },
+      selection: { serviceKey: args.serviceKey, ...(pair ? { pairId: pair.pair.id } : {}), ...(args.firstKey ? { firstKey: args.firstKey } : {}), ...(args.condition ? { condition: args.condition } : {}), ...(args.schedule ? { schedule: args.schedule } : {}), ...(args.units !== undefined ? { units: args.units } : {}), ...(spaces ? { spaces } : {}), addOns: args.addOns.filter((a) => a.quantity > 0), answers },
       ...(spaces ? { spacesBefore: [...before.filter((row) => row.serviceKey !== args.serviceKey), { serviceKey: args.serviceKey, spaces }].slice(-12) } : {}),
     });
     const after = await recalc(ctx, ctx.session._id);
@@ -622,7 +625,7 @@ export const allowAutopay = bookingMutation({
   handler: async (ctx, args) => {
     if (args.allow) {
       const L = await load(ctx, ctx.session, ctx.company);
-      const offer = await autopayOffer(ctx, L, ctx.session.quote ?? null);
+      const offer = await autopayOffer(ctx, L, ctx.session.quote ?? null, ctx.session.schedule?.date);
       if (!offer || offer.hash !== args.hash) throw userError("What you would allow changed. Please read it again.");
     }
     // A card form that is already open saves the card or doesn't: it is closed, and the page opens the right one.

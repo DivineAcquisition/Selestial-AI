@@ -17,6 +17,7 @@ import { literals } from "../statuses";
 import { capabilitiesValidator } from "./capabilities";
 import { definitionValidator, experienceKindValidator, stepIdValidator } from "./definition";
 import { pairQuoteValidator } from "./pairs";
+import { planQuoteValidator } from "./repeat";
 
 export const EXPERIENCE_STATUSES = ["draft", "published", "unpublished", "archived"] as const;
 export type ExperienceStatus = (typeof EXPERIENCE_STATUSES)[number];
@@ -162,6 +163,8 @@ export const sessionQuoteValidator = v.object({
   termsHash: v.optional(v.string()),
   /** Two visits sold together: the amounts above are for both, the service, length and crew for the first (pairs.ts). */
   pair: v.optional(pairQuoteValidator),
+  /** Starting a plan: the amounts above are for its first visit or month, and this is what comes after (repeat.ts). */
+  plan: v.optional(planQuoteValidator),
   computedAt: v.number(),
 });
 export type SessionQuote = typeof sessionQuoteValidator.type;
@@ -269,6 +272,8 @@ export const bookingTables = {
         schedule: v.optional(v.string()),
         /** A two-visit offer of the form, by id. `serviceKey` is then its first service, and every other choice is the first visit's. */
         pairId: v.optional(v.string()),
+        /** Starting a plan with another service for its first visit, by key. */
+        firstKey: v.optional(v.string()),
         /** For a per-unit service (rooms, windows): how many. */
         units: v.optional(v.number()),
         /** For a focused clean: the spaces chosen, and how many of each. */
@@ -290,6 +295,8 @@ export const bookingTables = {
     policiesAccepted: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), at: v.number() }))),
     /** They ticked the box to have the rest charged to today's card: the hash of the exact words, and when (lib/finance/autopay.ts). */
     autopay: v.optional(v.object({ hash: v.string(), at: v.number() })),
+    /** The plan this booking started (lib/booking/enroll.ts). */
+    planId: v.optional(v.id("servicePlans")),
     /** What they wrote when asking for a custom quote. For the office, never for analytics. */
     quoteNotes: v.optional(v.string()),
     /** The same-day words this customer accepted, for that date. Cleared when the date changes. */

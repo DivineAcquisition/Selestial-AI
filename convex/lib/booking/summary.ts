@@ -47,6 +47,8 @@ export type BookingSummary = {
   property: { label: string; value: string }[];
   /** Two visits sold together: each one's own name, tasks and time. Everything above is then the first's, or for both. */
   visits?: BookingSummary[];
+  /** A plan whose first visit is another service: that one's name. The tasks above are the first visit's. */
+  firstName?: string;
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -120,6 +122,8 @@ export function laterVisit(spec: Spec, input: QuoteInput): number | null {
   delete next.date;
   delete next.dayFullnessPercent;
   delete next.rush;
+  // A form's promotion is for this booking, not for every visit after it.
+  delete next.promotionId;
   return runQuote(spec, next).totalCents;
 }
 

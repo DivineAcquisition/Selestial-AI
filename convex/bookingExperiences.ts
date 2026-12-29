@@ -441,7 +441,7 @@ export const sessions = companyQuery({
         /** Paid, but the time couldn't be kept: a person settles one, starting from what the customer asked for. */
         confirmTime:
           s.timeToConfirm && !s.test && s.schedule
-            ? { date: s.schedule.date, minute: localParts(s.schedule.startsAt, tz).minute, followUp: s.quote?.pair && s.followUp ? { date: s.followUp.date, minute: localParts(s.followUp.startsAt, tz).minute } : null }
+            ? { date: s.schedule.date, minute: localParts(s.schedule.startsAt, tz).minute, ...(s.quote?.pair && s.followUp ? { followUp: { date: s.followUp.date, minute: localParts(s.followUp.startsAt, tz).minute } } : {}) }
             : null,
         canRecover: !s.test && s.status === "active" && Boolean(s.contact?.email) && !s.recoveryOfferedAt,
         createdAt: s.createdAt,

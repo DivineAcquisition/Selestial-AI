@@ -342,7 +342,14 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             description="For customers who agree to it when they pay a deposit. Their saved card is charged once, after you review the finished visit. A declined card goes to the pay link. Choose it on each deposit above."
             bordered
           />
-          {state.capabilities.auto_balance && !rules.savedCards.ready ? <Notice tone="warning" title="Customers aren't offered this yet">{rules.savedCards.why}</Notice> : null}
+          <CheckboxRow
+            checked={state.capabilities.plans === true}
+            onCheckedChange={(plans) => set({ capabilities: { ...state.capabilities, plans } })}
+            title="Recurring visits and monthly plans"
+            description="Customers can start a plan online for the services you choose on a form. Their first visit is booked, their agreement is kept word for word, and the plan appears in Clients, where you pause, change or end it."
+            bordered
+          />
+          {(state.capabilities.auto_balance || state.capabilities.plans) && !rules.savedCards.ready ? <Notice tone="warning" title="Cards can't be saved yet">{rules.savedCards.why}</Notice> : null}
 
           <h3 className="pt-2 font-medium text-strong">Booking agreements</h3>
           {rules.templates.length === 0 ? <Notice tone="info" title="No approved customer templates">Approve a customer agreement template in Company Agreements first.</Notice> : null}

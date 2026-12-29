@@ -22,6 +22,7 @@ import { sha256 } from "../agreements/hash";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { recompute } from "./ledger";
 import { dollars } from "./money";
+import { invoiceForVisit } from "./planBilling";
 import { MIN_CENTS } from "./provider";
 import { dueAfterDays, settingsOf, settingsRow } from "./settings";
 import { stripeConfig } from "./stripe";
@@ -59,7 +60,7 @@ export async function savedCardState(ctx: Ctx, companyId: Id<"companies">): Prom
   return { ready: false, why: "Finish connecting Stripe in Revenue first." };
 }
 
-export type AutopayOffer = { words: string; hash: string; maxCents: number };
+export type AutopayOffer = { words: string; hash: string; maxCents: number; /** A plan's first invoice, when what is left of it is another amount. */ firstMaxCents?: number };
 
 /** The words for one booking's balance. They name everything the permission is for, so other terms are another permission. */
 export function balanceWords(input: { company: string; balanceCents: number; visits: number }): AutopayOffer {
@@ -89,6 +90,7 @@ export async function grant(
     words: input.offer.words,
     wordsHash: input.offer.hash,
     maxCents: input.offer.maxCents,
+    ...(input.offer.firstMaxCents !== undefined ? { firstMaxCents: input.offer.firstMaxCents } : {}),
     status: "pending",
     stripe: input.account,
     grantedAt: input.at,
@@ -107,7 +109,15 @@ export async function cardSaved(ctx: MutationCtx, payment: Doc<"payments">, save
 }
 
 /** The permission that covers this invoice, if the customer gave one for it. */
-export async function authorizationFor(ctx: Ctx, invoice: Pick<Doc<"invoices">, "companyId" | "customerId" | "bookingSessionId">): Promise<Doc<"paymentAuthorizations"> | null> {
+export async function authorizationFor(ctx: Ctx, invoice: Pick<Doc<"invoices">, "companyId" | "customerId" | "bookingSessionId" | "servicePlan">): Promise<Doc<"paymentAuthorizations"> | null> {
+  if (invoice.servicePlan) {
+    const planId = invoice.servicePlan.planId;
+    const rows = await ctx.db
+      .query("paymentAuthorizations")
+      .withIndex("by_company_plan", (q) => q.eq("companyId", invoice.companyId).eq("scope.planId", planId))
+      .take(20);
+    return rows.find((row) => row.status === "active" && row.customerId === invoice.customerId) ?? null;
+  }
   if (!invoice.bookingSessionId) return null;
   const rows = await ctx.db
     .query("paymentAuthorizations")
@@ -198,7 +208,8 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
     if (open.some((p) => Date.now() - p.createdAt > PAYING_NOW)) await ctx.scheduler.runAfter(0, internal.financeAutopay.closeOpen, { invoiceId });
     return later(5 * MINUTE, "The customer has a payment open for this invoice.");
   }
-  if (owed > authorization.maxCents) return done(await ask(ctx, invoice, `${dollars(owed)} is more than the ${dollars(authorization.maxCents)} the customer agreed to.`));
+  const most = invoice.bookingSessionId ? (authorization.firstMaxCents ?? authorization.maxCents) : authorization.maxCents;
+  if (owed > most) return done(await ask(ctx, invoice, `${dollars(owed)} is more than the ${dollars(most)} the customer agreed to.`));
   if (owed < MIN_CENTS.stripe) return done({ state: "person", why: "What is left is less than Stripe takes for a card." });
 
   const now = Date.now();
@@ -244,7 +255,7 @@ export async function requestByLink(ctx: MutationCtx, invoice: Doc<"invoices">, 
     companyId: invoice.companyId,
     agent: "sales",
     title: `Saved card not charged: ${dollars(invoice.totals.balanceCents)} on ${invoice.number ?? "an invoice"}`.slice(0, 200),
-    nextAction: `${why} Send the customer the invoice's pay link from Revenue. Their booking page shows it too. Nothing more is charged by itself.`.slice(0, 500),
+    nextAction: `${why} Send the customer the invoice's pay link from Revenue. ${invoice.servicePlan ? "Their plan's visits go on unless you pause it in Clients." : "Their booking page shows it too."} Nothing more is charged for this by itself.`.slice(0, 500),
     dueAt: now + 24 * 60 * MINUTE,
     completionCondition: "The invoice is paid, or another arrangement is recorded on it.",
     ...(invoice.bookingSessionId ? { about: { table: "bookingSessions" as const, id: invoice.bookingSessionId } } : { about: { table: "customers" as const, id: invoice.customerId } }),
@@ -264,8 +275,19 @@ export async function automaticSettled(ctx: MutationCtx, payment: Doc<"payments"
   }
 }
 
-/** A visit was finished and reviewed: what its invoice still asks for is looked at now, and again by the sweep if this is lost. */
+/** Looks at an invoice whose time has come now, and again by the sweep if this is lost. Nothing happens without a permission. */
+export async function collectSoon(ctx: MutationCtx, invoiceId: Id<"invoices">): Promise<void> {
+  const invoice = await ctx.db.get(invoiceId);
+  const authorization = invoice ? await authorizationFor(ctx, invoice) : null;
+  if (!authorization) return;
+  await ctx.db.patch(authorization._id, { collectAt: Date.now(), collectInvoiceId: invoiceId, updatedAt: Date.now() });
+  await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId });
+}
+
+/** A visit was finished and reviewed: what its invoice still asks for is looked at. A plan's visit gets its invoice first. */
 export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  const planned = await invoiceForVisit(ctx, job);
+  if (planned) return collectSoon(ctx, planned);
   const session = job.purchase
     ? await ctx.db.get(job.purchase.sessionId)
     : await ctx.db
@@ -275,11 +297,7 @@ export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise
         .then((rows) => rows.find((row) => row.status !== "void" && row.bookingSessionId))
         .then((invoice) => (invoice?.bookingSessionId ? ctx.db.get(invoice.bookingSessionId) : null));
   const invoice = session?.invoiceId ? await ctx.db.get(session.invoiceId) : null;
-  if (!invoice || invoice.companyId !== job.companyId) return;
-  const authorization = await authorizationFor(ctx, invoice);
-  if (!authorization) return;
-  await ctx.db.patch(authorization._id, { collectAt: Date.now(), collectInvoiceId: invoice._id, updatedAt: Date.now() });
-  await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId: invoice._id });
+  if (invoice && invoice.companyId === job.companyId) await collectSoon(ctx, invoice._id);
 }
 
 /** The customer, or the company for them, takes the permission back. A charge already with Stripe is not undone by it. */

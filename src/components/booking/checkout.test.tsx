@@ -178,7 +178,7 @@ describe("after it is sent", () => {
 describe("one booking says one thing", () => {
   const money = { grandTotalCents: 22000, dueNowCents: 11000, balanceCents: 11000 };
   const split = describeOutcome({ reason: null, pendingDate: false, reserves: true, quote: { outcome: "firm", ...money, balanceTerms: "Invoiced after the visit" } });
-  const offer = { serviceKey: "home", serviceName: "Standard clean", name: "Standard clean", summary: "", blurb: "", benefits: [], badge: "", featured: false, included: [], excluded: [], per: "visit", outcome: "firm", ...money, fromCents: null, reasons: [], missing: [], pendingDate: false, outcomeFor: split, request: null, extras: [], conditions: [], frequencies: [], questions: [], unitWord: null, spaces: [], needs: [], savings: null as { cents: number; wasCents: number; label: string } | null };
+  const offer = { id: "home", pair: null, plan: null, firsts: [], serviceKey: "home", serviceName: "Standard clean", name: "Standard clean", summary: "", blurb: "", benefits: [], badge: "", featured: false, included: [], excluded: [], per: "visit", outcome: "firm", ...money, fromCents: null, reasons: [], missing: [], pendingDate: false, outcomeFor: split, request: null, extras: [], conditions: [], frequencies: [], questions: [], unitWord: null, spaces: [], needs: [], savings: null as { cents: number; wasCents: number; label: string } | null };
   const reserved = { date: "2027-01-04", startsAt: Date.UTC(2027, 0, 4, 15), windowMinutes: 60, preferredOnly: false, label: "Monday, January 4", windowLabel: "Arrives 10:00 AM–11:00 AM" };
   const step = (patch: Record<string, unknown>) => {
     mocks.attempt.mockReturnValue(undefined);

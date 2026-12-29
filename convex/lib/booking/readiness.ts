@@ -8,6 +8,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
+import { savedCardAccount, savedCardState } from "../finance/autopay";
 import { onlinePaymentState } from "../finance/provider";
 import { businessSettingsOf } from "../settings/business";
 import { startingCents } from "../services/engine";
@@ -64,14 +65,34 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   }
   if (def.services.featuredKey && shown.every((s) => s.serviceKey !== def.services.featuredKey)) warn("The featured service is hidden, so nothing is featured.", "experience", "services");
 
+  // Services whose plans start online, with what still stands in the way of one that is set to.
+  const plansStart = new Set<Spec>();
+  if (def.behavior.mode === "instant") {
+    for (const offered of def.services.offered) {
+      const found = catalog.get(offered.serviceKey);
+      const rule = offered.repeat;
+      if (offered.hidden || !rule || !found) continue;
+      const field = `service:${offered.serviceKey}`;
+      const stays = (why: string, fix: Fix) => warn(`"${found.name}" is set to start plans online, but customers still send a request: ${why}`, fix, field);
+      const policyId = policyIdFor(def, offered.serviceKey);
+      const policy = settings.paymentPolicies.find((p) => p.id === policyId);
+      if (!capabilityOn(settings, "plans")) stays("recurring visits and monthly plans are switched off in the booking rules.", "booking_rules");
+      else if (found.spec.pricing.method === "recurring_package" && found.spec.pricing.basis !== "schedule") stays("this package has a number of visits a month but no schedule to book them by.", "services");
+      else if (rule.collect === "card" && (!policy || policy.kind === "none")) stays("a card is only saved with a payment, and nothing is paid when booking.", "booking_rules");
+      else if (rule.collect === "card" && !(await savedCardAccount(ctx, company._id))) stays((await savedCardState(ctx, company._id)).why ?? "a card can't be saved yet.", "finance");
+      else if (rule.firstKey && !catalog.get(rule.firstKey)) block(`The first visit chosen for "${found.name}" isn't published in Services.`, "services", field);
+      else plansStart.add(found.spec);
+    }
+  }
   if (def.behavior.mode === "instant" && specs.length) {
-    const bookable = specs.filter((spec) => !instantBlocker(spec, null));
+    const bookable = specs.filter((spec) => plansStart.has(spec) || !instantBlocker(spec, null));
     if (!bookable.length) block("None of the offered services can be booked instantly. Switch to an estimate or walkthrough request, or offer a service with a set price.", "experience", "behavior.mode");
+    const startsOnline = (spec: Spec) => plansStart.has(spec);
     for (const spec of specs) {
-      const why = instantBlocker(spec, null);
+      const why = startsOnline(spec) ? null : instantBlocker(spec, null);
       if (why) warn(`"${spec.name}": ${why} Customers who choose it send a request instead.`, "services");
       else if (spec.pricing.method === "hourly_per_cleaner" || spec.pricing.method === "hourly_per_crew") warn(`"${spec.name}" is priced by the hour, so customers see an estimate and send a request.`, "services");
-      if (spec.modifiers.recurring.enabled && def.services.showFrequencies) warn(`"${spec.name}" offers recurring schedules. Choosing one sends a request, because recurring visits and billing aren't connected yet.`, "services");
+      if (spec.modifiers.recurring.enabled && def.services.showFrequencies && !startsOnline(spec)) warn(`"${spec.name}" offers recurring schedules. Choosing one sends a request, because recurring visits and billing aren't connected yet.`, "services");
     }
   }
 
@@ -234,13 +255,16 @@ export async function offerNotes(ctx: QueryCtx, company: Doc<"companies">, def: 
   const works = await anyoneWorks(ctx, company._id);
   // Without a ready cleaner, the Owner can still take bookings in the opening hours, one visit at a time.
   const holds = settings.scheduling.mode === "capacity" && (works || settings.scheduling.payForPreferred === true);
+  const cards = def.services.offered.some((o) => o.repeat) && (await savedCardAccount(ctx, company._id)) !== null;
   const request = (badge: string, why: string, fix: Fix): OfferNote => ({ kind: "request", badge, why, fix });
   for (const offered of def.services.offered) {
     const spec = catalog.get(offered.serviceKey)?.spec;
     if (!spec) continue;
     const id = policyIdFor(def, offered.serviceKey);
     const policy = settings.paymentPolicies.find((p) => p.id === id);
-    const blocked = instantBlocker(spec, null);
+    // A plan that starts online is a booking like any other here; what still stops one is on the checklist.
+    const startsPlan = spec.pricing.method === "recurring_package" && spec.pricing.basis === "schedule" && offered.repeat !== undefined && capabilityOn(settings, "plans") && (offered.repeat.collect === "link" || (policy !== undefined && policy.kind !== "none" && cards));
+    const blocked = startsPlan ? null : instantBlocker(spec, null);
     out[offered.serviceKey] =
       def.behavior.mode !== "instant"
         ? request(def.behavior.mode === "estimate_request" ? "Request an estimate" : "Request a walkthrough", "This form sends requests. Choose \"Book instantly\" under How it books to take bookings.", "experience")

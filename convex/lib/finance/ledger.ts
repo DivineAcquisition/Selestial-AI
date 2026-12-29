@@ -50,7 +50,9 @@ export async function liveInvoiceForJob(ctx: QueryCtx | MutationCtx, job: Pick<D
  * Whether a contract's fixed monthly fee already pays for this visit. Its price is then only what the crew's pay is worked
  * out from, and it is never invoiced, before or after the month's invoice exists.
  */
-export async function paidByFee(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<boolean> {
+export async function paidByFee(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId" | "planId" | "planDate">): Promise<boolean> {
+  // A visit of a service plan charged by the month, on a day of its series. Extra work on another day is billed as any visit.
+  if (job.planId && job.planDate && (await ctx.db.get(job.planId))?.billing?.kind === "monthly") return true;
   const visit = await ctx.db
     .query("planVisits")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))

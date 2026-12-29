@@ -33,6 +33,8 @@ export type BookingFacts = {
   schedule?: string;
   /** For a focused clean: the spaces chosen. Only their rooms are in the agreement. */
   spaces?: { id: string; quantity: number }[];
+  /** Starting a plan: today's price is for its first visit or month, and each later one has its own. */
+  plan?: { monthly: boolean; laterCents: number };
   /** Two visits sold together: the offer's name, the second service, how long after the first it may be, and its own time. */
   second?: { name: string; spec: Spec; days: string; startsAt?: number; windowMinutes?: number };
 };
@@ -75,6 +77,11 @@ export function bookingTerms(facts: BookingFacts): Terms {
       terms.serviceWindow = facts.windowMinutes > 0 ? `Arrival between ${fmt(facts.startsAt)} and ${fmt(facts.startsAt + facts.windowMinutes * 60_000)}` : `Starting at ${fmt(facts.startsAt)}`;
     }
   }
+  if (facts.plan && facts.priceCents != null && facts.priceCents !== facts.plan.laterCents) {
+    terms.fixedMonthlyFee = `${formatCents(facts.priceCents)} for the first ${facts.plan.monthly ? "month" : "visit"}, then ${formatCents(facts.plan.laterCents)} ${facts.plan.monthly ? "each calendar month" : "for each visit"}`;
+    terms.pricePerVisitCents = "";
+  }
+  if (facts.plan?.monthly) terms.monthlyTotalCents = facts.plan.laterCents;
   if (facts.second) Object.assign(terms, twoVisits(facts, facts.second));
   if (facts.elapsedMinutes) terms.visitDurationHours = Math.max(1, Math.round(facts.elapsedMinutes / 60));
   if (facts.accessNotes) terms.accessMethod = "As given by the customer when booking.";
@@ -129,7 +136,7 @@ export async function prepareAgreement(ctx: QueryCtx, companyId: Id<"companies">
   const rendered = render(type, terms, { kit: found.kit, titleOverride: found.template.title });
   if (rendered.unresolved.length) return { ok: false, why: "Some answers the agreement needs aren't set.", unresolved: rendered.unresolved };
   // A template that can only say a price for each visit would have the customer sign for the wrong amount.
-  if (facts.second && !rendered.markdown.includes(String(terms.fixedMonthlyFee))) return { ok: false, why: `"${found.template.title}" has no clause that can say one price for two visits. Add the "Price and payment" clause for a fixed fee, then approve it again.`, unresolved: [] };
+  if ((facts.second || facts.plan) && terms.fixedMonthlyFee && !rendered.markdown.includes(String(terms.fixedMonthlyFee))) return { ok: false, why: `"${found.template.title}" has no clause that can say ${facts.second ? "one price for two visits" : "a first price and a later one"}. Add the "Price and payment" clause for a fixed fee, then approve it again.`, unresolved: [] };
   return { ok: true, title: rendered.title, markdown: rendered.markdown, hash: contentHash(rendered.markdown), templateId: rule.templateId, templateVersion: found.version };
 }
 

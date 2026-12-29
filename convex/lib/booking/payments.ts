@@ -120,6 +120,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const today = sameDayStop(session, L);
   if (today) return { refused: today };
   if (policiesPending(session, L)) throw userError("Please acknowledge the policies first.");
+  if (await planPending(ctx, session, L)) return { refused: "Please read and agree to the plan's terms before paying." };
   if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : quote.pair ? "Choose a time for both visits first." : "Choose a time first.");
   if (session.agreementState === "pending") throw userError("Please sign the agreement first.");
   if (L.def.behavior.detailsTiming === "before_payment" && session.answersState !== "complete") throw userError("Please finish the property details first.");
@@ -191,12 +192,14 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   }
 
   // Ticked, for exactly these words: the card is saved with this payment for the rest of this booking and nothing else.
-  const offer = fresh.autopay && online.provider === "stripe" ? await autopayOffer(ctx, L, quote) : null;
-  if (fresh.autopay && offer?.hash !== fresh.autopay.hash) {
+  const offer = fresh.autopay && online.provider === "stripe" ? await autopayOffer(ctx, L, quote, fresh.schedule?.date) : null;
+  if (fresh.autopay && !quote.plan && offer?.hash !== fresh.autopay.hash) {
     await ctx.db.patch(session._id, { autopay: undefined });
     if (offer) return { refused: "The amount charged later changed. Please read and tick it again, or pay without it." };
   }
-  const authorizationId = offer && fresh.autopay ? await grant(ctx, { companyId: company._id, customerId, scope: { kind: "booking", sessionId: session._id }, offer, account: { accountId: account!.accountId!, livemode: account!.livemode }, at: fresh.autopay.at }) : undefined;
+  // A plan paid by link keeps no card.
+  const saves = offer && fresh.autopay && (!quote.plan || quote.plan.collect === "card") ? offer : null;
+  const authorizationId = saves && fresh.autopay ? await grant(ctx, { companyId: company._id, customerId, scope: { kind: quote.plan ? "plan" : "booking", sessionId: session._id }, offer: saves, account: { accountId: account!.accountId!, livemode: account!.livemode }, at: fresh.autopay.at }) : undefined;
 
   const paymentId =
     online.provider === "square"
@@ -253,6 +256,7 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const today = sameDayStop(session, L);
   if (today) return stop(today);
   if (policiesPending(session, L)) return stop("Please acknowledge the policies before paying.");
+  if (await planPending(ctx, session, L)) return stop("The plan's terms changed, so nothing was charged. Please read and agree to them first.");
   if (session.capacityState !== "held") return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
   if (session.agreementState === "pending") return stop("Please sign the agreement before paying.");
   const online = await onlinePaymentState(ctx, session.companyId);
@@ -261,6 +265,12 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   // Never past two hours from when it was chosen, however often this is asked: a time can't be kept by not paying.
   await extendHolds(ctx, session.companyId, session._id, Date.now() + 20 * MINUTE, 120 * MINUTE);
   return { ok: true };
+}
+
+/** A plan starts only on terms the customer agreed to exactly as they read now. */
+async function planPending(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded): Promise<boolean> {
+  if (!session.quote?.plan) return false;
+  return (await autopayOffer(ctx, L, session.quote, session.schedule?.date))?.hash !== session.autopay?.hash || !session.autopay;
 }
 
 /** The booking page Square returns the customer to: an allowed Selestial address on a booking path, or nothing. */

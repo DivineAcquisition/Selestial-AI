@@ -279,7 +279,7 @@ function ServicesPanel({ def, change, data }: Props) {
       </Field>
       <PairList def={def} change={change} data={data} />
       <Toggle label="Show extras on the selected card" checked={def.services.showExtras} onChange={(v) => change((d) => void (d.services.showExtras = v))} />
-      <Toggle label="Show recurring schedules" description="Choosing one sends a request: recurring billing isn't connected yet." checked={def.services.showFrequencies} onChange={(v) => change((d) => void (d.services.showFrequencies = v))} />
+      <Toggle label="Show recurring schedules" description="Choosing one sends you a request, or starts the plan online where a service's card is set to." checked={def.services.showFrequencies} onChange={(v) => change((d) => void (d.services.showFrequencies = v))} />
     </Panel>
   );
 }
@@ -331,6 +331,42 @@ function ServicePayment({ def, change, data, index }: Omit<Props, "selected"> & 
         searchable="auto"
       />
     </Field>
+  );
+}
+
+/** Whether a repeating schedule or a monthly plan of this service starts by itself, how later amounts are paid, and how it ends. */
+function PlanRule({ def, change, data, index, monthly }: Omit<Props, "selected"> & { index: number; monthly: boolean }) {
+  const o = def.services.offered[index];
+  const rule = o.repeat;
+  const set = (patch: Partial<NonNullable<typeof rule>>) => change((d) => void (d.services.offered[index].repeat = { ...d.services.offered[index].repeat!, ...patch }));
+  const on = data.settings.capabilities?.plans === true;
+  return (
+    <Disclosure title={monthly ? "Monthly plan" : "Repeating visits"} summary={rule ? (on ? "Starts online" : "Set up here, switched off in the booking rules") : "Sent to you as a request"}>
+      <div className="grid gap-3">
+        <Toggle
+          label="Start it online"
+          description={`${monthly ? "The first month" : "The first visit"} is booked and paid like any visit, and the plan runs from there. Off: customers send a request and you set it up.`}
+          checked={rule !== undefined}
+          onChange={(v) => change((d) => { if (v) d.services.offered[index].repeat = { collect: "card", cancellation: "" }; else delete d.services.offered[index].repeat; })}
+        />
+        {rule ? (
+          <>
+            {on ? null : <Notice tone="warning" title="Customers still send a request">Turn on recurring visits and monthly plans in the <Link href={RULES} className="font-medium text-brand-300 hover:underline">booking rules</Link>.</Notice>}
+            <Field label="How later amounts are paid" hint={rule.collect === "card" ? "The card they pay with today is saved by Stripe, with their agreement. It needs a deposit or full payment when booking." : "Each amount becomes an invoice with a pay link."}>
+              <Select value={rule.collect} onValueChange={(next) => next && set({ collect: next })} options={[{ value: "card" as const, label: monthly ? "Charged to their card each month" : "Charged to their card after each visit" }, { value: "link" as const, label: "Invoiced, with a pay link" }]} />
+            </Field>
+            <Field label="How a customer ends the plan" hint="They agree to these exact words. Say how much notice you need. Don't promise a refund you don't give.">
+              <TextArea value={rule.cancellation} maxLength={400} rows={3} onChange={(e) => set({ cancellation: e.target.value })} />
+            </Field>
+            {monthly ? null : (
+              <Field label="Offer another service for the first visit" hint="For example a deep clean. Customers choose it if they want it, at that service's own price.">
+                <Select value={rule.firstKey ?? ""} onValueChange={(next) => set({ firstKey: next || undefined })} options={data.services.filter((s) => s.key !== o.serviceKey && s.method !== "recurring_package" && s.method !== "custom_quote").map((s) => ({ value: s.key, label: s.name }))} emptyLabel="No, always this service" placeholder="No, always this service" searchable="auto" />
+              </Field>
+            )}
+          </>
+        ) : null}
+      </div>
+    </Disclosure>
   );
 }
 
@@ -406,6 +442,7 @@ function ServiceCardPanel({ def, change, data, serviceKey }: Props & { serviceKe
           ) : null}
         </div>
       </div>
+      {def.behavior.mode === "instant" && svc && (svc.method === "recurring_package" || svc.schedules?.length) ? <PlanRule def={def} change={change} data={data} index={index} monthly={svc.method === "recurring_package"} /> : null}
       <CardLink def={def} data={data} serviceKey={serviceKey} frequencies={svc?.schedules ?? []} />
     </Panel>
   );

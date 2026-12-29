@@ -382,6 +382,8 @@ export const financeTables = {
     coveredJobIds: v.optional(v.array(v.id("jobs"))),
     /** Which line bills which covered visit, so a line taken off a draft frees its visit to be invoiced on its own. */
     coveredLines: v.optional(v.array(v.object({ lineId: v.string(), jobId: v.id("jobs") }))),
+    /** A service plan's later visit, or one of its months: which days it pays for (convex/servicePlans.ts billMonths). It lists no visits. */
+    servicePlan: v.optional(v.object({ planId: v.id("servicePlans"), month: v.optional(v.object({ from: v.string(), through: v.string() })) })),
     /** The plan and calendar month (YYYY-MM) a monthly invoice was drafted for. */
     monthly: v.optional(v.object({ planId: v.id("recurringPlans"), month: v.string() })),
     /** A fixed monthly fee: the contract and calendar month it bills (convex/lib/commercial/feeDrafts.ts). It lists no visits. */
@@ -396,7 +398,8 @@ export const financeTables = {
     .index("by_company_issued", ["companyId", "issuedAt"])
     .index("by_company_due", ["companyId", "status", "dueAt"])
     .index("by_status_due", ["status", "dueAt"])
-    .index("by_publicId", ["publicId"]),
+    .index("by_publicId", ["publicId"])
+    .index("by_company_service_plan", ["companyId", "servicePlan.planId", "createdAt"]),
 
   /**
    * Money a customer paid, or started to pay. A card payment is created when the customer starts paying
@@ -517,6 +520,8 @@ export const financeTables = {
     wordsHash: v.string(),
     /** The most one charge may be. More than this is asked for with a pay link instead. */
     maxCents: v.number(),
+    /** A plan's first invoice, when what is left of it is another amount. */
+    firstMaxCents: v.optional(v.number()),
     /** pending: the payment that saves the card hasn't arrived. unavailable: Stripe didn't save the card. */
     status: v.union(v.literal("pending"), v.literal("active"), v.literal("stopped"), v.literal("unavailable")),
     stripe: v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) }),

@@ -480,3 +480,39 @@ tried again by itself.
 touches a visit, an invoice or a payment that already exists: a balance is then paid by link.
 
 **Verified by** `convex/bookingBalance.test.ts`, against a stand-in for Stripe. Not verified against Stripe itself.
+
+## 14. Plans that start from the booking page
+
+A repeating schedule or a monthly package is still a request by default. An Owner can let a service start a plan online:
+**Recurring visits and monthly plans** in the booking rules (`capabilities.plans`), then **Start it online** on the service's card
+(`offered[].repeat`): how later amounts are paid, the cancellation terms customers agree to, and, for visits charged one by one,
+another service they may start with. What still stands in the way is on the form's checklist, and until it is settled customers
+send the same request as before: no payment policy to save a card with, no Stripe account that may charge one, a package with a
+number of visits but no schedule, extras on a package, or an agreement template written for one visit.
+
+**Two schedules, two prices.** Charged by the visit (`per_visit`): each finished visit at the price agreed. Charged by the month
+(`monthly`): one fee on the plan's own date, the same whether the month has 4 or 5 visits. A visit under a monthly fee carries its
+yearly average part of it, only as the basis for the crew's pay, and is never invoiced (`ledger.paidByFee`). Every 14 days is 26 visits a year, never two a
+month. The first visit's reset, extras, rush, date and promotion are in today's amount and in no later one.
+
+**What the customer agrees to** is written from the plan they are choosing (`lib/booking/repeat.ts` `planTerms`): the service, the
+schedule, the first day, what is left of today's booking, each later amount with tax and when, how it is paid, and the company's
+cancellation words. Nothing can be paid or confirmed until the box is ticked, and any change to those words unticks it. The words
+are kept on the plan (`servicePlans.billing.words`).
+
+**One enrollment, one plan, one first visit.** `lib/booking/enroll.ts` writes the same `servicePlans` row a manager's form does, in
+the transaction that confirms the paid booking. The first visit is made on it with its day of the series, so the scheduler, which
+skips days that have a visit, never makes it again. A repeated notice, finalize or page changes nothing. No manager's function is
+called for a customer. The next visits are booked in a step of their own: a day that can't be booked asks a person once and
+never undoes a booking that was paid for. If Stripe kept no card, the plan runs, is paid by link, and the office is told.
+
+**Later amounts** (`lib/finance/planBilling.ts`) are ordinary invoices: one per finished visit, or one per month from `servicePlans.billMonths`,
+which moves the plan's date on in the same transaction. They are settled by section 13's rules: once, up to the amount agreed, and
+by pay link after a decline. A declined renewal opens one task; the plan goes on until a person pauses or ends it. A month whose
+date falls in a pause isn't billed, and an ended plan has no more. Visits already finished are still charged.
+
+**Plans a manager sets up** are unchanged, except that a monthly package is no longer priced as if its fee were each visit's. Its
+month is drafted for the Owner on the plan's date. A package plan made before this keeps the visit price it was given: check those by
+hand in Clients.
+
+**Verified by** `convex/bookingPlans.test.ts` and in a browser `tests/booking/plans.e2e.ts`, against a stand-in for Stripe.

@@ -28,6 +28,7 @@ import { saveQuote } from "../services/operations";
 import { normalizePostalCode } from "../settings/business";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { acquireHolds, holdLive, releaseHolds, type Want } from "./capacity";
+import { startPlan } from "./enroll";
 import { funnel } from "./funnel";
 import { wantsOf } from "./holding";
 import { lineVisit } from "./purchase";
@@ -234,7 +235,7 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   return "committed";
 }
 
-type Made = { customerId: Id<"customers">; propertyId: Id<"properties">; paid: boolean };
+type Made = { customerId: Id<"customers">; propertyId: Id<"properties">; planId?: Id<"servicePlans"> };
 
 /** One visit of a booking: the job, its price and its checklist, from the version the customer was quoted. */
 async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, visit: 1 | 2, made: Made): Promise<Doc<"jobs">> {
@@ -267,7 +268,8 @@ async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L:
       version: row.version.version,
       priceSource: "quote",
     },
-    priceCents: (quote.pair ? (visit === 2 ? quote.pair.second.totalCents : quote.pair.first.totalCents) : quote.totalCents) ?? undefined,
+    // A month's fee is the invoice's; the visit carries only its average part of it, for the crew's pay.
+    priceCents: (quote.plan?.kind === "monthly" ? quote.plan.visitCents : quote.pair ? (visit === 2 ? quote.pair.second.totalCents : quote.pair.first.totalCents) : quote.totalCents) ?? undefined,
     startsAt: time.startsAt,
     endsAt: time.startsAt + part.elapsedMinutes * MINUTE,
     status: "scheduled",
@@ -275,6 +277,7 @@ async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L:
     ...(part.windowMinutes > 0 ? { arrivalWindowMinutes: part.windowMinutes } : {}),
     instructions: `${about}${instructions(session, L, await ctx.db.get(made.customerId))}`.slice(0, 4000),
     ...(quote.pair ? { purchase: { sessionId: session._id, ...(session.invoiceId ? { invoiceId: session.invoiceId } : {}), name: quote.pair.name, visit, of: 2 } } : {}),
+    ...(made.planId ? { planId: made.planId, planDate: time.date } : {}),
     createdAt: now,
   });
   const quoteId = await saveQuote(ctx, { companyId: session.companyId, service: row.service, version: row.version, quoteInput: input, result: runQuote(row.spec, input), purpose: "visit", actor: SYSTEM, jobId });
@@ -296,8 +299,10 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   const customerId = await ensureCustomer(ctx, session, kind);
   const propertyId = (await ensureProperty(ctx, session, customerId, kind))!;
   session = (await ctx.db.get(sessionId))!;
-  const first = await insertVisit(ctx, session, L, 1, { customerId, propertyId, paid });
-  const second = quote.pair ? await insertVisit(ctx, session, L, 2, { customerId, propertyId, paid }) : null;
+  const planId = quote.plan ? await startPlan(ctx, session, L, { customerId, propertyId, notes: instructions(session, L, await ctx.db.get(customerId)) }) : undefined;
+  session = (await ctx.db.get(sessionId))!;
+  const first = await insertVisit(ctx, session, L, 1, { customerId, propertyId, ...(planId ? { planId } : {}) });
+  const second = quote.pair ? await insertVisit(ctx, session, L, 2, { customerId, propertyId }) : null;
   const jobId = first._id;
   const now = Date.now();
   const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;

@@ -332,7 +332,7 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
-type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number; /** The second of two visits sold together. */ followUp: { date: string; minute: number } | null };
+type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number; /** The second of two visits sold together. */ followUp?: { date: string; minute: number } };
 const clockValue = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
 /** Settles the time of a booking that is already paid: the one the customer asked for, or another they agreed to. */
@@ -344,7 +344,7 @@ function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
   const [time, setTime] = useState(clockValue(row.minute));
   const [secondDate, setSecondDate] = useState(row.followUp?.date ?? "");
   const [secondTime, setSecondTime] = useState(row.followUp ? clockValue(row.followUp.minute) : "");
-  const moved = date !== row.date || time !== clockValue(row.minute) || (row.followUp != null && (secondDate !== row.followUp.date || secondTime !== clockValue(row.followUp.minute)));
+  const moved = date !== row.date || time !== clockValue(row.minute) || (row.followUp !== undefined && (secondDate !== row.followUp.date || secondTime !== clockValue(row.followUp.minute)));
   return (
     <form
       className="space-y-4"

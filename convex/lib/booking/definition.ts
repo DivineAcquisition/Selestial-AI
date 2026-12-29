@@ -16,6 +16,7 @@
  */
 import { v } from "convex/values";
 
+import { normalizeRepeat, repeatValidator } from "./repeat";
 import { normalizePair, PAIR_LIMITS, pairOfferValidator } from "./pairs";
 import { userError } from "../errors";
 import { literals } from "../statuses";
@@ -181,6 +182,8 @@ export const offeredServiceValidator = v.object({
    * whatever the form asks. A request takes no payment either way.
    */
   paymentPolicyId: v.optional(v.union(v.string(), v.null())),
+  /** A repeating schedule or a monthly plan of this service starts by itself when it is booked. Absent: it is sent as a request. */
+  repeat: v.optional(repeatValidator),
 });
 export type OfferedService = typeof offeredServiceValidator.type;
 
@@ -600,6 +603,7 @@ export function normalizeDefinition(input: Definition): Definition {
           badge: plain(s.badge, "A card label", 30),
           hidden: s.hidden,
           ...(s.paymentPolicyId === undefined ? {} : { paymentPolicyId: s.paymentPolicyId === null ? null : plain(s.paymentPolicyId, "A service's payment policy", 40, false) }),
+          ...(s.repeat ? { repeat: normalizeRepeat(s.repeat, s.serviceKey, plain) } : {}),
         };
       }),
       featuredKey,

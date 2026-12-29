@@ -20,12 +20,13 @@ import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
 import { balanceWords, savedCardAccount, type AutopayOffer } from "../finance/autopay";
 import { businessSettingsOf, type BusinessSettings } from "../settings/business";
-import { ENGINE_VERSION, type QuoteInput } from "../services/engine";
+import { ENGINE_VERSION, scheduleFacts, type QuoteInput } from "../services/engine";
 import { dayFullness } from "../services/operations";
 import { canonical, inputHash, publishedByKey } from "../services/store";
-import { scheduleLabel } from "../services/words";
+import { formatCents, scheduleLabel } from "../services/words";
 import { scopeFor, spacesOf } from "../services/spaces";
-import type { Spec } from "../services/spec";
+import type { Schedule, Spec } from "../services/spec";
+import { DOC_TYPE_BY_KEY } from "../agreements/catalog";
 import { localParts } from "../availability";
 import { sha256 } from "../agreements/hash";
 import { stateCode } from "../usStates";
@@ -37,6 +38,7 @@ import { settleTime } from "./holding";
 import { describeOutcome, REQUEST_WORDS, whatChanged, type Outcome, type RequestReason } from "./outcome";
 import { joinQuotes } from "./pairQuote";
 import { daysWords, discountWords as discountWordsOf, pairBlocker, pairCadence, type PairOffer, type VisitDiscount } from "./pairs";
+import { firstRenewal, laterWords, longDate, planTerms, type PlanQuote, type RepeatRule } from "./repeat";
 import { termsAccepted } from "./sameDay";
 import { bookingSummary, type BookingSummary } from "./summary";
 import { upgradeDefinition, type BookingMode, type Definition, type OfferedService, type StepId } from "./definition";
@@ -62,6 +64,10 @@ export type Loaded = {
   offered: OfferedRow[];
   /** Two-visit offers, while the booking rules allow them. */
   pairs: PairRow[];
+  /** Services a plan's first visit can be instead, by key, whether or not they have a card of their own. */
+  firsts: OfferedRow[];
+  /** What starting a plan online needs beyond the choice: a card can be saved and charged, and the form's agreement can say a plan. */
+  canEnroll: { card: boolean; agreement: boolean };
   plan: SizePlan;
   finance: { taxRateBps: number; taxLabel: string; taxable: Set<string> };
   /** What a service asks for when booking: its own policy or the form's. `missing`: it names one the rules no longer have. */
@@ -132,9 +138,50 @@ async function pairRows(ctx: Ctx, companyId: Id<"companies">, def: Definition, o
   return out;
 }
 
-/** A published service this page sells, on its own card or inside a two-visit offer. */
-export function offeredRow(L: Pick<Loaded, "offered" | "pairs">, serviceKey: string): OfferedRow | null {
-  return L.offered.find((row) => row.service.key === serviceKey) ?? L.pairs.flatMap((p) => [p.first, p.second]).find((row) => row.service.key === serviceKey) ?? null;
+/** A published service this page sells, on its own card, inside a two-visit offer or as a plan's first visit. */
+export function offeredRow(L: Pick<Loaded, "offered" | "pairs" | "firsts">, serviceKey: string): OfferedRow | null {
+  return L.offered.find((row) => row.service.key === serviceKey) ?? [...L.pairs.flatMap((p) => [p.first, p.second]), ...L.firsts].find((row) => row.service.key === serviceKey) ?? null;
+}
+
+/** The services plans on this form can start with. One that needs a person, or answers of its own, is left out. */
+async function firstRows(ctx: Ctx, companyId: Id<"companies">, def: Definition, offered: OfferedRow[]): Promise<OfferedRow[]> {
+  const out: OfferedRow[] = [];
+  for (const key of new Set(offered.flatMap((row) => (row.offered.repeat?.firstKey ? [row.offered.repeat.firstKey] : [])))) {
+    const row = offered.find((r) => r.service.key === key) ?? (await offeredOne(ctx, companyId, def.services.offered.find((o) => o.serviceKey === key) ?? plainOffer(key)));
+    if (row && !pairBlocker(row.spec, "second")) out.push(row);
+  }
+  return out;
+}
+
+/** A form's one agreement written for a single service can't be signed for a plan: that customer's plan is set up by the team. */
+async function agreementFitsPlans(ctx: Ctx, def: Definition, settings: BookingSettings): Promise<boolean> {
+  const ids = new Set([def.behavior.agreementId, ...(def.behavior.serviceAgreements ?? []).map((row) => row.agreementId)]);
+  for (const rule of settings.agreements) {
+    if (!ids.has(rule.id)) continue;
+    const template = await ctx.db.get(rule.templateId);
+    if (!template || DOC_TYPE_BY_KEY.get(template.docType)?.clauses.includes("one_time_term")) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether this choice starts a plan by itself, and by which rule, or null when the team sets it up. The Owner turned it on
+ * for the service, the schedule or package is one the calendar can follow, and later amounts can be paid the way the form
+ * says they are. Everything else stays the request it always was.
+ */
+function enrolls(L: Loaded, row: OfferedRow | null, selection: Selection | null): RepeatRule | null {
+  const rule = row?.offered.repeat;
+  if (!row || !rule || selection?.pairId || L.def.behavior.mode !== "instant" || !capabilityOn(L.settings, "plans") || !L.canEnroll.agreement) return null;
+  const pricing = row.spec.pricing;
+  if (pricing.method === "recurring_package") {
+    // A number of visits a month without days has nothing to book ahead, and extras on a package are the team's to agree.
+    if (pricing.basis !== "schedule" || selection?.addOns.some((a) => a.quantity > 0)) return null;
+  } else if (!selection?.schedule) return null;
+  if (rule.collect === "card") {
+    const { policy } = L.policyFor(selection ?? row.service.key);
+    if (!L.canEnroll.card || !policy || policy.kind === "none") return null;
+  }
+  return rule;
 }
 
 const pairOf = (L: Pick<Loaded, "pairs">, selection: Pick<Selection, "pairId"> | null | undefined): PairRow | null => (selection?.pairId ? (L.pairs.find((row) => row.pair.id === selection.pairId) ?? null) : null);
@@ -160,6 +207,9 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const settings = await bookingSettingsOf(ctx, company);
   const offered = await offeredRows(ctx, company._id, def);
   const pairs = capabilityOn(settings, "pairs") && def.behavior.mode === "instant" ? await pairRows(ctx, company._id, def, offered) : [];
+  const plansOn = capabilityOn(settings, "plans") && offered.some((row) => row.offered.repeat);
+  const firsts = plansOn ? await firstRows(ctx, company._id, def, offered) : [];
+  const canEnroll = { card: plansOn && (await savedCardAccount(ctx, company._id)) !== null, agreement: plansOn && (await agreementFitsPlans(ctx, def, settings)) };
   const fin = financeSettingsOf(await financeRow(ctx, company._id));
   const policyFor: Loaded["policyFor"] = (choice) => {
     const pair = typeof choice === "string" ? null : pairOf({ pairs }, choice);
@@ -186,9 +236,11 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     business: businessSettingsOf(company),
     offered,
     pairs,
+    firsts,
+    canEnroll,
     plan: sizePlan(
       // A service sold only as one of two visits still needs its size asked.
-      [...new Map([...offered, ...pairs.flatMap((p) => [p.first, p.second])].map((r) => [r.service.key, r.spec])).values()],
+      [...new Map([...offered, ...pairs.flatMap((p) => [p.first, p.second]), ...firsts].map((r) => [r.service.key, r.spec])).values()],
       def.sizes.labels,
       def.behavior.customQuoteAboveArea,
     ),
@@ -237,7 +289,7 @@ function choiceReason(session: Doc<"bookingSessions">, L: Loaded, row: OfferedRo
   if (gap === "none_approved") return "agreement";
   const second = pairOf(L, selection)?.second.spec;
   if ([row?.spec, ...(second ? [second] : [])].some((spec) => sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea, spec))) return "size";
-  if (row && instantBlocker(row.spec, selection)) return row.spec.pricing.method === "custom_quote" ? "service" : "recurring";
+  if (row && instantBlocker(row.spec, selection) && !enrolls(L, row, selection)) return row.spec.pricing.method === "custom_quote" ? "service" : "recurring";
   if (quote?.outcome === "walkthrough") return "needs_walkthrough";
   if (quote?.outcome === "estimate" && !quote.awaitingDate) return "estimated_price";
   return null;
@@ -292,12 +344,35 @@ const secondSelection = (serviceKey: string, selection: Selection | null): Selec
 /** What this session is buying, from the version its quote was made with. Null before a service is chosen. */
 export async function summaryOf(ctx: Ctx, session: Doc<"bookingSessions">, L: Loaded): Promise<BookingSummary | null> {
   const pair = session.quote?.pair;
-  if (!session.selection || !session.quote || session.quote.serviceKey !== session.selection.serviceKey || pair?.id !== session.selection.pairId) return null;
+  if (!session.selection || !session.quote || quotedKey(session.quote) !== session.selection.serviceKey || pair?.id !== session.selection.pairId) return null;
   const first = await visitSummary(ctx, session, L, 1);
+  const plan = session.quote.plan;
+  if (first && plan) return { ...first, ...(await planSummary(ctx, L, session.quote, first)) };
   if (!first || !pair) return first;
   const second = await visitSummary(ctx, session, L, 2);
   if (!second) return null;
   return { ...first, name: pair.name, cadence: pairCadence(pair, first.extras.length > 0), frequency: pairCadence(pair, false).visits, visits: [first, second] };
+}
+
+/** The service a quote is for, as the customer chose it: a plan's own, whatever its first visit is. */
+const quotedKey = (quote: Pick<SessionQuote, "serviceKey" | "plan">) => quote.plan?.serviceKey ?? quote.serviceKey;
+
+/** A plan by its own name, with what today's amount is for and what comes after it. */
+async function planSummary(ctx: Ctx, L: Loaded, quote: SessionQuote, first: BookingSummary): Promise<Partial<BookingSummary>> {
+  const plan = quote.plan!;
+  const row = await quotedRow(ctx, L, plan);
+  const name = row ? row.offered.displayName || row.spec.name : first.name;
+  const tax = plan.laterTaxCents ? ", tax included" : "";
+  const cadence: BookingSummary["cadence"] = {
+    ...first.cadence,
+    kind: plan.kind === "monthly" ? "monthly_schedule" : "per_visit",
+    visits: scheduleLabel(plan.schedule as never),
+    price: plan.kind === "monthly" ? "for the first month" : `for the first ${row?.spec.visitWord ?? "visit"}`,
+    first: plan.kind === "monthly" ? "The first month" : "The first visit",
+    renews: `${formatCents(plan.laterCents + plan.laterTaxCents)} ${plan.kind === "monthly" ? "each month" : "for each visit"}${tax}`,
+    renewalCents: plan.laterCents,
+  };
+  return { name, frequency: cadence.visits, cadence, ...(plan.firstKey ? { firstName: first.name } : {}) };
 }
 
 /** One visit of it, on its own: what its crew does and what its agreement and its card say. */
@@ -309,7 +384,7 @@ export async function visitSummary(ctx: Ctx, session: Doc<"bookingSessions">, L:
   if (!part || !row) return null;
   const sizeKey = session.home.sizeKey;
   const card = sizeKey && L.plan.area?.kind === "cards" ? L.plan.area.cards.find((c) => c.key === sizeKey) : undefined;
-  return bookingSummary(row.spec, { displayName: row.offered.displayName, home: session.home, selection: visit === 1 ? session.selection : secondSelection(part.serviceKey, session.selection), sizeLabel: card?.label ?? null, quoteInput: JSON.parse(part.input) as QuoteInput });
+  return bookingSummary(row.spec, { displayName: row.offered.displayName, home: session.home, selection: visit === 1 && part.serviceKey === session.selection.serviceKey ? session.selection : secondSelection(part.serviceKey, session.selection), sizeLabel: card?.label ?? null, quoteInput: JSON.parse(part.input) as QuoteInput });
 }
 
 /** What one price is worked out from. `startsAt`: the time chosen, or undefined while there is none. */
@@ -386,6 +461,56 @@ async function quotePair(ctx: Ctx, L: Loaded, { pair, first, second }: PairRow, 
 }
 
 /**
+ * Starting a plan: today's amount is for the first visit or month, and each later one is priced by the same engine without
+ * what only the first has: its reset, its extras, its date, a rush and the form's promotion. The first visit can be another
+ * service, at its own price.
+ */
+async function quotePlan(ctx: Ctx, L: Loaded, row: OfferedRow, rule: RepeatRule, facts: QuoteFacts): Promise<SessionQuote> {
+  const pricing = row.spec.pricing;
+  const monthly = pricing.method === "recurring_package";
+  const schedule = monthly ? pricing.schedule : (facts.selection!.schedule as Schedule);
+  const upgrade = !monthly && facts.selection?.firstKey && facts.selection.firstKey === rule.firstKey ? (L.firsts.find((r) => r.service.key === rule.firstKey) ?? null) : null;
+  const first = await quoteService(ctx, L, upgrade ?? row, upgrade ? { ...facts, selection: secondSelection(upgrade.service.key, facts.selection) } : facts);
+  const later = await quoteService(ctx, L, row, { home: facts.home, postalCode: facts.postalCode, selection: { ...(facts.selection ?? { serviceKey: row.service.key, answers: {} }), addOns: [] }, part: { again: true } });
+  // What is due today follows the plan's own policy, also when the first visit is another service.
+  const { policy } = L.policyFor(facts.selection ?? row.service.key);
+  const due = first.outcome === "firm" && first.grandTotalCents !== null ? dueNow(policy, first.grandTotalCents) : 0;
+  const balance = (first.grandTotalCents ?? 0) - due;
+  const kept = keptPolicy(policy);
+  if (kept && rule.collect === "card" && balance > 0) kept.balanceTerms = `Charged to the same card after the first visit`;
+  const unpriced = later.totalCents === null;
+  const plan: PlanQuote = {
+    kind: monthly ? "monthly" : "per_visit",
+    schedule,
+    serviceKey: row.service.key,
+    serviceId: row.service._id,
+    versionId: row.version._id,
+    version: row.version.version,
+    input: later.input,
+    laterCents: later.totalCents ?? 0,
+    laterTaxCents: later.taxCents,
+    visitCents: monthly ? Math.round(((later.totalCents ?? 0) * 12) / scheduleFacts(schedule).visitsPerYear) : (later.totalCents ?? 0),
+    elapsedMinutes: later.elapsedMinutes,
+    crew: later.crew,
+    windowMinutes: later.windowMinutes,
+    collect: rule.collect,
+    cancellation: rule.cancellation,
+    ...(upgrade ? { firstKey: upgrade.service.key } : {}),
+  };
+  return {
+    ...first,
+    ...(unpriced ? { outcome: later.outcome, reasons: later.reasons, missing: later.missing } : {}),
+    dueNowCents: unpriced ? 0 : due,
+    balanceCents: unpriced ? (first.grandTotalCents ?? 0) : balance,
+    policy: kept,
+    schedule,
+    inputHash: sha256(canonical({ first: first.inputHash, later: later.inputHash })),
+    termsHash: sha256(canonical({ first: first.termsHash, due, balance: kept ? [kept.kind, kept.balanceTerms] : null, plan })),
+    plan,
+  };
+}
+
+/**
  * What the customer agrees to. How full the day is isn't in it, only what that did to the price: a visit booked by
  * somebody else that moves no amount asks nobody to accept again.
  */
@@ -414,6 +539,8 @@ export async function choiceQuote(ctx: Ctx, session: Doc<"bookingSessions">, L: 
   if (!row || !session.selection) return null;
   const facts = { home: session.home, selection: session.selection, postalCode: session.postalCode, startsAt: session.schedule?.startsAt, sameDay: rushed(session) };
   const pair = pairOf(L, session.selection);
+  const rule = enrolls(L, row, session.selection);
+  if (rule) return quotePlan(ctx, L, row, rule, facts);
   return pair ? quotePair(ctx, L, pair, { ...facts, followUpAt: session.followUp?.startsAt }) : quoteService(ctx, L, row, facts);
 }
 
@@ -432,7 +559,14 @@ export async function quoteFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Loa
  * The offer to charge the rest to today's card, for this booking as it is priced now, or null. Only where the Owner offers
  * it on the policy, the company's Stripe account can do it, something is paid today and something is left.
  */
-export async function autopayOffer(ctx: Ctx, L: Loaded, quote: SessionQuote | null): Promise<AutopayOffer | null> {
+export async function autopayOffer(ctx: Ctx, L: Loaded, quote: SessionQuote | null, startsOn?: string): Promise<(AutopayOffer & { required?: true }) | null> {
+  // A plan has terms of its own, with everything it will charge. They aren't optional: there is no plan without them.
+  if (quote?.plan) {
+    if (quote.outcome !== "firm" || !startsOn) return null;
+    const row = offeredRow(L, quote.plan.serviceKey);
+    const words = planTerms({ company: L.settings.profile.displayName || L.company.name, name: row?.offered.displayName || row?.spec.name || "Recurring service", plan: quote.plan, startsOn, firstBalanceCents: quote.balanceCents, paysToday: quote.dueNowCents > 0 });
+    return { words, hash: sha256(words), maxCents: quote.plan.laterCents + quote.plan.laterTaxCents, firstMaxCents: quote.balanceCents, required: true };
+  }
   if (!quote?.policy || quote.outcome !== "firm" || quote.dueNowCents <= 0 || quote.balanceCents <= 0 || L.provider !== "stripe" || !L.canPayByCard) return null;
   if (!capabilityOn(L.settings, "auto_balance") || !L.settings.paymentPolicies.find((policy) => policy.id === quote.policy!.id)?.offerAutopay) return null;
   if (!(await savedCardAccount(ctx, L.company._id))) return null;
@@ -454,7 +588,7 @@ export function addressLine(address: Doc<"bookingSessions">["address"]): string 
 }
 
 export function agreementFacts(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): BookingFacts {
-  const row = quote ? (offeredRow(L, quote.serviceKey) ?? undefined) : undefined;
+  const row = quote ? (offeredRow(L, quotedKey(quote)) ?? undefined) : undefined;
   const second = quote?.pair ? offeredRow(L, quote.pair.second.serviceKey) : null;
   return {
     companyName: L.settings.profile.displayName || L.company.name,
@@ -470,6 +604,7 @@ export function agreementFacts(session: Doc<"bookingSessions">, L: Loaded, quote
     accessNotes: session.accessNotes,
     schedule: session.selection?.schedule,
     spaces: session.selection?.spaces,
+    ...(quote?.plan ? { plan: { monthly: quote.plan.kind === "monthly", laterCents: quote.plan.laterCents + quote.plan.laterTaxCents } } : {}),
     ...(quote?.pair && second ? { second: { name: quote.pair.name, spec: second.spec, days: daysWords(quote.pair), startsAt: session.followUp?.startsAt, windowMinutes: session.followUp?.windowMinutes } } : {}),
   };
 }
@@ -551,6 +686,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
     const invoice = await ctx.db.get(payment.invoiceId);
     paymentMismatch = request || !quote || quote.grandTotalCents === null || !invoice || invoice.totals.totalCents !== quote.grandTotalCents || payment.amountCents < quote.dueNowCents;
   }
+  const terms = quote?.plan && !request && !paidFor ? await autopayOffer(ctx, L, quote, session.schedule?.date) : null;
   const complete = answersComplete(session, L, request);
   const gate = confirmationGate({
     request,
@@ -560,6 +696,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
     startsAt: settled ? session.accepted?.startsAt : session.schedule?.startsAt,
     ...(quote?.pair ? { followUpStartsAt: (settled ? session.accepted?.followUpStartsAt : session.followUp?.startsAt) ?? null } : {}),
     policiesPending: !paidFor && policiesPending(session, L),
+    planPending: terms !== null && session.autopay?.hash !== terms.hash,
     sameDayPending: !paidFor && Boolean(session.schedule?.sameDay) && !termsAccepted(L, session.schedule, session.sameDayAccepted),
     agreementRequired: agreementState !== "not_required",
     agreementAccepted: agreementState === "accepted",
@@ -633,6 +770,10 @@ export type OfferView = {
   extras: { id: string; label: string; priceCents: number; per: "visit" | "item" | "hour"; itemWord: string | null; max: number; included: boolean }[];
   conditions: { id: string; label: string }[];
   frequencies: { schedule: string; label: string; discount: string }[];
+  /** Choosing this as it is now starts a plan: what comes after today's amount, and which other service its first visit is. */
+  plan: { then: string; first: string | null } | null;
+  /** Services a plan of this one can start with instead. */
+  firsts: { serviceKey: string; name: string }[];
   questions: { id: string; label: string; kind: "number" | "choice" | "yes_no" | "text"; required: boolean; options: string[] }[];
   unitWord: string | null;
   /** A focused clean: the spaces a customer picks from, in order. Empty for every other service. */
@@ -669,6 +810,9 @@ function savingsOf(spec: Spec, quote: SessionQuote, L: Loaded, serviceKey: strin
 
 const choiceOf = (session: Doc<"bookingSessions">, serviceKey: string, pairId?: string): Selection | null => (session.selection?.serviceKey === serviceKey && session.selection.pairId === pairId ? session.selection : null);
 
+/** "Then $120.00 for each visit, every 14 days." */
+const planThen = (plan: PlanQuote) => `Then ${formatCents(plan.laterCents + plan.laterTaxCents)} ${plan.kind === "monthly" ? "each month" : "for each visit"}, ${plan.kind === "monthly" ? "with visits " : ""}${scheduleLabel(plan.schedule as never).toLowerCase()}`;
+
 /** A price that couldn't be given says which answer needs a person ("Severe build-up" needs a walkthrough), not that the page does. */
 const whyWords = (L: Loaded, reason: RequestReason | null, quote: Pick<SessionQuote, "reasons"> | null): string | undefined => (L.def.behavior.mode === "instant" && (reason === "needs_walkthrough" || reason === "estimated_price") ? quote?.reasons[0] : undefined);
 
@@ -703,7 +847,8 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
     const pairId = two?.pair.id;
     const own = choiceOf(session, row.service.key, pairId);
     const facts = { home: session.home, selection: own ?? { serviceKey: row.service.key, ...(pairId ? { pairId } : {}), addOns: [], answers: session.selection?.answers ?? {} }, postalCode: session.postalCode, startsAt: session.schedule?.startsAt, sameDay: rushed(session) };
-    const quote = own && session.quote?.serviceKey === row.service.key && session.quote.pair?.id === pairId ? session.quote : two ? await quotePair(ctx, L, two, { ...facts, followUpAt: own ? session.followUp?.startsAt : undefined }) : await quoteService(ctx, L, row, facts);
+    const rule = two ? null : enrolls(L, row, facts.selection);
+    const quote = own && session.quote && quotedKey(session.quote) === row.service.key && session.quote.pair?.id === pairId ? session.quote : rule ? await quotePlan(ctx, L, row, rule, facts) : two ? await quotePair(ctx, L, two, { ...facts, followUpAt: own ? session.followUp?.startsAt : undefined }) : await quoteService(ctx, L, row, facts);
     const dated = session.schedule && (!two || (own && session.followUp));
     const pendingDate = quote.grandTotalCents !== null && !dated && (quote.awaitingDate === true || (quote.outcome === "firm" && (two ? [two.first, two.second].some((r) => priceNeedsDate(r.spec, null)) : priceNeedsDate(spec, L.def.behavior.promotionId))));
     const outcome = await offerOutcome(session, L, row, quote, pendingDate, pairId);
@@ -741,6 +886,8 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
         ? spec.addOns.map((a) => ({ id: a.id, label: a.label, priceCents: a.priceCents, per: a.per, itemWord: a.itemWord ?? null, max: a.maxQuantity, included: Boolean(a.coversItemId && spec.included.some((i) => i.id === a.coversItemId)) }))
         : [],
       conditions: spec.modifiers.condition.enabled ? spec.modifiers.condition.levels.map((l) => ({ id: l.id, label: l.label })) : [],
+      plan: quote.plan ? { then: planThen(quote.plan), first: quote.plan.firstKey ?? null } : null,
+      firsts: !two && row.offered.repeat?.firstKey && spec.pricing.method !== "recurring_package" && capabilityOn(L.settings, "plans") ? L.firsts.filter((r) => r.service.key === row.offered.repeat!.firstKey).map((r) => ({ serviceKey: r.service.key, name: nameOf(r) })) : [],
       frequencies: L.def.services.showFrequencies && repeats ? spec.modifiers.recurring.options.map((o) => ({ schedule: o.schedule, label: scheduleLabel(o.schedule), discount: discountWords(o.discount) })) : [],
       questions: spec.questions.map((qq) => ({ id: qq.id, label: qq.label, kind: qq.kind, required: qq.required, options: qq.options })),
       unitWord: spec.pricing.method === "per_unit" ? spec.pricing.unitWord : null,
@@ -780,7 +927,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   // Prices are for places the company serves. Outside them there is nothing to choose from.
   const offers = stopped ? [] : await offersFor(ctx, session, L);
   const chosen = session.selection ? offers.find((o) => o.serviceKey === session.selection!.serviceKey && (o.pair?.id ?? undefined) === session.selection!.pairId) : undefined;
-  const autopay = !paidFor && session.status === "active" && !request ? await autopayOffer(ctx, L, quote) : null;
+  const autopay = !paidFor && session.status === "active" && !request ? await autopayOffer(ctx, L, quote, session.schedule?.date) : null;
   const paidCents = payment?.status === "succeeded" ? payment.amountCents : session.paymentState === "simulated" ? (quote?.dueNowCents ?? 0) : 0;
   // Refunded and closed: nothing is due, and nothing is left to do.
   const outcome =
@@ -905,7 +1052,19 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       problem: payment?.problem ?? null,
     },
     /** The box to have the rest charged to today's card. Null when it isn't offered. Unticked, the rest is paid by link. */
-    autopay: autopay ? { words: autopay.words, hash: autopay.hash, accepted: session.autopay?.hash === autopay.hash } : null,
+    autopay: autopay ? { words: autopay.words, hash: autopay.hash, accepted: session.autopay?.hash === autopay.hash, required: autopay.required === true } : null,
+    /** Starting a plan: how later amounts are paid, the next one that isn't for a visit, and how it ends. */
+    plan: quote?.plan
+      ? {
+          kind: quote.plan.kind,
+          collect: quote.plan.collect,
+          cancellation: quote.plan.cancellation,
+          later: session.schedule ? laterWords(quote.plan, session.schedule.date) : null,
+          next: session.schedule && firstRenewal(quote.plan, session.schedule.date) ? longDate(firstRenewal(quote.plan, session.schedule.date)!) : null,
+          first: quote.plan.firstKey ? (offeredRow(L, quote.plan.firstKey)?.offered.displayName || offeredRow(L, quote.plan.firstKey)?.spec.name || null) : null,
+          started: session.planId !== undefined,
+        }
+      : null,
     states: {
       answers: session.answersState,
       quote: session.quoteState,

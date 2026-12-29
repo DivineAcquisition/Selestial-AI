@@ -131,3 +131,19 @@ export async function acceptPair(t: T, token: string) {
   const { quote, schedule, followUp } = await see(t, token);
   return t.mutation(api.bookingSessions.acceptQuote, { token, inputHash: quote!.inputHash, termsHash: quote!.termsHash ?? undefined, grandTotalCents: quote!.grandTotalCents!, dueNowCents: quote!.dueNowCents, startsAt: schedule?.startsAt, followUpStartsAt: followUp?.startsAt });
 }
+
+// ── Plans started from the booking page ─────────────────────────────────────────────────────────────
+
+/** $120 a visit, $100 when it repeats every 14 days, and a first visit 50% dearer. */
+export const repeatSpec = (patch: Partial<Spec> = {}): Spec =>
+  flatSpec({ name: "Home clean", pricing: { method: "fixed", amountCents: 12000, laborMinutes: 120 }, modifiers: { ...base.modifiers, recurring: { enabled: true, options: [{ schedule: "every_14_days", discount: { kind: "fixed", value: 2000 } }, { schedule: "every_7_days", discount: { kind: "percent", value: 25 } }] }, discounts: { ...base.modifiers.discounts, maxTotalPercent: 50 } }, ...patch });
+
+export const ENDING = "Give two days' notice before a visit, by phone or email.";
+
+/** Turns plans on for the company's service, paid the way given. */
+export async function planShop(spec: Spec, repeat: { collect: "card" | "link"; firstKey?: string } = { collect: "card" }, cleaners = 10): Promise<{ t: T; c: BookingCompany }> {
+  const { t, c } = await shopWith(spec, { cleaners });
+  await saveRules(c, { capabilities: { plans: true } });
+  await editForm(c, (def) => void (def.services.offered.find((o) => o.serviceKey === c.serviceKey)!.repeat = { cancellation: ENDING, ...repeat }));
+  return { t, c };
+}

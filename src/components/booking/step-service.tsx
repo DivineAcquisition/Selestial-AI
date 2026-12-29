@@ -96,7 +96,7 @@ function PriceLine({ offer }: { offer: Offer }) {
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-extrabold tracking-tight text-[color:var(--bk-brand-text)] @3xl:text-4xl">{money(offer.grandTotalCents)}</span>
         {offer.savings ? <s className="text-base text-[color:var(--bk-muted-text)]" aria-label={`Without the offer ${money(offer.savings.wasCents)}`}>{money(offer.savings.wasCents)}</s> : null}
-        <span className="text-sm text-[color:var(--bk-muted-text)]">{offer.pair ? "for both visits" : offer.pendingDate ? "before you choose a date" : `total / ${offer.per}`}</span>
+        <span className="text-sm text-[color:var(--bk-muted-text)]">{offer.pair ? "for both visits" : offer.plan ? `for the first ${offer.per}` : offer.pendingDate ? "before you choose a date" : `total / ${offer.per}`}</span>
       </div>
     );
   }
@@ -148,7 +148,7 @@ function useChoices() {
     let needs: string[] = [];
     while (waiting.current) {
       const now = waiting.current;
-      const result = await actions.selectService({ serviceKey: now.serviceKey, ...(now.pairId ? { pairId: now.pairId } : {}), condition: now.condition, schedule: now.schedule, units: now.units, spaces: now.spaces, addOns: now.addOns, answers: now.answers });
+      const result = await actions.selectService({ serviceKey: now.serviceKey, ...(now.pairId ? { pairId: now.pairId } : {}), ...(now.firstKey && now.schedule ? { firstKey: now.firstKey } : {}), condition: now.condition, schedule: now.schedule, units: now.units, spaces: now.spaces, addOns: now.addOns, answers: now.answers });
       if (waiting.current !== now) continue;
       waiting.current = null;
       if (result.ok) needs = result.needs ?? [];
@@ -249,9 +249,24 @@ function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
           </RadioButtonGroup>
         </fieldset>
       ) : null}
+      {offer.firsts.length && sel.schedule ? (
+        <fieldset>
+          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">The first visit</legend>
+          <RadioButtonGroup aria-label="The first visit" className="flex flex-wrap gap-2">
+            <button type="button" role="radio" aria-checked={!sel.firstKey} onClick={() => void update({ firstKey: undefined })} className={chip(!sel.firstKey)}>
+              {offer.name}
+            </button>
+            {offer.firsts.map((first) => (
+              <button key={first.serviceKey} type="button" role="radio" aria-checked={sel.firstKey === first.serviceKey} onClick={() => void update({ firstKey: first.serviceKey })} className={chip(sel.firstKey === first.serviceKey)}>
+                Start with {first.name}
+              </button>
+            ))}
+          </RadioButtonGroup>
+        </fieldset>
+      ) : null}
       {offer.extras.length ? (
         <fieldset>
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">{offer.pair ? "Extras on the first visit" : "Extras"}</legend>
+          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">{offer.pair || offer.plan ? "Extras on the first visit" : "Extras"}</legend>
           <div className="grid gap-2">
             {offer.extras.map((x) => {
               const n = qty(x.id);
@@ -338,6 +353,7 @@ function OfferCard({ offer, index, choices }: { offer: Offer; index: number; cho
           <PriceLine offer={offer} />
           {offer.savings ? <p className="mt-1 text-xs font-medium text-emerald-800">You save {moneyExact(offer.savings.cents)}: {offer.savings.label}</p> : null}
           <Split outcome={offer.outcomeFor} />
+          {offer.plan ? <p className="mt-2 text-sm font-medium">{offer.plan.then}.</p> : null}
         </div>
         {offer.pair ? (
           <ol className="grid gap-2 text-left text-sm">

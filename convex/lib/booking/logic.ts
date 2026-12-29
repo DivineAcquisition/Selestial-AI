@@ -120,7 +120,7 @@ export function sizeNeedsRequest(plan: SizePlan, home: HomeFacts, customQuoteAbo
 
 // ── Quotes ──────────────────────────────────────────────────────────────────────────────────────────
 
-export type Selection = { serviceKey: string; pairId?: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> };
+export type Selection = { serviceKey: string; pairId?: string; firstKey?: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> };
 
 /** The engine's input for one service, from what the session knows. Only facts the customer gave, and the date once chosen. */
 export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: Selection | null; postalCode?: string; date?: string; sameDay?: boolean; promotionId?: string | null; /** What a published two-visit offer takes off this visit. */ offer?: QuoteInput["offer"]; /** The second of two visits: not a first clean. */ again?: boolean }): QuoteInput {
@@ -291,6 +291,8 @@ export type ConfirmationFacts = {
   followUpStartsAt?: number | null;
   /** A policy the page asks to be acknowledged hasn't been. */
   policiesPending?: boolean;
+  /** A plan's own terms haven't been agreed to as they read now. */
+  planPending?: boolean;
   /** The visit is for today and its same-day terms haven't been accepted as they read now. */
   sameDayPending?: boolean;
   agreementRequired: boolean;
@@ -342,6 +344,7 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
     else if (f.capacity !== "held" && f.capacity !== "committed" && !(f.timeLater && f.capacity === "requested")) blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
   }
   if (!f.request && f.sameDayPending) blockers.push("The same-day terms haven't been accepted.");
+  if (!f.request && f.planPending) blockers.push("The plan's terms haven't been agreed to.");
   if (!f.request && f.policiesPending) blockers.push("The company's policies haven't been acknowledged.");
   if (f.agreementRequired && !f.agreementAccepted) blockers.push("The service agreement hasn't been signed.");
   if (f.paymentMismatch) blockers.push("The payment received doesn't match this booking as it now stands.");

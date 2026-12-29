@@ -358,7 +358,8 @@ function LaterCharge() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const offer = view?.autopay;
-  if (!offer) return null;
+  // A plan's own terms are with the plan, above the payment, and aren't optional.
+  if (!offer || offer.required) return null;
   return (
     <div className="mb-4 rounded-lg border border-[color:var(--bk-hairline)] bg-white p-3 text-sm">
       <label className="flex cursor-pointer items-start gap-2">
@@ -379,6 +380,52 @@ function LaterCharge() {
       <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">This is optional. Leave it empty and you get a link to pay the rest yourself.</p>
       {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
     </div>
+  );
+}
+
+/** Starting a plan: what is for today, what comes after, when, how it ends, and the box without which nothing starts. */
+function PlanTerms() {
+  const { view, actions } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const plan = view?.plan;
+  const terms = view?.autopay?.required ? view.autopay : null;
+  if (!plan || !view.quote) return null;
+  const total = view.quote.grandTotalCents;
+  return (
+    <section aria-label="Your plan" className="bk-card space-y-3 p-5 text-left">
+      <p className="text-base font-semibold">Your plan</p>
+      {view.schedule ? <Row icon={null} label="First visit" value={`${view.schedule.label}${plan.first ? `, ${plan.first}` : ""}`} /> : null}
+      <Row icon={null} label="How often" value={view.summary?.cadence.visits ?? "—"} />
+      {total !== null ? <Row icon={null} label={plan.kind === "monthly" ? "First month" : "First visit's price"} value={moneyExact(total)} /> : null}
+      {view.quote.dueNowCents > 0 ? <Row icon={null} label="Paid today" value={moneyExact(view.quote.dueNowCents)} /> : null}
+      {view.quote.balanceCents > 0 ? <Row icon={null} label="After the first visit" value={moneyExact(view.quote.balanceCents)} /> : null}
+      {plan.later ? <Row icon={null} label="After that" value={plan.later} /> : null}
+      {plan.next ? <Row icon={null} label="First renewal" value={plan.next} /> : null}
+      <Row icon={null} label="Paid with" value={plan.collect === "card" ? "The card you pay with today" : `A link ${view.company.name} sends you`} />
+      <div className="text-sm">
+        <p className="text-[color:var(--bk-muted-text)]">To end it</p>
+        <p className="font-medium [overflow-wrap:anywhere]">{plan.cancellation}</p>
+      </div>
+      {terms ? (
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[color:var(--bk-hairline)] bg-white p-3 text-sm">
+          <Checkbox
+            className="mt-0.5 shrink-0"
+            checked={terms.accepted}
+            disabled={busy}
+            onCheckedChange={async (on) => {
+              setBusy(true);
+              setError(null);
+              const result = await actions.allowAutopay(on, terms.hash);
+              setBusy(false);
+              if (!result.ok) setError(result.why);
+            }}
+          />
+          <span className="[overflow-wrap:anywhere]">{terms.words}</span>
+        </label>
+      ) : null}
+      {error ? <Notice tone="bad" title={error} /> : null}
+    </section>
   );
 }
 
@@ -561,7 +608,7 @@ export function CheckoutStep() {
             {quote.lines.filter((l) => l.kind !== "billed_later").map((line) => (
               <div key={line.key} className="flex items-baseline justify-between gap-4">
                 <span>
-                  {line.kind === "base" && !line.key.startsWith("space:") ? (line.visit ? `${line.visit === 2 ? "Second" : "First"} visit: ${summary?.visits?.[line.visit - 1]?.name ?? name}` : name) : line.label}
+                  {line.kind === "base" && !line.key.startsWith("space:") ? (line.visit ? `${line.visit === 2 ? "Second" : "First"} visit: ${summary?.visits?.[line.visit - 1]?.name ?? name}` : (summary?.firstName ?? name)) : line.label}
                   {(line.kind === "add_on" || line.key.startsWith("space:")) && line.detail && !line.detail.startsWith("1 × ") ? <span className="block text-xs text-[color:var(--bk-muted-text)]">{line.detail}</span> : null}
                 </span>
                 <span className="font-medium tabular-nums">{line.amountCents < 0 ? "−" : ""}{moneyExact(Math.abs(line.amountCents))}</span>
@@ -615,6 +662,7 @@ export function CheckoutStep() {
       {sectionOn(def, "checkout", "next_steps") && def.content.nextSteps.length ? <NextSteps /> : null}
       {sectionOn(def, "checkout", "faq") && def.content.faqs.length ? <Faqs /> : null}
 
+      <PlanTerms />
       <Policies />
       <div id="bk-finish" className="scroll-mt-28">
       <Editable id="payment" label="payment" className="bk-card p-5 text-left @2xl:p-6">
@@ -813,6 +861,7 @@ export function ConfirmationStep() {
                 </a>
               ) : null}
             </div>
+            {view.plan && !inquiry && !refunded && !requested ? <PlanTerms /> : null}
             {summary && !inquiry ? (
               <div className="bk-card p-5">
                 <SummaryDetails summary={summary} showIncluded={sectionOn(def, "checkout", "included")} />
