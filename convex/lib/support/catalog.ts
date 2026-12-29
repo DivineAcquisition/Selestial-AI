@@ -163,5 +163,9 @@ export const REDACTED_FIELDS: Record<string, { hide: readonly string[]; mask?: r
   // A drafted message to a customer, kept as an object: its subject and body are hidden, the rest stays.
   retentionActions: { hide: ["message"] },
   chatMessages: { hide: ["text"] },
+  // Agents' shared work can carry what a customer reported and a cleaner's name.
+  agentConversations: { hide: ["subject", "preview", "outcome"] },
+  agentRequests: { hide: ["question", "expected"] },
+  agentConversationMessages: { hide: ["text", "recommendation"] },
 };
 export const HIDDEN_WORDS = "Hidden in support session";

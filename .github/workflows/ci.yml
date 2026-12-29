@@ -356,6 +356,10 @@ jobs:
       - name: Objectives screens
         if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
         run: node tests/objectives/run.mjs interaction-failures/objectives
+      # Agent conversations over the backend's own functions in convex-test: the model and delivery are stood in for.
+      - name: Agent conversations
+        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        run: node tests/collab/run.mjs interaction-failures/collab
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

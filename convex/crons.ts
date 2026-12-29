@@ -70,6 +70,10 @@ crons.interval("recruiter removes applicant details past retention", { hours: 24
 // The agent runtime (convex/agents): a run whose worker stopped is closed honestly, and once a day the sweeps that
 // look for work no event announces, only where the Owner turned the runtime on.
 crons.interval("agent runtime closes stalled runs", { minutes: 5 }, internal.agents.runtime.loop.sweep, {});
+// Agents working together (convex/agents/collab): deadlines, answers a crash left undelivered, and watches past their time.
+crons.interval("agents working together: deadlines and repair", { minutes: 5 }, internal.agents.collab.deliver.sweep, {});
+crons.interval("agents working together: watches", { minutes: 15 }, internal.agents.collab.subscriptions.expire, {});
+crons.daily("agents working together: old conversations go", { hourUTC: 8, minuteUTC: 41 }, internal.agents.collab.erase.purge, {});
 crons.daily("agent runtime daily sweeps", { hourUTC: 15, minuteUTC: 23 }, internal.agents.triggers.schedule.daily, {});
 
 // Situational awareness (convex/intelligence): demand against capacity for the next two weeks, per company with work

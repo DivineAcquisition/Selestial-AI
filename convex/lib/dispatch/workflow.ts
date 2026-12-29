@@ -182,7 +182,7 @@ export const issueKey = (jobId: Id<"jobs">) => `dispatch.issue:${jobId}`;
 async function leftToRun(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, assignments: Doc<"assignments">[], now: number): Promise<string | null> {
   const runs = await runsAbout(ctx, job.companyId, "dispatch", [`jobs:${job._id}`, ...assignments.map((row) => `assignments:${row._id}`)]);
   const run = workingOn(runs, now);
-  if (run) return run.status === "waiting_approval" ? "Dispatch has a suggestion for this visit. It waits for your decision in Approvals." : "Dispatch is working on this visit now.";
+  if (run) return run.status === "waiting_approval" ? "Dispatch has a suggestion for this visit. It waits for your decision in Approvals." : run.status === "waiting_reply" ? "Dispatch asked another agent about this visit, and goes on when it answers." : "Dispatch is working on this visit now.";
   if (await liveTaskByKey(ctx, job.companyId, issueKey(job._id))) return "Dispatch asked you to decide about a problem with this visit. It asks no other cleaner until that is settled.";
   // Booked before it was near enough to look at: its run starts now, while it still needs someone.
   if (!runs.length && (await runForVisitInRange(ctx, company, job))) return "Dispatch is working on this visit now.";

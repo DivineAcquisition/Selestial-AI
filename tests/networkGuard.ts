@@ -8,6 +8,9 @@
  * A refused request also fails the test that made it, even if the code under test caught the error and
  * carried on: a silently swallowed live call is exactly what this guard exists to surface.
  *
+ * The live evaluations are the one exception (convex/ai.eval.test.ts, convex/lib/quality/readerEval.test.ts): with AI_EVAL=1
+ * set by hand, which nothing in CI does, requests to the model providers go out. Everything else stays refused.
+ *
  * Tests that stub fetch themselves are unaffected: vi.stubGlobal replaces this guard for the test and
  * vi.unstubAllGlobals puts it back.
  */
@@ -27,13 +30,24 @@ function origin(): string {
   return frames.length ? `\n    from ${frames.slice(0, 3).map((line) => line.trim().replace(/^at /, "")).join("\n         ")}` : "";
 }
 
+const EVALUATED = new Set(["openrouter.ai", "api.anthropic.com", "api.openai.com"]);
+function evaluated(input: unknown): boolean {
+  if (process.env.AI_EVAL !== "1") return false;
+  try {
+    return EVALUATED.has(new URL(input instanceof Request ? input.url : String(input)).hostname);
+  } catch {
+    return false;
+  }
+}
+
+const realFetch = globalThis.fetch;
 const guard = ((input: unknown, init?: { method?: string }) => {
+  if (evaluated(input)) return realFetch(input as RequestInfo, init as RequestInit);
   const request = describeRequest(input, init);
   blocked.push(`${request}${origin()}`);
   return Promise.reject(new Error(`Blocked an unmocked network request in a test: ${request}. Use the provider's fake transport.`));
 }) as typeof fetch;
 
-const realFetch = globalThis.fetch;
 globalThis.fetch = guard;
 
 beforeEach(() => {

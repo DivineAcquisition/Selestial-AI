@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Component, createContext, Suspense, useCallback, useContext } from "react";
 
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { AskAgentButton } from "@/components/app/agent-operations/ask";
 import { useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
@@ -134,6 +135,7 @@ function Body({ target, onOpen, copyLink = true }: { target: EventRef; onOpen: O
               <VisitPaymentNote jobId={target.id} />
               <QualityOnJob jobId={target.id as Id<"jobs">} completed={detail.job.status === "completed"} />
               <CareOnRecord target={{ jobId: target.id as Id<"jobs"> }} quietWhenEmpty className="mx-5 my-3 sm:mx-6" />
+              <ConversationsOnRecord table="jobs" id={target.id} className="mx-5 my-3 sm:mx-6" />
             </>
           ) : null
         } />

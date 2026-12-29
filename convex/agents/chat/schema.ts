@@ -57,6 +57,8 @@ export const agentChatTables = {
     contextRefs: v.optional(v.array(contextRefValidator)),
     /** The run that answers (user) or that this post is about (agent). */
     runId: v.optional(v.id("agentRuns")),
+    /** Selestial's own line where work went on with other agents' answers: the shared work it belongs to. */
+    collabId: v.optional(v.id("agentConversations")),
     /**
      * Chosen by the sender's browser for each message, so a send retried after a dropped connection finds the
      * first one instead of starting a second run (audit finding 06). Absent on older rows and agent posts.

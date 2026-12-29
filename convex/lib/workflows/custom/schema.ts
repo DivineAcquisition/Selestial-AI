@@ -36,7 +36,7 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export const OPEN_RUNS: readonly RunStatus[] = ["active", "held", "needs_person"];
 
 /** What an active run is in the middle of. */
-export const DOING = ["waiting", "writing", "approval", "question", "sending", "paused_agent"] as const;
+export const DOING = ["waiting", "writing", "approval", "question", "sending", "paused_agent", "agent"] as const;
 
 export const runStateValidator = v.object({
   at: v.union(v.string(), v.null()),
@@ -69,6 +69,9 @@ export const pendingValidator = v.object({
   approvedBy: v.optional(v.id("members")),
   messageId: v.optional(v.id("messages")),
   executionId: v.optional(v.id("aiExecutions")),
+  /** The agent's run this step waits for (agentStep.ts), and whether the step started it or joined work already under way. */
+  agentRunId: v.optional(v.id("agentRuns")),
+  agentOwn: v.optional(v.boolean()),
   at: v.number(),
 });
 

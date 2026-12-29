@@ -3,6 +3,7 @@
  * with what is known about whether it arrived. Below it is what is expected, drawn hollow and dashed and headed as such,
  * so neither reads as the other. The messages themselves are under it, word for word.
  */
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { clock, dayName, localDate } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -107,6 +108,7 @@ export function ActivityTab({ data, now, timezone }: { data: VisitData; now: num
           <p className="pl-[5.75rem] text-xs text-muted-foreground">Nothing more is expected on this visit.</p>
         )}
       </section>
+      <ConversationsOnRecord table="jobs" id={data.row.jobId} />
       <Section title="Messages, word for word">
         <MessageHistory said={data.said} now={now} timezone={timezone} />
       </Section>
