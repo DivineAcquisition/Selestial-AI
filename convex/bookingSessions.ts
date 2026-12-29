@@ -35,7 +35,7 @@ import { queueCreditCode } from "./lib/booking/messages";
 import { codeFor, ownCode, tidyCode } from "./lib/booking/referral";
 import { newCode } from "./lib/cleaners/portal";
 import { sha256 } from "./lib/agreements/hash";
-import { authorizationFor, stop } from "./lib/finance/autopay";
+import { authorizationFor, stop } from "./lib/finance/savedCard";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";

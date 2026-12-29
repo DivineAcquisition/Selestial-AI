@@ -5,7 +5,7 @@
  *
  *  pairs          two visits sold as one purchase (pairs.ts)
  *  plans          recurring visits and monthly memberships that start from the booking page (enroll.ts)
- *  auto_balance   the rest of a booking collected from the customer's saved card, with their consent (lib/finance/autopay.ts)
+ *  auto_balance   the rest of a booking collected from the customer's saved card, with their consent (lib/finance/savedCard.ts)
  *  credits        customers use credit the company gave them, after proving the email on file is theirs (credit.ts)
  *  referrals      customers share a code that names them, and earn credit when somebody new books with it (referral.ts)
  *

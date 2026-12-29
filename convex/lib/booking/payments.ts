@@ -31,7 +31,7 @@ import { bookingInvoice } from "./invoice";
 import { funnel } from "./funnel";
 import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { termsAccepted } from "./sameDay";
-import { grant } from "../finance/autopay";
+import { grant } from "../finance/savedCard";
 import { autopayOffer, customerName, finishReason, load, policiesPending, type Loaded } from "./session";
 import { liveTaskByKey, openTask } from "../taskState";
 

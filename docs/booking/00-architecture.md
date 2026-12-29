@@ -468,7 +468,7 @@ By default the rest of a booking is asked for with the invoice's pay link, as be
 the card the customer pays with: **Charge the rest after the visit** in the booking rules (`capabilities.auto_balance`), then
 **Offer to charge the rest to their card** on a deposit policy (`offerAutopay`). It needs the company's own Stripe account.
 
-**Permission** (`paymentAuthorizations`, `lib/finance/autopay.ts`). Paying a deposit is never permission. The customer ticks a
+**Permission** (`paymentAuthorizations`, `lib/finance/savedCard.ts`). Paying a deposit is never permission. The customer ticks a
 box of its own beside exact words: the company, what for, when, and the most it can be. The words are hashed; a changed amount
 unticks it. It is optional, and nothing is lost by leaving it empty. The permission belongs to one company, customer and booking.
 Stripe saves the card with the deposit (`setup_future_usage`) to a customer on the company's account, and Selestial keeps

@@ -21,7 +21,7 @@ import { findings } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
-import { savedCardView } from "./lib/finance/autopay";
+import { savedCardView } from "./lib/finance/savedCard";
 import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
 import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/finance/money";
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
@@ -604,7 +604,7 @@ export const invoice = ownerQuery({
       timeline,
       taxSettings: { rateBps: settings.taxRateBps, label: settings.taxLabel },
       termsDueDate: localDateKey(dueAfterDays(now, settings.paymentTermsDays, tz), tz),
-      /** The customer agreed to have the rest charged to the card they paid with (lib/finance/autopay.ts). */
+      /** The customer agreed to have the rest charged to the card they paid with (lib/finance/savedCard.ts). */
       savedCard: await savedCardView(ctx, invoice, rows.payments),
       /** Several visits bought together: each one's share of this invoice, tax included. Empty for one visit. */
       visits:

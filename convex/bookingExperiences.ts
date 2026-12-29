@@ -40,7 +40,7 @@ import { sha256 } from "./lib/agreements/hash";
 import { siteOrigin } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { savedCardState } from "./lib/finance/autopay";
+import { savedCardState } from "./lib/finance/savedCard";
 import { onlinePaymentState } from "./lib/finance/provider";
 import { dayStartOf, hasSupply, loadSupply } from "./lib/booking/capacity";
 import { confirmPaidTime } from "./lib/booking/handoff";

@@ -1,5 +1,5 @@
 /**
- * Charging a customer's saved card for what is left (lib/finance/autopay.ts has the rules). A finished visit asks for it,
+ * Charging a customer's saved card for what is left (lib/finance/savedCard.ts has the rules). A finished visit asks for it,
  * the hourly sweep asks again when that was lost, and the Owner can ask, or stop it.
  */
 import { v } from "convex/values";
@@ -12,7 +12,7 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
-import { authorizationFor, collect, stop } from "./lib/finance/autopay";
+import { authorizationFor, collect, stop } from "./lib/finance/savedCard";
 
 const { ownerMutation } = areaBuilders("finance");
 

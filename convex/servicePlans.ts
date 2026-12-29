@@ -24,7 +24,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { cancelVisit } from "./lib/jobs/visits";
 import { isManager } from "./lib/roles";
 import { dayOfMonth } from "./lib/booking/repeat";
-import { collectSoon } from "./lib/finance/autopay";
+import { collectSoon } from "./lib/finance/savedCard";
 import { billMonth } from "./lib/finance/planBilling";
 import { quote, scheduleFacts, type QuoteInput } from "./lib/services/engine";
 import { scheduleLabel } from "./lib/services/words";

@@ -8,7 +8,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
-import { savedCardAccount, savedCardState } from "../finance/autopay";
+import { savedCardAccount, savedCardState } from "../finance/savedCard";
 import { onlinePaymentState } from "../finance/provider";
 import { businessSettingsOf } from "../settings/business";
 import { startingCents } from "../services/engine";

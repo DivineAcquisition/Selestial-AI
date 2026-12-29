@@ -307,7 +307,7 @@ export const bookingTables = {
     followUp: v.optional(chosenTimeValidator),
     /** The policies this customer acknowledged, as they were named and linked, and when. */
     policiesAccepted: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), at: v.number() }))),
-    /** They ticked the box to have the rest charged to today's card: the hash of the exact words, and when (lib/finance/autopay.ts). */
+    /** They ticked the box to have the rest charged to today's card: the hash of the exact words, and when (lib/finance/savedCard.ts). */
     autopay: v.optional(v.object({ hash: v.string(), at: v.number() })),
     /** They typed back the code sent to the email on this customer's record, so its credit may be shown and used here. */
     verified: v.optional(v.object({ customerId: v.id("customers"), at: v.number(), /** They asked for the credit to be used on this booking. */ use: v.boolean() })),

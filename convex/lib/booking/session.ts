@@ -18,7 +18,7 @@ import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../f
 import { onlinePaymentState } from "../finance/provider";
 import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
-import { authorizationFor, balanceWords, savedCardAccount, type AutopayOffer } from "../finance/autopay";
+import { authorizationFor, balanceWords, savedCardAccount, type AutopayOffer } from "../finance/savedCard";
 import { amountRequested } from "../finance/invoiceState";
 import { payToken, payUrl } from "../finance/payLinks";
 import { businessSettingsOf, type BusinessSettings } from "../settings/business";

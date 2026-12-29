@@ -21,7 +21,7 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
-import { automaticSettled, cardSaved } from "./lib/finance/autopay";
+import { automaticSettled, cardSaved } from "./lib/finance/savedCard";
 import { recompute } from "./lib/finance/ledger";
 import { jobCrew, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
 import {
@@ -349,7 +349,7 @@ export const claimSaved = internalMutation({
   },
 });
 
-/** Charges the card the customer saved, for a payment that is already written down as processing (lib/finance/autopay.ts). */
+/** Charges the card the customer saved, for a payment that is already written down as processing (lib/finance/savedCard.ts). */
 export const chargeSaved = internalAction({
   args: { paymentId: v.id("payments") },
   handler: async (ctx, args) => {
