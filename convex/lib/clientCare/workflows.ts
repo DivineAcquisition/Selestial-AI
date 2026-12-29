@@ -33,7 +33,7 @@ import { priceExtra } from "./extras";
 import { acknowledgmentWords, addedWords, checkInWords, complaintPinFor, complaintRuleForRequest, playbookComplaint } from "./complaintRule";
 import { changeRules, timing } from "./policy";
 import type { Answer } from "./read";
-import { addEntry, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRequest, type Request } from "./requests";
+import { addEntry, cancelOpenSteps, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRequest, type Request } from "./requests";
 import type { Pending, StepPayload } from "./schema";
 import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
@@ -185,6 +185,23 @@ async function triage(ctx: Ctx, w: W) {
   if (visitChange) return handOff(ctx, w, "dispatch", `${CATEGORY_WORDS[request.category]}: Dispatch decides the new arrangement and confirms it with ${request.authority.name}.`, passed("our scheduling team"), false);
   if (request.category === "general") await knowledgeForPerson(ctx, w);
   return handOff(ctx, w, "owner", `${CATEGORY_WORDS[request.category]}: on Launch a person answers this.`, passed("the team"), true);
+}
+
+/**
+ * The client took back a change that hasn't been made: what was prepared for it is set aside, its approval withdrawn, and
+ * they are told that nothing changes. A request a person already has stays with them, with the client's new wish on it.
+ */
+export async function keepAsIs(ctx: Ctx, company: Doc<"companies">, requestId: Id<"careRequests">): Promise<unknown> {
+  const before = (await ctx.db.get(requestId))!;
+  const why = `${before.authority.name} changed their mind and wants to keep it as it is.`;
+  await cancelOpenSteps(ctx, before, why);
+  if (before.owner.kind !== "care") return moveRequest(ctx, before, { blocker: why, nextAction: why, material: true });
+  const request = await moveRequest(ctx, before, { status: "in_progress", material: true, clear: ["pending", "waiting", "blocker"] });
+  const customer = (await ctx.db.get(request.customerId))!;
+  const w: W = { company, request, customer, voice: await voiceFor(ctx, company, request), now: Date.now(), text: request.summary };
+  const job = request.jobId ? await ctx.db.get(request.jobId) : null;
+  const booked = job?.status === "scheduled" ? ` Your visit on ${visitLabel(job, null, company.timezone, false)} is still booked.` : "";
+  return say(ctx, w, "kept", "care.answer_question", compose(w.voice, `No problem, nothing changes.${booked}`), { resolves: "The client changed their mind, and nothing was changed." });
 }
 
 // ── Answers to Care's own questions ─────────────────────────────────────────────────────────────
@@ -518,6 +535,8 @@ async function cancellation(ctx: Ctx, w: W) {
     }
     return step(ctx, w, { kind: "cancel_visit", key: "cancel", permission: "care.skip_visit", summary: `Cancel the one-time visit on ${label}`, payload: { jobId: target._id, staleSafe: true, resolves: "Cancelled the visit, and the client was told." }, message: { channel: request.conversation.channel, body: compose(w.voice, `Done, your visit on ${label} is cancelled. If you'd like another day instead, just text back.`) } });
   }
+  // "We're on vacation next week" doesn't say to pause everything from tomorrow: a person settles which visits it means.
+  if (kind === "pause_plan" && !request.ask.when && !/\b(?:pause|hold|break|stop)\b/i.test(w.text)) return handOff(ctx, w, "owner", `${request.authority.name} will be away and didn't say which visits to leave out.`, compose(w.voice, "Thanks for letting us know. I've asked the team to sort out which visits to leave out, and they'll confirm with you."), true);
   // A pause or the end of the service. Retention hears of it as the client's stated wish; it does not delay it.
   const plan = plans.length === 1 ? plans[0] : request.plan ? plans.find((p) => p.ref.id === request.plan!.id) : null;
   if (!plan) {

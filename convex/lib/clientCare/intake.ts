@@ -29,7 +29,7 @@ import { withholdAccess, type Intent, type Reading } from "./read";
 import { addEntry, CARE, cancelOpenSteps, isOpen, moveRequest, openRequest, openRequestsFor, recentRequestsFor, reopenRequest, type Request } from "./requests";
 import type { Authority, CareCategory } from "./schema";
 import { careSettings } from "./settings";
-import { advance } from "./workflows";
+import { advance, keepAsIs } from "./workflows";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -196,8 +196,19 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     return moveRequest(ctx, request, { lastCustomerAt: message.receivedAt, summary: request.summary, ...(words ? {} : {}) });
   };
 
+  // They changed their mind about a change that hasn't happened yet: it is withdrawn, whoever was about to approve it.
+  const changing = reading.keeps && !options.recordOnly ? open.filter((row) => row.category === "cancellation" || row.category === "reschedule") : [];
+  for (const row of changing) await keepAsIs(ctx, company, (await received(row, message.text))._id);
+  const withdrawn = new Set(changing.map((row) => row._id));
+  if (changing.length && reading.intents.length === 0) {
+    await ctx.db.patch(message._id, { status: "read", requestIds: [...withdrawn], reader: reading.reader });
+    return "They asked to keep things as they are.";
+  }
+  // "Please don't cancel my cleaning", with no such change under way: what is booked, from the record.
+  const intents = reading.keeps?.declined && !changing.length && reading.intents.length === 0 ? [{ category: "appointment" as const, ask: { question: "when" as const, ...(reading.keeps.target ? { target: reading.keeps.target } : {}) }, words: message.text.slice(0, 300) }] : reading.intents;
+
   // An answer to the question Care asked on this thread.
-  const asking = open.find((row) => row.pending);
+  const asking = open.find((row) => row.pending && !withdrawn.has(row._id));
   // "Sounds good" answers "does that work?" only: a price is confirmed with a yes.
   const answers = reading.answer && (!reading.ack || asking?.pending?.kind === "choose_time");
   if (asking && answers && !touched.has(asking._id)) {
@@ -211,7 +222,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     return "An acknowledgment; nothing new opened.";
   }
   const recent = await recentRequestsFor(ctx, company._id, customer._id, Date.now() - 14 * DAY);
-  for (const intent of reading.intents) {
+  for (const intent of intents) {
     if (asking && touched.has(asking._id) && asking.category === intent.category) continue;
     const same = open.find((row) => row.category === intent.category && !touched.has(row._id));
     if (same) {
