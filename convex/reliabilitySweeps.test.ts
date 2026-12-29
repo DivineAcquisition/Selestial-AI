@@ -266,6 +266,7 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
   it("goes on preparing Recruiter past companies whose Recruiter ended while theirs was being prepared", async () => {
     const t = start();
     const [ended, paying] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    await t.run((ctx) => ctx.db.patch(paying.companyId, { plan: "recruiter" }));
     const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
     const task = { key: "application" as const, version: 1, state: "retrying" as const, attempts: 1, nextAt: NOW - DAY, words: "Trying again.", missing: [], updatedAt: NOW };
     const row = { status: "in_progress" as const, stage: "company" as const, startedBy: by, origin: "purchase" as const, answers: { later: [] }, version: 1, revision: 1, tasks: [task], milestones: { startedAt: NOW - 9 * DAY }, updatedAt: NOW };
@@ -273,7 +274,7 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     const [onboardingId] = await rows(t, "recruiterOnboardings", 1, () => ({ ...row, companyId: paying.companyId, nextAt: NOW - DAY }));
     await t.mutation(internal.recruiterOnboarding.sweep, {});
     await runSteps(t, { "recruiterOnboarding:sweep": internal.recruiterOnboarding.sweep });
-    expect(await asked(t, "recruiterOnboarding:execute")).toContainEqual({ onboardingId, key: "application", version: 1 });
+    expect(await asked(t, "recruiterOnboarding:execute")).toEqual([{ onboardingId, key: "application", version: 1 }]);
   });
 
   it("goes on building a paid company's workspace past 50 that are suspended", async () => {
@@ -287,7 +288,7 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await rows(t, "companySetups", 1, () => setup(paid.companyId, NOW - 2 * DAY));
     await t.mutation(internal.setup.sweepAttempts, {});
     await runSteps(t, { "setup:sweepAttempts": internal.setup.sweepAttempts });
-    expect(await asked(t, "setup:runContinue")).toContainEqual({ companyId: paid.companyId, intentId });
+    expect(await asked(t, "setup:runContinue")).toEqual([{ companyId: paid.companyId, intentId }]);
   });
 
   it("clears who had a conversation open past 500 who still have one open", async () => {

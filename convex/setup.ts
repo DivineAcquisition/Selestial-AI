@@ -1202,6 +1202,7 @@ export const sweepAttempts = internalMutation({
     let resumed = 0;
     for (const setup of verified.page) {
       if (now - (setup.attempt!.verifiedAt ?? now) < 10 * 60_000) continue;
+      if ((await ctx.db.get(setup.companyId))?.suspendedAt !== undefined) continue;
       await ctx.scheduler.runAfter(0, internal.setup.runContinue, { companyId: setup.companyId, intentId: setup.attempt!.intentId });
       resumed += 1;
     }

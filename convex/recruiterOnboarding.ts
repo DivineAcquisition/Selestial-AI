@@ -547,6 +547,9 @@ export const publish = ownerMutation({
 
 const taskArgs = { onboardingId: v.id("recruiterOnboardings"), key: literals(PREP_KEYS), version: v.number() };
 
+/** Whether Recruiter's setup is prepared for this company now: it is open, and Recruiter is on its plan. */
+const mayPrepare = (company: Doc<"companies"> | null): boolean => company !== null && company.deletedAt === undefined && company.closingAt === undefined && recruiterVerified(company);
+
 /** Holds one task for one run. False when it's done, running elsewhere or was asked for an older version. */
 export const claimTask = internalMutation({
   args: taskArgs,
@@ -554,7 +557,7 @@ export const claimTask = internalMutation({
     const row = await ctx.db.get(args.onboardingId);
     if (!row) return false;
     const company = await ctx.db.get(row.companyId);
-    if (!company || company.deletedAt !== undefined || company.closingAt !== undefined || !recruiterVerified(company)) return false;
+    if (!mayPrepare(company)) return false;
     const tasks = claim(row.tasks, args.key, args.version, Date.now());
     if (!tasks) return false;
     await ctx.db.patch(row._id, { tasks, nextAt: nextAtOf(tasks), updatedAt: Date.now() });
@@ -643,6 +646,7 @@ export const sweep = internalMutation({
       .withIndex("by_status_next", (q) => q.eq("status", status).gte("nextAt", 0).lte("nextAt", now))
       .paginate({ cursor: args.cursor ?? null, numItems: 50 });
     for (const row of due.page) {
+      if (!mayPrepare(await ctx.db.get(row.companyId))) continue;
       for (const task of row.tasks) {
         const ready = ((task.state === "queued" || task.state === "retrying") && (task.nextAt ?? 0) <= now) || (task.state === "working" && (task.leaseUntil ?? 0) <= now);
         if (!ready) continue;
