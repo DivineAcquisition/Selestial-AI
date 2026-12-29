@@ -148,8 +148,8 @@ describe("the line of the visit", () => {
     expect(line.map((e) => `${(e.at - TEN) / MINUTE} ${e.who} ${e.words}`)).toEqual(["8 Lena updated the checklist 3 times since 10:04 AM", "9 Lena reported an issue from the visit", "10 Lena updated the checklist on the visit", "11 Rosa updated the checklist on the visit"]);
   });
 
-  const options = { now: at(12), hold: null, qualityPaused: false };
-  const words = (row: Row, over: Partial<typeof options> & { hold?: string | null } = {}) => expected(row, { ...options, ...over }).map((step) => `${step.at === null ? "later" : (step.at - TEN) / MINUTE}: ${step.words} (${step.when})`);
+  const options: { now: number; hold: string | null; qualityPaused: boolean } = { now: at(12), hold: null, qualityPaused: false };
+  const words = (row: Row, over: Partial<typeof options> = {}) => expected(row, { ...options, ...over }).map((step) => `${step.at === null ? "later" : (step.at - TEN) / MINUTE}: ${step.words} (${step.when})`);
 
   it("expects only what a record gives a time for, soonest first", () => {
     const row = visit({ execution: "in_progress", crew: [member("Alex Reed", here(-2)), member("Sam Ito", { ...late(25), next: { at: at(40), key: "missing_check_in", words: "x" } })] });
