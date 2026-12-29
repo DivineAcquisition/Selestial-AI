@@ -204,7 +204,17 @@ export const claim = internalMutation({
     // after the message was planned stops it here. A refusal is final; only "not yet" holds it again.
     // Messages to applicants are asked this too, and then also pass the Recruiter's own gate below.
     // A verification code is only ever queued from the person's own link, at their request (lib/cleaners/outbox.ts).
-    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (isCode(message) && (message.cleanerId !== undefined || message.bookingSessionId !== undefined)) || message.purpose === "texting_test" || message.purpose === "email_test" });
+    const intent = await intentOf(ctx, message);
+    // Written for an address that is no longer the customer's: whoever has it now is not who this is for, whatever they agreed to since.
+    const elsewhere = await customerMoved(ctx, message, intent);
+    if (elsewhere) {
+      if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${elsewhere}`);
+      await ctx.db.patch(message._id, { status: "not_sent", problem: elsewhere, refusal: "address_changed", holdReason: undefined });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "address_changed" } });
+      await afterNotSent(ctx, message, elsewhere);
+      return null;
+    }
+    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...intent, requestedCode: (isCode(message) && (message.cleanerId !== undefined || message.bookingSessionId !== undefined)) || message.purpose === "texting_test" || message.purpose === "email_test" });
     // Allowed now, or asked to wait longer: either way a held message whose moment has passed closes here instead.
     const waitedTooLong = message.status === "held" && !message.reconcile && !isCode(message) && (answer.ok || answer.retryAt !== undefined) && heldTooLong(message, Date.now());
     if (waitedTooLong) {
@@ -997,6 +1007,22 @@ async function sendRest(ctx: MutationCtx, messageId: Id<"messages">): Promise<vo
     await ctx.db.insert("sendIntents", { ...fields, messageId: next, at: now });
   }
   await ctx.scheduler.runAfter(betweenTexts(), internal.messaging.deliver, { messageId: next });
+}
+
+/**
+ * Why a message to a customer must not go to the address it was written for: their own number or email changed while it
+ * waited. Only where the address was the customer's own when it was written: every text checked as the customer, and
+ * the emails that only ever go to the customer's own address (an invoice, a booking, a Retention message).
+ */
+async function customerMoved(ctx: MutationCtx, message: Doc<"messages">, intent: SendIntent): Promise<string | null> {
+  if (intent.recipient?.kind !== "customer" || intent.reply || isCode(message)) return null;
+  const channel = message.channel ?? "sms";
+  if (channel === "email" && message.purpose !== "invoice_sent" && message.purpose !== "payment_reminder" && !message.bookingSessionId && !message.retentionActionId) return null;
+  const customerId = ctx.db.normalizeId("customers", intent.recipient.id);
+  const customer = customerId ? await ctx.db.get(customerId) : null;
+  if (!customer || customer.companyId !== message.companyId) return null;
+  if (normalAddress(channel, channel === "sms" ? customer.phone : customer.email) === normalAddress(channel, message.to)) return null;
+  return channel === "sms" ? "Their phone number changed before this went, so it was not sent to the old one." : "Their email address changed before this went, so it was not sent to the old one.";
 }
 
 /** Whether the person has written since this was queued. */

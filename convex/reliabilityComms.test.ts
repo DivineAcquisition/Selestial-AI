@@ -132,3 +132,17 @@ describe("telling a client their visit moved", () => {
   });
 });
 
+describe("a customer's number changing while a text waits", () => {
+  it("never texts the number that is no longer theirs, even once they agree to texts on the new one", async () => {
+    vi.setSystemTime(NOW - 30 * 60_000); // 05:30 in Chicago: it waits for sending hours.
+    const s = await setup(["Lena"]);
+    const customerId = await client(s);
+    const written = await text(s, customerId, "Lena will be there at 10. The key is under the mat, right?");
+    expect(written.status).toBe("held");
+    await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId, phone: NEW_NUMBER });
+    await agrees(s, customerId);
+    await until(s, MORNING);
+    expect(sentTo(DANA)).toEqual([]);
+    expect(await message(s, written.messageId)).toMatchObject({ status: "not_sent", problem: expect.stringContaining("phone number changed") });
+  });
+});
