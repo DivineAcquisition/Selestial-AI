@@ -109,12 +109,31 @@ function invoiceRow(invoice: Doc<"invoices">, customer: string, now: number) {
   };
 }
 
+/** Older invoices still waiting on somebody, read after the newest ones. Far more than a company leaves unpaid. */
+const OLDER_WAITING = 1000;
+
+/**
+ * The company's newest invoices, and every older one still open or still a draft. What is owed doesn't stop being owed
+ * because enough newer invoices were made since.
+ */
 async function companyInvoices(ctx: QueryCtx, companyId: Id<"companies">, limit = 500): Promise<Doc<"invoices">[]> {
-  return ctx.db
+  const newest = await ctx.db
     .query("invoices")
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(limit);
+  if (newest.length < limit) return newest;
+  const have = new Set(newest.map((invoice) => invoice._id));
+  const older: Doc<"invoices">[] = [];
+  for (const status of ["open", "draft"] as const)
+    older.push(
+      ...(await ctx.db
+        .query("invoices")
+        .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status).lte("createdAt", newest[newest.length - 1]!.createdAt))
+        .order("desc")
+        .take(OLDER_WAITING)),
+    );
+  return [...newest, ...older.filter((invoice) => !have.has(invoice._id)).sort((a, b) => b.createdAt - a.createdAt)];
 }
 
 /** Completed visits with a price that have no invoice yet (or only void ones), most recent first. */
@@ -211,14 +230,28 @@ async function expensesSummary(ctx: QueryCtx & { companyId: Id<"companies">; com
 }
 
 async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: number) {
+  const since = now - 60 * DAY;
+  // Visits recent invoices already bill are passed over without asking about each, so an older visit nobody invoiced is
+  // found behind them. At a busy company the newest 200 were all billed, and it was never shown.
+  const billed = new Set<string>();
+  for (const invoice of await ctx.db
+    .query("invoices")
+    .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gte("createdAt", since))
+    .order("desc")
+    .take(1500)) {
+    if (invoice.status === "void") continue;
+    if (invoice.jobId) billed.add(invoice.jobId);
+    for (const jobId of invoice.coveredJobIds ?? []) billed.add(jobId);
+  }
   const jobs = await ctx.db
     .query("jobs")
-    .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "completed").gte("startsAt", now - 60 * DAY))
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "completed").gte("startsAt", since))
     .order("desc")
-    .take(200);
+    .take(1000);
   const out: Doc<"jobs">[] = [];
   for (const job of jobs) {
-    if (job.priceCents === undefined) continue;
+    if (out.length === 200) break;
+    if (job.priceCents === undefined || billed.has(job._id)) continue;
     // A correction visit is at no charge to the customer: its price is only the basis the crew is paid from.
     if (job.recovery) continue;
     // Its own invoice, or a monthly plan invoice that lists it: either way it is already billed.

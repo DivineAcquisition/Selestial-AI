@@ -158,3 +158,46 @@ describe("Stripe's notices out of order", () => {
     expect(stripe.state.refunds.size).toBe(1);
   });
 });
+
+/** Many ordinary paid invoices, as a busy company has after a few months. Written straight to the records. */
+async function history(s: Shop, count: number, from: number, step: number, over: Record<string, unknown> = {}) {
+  const customerId = s.place.customerId;
+  await s.t.run(async (ctx) => {
+    for (let i = 0; i < count; i += 1) {
+      const at = from + i * step;
+      await ctx.db.insert("invoices", { companyId: s.companyId, customerId, status: "paid", number: `OLD-${i}`, publicId: `old-${from}-${i}`, lines: [], taxRateBps: 0, totals: { subtotalCents: 10000, discountCents: 0, taxCents: 0, totalCents: 10000, paidCents: 10000, refundedCents: 0, creditedCents: 0, balanceCents: 0, processingCents: 0 }, revision: 1, issuedAt: at, dueAt: at + 7 * DAY, paidAt: at, createdAt: at, updatedAt: at, ...over } as never);
+    }
+  });
+}
+
+describe("a company with thousands of invoices", () => {
+  it("still counts an old unpaid invoice as owed and overdue, however many newer ones were paid since", async () => {
+    const s = await connected(start());
+    await history(s, 1, NOW - 100 * DAY, 0, { status: "open", number: "INV-OWED", publicId: "owed", dueAt: NOW - 90 * DAY, paidAt: undefined, shared: { how: "marked_sent", at: NOW, by: (await s.t.run((ctx) => ctx.db.query("members").first()))!._id }, totals: { subtotalCents: 45000, discountCents: 0, taxCents: 0, totalCents: 45000, paidCents: 0, refundedCents: 0, creditedCents: 0, balanceCents: 45000, processingCents: 0 } });
+    await history(s, 1200, NOW - 80 * DAY, 60 * 60_000);
+    const seen = await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" });
+    expect(seen.metrics.outstanding).toMatchObject({ cents: 45000, count: 1 });
+    expect(seen.metrics.overdue).toMatchObject({ cents: 45000, count: 1 });
+    expect(seen.findings.map((f) => f.id)).toContain("overdue");
+    const list = await s.as.query(api.finance.invoices, { companyId: s.companyId, filter: "overdue" });
+    expect(list.rows).toMatchObject([{ number: "INV-OWED", balanceCents: 45000 }]);
+    expect(list.counts).toMatchObject({ outstanding: 1, overdue: 1 });
+  });
+
+  it("points at a finished visit nobody invoiced, however many later ones were", async () => {
+    const s = await connected(start());
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 31000 });
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...job } = (await ctx.db.get(jobId))!;
+      await ctx.db.patch(_id, { status: "completed", startsAt: NOW - 40 * DAY, endsAt: NOW - 40 * DAY + 7_200_000 });
+      for (let i = 0; i < 260; i += 1) {
+        const startsAt = NOW - 30 * DAY + i * 2 * 60 * 60_000;
+        const later = await ctx.db.insert("jobs", { ...job, status: "completed", startsAt, endsAt: startsAt + 7_200_000 });
+        await ctx.db.insert("invoices", { companyId: s.companyId, customerId: job.customerId, jobId: later, status: "paid", number: `N-${i}`, publicId: `n-${i}`, lines: [], taxRateBps: 0, totals: { subtotalCents: 10000, discountCents: 0, taxCents: 0, totalCents: 10000, paidCents: 10000, refundedCents: 0, creditedCents: 0, balanceCents: 0, processingCents: 0 }, revision: 1, issuedAt: startsAt, createdAt: startsAt, updatedAt: startsAt });
+      }
+    });
+    const seen = await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" });
+    expect(seen.findings.find((f) => f.id === "uninvoiced")).toMatchObject({ totalCents: 31000 });
+    expect((await s.as.query(api.finance.invoiceSources, { companyId: s.companyId })).jobs.map((j) => j.id)).toEqual([jobId]);
+  });
+});
