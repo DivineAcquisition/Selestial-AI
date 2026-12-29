@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, dispatchCleaner, dispatchJob, dispatchPlace, finishFileChecks, HOUR, NOW, runSteps, start, type T } from "../tests/harness";
+import { company, dispatchCleaner, dispatchJob, dispatchPlace, finishFileChecks, HOUR, NOW, runSteps, start, startWithLimits, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { admitFile } from "./lib/files/intake";
@@ -260,5 +260,42 @@ describe("a file that was quarantined and deleted", () => {
     await t.mutation(internal.applicantBriefs.sweep, {});
     expect(await t.run((ctx) => ctx.db.get(documentId))).toMatchObject({ status: "needs_attention" });
     expect(await t.run((ctx) => ctx.db.get(importId))).toMatchObject({ status: "discarded" });
+  });
+});
+
+describe("one company with a lot of work", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("doesn't stop booked jobs from being reported to Google for every company, under the backend's limits on one step", async () => {
+    const t = startWithLimits();
+    const customers: Id<"customers">[] = [];
+    const companies: Id<"companies">[] = [];
+    for (const [i, name] of ["Alpha Cleaning", "Bravo Cleaning", "Charlie Cleaning", "Delta Cleaning"].entries()) {
+      const { companyId } = await company(t, `owner-${i}`, name);
+      companies.push(companyId);
+      customers.push(
+        await t.run(async (ctx) => {
+          const by = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first())!._id;
+          await ctx.db.insert("googleSettings", { companyId, conversionConsent: { adUserData: true, adPersonalization: false, basis: "Booking form", recordedBy: by, recordedAt: NOW }, updatedAt: NOW });
+          await ctx.db.insert("googleConnections", { companyId, feature: "conversions", googleSub: `sub-${i}`, email: "ads@example.com", status: "connected", grantedScopes: [], connectedBy: by, connectedAt: NOW });
+          return ctx.db.insert("customers", { companyId, name: "Dana Reed", kind: "home", status: "active", createdAt: NOW });
+        }),
+      );
+    }
+    // Three companies with 500 ad leads each in the last 90 days, none booked; and one with a lead that did book.
+    const lead = (i: number, n: number) => ({ companyId: companies[i]!, source: "lead_form" as const, externalId: `lead-${n}`, gclid: `gclid-${n}`, customerId: customers[i]!, receivedAt: NOW - DAY + n });
+    for (const i of [0, 1, 2]) await rows(t, "googleLeads", 500, (n) => lead(i, n));
+    await rows(t, "googleLeads", 1, () => lead(3, 0));
+    await t.run(async (ctx) => {
+      const propertyId = await ctx.db.insert("properties", { companyId: companies[3]!, customerId: customers[3]!, kind: "home", address: { line1: "1 Main St", city: "Austin", region: "TX", postalCode: "78701" }, status: "active", createdAt: NOW } as never);
+      await ctx.db.insert("jobs", { companyId: companies[3]!, customerId: customers[3]!, propertyId, serviceType: "standard", scope: "Clean", requiredSkills: [], startsAt: NOW + DAY, endsAt: NOW + DAY + HOUR, status: "scheduled", priceCents: 16000, createdAt: NOW } as never);
+    });
+    await t.mutation(internal.googleAds.sweepConversions, {});
+    await runSteps(t, { "googleAds:sweepConversions": internal.googleAds.sweepConversions, "googleAds:companyConversions": internal.googleAds.companyConversions });
+    expect(await t.run((ctx) => ctx.db.query("googleConversions").collect())).toMatchObject([{ companyId: companies[3], status: "queued", valueCents: 16000 }]);
   });
 });
