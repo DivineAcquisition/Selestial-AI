@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, NOW, refusal, runSteps, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
@@ -47,6 +47,21 @@ describe("setup progress", () => {
     expect(after.revision).toBe(before.revision);
     // Nothing more to record: the sweep leaves it alone.
     expect(await t.mutation(internal.setupProgress.catchUp, {})).toBe(0);
+  }, 20_000);
+
+  it("records them however many setups started before it in the same 60 days", async () => {
+    const [first, { as, companyId }] = [await company(t, "owner-first", "First"), await company(t, "owner", "Alpha")];
+    await as.mutation(api.setup.enter, { companyId });
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...setup } = (await ctx.db.query("companySetups").collect())[0];
+      for (let i = 0; i < 2000; i += 1) await ctx.db.insert("companySetups", { ...setup, companyId: first.companyId, milestones: { startedAt: NOW - 86_400_000 + i, firstReviewedAt: NOW, firstActionAt: NOW, firstPublishedAt: NOW } });
+    });
+    await agentMessage(t, companyId, NOW + 7_200_000);
+    vi.setSystemTime(NOW + 10_800_000);
+    await t.mutation(internal.setupProgress.catchUp, {});
+    await runSteps(t, { "setupProgress:catchUp": internal.setupProgress.catchUp });
+    const setup = await t.run(async (ctx) => ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", companyId)).first());
+    expect(setup!.milestones.firstActionAt).toBe(NOW + 7_200_000);
   }, 20_000);
 
   it("gives Selestial staff the funnel in counts, keeps companies that opted in later apart, and refuses anyone else", async () => {

@@ -9,6 +9,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { companyQuery, isClosing, ownerMutation, staffQuery } from "./lib/builders";
@@ -18,21 +19,22 @@ import { setupOf } from "./setup";
 const DAY = 86_400_000;
 /** A setup is followed for this long after it starts; after that a missing milestone stays missing. */
 const FOLLOW_DAYS = 60;
-const CATCH_UP_READ = 2000;
+const CATCH_UP_READ = 200;
 
 /** Hourly: fills the first decision, first action and first publish for setups that have them now, at their real times. */
 export const catchUp = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
+  args: { cursor: v.optional(v.string()), since: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const since = args.since ?? Date.now() - FOLLOW_DAYS * DAY;
     let updated = 0;
-    // Only setups started in the window it follows, by index; the oldest first, so a backlog past the bound is
-    // reached on the next run as those it finished stop changing (section 34: was every setup, up to 5,000).
+    // Only setups started in the window it follows, by index, a page at a time (section 34: was every setup, up to 5,000).
+    // One it has finished with stays in the window, so a bounded read never got to the newest ones past it.
     const recent = await ctx.db
       .query("companySetups")
-      .withIndex("by_started", (q) => q.gte("milestones.startedAt", now - FOLLOW_DAYS * DAY))
-      .take(CATCH_UP_READ);
-    for (const setup of recent) {
+      .withIndex("by_started", (q) => q.gte("milestones.startedAt", since))
+      .paginate({ cursor: args.cursor ?? null, numItems: CATCH_UP_READ });
+    if (!recent.isDone) await ctx.scheduler.runAfter(0, internal.setupProgress.catchUp, { cursor: recent.continueCursor, since });
+    for (const setup of recent.page) {
       const { milestones } = setup;
       if (milestones.firstReviewedAt !== undefined && milestones.firstActionAt !== undefined && milestones.firstPublishedAt !== undefined) continue;
       const reviewedAt = milestones.firstReviewedAt ?? (await firstDecisionAt(ctx, setup.companyId, milestones.startedAt)) ?? undefined;
