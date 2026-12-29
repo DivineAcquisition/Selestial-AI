@@ -730,6 +730,7 @@ import type * as lib_finance_stripe from "../lib/finance/stripe.js";
 import type * as lib_finance_stripeAch from "../lib/finance/stripeAch.js";
 import type * as lib_finance_stripeConnectPay from "../lib/finance/stripeConnectPay.js";
 import type * as lib_finance_stripeState from "../lib/finance/stripeState.js";
+import type * as lib_finance_switches from "../lib/finance/switches.js";
 import type * as lib_finance_teamPay from "../lib/finance/teamPay.js";
 import type * as lib_finance_templates from "../lib/finance/templates.js";
 import type * as lib_formVerification_words from "../lib/formVerification/words.js";
@@ -2322,6 +2323,7 @@ declare const fullApi: ApiFromModules<{
   "lib/finance/stripeAch": typeof lib_finance_stripeAch;
   "lib/finance/stripeConnectPay": typeof lib_finance_stripeConnectPay;
   "lib/finance/stripeState": typeof lib_finance_stripeState;
+  "lib/finance/switches": typeof lib_finance_switches;
   "lib/finance/teamPay": typeof lib_finance_teamPay;
   "lib/finance/templates": typeof lib_finance_templates;
   "lib/formVerification/words": typeof lib_formVerification_words;

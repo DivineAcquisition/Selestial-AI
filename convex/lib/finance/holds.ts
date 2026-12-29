@@ -24,7 +24,8 @@ import { recompute } from "./ledger";
 import { dollars } from "./money";
 import { invoiceForVisit } from "./planBilling";
 import { MIN_CENTS } from "./provider";
-import { automaticChargesAllowed, requestByLink, whyNotYet } from "./savedCard";
+import { requestByLink, whyNotYet } from "./savedCard";
+import { automaticChargesAllowed, holdsAllowed } from "./switches";
 import { stripeConfig, type HoldAnswer } from "./stripe";
 import { currentStripeAccount } from "./stripeState";
 import { cardOf, PROVIDER_NAME, stillReached, withCard, type HoldAccount, type HoldProvider } from "./holdAccount";
@@ -46,14 +47,7 @@ const APPROVE_TIME = 30 * MINUTE;
 
 // ── Switches ─────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * Whether new holds may be placed on this kind of account at all. Off until this deployment says so: `PAYMENT_HOLDS=test` for
- * test accounts, `live` for real ones too, which also need Selestial's own check of saved cards (BOOKING_AUTOMATIC_CHARGES).
- */
-export function holdsAllowed(livemode: boolean): boolean {
-  const flag = process.env.PAYMENT_HOLDS?.trim();
-  return livemode ? flag === "live" && automaticChargesAllowed(true) : flag === "test" || flag === "live";
-}
+export { holdsAllowed };
 
 export type HoldsReady = { ready: true; account: HoldAccount } | { ready: false; code: "off" | "reconnect" | "not_connected" | "live_off" | "suspended"; why: string };
 

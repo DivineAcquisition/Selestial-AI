@@ -25,7 +25,7 @@ import { Notice } from "./parts";
 import { useSlow } from "./summary";
 import { moneyExact } from "./theme";
 
-const CARD_LOOK = { button: "bk-btn h-14 w-full text-lg", box: "rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4", muted: "text-sm text-[color:var(--bk-muted-text)]", bad: "text-sm text-red-700" };
+const CARD_LOOK = { button: "bk-btn h-14 w-full text-lg", muted: "text-sm text-[color:var(--bk-muted-text)]", bad: "text-sm text-red-700" };
 const NOT_PAID = "The payment hasn't been received.";
 
 const stripes = new Map<string, Promise<Stripe | null>>();

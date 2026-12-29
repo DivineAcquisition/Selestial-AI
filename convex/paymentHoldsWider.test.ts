@@ -67,14 +67,14 @@ describe("T01: setting it up", () => {
     expect(await see(t, visitor)).toMatchObject({ hold: { hash: expect.any(String), words: expect.any(String) } });
   });
 
-  it("says plainly why Square can't do it, and leaves its links as they are", async () => {
+  it("says what is missing when Square is chosen and not connected", async () => {
     const { c } = await shopWith(flatSpec());
     await c.as.run(async (ctx) => {
       const row = (await ctx.db.query("financeSettings").collect()).find((r) => r.companyId === c.companyId);
       if (row) await ctx.db.patch(row._id, { paymentProvider: "square" });
       else await ctx.db.insert("financeSettings", { companyId: c.companyId, taxableServiceIds: [], paymentTermsDays: 7, allowPartialPayments: false, nextInvoiceNumber: 1001, invoicePrefix: "INV", revision: 0, updatedAt: NOW, paymentProvider: "square" });
     });
-    expect((await c.as.query(api.bookingExperiences.rules, { companyId: c.companyId })).holds).toMatchObject({ ready: false, code: "square", why: expect.stringContaining("Square payment links keep working") });
+    expect((await c.as.query(api.bookingExperiences.rules, { companyId: c.companyId })).holds).toMatchObject({ ready: false, code: "not_connected", why: expect.stringContaining("Finish connecting Square") });
   });
 });
 
@@ -344,7 +344,7 @@ describe("ten companies, a thousand bookings", () => {
           const jobId = await ctx.db.insert("jobs", { ...bare(from.job), companyId, startsAt, endsAt: startsAt + 2 * HOUR });
           const invoiceId = await ctx.db.insert("invoices", { ...bare(from.invoice), companyId, jobId, publicId: `stress-${n}-${i}`, bookingSessionId: undefined, protection: undefined });
           await ctx.db.insert("payments", { ...bare(from.deposit), companyId, invoiceId, clientKey: `stress-${n}-${i}`, stripe: { ...from.deposit.stripe!, accountId, paymentIntentId: `pi_stress${n}x${i}` } });
-          const authorizationId = await ctx.db.insert("paymentAuthorizations", { ...bare(from.authorization), companyId, scope: { kind: "invoice", invoiceId }, stripe: { ...from.authorization.stripe, accountId, customerId: `cus_stress${n}`, paymentMethodId: `pm_stress${n}` } });
+          const authorizationId = await ctx.db.insert("paymentAuthorizations", { ...bare(from.authorization), companyId, scope: { kind: "invoice", invoiceId }, stripe: { ...from.authorization.stripe!, accountId, customerId: `cus_stress${n}`, paymentMethodId: `pm_stress${n}` } });
           const holdId = await ctx.db.insert("paymentHolds", { ...bare(from.hold), companyId, jobId, invoiceId, authorizationId, accountId, visitStartsAt: startsAt, visitEndsAt: startsAt + 2 * HOUR, dueAt: at - 1000, nextActionAt: at - 1000 });
           await ctx.db.patch(invoiceId, { protection: { holdId, stage: "scheduled" } });
           holdIds.push(holdId);

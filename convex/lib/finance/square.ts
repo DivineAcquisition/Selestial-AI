@@ -33,8 +33,8 @@ export const SQUARE_WEBHOOK_PATH = "/webhooks/square";
 
 /** Keeping a customer's card for a hold they agreed to (docs/finance/payment-protection.md). A company that connected before this was asked for connects again once. */
 export const SQUARE_CARD_SCOPES = ["CUSTOMERS_READ", "CUSTOMERS_WRITE"] as const;
-/** Only what the built features use: read the business and its locations, make checkout links, read and refund payments, and keep cards for holds. */
-export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "ORDERS_READ", "ORDERS_WRITE", "PAYMENTS_READ", "PAYMENTS_WRITE", ...SQUARE_CARD_SCOPES] as const;
+/** Only what the built features use: read the business and its locations, make checkout links, read and refund payments. */
+export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "ORDERS_READ", "ORDERS_WRITE", "PAYMENTS_READ", "PAYMENTS_WRITE"] as const;
 
 /** Square's webhook events Finance listens for. Anything else is acknowledged and ignored. */
 export const SQUARE_EVENTS = ["payment.created", "payment.updated", "refund.created", "refund.updated", "oauth.authorization.revoked"] as const;
@@ -133,10 +133,11 @@ export function webhookReady(config: SquareConfig | null): boolean {
 /**
  * Square's authorization page. `session=false` is required in Production and ignored in Sandbox. The
  * redirect is the one registered for the application in Square's Developer Console (the code flow takes
- * no redirect_uri), which is why its exact value is shown to Selestial's team in setup.
+ * no redirect_uri), which is why its exact value is shown to Selestial's team in setup. `keepsCards`: also asks for what keeping a
+ * customer's card needs, only where this deployment places card holds at all.
  */
-export function authorizeUrl(config: SquareConfig, state: string): string {
-  const params = new URLSearchParams({ client_id: config.applicationId, scope: SQUARE_SCOPES.join(" "), state, response_type: "code" });
+export function authorizeUrl(config: SquareConfig, state: string, keepsCards = false): string {
+  const params = new URLSearchParams({ client_id: config.applicationId, scope: [...SQUARE_SCOPES, ...(keepsCards ? SQUARE_CARD_SCOPES : [])].join(" "), state, response_type: "code" });
   if (config.environment === "production") params.set("session", "false");
   return `${config.apiBase}/oauth2/authorize?${params.toString()}`;
 }

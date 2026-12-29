@@ -258,10 +258,42 @@ describe("what can go wrong with Square", () => {
     expect(await b.hold()).toMatchObject({ state: what === "release" ? "released" : "captured" });
   });
 
+  it("places one hold and collects once for a hundred requests at the same moment, and for a worker that stopped halfway", async () => {
+    const b = await book();
+    vi.setSystemTime(due(b) + 1000);
+    const { _id: holdId } = (await b.hold())!;
+    await Promise.all(Array.from({ length: 100 }, () => b.t.mutation(internal.paymentHolds.lookAt, { holdId })));
+    // The first worker takes its turn and is never heard of again: only its lease is left.
+    const operation = (await b.operations())[0]!;
+    await b.t.mutation(internal.paymentHolds.begin, { operationId: operation._id, lease: operation.lease });
+    await b.soon();
+    for (let i = 0; i < 4; i += 1) {
+      vi.advanceTimersByTime(2 * 60_000);
+      await b.t.mutation(internal.paymentHolds.sweep, { before: Date.now() });
+      await b.soon();
+    }
+    expect(await b.hold()).toMatchObject({ state: "authorized", attempts: 1 });
+    expect(square.holdBooks(MERCHANT).reserved).toEqual([22500]);
+    vi.setSystemTime(b.endsAt + HOUR);
+    await finishVisit(b);
+    await Promise.all(Array.from({ length: 100 }, (_, i) => (i % 2 ? b.t.mutation(internal.financeAutopay.run, { invoiceId: b.invoiceId }) : b.c.as.mutation(api.financeAutopay.chargeNow, { companyId: b.c.companyId, invoiceId: b.invoiceId }))));
+    await b.soon();
+    expect(square.holdBooks(MERCHANT)).toEqual({ reserved: [], taken: [22500], released: 0 });
+    expect((await b.invoice())).toMatchObject({ status: "paid", totals: { paidCents: 30000 } });
+  });
+
   it("offers nothing until a connection made before this is connected again, and says so", async () => {
     square.state.scopes = square.state.scopes.filter((scope) => !scope.startsWith("CUSTOMERS"));
     const { t, c } = await shop();
     const rules = await c.as.query(api.bookingExperiences.rules, { companyId: c.companyId });
+    // Asked for only where this deployment places holds at all.
+    const asks = async () => new URL((await c.as.mutation(api.financeSquare.startConnect, { companyId: c.companyId })).url).searchParams.get("scope")!;
+    expect(await asks()).toContain("CUSTOMERS_WRITE");
+    vi.stubEnv("PAYMENT_HOLDS", "");
+    expect(await asks()).not.toContain("CUSTOMERS");
+    expect(await c.as.query(api.financeSquare.status, { companyId: c.companyId })).toMatchObject({ needsCardPermission: false });
+    vi.stubEnv("PAYMENT_HOLDS", "test");
+    expect(await c.as.query(api.financeSquare.status, { companyId: c.companyId })).toMatchObject({ needsCardPermission: true });
     expect(rules.holds).toMatchObject({ ready: false, code: "reconnect", why: expect.stringContaining("Connect Square again") });
     const token = await toCheckout(t, c, 8);
     expect((await see(t, token)).hold).toBeNull();

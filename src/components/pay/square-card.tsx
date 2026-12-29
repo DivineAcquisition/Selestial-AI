@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 export type SquareFormView = { applicationId: string; locationId: string; sandbox: boolean };
 export type Buyer = { givenName?: string; familyName?: string; email?: string; postalCode?: string };
-export type CardLook = { button: string; box: string; muted: string; bad: string };
+export type CardLook = { button: string; muted: string; bad: string };
 
 type TokenResult = { status: string; token?: string; errors?: { message?: string }[] };
 type SquareCardElement = { attach: (element: HTMLElement) => Promise<void>; destroy: () => Promise<unknown> | void; tokenize: (details: object) => Promise<TokenResult> };
@@ -105,7 +105,8 @@ export function SquareCard({ form, label, look, amountCents, buyer, problem, wor
         setBusy(false);
       }}
     >
-      <div className={look.box}>
+      {/* Square draws its own border, and its hint below it. A box of ours around that would only take width from the fields on a phone. */}
+      <div className="min-h-[6.5rem]">
         {state === "loading" ? <p role="status" className={look.muted}>Loading Square&apos;s secure card form…</p> : null}
         <div ref={box} data-square-card />
       </div>

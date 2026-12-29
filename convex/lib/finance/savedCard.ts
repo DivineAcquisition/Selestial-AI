@@ -27,6 +27,7 @@ import { prepareDraft } from "./collections";
 import { disputeState, inDepositStage } from "./invoiceState";
 import { accountFields, cardOf, withCard, type HoldAccount } from "./holdAccount";
 import { recompute } from "./ledger";
+import { automaticChargesAllowed } from "./switches";
 import { dollars } from "./money";
 import { invoiceForVisit } from "./planBilling";
 import { MIN_CENTS } from "./provider";
@@ -40,13 +41,7 @@ const SYSTEM: Actor = { kind: "system" };
 /** A customer who opened the card form this recently is left to finish it. */
 const PAYING_NOW = 30 * MINUTE;
 
-/**
- * Whether saved cards may be charged on this kind of Stripe account at all. Real money waits for Selestial's own check
- * against Stripe (BOOKING_AUTOMATIC_CHARGES=live); test accounts always may.
- */
-export function automaticChargesAllowed(livemode: boolean): boolean {
-  return !livemode || process.env.BOOKING_AUTOMATIC_CHARGES?.trim() === "live";
-}
+export { automaticChargesAllowed };
 
 /** The company's own Stripe account, when a card can be saved on it and charged later. New automatic billing is Stripe's only. */
 export async function savedCardAccount(ctx: Ctx, companyId: Id<"companies">): Promise<{ accountId: string; livemode: boolean } | null> {

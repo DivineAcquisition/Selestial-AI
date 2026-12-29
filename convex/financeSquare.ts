@@ -23,6 +23,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
 import { HOLDING } from "./lib/finance/holdRules";
+import { holdsAllowed } from "./lib/finance/switches";
 import { settingsOf, settingsRow } from "./lib/finance/settings";
 import {
   authLost,
@@ -113,7 +114,7 @@ export const startConnect = ownerMutation({
       expiresAt: now + STATE_LIFE,
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "square.connect_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { environment: config.environment } });
-    return { url: authorizeUrl(config, state) };
+    return { url: authorizeUrl(config, state, holdsAllowed(config.environment === "production")) };
   },
 });
 

@@ -136,15 +136,34 @@ recommended choice and starts only when the Owner presses Save. Bookings, accept
 
 ## Square
 
-The choice is shown and disabled for a company on Square, with the reason. Square itself can do it: its Sandbox approved a delayed payment on
-a saved card for 168 hours, lowered it, completed it once and cancelled another (`tests/sandbox/squareHolds.sandbox.ts`). What is missing is
-on Selestial's side:
+The same decisions, states, words and screens. What differs is only how Square is asked (`convex/lib/finance/holdBanks.ts`) and how a card
+gets there (`convex/squareCards.ts`).
 
-1. Square's hosted payment link, which the booking page uses, can't save a card. It needs Square's Web Payments SDK on the booking page.
-2. The connection needs `CUSTOMERS_READ` and `CUSTOMERS_WRITE`, so each company would connect Square again.
-3. The adapter: a payment with `autocomplete: false`, lowered with UpdatePayment before CompletePayment, because completing takes no amount.
+- **The card form.** A customer who ticks the box types their card into Square's own form on the booking page. One who leaves it empty, or a
+  company without holds, uses Square's checkout page as before. The form gives the page a one-time token, never a number. The token is kept
+  only until Square has answered for it.
+- **Today's payment.** The deposit is paid with that token and the card is then kept from the payment itself: one card typed, one payment.
+  The card is kept before the payment is written down, because a booking is made the moment it is paid and its hold needs the card by then.
+  If Square won't keep it, the booking stands, no hold is planned, and the rest is asked for by link.
+- **The hold** is a payment Square approves and doesn't complete. Square gives it just under seven days and cancels it by itself at the end.
+  Selestial reads the end from Square and never assumes it.
+- **Collecting less** takes two requests, because completing takes no amount: the payment is lowered, then completed in exactly that version.
+  A card that can't be lowered is left as it is, and a person is asked.
+- **A lost answer** is looked for by the reference Selestial gave it, then asked again with the same key. A key Square says was used before is
+  never read as a no.
+- **A bank that wants to check the customer** asks them for their card again, on the same form. Square has nothing like Stripe's approval form.
+- **Tried again by itself:** only for too little available or a spending limit. Square doesn't say which other refusals pass.
 
-Square payment links work as before.
+**Permissions.** Keeping a card needs `CUSTOMERS_READ` and `CUSTOMERS_WRITE`. A company that connected Square before this has neither, so it is
+asked to connect once more, in Booking rules and in payment setup. What it granted is read from Square, not assumed. Its links work meanwhile. Neither is
+asked of anybody while `PAYMENT_HOLDS` is unset.
+
+**Disconnecting** is refused while a hold is in place, because Selestial could then neither collect nor release it. When the owner ends access
+in Square, a person gets a task, nothing is asked of the customer for money still held, and connecting the same account again picks it up.
+
+**Plans** paid by saved card need Stripe, so with Square a hold covers one visit.
+
+Square's form opens only on HTTPS or `localhost`.
 
 ## Watching it
 
@@ -159,7 +178,9 @@ Look at these in the company's Revenue screen or the Convex dashboard. None of t
 | invoices with `protection` whose hold is ended | none | a bug. Turn new holds off and look at the hold's events |
 | Stripe: uncaptured payments with `selestial_hold` in their metadata that no `paymentHolds` row holds as reserved | none | "Reconciling one hold" |
 
-The Connect webhook must send `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.canceled`,
+Square sends `payment.updated` for a hold and its collection; it is in the subscription already (docs/finance/square.md).
+
+Stripe's Connect webhook must send `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.canceled`,
 `payment_intent.payment_failed`, `charge.captured`, `charge.expired`, `charge.dispute.created` and `setup_intent.succeeded`. A notice is only a
 reason to read the payment back. Without notices the sweep still finds the answer, up to ten minutes later.
 
@@ -183,8 +204,7 @@ Nothing here is switched on. Each step needs its own decision, and the step befo
 
 1. **Sandbox.** `PAYMENT_HOLDS=test` on a deployment that isn't production, with a Stripe test account connected and the webhook above. Go
    through the $300 booking with a real browser and Stripe's own form, and see one real notice of each kind arrive.
-2. **Internal pilot.** One company Selestial runs, on a live account, with small amounts. Needs Selestial's go-ahead for real cards, and
-   the words of the permission read by a lawyer.
+2. **Internal pilot.** One company Selestial runs, on a live account, with small amounts. Needs Selestial's go-ahead for real cards.
 3. **Opt-in.** Any company that turns it on in Booking rules.
 4. **Recommended to new companies** in setup, still reviewed and saved by the Owner.
 
@@ -203,8 +223,10 @@ back: stored records hold fields its schema doesn't know, and nothing would coll
 | `tests/journey/protection.journey.ts` | the Owner's, office's and cleaner's screens in Chromium, the same way |
 | `tests/stress/protection.stress.ts` | 25 browsers at once, the same way. Run by hand |
 | `tests/sandbox/holds.sandbox.ts` | Stripe's own test mode |
+| `tests/booking/protectionSquare.e2e.ts` | the website in Chromium with a stand-in for Square's form |
+| `tests/sandbox/squareBooking.sandbox.ts` | the website in Chromium with Square's own form and Sandbox |
 | `tests/sandbox/squareHolds.sandbox.ts` | Square's Sandbox, asked directly |
 
-**Not checked anywhere yet:** Convex's own service (its conflict retries, limits and speed), Stripe's own card form in a browser, webhooks
-delivered over the internet, and any live card. The in-memory backend runs one mutation at a time, so the race checks show the order doesn't
+**Not checked anywhere yet:** Convex's own service (its conflict retries, limits and speed), Stripe's own card form in a browser, a company's
+real sign-in to Square, webhooks delivered over the internet, and any live card. The in-memory backend runs one mutation at a time, so the race checks show the order doesn't
 matter; they don't show how a deployment behaves under contention.

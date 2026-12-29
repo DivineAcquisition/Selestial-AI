@@ -6,7 +6,7 @@
  * idempotency key is answered with the first answer. It can also lose an answer the ways a network can:
  * before Square acted, or after Square acted and before the answer arrived.
  */
-import { SQUARE_SCOPES } from "../convex/lib/finance/square";
+import { SQUARE_CARD_SCOPES, SQUARE_SCOPES } from "../convex/lib/finance/square";
 
 type Money = { amount: number; currency: string };
 type Location = { id: string; name: string; status: "ACTIVE" | "INACTIVE"; currency: string; capabilities: string[] };
@@ -31,7 +31,7 @@ export function fakeSquare() {
     calls: [] as { method: string; path: string; key: string | null; token: string | null }[],
     losses: [] as Loss[],
     /** What a connection may do. A company that connected before cards were kept has no customer permissions. */
-    scopes: [...SQUARE_SCOPES] as string[],
+    scopes: [...SQUARE_SCOPES, ...SQUARE_CARD_SCOPES] as string[],
     customers: new Map<string, { id: string; merchant: string; reference_id: string }>(),
     /** Kept cards. `answers`: what the bank says to the next payments with one, in order; after them it is approved. */
     cards: new Map<string, { id: string; merchant: string; customer_id: string; card_brand: string; last_4: string; enabled: boolean }>(),

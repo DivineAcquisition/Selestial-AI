@@ -14,7 +14,7 @@ How each part works is in `00-architecture.md`, sections 10 to 15. This is the s
 | Credit | Yes | Never used on a request | Email connected, so codes can be sent |
 | Referrals | Yes | Not counted for a request | A promotion approved in Services, if new customers get one |
 
-Square takes today's payment for all of these. It can't save a card here, so later amounts go by pay link.
+Square takes today's payment for all of these. It keeps a card only for a hold the customer agreed to (docs/finance/payment-protection.md), so other later amounts go by pay link.
 
 ## Setting up
 

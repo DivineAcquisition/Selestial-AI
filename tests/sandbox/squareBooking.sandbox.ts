@@ -8,13 +8,13 @@
  * It needs the site built the way tests/booking builds it (run that suite once first).
  */
 import type { Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { recompute } from "../../convex/lib/finance/ledger";
 import { setSquareTransportForTests, SQUARE_VERSION } from "../../convex/lib/finance/square";
-import { address, details, enterZip, forward, range, shot, world, type World } from "../booking/journey";
+import { address, details, enterZip, forward, range, world, type World } from "../booking/journey";
 import { ALPHA, bookingCompany, choosePolicy, connectSquare, records, saveRules, type BookingCompany } from "../bookingHarness";
 import { flatSpec } from "../offerHarness";
 import { HOLD, HOUR, QUARTER } from "../protectionHarness";
@@ -64,7 +64,11 @@ afterAll(async () => {
   for (const row of [...(rows?.holds ?? []), ...(rows?.operations ?? [])]) if (row.intentId) seen.add(row.intentId);
   for (const row of rows?.permissions ?? []) if (row.square?.customerId) customers.add(row.square.customerId);
   let left = 0;
-  for (const id of seen) if ((await read(id)).status === "APPROVED") left += 1, await square("POST", `/v2/payments/${id}/cancel`, {});
+  for (const id of seen) {
+    if ((await read(id)).status !== "APPROVED") continue;
+    left += 1;
+    await square("POST", `/v2/payments/${id}/cancel`, {});
+  }
   const still = (await Promise.all([...seen].map(read))).filter((p) => p.status === "APPROVED").length;
   for (const id of customers) await square("DELETE", `/v2/customers/${id}`);
   console.log(`Square Sandbox: ${seen.size} holds made. Still held when the run ended: ${left}. Held now: ${still}. Customers removed: ${customers.size}.`);
@@ -72,6 +76,12 @@ afterAll(async () => {
   vi.useRealTimers();
   expect(still).toBe(0);
 }, 60_000);
+
+afterEach(async ({ task }) => {
+  if (task.result?.state === "fail") console.log(`What the pages said when "${task.name}" failed:\n${(await w.said()).slice(-3500)}\n${w.problems.join("\n")}`);
+  for (const context of w.browser.contexts()) await context.close();
+  w.problems.splice(0);
+});
 
 let people = 0;
 /** From the ZIP code to $75 paid, with Square's test card typed into Square's own form. */
@@ -101,12 +111,12 @@ async function book(last4 = "1111"): Promise<{ page: Page; jobId: Id<"jobs">; in
   await forward(page);
   await page.getByRole("region", { name: "Card hold before your visit" }).getByRole("checkbox").click();
   // Square's frame: its own fields, in its own page.
-  const frame = page.frameLocator('iframe[src*="squarecdn.com"], [data-square-card] iframe').first();
+  const frame = page.frameLocator('iframe[src*="single-card-element-iframe"]').first();
   await frame.getByPlaceholder(/card number/i).pressSequentially(last4 === "0002" ? "4000000000000002" : "4111111111111111", { delay: 20 });
   await frame.getByPlaceholder(/MM\/YY/i).pressSequentially("1229", { delay: 20 });
   await frame.getByPlaceholder(/CVV/i).pressSequentially("111", { delay: 20 });
   await frame.getByPlaceholder(/ZIP|Postal/i).pressSequentially("10003", { delay: 20 });
-  await shot(page, `square-real-form-${last4}`);
+  if (process.env.BOOKING_SHOTS) await page.screenshot({ path: `${process.env.BOOKING_SHOTS}/square-real-form-${last4}.png` });
   await page.getByRole("button", { name: "Pay $75.00" }).click();
   if (last4 === "0002") return { page, jobId: "" as never, invoiceId: "" as never, holdId: "" as never };
   await page.getByText("Booking confirmed").waitFor({ timeout: 60_000 });

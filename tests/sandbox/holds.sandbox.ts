@@ -213,9 +213,9 @@ describe("a hold on a real test card", () => {
     const b = await booked("declined");
     const change = async (method: string) => {
       const authorization = await t.run(async (ctx) => (await ctx.db.get((await ctx.db.get(b.holdId))!.authorizationId))!);
-      const attached = await stripe<{ id: string }>("POST", `/v1/payment_methods/${method}/attach`, { customer: authorization.stripe.customerId! });
-      await t.run((ctx) => ctx.db.patch(authorization._id, { stripe: { ...authorization.stripe, paymentMethodId: attached.id } }));
-      return authorization.stripe.customerId!;
+      const attached = await stripe<{ id: string }>("POST", `/v1/payment_methods/${method}/attach`, { customer: authorization.stripe!.customerId! });
+      await t.run((ctx) => ctx.db.patch(authorization._id, { stripe: { ...authorization.stripe!, paymentMethodId: attached.id } }));
+      return authorization.stripe!.customerId!;
     };
     const customer = await change("pm_card_chargeCustomerFail");
     const refused = await due(b, (state) => state === "action_required");
@@ -240,8 +240,8 @@ describe("a hold on a real test card", () => {
   it("asks the customer when their bank wants them, and places the hold once they approve it", async () => {
     const b = await booked("challenge");
     const authorization = await t.run(async (ctx) => (await ctx.db.get((await ctx.db.get(b.holdId))!.authorizationId))!);
-    const attached = await stripe<{ id: string }>("POST", "/v1/payment_methods/pm_card_authenticationRequired/attach", { customer: authorization.stripe.customerId! });
-    await t.run((ctx) => ctx.db.patch(authorization._id, { stripe: { ...authorization.stripe, paymentMethodId: attached.id } }));
+    const attached = await stripe<{ id: string }>("POST", "/v1/payment_methods/pm_card_authenticationRequired/attach", { customer: authorization.stripe!.customerId! });
+    await t.run((ctx) => ctx.db.patch(authorization._id, { stripe: { ...authorization.stripe!, paymentMethodId: attached.id } }));
     const refused = await due(b, (state) => state === "action_required");
     expect(refused).toMatchObject({ refusal: "authentication", attempts: 1 });
     // Inside the lead time the form is the hold itself.
