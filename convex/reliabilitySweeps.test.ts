@@ -90,4 +90,16 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await runSteps(t, { "recruiterOffer:sweep": internal.recruiterOffer.sweep });
     expect(await asked(t, "recruiterOffer:scheduleSwitch")).toEqual([{ introId }]);
   });
+
+  it("stops the systems of an account locked for 7 days past the accounts nobody ever paid for", async () => {
+    const t = start();
+    const [gone, unpaid] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    const owed = { env: "sandbox" as const, attempts: 4, amountCents: 29900, currency: "usd", hostedUrl: null, nextAttemptAt: null, events: [], updatedAt: NOW };
+    await rows(t, "billingDunning", 200, (i) => ({ ...owed, companyId: gone.companyId, invoiceId: `in_old_${i}`, firstFailedAt: NOW - 90 * DAY, lastFailedAt: NOW - 80 * DAY, lockedAt: NOW - 80 * DAY, stoppedAt: NOW - 73 * DAY, priorPausedAgents: [] }));
+    await rows(t, "billingDunning", 1, () => ({ ...owed, companyId: unpaid.companyId, invoiceId: "in_new", firstFailedAt: NOW - 16 * DAY, lastFailedAt: NOW - 10 * DAY, lockedAt: NOW - 8 * DAY }));
+    await t.run((ctx) => ctx.db.patch(unpaid.companyId, { billingLockedAt: NOW - 8 * DAY }));
+    await t.mutation(internal.billingLock.sweep, {});
+    await runSteps(t, { "billingLock:sweep": internal.billingLock.sweep });
+    expect(await t.run((ctx) => ctx.db.get(unpaid.companyId))).toMatchObject({ billingStoppedAt: expect.any(Number) });
+  });
 });
