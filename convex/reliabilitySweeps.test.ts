@@ -3,11 +3,16 @@
  *
  * One company's trouble stays its own (docs/reliability/44-stress-pass.md). Undecided approvals of every company expire in
  * one scheduled run: a proposal whose follow-through fails must not keep all the others waiting for good.
+ *
+ * And a scheduled job that reads the first rows of a list reaches what is behind them. Some rows keep their place for good
+ * (a locked account nobody pays for, a company on hold): once there were as many of those as the job read, nothing after
+ * them was ever handled again, for any company.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, dispatchCleaner, dispatchJob, dispatchPlace, HOUR, NOW, start } from "../tests/harness";
+import { company, dispatchCleaner, dispatchJob, dispatchPlace, HOUR, NOW, runSteps, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
 
 const broken = vi.hoisted(() => ({ companyId: null as string | null }));
 // What follows an expired Dispatch proposal, failing for one company: a record it needs is not as it should be.
@@ -51,5 +56,38 @@ describe("approvals nobody decided in time", () => {
     broken.companyId = null;
     await t.mutation(internal.approvals.expireDue, {});
     expect(await left()).toEqual([]);
+  });
+});
+
+const DAY = 24 * HOUR;
+type Row<N extends TableNames> = Omit<Doc<N>, "_id" | "_creationTime">;
+/** `count` rows of a table, each made from its place in line, in one write. */
+const rows = <N extends TableNames>(t: T, table: N, count: number, make: (i: number) => Row<N>) =>
+  t.run(async (ctx) => {
+    const ids: Id<N>[] = [];
+    for (let i = 0; i < count; i += 1) ids.push(await ctx.db.insert(table, make(i) as never));
+    return ids;
+  });
+/** The rows a sweep has just asked to be worked on, by the step it asked for. */
+const asked = (t: T, step: string) => t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === step).map((row) => row.args[0] as Record<string, unknown>));
+
+describe("a scheduled job reaches what is behind rows that keep their place in its list", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("asks for the move to $49 past the companies whose move is confirmed and whose first month still runs", async () => {
+    const t = start();
+    const [done, late] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    await t.action(internal.billing.syncCompany, { companyId: late.companyId });
+    const intro = { env: "sandbox" as const, state: "claimed" as const, offerVersion: "1", reservedAt: NOW, reservedUntil: NOW, claimedAt: NOW, updatedAt: NOW };
+    await rows(t, "recruiterIntros", 200, () => ({ ...intro, companyId: done.companyId, switchRequestedAt: NOW, switchConfirmedAt: NOW }));
+    const [introId] = await rows(t, "recruiterIntros", 1, () => ({ ...intro, companyId: late.companyId, switchNextAt: NOW }));
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("billingAccounts").withIndex("by_company_env", (q) => q.eq("companyId", late.companyId)).first())!._id, { plan: "recruiter", autumnPlanId: "recruiter_intro" }));
+    await t.mutation(internal.recruiterOffer.sweep, {});
+    await runSteps(t, { "recruiterOffer:sweep": internal.recruiterOffer.sweep });
+    expect(await asked(t, "recruiterOffer:scheduleSwitch")).toEqual([{ introId }]);
   });
 });
