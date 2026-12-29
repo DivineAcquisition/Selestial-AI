@@ -53,7 +53,7 @@ export function dispatch(shown: Shown): MockTurn {
   const propertyId = /properties:(\w+)/.exec(goal)?.[1];
   const customerId = /customers:(\w+)/.exec(goal)?.[1];
   const last = lastTools(shown)[0];
-  if (!calledBefore(shown, "check_recurring_coverage")) return { toolCalls: [{ name: "check_recurring_coverage", input: { weekdays: ["Friday", "Thursday"], time: "09:00", durationMinutes: 180, visits: 8, propertyId, customerId, ...(crew ? { crew: { one: 1, two: 2, three: 3 }[crew] ?? Number(crew) } : {}) } }] };
+  if (!calledBefore(shown, "check_recurring_coverage")) return { toolCalls: [{ name: "check_recurring_coverage", input: { weekdays: ["Friday", "Thursday"], time: "09:00", durationMinutes: 180, visits: 8, propertyId, customerId, ...(crew ? { crew: { one: 1, two: 2, three: 3 }[crew] ?? Number(crew), crewFrom: "person" } : {}) } }] };
   if (last?.status === "not_found") return { toolCalls: [{ name: "request_clarification", input: { requestId, question: "Does this require one cleaner or two? The quote has no crew size.", field: "crew size", reason: "Whether a date is covered depends on it." } }] };
   if (last?.status === "ok" && last.result?.findings) {
     const found = last.result.findings as Record<string, { value: number; outOf?: number }>;

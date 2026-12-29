@@ -39,7 +39,9 @@ async function requestOf(ctx: ToolCtx, id: unknown): Promise<Request | null> {
 /** The person's own message this run answers, when it answers one: their words, never the model's account of them. */
 async function personsWords(ctx: ToolCtx, since: number): Promise<{ id: Id<"agentThreadMessages">; text: string; at: number; memberId: Id<"members"> } | null> {
   const threadId = threadOfRun(ctx.run);
-  if (!threadId || ctx.run.trigger.ref?.table !== "agentThreads") return null;
+  // Any run in this chat: the one their message started, or one still talking when it came, which it then joined. Either way
+  // the message is kept under that run, and only a message they wrote themselves counts.
+  if (!threadId) return null;
   const rows = await ctx.db
     .query("agentThreadMessages")
     .withIndex("by_thread_created", (q) => q.eq("threadId", threadId))
@@ -128,8 +130,8 @@ const findingsField = {
   type: "array" as const,
   optional: true,
   maxItems: 12,
-  description: "The figures behind the answer, named as the check or look-up named them.",
-  items: { type: "object" as const, properties: { metric: { type: "string" as const, max: 80 }, value: { type: "string" as const, max: 80 }, outOf: { type: "number" as const, optional: true } } },
+  description: "The numbers behind the answer, under the names the check or look-up gave them (its findings, such as fridaysFullyCovered). Words go in answer.",
+  items: { type: "object" as const, properties: { metric: { type: "string" as const, max: 80 }, value: { type: "string" as const, max: 200 }, outOf: { type: "number" as const, optional: true } } },
 };
 
 type View = { member: Doc<"members">; role: ReturnType<typeof roleOf> } | null;

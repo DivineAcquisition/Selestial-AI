@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { calledBefore, capacityScene, collabEnv, DAY, goalOf, HOUR, MINUTE, OWNER_ANSWERS, OWNER_ASKS, play, requestIn, soon, switchOff, switchOn, until, world, type Shown, type World } from "../../tests/collabHarness";
+import { calledBefore, capacityScene, collabEnv, DAY, goalOf, HOUR, MINUTE, OWNER_ANSWERS, OWNER_ASKS, play, requestIn, soon, switchOff, switchOn, team, until, world, type Shown, type World } from "../../tests/collabHarness";
 import type { T } from "../../tests/harness";
 import { billing } from "../../tests/setupBilling";
 import { api, internal } from "../_generated/api";
@@ -437,6 +437,37 @@ describe("work handed over", () => {
     }
     expect((await s.table("tasks")).filter((task) => task.title === "Hold Friday for Imani")).toHaveLength(1);
     expect((await s.conversations())[0].status).toBe("resolved");
+  }, LONG);
+});
+
+describe("an answer that comes while the agent is still talking", () => {
+  // Seen on a real backend with a real model: the person was asked, answered within seconds, and Sales, which had their words
+  // in front of it, was told they had not answered. The question then waited for good.
+  it("is passed on by the run it joined, once, and the work goes on to the end", async () => {
+    const s = await world();
+    await team(s);
+    let joined = "";
+    let threadId: Id<"agentThreads">;
+    let answer: ReturnType<typeof s.chat> | null = null;
+    capacityScene(s, {
+      sales: (shown) => {
+        const added = shown.messages.slice(1).map((row) => (row.role === "user" ? row.text : "")).find((text) => text.includes("Waiting for this person to answer"));
+        if (added) joined = added;
+        // The question is on their screen, and they answer it while the model writes its last line.
+        else if (calledBefore(shown, "request_clarification")) answer ??= s.chat(OWNER_ANSWERS, "sales", threadId);
+        return undefined;
+      },
+    });
+    ({ threadId } = await s.chat(OWNER_ASKS));
+    await soon(s.t);
+    const clarify = (await s.runs()).find((run) => run.trigger.name === "agent.clarify")!;
+    expect((await answer!).runId).toBe(clarify._id);
+    expect(joined).toContain(OWNER_ANSWERS);
+    const replies = (await s.messages()).filter((row) => row.kind === "reply");
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatchObject({ from: { kind: "person" }, text: OWNER_ANSWERS });
+    expect((await s.conversations()).map((row) => row.status)).toEqual(["resolved"]);
+    expect((await s.answers(threadId!)).filter((text) => text.includes("stronger option"))).toEqual(["Thursday at 9 AM is the stronger option. A crew of 2 is free on 8 of 8 Thursdays and 6 of 8 Fridays. No slots have been reserved. Would you like a draft proposal?"]);
   }, LONG);
 });
 

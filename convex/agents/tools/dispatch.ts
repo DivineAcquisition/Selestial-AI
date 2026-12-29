@@ -117,7 +117,7 @@ export const DISPATCH_TOOLS: AgentTool[] = [
   defineTool({
     name: "check_recurring_coverage",
     agent: "dispatch",
-    description: `Check whether a crew is free for a visit that repeats every week, date by date, against everyone's hours, skills, area, time away, travel time and the visits and holds already on the schedule. Compare up to ${MAX_WEEKDAYS} weekdays at once. It holds and books nothing. The crew size must be known: ask for it if no record says it.`,
+    description: `Check whether a crew is free for a visit that repeats every week, date by date, against everyone's hours, skills, area, time away, travel time and the visits and holds already on the schedule. Compare up to ${MAX_WEEKDAYS} weekdays at once. It holds and books nothing. The answer depends on the crew size, so it is never assumed.`,
     risk: "read",
     input: {
       type: "object",
@@ -126,7 +126,8 @@ export const DISPATCH_TOOLS: AgentTool[] = [
         time: { type: "string", max: 5, description: 'When the visit starts, 24-hour, for example "09:00".' },
         durationMinutes: { type: "number", integer: true, min: 30, max: 720 },
         visits: { type: "number", integer: true, min: 1, max: MAX_VISITS, description: "How many weekly visits." },
-        crew: { type: "number", integer: true, min: 1, max: 12, optional: true, description: "Cleaners each visit needs. Leave out only when nobody has said." },
+        crew: { type: "number", integer: true, min: 1, max: 12, optional: true, description: "Cleaners each visit needs, as the person or a record said it. Leave it out when neither did." },
+        crewFrom: { type: "string", enum: ["person", "record", "nobody"], optional: true, description: "Where the crew size comes from: the person's own words, a record (a quote, a plan, a visit), or nobody, when you or another agent only suppose it. Give it with crew." },
         startDate: { type: "string", max: 10, optional: true, description: "The first day it could begin, YYYY-MM-DD. The next such day when left out." },
         propertyId: { type: "string", max: 64, optional: true },
         customerId: { type: "string", max: 64, optional: true },
@@ -150,7 +151,10 @@ export const DISPATCH_TOOLS: AgentTool[] = [
       // A service on record brings its own skills. Its usual crew is what it usually takes, not what this visit was agreed at.
       const named = input.service ? (await publishedCatalog(ctx, ctx.company._id)).find((row) => row.service.name.toLowerCase() === String(input.service).toLowerCase()) : undefined;
       const crew = input.crew as number | undefined;
-      if (crew === undefined) return { ok: false, why: `The crew size isn't known, and the answer depends on it.${named ? ` The published service usually takes ${named.version.spec.team.crewSize}; that is a usual size, not what was agreed.` : ""} Ask for it with request_clarification (field "crew size").` };
+      if (crew !== undefined && input.crewFrom === undefined) return { ok: false, why: "Say where the crew size comes from (crewFrom): the person's own words, a record, or nobody." };
+      const supposed = input.crewFrom === "nobody";
+      // Answering another agent, a supposed size would come back as a finding. Looking for oneself, sizes may be compared, and are said to be.
+      if (crew === undefined || (supposed && ctx.run.collab?.role === "answer")) return { ok: false, why: `The crew size isn't known, and the answer depends on it.${named ? ` The published service usually takes ${named.version.spec.team.crewSize}; that is a usual size, not what was agreed.` : ""} Ask for it with request_clarification (field "crew size").` };
       const startDate = input.startDate ? String(input.startDate) : firstDate(weekdays, timezone, ctx.now);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return { ok: false, why: "Give the start date as YYYY-MM-DD." };
       const preferred = [];
@@ -172,6 +176,7 @@ export const DISPATCH_TOOLS: AgentTool[] = [
         summary: check.options.map((option) => `${option.label}: ${option.covered} of ${option.outOf}`).join("; "),
         result: {
           crew,
+          ...(supposed ? { crewNotKnown: `Nobody said how many cleaners this needs. These figures hold only for a crew of ${crew}: say so, and ask.` } : {}),
           findings: Object.fromEntries([...figuresOf(check)].map(([name, figure]) => [name, figure])),
           days: check.options.map((option) => ({ day: option.label, fullCrewOn: option.covered, of: option.outOf, notConfirmed: option.unverified, freeForEveryDate: option.sameLead.map((person) => person.name), gaps: option.dates.filter((row) => row.state !== "covered").map((row) => ({ date: row.date, state: row.state, short: row.short, why: row.why, conflicts: row.conflicts })) })),
           stronger: best ? best.label : null,

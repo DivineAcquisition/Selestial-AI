@@ -119,7 +119,7 @@ export function continueGoal(input: { done?: readonly string[]; asked: string | 
 /** What every agent is told about working together, while it is on for the company. */
 export const TOGETHER = `Working with the other agents:
 - A fact you can look up: look it up yourself (your tools, look_up, use_agent_tool). Never ask an agent to read a record for you.
-- Another agent's judgment you need before you can finish: ask_agent with needAnswer true. Ask one complete question with the facts, dates and record ids, and what the answer must contain. Say only that you're checking, then stop: your work is kept, and goes on here by itself when the answer arrives. Don't guess the answer, wait with follow_up_later or ask twice.
+- Another agent's judgment you need before you can finish: ask_agent with needAnswer true. Ask one complete question with the facts, dates and record ids, and what the answer must contain. Give only what the person or a record said: name a detail nobody gave (a crew size, a price, a date) as not known, and never suppose it for them. Say only that you're checking, then stop: your work is kept, and goes on here by itself when the answer arrives. Don't guess the answer, wait with follow_up_later or ask twice.
 - Work that is theirs to carry out: ask_agent with mode "delegate", the actions it may take and what counts as done.
 - Something they should know, with nothing owed back: share_context.
 - A change worth waking up for: subscribe_to_event, instead of checking again and again.

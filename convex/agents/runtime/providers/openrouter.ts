@@ -15,7 +15,7 @@ type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMPro
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "file"; file: { filename: string; file_data: string } };
 type OpenAiMessage =
-  | { role: "system"; content: string }
+  | { role: "system"; content: string | { type: "text"; text: string; cache_control: { type: "ephemeral" } }[] }
   | { role: "user"; content: string | Part[] }
   | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
   | { role: "tool"; tool_call_id: string; content: string };
@@ -43,8 +43,9 @@ function imageParts(images: ImageRef[] | undefined): Part[] {
   });
 }
 
-export function toOpenRouterMessages(system: string, messages: LLMMessage[]): OpenAiMessage[] {
-  const out: OpenAiMessage[] = [{ role: "system", content: system }];
+/** `cached`: marks the instructions, and the tools before them, for the prompt cache, so the later turns of a run read them at a tenth of the price. */
+export function toOpenRouterMessages(system: string, messages: LLMMessage[], cached = false): OpenAiMessage[] {
+  const out: OpenAiMessage[] = [{ role: "system", content: cached ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system }];
   for (const message of messages) {
     if (message.role === "user") {
       const pictures = imageParts(message.images);
@@ -106,7 +107,8 @@ export function openRouterProvider(options: Options): LLMProvider {
           headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json", "X-Title": "Selestial" },
           body: JSON.stringify({
             model: options.model,
-            messages: toOpenRouterMessages(request.system, request.messages),
+            // Anthropic's models cache only what is marked, as its own adapter does (anthropic.ts).
+            messages: toOpenRouterMessages(request.system, request.messages, options.model.startsWith("anthropic/")),
             ...(request.tools.length ? { tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } })), tool_choice: "auto" } : {}),
             max_tokens: request.maxTokens,
             provider: { data_collection: "deny" },

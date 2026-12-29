@@ -12,12 +12,13 @@ import type { MockTurn } from "../../../convex/agents/runtime/providers/mock";
 import { agentIn, calledBefore, dispatch, goalOf, requestIn, sales, type Shown } from "../../collabScript";
 import { fakeAutumn } from "../../fakeAutumn";
 
-type Wire = { role: string; content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[]; tool_call_id?: string };
+type Wire = { role: string; content: string | { text: string }[] | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[]; tool_call_id?: string };
 
 /** OpenAI's shape back to the runtime's own, which the shared script reads. */
 function shownFrom(body: { messages: Wire[]; tools?: { function: { name: string; description: string; parameters: Record<string, unknown> } }[] }): Shown {
   const messages: LLMMessage[] = [];
-  for (const row of body.messages.slice(1)) {
+  const words = (content: Wire["content"]) => (typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join(""));
+  for (const row of body.messages.slice(1).map((one) => ({ ...one, content: words(one.content) }))) {
     if (row.role === "user") messages.push({ role: "user", text: row.content ?? "" });
     else if (row.role === "assistant") messages.push({ role: "assistant", text: row.content ?? "", toolCalls: (row.tool_calls ?? []).map((call) => ({ id: call.id, name: call.function.name, input: JSON.parse(call.function.arguments) })) });
     else {
@@ -28,7 +29,7 @@ function shownFrom(body: { messages: Wire[]; tools?: { function: { name: string;
     }
   }
   const tools: LLMTool[] = (body.tools ?? []).map((tool) => ({ name: tool.function.name, description: tool.function.description, input_schema: tool.function.parameters }));
-  return { system: body.messages[0].content ?? "", messages, tools };
+  return { system: words(body.messages[0].content), messages, tools };
 }
 
 const refIn = (text: string, table: string) => new RegExp(`${table}:(\\w+)`).exec(text)?.[1] ?? "";
@@ -69,7 +70,7 @@ export function standins(options: { key: string; cert: string; host: string; por
   const faults: Faults = { ...CALM };
   /** Dollars the real model may cost in this run, and what it has. Null: the script answers. */
   const live: { limit: number; spent: number; tokens: number } | null = options.live ? { limit: options.live, spent: 0, tokens: 0 } : null;
-  const model = { calls: 0, failed: 0, atOnce: 0, most: 0, byAgent: {} as Record<string, number>, unread: [] as string[] };
+  const model = { calls: 0, failed: 0, atOnce: 0, most: 0, byAgent: {} as Record<string, number>, refused: {} as Record<string, number>, unread: [] as string[] };
   let ids = 0;
   const server = createServer({ key: readFileSync(options.key), cert: readFileSync(options.cert) }, (request, response) => {
     const chunks: Buffer[] = [];
@@ -100,11 +101,19 @@ export function standins(options: { key: string; cert: string; host: string; por
     }
     if (live && host.startsWith("openrouter.ai")) {
       model.calls++;
-      if (live.spent >= live.limit) return { status: 402, body: JSON.stringify({ error: { message: "This run's spending limit is reached.", code: 402 } }) };
+      if (live.spent >= live.limit) {
+        model.failed++;
+        model.refused["spending limit"] = (model.refused["spending limit"] ?? 0) + 1;
+        return { status: 402, body: JSON.stringify({ error: { message: "This run's spending limit is reached.", code: 402 } }) };
+      }
       // The key is this machine's proxy's to add: none is held or logged here.
       const out = await fetch(`https://openrouter.ai${url}`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer proxy-injected", ...(headers["anthropic-version"] ? { "anthropic-version": headers["anthropic-version"] } : {}) }, body: JSON.stringify({ ...(JSON.parse(body) as object), usage: { include: true } }) });
       const text = await out.text();
-      if (!out.ok) model.failed++;
+      if (!out.ok) {
+        model.failed++;
+        const why = `${out.status} ${text.slice(0, 300)}`;
+        model.refused[why] = (model.refused[why] ?? 0) + 1;
+      }
       const cost = /"cost":\s*([\d.e-]+)/.exec(text);
       live.spent += Number(cost?.[1] ?? 0);
       live.tokens += Number(/"(?:prompt_tokens|input_tokens)":\s*(\d+)/.exec(text)?.[1] ?? 0);

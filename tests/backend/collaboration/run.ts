@@ -122,7 +122,7 @@ type Company = Awaited<ReturnType<typeof company>>;
 
 // ── One person's request, from asking to the answer ──────────────────────────────────────────────
 
-type Thread = { messages: { role: string; text?: string; run?: { status: string; result?: string | null } | null }[] };
+type Thread = { messages: { role: string; text?: string; collabId?: string | null; run?: { status: string; result?: string | null; collabId?: string | null } | null }[] };
 type Asked = { company: Company; threadId: string; customerId: string; plan: "wait" | "cancel" | "pause" | "twice"; startedAt: number; answeredAt?: number; saw?: string };
 
 async function customer(c: Company, n: number) {
@@ -131,6 +131,11 @@ async function customer(c: Company, n: number) {
   return { customerId, propertyId };
 }
 const conversationOf = async (one: Asked) => (await one.company.owner.query<{ page: { id: string; status: string }[] }>("agentCollab:list", { companyId: one.company.companyId, record: { table: "customers", id: one.customerId }, paginationOpts: { numItems: 5, cursor: null } })).page[0] ?? null;
+/** The same, the way the chat finds it. */
+async function sharedOf(one: Asked) {
+  const id = (await thread(one)).messages.map((row) => row.run?.collabId ?? row.collabId).find(Boolean);
+  return id ? one.company.owner.query<{ id: string; status: string; waiting: unknown[] } | null>("agentCollab:get", { companyId: one.company.companyId, conversationId: id }) : null;
+}
 const thread = (one: Asked) => one.company.owner.query<Thread>("agentChat:thread", { companyId: one.company.companyId, threadId: one.threadId });
 const finals = (shown: Thread) => shown.messages.map((row) => row.run).filter((row) => row?.status === "done" && /stronger option|couldn't confirm/.test(row.result ?? "")).map((row) => row!.result!);
 
@@ -402,11 +407,13 @@ async function volume() {
  */
 async function live() {
   const companies = await Promise.all(Array.from({ length: COMPANIES || 2 }, (_, i) => company(i)));
-  const ways = ["after", "at once", "told"] as const;
+  // after, at once: Dispatch is to be asked, and the person's answer comes once they read the question, or at that moment.
+  // direct: the request as the Owner wrote it, where Sales may look for itself.
+  const ways = (env("STRESS_WAYS") ? env("STRESS_WAYS").split(",") : ["after", "at once", "direct"]) as ("after" | "at once" | "direct")[];
   const asked = await Promise.all(companies.flatMap((c) => Array.from({ length: EACH || ways.length }, async (_, n) => {
     const way = ways[n % ways.length];
     const { customerId, propertyId } = await customer(c, n);
-    const text = `${OWNER_ASKS}${way === "told" ? ` ${OWNER_ANSWERS}` : ""}`;
+    const text = way === "direct" ? OWNER_ASKS : `Ask Dispatch about this and tell me what they find. ${OWNER_ASKS}`;
     const sent = await c.owner.mutation<{ threadId: string }>("agentChat:send", { companyId: c.companyId, agent: "sales", text, records: [{ table: "customers", id: customerId }, { table: "properties", id: propertyId }], clientKey: `live-${run}-${c.index}-${n}` });
     return { company: c, threadId: sent.threadId, customerId, plan: "wait" as const, startedAt: Date.now(), way };
   })));
@@ -414,12 +421,11 @@ async function live() {
   await Promise.all(asked.map(async (one) => {
     const { owner, companyId } = one.company;
     let answers = 0;
-    let row: Awaited<ReturnType<typeof conversationOf>> = null;
+    let row: Awaited<ReturnType<typeof sharedOf>> = null;
     for (;;) {
-      row = await conversationOf(one);
+      row = await sharedOf(one);
       if (row?.status === "needs_you" && answers === 0) {
-        const open = await owner.query<{ waiting: unknown[] }>("agentCollab:get", { companyId, conversationId: row.id });
-        if (open.waiting.length) {
+        if (row.waiting.length) {
           if (one.way === "after") await sleep(12_000);
           answers++;
           await owner.mutation("agentChat:send", { companyId, agent: "sales", threadId: one.threadId, text: OWNER_ANSWERS, clientKey: `answer-${one.threadId}` });
@@ -427,12 +433,15 @@ async function live() {
       }
       const going = (await thread(one)).messages.some((message) => message.run && ["queued", "running"].includes(message.run.status));
       if (!going && row && ["resolved", "cancelled", "blocked"].includes(row.status)) break;
+      if (one.way === "direct" && !going && !row) break;
       if (!going && !row && Date.now() - one.startedAt > 60_000) break;
       if (Date.now() - one.startedAt > 600_000) break;
       await sleep(one.way === "at once" ? 700 : 3000);
     }
     const shown = await thread(one);
     const conversation = row ? await owner.query<object>("agentCollab:get", { companyId, conversationId: row.id }) : null;
+    // The client's own page shows it too, whether or not the agent repeated whom it was about.
+    if (row) check(`company ${one.company.index}, ${one.way}: on the client's page`, (await conversationOf(one))?.id === row.id);
     told.push({ company: one.company.index, way: one.way, wanted: one.company.answer, seconds: Math.round((Date.now() - one.startedAt) / 1000), status: row?.status ?? "no shared work", answers, chat: shown.messages.map((message) => ({ role: message.role, text: message.text, result: message.run?.result, status: message.run?.status })), conversation });
   }));
   if (env("STRESS_REPORT")) writeFileSync(env("STRESS_REPORT").replace(/\.json$/, "-said.json"), JSON.stringify(told, null, 2));
@@ -444,9 +453,9 @@ async function live() {
     const other = best === "Thursday" ? "Friday" : "Thursday";
     const figure = /and (\d) of 8/.exec(String(one.wanted))![1];
     const right = last.includes(best) && new RegExp(`\\b${figure}\\s*(?:of|/|out of)\\s*(?:the\\s*)?(?:8|eight)|\\b${8 - Number(figure)}\\b|\\b(?:two|three|four)\\b`, "i").test(last);
-    check(`company ${one.company}, answered ${one.way}: ${best} over ${other}`, right && one.status === "resolved", `${one.status} in ${one.seconds} s, answered ${one.answers}×: ${last.replaceAll("\n", " ").slice(0, 300)}`);
+    check(`company ${one.company}, ${one.way}: ${best} over ${other}`, right && (one.way === "direct" || one.status === "resolved"), `${one.status} in ${one.seconds} s, answered ${one.answers}×: ${last.replaceAll("\n", " ").slice(0, 300)}`);
   }
-  console.log(`     the real model: ${outside.model.calls} calls (${outside.model.failed} refused), ${outside.live!.tokens.toLocaleString("en-US")} tokens read, $${outside.live!.spent.toFixed(2)}`);
+  console.log(`     the real model: ${outside.model.calls} calls (${outside.model.failed} refused${outside.model.failed ? `: ${JSON.stringify(outside.model.refused)}` : ""}), ${outside.live!.tokens.toLocaleString("en-US")} tokens read, $${outside.live!.spent.toFixed(2)}`);
   await settled(companies, [], 60_000);
 }
 

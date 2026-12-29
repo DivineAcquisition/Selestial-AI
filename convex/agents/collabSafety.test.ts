@@ -83,12 +83,31 @@ describe("answering a question", () => {
     expect(writes.length).toBeGreaterThan(20);
   });
 
+  // Seen with a real model: it supposed one cleaner, and Fridays that two can't cover came back as covered.
+  it.each([["nobody"], [undefined]])("never answers another agent on a crew size nobody gave (crewFrom: %s)", async (crewFrom) => {
+    const s = await world();
+    await s.cleaner("Maya");
+    asked((shown) => {
+      const requestId = requestIn(goalOf(shown));
+      if (!calledBefore(shown, "check_recurring_coverage")) return { toolCalls: [{ name: "check_recurring_coverage", input: { weekdays: ["Friday"], time: "09:00", durationMinutes: 180, visits: 8, crew: 1, ...(crewFrom ? { crewFrom } : {}), postalCode: "21230" } }] };
+      if (!calledBefore(shown, "request_clarification")) return { toolCalls: [{ name: "request_clarification", input: { requestId, question: "One cleaner or two?", field: "crew size", reason: "The dates depend on it." } }] };
+      return { text: "Asked." };
+    });
+    await s.chat("Fridays?");
+    await soon(s.t);
+    const steps = await stepsOf(s, "dispatch");
+    expect(steps[0].tool).toBe("check_recurring_coverage");
+    expect(JSON.stringify(steps[0])).toMatch(crewFrom ? /crew size isn't known/ : /Say where the crew size comes from/);
+    expect((await s.messages()).filter((row) => row.kind === "check" || row.kind === "answer")).toEqual([]);
+    expect((await s.requests())[0].missing).toMatchObject({ field: "crew size" });
+  }, LONG);
+
   it("refuses figures that contradict the check it ran", async () => {
     const s = await world();
     await s.cleaner("Maya");
     asked((shown) => {
       const requestId = requestIn(goalOf(shown));
-      if (!calledBefore(shown, "check_recurring_coverage")) return { toolCalls: [{ name: "check_recurring_coverage", input: { weekdays: ["Friday"], time: "09:00", durationMinutes: 60, visits: 4, crew: 2, postalCode: "21230" } }] };
+      if (!calledBefore(shown, "check_recurring_coverage")) return { toolCalls: [{ name: "check_recurring_coverage", input: { weekdays: ["Friday"], time: "09:00", durationMinutes: 60, visits: 4, crew: 2, crewFrom: "record", postalCode: "21230" } }] };
       const replies = shown.messages.filter((row) => row.role === "assistant" && row.toolCalls.some((call) => call.name === "reply_to_agent")).length;
       if (replies === 0) return { toolCalls: [{ name: "reply_to_agent", input: { requestId, answer: "All four.", findings: [{ metric: "fridaysFullyCovered", value: "4", outOf: 4 }] } }] };
       if (replies === 1) return { toolCalls: [{ name: "reply_to_agent", input: { requestId, answer: "None of the four.", findings: [{ metric: "fridaysFullyCovered", value: "0", outOf: 4 }, { metric: "customerHappiness", value: "9" }] } }] };

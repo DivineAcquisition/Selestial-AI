@@ -102,6 +102,21 @@ export function figuresOf(check: Check): Map<string, Figure> {
   return out;
 }
 
+const DAY_NAMED = WEEKDAY_NAMES.map((name) => new RegExp(`\\b${name.slice(0, 3)}(?:${name.slice(3)})?s?\\b`, "i"));
+
+/**
+ * A figure of a check under whatever name the agent gave it: "Fridays 9:00 AM, crew of 2, fully covered" is fridaysFullyCovered.
+ * Only when it can be no other: one weekday, counted out of the check's own dates. Then it is held to the check like any other.
+ */
+function figureNamed(metric: string, finding: { value: number | string; outOf?: number }, known: ReadonlyMap<string, Figure>): string | null {
+  if (known.has(metric.toLowerCase())) return metric.toLowerCase();
+  const days = WEEKDAY_NAMES.filter((_, index) => DAY_NAMED[index]!.test(metric));
+  if (days.length !== 1 || typeof finding.value !== "number" || /gap|short|lead|every date|each date/i.test(metric)) return null;
+  const kind = /not confirmed|unconfirmed|unverified|unknown/i.test(metric) ? "unverified" : /cover|full crew|crew .*free|free crew/i.test(metric) ? "fullycovered" : null;
+  const name = kind ? `${days[0]!.toLowerCase()}s${kind}` : null;
+  return name && known.has(name) && finding.outOf !== undefined && finding.outOf === known.get(name)!.outOf ? name : null;
+}
+
 /** Every number and short text a look-up's result carries, by its own key. */
 function flat(value: unknown, out: Map<string, Set<string>>, key = "", depth = 0): void {
   if (depth > 5 || value === null || value === undefined) return;
@@ -116,13 +131,20 @@ function flat(value: unknown, out: Map<string, Set<string>>, key = "", depth = 0
 /** The figures as the records support them, and any that contradict a check Selestial ran. */
 export function judgeFindings(findings: readonly { metric: string; value: number | string; outOf?: number }[], checks: readonly Check[], steps: readonly Doc<"agentRunSteps">[]): { findings: Finding[]; wrong: string[] } {
   const known = new Map<string, Figure>();
-  for (const check of checks) for (const [name, figure] of figuresOf(check)) known.set(name.toLowerCase(), figure);
+  const names = new Map<string, string>();
+  for (const check of checks)
+    for (const [name, figure] of figuresOf(check)) {
+      known.set(name.toLowerCase(), figure);
+      names.set(name.toLowerCase(), name);
+    }
   const read = new Map<string, Set<string>>();
   for (const step of steps) if (step.decision === "read" && okOutput(step.output)) flat(parse(step.output), read);
   const wrong: string[] = [];
   const judged = findings.slice(0, 20).map((finding): Finding => {
-    const metric = finding.metric.trim().slice(0, 80);
-    const checked = known.get(metric.toLowerCase());
+    const given = finding.metric.trim().slice(0, 80);
+    const own = figureNamed(given, finding, known);
+    const metric = own ? names.get(own)! : given;
+    const checked = own ? known.get(own) : undefined;
     if (checked) {
       if (String(checked.value) !== String(finding.value) || (finding.outOf !== undefined && checked.outOf !== undefined && finding.outOf !== checked.outOf)) wrong.push(`${metric}: the check says ${checked.value}${checked.outOf !== undefined ? ` of ${checked.outOf}` : ""}, not ${finding.value}${finding.outOf !== undefined ? ` of ${finding.outOf}` : ""}`);
       return { metric, value: checked.value, ...(checked.outOf !== undefined ? { outOf: checked.outOf } : {}), support: "verified" };
@@ -130,7 +152,9 @@ export function judgeFindings(findings: readonly { metric: string; value: number
     const seen = read.get(metric)?.has(String(finding.value)) === true;
     return { metric, value: finding.value, ...(finding.outOf !== undefined ? { outOf: finding.outOf } : {}), support: seen ? "verified" : "suggestion" };
   });
-  return { findings: judged, wrong };
+  // Beside a check, what isn't a figure is words: they are in the answer and in the check's own dates, not a figure nobody checked.
+  const kept = checks.length ? judged.filter((row) => row.support === "verified" || typeof row.value === "number") : judged;
+  return { findings: kept.filter((row, index) => row.support !== "verified" || kept.findIndex((one) => one.metric === row.metric) === index), wrong };
 }
 
 /** The checks Selestial ran for this revision of the question, newest last. */

@@ -25,6 +25,21 @@ const nothingHappened = async (s: World) => {
 };
 
 describe("Sales and Dispatch: a recurring visit", () => {
+  it("shows on the client a person attached, though the agent named no record in its question", async () => {
+    const s = await world();
+    await team(s);
+    play({
+      Sales: (shown) => (calledBefore(shown, "ask_agent") ? { text: "Checking." } : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Is there room on Fridays?" } }] }),
+      Dispatch: () => ({ text: "Looking." }),
+    });
+    await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "sales", text: "Ask Dispatch about Fridays.", records: [{ table: "customers", id: s.customerId }, { table: "properties", id: s.propertyId }] });
+    await soon(s.t, 10_000);
+    const [conversation] = await s.conversations();
+    const onClient = await s.as.query(api.agentCollab.forRecord, { companyId: s.companyId, table: "customers", id: s.customerId });
+    expect(onClient.map((row) => row.id)).toEqual([conversation._id]);
+    expect((await s.requests())[0].subjects).toEqual([{ table: "customers", id: s.customerId }, { table: "properties", id: s.propertyId }]);
+  }, 60_000);
+
   it("answers the owner once, after one question, from the eight real dates", async () => {
     const s = await world();
     await team(s);
@@ -124,7 +139,7 @@ describe("Sales and Dispatch: a recurring visit", () => {
         if (!goal.includes("Now Tuesdays")) return undefined;
         const last = lastTools(shown)[0];
         const propertyId = /properties:(\w+)/.exec(goal)![1];
-        if (!calledBefore(shown, "check_recurring_coverage")) return { toolCalls: [{ name: "check_recurring_coverage", input: { weekdays: ["Tuesday"], time: "09:00", durationMinutes: 180, visits: 8, crew: 2, propertyId } }] };
+        if (!calledBefore(shown, "check_recurring_coverage")) return { toolCalls: [{ name: "check_recurring_coverage", input: { weekdays: ["Tuesday"], time: "09:00", durationMinutes: 180, visits: 8, crew: 2, crewFrom: "record", propertyId } }] };
         if (last?.result?.findings) return { toolCalls: [{ name: "reply_to_agent", input: { requestId: requestIn(goal), answer: `Tuesdays have a full crew on ${(last.result.findings as Record<string, { value: number }>).tuesdaysFullyCovered.value} of 8 dates.` } }] };
         return { text: "Sent." };
       },

@@ -78,6 +78,17 @@ export function subjectOfRun(run: Pick<Doc<"agentRuns">, "entityKey" | "subjectK
   return id && (SUBJECT_TABLES as readonly string[]).includes(table) ? { table, id } : null;
 }
 
+/** The records a person attached to the message a chat's run answers, checked for them when they did. An agent may not repeat them. */
+export async function attachedRefs(ctx: Ctx, run: Pick<Doc<"agentRuns">, "_id" | "entityKey">): Promise<Ref[]> {
+  const threadId = threadOfRun(run);
+  if (!threadId) return [];
+  const rows = await ctx.db
+    .query("agentThreadMessages")
+    .withIndex("by_thread_run", (q) => q.eq("threadId", threadId).eq("runId", run._id))
+    .take(10);
+  return rows.flatMap((row) => row.contextRefs ?? []).filter((ref) => (SUBJECT_TABLES as readonly string[]).includes(ref.table)).map(({ table, id }) => ({ table, id })).slice(0, 8);
+}
+
 // ── Conversations ────────────────────────────────────────────────────────────────────────────────
 
 async function originOf(ctx: Ctx, run: Doc<"agentRuns">): Promise<{ origin: Conversation["origin"]; audience: Conversation["audience"]; memberId?: Id<"members"> }> {

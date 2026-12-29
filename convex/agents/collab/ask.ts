@@ -14,7 +14,7 @@ import { restrictionsNow } from "./guard";
 import { joinRestrictions } from "./restrictions";
 import type { Ref, RequestMode, Restriction } from "./schema";
 import { HOUR, MAX_DEPTH, MAX_FAN_OUT } from "./settings";
-import { agentSpeaker, budgetReason, checkedRefs, continuationsOf, conversationForRun, dueWithin, insertRequest, joinShared, keyOf, linkRecords, nameOf, openRequest, patchRequest, requestByKey, requestsOf, type Request } from "./store";
+import { attachedRefs, agentSpeaker, budgetReason, checkedRefs, continuationsOf, conversationForRun, dueWithin, insertRequest, joinShared, keyOf, linkRecords, nameOf, openRequest, patchRequest, requestByKey, requestsOf, type Request } from "./store";
 
 export type Asked = { ok: true; request: Request; outcome: "asked" | "already_asked" | "changed" } | { ok: false; why: string; requestId?: Id<"agentRequests"> };
 
@@ -54,7 +54,10 @@ export async function askForAnswer(ctx: MutationCtx, input: AskInput): Promise<A
   if (run.collab?.readOnly && input.mode === "delegate") return { ok: false, why: "You are answering a question, so you can ask another agent's view but not hand work over. Say in your reply what should be done." };
 
   const named = await checkedRefs(ctx, run.companyId, input.about ?? []);
-  const subjects: Ref[] = named.refs.length ? named.refs : subjectRefs(run);
+  // What the agent named, and what the person attached: the question shows on those records whether or not the agent repeats them.
+  const attached = await attachedRefs(ctx, run);
+  const mine = named.refs.length ? named.refs : subjectRefs(run);
+  const subjects: Ref[] = [...mine, ...attached.filter((ref) => !mine.some((row) => keyOf(row) === keyOf(ref)))];
   if (input.replaces) return changeQuestion(ctx, input, subjects);
 
   const conversation = await conversationForRun(ctx, run, input.question, [run.agent, to]);
