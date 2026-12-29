@@ -67,6 +67,53 @@ describe("Sales agent: what must not go wrong", () => {
     expect((await s.followUps()).every((row) => row.status !== "scheduled")).toBe(true);
   });
 
+  // The board lets a person move a deal back, and the customer still holds the quote they were sent.
+  it.each(["details", "ready"] as const)("takes the customer's yes to an open quote after the deal was moved back to %s", async (place) => {
+    const s = await agentSetup({ autonomous: true });
+    const { token, opportunityId } = await quoted(s);
+    await s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, place });
+    const page = (await s.t.query(api.quotePage.view, { token }))!;
+    expect(page.state).toBe("open");
+    expect(await s.t.mutation(api.quotePage.accept, { token, hash: page.quote.hash!, name: "Maria Lopez" })).toMatchObject({ status: "accepted" });
+    expect((await s.opportunity(opportunityId)).card.stage).toBe("booking_pending");
+  });
+
+  it("still asks for the customer's yes before a deal moves to booking", async () => {
+    const s = await agentSetup({ autonomous: true });
+    const { opportunityId } = await quoted(s);
+    const move = (place: "details" | "agreement") => s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, place });
+    await move("details");
+    expect(await refusal(move("agreement"))).toContain("the customer accepted the quote");
+  });
+
+  const goAhead = (s: S) => s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => row.key?.startsWith("quote-go-ahead:")));
+
+  it("tells a person when the customer accepts a quote whose deal was closed, once", async () => {
+    const s = await agentSetup({ autonomous: true });
+    const { token, opportunityId } = await quoted(s);
+    await s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, place: "lost", closedReason: "No answer" });
+    const page = (await s.t.query(api.quotePage.view, { token }))!;
+    for (let i = 0; i < 2; i += 1) expect(await s.t.mutation(api.quotePage.accept, { token, hash: page.quote.hash!, name: "Maria Lopez" })).toMatchObject({ status: "closed", message: expect.stringContaining("they'll contact you") });
+    const tasks = await goAhead(s);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ status: "open", about: { id: opportunityId } });
+    expect(tasks[0].nextAction).toContain("No answer");
+    expect((await s.opportunity(opportunityId)).card.stage).toBe("closed_lost");
+  });
+
+  it("tells a person when the customer chooses a time for an accepted quote whose deal was closed since", async () => {
+    const s = await agentSetup({ autonomous: true });
+    const { token, opportunityId } = await quoted(s);
+    const open = (await s.t.query(api.quotePage.view, { token }))!;
+    await s.t.mutation(api.quotePage.accept, { token, hash: open.quote.hash!, name: "Maria Lopez" });
+    await s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, place: "lost", closedReason: "Changed plans" });
+    const [first, second] = (await s.t.query(api.quotePage.view, { token }))!.times;
+    for (const time of [first!, second!]) expect(await s.t.mutation(api.quotePage.finish, { token, startsAt: time.startsAt })).toEqual({ ok: true, message: "Thanks. We'll contact you to confirm it." });
+    const tasks = await goAhead(s);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].nextAction).toMatch(/now chose \w+.* at \d{1,2}:\d\d/);
+  });
+
   it("quotes again when details change, and the old link no longer accepts", async () => {
     const s = await agentSetup({ autonomous: true });
     const { token, opportunityId } = await quoted(s);
