@@ -77,7 +77,8 @@ async function sound(c: BookingCompany, email: string, visits = 1) {
 async function neverOverbooked(c: BookingCompany, cleaners: number) {
   const { jobs } = await records(w.t, c.companyId);
   const live = jobs.filter((j) => j.status !== "cancelled");
-  for (const j of live) expect(live.filter((o) => o.startsAt < j.endsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.requiredCrew ?? 1), 0), `visits at ${new Date(j.startsAt).toISOString()}`).toBeLessThanOrEqual(cleaners);
+  // The most at once is always reached as one of them starts.
+  for (const j of live) expect(live.filter((o) => o.startsAt <= j.startsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.requiredCrew ?? 1), 0), `visits at ${new Date(j.startsAt).toISOString()}`).toBeLessThanOrEqual(cleaners);
   return live.length;
 }
 async function inGroups<T, R>(items: T[], size: number, run: (item: T, i: number) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
