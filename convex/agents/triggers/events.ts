@@ -37,8 +37,11 @@ export const EVENT_TRIGGERS: Record<string, Trigger> = {
   "payment.failed": { agent: "retention", goal: (ref) => `A customer's payment failed (${ref}). Check their open cases and tell the owner if the account is at risk. Do not chase the payment yourself.` },
 };
 
-/** Someone wrote, and may still be writing: the run waits a few seconds, and what they add joins it. */
-const SOMEONE_WROTE = new Set(["opportunity.created", "opportunity.reply_received", "care_request.opened"]);
+/**
+ * Someone wrote to Sales, and may still be writing: the run waits a few seconds, and what they add joins it. Care waited
+ * before it read the text (lib/clientCare/intake.ts), so its request doesn't wait twice.
+ */
+const SOMEONE_WROTE = new Set(["opportunity.created", "opportunity.reply_received"]);
 
 /** Where the agent's tools find the record: the subject, plus the visit or customer it hangs off. */
 async function refFor(ctx: MutationCtx, subject: { table: string; id: string }): Promise<string> {
