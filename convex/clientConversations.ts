@@ -25,6 +25,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { suggestFromReply } from "./lib/knowledge/improve";
 import { emailProvider } from "./lib/messaging/email";
+import { startingState } from "./lib/messaging/planning";
 import { isManager } from "./lib/roles";
 import { literals } from "./lib/statuses";
 
@@ -271,7 +272,8 @@ export async function sendClientMessage(ctx: MutationCtx & MemberAccess, args: C
       status,
       attempts: 0,
       provider: provider?.name,
-      problem: status === "held" && !args.sendAt && !answer.ok ? answer.words : undefined,
+      // Why it waits, kept as every other message keeps it, so resuming texting finds what the pause held.
+      ...(!args.sendAt && !answer.ok ? { problem: answer.words, ...startingState({ problem: answer.words, code: answer.code, retryAt: answer.retryAt, now }).fields } : {}),
       queuedAt: now,
     });
     await ctx.db.insert("sendIntents", { companyId: ctx.companyId, messageId, channel: args.channel, address: to, at: now, ...intentFor(customer, target, args.channel, draftedBy) });

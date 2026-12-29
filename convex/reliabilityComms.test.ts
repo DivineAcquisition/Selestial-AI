@@ -71,3 +71,17 @@ describe("a message scheduled for later", () => {
   });
 });
 
+describe("texting paused by the owner", () => {
+  it("sends what a person wrote during the pause as soon as it is resumed, as the pause says", async () => {
+    const s = await setup(["Lena"]);
+    const customerId = await client(s);
+    await s.as.mutation(api.companies.pauseMessaging, { companyId: s.companyId });
+    const written = await text(s, customerId, "We'll be there at 2.");
+    expect(written).toMatchObject({ status: "held", words: expect.stringContaining("goes when texting is resumed") });
+    vi.setSystemTime(MORNING + HOUR);
+    expect(await s.as.mutation(api.companies.resumeMessaging, { companyId: s.companyId })).toMatchObject({ released: 1 });
+    await flush(s.t);
+    expect(sentTo(DANA)).toEqual(["We'll be there at 2."]);
+  });
+});
+
