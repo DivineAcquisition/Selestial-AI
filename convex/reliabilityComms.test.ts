@@ -85,3 +85,50 @@ describe("texting paused by the owner", () => {
   });
 });
 
+describe("telling a client their visit moved", () => {
+  async function booked(s: S) {
+    const customerId = await client(s);
+    const jobId = await dispatchJob(s.as, s.companyId, s.place);
+    await flush(s.t);
+    mockOutbox.length = 0;
+    const move = async (startsAt: number, notifyCustomer = true) => {
+      const to = { startsAt, endsAt: startsAt + 2 * HOUR };
+      const preview = await s.as.query(api.calendarMoves.previewVisit, { companyId: s.companyId, jobId, ...to });
+      const moved = await s.as.mutation(api.calendarMoves.moveVisit, { companyId: s.companyId, jobId, ...to, version: preview.plan.version, notifyCustomer, quiet: [] });
+      return moved.customerNotice;
+    };
+    return { customerId, jobId, move };
+  }
+
+  it("tells them the time it is at, however often it goes back and forth", async () => {
+    const s = await setup(["Lena"]);
+    const { move } = await booked(s);
+    for (const at of [JOB_START + 2 * HOUR, JOB_START, JOB_START + 2 * HOUR]) {
+      expect((await move(at)).status).toBe("queued");
+      await flush(s.t);
+    }
+    const told = sentTo(DANA);
+    expect(told).toHaveLength(3);
+    // The last thing they were told is where the visit is.
+    expect(told[2]).toContain("has moved to Tue, Mar 2 at 12:00 PM");
+  });
+
+  it("does not tell them an old time once the visit has moved again or was cancelled", async () => {
+    const s = await setup(["Lena"]);
+    const { move } = await booked(s);
+    // The notice waits (here, for messaging funds) while the office moves the visit again.
+    await move(JOB_START + 2 * HOUR);
+    const waiting = (await s.t.run((ctx) => ctx.db.query("messages").collect())).find((row) => row.purpose === "customer_message")!;
+    await s.t.run((ctx) => ctx.db.patch(waiting._id, { status: "failed" }));
+    await flush(s.t);
+    await s.t.run((ctx) => ctx.db.patch(waiting._id, { status: "held", holdReason: "messaging_balance", heldAt: Date.now() }));
+    await move(JOB_START + 4 * HOUR);
+    await flush(s.t);
+    await s.t.mutation(internal.messagingBilling.releaseHeld, { companyId: s.companyId });
+    await flush(s.t);
+    expect(sentTo(DANA)).toHaveLength(1);
+    expect(sentTo(DANA)[0]).toContain("has moved to Tue, Mar 2 at 2:00 PM");
+    expect(await message(s, waiting._id)).toMatchObject({ status: "not_sent", refusal: "overtaken" });
+  });
+});
+
