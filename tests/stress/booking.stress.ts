@@ -311,7 +311,9 @@ describe("a long visit", () => {
     await page.getByRole("button", { name: /^Choose Standard clean/ }).click();
     await page.getByRole("button", { name: "Selected" }).waitFor();
     const day = page.getByRole("button", { name: /^[A-Z][a-z]+ \d+$/ }).and(page.locator("button:enabled"));
-    await day.nth(2).click();
+    await day.first().waitFor();
+    // Late in a month there may be fewer than three days left in it.
+    await day.nth(Math.min(2, (await day.count()) - 1)).click();
     const slots = page.getByRole("button", { name: /^Arrives/ }).and(page.locator("button:enabled"));
     await slots.first().waitFor();
     const names = [await slots.nth(0).getAttribute("aria-label"), await slots.nth(1).getAttribute("aria-label")].map((name) => name!);
