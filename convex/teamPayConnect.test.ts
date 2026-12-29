@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
-import { AFTER, approveAll, DAY, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
+import { AFTER, approveAll, DAY, directDeposit, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
 import { connectCompany, paidOut, PAY_KEY, type ConnectCompany } from "../tests/connectPayHarness";
 import type { Behavior } from "../tests/fakeStripeConnect";
+import { dispatchCleaner } from "../tests/harness";
+import type { Id } from "./_generated/dataModel";
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => { vi.useFakeTimers({ now: AFTER, toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] }); vi.stubEnv("CONNECT_PAY_COMPANIES", ""); });
@@ -789,6 +791,80 @@ describe("whose money it is stays right when several things go wrong", () => {
     vi.stubEnv("CONNECT_PAY_KEY", PAY_KEY);
     vi.stubEnv("CONVEX_CLOUD_URL", "https://stoic-gazelle-731.convex.cloud");
     expect(connectPlatform()).toEqual({ ok: false, problem: "wrong_deployment" });
+  });
+});
+
+describe("the biggest run a company can approve", () => {
+  /** Ten contractors with 148 approved jobs each: just under the 1,500 one look at the records holds. Convex's own limits apply. */
+  const crowd = async () => {
+    vi.stubEnv("CONNECT_PAY_MAX_RUN_CENTS", "1000000000");
+    const s = await connectCompany();
+    const everyone = [s.ana, s.ben];
+    for (let i = 0; i < 8; i += 1) {
+      const id = await dispatchCleaner(s.as, s.companyId, `Cleaner ${i}`);
+      await directDeposit(s.t, s.companyId, id, s.ownerId);
+      await s.enroll(id);
+      everyone.push(id);
+    }
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...e } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.ana)!;
+      void [_id, _creationTime];
+      for (const cleanerId of everyone) for (let i = cleanerId === s.ana || cleanerId === s.ben ? 1 : 0; i < 148; i += 1) await ctx.db.insert("earnings", { ...e, cleanerId });
+    });
+    return { s, everyone };
+  };
+  const tally = (s: ConnectCompany) => s.t.run(async (ctx) => {
+    const count: Record<string, number> = {};
+    for (const e of await ctx.db.query("earnings").collect()) count[e.status] = (count[e.status] ?? 0) + 1;
+    return count;
+  });
+  const TOTAL = 1479 * 35000 + 23000;
+
+  it("charges once and pays all ten", { timeout: 120_000 }, async () => {
+    const { s, everyone } = await crowd();
+    const { batchId } = await s.approve({ who: everyone });
+    expect(await tally(s)).toEqual({ payment_started: 1480 });
+    await runDue(s.t);
+    expect(s.stripe.posts("payment_intents").map((p) => p.body.amount)).toEqual([String(TOTAL + 600)]);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(paidOut(s)).toHaveLength(10);
+    expect(paidOut(s).reduce((sum, p) => sum + p.cents, 0)).toBe(TOTAL);
+    expect(s.stripe.world.balance).toBe(600);
+  });
+
+  it("taken back while it is held: every job is owed again", { timeout: 120_000 }, async () => {
+    const { s, everyone } = await crowd();
+    const { batchId } = await s.approve({ who: everyone });
+    await runDue(s.t);
+    const payFrom = await s.clearAndWait(batchId);
+    s.stripe.dispute();
+    await s.at(payFrom + MIN);
+    await s.finish(batchId);
+    expect(paidOut(s)).toEqual([]);
+    expect(await tally(s)).toEqual({ approved: 1480 });
+  });
+
+  it("canceled before the charge: every job is owed again and the bank is never asked", { timeout: 120_000 }, async () => {
+    const { s, everyone } = await crowd();
+    const { batchId } = await s.approve({ who: everyone, at: Date.now() + DAY });
+    await s.cancel(batchId);
+    await later(s.t, 2 * DAY, 6 * HOUR);
+    expect(s.stripe.posts("payment_intents")).toEqual([]);
+    expect(await tally(s)).toEqual({ approved: 1480 });
+  });
+
+  it("refuses more jobs than one transfer or one run can cover, in words", { timeout: 120_000 }, async () => {
+    const { s, everyone } = await crowd();
+    const more = (cleanerId: Id<"cleaners">, n: number) => s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...e } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === cleanerId)!;
+      void [_id, _creationTime];
+      for (let i = 0; i < n; i += 1) await ctx.db.insert("earnings", e);
+    });
+    await more(s.ana, 3);
+    expect(await refused(s.approve({ who: everyone }))).toMatch(/Ana Lopez has more than 150 jobs/);
+    await more(s.ben, 17);
+    expect(await refused(s.approve({ who: everyone.slice(2) }))).toMatch(/too many approved jobs to check in one run/);
   });
 });
 
