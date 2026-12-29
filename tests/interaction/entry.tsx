@@ -90,7 +90,7 @@ function FinanceDemo({ kind }: { kind: "payment" | "refund" }) {
         {kind === "payment" ? "Record a payment" : "Refund"}
       </Button>
       {kind === "payment" ? (
-        <RecordPaymentDialog invoiceId={"inv" as never} number="INV-1042" owedCents={18000} open={open} onClose={() => setOpen(false)} />
+        <RecordPaymentDialog invoiceId={"inv" as never} number="INV-1042" owedCents={18000} booking={{ neededCents: 9000, times: [Date.UTC(2099, 2, 2, 15)], detailsMissing: false }} open={open} onClose={() => setOpen(false)} />
       ) : (
         <RefundDialog paymentId={"pay" as never} refundableCents={18000} open={open} onClose={() => setOpen(false)} />
       )}
