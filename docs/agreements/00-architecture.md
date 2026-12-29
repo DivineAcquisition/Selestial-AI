@@ -16,7 +16,7 @@ Selestial's own Terms and the company's acceptance of them are a different thing
 | Compliance profile | Prefills the legal name, signer and state. |
 
 Added: `convex/lib/agreements/*` (catalog, clauses, variables, compose, intake, legal, access, store, signing,
-signingStore, templates, upload, pdf, hash, diff, views, agents), `convex/companyAgreements.ts`,
+signingStore, templates, upload, pdf, hash, diff, views, standing, facts, agents), `convex/companyAgreements.ts`,
 `agreementTemplates.ts`, `agreementFiles.ts`, `agreementSigning.ts`, `agreementRenewals.ts`, the
 `/webhooks/signature` route, three crons, eight tables, and the UI under `src/components/app/agreements`.
 
@@ -27,11 +27,42 @@ signingStore, templates, upload, pdf, hash, diff, views, agents), `convex/compan
 `agreementFiles` (originals), `agreementSignatureRequests`, `agreementProviderEvents` (idempotency). All but
 the last carry `companyId`; all are in the company export (`lib/trust/exportTables.ts`).
 
+## The pages
+
+Plain white glass, one thin violet outline a screen (`docs/design-system/10-violet-glass-cards.md`). There are no tabs: a page
+opens with where things are and the one thing to press, and everything else is a press away.
+
+| Page | Address | File |
+|---|---|---|
+| What needs you, most pressing first | `/app/agreements` | `overview.tsx` |
+| Every agreement, split All, You, Them, Signed, Put away | `/all` (`?view=you`, `?q=`, `?find=1`); `/awaiting-signatures`, `/renewals` and `/archive` are the same list opened that way, and the older `?view=drafts` and so on still work | `library.tsx` |
+| One agreement | `/<id>`; an earlier version is `?version=2`, its versions are `?view=history` | `detail.tsx` (the page), `turns.tsx` (what each state says and gives), `sides.tsx` and `terms.tsx` (what opens at the side), `facts.tsx` and `paper.tsx` (the paper), `document.tsx` (every word), `history.tsx` |
+| Start one, bring one in | `/new` (`?customer=<id>`), `/new?mode=upload` | `new.tsx`, `upload.tsx` |
+| Templates, one template | `/templates`, `/templates/<id>` | `templates.tsx`, `template.tsx` |
+| What a signer sees | `/c/sign/<link>` | `src/components/public/sign-page.tsx` |
+| A client's papers | the client's Documents tab | `src/components/app/clients/documents.tsx` |
+
+**Whose turn it is** is decided once, on the server (`convex/lib/agreements/standing.ts`), for the person asking: what one role must do, another
+only waits on. The front page, the list, the agreement and a client's papers all read it, so they can't disagree. `agreement-words.ts` puts it in words.
+
+**The short version on the paper is only a guide.** It is the agreement's own answers, a line each, with a blank where nobody has answered.
+Every word is beside it, and is what gets approved and signed. A signer is not shown the short version: a shorter reading of the terms next to
+the Sign button could be taken as the agreement. Showing one there is the owner's decision, with a lawyer.
+
+**A signature is drawn only where one was recorded.** "Opened" and "arrived" are said only when the record has them.
+
+**A yes is held, not tapped**, and what it means is written beside it. Held presses: approving a version, sending again to a corrected address,
+approving a template.
+
+Checks: `convex/agreementScreens.test.ts` walks one company through every state and, with `AGREEMENT_SCREENS_OUT=1`, writes the records that
+`agreements.test.tsx`, `node tests/visual/app.mjs <directory> agreement` (pictures) and `node tests/visual/agreements.mjs` (presses, and an
+accessibility scan in both themes) are drawn from.
+
 ## Four things kept apart
 
 1. **Drafting.** A version is never edited. An answer or an edit saves the next version; `baseVersion` must match.
 2. **Workflow.** draft → needs review → approved → sent → partially signed → signed, plus declined, withdrawn, expired, delivery failed. Approval names a version and its hash and is cleared by any new version. A document out for signature or signed cannot be edited; a change is an amendment or replacement (a new agreement pointing back).
-3. **Lifecycle.** Effective date, term, renewal decision date, expiry, termination, supersession. `signed` with a future `effectiveOn` is "starts later". A renewal date opens a task; it never renews anything.
+3. **Lifecycle.** Effective date, term, renewal decision date, expiry, termination, supersession. `signed` with a future `effectiveOn` is "starts later". A renewal date opens a task; it never renews anything by itself. When an agreement's own words renew it, the page shows the last day to say no, and "Let it renew" (`letItRenew`) is a person recording that its next term has begun.
 4. **Provenance.** `unsigned`, `provider_signed` (the signing service reported every signer), `externally_signed` (a named person verified an uploaded signed copy; Selestial collected nothing).
 
 ## Text comes from clauses, facts come from people
@@ -77,7 +108,7 @@ The booking form shows which agreement covers the sale. Online booking (`/b/...`
 to accept the agreement. The visitor is not signed in, so an email typed into a form is no proof that they
 are a repeat customer.
 
-## Access (`lib/agreements/access.ts`)## Access (`lib/agreements/access.ts`)
+## Access (`lib/agreements/access.ts`)
 
 | Class | Documents | Office | Manager | Owner |
 |---|---|---|---|---|
@@ -98,10 +129,16 @@ portal are not built, so they are unavailable on every plan. No usage limits or 
 
 ## Signing
 
-`SIGNATURE_PROVIDER` unset: not connected. Drafting, approval, PDF export (client-side, from the exact version)
-and uploading an externally signed copy all work. `mock` is a test double only. **No production adapter is
-built.** To add one: implement `SigningProvider` (`createRequest`, `withdraw`, `remind`, `fetchSigned`), name it
-in `signingProvider()`, set `SIGNATURE_WEBHOOK_SECRET` and point the provider's callbacks at
+Signed in Selestial by default (`HOSTED`, once the link secret is set): each signer is emailed their own link to `/c/sign/…`, reads the exact
+approved version, agrees and types their name (`convex/sign.ts`, `lib/agreements/hostedSign.ts`). There is no separate signed file: the signed copy is that version with each
+recorded signature under it (`exportVersion` returns them, and the page makes the PDF).
+
+**An email that never arrives** is noticed from the message itself (`afterSigningEmail`, called where a message fails to send, bounces or is delivered). The signer
+is marked, the agreement needs a person, and `fixAddress` takes the request back, corrects the address, approves the same version again and sends it. It needs
+someone who may approve, and is refused where two people must.
+
+`SIGNATURE_PROVIDER` can name an outside service instead. `mock` is a test double only, and no outside adapter is built. To add one: implement `SigningProvider`
+(`createRequest`, `withdraw`, `remind`, `fetchSigned`), name it in `signingProvider()`, set `SIGNATURE_WEBHOOK_SECRET` and point the provider's callbacks at
 `POST <convex site>/webhooks/signature` with `x-selestial-signature: sha256=HMAC(body)` and a JSON event
 `{eventId, requestId, type, signerEmail?, at}`. Reports are verified, applied once per event id, ignored after the
 request ends, and "completed" never overrides a missing signer. Reminders are limited to one a day.
@@ -127,4 +164,4 @@ are not built, so Chat performs these reads for a person today.
 
 | Works now | Needs outside setup |
 |---|---|
-| Library, search, filters, overview, templates, versions, comparison, comments, approval (incl. Scale second approver), PDF export, uploads, supporting records, amendments, lifecycle and renewal reminders, Chat intake and revision, access control, audit, export | An e-signature provider adapter and its credentials; any signing at all. A live model key (`ANTHROPIC_API_KEY`) for Chat's wording (not exercised against the live API). Subscription billing. Customer portal. Counsel to review any template you rely on. |
+| Library, search, filters, overview, templates, versions, comparison, comments, approval (incl. Scale second approver), PDF export, uploads, supporting records, signing in Selestial, amendments, lifecycle and renewal reminders, Chat intake and revision, access control, audit, export | An outside e-signature service, if one is wanted: its adapter and credentials. A live model key (`ANTHROPIC_API_KEY`) for Chat's wording (not exercised against the live API). Subscription billing. Customer portal. Counsel to review any template you rely on. |

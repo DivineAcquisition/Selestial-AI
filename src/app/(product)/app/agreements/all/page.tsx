@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { Library } from "@/components/app/agreements/library";
 
-export const metadata: Metadata = { title: "All Agreements" };
+export const metadata: Metadata = { title: "Every agreement" };
 
 export default function Page() {
   return (
