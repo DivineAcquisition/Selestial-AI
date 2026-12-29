@@ -16,7 +16,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ALPHA, BETA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, giveDetails, records, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
-import { NOW, readyMessaging, start, type T } from "../tests/harness";
+import { NOW, readyMessaging, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { setStripeTransportForTests, signForTests } from "./lib/finance/stripe";

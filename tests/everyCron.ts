@@ -18,10 +18,10 @@ export async function runEveryCron(t: T): Promise<{ ran: string[]; failed: { nam
   for (const job of jobs) {
     try {
       try {
-        await t.mutation(makeFunctionReference<"mutation">(job.name) as never, (job.args[0] ?? {}) as never);
+        await t.mutation(makeFunctionReference<"mutation", Record<string, unknown>>(job.name), job.args[0] ?? {});
       } catch (error) {
         if (!/is not a mutation/.test(String(error))) throw error;
-        await t.action(makeFunctionReference<"action">(job.name) as never, (job.args[0] ?? {}) as never);
+        await t.action(makeFunctionReference<"action", Record<string, unknown>>(job.name), job.args[0] ?? {});
       }
       ran.push(job.name);
     } catch (error) {

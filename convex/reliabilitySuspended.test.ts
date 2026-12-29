@@ -12,6 +12,7 @@ import { runEveryCron } from "../tests/everyCron";
 import { AREA, dispatchJob, dispatchPlace, HOUR } from "../tests/harness";
 import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
 import { api } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { mockEmails } from "./lib/messaging/email";
 import { mockOutbox } from "./lib/messaging/provider";
 
@@ -54,7 +55,7 @@ describe("while every scheduled job runs", () => {
     await as.mutation(api.finance.issueInvoice, { companyId, invoiceId, revision: 0, dueDate: null });
     await flush(t);
     const at = Date.now();
-    if (change !== "open") await t.run(async (ctx) => { const row = (await ctx.db.get(companyId))!; await ctx.db.patch(companyId, { suspendedAt: at, ...(change === "closing" ? { closingAt: at, pausedAgents: ["sales", "recruiter", "dispatch", "retention", "marketing", "customer-care", "quality"] as typeof row.pausedAgents } : {}) }); });
+    if (change !== "open") await t.run((ctx) => ctx.db.patch(companyId, { suspendedAt: at, ...(change === "closing" ? { closingAt: at, pausedAgents: ["sales", "recruiter", "dispatch", "retention", "marketing", "customer-care", "quality"] as Doc<"companies">["pausedAgents"] } : {}) }));
     const before = { texts: mockOutbox.length, emails: mockEmails.length, offers: (await t.run((ctx) => ctx.db.query("assignments").collect())).length };
     const failed: { name: string; why: string }[] = [];
     for (const step of [3 * HOUR, 12 * HOUR, 9 * HOUR, 2 * HOUR, HOUR, DAY, 2 * DAY, 3 * DAY, 7 * DAY, 20 * DAY]) {

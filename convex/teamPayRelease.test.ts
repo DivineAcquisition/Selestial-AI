@@ -256,9 +256,11 @@ describe("Team Pay release", () => {
       const rows = await ctx.db.query("earnings").collect();
       const [ana, ben] = [s.c1, s.c2].map((id) => rows.find((row) => row.cleanerId === id)!);
       await ctx.db.patch(ana!._id, { status: "paid", tipsPaidCents: 0 });
-      const { _id: _a, _creationTime: _b, ...paid } = ana!;
+      const { _id: a, _creationTime: b, ...paid } = ana!;
+      void [a, b];
       for (let i = 0; i < 700; i += 1) await ctx.db.insert("earnings", { ...paid, status: "paid", tipsPaidCents: 0, jobStartsAt: JOB - 80 * 24 * HOUR + i * 2 * HOUR });
-      const { _id: _c, _creationTime: _d, ...approved } = ben!;
+      const { _id: c, _creationTime: d, ...approved } = ben!;
+      void [c, d];
       for (let i = 0; i < 450; i += 1) await ctx.db.insert("earnings", { ...approved, approved: { ...approved.approved!, at: AFTER - 72 * HOUR }, jobStartsAt: JOB - 60 * 24 * HOUR + i * 2 * HOUR });
     });
     expect((await s.view()).totals).toMatchObject({ periodCents: 70000, readyCents: 451 * 23000 });
@@ -276,6 +278,7 @@ describe("Team Pay release", () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       const { _id, _creationTime, ...ben } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.c2)!;
+      void [_id, _creationTime];
       for (let i = 0; i < 59; i += 1) await ctx.db.insert("earnings", { ...ben, jobStartsAt: JOB - 30 * 24 * HOUR + i * 2 * HOUR });
     });
     const sheet = await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c2 });
@@ -291,7 +294,8 @@ describe("Team Pay release", () => {
   it("approves every job the page offers to approve at once", async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
-      const { _id, _creationTime, approved: _approved, ...ben } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.c2)!;
+      const { _id, _creationTime, approved, ...ben } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.c2)!;
+      void [_id, _creationTime, approved];
       for (let i = 0; i < 150; i += 1) await ctx.db.insert("earnings", { ...ben, status: "calculated", jobStartsAt: JOB - 30 * 24 * HOUR + i * 2 * HOUR });
     });
     const { rows } = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" });

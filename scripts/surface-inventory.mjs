@@ -27,13 +27,13 @@ const callerOf = (builder) => CALLERS.find(([pattern]) => pattern.test(builder))
 
 /** The Convex functions a file exports: { module, name, builder, caller }. */
 export function functionsIn(file, source) {
-  const module = file.replace(/^convex\//, "").replace(/\.ts$/, "").split("/").join(".");
+  const name = file.replace(/^convex\//, "").replace(/\.ts$/, "").split("/").join(".");
   const found = [];
   for (const match of source.matchAll(/^export const ([A-Za-z0-9_]+)(?::[^=\n]+)? = ([A-Za-z0-9_.]+)(?:<[^(\n]*>)?\(/gm)) {
     const builder = match[2].split(".").pop();
     if (HELPERS.test(builder)) continue;
     const caller = callerOf(builder);
-    if (caller) found.push({ module, name: match[1], builder, caller });
+    if (caller) found.push({ module: name, name: match[1], builder, caller });
   }
   return found;
 }

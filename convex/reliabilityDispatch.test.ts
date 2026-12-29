@@ -326,7 +326,7 @@ describe("what a person was shown is what happens", () => {
     // Approving the old words offered her the whole house, at two bedrooms' word.
     expect(await refusal(s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: shown._id, decision: "approved" }))).toBeTruthy();
     const now = await s.as.query(api.approvals.list, { companyId: s.companyId });
-    expect(now.map((row) => row.authorizes.split(". ")[0])).toEqual(["Dispatch will offer this visit to Lena: Whole house, five bedrooms, deep clean"]);
+    expect(now.map((row) => row.authorizes?.split(". ")[0])).toEqual(["Dispatch will offer this visit to Lena: Whole house, five bedrooms, deep clean"]);
     // A note for the crew changes nothing anyone was asked to approve.
     await s.as.mutation(api.jobs.edit, { companyId: s.companyId, jobId, expectedStartsAt: JOB_START, instructions: "Gate code 5522." });
     expect((await s.as.query(api.approvals.list, { companyId: s.companyId })).map((row) => row._id)).toEqual(now.map((row) => row._id));

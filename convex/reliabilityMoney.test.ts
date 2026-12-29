@@ -248,6 +248,7 @@ describe("a company with thousands of invoices", () => {
     const jobId = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 31000 });
     await s.t.run(async (ctx) => {
       const { _id, _creationTime, ...job } = (await ctx.db.get(jobId))!;
+      void [_id, _creationTime];
       await ctx.db.patch(_id, { status: "completed", startsAt: NOW - 40 * DAY, endsAt: NOW - 40 * DAY + 7_200_000 });
       for (let i = 0; i < 260; i += 1) {
         const startsAt = NOW - 30 * DAY + i * 2 * 60 * 60_000;
@@ -269,6 +270,7 @@ describe("the sweep that reads back unfinished payments", () => {
     const { paymentId: one } = await opened(gone, stuck);
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...row } = (await ctx.db.get(one))!;
+      void [_id, _creationTime];
       for (let i = 0; i < 80; i += 1) await ctx.db.insert("payments", { ...row, clientKey: `stuck-${i}`, stripe: { ...row.stripe!, paymentIntentId: `pi_gone_${i}` } });
     });
     // The company ended Selestial's access in Stripe: every question about its payments is refused from now on.
@@ -369,6 +371,7 @@ describe("doing at once everything a page lists", () => {
     const first = await issued(s);
     await s.t.run(async (ctx) => {
       const { _id, _creationTime, ...invoice } = (await ctx.db.get(first))!;
+      void [_id, _creationTime];
       for (let i = 0; i < 79; i += 1) await ctx.db.insert("invoices", { ...invoice, number: `INV-2${100 + i}`, publicId: `many-${i}` });
     });
     vi.setSystemTime(NOW + 10 * DAY);
@@ -430,7 +433,7 @@ describe("a visit cancelled after its invoice went out", () => {
 describe("deposits paid, with the rest not asked for", () => {
   it("puts finished visits first and apart from visits still ahead", async () => {
     const s = await connected(start());
-    const made = [];
+    const made: { jobId: Id<"jobs">; invoiceId: Id<"invoices"> }[] = [];
     for (let i = 0; i < 2; i += 1) {
       const jobId = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 24000 });
       const { invoiceId } = await s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId });

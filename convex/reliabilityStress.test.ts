@@ -214,7 +214,7 @@ describe("the same notice again and again", () => {
         await deliver(t, row.id, row.type);
         // Now and then the work a notice scheduled runs before the next arrives; otherwise it piles up, as after a restart.
         if (next() < 0.2 || n === queue.length - 1) await soon(t);
-        if (next() < 0.02) { vi.advanceTimersByTime(11 * 60_000); await t.action(internal.financeStripe.reconcile, {}).catch(() => t.mutation(internal.financeStripe.reconcile as never, {} as never)); }
+        if (next() < 0.02) { vi.advanceTimersByTime(11 * 60_000); await t.mutation(internal.financeStripe.reconcile, {}); }
       }
       await soon(t, 60_000);
       const got = await books(t, c, 2, account);
