@@ -4,11 +4,13 @@ What was tested, what broke, what was repaired, and what only Malik or a live pr
 kept as they were and are linked where they still hold: `00-tracker.md`, `41-end-to-end-reliability.md`,
 `42-owner-report.md`, `43-first-trial.md`, `../platform-review/`.
 
-- **Starting point:** commit `e770275` (the brief's `a1d49f8` is an ancestor). Work: branch `claude/sleepy-meitner-mnrtzz`, local commits only.
+- **Starting point:** commit `e770275` (the brief's `a1d49f8` is an ancestor). Work: branch `claude/sleepy-meitner-mnrtzz`, pull request #569.
+- **After the pass:** `main` had moved on by 32 commits (to `5ddc38f`), some repairing the same things. They were merged by hand, and
+  section 1 says what was run again on the result.
 - **Where it ran:** one container, 4 cores, 15 GB, Node 22, Vitest 4 with `convex-test` (Convex's functions in memory), Chromium.
   Every run had an empty environment, no keys, no proxy and a network namespace with loopback only.
 - **What was touched outside:** nothing was changed. No provider, Convex deployment or live setting was contacted, and nothing was
-  pushed. Two things were only asked: a public image registry for Convex's local backend (refused), and GitHub whether this branch
+  pushed during the pass; the pull request came afterwards, when Malik asked for it. Two things were only asked: a public image registry for Convex's local backend (refused), and GitHub whether this branch
   exists there.
 - **What this can't prove:** real Stripe, Square, Autumn, Clerk, Telnyx, Resend, Google, Jobber, HighLevel or Quo; Convex's own
   concurrency, limits and speed (its local backend image could not be downloaded here); browsers other than Chromium; phones.
@@ -26,6 +28,11 @@ kept as they were and are linked where they still hold: `00-tracker.md`, `41-end
 | Local interaction scripts; objectives scripts | not run | 150 of 150; 18 of 18 |
 | Site types, backend types, lint | lint: 46 warnings | clean; clean; 0 errors, 46 warnings (the repo allows 50) |
 | Live or paid checks (`tests/backend`, `tests/sandbox`, `tests/load`, real models) | not run | **not run**: they need authorization (section 7) |
+
+**Again after merging `main`, with the automatic balance (section 6, decision 2):** 9,244 tests passed, 0 failed, 28 skipped, in 969
+files. Four more were added for the balance, and GitHub's own checks (every test, types, lint, build, interactions) passed with them; Owner journeys 70 of 70; booking and paying 60 of 60;
+browser stress 13 of 13, after one test that still pressed Request balance by hand was changed to expect it done. The ten-minute
+load, the fuzz seeds and the double-size stress were not repeated on the merged code.
 
 "Not run" is not "passed". The 28 skipped tests are 19 that call a paid model, 3 dry runs over a customer's exported files,
 5 recorders and 1 with no sample file.
@@ -359,7 +366,9 @@ needs it. Remove `CONVEX_PROD_DEPLOY_KEY` and keep a test backend's key instead.
 
 - Every schema change is an optional field or a new index, and no function or required argument was removed, so the current site
   works against the new backend while a release rolls out. New indexes fill in on deploy.
-- The changes touch 5 site files. Nothing changes a price, a permission level or who is written to, except the repairs listed above.
+- The changes touch 6 site files. Nothing changes a price, a permission level or who is written to, except the repairs listed above
+  and the automatic balance request, which is on from the first deploy. It covers visits closed from then on; finished visits from
+  before stay in Finance to be asked for by hand.
 - After releasing, watch: Approvals expiring, the daily retention run, Sales follow-ups going to Owners (leads lost earlier surface
   as "The date to check back with ... has passed"), and new "visit was cancelled" tasks.
 - To go back, revert and deploy. Clear the new optional fields first (`docs/reliability/43-first-trial.md` shows how).
