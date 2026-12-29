@@ -121,15 +121,29 @@ export const expireOne = internalMutation({
   },
 });
 
-/** Run on a schedule: offers nobody answered in time become expired, and Dispatch looks at each job again. */
+/**
+ * Run on a schedule: offers nobody answered in time become expired, and Dispatch looks at each job again. Each offer is
+ * its own step, so one visit's trouble never keeps every other company's offers from ending, and a long list goes on
+ * where it left off rather than waiting for the next run.
+ */
 export const expireDue = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const due = await ctx.db
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => {
+    const page = await ctx.db
       .query("assignments")
       .withIndex("by_status_respondBy", (q) => q.eq("status", "offered").lt("respondBy", Date.now()))
-      .take(100);
-    for (const assignment of due) await expireOffer(ctx, assignment);
-    return due.length;
+      .paginate({ numItems: 100, cursor: args.cursor ?? null });
+    const [first, ...rest] = page.page;
+    if (first) {
+      try {
+        await ctx.runMutation(internal.assignments.expireOne, { assignmentId: first._id });
+      } catch {
+        // Tried again in a step of its own, where its error is seen and stops nobody else's.
+        rest.unshift(first);
+      }
+    }
+    for (const assignment of rest) await ctx.scheduler.runAfter(0, internal.assignments.expireOne, { assignmentId: assignment._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.assignments.expireDue, { cursor: page.continueCursor });
+    return page.page.length;
   },
 });

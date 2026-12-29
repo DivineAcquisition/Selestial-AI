@@ -7,9 +7,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
-import { HOUR, JOB_END, JOB_START, NOW, refusal } from "../tests/harness";
+import { company, dispatchCleaner, dispatchPlace, HOUR, JOB_END, JOB_START, NOW, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
 import { mockOutbox, resetMockProvider, setMockOutage } from "./lib/messaging/provider";
 
 // The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
@@ -268,5 +269,32 @@ describe("one visit, the same words on every screen", () => {
     // Dispatch has asked a person to decide. Live Jobs said it was waiting for a cleaner's answer.
     expect((await s.tasks("needs_decision")).map((task) => task.openQuestion)).toEqual([expect.stringContaining("Decide how to cover it.")]);
     expect(live.field.next).toEqual({ words: "Decide how to cover the open place.", owner: "you" });
+  });
+});
+
+describe("work that is held up or left out at volume", () => {
+  it("ends every offer whose time is up in one run, whatever is wrong with one of them", async () => {
+    const s = await setup(["Lena"]);
+    const jobId = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "Two bedrooms", startsAt: JOB_START, endsAt: JOB_END, priceCents: 16000 });
+    const other = await company(s.t, "owner-b", "Beta Cleaning");
+    const place = await dispatchPlace(other.as, other.companyId);
+    const zed = await dispatchCleaner(other.as, other.companyId, "Zed");
+    const theirs = await other.as.mutation(api.jobs.create, { companyId: other.companyId, ...place, serviceType: "standard", scope: "x", startsAt: JOB_START, endsAt: JOB_END, priceCents: 16000 });
+    await other.as.mutation(api.assignments.offer, { companyId: other.companyId, jobId: theirs, cleanerId: zed, respondBy: NOW + 10 * MINUTE, payCents: 5000 });
+    // The other company's visit can't be worked on at all, and its offer is the first one due.
+    await s.t.run(async (ctx) => ctx.db.patch(other.companyId, { timezone: "Not/AZone" }));
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...job } = (await ctx.db.get(jobId))!;
+      for (let n = 0; n < 130; n += 1) {
+        const id = await ctx.db.insert("jobs", { ...job, startsAt: job.startsAt + n * MINUTE, endsAt: job.endsAt + n * MINUTE });
+        await ctx.db.insert("assignments", { companyId: s.companyId, jobId: id, cleanerId: s.cleaners.Lena, status: "offered", scope: "x", payCents: 5000, offeredAt: NOW, respondBy: NOW + 11 * MINUTE, jobStartsAt: job.startsAt + n * MINUTE });
+      }
+      return [_id, _creationTime];
+    });
+    vi.setSystemTime(NOW + HOUR);
+    await s.t.mutation(internal.assignments.expireDue, {});
+    await flush(s.t);
+    const left = await s.t.run(async (ctx) => (await ctx.db.query("assignments").collect()).filter((row) => row.status === "offered").map((row) => row.companyId));
+    expect(left).toEqual([other.companyId]);
   });
 });
