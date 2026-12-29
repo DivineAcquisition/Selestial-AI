@@ -229,7 +229,7 @@ export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hide
   // Open while it waits on you, so you see what it did before you decide.
   const [expanded, setExpanded] = useState(run.status === "waiting_approval");
   const tools = run.steps.filter((step) => step.kind === "tool");
-  const shown = run.steps.flatMap((step) => step.display as ShownItem[]);
+  const shown = run.steps.flatMap((step) => step.display as ShownItem[]).filter((item) => item.kind !== "collab");
   const approvals = run.steps.flatMap((step) => (step.approval ? [step.approval] : []));
   const answer = run.result;
   // Beside a work preview that already shows each step, the conversation keeps only what is running now.

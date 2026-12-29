@@ -29,6 +29,8 @@ export async function feedThread(ctx: MutationCtx, companyId: Id<"companies">, a
 
 /** Hand-offs and follow-ups between a run and the chat it came from; longer than any chain the tools make. */
 const MAX_CHAIN = 40;
+/** How one run comes of another: asked of an agent, put off until later, going on with an answer, or told of what it watches for. */
+const COMES_OF = new Set(["agent.ask", "agent.follow_up", "agent.reply", "agent.clarify", "agent.watch"]);
 
 /**
  * The person's own chat this run comes from: directly, or through what it asked of another agent or put off until later.
@@ -44,7 +46,7 @@ export async function chatBehind(ctx: QueryCtx | MutationCtx, run: Doc<"agentRun
       if (!thread || thread.companyId !== run.companyId) return "gone";
       return thread.kind === "chat" ? thread : null;
     }
-    if (ref?.table !== "agentRuns" || (name !== "agent.ask" && name !== "agent.follow_up")) return null;
+    if (ref?.table !== "agentRuns" || !COMES_OF.has(name)) return null;
     const parentId: Id<"agentRuns"> | null = ctx.db.normalizeId("agentRuns", ref.id);
     at = parentId ? await ctx.db.get(parentId) : null;
   }
@@ -93,7 +95,7 @@ async function actions(ctx: MutationCtx, run: Doc<"agentRuns">): Promise<{ propo
 /**
  * Called when a run waits for approval or ends. `words` is the run's last answer or the reason it stopped.
  */
-export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, state: "waiting" | "done" | "failed" | "stopped", words: string): Promise<void> {
+export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, state: "waiting" | "waiting_reply" | "done" | "failed" | "stopped", words: string): Promise<void> {
   const run = await ctx.db.get(runId);
   if (!run) return;
   const now = Date.now();
@@ -103,9 +105,13 @@ export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, sta
     if (thread && thread.companyId === run.companyId) await ctx.db.patch(thread._id, { lastAt: now, preview: preview(state, words) });
     return;
   }
+  // Waiting for another agent is not news yet: the feed hears how it ended.
+  if (state === "waiting_reply") return;
   const chat = await chatBehind(ctx, run);
   if (chat === "gone") return;
-  if (chat) return answerInChat(ctx, chat, run, state, words, now);
+  // Shared work comes back through the agent who asked, and its card in the chat shows every step (agents/collab): posted here
+  // as well, the person would be told twice.
+  if (chat) return run.collab ? undefined : answerInChat(ctx, chat, run, state, words, now);
   if (run.trigger.kind !== "event" && run.trigger.kind !== "schedule" && run.trigger.kind !== "resume" && run.trigger.name !== "agent.ask") return;
   const done = await actions(ctx, run);
   if (done.proposed + done.acted === 0) return;
@@ -120,7 +126,7 @@ export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, sta
   await ctx.db.patch(threadId, { lastAt: now, preview: text.slice(0, 160) });
 }
 
-function preview(state: "waiting" | "done" | "failed" | "stopped", words: string): string {
+function preview(state: "waiting" | "waiting_reply" | "done" | "failed" | "stopped", words: string): string {
   if (state === "waiting") return "Waiting for your approval.";
   return words.replace(/\s+/g, " ").slice(0, 160);
 }

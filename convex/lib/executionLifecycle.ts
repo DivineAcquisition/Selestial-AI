@@ -6,7 +6,7 @@
  *
  *   queued               waiting to begin
  *   running              working now (its worker reported in the last STALE_MS)
- *   waiting              waiting on something outside it: the person's answer to a question
+ *   waiting              waiting on something outside it: the person's answer to a question, or another agent's
  *   awaiting_approval    an action waits for an authorized decision
  *   interrupted          its worker stopped reporting (a crash or a deploy) and nothing it did since is known
  *   recovering           resuming safely: after an approval, or a retry that skips what already happened
@@ -62,6 +62,8 @@ export function agentRunLifecycle(run: Pick<Doc<"agentRuns">, "status" | "starte
       return run.heartbeatAt !== undefined && facts.now - run.heartbeatAt > STALE_MS ? "interrupted" : "running";
     case "waiting_approval":
       return "awaiting_approval";
+    case "waiting_reply":
+      return "waiting";
     case "done":
       return "completed";
     case "stopped":

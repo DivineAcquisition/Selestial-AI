@@ -7,6 +7,7 @@
 import { useState } from "react";
 
 import { AgentAvatar, AGENT_NAME } from "@/components/app/agent";
+import { ConversationCard } from "@/components/app/agent-collab/card";
 import { useCompany } from "@/components/app/company";
 import { FileHold } from "@/components/app/file-hold";
 import { useNow } from "@/components/app/use-now";
@@ -102,10 +103,23 @@ function Reply({ agent, at, children }: { agent: Agent; at: number | null; child
   );
 }
 
-const STATUS: Record<string, string> = { queued: "is starting on it.", running: "is working on it.", waiting_approval: "needs your approval.", done: "has answered.", failed: "couldn't finish.", stopped: "stopped." };
+const STATUS: Record<string, string> = { queued: "is starting on it.", running: "is working on it.", waiting_approval: "needs your approval.", waiting_reply: "is waiting for another agent.", done: "has answered.", failed: "couldn't finish.", stopped: "stopped." };
+
+/** The agents' shared work a message belongs to, when it does. */
+const sharedOf = (message: Message): string | null => message.collabId ?? message.run?.collabId ?? null;
 
 export function AgentMessages({ view }: { view: ThreadView }) {
   const last = view.messages.findLast((message) => message.run)?.run;
+  // One card for each piece of shared work, under the latest thing said about it: never the same one twice in a chat.
+  const latest = new Map(view.messages.flatMap((message) => (sharedOf(message) ? [[sharedOf(message)!, message.id] as const] : [])));
+  const card = (message: Message) => {
+    const id = sharedOf(message);
+    return id && latest.get(id) === message.id ? (
+      <div className="mt-3">
+        <ConversationCard conversationId={id} />
+      </div>
+    ) : null;
+  };
   return (
     <>
       <ol className="grid gap-7 py-6">
@@ -117,12 +131,14 @@ export function AgentMessages({ view }: { view: ThreadView }) {
                 {message.run ? (
                   <Reply agent={view.agent} at={message.run.finishedAt ?? message.run.steps.at(-1)?.at ?? null}>
                     <RunBlock run={message.run} />
+                    {card(message)}
                   </Reply>
                 ) : null}
               </>
             ) : (
               <Reply agent={view.agent} at={message.createdAt}>
                 {message.run ? <RunBlock run={{ ...message.run, result: message.run.result ?? message.text }} /> : <p className="text-base leading-relaxed text-foreground">{message.text}</p>}
+                {card(message)}
               </Reply>
             )}
           </li>

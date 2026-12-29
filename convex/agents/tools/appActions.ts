@@ -26,11 +26,11 @@ import { actingNow, chatCtxFor } from "./workspace";
 
 /**
  * Chat actions not offered: the applicant brief tools work on one Company Chat conversation's applicant files, and
- * hand_to_agent is Company Chat's way to reach an agent (agents use ask_agent). Every other action is offered; the
+ * hand_to_agent and ask_team are Company Chat's ways to reach agents (agents use ask_agent). Every other action is offered; the
  * ones that belong to a chat conversation run with the agent's run as their origin (workspace.ts chatCtxFor,
  * lib/chat/origin.ts), so drafts, agreements and research are recorded as the agent's.
  */
-const NOT_OFFERED = new Set(["prepare_applicant_brief", "correct_applicant_brief", "hand_to_agent"]);
+const NOT_OFFERED = new Set(["prepare_applicant_brief", "correct_applicant_brief", "hand_to_agent", "ask_team"]);
 
 export const APP_ACTIONS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => (tool.kind === "write" || tool.kind === "draft") && !NOT_OFFERED.has(tool.name));
 

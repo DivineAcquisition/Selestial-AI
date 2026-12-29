@@ -62,6 +62,9 @@ function seed(kind: string) {
   const changed = applyEdits({ name: quote.name, definition: quote.draft }, [{ op: "edit_step", stepId: "wait2", wait: { amount: 4, unit: "business_days" } }]);
   if (changed.ok) Object.assign(quote, { draft: changed.draft.definition, version: 2 });
   add("Untitled workflow", EMPTY);
+  // Published before a step that asks an agent could wait for it: it says nothing about it, and goes on straight away.
+  const walkthrough = templateOf("schedule_walkthrough");
+  if (walkthrough?.status === "ready") add("Offer walkthroughs", { ...walkthrough.definition, steps: walkthrough.definition.steps.map((step) => (step.kind === "action" && step.action === "team.ask_agent" ? { ...step, inputs: { agent: step.inputs!.agent, note: step.inputs!.note } } : step)) });
 }
 
 const agentsFor = (row: Row) => agentsOf(row.draft).map((key) => ({ key, name: AGENT_LABELS[key] ?? key }));
@@ -73,6 +76,8 @@ const runRow = () => {
   const row = rows[0];
   return { id: "run1", workflowId: row?.id, workflow: row?.name, revision: 1, record: { kind: "application", label: "Riley Example, weekend cleaner" }, agent: { key: "recruiter", name: "Recruiter" }, status: "stopped", doing: null, words: "Skipped at 10:02 am because the application was submitted at 9:57 am.", startedAt: RUN_AT, updatedAt: RUN_AT + 25 * HOUR, endedAt: RUN_AT + 24 * HOUR, nextAt: null };
 };
+/** Marketing works on it and has asked Dispatch something first. */
+const agentRow = () => ({ ...runRow(), id: "run3", record: { kind: "client", label: "Dana Example" }, status: "active", doing: "agent", words: "Marketing is waiting for an answer to go on.", endedAt: null, nextAt: RUN_AT + 3 * 24 * HOUR });
 const waitingRow = () => ({ ...runRow(), id: "run2", record: { kind: "application", label: "Jamie Sample, office cleaner" }, status: "needs_person", words: "The email address couldn't be reached. Nothing was sent again.", endedAt: null });
 
 function sync() {
@@ -88,10 +93,10 @@ function sync() {
   };
   answers["workflowStudio:availability"] = ACTIONS.map((action) => ({ key: action.key, state: action.status !== "supported" ? "unavailable" : "ready", why: action.status !== "supported" ? (action.why ?? null) : null, href: null }));
   answers["workflowStudio:attention"] = rows.length ? [{ key: "d1", kind: "decision", workflowId: rows[0].id, workflow: rows[0].name, words: waitingRow().words, who: "Anyone who can pause, hold and stop workflows", records: 1, more: false, runs: [{ id: "run2", label: waitingRow().record.label }], next: { label: "Decide", href: "/app/workflows?view=runs&run=run2" } }] : [];
-  answers["workflowStudio:runs"] = { rows: rows.length ? [waitingRow(), runRow()] : [], next: null };
-  const step = (id: string, stepId: string | null, words: string, at: number, exit: string | null = null) => ({ id, stepId, kind: "arrived", words, exit, at, by: null, message: null, approval: null, task: null, agentRun: null });
+  answers["workflowStudio:runs"] = { rows: rows.length ? [waitingRow(), agentRow(), runRow()] : [], next: null };
+  const step = (id: string, stepId: string | null, words: string, at: number, exit: string | null = null) => ({ id, stepId, kind: "arrived", words, exit, at, by: null, message: null, approval: null, task: null, agentRun: null, conversation: null as string | null });
   const run = new URLSearchParams(location.search).get("run");
-  const base = run === "run2" ? waitingRow() : runRow();
+  const base = run === "run2" ? waitingRow() : run === "run3" ? agentRow() : runRow();
   if (rows.length)
     answers["workflowStudio:run"] = {
       ...base,
@@ -104,7 +109,9 @@ function sync() {
       steps:
         run === "run2"
           ? [step("s1", "wait", "Waiting 24 hours.", RUN_AT), step("s2", "ready", "They can still finish: the job is open and the link works.", RUN_AT + 24 * HOUR, "yes"), { ...step("s3", "remind", "The reminder couldn't be sent.", RUN_AT + 24 * HOUR), message: { id: "m1", status: "failed", words: "Failed", problem: "The address doesn't exist", channel: "email", at: null } }]
-          : [step("s1", "wait", "Waiting 24 hours.", RUN_AT), step("s2", "wait", "The application was submitted at 9:57 am, so the reminder was skipped.", RUN_AT + 24 * HOUR)],
+          : run === "run3"
+            ? [{ ...step("s1", null, "Marketing is working on it.", RUN_AT), agentRun: "ar1", conversation: "conversation1" }]
+            : [step("s1", "wait", "Waiting 24 hours.", RUN_AT), step("s2", "wait", "The application was submitted at 9:57 am, so the reminder was skipped.", RUN_AT + 24 * HOUR)],
       can: run === "run2" ? { decide: true, skip: true, hold: false, resume: false, end: true } : { decide: false, skip: false, hold: false, resume: false, end: false },
     };
   const row = find(decodeURIComponent(location.pathname.split("/")[3] ?? ""));

@@ -194,6 +194,32 @@ export async function checkStudio({ check, base, shots }) {
     await shot(page, "run-history");
   }, wide);
 
+  await check("studio: a step that asks an agent says whether it waits: an older one goes on, and choosing to wait is one edit", async (page) => {
+    await page.goto(`${root}&open=wf4`);
+    await node(page, "offer").click();
+    const choice = page.getByRole("combobox", { name: "Before the next step" });
+    await choice.waitFor();
+    assert.match(await choice.innerText(), /Go on straight away/);
+    assert.equal((await calls(page, "workflowStudio:edit")).length, 0);
+    await choice.click();
+    await page.getByRole("option", { name: "Wait until the agent has finished" }).click();
+    await saved(page);
+    assert.match(await choice.innerText(), /Wait until the agent has finished/);
+    await node(page, "offer").getByText("Waits until the agent has finished").waitFor();
+    assert.deepEqual((await calls(page, "workflowStudio:edit")).map((call) => call.args.edits.map((edit) => edit.inputs)), [[{ then: "wait" }]]);
+    await shot(page, "ask-agent");
+  }, wide);
+
+  await check("studio: a run waiting for an agent says for what, until when, and links to what the agents asked each other", async (page) => {
+    await page.goto(`${root}&view=runs`);
+    await page.getByRole("button", { name: /Dana Example/ }).click();
+    const detail = page.getByTestId("run-detail");
+    await detail.getByText("Marketing is waiting for an answer to go on.").waitFor();
+    await detail.getByText(/waits for the agent until .* at the latest/).waitFor();
+    assert.equal(await detail.getByRole("link", { name: "See what the agents asked each other" }).getAttribute("href"), "/app/agents/conversations?open=conversation1");
+    await shot(page, "run-waiting-agent");
+  }, wide);
+
   await check("studio: on a phone the list does everything the canvas does", async (page) => {
     await page.goto(`${root}&open=wf1`);
     await page.getByTestId("studio-outline").waitFor();

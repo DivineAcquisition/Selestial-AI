@@ -23,6 +23,7 @@ import { firstFeedbackMessage } from "./messages";
 import { ACTION_WORDS, actionsOf, careChannel, correctionCost, correctionSlots, prepareAction, submitAction, whenWords } from "./actions";
 import { agentConsult, workContext } from "../knowledge/use";
 import { addEntry, areasIn, caseByKey, cleanAreas, closeCase, DAY, entriesOf, HOUR, moveCase, openCase, propertyName, RETENTION, seriousReason, sharedAreas, SYSTEM } from "./cases";
+import { earlyReport } from "./early";
 import { DIAGNOSIS_WORDS, diagnoseByRule, retentionModel } from "./diagnose";
 import { gatherEvidence, statements, type Evidence } from "./evidence";
 import { enqueueRun } from "./runs";
@@ -84,7 +85,12 @@ export async function openRecovery(ctx: MutationCtx, company: Doc<"companies">, 
   const day = localParts(Date.now(), tz).day;
   const key = job ? `recovery:${job._id}` : `recovery:${customer._id}:${property?._id ?? "account"}:${day}`;
   const areas = cleanAreas([...(concern.areas ?? []), ...areasIn(concern.words)]);
-  const existing = await caseByKey(ctx, company._id, key);
+  const byVisit = await caseByKey(ctx, company._id, key);
+  // They may have written about this visit already, before it was closed.
+  const early = job && (!byVisit || byVisit.status === "closed") ? await earlyReport(ctx, company, job, concern.actor) : null;
+  const existing = early?.row ?? byVisit;
+  // Now the visit is known, Quality looks at it, once.
+  if (early?.tied) await enqueueQualityRun(ctx, { companyId: company._id, kind: "feedback_submitted", key: `feedback:${early.row._id}`, jobId: job!._id, payload: { retentionCaseId: early.row._id } });
   if (existing && existing.status !== "closed") {
     // The same service, reported again: one case, with the new words added to its history.
     await addEntry(ctx, existing, { kind: "evidence", basis: "customer_stated", text: "The customer reported this service again.", quote: concern.words, actor: concern.actor });

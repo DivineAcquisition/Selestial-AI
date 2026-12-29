@@ -99,6 +99,11 @@ workflow and the step. Off is always off.
 Code: `convex/lib/workflows/custom/runs.ts` (rows and events), `runner.ts` (the work), `engine.ts` (the rules, with no
 database), `convex/workflowRuns.ts` (appointments). The test uses `engine.ts` too, with nothing behind it.
 
+A step that asks an agent waits until the agent has finished, or goes on straight away: the step's own setting. New steps wait. Steps
+published before the setting existed go on straight away, and AI rewriting a workflow keeps that. While it waits the run is
+`doing: "agent"`, a watch on the agent's runs brings it back, and three days is the most it waits (`custom/agentStep.ts`,
+[docs/agents/collaboration.md](../agents/collaboration.md), "A workflow that waits for an agent").
+
 ## One owner for each action
 
 A run holds the work it does for its record, and the agent's own path for the same work stands aside.

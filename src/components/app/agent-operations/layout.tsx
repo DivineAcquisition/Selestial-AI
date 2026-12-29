@@ -24,6 +24,7 @@ import { createContext, useContext, useLayoutEffect, useEffect, useRef } from "r
 
 import { agentPortrait } from "@/components/app/agent";
 import { OutcomesCard } from "@/components/app/agent-runtime/outcomes";
+import { ConversationsLine } from "@/components/app/agent-collab/on-record";
 import { AgentRunList } from "@/components/app/agent-runtime/runs";
 import { AGENT_CARD } from "@/components/app/billing/agent-card";
 import { canManage, mayDo, useCompany, type Role } from "@/components/app/company";
@@ -145,6 +146,7 @@ export function AgentOperations(props: AgentOperationsProps) {
           )
         ) : view === "activity" ? (
           <div className="grid min-w-0 gap-6">
+            <ConversationsLine />
             {props.activity}
             {props.runs === undefined ? <AgentRunList agent={agent} /> : props.runs}
           </div>

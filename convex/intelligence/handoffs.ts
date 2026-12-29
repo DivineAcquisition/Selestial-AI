@@ -22,6 +22,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { enqueueAgentRun } from "../agents/runtime/runs";
+import { closeFollowed, followHandoff } from "../agents/collab/journeys";
 import type { Actor } from "../lib/events";
 import { recordEvent } from "../lib/events";
 import { actionDef } from "../lib/permissionCatalog";
@@ -60,6 +61,11 @@ export type Contract = {
   /** A live task in the receiver's lane that already carries this need: the contract attaches to it instead of opening another. */
   existingTaskId?: Id<"tasks">;
   actor: Actor;
+  /**
+   * False when the asker starts the receiver itself, for the same person and with the same limits (agents/collab/ask.ts):
+   * the contract, its task and its record are the same, and it is accepted once that run starts.
+   */
+  startRun?: boolean;
 };
 
 export class ContractError extends Error {}
@@ -144,7 +150,7 @@ export async function openHandoff(ctx: MutationCtx, contract: Contract): Promise
   });
 
   const goal = runGoal(contract, taskId);
-  const queued = await enqueueAgentRun(ctx, {
+  const queued = contract.startRun === false ? null : await enqueueAgentRun(ctx, {
     companyId: contract.companyId,
     agent: contract.to,
     trigger: { kind: "event", name: `handoff.${contract.kind}`, ref: { table: "agentHandoffs", id: handoffId } },
@@ -157,6 +163,8 @@ export async function openHandoff(ctx: MutationCtx, contract: Contract): Promise
   });
   if (queued) await ctx.db.patch(handoffId, { runId: queued.runId, status: "accepted", holder: "agent" });
   else await ctx.db.patch(handoffId, { holder: "owner" });
+  // Shared work follows it, where agents work together: the receiver reports back on it (agents/collab/journeys.ts).
+  if (contract.startRun !== false) await followHandoff(ctx, (await ctx.db.get(handoffId))!);
   if (contract.tracked) {
     await recordAction(ctx, {
       companyId: contract.companyId,
@@ -201,5 +209,6 @@ function runGoal(contract: Contract, taskId: Id<"tasks">): string {
 export async function closeHandoff(ctx: MutationCtx, handoff: Doc<"agentHandoffs">, status: "done" | "failed" | "cancelled", outcome: string, actor: Actor, evidence?: { kind: string; ref?: { table: string; id: string } }): Promise<void> {
   if (handoff.status !== "open" && handoff.status !== "accepted") return;
   await ctx.db.patch(handoff._id, { status, outcome: outcome.slice(0, 500), closedAt: Date.now(), closingEvidence: { kind: evidence?.kind ?? status, words: outcome.slice(0, 300), ...(evidence?.ref ? { ref: evidence.ref } : {}) } });
+  await closeFollowed(ctx, handoff, status, outcome);
   if (handoff.taskId) await recordEvent(ctx, { companyId: handoff.companyId, type: `intelligence.handoff_${status}`, actor, subject: { table: "tasks", id: handoff.taskId }, data: { kind: handoff.kind, to: handoff.to } });
 }

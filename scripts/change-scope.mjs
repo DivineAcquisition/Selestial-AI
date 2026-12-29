@@ -87,7 +87,7 @@ const CRITICAL_PREFIXES = [
   ["src/app/api/", "server routes"],
 ];
 
-const FRONTEND_PREFIXES = ["src/", "public/", "tests/interaction/", "tests/objectives/", "tests/visual/", "tests/e2e/", "tests/presenter/", "tests/fixtures/"];
+const FRONTEND_PREFIXES = ["src/", "public/", "tests/interaction/", "tests/objectives/", "tests/collab/", "tests/visual/", "tests/e2e/", "tests/presenter/", "tests/fixtures/"];
 const BACKEND_PREFIXES = ["convex/", "tests/backend/", "tests/load/"];
 
 export const ORDER = ["docs", "frontend", "backend", "critical"];

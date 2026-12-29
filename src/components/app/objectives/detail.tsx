@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { AgentAvatar, AGENT_NAME, type AgentId } from "@/components/app/agent";
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -18,7 +19,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { amountWords, freshness, HealthBadge, Progress } from "./parts";
 import { ObjectivePlanCard } from "./plan-card";
 
-const RUN_WORDS: Record<string, string> = { queued: "Starting", running: "Working", waiting_approval: "Waiting for your approval", done: "Finished", failed: "Couldn't finish", stopped: "Stopped" };
+const RUN_WORDS: Record<string, string> = { queued: "Starting", running: "Working", waiting_approval: "Waiting for your approval", waiting_reply: "Waiting for another agent", done: "Finished", failed: "Couldn't finish", stopped: "Stopped" };
 
 function when(at: number, timezone: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone }).format(new Date(at));
@@ -206,6 +207,8 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
         </ol>
         {data.plan ? <p className="mt-3 text-xs text-muted-foreground">Stays with you: {data.plan.withYou.join(" ")}</p> : null}
       </Panel>
+
+      <ConversationsOnRecord table="objectives" id={objectiveId} />
 
       <Panel title="What happened">
         <ol className="grid gap-2">
