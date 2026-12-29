@@ -6,7 +6,9 @@ What an Owner can approve for a role, what Recruiter then does by itself, and wh
 `role-path.tsx`, `finder.tsx`, `match.tsx`, `guided-call.tsx`, `hold.tsx`.
 
 Both parts are off for every company until its Owner turns them on, and neither can be turned on unless the deployment
-offers it (see [Release](#release)). A role without approved rules works exactly as before: no score, never a zero.
+offers it (see [Release](#release)). A role without approved rules works exactly as before: no score, never a zero. Until a company
+turns screening on, its applicants' page has none of what is here: no guided call, hold with a day, shortcuts to decide, or
+looking at a closed application again; and a role shows no Screening or Hiring path until Selestial offers them.
 
 ## What a result says
 

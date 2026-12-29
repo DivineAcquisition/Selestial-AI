@@ -373,6 +373,27 @@ describe("Recruiter's screens", () => {
     for (const text of ["How Recruiter got here", "Found in the hiring inbox (Indeed)", "Application: “New application for House Cleaner”", "Recruiter suggests an interview", "Application link · delivered", "Changes to the brief", "Phone: “(512) 555-0142” → “512.555.0177”", "Owner A · on screen"]) expect(activity, text).toContain(text);
   });
 
+  it("is what it was for a company that doesn't screen by rules: no guided call, hold with a day, shortcuts or role sections", () => {
+    fill();
+    const added = ["Call with a guide", "Hold or waitlist", "Invite to interview", "Make an offer"];
+    const opened = (byRules: boolean) => {
+      data["applications:get"] = { ...(data["applications:get"] as object), byRules };
+      search = "open=a2";
+      const page = html(<ApplicantsScreen />);
+      search = "";
+      return page;
+    };
+    for (const text of added) expect(opened(false), text).not.toContain(text);
+    for (const text of added) expect(opened(true), text).toContain(text);
+    const roles = (available: boolean) => {
+      data["hiringPath:company"] = { screening: { available, on: false }, hiring: { available, on: false }, newRolePath: "interview_review", paths: {}, roles: [] };
+      return html(<HiringNeedsScreen embedded />);
+    };
+    expect(roles(false)).not.toMatch(/Screening for|Hiring path for/);
+    expect(roles(true)).toMatch(/Screening for[\s\S]*Hiring path for/);
+    delete data["hiringPath:company"];
+  });
+
   it("an applicant's documents: the brief with its sources and bases, the role without a score, and next steps a person takes", () => {
     fill();
     search = "open=a2&tab=documents";

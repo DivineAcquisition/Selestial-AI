@@ -134,6 +134,9 @@ function PathLine({ need }: { need: Need }) {
 
 function RoleCard({ need }: { need: Need }) {
   const { companyId, role } = useCompany();
+  // Shown once Selestial offers screening by rules. Until then a role is what it was.
+  const rules = useQuery(api.hiringPath.company, { companyId })?.screening;
+  const offered = rules?.available || rules?.on;
   const setStatus = useMutation(api.hiringNeeds.setStatus);
   const { busy, error, run } = useRun();
   const filled = Math.min(need.hired, need.openings);
@@ -182,7 +185,7 @@ function RoleCard({ need }: { need: Need }) {
         <Button size="xs" variant="outline" render={<Link href={filterHref({ needId: need._id as Id<"hiringNeeds">, open: true })} />}>
           Applicants
         </Button>
-        {need.status !== "closed" ? (
+        {offered && need.status !== "closed" ? (
           <>
             <Button size="xs" variant="outline" render={<Link href={roleHref(need._id, "screening")} aria-label={`Screening for ${need.title}`} />}>
               Screening

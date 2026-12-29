@@ -35,7 +35,7 @@ import { latestScreening, sendInformationRequest, runScreening } from "./lib/rec
 import { DAY } from "./lib/recruiter/settings";
 import { email, optionalText, text } from "./lib/text";
 import { refresh } from "./lib/recruiter/findings";
-import { latestEvaluation, evidenceOf, isStale } from "./lib/recruiter/match/store";
+import { latestEvaluation, evidenceOf, isStale, matchingOn } from "./lib/recruiter/match/store";
 import { leaveRoute, lookAgain, routeOf } from "./lib/recruiter/match/route";
 import { resolveContactTo } from "./lib/recruiter/contactResolve";
 import { fileStatus, fileUrl, gateOf, STATUS_WORDS } from "./lib/files/intake";
@@ -115,6 +115,8 @@ export const get = companyQuery({
     ].sort((a, b) => a.at - b.at);
     return {
       ...(await row(ctx, application)),
+      /** Whether this company screens by rules: the guided call, holds with a day, and looking again come with it. */
+      byRules: matchingOn(ctx.company),
       applicant: applicant ? { name: applicant.name ?? null, email: applicant.email ?? null, phone: applicant.phone ?? null, location: applicant.location ?? null, mayBeTexted: applicant.smsConsent !== undefined, doNotContact: applicant.doNotContact ?? null, possibleDuplicateOf: applicant.possibleDuplicateOf ?? null } : null,
       contactEvidence: application.contact.evidence,
       facts: application.facts,

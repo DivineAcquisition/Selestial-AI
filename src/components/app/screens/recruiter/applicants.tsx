@@ -879,7 +879,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
 
         {manager && open ? (
           <section className="grid gap-3 border-t border-border pt-4">
-            {["screening", "decision_pending"].includes(detail.stage) && !detail.hold ? (
+            {detail.byRules && ["screening", "decision_pending"].includes(detail.stage) && !detail.hold ? (
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" loading={busy} onClick={() => void run(() => decide({ companyId, applicationId, decision: "interview" }))}>
                   Invite to interview
@@ -899,7 +899,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
                   Take over
                 </Button>
               )}
-              {detail.form?.submittedAt && ["screening", "interview", "decision_pending"].includes(detail.stage) ? (
+              {detail.byRules && detail.form?.submittedAt && ["screening", "interview", "decision_pending"].includes(detail.stage) ? (
                 <>
                   <Button size="sm" variant="outline" onClick={() => setCalling(true)} data-testid="start-call">
                     <PhoneIcon aria-hidden /> Call with a guide
@@ -955,7 +955,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
             </div>
           </section>
         ) : null}
-        {manager && detail.stage === "closed" && detail.closure?.reason !== "hired" && !detail.detailsRemoved && !detail.applicant?.doNotContact ? <ReopenButton applicationId={applicationId} /> : null}
+        {manager && detail.byRules && detail.stage === "closed" && detail.closure?.reason !== "hired" && !detail.detailsRemoved && !detail.applicant?.doNotContact ? <ReopenButton applicationId={applicationId} /> : null}
         {manager && !detail.detailsRemoved ? <MoreActions detail={detail} doNotContact={Boolean(detail.applicant?.doNotContact)} /> : null}
           </>
         ) : null}
