@@ -143,7 +143,7 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
       .query("earnings")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
       .order("desc")
-      .take(400);
+      .take(1500);
   const review = [...(await byStatus("calculated")), ...(await byStatus("needs_review"))];
   const approved = await byStatus("approved");
   const started = await ctx.db

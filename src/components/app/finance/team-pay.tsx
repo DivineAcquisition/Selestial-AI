@@ -175,6 +175,11 @@ export function TeamPayTab({ nav }: { nav: Nav }) {
                 ))}
               </ul>
             )}
+            {data.rows.length > 0 && data.rows.length < data.counts[filter] ? (
+              <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">
+                The newest {data.rows.length} of {data.counts[filter]} are listed. The totals above count them all.
+              </p>
+            ) : null}
           </section>
         </div>
 
@@ -625,7 +630,8 @@ function PaymentForm({ cleanerId, preselect, onDone }: { cleanerId: Id<"cleaners
   const data = useQuery(api.teamPay.cleaner, { companyId, cleanerId });
   const owed = (data?.rows ?? []).filter((r) => r.owedCents > 0);
   const [picked, setPicked] = useState<Id<"earnings">[] | null>(preselect ?? null);
-  const chosen = picked ?? owed.map((r) => r.id);
+  // The oldest first, up to what one payment covers (convex/teamPay.ts PER_PAYMENT).
+  const chosen = picked ?? owed.slice(-200).map((r) => r.id);
   const preview = useQuery(api.teamPay.paymentPreview, chosen.length ? { companyId, cleanerId, earningIds: chosen } : "skip");
   const record = useMutation(api.teamPay.recordPayment);
   const { busy, error, run } = useRun();
