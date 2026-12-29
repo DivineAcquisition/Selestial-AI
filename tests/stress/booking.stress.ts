@@ -36,7 +36,8 @@ afterEach(async () => {
   w.bank.notice = "now";
   w.bank.confirmed.length = 0;
   vi.unstubAllGlobals();
-  const seen = [...new Set(w.problems.splice(0))];
+  // The confirmation links to online calendars. Somebody who presses everything opens one; the test lets nothing out.
+  const seen = [...new Set(w.problems.splice(0))].filter((words) => !/^a page asked for https:\/\/(calendar\.google\.com|outlook\.live\.com)\/calendar\//.test(words));
   expect(seen, "errors on a page").toEqual([]);
 });
 afterAll(() => w?.close());
