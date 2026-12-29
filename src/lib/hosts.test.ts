@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { decide, HOST_ROLES, HOST_SETTINGS, hostMap, hostName, hrefFor, indexable, parseOrigin, publicOrigin, roleOfHost, roleOfPath, type HostMap } from "./hosts";
+import { AUTH, safeNext, withNext } from "./auth/routes";
+import { decide, HOST_ROLES, HOST_SETTINGS, hostMap, hostName, hrefFor, indexable, parseOrigin, partnersPage, publicOrigin, roleOfHost, roleOfPath, type HostMap } from "./hosts";
 
 const SETTINGS = {
   NEXT_PUBLIC_SITE_ORIGIN: "https://www.example.test",
@@ -472,6 +473,16 @@ describe("the partners host", () => {
     expect(get("partners.example.test", "/partners/join", P, "?a=1")).toEqual(goesTo("https://partners.example.test/join?a=1"));
     expect(get("www.example.test", "/partners/dashboard", P)).toEqual(goesTo("https://partners.example.test/dashboard"));
     expect(get("www.example.test", "/partners", P)).toEqual(goesTo("https://partners.example.test/"));
+  });
+  it("signs a partner in and comes back to the page they asked for, from its short address or its long one", () => {
+    for (const shown of ["/dashboard", "/partners/dashboard"]) {
+      const login = new URL(withNext(AUTH.login, partnersPage(shown)), "https://partners.example.test");
+      expect(login.search).toBe("?next=%2Fpartners%2Fdashboard");
+      const back = safeNext(login.searchParams.get("next"))!;
+      expect(get("app.example.test", back, P)).toEqual(goesTo("https://partners.example.test/dashboard"));
+    }
+    expect(partnersPage("/")).toBe("/partners");
+    expect(partnersPage("/payouts/setup/return")).toBe("/partners/payouts/setup/return");
   });
   it("sends sign-in to the workspace host and serves referral links only on the partners host", () => {
     expect(get("partners.example.test", "/login", P, "?next=%2Fpartners%2Fdashboard")).toEqual(goesTo("https://app.example.test/login?next=%2Fpartners%2Fdashboard"));
