@@ -5,6 +5,7 @@
  * time Dispatch cannot cover is refused there. The client's own words are returned as untrusted data.
  */
 import type { Id } from "../../_generated/dataModel";
+import { stableHash } from "../../lib/chat/fields";
 import { visitsInScope } from "../../lib/clientCare/context";
 import { CARE, entriesOf, isOpen, type Request } from "../../lib/clientCare/requests";
 import type { StepKind } from "../../lib/clientCare/schema";
@@ -42,7 +43,17 @@ async function clientReview(ctx: ToolCtx, request: Request | null, words: string
   };
   const problem = await sendProblem(ctx, { channel: request.conversation.channel, to: request.conversation.address, recipient: { kind: "customer", id: request.customerId }, category: "operational", words, voice });
   if (problem) return refuse(summary, problem);
-  return { summary, recipient: request.conversation.address, recipientOnRecord: isRunEntity(ctx.run, "careRequests", request._id) };
+  return { summary, recipient: request.conversation.address, recipientOnRecord: isRunEntity(ctx.run, "careRequests", request._id), bindsTo: await answeredOn(ctx, request) };
+}
+
+/**
+ * What an answer rests on: what the client asked, as Care's own steps count it (`version`), and when their next visits
+ * are. An answer approved after either changed would tell them something that is no longer so.
+ */
+async function answeredOn(ctx: ToolCtx, request: Request): Promise<string> {
+  const customer = await ctx.db.get(request.customerId);
+  const visits = customer ? await visitsInScope(ctx, customer, request.authority, ctx.now) : [];
+  return stableHash([request.version, ...visits.slice(0, 3).map((job) => [job._id, job.startsAt, job.endsAt, job.arrivalWindowMinutes ?? 0])]);
 }
 
 async function step(ctx: ToolCtx, requestId: unknown, kind: StepKind, permission: string, summary: string, payload: Record<string, unknown>, body?: string) {

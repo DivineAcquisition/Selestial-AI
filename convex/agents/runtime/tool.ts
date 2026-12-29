@@ -47,8 +47,9 @@ export type Review = {
   /** Only the Owner may decide the approval this call waits on (a price the rules did not produce). Money always is. */
   ownerOnly?: boolean;
   /**
-   * What the preview a person approves is bound to (a Company Chat preview's bindsTo). Kept with the proposal; when
-   * the approval is carried out the review runs again, and if this changed, nothing is done.
+   * What the preview a person approves is bound to: a Company Chat preview's bindsTo, or what the summary says and the
+   * words rest on (the visit's time and pay, the quote's price, the conversation as it stood). Kept with the proposal;
+   * when the approval is carried out the review runs again, and if this changed, nothing is done.
    */
   bindsTo?: string;
   /**

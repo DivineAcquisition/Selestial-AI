@@ -291,12 +291,15 @@ export const editProposal = ownerMutation({
     }
     const company = (await ctx.db.get(ctx.companyId))!;
     let summary = approval.summary;
+    let seen: Partial<Doc<"agentRunSteps">> = {};
     if (tool.review) {
       const review = await tool.review(toolCtx(ctx, company, run, `edit:${approval._id}`), input);
       if (review.refuse) throw userError(review.refuse);
       summary = review.summary;
+      // The Owner has just read it as it is now, so the approval is bound to that and not to how it stood when it was asked.
+      seen = { bindsTo: review.bindsTo?.slice(0, 200), amountCents: review.amountCents };
     }
-    await ctx.db.patch(step._id, { frozenInput: JSON.stringify(input), input: redact(input) });
+    await ctx.db.patch(step._id, { frozenInput: JSON.stringify(input), input: redact(input), ...seen });
     await ctx.db.patch(approval._id, { summary: summary.slice(0, 1000), authorizes: `Exactly this, once, as edited by the Owner: ${summary}`.slice(0, 2000) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "agent_runtime.proposal_edited", actor: byMember(ctx), subject: { table: "agentRuns", id: run._id }, data: { fields: Object.keys(args.changes).join(",") } });
     return { summary };

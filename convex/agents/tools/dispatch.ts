@@ -21,6 +21,7 @@ import { dispatchSettings } from "../../lib/dispatch/settings";
 import { runTool, type ToolName } from "../../lib/dispatch/tools";
 import { candidatesFor, currentCoverAction, jobApprovals, RUN_BACKUP, whenWords } from "../../lib/dispatch/workflow";
 import { staffing } from "../../lib/dispatch/crew";
+import { stableHash } from "../../lib/chat/fields";
 import type { Actor } from "../../lib/events";
 import { coverOwnedBy } from "../../lib/workflows/ownership";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
@@ -95,6 +96,8 @@ function offerTool(name: string, action: string, description: string): AgentTool
         recipientOnRecord: isRunEntity(ctx.run, "jobs", job._id),
         // A visit within a day: the owner hears at once if it waits for them.
         urgent: job.startsAt - Date.now() < 24 * 60 * MINUTE,
+        // The offer the person read: this time, at this pay, with this long to answer.
+        bindsTo: stableHash([job.startsAt, job.endsAt, job.arrivalWindowMinutes ?? 0, job.serviceType, payCents, windowMinutes]),
       };
     },
     async execute(ctx, input) {

@@ -1,0 +1,170 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * What a person approved is what happens. Work an agent asks about, and work a company's own workflow asks about, is
+ * read again when somebody decides: a visit that moved, a quote that was changed or a client who wrote again since means
+ * the person decides on what is true now. Everything here goes through the real functions with stand-in senders.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { careSetup, WEDNESDAY_10 } from "../tests/careHarness";
+import { dispatchTestEnv, flush, setup as dispatchSetup } from "../tests/dispatchHarness";
+import { dispatchJob, HOUR, JOB_END, JOB_START } from "../tests/harness";
+import { agentSetup, agentTestEnv, homeSpec, PROSPECT, republish } from "../tests/salesHarness";
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import { mockAgentLLM, resetMockAgentLLM } from "./agents/runtime/providers/mock";
+import { enqueueAgentRun } from "./agents/runtime/runs";
+import { load, SALES } from "./lib/sales/agentOpportunity";
+import { priceOpportunity, saveAgentQuote } from "./lib/sales/agentQuotes";
+
+const DAY = 24 * HOUR;
+
+describe("an approval of Dispatch's own offer", { timeout: 30_000 }, () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+    process.env.AGENT_EVENTS_DEFAULT = "on";
+    process.env.AGENT_LLM_PROVIDER = "mock";
+    resetMockAgentLLM();
+  });
+  afterEach(() => {
+    undo();
+    delete process.env.AGENT_LLM_PROVIDER;
+  });
+
+  async function proposed() {
+    const s = await dispatchSetup(["Lena"]);
+    await s.allow("dispatch.request_acceptance", "propose");
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, {});
+    mockAgentLLM.script = [{ toolCalls: [{ name: "offer_visit", input: { jobId, cleanerId: s.cleaners.Lena } }] }, { text: "Asked." }];
+    await flush(s.t);
+    const [approval] = await s.as.query(api.approvals.list, { companyId: s.companyId });
+    expect(approval.proposal?.kind).toBe("agent_runtime");
+    const approve = async () => {
+      const out = await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
+      await flush(s.t);
+      return out.carriedOut;
+    };
+    return { ...s, jobId, approval, approve, offers: async () => (await s.job(jobId)).assignments };
+  }
+
+  it("offers the visit as it was shown", async () => {
+    const s = await proposed();
+    expect(await s.approve()).toMatchObject({ ok: true });
+    expect(await s.offers()).toHaveLength(1);
+  });
+
+  it("doesn't offer a visit that was moved to another day since", async () => {
+    const s = await proposed();
+    await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId: s.jobId, startsAt: JOB_START + 7 * DAY, endsAt: JOB_END + 7 * DAY });
+    const carried = await s.approve();
+    expect(carried).toMatchObject({ ok: false });
+    expect(await s.offers()).toHaveLength(0);
+  });
+
+  it("doesn't offer it at pay that changed since", async () => {
+    const s = await proposed();
+    const job = await s.t.run(async (ctx) => (await ctx.db.get(s.jobId))!);
+    await s.as.mutation(api.jobs.edit, { companyId: s.companyId, jobId: s.jobId, expectedStartsAt: job.startsAt, priceCents: 40_000 });
+    const carried = await s.approve();
+    expect(carried).toMatchObject({ ok: false });
+    expect(await s.offers()).toHaveLength(0);
+  });
+});
+
+/** A run of one agent on one record, as an event starts it, with what its model does scripted. */
+async function agentRun(s: { t: Awaited<ReturnType<typeof careSetup>>["t"]; companyId: Id<"companies"> }, agent: "customer-care" | "sales" | "retention", entityKey: string, script: typeof mockAgentLLM.script) {
+  mockAgentLLM.script = script;
+  await s.t.run(async (ctx) => {
+    if (!(await ctx.db.query("agentRuntimeSettings").collect()).some((row) => row.agent === agent)) await ctx.db.insert("agentRuntimeSettings", { companyId: s.companyId, agent, enabled: true, updatedAt: Date.now() });
+  });
+  const queued = await s.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: s.companyId, agent, trigger: { kind: "event", name: "test" }, entityKey, dedupKey: `${entityKey}:${Date.now()}`, goal: "Take the next step." }));
+  await flush(s.t);
+  await flush(s.t);
+  return queued!.runId;
+}
+
+describe("an approval of what Care or Sales wrote", { timeout: 30_000 }, () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = agentTestEnv();
+    process.env.AGENT_LLM_PROVIDER = "mock";
+    resetMockAgentLLM();
+  });
+  afterEach(() => {
+    undo();
+    delete process.env.AGENT_LLM_PROVIDER;
+  });
+
+  const approve = async (s: { t: Awaited<ReturnType<typeof careSetup>>["t"]; as: Awaited<ReturnType<typeof careSetup>>["as"]; companyId: Id<"companies"> }) => {
+    const rows = (await s.as.query(api.approvals.list, { companyId: s.companyId })).filter((row) => row.proposal?.kind === "agent_runtime");
+    expect(rows).toHaveLength(1);
+    const out = await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: rows[0]._id, decision: "approved" });
+    await flush(s.t);
+    return { shown: rows[0], carried: out.carriedOut };
+  };
+
+  it("doesn't tell the client a time the visit no longer has", async () => {
+    const s = await careSetup();
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.text("Hi, can someone call me about something odd?");
+    const [request] = await s.requests();
+    await s.allow("care.answer_question", "propose");
+    await agentRun(s, "customer-care", `careRequests:${request._id}`, [{ toolCalls: [{ name: "answer_client", input: { requestId: request._id, body: "Your visit is on Wednesday at 10:00 AM." } }] }, { text: "Asked." }]);
+    await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, startsAt: WEDNESDAY_10 + DAY, endsAt: WEDNESDAY_10 + DAY + 2 * HOUR });
+    const { carried } = await approve(s);
+    expect(s.replies().join()).not.toContain("Wednesday at 10:00");
+    expect(carried).toMatchObject({ ok: false });
+  });
+
+  it("doesn't send an answer written before the client wrote again", async () => {
+    const s = await careSetup();
+    await s.visit(WEDNESDAY_10);
+    await s.text("Hi, can someone call me about something odd?");
+    const [request] = await s.requests();
+    await s.allow("care.answer_question", "propose");
+    await agentRun(s, "customer-care", `careRequests:${request._id}`, [{ toolCalls: [{ name: "answer_client", input: { requestId: request._id, body: "Your visit is on Wednesday at 10:00 AM." } }] }, { text: "Asked." }]);
+    await s.text("Never mind, all sorted. Please don't call.");
+    const { carried } = await approve(s);
+    expect(carried).toMatchObject({ ok: false });
+    expect(s.replies().join()).not.toContain("Wednesday at 10:00");
+  });
+
+  /** An inquiry with a saved quote, and Sales asking to send it. */
+  async function quoteAsked() {
+    const s = await agentSetup();
+    await s.reviewed();
+    await s.text(PROSPECT.phone, "Hi, how much for a house cleaning? 3 bedrooms and 2 bathrooms, 78701.");
+    await flush(s.t);
+    const [row] = await s.opportunities();
+    await agentRun(s, "sales", `salesOpportunities:${row._id}`, [{ toolCalls: [{ name: "prepare_quote", input: { opportunityId: row._id } }] }, { toolCalls: [{ name: "send_quote", input: { opportunityId: row._id, body: "Hi, it's the assistant for Alpha Cleaning. Here is your quote: {link} Reply STOP to opt out." } }] }, { text: "Asked." }]);
+    return { ...s, row: (await s.opportunities())[0] };
+  }
+
+  it("sends the quote that was shown", async () => {
+    const s = await quoteAsked();
+    const { shown, carried } = await approve(s);
+    expect(shown.summary).toContain("$185.00");
+    expect(carried, carried?.detail).toMatchObject({ ok: true });
+    expect(s.textsTo(PROSPECT.phone).filter((body) => body.includes("Here is your quote"))).toHaveLength(1);
+  });
+
+  it("doesn't send a quote whose price changed since", async () => {
+    const s = await quoteAsked();
+    // The Owner raises the service's price, and Sales prices the quote again before anyone decides on the first.
+    await republish(s.as, s.companyId, s.serviceKey, homeSpec({ pricing: { ...homeSpec().pricing, baseCents: 22000 } as never }));
+    await s.t.run(async (ctx) => {
+      const company = (await ctx.db.get(s.companyId))!;
+      const opportunity = await load(ctx as never, s.row._id);
+      const priced = await priceOpportunity(ctx as never, company, opportunity);
+      if (priced.kind !== "priced") throw new Error(priced.kind);
+      await saveAgentQuote(ctx as never, company, opportunity, priced, SALES);
+    });
+    const { shown, carried } = await approve(s);
+    expect(shown.summary).toContain("$185.00");
+    expect(carried).toMatchObject({ ok: false });
+    expect(s.textsTo(PROSPECT.phone).filter((body) => body.includes("Here is your quote"))).toHaveLength(0);
+  });
+});
