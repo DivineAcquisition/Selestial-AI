@@ -6,7 +6,7 @@
  * The public view never carries internal costs, margins, cleaner names, staffing, other customers, team
  * notes or anything from another company. Access answers are shown back only as "saved".
  */
-import type { Place } from "../coverage";
+import { milesBetween, type Place } from "../coverage";
 import { bookingArea } from "./area";
 import { coverageConfig } from "../settings/business";
 import { textConsentFor } from "../texting/pages";
@@ -152,17 +152,32 @@ export function inArea(business: BusinessSettings, place: string | Place): boole
   return bookingArea(coverageConfig(business), typeof place === "string" ? { postalCode: place } : place);
 }
 
-/** Never trust a previous decision when an Owner changes the service area mid-booking. */
+/** How far past a circle the middle of a ZIP code may be, in miles, for an address in it to still be inside. */
+const ZIP_REACH = 5;
+
+/** The address is given, the map doesn't know it, and the form takes a payment: its ZIP code decides, and the team is asked to check it. */
+export function addressUnplaced(session: Doc<"bookingSessions">, L: Loaded): boolean {
+  const paying = L.policy !== null && L.policy.kind !== "none" && !L.unpayable;
+  return paying && session.address !== undefined && session.areaLookup?.state === "not_found" && inArea(L.business, session.address) === undefined;
+}
+
+/**
+ * Never trust a previous decision when an Owner changes the service area mid-booking. An address the map can't find
+ * doesn't stop a paid booking: it counts as served unless its ZIP code is plainly beyond every circle. A form that takes no
+ * payment still sends such a booking to the team as a request.
+ */
 export function currentArea(session: Doc<"bookingSessions">, L: Loaded) {
   if (!session.postalCode) return undefined;
   if (session.address && session.address.postalCode !== session.postalCode) return false;
-  return inArea(L.business, session.address ?? session.postalCode);
+  if (!addressUnplaced(session, L)) return inArea(L.business, session.address ?? session.postalCode);
+  const zip = session.areaLookup!.zip;
+  return !zip || L.business.radii.some((circle) => milesBetween(zip, circle) <= circle.miles + ZIP_REACH);
 }
 
 /** Why this session must become a request instead of an instant booking, or null. */
 export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): string | null {
   if (session.inArea === false) return "out_of_area";
-  // The address is in, but coverage circles can't place it on the map: the team confirms before it is booked.
+  // The address is still being looked up (seconds), or the map doesn't know it and nothing would be paid: the team confirms it.
   if (session.address && session.inArea === undefined && L.business.radii.length > 0) return "area_check";
   if (L.def.behavior.mode === "estimate_request") return "estimate";
   if (L.def.behavior.mode === "walkthrough_request") return "walkthrough";
@@ -521,6 +536,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     /** Which part was refused: the ZIP code itself, or an exact address beyond the company's distance. */
     outOfAreaPlace: outOfArea && session.address && inArea(L.business, session.postalCode ?? "") !== false ? ("address" as const) : ("zip" as const),
     areaPending: Boolean(session.postalCode && session.inArea === undefined),
+    /** The map doesn't know this address, so the customer is asked to check it before paying. */
+    addressUnplaced: addressUnplaced(session, L),
     /** Looking the address up on the map: still running, or it couldn't be placed and the team checks it. */
     areaLookup: session.address && session.inArea === undefined ? (session.areaLookup ?? null) : null,
     eligible: L.eligible,
