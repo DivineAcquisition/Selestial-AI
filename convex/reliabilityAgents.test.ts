@@ -107,6 +107,56 @@ describe("an approval of what Care or Sales wrote", { timeout: 30_000 }, () => {
     return { shown: rows[0], carried: out.carriedOut };
   };
 
+  it("moves the visit the client asked to move", async () => {
+    const s = await careSetup();
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.text("Hi, can someone call me about something odd?");
+    const [request] = await s.requests();
+    await s.allow("care.reschedule_visit", "propose");
+    await agentRun(s, "customer-care", `careRequests:${request._id}`, [{ toolCalls: [{ name: "reschedule_visit", input: { requestId: request._id, jobId, startsAt: WEDNESDAY_10 + DAY, endsAt: WEDNESDAY_10 + DAY + 2 * HOUR } }] }, { text: "Asked." }]);
+    const { shown, carried } = await approve(s);
+    expect(shown.summary).toBe("Move the visit on Wed, Mar 3, 10:00 AM to Thu, Mar 4, 10:00 AM");
+    expect(carried, carried?.detail).toMatchObject({ ok: true });
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10 + DAY);
+  });
+
+  it("moves a visit by itself only inside the change notice, and leaves the rest to a person", async () => {
+    const s = await careSetup();
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.text("Hi, can someone call me about something odd?");
+    const [request] = await s.requests();
+    await s.allow("care.reschedule_visit", "execute");
+    const to = (startsAt: number) => ({ toolCalls: [{ name: "reschedule_visit", input: { requestId: request._id, jobId, startsAt, endsAt: startsAt + 2 * HOUR } }] });
+    const last = () => s.t.run(async (ctx) => {
+      const step = (await ctx.db.query("agentRunSteps").collect()).filter((row) => row.tool === "reschedule_visit").at(-1)!;
+      return { decision: step.decision, why: step.why ?? null };
+    });
+    // Nine in the evening is outside the hours the team works, and the visit is less than 72 hours away.
+    await agentRun(s, "customer-care", `careRequests:${request._id}`, [to(WEDNESDAY_10 + DAY + 11 * HOUR), { text: "No." }]);
+    expect((await last()).decision).toBe("refused");
+    await s.policy(72);
+    await agentRun(s, "customer-care", `careRequests:${request._id}`, [to(WEDNESDAY_10 + DAY), { text: "No." }]);
+    expect(await last()).toMatchObject({ decision: "refused", why: expect.stringContaining("Less than 72 hours") });
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10);
+    await s.policy(24);
+    await agentRun(s, "customer-care", `careRequests:${request._id}`, [to(WEDNESDAY_10 + DAY), { text: "Moved." }]);
+    expect(await last()).toMatchObject({ decision: "executed" });
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10 + DAY);
+  });
+
+  it("asks a person about a move when no change notice is set, even where Care may act by itself", async () => {
+    const s = await careSetup();
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.text("Hi, can someone call me about something odd?");
+    const [request] = await s.requests();
+    await s.allow("care.reschedule_visit", "execute");
+    await agentRun(s, "customer-care", `careRequests:${request._id}`, [{ toolCalls: [{ name: "reschedule_visit", input: { requestId: request._id, jobId, startsAt: WEDNESDAY_10 + DAY, endsAt: WEDNESDAY_10 + DAY + 2 * HOUR } }] }, { text: "Asked." }]);
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10);
+    const { shown, carried } = await approve(s);
+    expect(shown.reason).toContain("No change notice is set");
+    expect(carried, carried?.detail).toMatchObject({ ok: true });
+  });
+
   it("doesn't tell the client a time the visit no longer has", async () => {
     const s = await careSetup();
     const jobId = await s.visit(WEDNESDAY_10);
