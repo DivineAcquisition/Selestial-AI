@@ -35,6 +35,7 @@ import type { Agent } from "../../lib/statuses";
 import { mayRun } from "../../intelligence/router";
 import { threadOfRun } from "../chat/feed";
 import { finish } from "../runtime/finish";
+import { AUTO_RETRY_MS, retriesItself } from "../runtime/recover";
 import { personStopReason } from "../runtime/person";
 import { DEFAULT_LIMITS, enqueueAgentRun, PERSON_LIMITS } from "../runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "../runtime/schema";
@@ -108,6 +109,9 @@ export async function startReceiver(ctx: MutationCtx, given: Request, options: {
   if (conversation.pausedAt !== undefined || !(await collaborationOn(ctx, request.companyId))) return { why: "This is paused." };
   const over = budgetReason(conversation, "run");
   if (over) return blocked(ctx, request, over);
+  // A paused or switched-off agent is not started to find that out: whoever asked hears why now.
+  const away = await whyUnavailable(ctx, company, request.to, request.requestedBy);
+  if (away) return blocked(ctx, request, away);
   const source = request.sourceRunId ? await ctx.db.get(request.sourceRunId) : null;
   const goal = answerGoal({ request, exchanges: await exchangesOf(ctx, request), why: options.why, earlier: options.earlier, timezone: company.timezone });
   const handoff = request.handoffId ? await ctx.db.get(request.handoffId) : null;
@@ -128,7 +132,7 @@ export async function startReceiver(ctx: MutationCtx, given: Request, options: {
     restrictions: joinRestrictions(request.restrictions, conversation.restrictions),
     ...(request.subjects.length ? { subjectKey: keyOf(request.subjects[0]) } : {}),
   });
-  if (!started) return blocked(ctx, request, (await whyUnavailable(ctx, company, request.to, request.requestedBy)) ?? `${nameOf(request.to)} can't take work as an agent right now.`);
+  if (!started) return blocked(ctx, request, `${nameOf(request.to)} can't take work as an agent right now.`);
   if (started.outcome === "started") await spend(ctx, conversation._id, { runs: 1 });
   if (request.runId && request.runId !== started.runId) await unparkRun(ctx, request.runId, "done");
   await patchRequest(ctx, request._id, { runId: started.runId, attempts: request.attempts + 1, state: "working", holder: { kind: "agent", agent: request.to } });
@@ -376,7 +380,9 @@ export async function waitsFor(ctx: MutationCtx, run: Doc<"agentRuns">): Promise
 
 /** An answer that waits for a person's decision in Approvals, and goes on after it. */
 export async function noteApprovalWait(ctx: MutationCtx, run: Doc<"agentRuns">, waiting: boolean): Promise<void> {
-  if (run.collab?.role !== "answer" || !run.collab.requestId) return;
+  if (!run.collab) return;
+  // The asker's own proposal: the shared work says a person decides next.
+  if (run.collab.role !== "answer" || !run.collab.requestId) return refresh(ctx, run.collab.conversationId);
   const request = await ctx.db.get(run.collab.requestId);
   if (!request || request.runId !== run._id || request.revision !== run.collab.revision) return;
   if (waiting && request.state === "working") await patchRequest(ctx, request._id, { state: "awaiting_approval", holder: { kind: "person" } });
@@ -399,6 +405,7 @@ export async function afterRun(ctx: MutationCtx, run: Doc<"agentRuns">, status: 
     else if (collab.role === "continue") await continuationEnded(ctx, run, collab, status, words, reason);
     else if (collab.role === "clarify") await clarifierEnded(ctx, run, collab, status);
     else if (status === "stopped" && reason === "cancelled") await askerStopped(ctx, run, collab, words);
+    else if (status === "done") await askerFinished(ctx, run, conversation, words);
     await refresh(ctx, collab.conversationId);
   }
   const next = await ctx.db
@@ -429,6 +436,8 @@ async function answererEnded(ctx: MutationCtx, run: Doc<"agentRuns">, collab: Ru
       return;
     }
   }
+  // The runtime goes on with this very run in a few minutes, so a second one isn't started beside it.
+  if (status === "failed" && retriesItself(run, reason)) return;
   const again = status === "done" || reason === "provider" || reason === "interrupted";
   if (again && request.attempts < MAX_ATTEMPTS) {
     await patchRequest(ctx, request._id, { state: "working", holder: { kind: "agent", agent: request.to }, runId: undefined });
@@ -445,6 +454,13 @@ async function clarifierEnded(ctx: MutationCtx, run: Doc<"agentRuns">, collab: R
   for (const row of await continuationsOf(ctx, request.conversationId)) if (row.purpose === "clarify" && row.runId === run._id && row.state !== "consumed") await ctx.db.patch(row._id, { state: "consumed", consumedAt: Date.now(), updatedAt: Date.now() });
   if (request.state !== "needs_information" || request.holder.kind !== "agent" || status === "waiting_reply" && request.missing?.personAskedAt !== undefined) return;
   await askPerson(ctx, request, request.missing!.question);
+}
+
+/** The asker ended without waiting: its question couldn't even be asked, and it has told the person so in the chat. */
+async function askerFinished(ctx: MutationCtx, run: Doc<"agentRuns">, conversation: Conversation, words: string): Promise<void> {
+  if (conversation.audience !== "member" || conversation.outcome !== undefined || conversation.origin.runId !== run._id) return;
+  const open = (await requestsOf(ctx, conversation._id)).some(openRequest) || (await continuationsOf(ctx, conversation._id)).some((row) => ["waiting", "ready", "scheduled"].includes(row.state));
+  if (!open) await ctx.db.patch(conversation._id, { outcome: words.slice(0, 2000) });
 }
 
 /** A person stopped the work that asked: what it still waits for is no longer wanted. */
@@ -803,6 +819,8 @@ export const due = internalMutation({
     const request = await ctx.db.get(args.requestId);
     if (!request || request.revision !== args.revision || !openRequest(request) || Date.now() < request.dueAt) return "left";
     if (!(await collaborationOn(ctx, request.companyId))) return "left";
+    // Paused: the time that is left starts again when it is resumed.
+    if ((await ctx.db.get(request.conversationId))?.pausedAt !== undefined) return "left";
     await expire(ctx, request);
     return "expired";
   },
@@ -896,7 +914,8 @@ export const sweep = internalMutation({
       const conversation = await ctx.db.get(row.conversationId);
       if (!conversation || conversation.pausedAt !== undefined || !(await collaborationOn(ctx, row.companyId))) continue;
       const run = row.runId ? await ctx.db.get(row.runId) : null;
-      if (run && ACTIVE_RUN_STATUSES.includes(run.status)) {
+      const itself = run?.status === "failed" && retriesItself(run, run.endReason) && now < (run.finishedAt ?? 0) + AUTO_RETRY_MS[run.autoRetries ?? 0] + QUIET_MS;
+      if (run && (itself || ACTIVE_RUN_STATUSES.includes(run.status))) {
         await ctx.db.patch(row._id, { updatedAt: now });
         continue;
       }

@@ -1,0 +1,343 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * Shared work between agents when something goes wrong or takes long: a model outage, a lost worker, a deadline, a pause, a
+ * switch, and what each of them charges.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { calledBefore, capacityScene, collabEnv, DAY, goalOf, HOUR, MINUTE, OWNER_ANSWERS, OWNER_ASKS, play, requestIn, soon, switchOff, switchOn, until, world, type Shown, type World } from "../../tests/collabHarness";
+import type { T } from "../../tests/harness";
+import { billing } from "../../tests/setupBilling";
+import { api, internal } from "../_generated/api";
+import type { MockTurn } from "./runtime/providers/mock";
+import { enqueueAgentRun } from "./runtime/runs";
+
+const LONG = 60_000;
+let restore: () => void;
+beforeEach(() => {
+  restore = collabEnv();
+});
+afterEach(() => restore());
+
+const look = { name: "look_up", input: { tool: "list_jobs", arguments: JSON.stringify({ from: "2027-03-05", to: "2027-03-05" }) } };
+const WAITING = "Your work in this chat was waiting for";
+const answered = (shown: Shown): MockTurn => (calledBefore(shown, "reply_to_agent") ? { text: "Sent." } : { toolCalls: [look, { name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer: "There is room." } }] });
+
+/** Sales asks Dispatch and repeats what came back. Each side can be given a turn of its own first. */
+function scene(parts: { dispatch?: (shown: Shown) => MockTurn | undefined; final?: (shown: Shown) => MockTurn | undefined } = {}) {
+  play({
+    Sales: (shown) => {
+      const goal = goalOf(shown);
+      if (goal.includes(WAITING)) return parts.final?.(shown) ?? { text: `Final: ${/answered: <said by="Dispatch">([^<]*)</.exec(goal)?.[1] ?? /No answer: ([^\n]*)/.exec(goal)?.[1] ?? "nothing"}` };
+      return calledBefore(shown, "ask_agent") ? { text: "Checking." } : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Is there room on Friday?" } }] };
+    },
+    Dispatch: (shown) => parts.dispatch?.(shown) ?? answered(shown),
+  });
+}
+const finals = async (s: World, threadId: Parameters<World["answers"]>[0]) => (await s.answers(threadId)).filter((text) => text.startsWith("Final"));
+const pendingTasks = async (s: World) => (await s.table("tasks")).filter((task) => task.key?.startsWith("collab:"));
+/** A worker or scheduler that died: what was due never happens. */
+const loseTheWorker = (t: T) => t.run(async (ctx) => {
+  for (const row of await ctx.db.system.query("_scheduled_functions").collect()) if (row.state.kind === "pending") await ctx.scheduler.cancel(row._id);
+});
+
+describe("when an agent can't answer", () => {
+  it("tries again after a model outage, and answers once", async () => {
+    const s = await world();
+    let failures = 2;
+    scene({ dispatch: () => (failures-- > 0 ? { error: "overloaded" } : undefined) });
+    const { threadId } = await s.chat("Room on Friday?");
+    await soon(s.t, 2 * HOUR);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+    expect((await s.requests())[0]).toMatchObject({ state: "resolved", attempts: expect.any(Number) });
+    expect(await pendingTasks(s)).toEqual([]);
+  }, LONG);
+
+  it("stops after a bounded number of tries, says so in the chat, and never asks someone else", async () => {
+    const s = await world();
+    scene({ dispatch: () => ({ text: "" }) });
+    const { threadId } = await s.chat("Room on Friday?");
+    await soon(s.t, DAY);
+    const [request] = await s.requests();
+    expect(request).toMatchObject({ state: "blocked", attempts: 3 });
+    expect((await s.runs()).filter((run) => run.agent === "dispatch")).toHaveLength(3);
+    expect(await finals(s, threadId)).toEqual([expect.stringMatching(/^Final: Dispatch finished without an answer\./)]);
+    expect((await s.conversations())[0].status).toBe("resolved");
+  }, LONG);
+
+  it("tells the asker at once when the other agent is paused, and leaves nothing waiting", async () => {
+    const s = await world();
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { pausedAgents: ["dispatch"] }));
+    const heard: string[] = [];
+    play({ Sales: (shown) => (calledBefore(shown, "ask_agent") ? (heard.push(JSON.stringify(shown.messages.at(-1))), { text: "Dispatch is paused, so I can't check." }) : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Room?" } }] }) });
+    const { threadId } = await s.chat("Room on Friday?");
+    await soon(s.t, HOUR);
+    expect(heard[0]).toContain("this agent is paused");
+    expect(await s.answers(threadId)).toEqual(["Dispatch is paused, so I can't check."]);
+    expect((await s.runs()).every((run) => run.status === "done")).toBe(true);
+    expect((await s.requests()).map((row) => row.state)).toEqual(["blocked"]);
+    expect(await s.runs()).toHaveLength(1);
+    expect((await s.conversations())[0]).toMatchObject({ status: "resolved", outcome: "Dispatch is paused, so I can't check." });
+  }, LONG);
+
+  it("goes on without the answer, once, when a person doesn't reply in time", async () => {
+    const s = await world();
+    capacityScene(s);
+    const { threadId } = await s.chat(OWNER_ASKS);
+    await soon(s.t);
+    expect((await s.requests())[0]).toMatchObject({ state: "needs_information", holder: { kind: "person" } });
+    await soon(s.t, 3 * DAY);
+    for (let i = 0; i < 3; i += 1) {
+      await s.sweep();
+      await soon(s.t, HOUR);
+    }
+    const [request] = await s.requests();
+    expect(request).toMatchObject({ state: "expired", closedWhy: expect.stringContaining("Nobody answered the question in time") });
+    expect((await s.runs()).filter((run) => run.trigger.name === "agent.reply")).toHaveLength(1);
+    expect((await s.answers(threadId)).at(-1)).toBe("I couldn't confirm the dates.");
+    // An answer that comes after that is told so, and starts nothing.
+    await expect(s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: request.revision, text: "Two" })).rejects.toThrow(/closed/);
+  }, LONG);
+
+  it("tells a person once, by a task, when nobody is in a chat to hear it", async () => {
+    const s = await world();
+    await s.enable("retention");
+    play({ Retention: (shown) => (goalOf(shown).includes("was waiting for") ? { text: "Noted without it." } : calledBefore(shown, "ask_agent") ? { text: "Checking." } : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Can the crew go back?" } }] }), Dispatch: () => ({ text: "" }) });
+    await s.t.run((ctx) => enqueueAgentRun(ctx, { companyId: s.companyId, agent: "retention", trigger: { kind: "event", name: "retention_case.opened" }, entityKey: `customers:${s.customerId}`, dedupKey: "e1", goal: "Look at this case." }));
+    await soon(s.t, DAY);
+    for (let i = 0; i < 3; i += 1) {
+      await s.sweep();
+      await soon(s.t, HOUR);
+    }
+    const [request] = await s.requests();
+    expect(request.state).toBe("blocked");
+    expect(request.requestedBy).toBeUndefined();
+    const tasks = await pendingTasks(s);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ status: "open" });
+    expect((await s.conversations())[0].audience).toBe("managers");
+  }, LONG);
+});
+
+describe("when the way back breaks", () => {
+  it("tries the final answer again after an outage, and says it once", async () => {
+    const s = await world();
+    let failures = 2;
+    scene({ final: () => (failures-- > 0 ? { error: "overloaded" } : undefined) });
+    const { threadId } = await s.chat("Room on Friday?");
+    await soon(s.t, 2 * HOUR);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+    // One note per try in the chat, each on its own run; the question itself was asked once.
+    expect((await s.runs()).filter((run) => run.agent === "dispatch")).toHaveLength(1);
+    expect((await s.continuations())[0].state).toBe("consumed");
+  }, LONG);
+
+  it("picks up what a lost worker left between the answer and the asker", async () => {
+    const s = await world();
+    scene();
+    const { threadId } = await s.chat("Room on Friday?");
+    await until(s.t, async () => (await s.continuations())[0]?.state === "ready");
+    await loseTheWorker(s.t);
+    await soon(s.t, HOUR);
+    expect(await finals(s, threadId)).toEqual([]);
+    vi.advanceTimersByTime(5 * MINUTE);
+    expect(await s.sweep()).toMatchObject({ delivered: 1 });
+    await soon(s.t);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+    // The next sweeps find nothing to do.
+    vi.advanceTimersByTime(HOUR);
+    expect(await s.sweep()).toEqual({ delivered: 0, expired: 0, restarted: 0, overdue: 0 });
+  }, LONG);
+
+  it("starts the question again when the agent's own worker was lost", async () => {
+    const s = await world();
+    scene();
+    const { threadId } = await s.chat("Room on Friday?");
+    await until(s.t, async () => (await s.requests()).length === 1);
+    const [request] = await s.requests();
+    await loseTheWorker(s.t);
+    // The runtime gives up on the lost run; the question is still owed.
+    await s.t.run((ctx) => ctx.db.patch(request.runId!, { status: "failed", endReason: "interrupted" }));
+    const asker = (await s.runs()).find((run) => run.agent === "sales")!;
+    if (asker.status !== "waiting_reply") await s.t.run((ctx) => ctx.db.patch(asker._id, { status: "waiting_reply" }));
+    vi.advanceTimersByTime(5 * MINUTE);
+    expect(await s.sweep()).toMatchObject({ restarted: 1 });
+    await soon(s.t, HOUR);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+  }, LONG);
+
+  it("doesn't start a second run beside one the runtime goes on with by itself", async () => {
+    const s = await world();
+    await s.enable("quality");
+    await s.enable("retention");
+    let failures = 1;
+    play({ Quality: (shown) => (failures-- > 0 ? { error: "overloaded" } : answered(shown)) });
+    const runId = await s.t.run(async (ctx) => (await enqueueAgentRun(ctx, { companyId: s.companyId, agent: "quality", trigger: { kind: "event", name: "agent_handoff.opened" }, entityKey: "x:1", dedupKey: "h1", goal: "Look." }))!.runId);
+    await s.t.run(async (ctx) => {
+      const conversationId = await ctx.db.insert("agentConversations", { companyId: s.companyId, subject: "x", audience: "managers", origin: { kind: "event" }, participants: ["retention", "quality"], restrictions: [], status: "active", holder: { kind: "agent", agent: "quality" }, used: { runs: 1, costMicros: 0, requests: 1 }, limits: { runs: 16, costMicros: 3_000_000, requests: 10 }, nextSeq: 1, lastAt: Date.now(), createdAt: Date.now() });
+      const requestId = await ctx.db.insert("agentRequests", { companyId: s.companyId, conversationId, from: "retention", to: "quality", mode: "delegate", question: "Look.", constraints: [], restrictions: [], subjects: [], state: "working", holder: { kind: "agent", agent: "quality" }, required: false, revision: 1, depth: 1, rounds: 0, attempts: 1, rechecks: 0, runId, askedPerson: [], dueAt: Date.now() + DAY, dedupKey: "h1", createdAt: Date.now(), updatedAt: Date.now() });
+      await ctx.db.patch(runId, { goal: `requestId ${requestId}`, transcript: JSON.stringify([{ role: "user", text: `requestId ${requestId}` }]), collab: { conversationId, role: "answer", requestId, revision: 1, depth: 1 } });
+    });
+    await soon(s.t, 2 * MINUTE);
+    vi.advanceTimersByTime(4 * MINUTE);
+    expect(await s.sweep()).toMatchObject({ restarted: 0 });
+    await soon(s.t, HOUR);
+    expect((await s.runs()).filter((run) => run.agent === "quality")).toHaveLength(1);
+    expect((await s.requests())[0].state).toMatch(/answered|resolved/);
+  }, LONG);
+});
+
+describe("pausing and switching off", () => {
+  it("holds everything while paused, keeps the time that was left, and goes on after", async () => {
+    const s = await world();
+    scene();
+    const { threadId } = await s.chat("Room on Friday?");
+    await until(s.t, async () => (await s.requests()).length === 1);
+    const [conversation] = await s.conversations();
+    await s.as.mutation(api.agentCollab.pause, { companyId: s.companyId, conversationId: conversation._id, paused: true });
+    await soon(s.t, 5 * DAY);
+    vi.advanceTimersByTime(5 * DAY);
+    await s.sweep();
+    await soon(s.t);
+    expect((await s.requests())[0].state).toBe("working");
+    expect(await finals(s, threadId)).toEqual([]);
+    expect((await s.conversations())[0]).toMatchObject({ status: "paused", pausedBy: s.owner._id });
+    await s.as.mutation(api.agentCollab.pause, { companyId: s.companyId, conversationId: conversation._id, paused: false });
+    expect((await s.requests())[0].dueAt).toBeGreaterThan(Date.now());
+    await soon(s.t);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+  }, LONG);
+
+  it("starts nothing while the Owner has it off, keeps every question, and goes on from there without repeating any", async () => {
+    const s = await world();
+    scene();
+    const { threadId } = await s.chat("Room on Friday?");
+    await until(s.t, async () => (await s.requests())[0]?.state === "answered");
+    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: true });
+    await soon(s.t, 2 * HOUR);
+    vi.advanceTimersByTime(HOUR);
+    await s.sweep();
+    await soon(s.t);
+    expect(await finals(s, threadId)).toEqual([]);
+    expect((await s.requests())[0].state).toBe("answered");
+    expect(await s.as.query(api.agentCollab.status, { companyId: s.companyId })).toMatchObject({ on: false, rolledOut: true, show: true, why: "The Owner has switched off agents working together." });
+    // Off, agents ask each other one way as before.
+    play({ Sales: (shown) => (calledBefore(shown, "ask_agent") ? { text: "Asked." } : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", task: "Look at Monday." } }] }), Dispatch: () => ({ text: "Looked." }) });
+    await s.chat("And Monday?");
+    await soon(s.t);
+    expect(await s.requests()).toHaveLength(1);
+
+    scene();
+    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: false });
+    vi.advanceTimersByTime(5 * MINUTE);
+    await s.sweep();
+    await soon(s.t);
+    vi.advanceTimersByTime(5 * MINUTE);
+    await s.sweep();
+    await soon(s.t);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+    expect((await s.runs()).filter((run) => run.trigger.name === "agent.reply")).toHaveLength(1);
+  }, LONG);
+
+  it("stops with the deployment's own switch, and passes on nothing that happened while it was off", async () => {
+    const s = await world();
+    const cleanerId = await s.cleaner("Maya");
+    await s.t.run((ctx) => ctx.db.insert("agentSubscriptions", { companyId: s.companyId, agent: "dispatch", subject: `cleaners:${cleanerId}`, event: "cleaner_ready", purpose: "x", recurring: true, restrictions: [], status: "active", seen: [], timesFired: 0, lastEventAt: Date.now(), expiresAt: Date.now() + 9 * DAY, createdAt: Date.now() }));
+    process.env.COLLABORATION_STOPPED = "1";
+    await s.as.mutation(api.availability.setWeek, { companyId: s.companyId, cleanerId, windows: [{ weekday: 1, startMinute: 480, endMinute: 1020 }] });
+    await soon(s.t, HOUR);
+    delete process.env.COLLABORATION_STOPPED;
+    await s.t.mutation(internal.agents.collab.subscriptions.expire, {});
+    await soon(s.t, HOUR);
+    expect((await s.subscriptions())[0]).toMatchObject({ timesFired: 0, seen: [] });
+    await switchOff(s.t, s.companyId);
+    await switchOn(s.t, s.companyId);
+    expect((await s.runs()).filter((run) => run.trigger.name === "agent.watch")).toEqual([]);
+  }, LONG);
+});
+
+describe("what it costs", () => {
+  async function paid() {
+    process.env.BILLING_RATE_CARD = "2026-12r";
+    const s = await world();
+    billing.seed(s.companyId, { plan: "expand" });
+    await s.t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    const charges = () => s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).filter((row) => row.source?.table === "agentRuns"));
+    return { s, charges };
+  }
+
+  it("charges each run that finished its work once, nothing for waiting, and leaves no hold open", async () => {
+    const { s, charges } = await paid();
+    for (const name of ["Maya", "Rosa"]) await s.cleaner(name);
+    capacityScene(s);
+    const { threadId } = await s.chat(OWNER_ASKS);
+    await soon(s.t);
+    // Waiting for the owner: every hold is back, and nothing was charged for stopping to wait.
+    const waiting = await charges();
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting.filter((row) => ["reserved", "reserving", "pending"].includes(row.state))).toEqual([]);
+    await soon(s.t, DAY);
+    await s.chat(OWNER_ANSWERS, "sales", threadId);
+    await soon(s.t);
+    const runs = await s.runs();
+    const rows = await charges();
+    expect(rows.filter((row) => ["reserved", "reserving", "pending"].includes(row.state))).toEqual([]);
+    const charged = rows.filter((row) => (row.charged ?? 0) > 0);
+    // Dispatch's answer and Sales's final answer finished their work. Every stop to wait, and the message that only
+    // passed the owner's words on, was part of the same work.
+    expect(charged.map((row) => runs.find((run) => run._id === row.source!.id)!.trigger.name).sort()).toEqual(["agent.ask", "agent.reply"]);
+    expect(charged.every((row) => row.charged === 1)).toBe(true);
+    expect(new Set(charged.map((row) => row.source!.id)).size).toBe(charged.length);
+    const [conversation] = await s.conversations();
+    expect(conversation.used.costMicros).toBe(runs.reduce((sum, run) => sum + run.costMicros, 0));
+  }, LONG);
+
+  it("charges nothing for tries that failed, and once for the one that worked", async () => {
+    const { s, charges } = await paid();
+    let failures = 1;
+    let finalFailures = 1;
+    scene({ dispatch: () => (failures-- > 0 ? { error: "overloaded" } : undefined), final: () => (finalFailures-- > 0 ? { error: "overloaded" } : undefined) });
+    const { threadId } = await s.chat("Room on Friday?");
+    await soon(s.t, 3 * HOUR);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+    const rows = await charges();
+    expect(rows.reduce((sum, row) => sum + (row.charged ?? 0), 0)).toBe(2);
+    expect(rows.filter((row) => ["reserved", "reserving", "pending"].includes(row.state))).toEqual([]);
+  }, LONG);
+});
+
+describe("approvals", () => {
+  it("withdraws what a run prepared when the answer behind it changes, so the old one can't be approved", async () => {
+    const s = await world();
+    await s.enable("sales");
+    await s.enable("dispatch");
+    let prepared = 0;
+    play({
+      Sales: (shown) => {
+        if (!goalOf(shown).includes("was waiting for")) return calledBefore(shown, "ask_agent") ? { text: "Checking." } : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Is there room on Friday?" } }] };
+        if (prepared++ > 0) return { text: "Final: nothing to do." };
+        return { toolCalls: [{ name: "use_app_action", input: { tool: "create_task", arguments: JSON.stringify({ agent: "sales", title: "Offer Friday", nextAction: "Offer Friday at 9.", due: "2027-03-05", completionCondition: "Offered." }) } }] };
+      },
+      Dispatch: answered,
+    });
+    // Work nobody asked for: whatever it wants to change waits for a person.
+    await s.t.run((ctx) => enqueueAgentRun(ctx, { companyId: s.companyId, agent: "sales", trigger: { kind: "event", name: "sales_inquiry.received" }, entityKey: `customers:${s.customerId}`, dedupKey: "e1", goal: "Look at this inquiry." }));
+    await soon(s.t);
+    const approval = (await s.table("approvals")).find((row) => row.status === "pending")!;
+    expect(approval.action).toBe("sales.app_action");
+    const [conversation] = await s.conversations();
+    expect(conversation).toMatchObject({ status: "needs_you", holder: { kind: "person" } });
+    const shown = await s.as.query(api.agentCollab.get, { companyId: s.companyId, conversationId: conversation._id });
+    expect(shown!.approvals).toEqual([expect.objectContaining({ id: approval._id, agent: "sales" })]);
+
+    const [request] = await s.requests();
+    await s.as.mutation(api.agentCollab.followUp, { companyId: s.companyId, conversationId: conversation._id, requestId: request._id, text: "What about Mondays instead?" });
+    expect(await s.t.run((ctx) => ctx.db.get(approval._id))).toMatchObject({ status: "skipped", note: expect.stringContaining("Withdrawn") });
+    await expect(s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" })).rejects.toThrow(/already/i);
+    await soon(s.t);
+    expect((await s.table("tasks")).filter((task) => task.title === "Offer Friday")).toEqual([]);
+    expect((await s.requests())[0]).toMatchObject({ revision: 2, question: "What about Mondays instead?", state: "resolved" });
+    expect((await s.conversations())[0]).toMatchObject({ status: "resolved", outcome: "Final: nothing to do." });
+  }, LONG);
+});

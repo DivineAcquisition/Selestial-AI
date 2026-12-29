@@ -135,6 +135,14 @@ export async function conversationForRun(ctx: MutationCtx, run: Doc<"agentRuns">
   return conversation;
 }
 
+/** A run that turns out to belong to shared work already open: what it spent before that counts there too. */
+export async function joinShared(ctx: MutationCtx, runId: Id<"agentRuns">, conversationId: Id<"agentConversations">): Promise<void> {
+  const run = await ctx.db.get(runId);
+  if (!run || run.collab) return;
+  await ctx.db.patch(runId, { collab: { conversationId, role: "ask", depth: 0 } });
+  await spend(ctx, conversationId, { costMicros: run.costMicros });
+}
+
 export async function linkRecords(ctx: MutationCtx, conversation: Conversation, refs: readonly Ref[]): Promise<void> {
   if (!refs.length) return;
   const existing = await ctx.db

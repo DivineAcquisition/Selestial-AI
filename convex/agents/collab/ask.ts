@@ -14,7 +14,7 @@ import { restrictionsNow } from "./guard";
 import { joinRestrictions } from "./restrictions";
 import type { Ref, RequestMode, Restriction } from "./schema";
 import { HOUR, MAX_DEPTH, MAX_FAN_OUT } from "./settings";
-import { agentSpeaker, budgetReason, checkedRefs, continuationsOf, conversationForRun, dueWithin, insertRequest, keyOf, linkRecords, nameOf, openRequest, patchRequest, requestByKey, requestsOf, type Request } from "./store";
+import { agentSpeaker, budgetReason, checkedRefs, continuationsOf, conversationForRun, dueWithin, insertRequest, joinShared, keyOf, linkRecords, nameOf, openRequest, patchRequest, requestByKey, requestsOf, type Request } from "./store";
 
 export type Asked = { ok: true; request: Request; outcome: "asked" | "already_asked" | "changed" } | { ok: false; why: string; requestId?: Id<"agentRequests"> };
 
@@ -99,7 +99,11 @@ export async function askForAnswer(ctx: MutationCtx, input: AskInput): Promise<A
     }
   }
   const started = await startReceiver(ctx, (await ctx.db.get(request._id))!);
-  if ("why" in started) return { ok: false, why: `${started.why} The question is kept.`, requestId: request._id };
+  if ("why" in started) {
+    // The asker hears it now, in this same run, so nothing has to come back to it later.
+    await dropFromContinuation(ctx, (await ctx.db.get(request._id))!);
+    return { ok: false, why: `${started.why} The question is kept.`, requestId: request._id };
+  }
   return { ok: true, request: (await ctx.db.get(request._id))!, outcome: "asked" };
 }
 
@@ -158,7 +162,7 @@ async function changeQuestion(ctx: MutationCtx, input: AskInput, subjects: Ref[]
   await ctx.db.patch(conversation._id, { restrictions: limits });
   await patchRequest(ctx, request._id, { restrictions: limits, ...(input.about?.length ? { subjects: subjects.slice(0, 12) } : {}), ...(input.expected ? { expected: input.expected } : {}) });
   await linkRecords(ctx, conversation, subjects);
-  if (!run.collab) await ctx.db.patch(run._id, { collab: { conversationId: conversation._id, role: "ask", depth: 0 } });
+  await joinShared(ctx, run._id, conversation._id);
   const changed = await revise(ctx, (await ctx.db.get(request._id))!, { question: input.question, constraints: input.constraints ?? request.constraints, why: "The question changed.", by: agentSpeaker(run.agent), ...(input.dueInHours ? { dueAt: input.now + input.dueInHours * HOUR } : {}) });
   if ("why" in changed) return { ok: false, why: changed.why, requestId: request._id };
   return { ok: true, request: (await ctx.db.get(request._id))!, outcome: "changed" };

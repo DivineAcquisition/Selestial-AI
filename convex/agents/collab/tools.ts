@@ -25,7 +25,7 @@ import { sameOrigin } from "./ask";
 import { restrictionsNow } from "./guard";
 import type { Evidence } from "./schema";
 import { DAY, HOUR, MAX_ROUNDS } from "./settings";
-import { acceptAnswer, addMessage, agentSpeaker, checkedRefs, conversationForRun, keyOf, linkRecords, nameOf, refresh, subjectOfRun, type Conversation, type Request } from "./store";
+import { acceptAnswer, addMessage, agentSpeaker, checkedRefs, conversationForRun, joinShared, keyOf, linkRecords, nameOf, refresh, subjectOfRun, type Conversation, type Request } from "./store";
 import { cancelSubscription, subscribe, WATCH_NAMES, WATCHES, watchWords } from "./subscriptions";
 
 const together = { together: true as const };
@@ -113,7 +113,7 @@ async function detail(ctx: ToolCtx, request: Request, input: Record<string, unkn
     if (waiting.length > 1) return { ok: false, why: `${waiting.length} questions are waiting for them here (${waiting.map((row) => `"${row.missing!.question}"`).join(" and ")}), and a message could be to either. Ask them to answer on each question's own card above. Don't choose for them.` };
     const started = await detailGiven(ctx, request, { kind: "person", memberId: words.memberId }, words.text, { evidence: [{ kind: "person", label: "Said in the chat", ref: { table: "agentThreadMessages", id: words.id }, asOf: words.at }], runId: ctx.run._id });
     // This chat run waits with the rest of the work now (deliver.ts waitsFor).
-    if (!ctx.run.collab) await ctx.db.patch(ctx.run._id, { collab: { conversationId: request.conversationId, role: "ask", depth: 0 } });
+    await joinShared(ctx, ctx.run._id, request.conversationId);
     if ("why" in started) return { ok: false, why: started.why };
     return { ok: true, summary: `Passed their answer to ${to}.`, result: { next: `${to} goes on with it, and you go on here when it answers. Say so in one short line, then stop.` } };
   }

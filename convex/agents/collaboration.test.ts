@@ -217,7 +217,7 @@ function simpleScene(options: { ask?: Record<string, unknown>; dispatch?: Parame
       if (!calledBefore(shown, "ask_agent")) return { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Is there room on Friday?", ...options.ask } }] };
       return { text: "Checking with Dispatch." };
     },
-    Dispatch: (shown) => options.dispatch?.(shown) ?? (!calledBefore(shown, "look_up") ? { toolCalls: [{ name: "look_up", input: { tool: "list_jobs", arguments: "{}" } }] } : !calledBefore(shown, "reply_to_agent") ? { toolCalls: [{ name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer: `There is room (${requestIn(goalOf(shown)).slice(-6)}).` } }] } : { text: "Sent." }),
+    Dispatch: (shown) => options.dispatch?.(shown) ?? (!calledBefore(shown, "look_up") ? { toolCalls: [{ name: "look_up", input: { tool: "list_jobs", arguments: JSON.stringify({ from: "2027-03-05", to: "2027-03-05" }) } }] } : !calledBefore(shown, "reply_to_agent") ? { toolCalls: [{ name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer: `There is room (${requestIn(goalOf(shown)).slice(-6)}).` } }] } : { text: "Sent." }),
   });
 }
 
@@ -264,7 +264,7 @@ describe("one answer, one way back", () => {
     simpleScene({
       dispatch: (shown) => {
         const requestId = requestIn(goalOf(shown));
-        if (!calledBefore(shown, "look_up")) return { toolCalls: [{ name: "look_up", input: { tool: "list_jobs", arguments: "{}" } }] };
+        if (!calledBefore(shown, "look_up")) return { toolCalls: [{ name: "look_up", input: { tool: "list_jobs", arguments: JSON.stringify({ from: "2027-03-05", to: "2027-03-05" }) } }] };
         if (!calledBefore(shown, "reply_to_agent")) return { toolCalls: [{ name: "reply_to_agent", input: { requestId, answer: "First." } }, { name: "reply_to_agent", input: { requestId, answer: "Second." } }] };
         return { text: "Sent." };
       },
@@ -322,7 +322,7 @@ describe("one answer, one way back", () => {
 
   it("waits for every answer it needs, and not for one it doesn't", async () => {
     const s = await world();
-    const replies = (answer: string) => (shown: Parameters<NonNullable<Parameters<typeof play>[0]["Dispatch"]>>[0]) => (!calledBefore(shown, "look_up") ? { toolCalls: [{ name: "look_up", input: { tool: "list_jobs", arguments: "{}" } }] } : !calledBefore(shown, "reply_to_agent") ? { toolCalls: [{ name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer } }] } : { text: "Sent." });
+    const replies = (answer: string) => (shown: Parameters<NonNullable<Parameters<typeof play>[0]["Dispatch"]>>[0]) => (!calledBefore(shown, "look_up") ? { toolCalls: [{ name: "look_up", input: { tool: "list_jobs", arguments: JSON.stringify({ from: "2027-03-05", to: "2027-03-05" }) } }] } : !calledBefore(shown, "reply_to_agent") ? { toolCalls: [{ name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer } }] } : { text: "Sent." });
     play({
       Sales: (shown) => {
         const goal = goalOf(shown);

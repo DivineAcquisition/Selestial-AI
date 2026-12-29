@@ -23,12 +23,16 @@ import { whoWorks } from "./takeover";
 const MINUTE = 60_000;
 export const AUTO_RETRY_MS = [5 * MINUTE, 30 * MINUTE];
 
+/** Whether a run that failed for this reason is one the runtime goes on with by itself, so nothing else starts it again. */
+export function retriesItself(run: Pick<Doc<"agentRuns">, "trigger" | "requestedBy" | "objective" | "autoRetries">, reason?: EndReason): boolean {
+  if (reason !== "provider" && reason !== "interrupted") return false;
+  return run.trigger.kind === "event" && run.requestedBy === undefined && run.objective === undefined && (run.autoRetries ?? 0) < AUTO_RETRY_MS.length;
+}
+
 /** Schedules the next try of a failed run, when it is one the runtime goes on with by itself. */
 export async function giveUpOrRetry(ctx: MutationCtx, run: Doc<"agentRuns">, reason?: EndReason): Promise<void> {
-  if (reason !== "provider" && reason !== "interrupted") return;
-  if (run.trigger.kind !== "event" || run.requestedBy !== undefined || run.objective !== undefined) return;
+  if (!retriesItself(run, reason)) return;
   const tried = run.autoRetries ?? 0;
-  if (tried >= AUTO_RETRY_MS.length) return;
   await ctx.scheduler.runAfter(AUTO_RETRY_MS[tried], internal.agents.runtime.recover.retry, { runId: run._id, attempt: tried });
 }
 

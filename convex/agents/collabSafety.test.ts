@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => restore());
 
 const tries = (calls: { name: string; input: unknown }[], then: (shown: Shown) => MockTurn = () => ({ text: "Done." })) => (shown: Shown): MockTurn => (shown.messages.length === 1 ? { toolCalls: calls } : then(shown));
-const look = { name: "look_up", input: { tool: "list_jobs", arguments: "{}" } };
+const look = { name: "look_up", input: { tool: "list_jobs", arguments: JSON.stringify({ from: "2027-03-05", to: "2027-03-05" }) } };
 const lent = (tool: string, args: Record<string, unknown>) => ({ name: "use_agent_tool", input: { tool, arguments: JSON.stringify(args) } });
 const app = (tool: string, args: Record<string, unknown>) => ({ name: "use_app_action", input: { tool, arguments: JSON.stringify(args) } });
 
