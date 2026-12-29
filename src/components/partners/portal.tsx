@@ -16,7 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { clerkPublishableKey, convexUrl } from "@/lib/app/config";
-import { AUTH, withNext } from "@/lib/auth/routes";
+import { partnerSignIn } from "@/lib/partners/sign-in";
 import { DESTINATION_OPTIONS, money, payoutDay } from "@/lib/partners/content";
 import { RULES_V1 } from "../../../convex/lib/partners/rules";
 
@@ -66,7 +66,7 @@ function SignedInShell({ children, needsPartner = true }: { children: React.Reac
   const clerk = useClerk();
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) window.location.assign(withNext(AUTH.signup, pathname ?? href("/dashboard")));
+    if (!isLoading && !isAuthenticated) window.location.assign(partnerSignIn(pathname ?? href("/dashboard"), window.location.search));
   }, [isLoading, isAuthenticated, pathname]);
   useEffect(() => {
     if (!me) return;
