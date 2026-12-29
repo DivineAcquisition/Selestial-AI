@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, dispatchCleaner, dispatchJob, dispatchPlace, finishFileChecks, HOUR, NOW, runSteps, start, startWithLimits, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
-import type { Doc, Id, TableNames } from "./_generated/dataModel";
+import type { Id, TableNames } from "./_generated/dataModel";
 import { admitFile } from "./lib/files/intake";
 import { liveQuoteFollowUp } from "./lib/workflows/quoteFollowUp";
 
@@ -79,9 +79,8 @@ describe("approvals nobody decided in time", () => {
 });
 
 const DAY = 24 * HOUR;
-type Row<N extends TableNames> = Omit<Doc<N>, "_id" | "_creationTime">;
-/** `count` rows of a table, each made from its place in line, in one write. */
-const rows = <N extends TableNames>(t: T, table: N, count: number, make: (i: number) => Row<N>) =>
+/** `count` rows of a table, each made from its place in line, in one write. The table's own rules check them as they are written. */
+const rows = <N extends TableNames>(t: T, table: N, count: number, make: (i: number) => object) =>
   t.run(async (ctx) => {
     const ids: Id<N>[] = [];
     for (let i = 0; i < count; i += 1) ids.push(await ctx.db.insert(table, make(i) as never));
@@ -103,7 +102,7 @@ describe("sends that never finished", () => {
   it("are settled for every other company when what follows one company's can't be done", async () => {
     const t = start();
     const [first, second] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
-    const send = async (companyId: Id<"companies">, dedupeKey: string) => (await rows(t, "messages", 1, () => ({ companyId, purpose: "missed_call_reply", channel: "sms", to: "+15125550100", body: "Sorry we missed you.", status: "sending", attempts: 1, attemptedAt: NOW - HOUR, dedupeKey, queuedAt: NOW - HOUR }) as never))[0]!;
+    const send = async (companyId: Id<"companies">, dedupeKey: string) => (await rows(t, "messages", 1, () => ({ companyId, purpose: "missed_call_reply", channel: "sms", to: "+15125550100", body: "Sorry we missed you.", status: "sending", attempts: 1, attemptedAt: NOW - HOUR, dedupeKey, queuedAt: NOW - HOUR })))[0]!;
     const [stuck, other] = [await send(first.companyId, "a"), await send(second.companyId, "b")];
     broken.companyId = first.companyId;
     await t.mutation(internal.messaging.sweepStuck, {});
@@ -164,10 +163,10 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
   it("ends complimentary months that are over, past the first 500 founding partners", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
-    const [invitedBy] = await rows(t, "staff", 1, () => ({ email: "staff@example.com", name: "Sam", role: "admin", status: "active", addedAt: NOW, addedBy: "test" }) as never);
+    const [invitedBy] = await rows(t, "staff", 1, () => ({ email: "staff@example.com", name: "Sam", role: "admin", status: "active", addedAt: NOW, addedBy: "test" }));
     const grant = (i: number) => ({ offerId: "founding", offerVersion: "1", months: 12, email: `partner-${i}@example.com`, contactName: "Dana", companyName: "Alpha", cc: [], publicId: `grant-${i}`, state: "active" as const, invitedAt: NOW, invitedBy, delivery: { state: "sent", at: NOW, sendNumber: 1, attempts: 1, cc: [] }, companyId, log: [], updatedAt: NOW });
-    await rows(t, "foundingPartnerGrants", 500, (i) => ({ ...grant(i), endsAt: NOW + 200 * DAY }) as never);
-    const [grantId] = await rows(t, "foundingPartnerGrants", 1, () => ({ ...grant(500), endsAt: NOW - DAY }) as never);
+    await rows(t, "foundingPartnerGrants", 500, (i) => ({ ...grant(i), endsAt: NOW + 200 * DAY }));
+    const [grantId] = await rows(t, "foundingPartnerGrants", 1, () => ({ ...grant(500), endsAt: NOW - DAY }));
     await t.mutation(internal.foundingPartners.sweep, {});
     await runSteps(t, { "foundingPartners:sweep": internal.foundingPartners.sweep });
     expect(await asked(t, "foundingPartners:endPlan")).toEqual([{ grantId }]);
@@ -270,8 +269,8 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
     const task = { key: "application" as const, version: 1, state: "retrying" as const, attempts: 1, nextAt: NOW - DAY, words: "Trying again.", missing: [], updatedAt: NOW };
     const row = { status: "in_progress" as const, stage: "company" as const, startedBy: by, origin: "purchase" as const, answers: { later: [] }, version: 1, revision: 1, tasks: [task], milestones: { startedAt: NOW - 9 * DAY }, updatedAt: NOW };
-    await rows(t, "recruiterOnboardings", 50, () => ({ ...row, companyId: ended.companyId, nextAt: NOW - 2 * DAY }) as never);
-    const [onboardingId] = await rows(t, "recruiterOnboardings", 1, () => ({ ...row, companyId: paying.companyId, nextAt: NOW - DAY }) as never);
+    await rows(t, "recruiterOnboardings", 50, () => ({ ...row, companyId: ended.companyId, nextAt: NOW - 2 * DAY }));
+    const [onboardingId] = await rows(t, "recruiterOnboardings", 1, () => ({ ...row, companyId: paying.companyId, nextAt: NOW - DAY }));
     await t.mutation(internal.recruiterOnboarding.sweep, {});
     await runSteps(t, { "recruiterOnboarding:sweep": internal.recruiterOnboarding.sweep });
     expect(await asked(t, "recruiterOnboarding:execute")).toContainEqual({ onboardingId, key: "application", version: 1 });
@@ -282,7 +281,7 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     const [suspended, paid] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
     await t.run((ctx) => ctx.db.patch(suspended.companyId, { suspendedAt: NOW - DAY }));
     const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
-    const [intentId] = await rows(t, "billingIntents", 1, () => ({ companyId: paid.companyId, env: "sandbox", kind: "plan_change", stage: "done", memberId: by, createdAt: NOW, updatedAt: NOW }) as never);
+    const [intentId] = await rows(t, "billingIntents", 1, () => ({ companyId: paid.companyId, env: "sandbox", kind: "plan_change", stage: "done", memberId: by, createdAt: NOW, updatedAt: NOW }));
     const setup = (companyId: Id<"companies">, at: number) => ({ companyId, status: "entered", step: "plan", methods: [], secondary: [], answers: {}, skipped: [], revision: 1, attempt: { intentId, memberId: by, plan: "operate", revision: 1, inputsKey: "x", selection: [], returnTo: "/app", state: "verified", createdAt: at, expiresAt: at + DAY, verifiedAt: at }, milestones: { startedAt: at }, updatedAt: at }) as never;
     await rows(t, "companySetups", 50, () => setup(suspended.companyId, NOW - 3 * DAY));
     await rows(t, "companySetups", 1, () => setup(paid.companyId, NOW - 2 * DAY));
@@ -295,7 +294,7 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
     const memberId = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
-    const [conversationId] = await rows(t, "smsConversations", 1, () => ({ companyId, address: "+15125550100", provider: "quo", sender: "+15125550199", owner: { kind: "agents" }, ownerReason: "New", ownerChangedAt: NOW, createdAt: NOW }) as never);
+    const [conversationId] = await rows(t, "smsConversations", 1, () => ({ companyId, address: "+15125550100", provider: "quo", sender: "+15125550199", owner: { kind: "agents" }, ownerReason: "New", ownerChangedAt: NOW, createdAt: NOW }));
     const open = { companyId, conversationId: conversationId!, memberId, typing: false };
     await rows(t, "inboxPresence", 500, () => ({ ...open, at: NOW }));
     await rows(t, "inboxPresence", 1, () => ({ ...open, at: NOW - 2 * DAY }));
@@ -310,8 +309,8 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
     const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
     const mailbox = { companyId, provider: "gmail" as const, address: "jobs@example.com", sources: [], processFrom: NOW, createdBy: by, createdAt: NOW, failures: 0 };
-    await rows(t, "mailboxConnections", 5000, () => ({ ...mailbox, status: "disconnected" }) as never);
-    const [connectionId] = await rows(t, "mailboxConnections", 1, () => ({ ...mailbox, status: "connected", watchExpiresAt: NOW + HOUR }) as never);
+    await rows(t, "mailboxConnections", 5000, () => ({ ...mailbox, status: "disconnected" }));
+    const [connectionId] = await rows(t, "mailboxConnections", 1, () => ({ ...mailbox, status: "connected", watchExpiresAt: NOW + HOUR }));
     await t.mutation(internal.recruiterGmailWatch.sweep, {});
     await runSteps(t, { "recruiterGmailWatch:sweep": internal.recruiterGmailWatch.sweep });
     vi.unstubAllEnvs();
@@ -481,7 +480,7 @@ describe("one company whose record is broken", () => {
     const [alpha, bravo] = await two(t);
     const invoice = async (companyId: Id<"companies">, dueAt: number) => {
       const customerId = await customerOf(t, companyId);
-      const [id] = await rows(t, "invoices", 1, () => ({ companyId, customerId, number: "INV-1", status: "open", lines: [], taxRateBps: 0, totals: { subtotalCents: 10000, discountCents: 0, taxCents: 0, totalCents: 10000, creditedCents: 0, paidCents: 0, refundedCents: 0, processingCents: 0, balanceCents: 10000 }, revision: 1, issuedAt: NOW - 30 * DAY, dueAt, createdAt: NOW, updatedAt: NOW }) as never);
+      const [id] = await rows(t, "invoices", 1, () => ({ companyId, customerId, number: "INV-1", status: "open", lines: [], taxRateBps: 0, totals: { subtotalCents: 10000, discountCents: 0, taxCents: 0, totalCents: 10000, creditedCents: 0, paidCents: 0, refundedCents: 0, processingCents: 0, balanceCents: 10000 }, revision: 1, issuedAt: NOW - 30 * DAY, dueAt, createdAt: NOW, updatedAt: NOW }));
       return { id: id!, customerId };
     };
     const first = await invoice(alpha.companyId, NOW - 3 * DAY);
@@ -496,7 +495,7 @@ describe("one company whose record is broken", () => {
     const t = start();
     const [alpha, bravo] = await two(t);
     await t.run((ctx) => ctx.db.patch(alpha.companyId, { timezone: "Nowhere/City" }));
-    const [approvalId] = await rows(t, "approvals", 1, () => ({ companyId: bravo.companyId, agent: "dispatch", action: "dispatch.offer", summary: "Ask Rosa", reason: "She is free", status: "pending", decideBy: NOW + HOUR, createdAt: NOW - DAY }) as never);
+    const [approvalId] = await rows(t, "approvals", 1, () => ({ companyId: bravo.companyId, agent: "dispatch", action: "dispatch.offer", summary: "Ask Rosa", reason: "She is free", status: "pending", decideBy: NOW + HOUR, createdAt: NOW - DAY }));
     await t.mutation(internal.notifications.hourly, {});
     await eachAlone(t);
     expect(await t.run((ctx) => ctx.db.get(approvalId!))).toMatchObject({ expiryRemindedAt: expect.any(Number) });
@@ -506,8 +505,8 @@ describe("one company whose record is broken", () => {
   const invited = async (t: T, companyId: Id<"companies">, invitedAt: number) => {
     const createdBy = (await t.run((ctx) => ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first()))!._id;
     const [applicantId] = await rows(t, "applicants", 1, () => ({ companyId, name: "Lee Wong", createdAt: NOW }));
-    const [needId] = await rows(t, "hiringNeeds", 1, () => ({ companyId, title: "House Cleaner", titleAliases: [], responsibilities: "Clean", serviceTypes: [], location: "Austin", coverageAreas: [], requiredAvailability: "", requiredSkills: [], engagement: "contractor", openings: 1, questions: [], criteria: [], status: "open", createdBy, createdAt: NOW }) as never);
-    const [applicationId] = await rows(t, "applications", 1, () => ({ companyId, applicantId: applicantId!, needId: needId!, source: "direct", appliedAt: invitedAt, stage: "invited", contact: { status: "missing", evidence: [] }, facts: [], followUpsSent: 0, invitedAt, createdAt: NOW }) as never);
+    const [needId] = await rows(t, "hiringNeeds", 1, () => ({ companyId, title: "House Cleaner", titleAliases: [], responsibilities: "Clean", serviceTypes: [], location: "Austin", coverageAreas: [], requiredAvailability: "", requiredSkills: [], engagement: "contractor", openings: 1, questions: [], criteria: [], status: "open", createdBy, createdAt: NOW }));
+    const [applicationId] = await rows(t, "applications", 1, () => ({ companyId, applicantId: applicantId!, needId: needId!, source: "direct", appliedAt: invitedAt, stage: "invited", contact: { status: "missing", evidence: [] }, facts: [], followUpsSent: 0, invitedAt, createdAt: NOW }));
     return applicationId!;
   };
 
