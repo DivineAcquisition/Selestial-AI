@@ -188,7 +188,7 @@ describe("automatic top-ups when the month turns", () => {
   });
 
   // One read of billing takes the credits first and the invoices after: paid in between, it shows a low balance and a paid invoice.
-  it.each([1, 9])("buys nothing more when the Owner pays the unpaid one while billing is being read, %i days on", async (days) => {
+  it.each([[1, 1], [9, 1], [9, 3]])("buys nothing more when the Owner pays the unpaid one while billing is being read, %i days on, read %i times before its credits show", async (days, reads) => {
     const s = await setUp(Date.UTC(2027, 3, 5, 15, 0));
     s.customer.cardOnFile = false;
     s.customer.usage = 950;
@@ -202,7 +202,10 @@ describe("automatic top-ups when the month turns", () => {
     invoice.stripe_id ??= "in_paid_late";
     await s.t.run((ctx) => ctx.db.patch(unpaid!._id, { stripeInvoiceId: invoice.stripe_id }));
     s.customer.purchased -= 480;
-    await sync(s.t, s.companyId);
+    for (let i = 0; i < reads; i += 1) {
+      vi.setSystemTime(Date.now() + 5_000);
+      await sync(s.t, s.companyId);
+    }
     await settle(s.t);
     expect(await automatic(s.t)).toHaveLength(1);
     // Its credits show, and are used up: the next one is an ordinary one.
@@ -220,16 +223,43 @@ describe("automatic top-ups when the month turns", () => {
 
   it("waits for an unpaid one until its invoice is paid or voided, and never for good", () => {
     const [march, april] = [Date.UTC(2027, 2, 31, 22, 0), Date.UTC(2027, 3, 1)];
+    const day = 86_400_000;
     const row = { stage: "payment_needed", createdAt: march, updatedAt: march, stripeInvoiceId: "in_1" };
-    const ask = (at: number, settled: string[] = [], over: Partial<typeof row> = {}) => holdsBackNext({ ...row, ...over }, { now: at, window: 7 * 86_400_000, month: april, settledInvoices: new Set(settled) });
-    expect(ask(april + 40 * 86_400_000)).toBe("owed");
-    // Settled: closed first if it was paid, and a week all the same if it was voided.
-    expect(ask(april + 86_400_000, ["in_1"])).toBe("busy");
-    expect(ask(april + 8 * 86_400_000, ["in_1"])).toBeNull();
+    const ask = (at: number, over: Partial<Parameters<typeof holdsBackNext>[0]> = {}) => holdsBackNext({ ...row, ...over }, { now: at, window: 7 * day, month: april });
+    expect(ask(april + 40 * day)).toBe("owed");
+    // Settled within the week: its week all the same. Later: long enough for its credits to show, and then for good.
+    expect(ask(april + day, { settledAt: april + day })).toBe("busy");
+    expect(ask(april + 8 * day, { settledAt: april + day })).toBeNull();
+    expect(ask(april + 30 * day + 60_000, { settledAt: april + 30 * day })).toBe("busy");
+    expect(ask(april + 30 * day + 3_600_000, { settledAt: april + 30 * day })).toBeNull();
     // No invoice to follow: a week, and never twice in one month.
-    expect(ask(april + 86_400_000, [], { stripeInvoiceId: undefined })).toBe("owed");
-    expect(ask(april + 8 * 86_400_000, [], { stripeInvoiceId: undefined })).toBeNull();
-    expect(ask(april + 20 * 86_400_000, [], { stripeInvoiceId: undefined, createdAt: april + 3_600_000 })).toBe("owed");
+    expect(ask(april + day, { stripeInvoiceId: undefined })).toBe("owed");
+    expect(ask(april + 8 * day, { stripeInvoiceId: undefined })).toBeNull();
+    expect(ask(april + 20 * day, { stripeInvoiceId: undefined, createdAt: april + 3_600_000 })).toBe("owed");
+  });
+
+  it("goes on buying long after an unpaid one was settled late, however many invoices came since", async () => {
+    const s = await setUp(Date.UTC(2027, 3, 5, 15, 0));
+    s.customer.cardOnFile = false;
+    s.customer.usage = 950;
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    const [unpaid] = await automatic(s.t);
+    vi.setSystemTime(Date.now() + 10 * 86_400_000);
+    billing.payCheckout(s.companyId);
+    const invoice = s.customer.invoices.at(-1)! as { stripe_id?: string };
+    invoice.stripe_id ??= "in_paid_late";
+    await s.t.run((ctx) => ctx.db.patch(unpaid!._id, { stripeInvoiceId: invoice.stripe_id }));
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    // Thirty newer invoices: the old one is no longer among those kept.
+    const now = Date.now();
+    s.customer.invoices.push(...Array.from({ length: 30 }, (_, i) => ({ id: `inv_later_${i}`, plan_ids: ["operate"], status: "paid", total: 1, currency: "usd", created_at: now + i, hosted_invoice_url: null })));
+    s.customer.purchasedUsed = 480;
+    vi.setSystemTime(now + 3 * 86_400_000);
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(await automatic(s.t)).toHaveLength(2);
   });
 
   it("one dip at midnight buys one pack, not one for each month", async () => {

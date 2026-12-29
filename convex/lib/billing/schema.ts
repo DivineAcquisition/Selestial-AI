@@ -394,6 +394,8 @@ export const billingTables = {
     grantBaseline: v.optional(v.number()),
     /** When Autumn's own paid invoice for this purchase was found (lib/billing/checkout.ts matchInvoices). */
     paidAt: v.optional(v.number()),
+    /** An automatic top-up that couldn't be charged: when its invoice was first seen paid or voided (lib/billing/autoTopUp.ts). */
+    settledAt: v.optional(v.number()),
     /** When the grant it bought was seen: purchased credits, the messaging funds ledger row, or the plan on Autumn's record. */
     fulfilledAt: v.optional(v.number()),
     /** Paid invoices exist that it or an identical purchase could own, and nothing says which: left for support, never guessed. */
