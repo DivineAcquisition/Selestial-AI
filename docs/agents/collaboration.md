@@ -244,7 +244,9 @@ Done, from commit `2ae636762506a133f911bd8ea7077c6b744087e0`:
 - [x] A company's own workflow: the step "Ask an agent to work on it" can wait until the agent has finished (below)
 - [x] One recovery case and one conversation when a customer writes before the visit is closed (`lib/retention/early.ts`)
 - [x] A real Convex backend: the schema, every index and function deployed, the scheduled jobs running, many requests at once,
-      the backend killed in the middle ("On a real backend", below). `convex/_generated/api.d.ts` is Convex's own output
+      the backend killed in the middle ("On a real backend", below). `convex/_generated/api.d.ts` lists this work's six files with
+      functions beside what was there. Convex's own output lists every file, about 1,680, and TypeScript gives up on that many ("Excessive
+      complexity comparing types", hidden because the file is generated; every call to `internal` then fails). Keep library files out of it
 - [x] A real model in every seat (Claude Sonnet 5.5, December 29, 2026), on synthetic companies: see "What a real model does"
 
 Still to verify, before a customer has it:

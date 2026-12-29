@@ -5,7 +5,7 @@
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AgentConversations } from "@/components/app/agent-collab/conversations";
@@ -18,7 +18,7 @@ import { ClientsScreen } from "@/components/app/clients/directory";
 import { CompanyProvider, type Role } from "@/components/app/company";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { ObjectiveDetail } from "@/components/app/objectives/detail";
-import { VisitDrawer } from "@/components/app/screens/dispatch/live/drawer";
+import { VisitInspector } from "@/components/app/screens/dispatch/live/inspector";
 import { AgentSettings } from "@/components/app/settings/agents";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
@@ -27,6 +27,12 @@ type About = { scene: string; companyId: string; companyName: string; timezone: 
 type SandboxWindow = Window & { __as?: string; __bare?: boolean; __about?: About };
 const w = window as SandboxWindow;
 const post = async (path: string, body: object = {}) => (await fetch(`/__sandbox${path}`, { method: "POST", body: JSON.stringify(body) })).json();
+
+/** One visit as Live Jobs opens it, without the day around it. */
+function OpenVisit({ jobId, now }: { jobId: string; now: number }) {
+  const [tab, setTab] = useState<ComponentProps<typeof VisitInspector>["tab"]>("visit");
+  return <VisitInspector jobId={jobId as never} day={null} now={now} position={null} viewedDay="" onDay={() => undefined} tab={tab} onTab={setTab} onClose={() => undefined} asking={null} />;
+}
 
 const WHO = ["owner", "manager", "office"] as const;
 const SCENE_NAMES: Record<string, string> = { recurring: "Sales and Dispatch: a regular clean", staffing: "Dispatch and Recruiter: a shortage", recovery: "Quality, Care and Retention: a recovery", objective: "Several agents: one objective" };
@@ -42,7 +48,7 @@ function Page({ path, about }: { path: string; about: About }) {
   if (first === "cleaners" && second) return <CleanerProfileScreen cleanerId={second} section={(third ?? "overview") as never} />;
   if (first === "objectives" && second) return <ObjectiveDetail objectiveId={id as never} />;
   if (path === "/app/settings/agents") return <AgentSettings />;
-  if (path === "/app/live") return <VisitDrawer jobId={about.ids.jobId as never} onClose={() => undefined} />;
+  if (path === "/app/live") return <OpenVisit jobId={about.ids.jobId!} now={about.now} />;
   return (
     <div className="grid max-w-prose gap-2">
       <h1 className="font-heading text-xl text-strong">{SCENE_NAMES[about.scene]}</h1>
