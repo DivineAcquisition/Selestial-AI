@@ -85,13 +85,14 @@ A customer who says no either books as before and gets a pay link, or sends the 
 - **Placed** 24, 48 (the default) or 72 hours before arrival, in elapsed hours, stored in UTC and shown in the company's time zone. A
   booking made closer than that is held as soon as it is confirmed. A visit with no crew yet is treated the same.
 - **Tried again** only when the bank said a later try may work: 24 and 6 hours before arrival, never closer than four hours apart, three
-  tries in all for one visit. A card the bank refused for good, or one it wants to ask the customer about, goes to the customer at once.
+  tries in all for one visit, however often it moves. A card the bank refused for good, or one it wants to ask the customer about, goes to the customer at once.
 - **Has to last** until 24 hours after the visit ends, which is the time a person has to review it. The deadline is always the one the
   provider gives. A hold that ends sooner, or gives no deadline, is never called protected.
 - **Collected** after a person reviews and closes the finished visit, for what is owed then and never more than was agreed. The rest of the
   hold is let go by the provider. An open concern, a dispute, a missing review or a changed account stops it. Nothing is collected to beat
   the deadline.
-- **Moved visit:** a hold that still lasts long enough stays. One that doesn't is released first, and a new one is planned.
+- **Moved visit:** a hold that still lasts long enough stays. One that doesn't is released first, and a new one is planned. Once the crew
+  has begun, a hold is never released because the visit runs long.
 - **Cancelled visit:** the hold is released. What happens to the deposit stays a person's decision.
 
 ## What people see

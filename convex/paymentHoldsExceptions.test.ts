@@ -83,6 +83,61 @@ describe("T05: a visit that moves", () => {
   });
 });
 
+describe("T05: what the customer was told about tries, and a visit that runs long", () => {
+  it("counts every refusal for the visit, however often it moves, and starts over only when they agree again", async () => {
+    const b = await bookProtected(stripe);
+    stripe.state.holds.answers = Array.from({ length: 9 }, () => ({ decline: "insufficient_funds", advice: "try_again_later" }));
+    await b.to(due(b) + 1000);
+    await b.to(b.startsAt - 24 * HOUR + 1000);
+    expect(await b.hold()).toMatchObject({ state: "action_required", attempts: 2, refusal: "temporary" });
+    // Moved a week on: one try is left of the three, not three more.
+    const later = b.startsAt + 7 * 24 * HOUR;
+    await move(b, later);
+    expect(await b.hold()).toMatchObject({ state: "scheduled", attempts: 2, dueAt: later - 48 * HOUR });
+    await b.to(later - 48 * HOUR + 1000);
+    expect(await b.hold()).toMatchObject({ state: "failed", attempts: 3 });
+    // And moved again, there is none.
+    const last = later + 7 * 24 * HOUR;
+    await move(b, last);
+    await b.to(last - HOUR);
+    expect(await b.hold()).toMatchObject({ state: "failed", attempts: 3, visitStartsAt: last });
+    expect(stripe.state.calls.filter((call) => call.path === "/v1/payment_intents" && call.key?.startsWith("selestial-hold-authorize-"))).toHaveLength(3);
+  });
+
+  it("keeps the hold when the visit's times change after it began, and collects it once after the review", async () => {
+    const b = await held();
+    vi.setSystemTime(b.endsAt);
+    await b.t.run((ctx) => ctx.db.patch(b.jobId, { status: "in_progress", endsAt: b.endsAt + 60 * HOUR }));
+    await b.t.mutation(internal.paymentHolds.lookAt, { holdId: (await b.hold())!._id });
+    await b.soon();
+    // Longer than the hold can wait for a review: said plainly, and still there.
+    expect(await b.hold()).toMatchObject({ state: "expiring", block: { reason: "expiry_early" } });
+    expect(stripe.holdBooks()).toMatchObject({ reserved: [22500], released: 0 });
+    await b.t.run((ctx) => ctx.db.patch(b.jobId, { endsAt: b.endsAt + HOUR, completionReportedAt: Date.now() }));
+    await b.c.as.mutation(api.jobs.reviewCompletion, { companyId: b.c.companyId, jobId: b.jobId, decision: "close" });
+    await b.soon();
+    expect(stripe.holdBooks()).toEqual({ reserved: [], taken: [22500], released: 0 });
+    expect((await b.invoice()).totals).toMatchObject({ paidCents: 30000, balanceCents: 0 });
+  });
+
+  it("lets go of the holds still to come when an old plan's permission is taken back, however many it had", async () => {
+    const b = await held();
+    const hold = (await b.hold())!;
+    await b.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = hold;
+      void _creationTime;
+      await ctx.db.delete(_id);
+      for (let i = 0; i < 230; i += 1) await ctx.db.insert("paymentHolds", { ...row, state: "captured", nextActionAt: undefined, captureBefore: 1 });
+      const live = await ctx.db.insert("paymentHolds", row);
+      await ctx.db.patch(b.invoiceId, { protection: { holdId: live, stage: "held" } });
+      for (const pi of stripe.state.intents.values()) if (pi.manual) pi.metadata.selestial_hold = live;
+    });
+    await b.t.mutation(api.bookingSessions.stopCard, { token: b.token });
+    await b.soon();
+    expect(stripe.holdBooks()).toMatchObject({ reserved: [], taken: [], released: 1 });
+  });
+});
+
 describe("T07: exceptions", () => {
   it("lets a hold go when the visit is cancelled, and leaves the deposit to a person", async () => {
     const b = await held();

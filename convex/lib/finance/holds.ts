@@ -232,7 +232,7 @@ export async function openHold(ctx: MutationCtx, input: { authorization: Doc<"pa
   if (before) {
     // Agreed again after the first permission ended: the same work, under the new words.
     if (before.authorizationId !== authorization._id && ENDED.has(before.state) && before.state !== "captured") {
-      await ctx.db.patch(before._id, { authorizationId: authorization._id, accountId: authorization.stripe.accountId, livemode: authorization.stripe.livemode, ...(input.invoiceId ? { invoiceId: input.invoiceId } : {}), letGo: undefined, goAhead: undefined, refusal: undefined, problem: undefined, block: undefined });
+      await ctx.db.patch(before._id, { authorizationId: authorization._id, accountId: authorization.stripe.accountId, livemode: authorization.stripe.livemode, ...(input.invoiceId ? { invoiceId: input.invoiceId } : {}), letGo: undefined, goAhead: undefined, refusal: undefined, problem: undefined, block: undefined, attempts: 0, authorizedCents: undefined });
       await plan(ctx, (await ctx.db.get(before._id))!, job);
     }
     return before._id;
@@ -282,7 +282,10 @@ export async function holdPlanVisit(ctx: MutationCtx, plan: Pick<Doc<"servicePla
   if (authorization && job?.priceCents) await openHold(ctx, { authorization, job });
 }
 
-/** The same work at new times, or wanted again: a new revision with tries of its own. Whatever was held before is gone. */
+/** How often the bank has said no for this visit under these words, which promise a most. A hold that was placed isn't one of them. */
+const refusals = (hold: Hold) => Math.max(0, hold.attempts - (hold.authorizedCents !== undefined ? 1 : 0));
+
+/** The same work at new times, or wanted again: a new revision. Whatever was held before is gone; what the bank refused still counts. */
 async function plan(ctx: MutationCtx, hold: Hold, job: Doc<"jobs">, options: { keepRefusal?: boolean } = {}): Promise<void> {
   const now = Date.now();
   const next = await move(ctx, hold, options.keepRefusal ? "action_required" : "scheduled", {
@@ -299,7 +302,7 @@ async function plan(ctx: MutationCtx, hold: Hold, job: Doc<"jobs">, options: { k
     paymentId: undefined,
     block: undefined,
     goAhead: undefined,
-    ...(options.keepRefusal ? {} : { attempts: 0, firstTryAt: undefined, lastTryAt: undefined, refusal: undefined, problem: undefined }),
+    ...(options.keepRefusal ? {} : { attempts: refusals(hold), firstTryAt: undefined, lastTryAt: undefined, refusal: undefined, problem: undefined }),
   });
   await look(ctx, next._id);
 }
@@ -372,13 +375,17 @@ async function closeAdvanceInvoice(ctx: MutationCtx, hold: Hold, f: Facts): Prom
 async function moved(ctx: MutationCtx, hold: Hold, f: Facts): Promise<void> {
   const job = f.job!;
   if (RESERVED.has(hold.state)) {
-    if (hold.captureBefore !== undefined && hold.captureBefore >= neededUntil(job.endsAt)) {
-      const next = await move(ctx, hold, "authorized", { revision: hold.revision + 1, visitStartsAt: job.startsAt, visitEndsAt: job.endsAt, block: undefined }, { reason: "The visit moved. The hold still lasts long enough." });
+    // Once the crew has begun, the hold is for the work being done: a visit that runs long keeps it, and `tend` warns if time is short.
+    const begun = job.status !== "scheduled";
+    if (begun || (hold.captureBefore !== undefined && hold.captureBefore >= neededUntil(job.endsAt))) {
+      const next = await move(ctx, hold, "authorized", { revision: hold.revision + 1, visitStartsAt: job.startsAt, visitEndsAt: job.endsAt, block: undefined }, { reason: begun ? "The visit's times changed after it began. The hold stays." : "The visit moved. The hold still lasts long enough." });
       return tend(ctx, next, f);
     }
     return void (await start(ctx, hold, "release", hold.capturableCents ?? 0, { reason: "The visit moved to a time this hold can't cover." }));
   }
   if (job.status !== "scheduled") return void (await note(ctx, hold, { visitStartsAt: job.startsAt, visitEndsAt: job.endsAt }));
+  // As many tries as the customer was told, whatever day it is now. Their agreeing again starts over.
+  if (refusals(hold) >= MAX_ATTEMPTS) return void (await note(ctx, hold, { visitStartsAt: job.startsAt, visitEndsAt: job.endsAt }));
   // A card the bank refused for good isn't tried again because the day changed.
   const keepRefusal = hold.state === "action_required" && hold.refusal !== undefined && hold.refusal !== "temporary";
   return plan(ctx, hold, job, { keepRefusal });
@@ -752,6 +759,8 @@ export async function permissionStopped(ctx: MutationCtx, authorization: Doc<"pa
   const rows = await ctx.db
     .query("paymentHolds")
     .withIndex("by_authorization", (q) => q.eq("authorizationId", authorization._id))
+    // The newest first: what is still to come. An old plan's first visits were collected long ago.
+    .order("desc")
     .take(200);
   for (const row of rows) if (row.state !== "captured") await look(ctx, row._id);
 }
