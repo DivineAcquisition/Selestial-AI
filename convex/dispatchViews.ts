@@ -146,6 +146,9 @@ export async function jobRow(ctx: Ctx, job: Doc<"jobs">, known?: Doc<"assignment
 
 export type JobRow = Awaited<ReturnType<typeof jobRow>>;
 
+/** Many visits' rows, read side by side: one after another, each waits for the last and a busy day takes seconds. */
+const jobRows = (ctx: Ctx, jobs: Doc<"jobs">[]): Promise<JobRow[]> => Promise.all(jobs.map((job) => jobRow(ctx, job)));
+
 export async function jobsBetween(ctx: Ctx, from: number, to: number) {
   return ctx.db
     .query("jobs")
@@ -188,8 +191,7 @@ export const boardPage = companyQuery({
       .query("jobs")
       .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", args.from).lt("startsAt", args.to))
       .paginate({ ...args.paginationOpts, numItems: Math.min(Math.max(args.paginationOpts.numItems, 1), 100) });
-    const rows: JobRow[] = [];
-    for (const job of page.page) rows.push(await jobRow(ctx, job));
+    const rows = await jobRows(ctx, page.page);
     return { ...page, page: rows };
   },
 });
@@ -198,8 +200,7 @@ export const boardPage = companyQuery({
 export const board = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const rows: JobRow[] = [];
-    for (const job of await jobsBetween(ctx, args.from, args.to)) rows.push(await jobRow(ctx, job));
+    const rows = await jobRows(ctx, await jobsBetween(ctx, args.from, args.to));
     return { groups: BOARD_GROUPS, jobs: rows, truncated: rows.length === 200, total: rows.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: rows.length, atLeast: false } };
   },
 });
@@ -208,8 +209,7 @@ export const board = companyQuery({
 export const overview = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const rows: JobRow[] = [];
-    for (const job of await jobsBetween(ctx, args.from, args.to)) rows.push(await jobRow(ctx, job));
+    const rows = await jobRows(ctx, await jobsBetween(ctx, args.from, args.to));
     const ids = (pick: (row: JobRow) => boolean) => rows.filter(pick).map((row) => row.jobId);
     const tasks = [];
     for (const status of ["open", "waiting", "needs_decision"] as const) {
@@ -242,14 +242,12 @@ export const overview = companyQuery({
 export const schedule = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const jobs: JobRow[] = [];
-    for (const job of await jobsBetween(ctx, args.from, args.to)) jobs.push(await jobRow(ctx, job));
+    const jobs = await jobRows(ctx, await jobsBetween(ctx, args.from, args.to));
     const cleaners = await ctx.db
       .query("cleaners")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "ready"))
       .take(200);
-    const out = [];
-    for (const cleaner of cleaners) {
+    const out = await Promise.all(cleaners.map(async (cleaner) => {
       const windows = await ctx.db
         .query("availabilityWindows")
         .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
@@ -258,7 +256,7 @@ export const schedule = companyQuery({
         .query("timeOff")
         .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).gt("endsAt", args.from))
         .take(100);
-      out.push({
+      return {
         cleanerId: cleaner._id,
         name: cleaner.name,
         /** Weekly hours on the company's clock: weekday 0 is Sunday, minutes from midnight. */
@@ -268,8 +266,8 @@ export const schedule = companyQuery({
           ...job.crew.filter((member) => member.cleanerId === cleaner._id).map((member) => ({ jobId: job.jobId, assignmentId: member.assignmentId, kind: "accepted" as const, role: member.role, startsAt: job.startsAt, endsAt: job.endsAt })),
           ...job.offers.filter((offer) => offer.cleanerId === cleaner._id).map((offer) => ({ jobId: job.jobId, assignmentId: offer.assignmentId, kind: "offered" as const, role: offer.role, startsAt: job.startsAt, endsAt: job.endsAt })),
         ]),
-      });
-    }
+      };
+    }));
     // 200 is the most this reads. A screen that gets exactly that many says the list may be incomplete.
     return { timezone: ctx.company.timezone, travelBufferMinutes: dispatchSettings(ctx.company).travelBufferMinutes, jobs, cleaners: out, truncated: jobs.length === 200, cleanersTruncated: cleaners.length === 200, total: jobs.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: jobs.length, atLeast: false } };
   },
@@ -279,16 +277,19 @@ export const schedule = companyQuery({
 export const offersAndCoverage = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const offers = [];
-    const coverage = [];
     const jobs = await jobsBetween(ctx, args.from, args.to);
-    for (const job of jobs) {
+    const each = await Promise.all(jobs.map(async (job) => {
       const row = await jobRow(ctx, job);
+      const offers = [];
+      const coverage = [];
       for (const offer of row.offers) offers.push({ jobId: row.jobId, customer: row.customer, startsAt: row.startsAt, ...offer, messages: await delivery(ctx, offer.assignmentId) });
       for (const request of await jobCoverageRequests(ctx, job)) {
         coverage.push({ coverageRequestId: request._id, jobId: job._id, customer: row.customer, startsAt: job.startsAt, cause: request.cause, detail: request.detail ?? null, status: request.status, openedAt: request.openedAt, decideBy: request.decideBy, summary: request.summary ?? null, filledByAssignmentId: request.filledByAssignmentId ?? null, offersOut: row.offers.filter((offer) => offer.kind === "backup").length });
       }
-    }
+      return { offers, coverage };
+    }));
+    const offers = each.flatMap((one) => one.offers);
+    const coverage = each.flatMap((one) => one.coverage);
     const urgent = (
       await ctx.db
         .query("tasks")
@@ -382,13 +383,9 @@ export const liveJobs = companyQuery({
   args: range,
   handler: async (ctx, args) => {
     const now = Date.now();
-    const out = [];
     const all = await jobsBetween(ctx, args.from, args.to);
     const once = readOnce(ctx);
-    for (const job of all) {
-      if (job.status === "cancelled") continue;
-      out.push(await liveRow(once, job, now));
-    }
+    const out = await Promise.all(all.filter((job) => job.status !== "cancelled").map((job) => liveRow(once, job, now)));
     return { asOf: now, jobs: out, truncated: all.length === 200, total: all.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: all.length, atLeast: false } };
   },
 });
