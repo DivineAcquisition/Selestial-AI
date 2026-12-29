@@ -43,8 +43,8 @@ afterEach(() => {
   for (const name of ["ACTION_LINK_SECRET", "STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY", "STRIPE_CONNECT_WEBHOOK_SECRET", "APP_ORIGIN", "LINK_ORIGIN"]) delete process.env[name];
 });
 
-async function setup() {
-  const t = start();
+async function setup(limits = false) {
+  const t = start(limits);
   const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
   const place = await dispatchPlace(as, companyId);
   const jobId = await dispatchJob(as, companyId, place, { priceCents: 24000 });
@@ -580,6 +580,29 @@ describe("a busy company", () => {
     const list = await s.as.query(api.finance.invoices, { companyId: s.companyId, filter: "overdue" });
     expect(list.rows.map((row) => row.id)).toEqual([invoiceId]);
     expect(list.counts).toMatchObject({ outstanding: 1, overdue: 1, all: 1001 });
+  }, 60_000);
+
+  it("opens under Convex's limits with thousands of customers, and contracts whose fee covers their visits", async () => {
+    const s = await setup(true);
+    const invoiceId = await issued(s);
+    const { customerId, propertyId } = s.place;
+    const planId = await s.t.run((ctx) => ctx.db.insert("recurringPlans", { companyId: s.companyId, customerId, propertyId, status: "active", currentVersion: 1, timezone: "America/Chicago", horizonDays: 60, startDate: "2027-01-01", billing: "fixed_monthly", createdAt: NOW, updatedAt: NOW }));
+    for (let from = 0; from < 1600; from += 200)
+      await s.t.run(async (ctx) => {
+        const invoice = { ...fields((await ctx.db.get(invoiceId))!), publicId: undefined, jobId: undefined };
+        const job = fields((await ctx.db.get(s.jobId))!);
+        for (let i = from; i < from + 200; i += 1) {
+          const owes = await ctx.db.insert("customers", { companyId: s.companyId, name: `Customer ${i}`, kind: "home", status: "active", createdAt: NOW });
+          await ctx.db.insert("invoices", { ...invoice, customerId: owes, number: `O-${i}`, createdAt: NOW + i, updatedAt: NOW + i });
+          const jobId = await ctx.db.insert("jobs", { ...job, startsAt: job.startsAt - (i + 1) * 60_000, endsAt: job.endsAt - (i + 1) * 60_000 });
+          await ctx.db.insert("planVisits", { companyId: s.companyId, planId, date: "2027-01-05", state: "scheduled", version: 1, first: false, jobId, createdAt: NOW, updatedAt: NOW });
+        }
+      });
+    vi.setSystemTime(NOW + 20 * 86_400_000);
+    const overview = await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" });
+    expect(overview.metrics.overdue).toMatchObject({ cents: 1601 * 24000, count: 1601 });
+    expect(overview.findings.find((f) => f.id === "overdue")!.records.every((row) => !/· (Customer)?$/.test(row.label))).toBe(true);
+    expect((await s.as.query(api.finance.invoices, { companyId: s.companyId, filter: "overdue" })).rows).toHaveLength(1601);
   }, 60_000);
 
   it("offers an older visit nobody invoiced, past two hundred newer ones that were", async () => {

@@ -14,6 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, todayKey, usd } from "@/lib/app/finance";
+import { inParts } from "@/lib/app/in-parts";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { EmptyState } from "@/components/app/agentic";
 import { useQuietly } from "@/lib/app/report-failure";
@@ -254,8 +255,8 @@ function ApproveAllDialog({ rows, open, onClose }: { rows: Row[]; open: boolean;
               Cancel
             </Button>
             <Button variant="default" disabled={busy || !rows.length} onClick={() => run(async () => {
-              const result = await approveMany({ companyId, items: rows.map((r) => ({ earningId: r.id, bindsTo: r.bindsTo! })) });
-              setDone({ approved: result.approved, total: rows.length });
+              const parts = await inParts(rows.map((r) => ({ earningId: r.id, bindsTo: r.bindsTo! })), 100, (items) => approveMany({ companyId, items }));
+              setDone({ approved: parts.reduce((sum, part) => sum + part.approved, 0), total: rows.length });
             })}>
               Approve {usd(total)}
             </Button>
