@@ -83,7 +83,7 @@ export const VERIFIED_OUTCOMES: readonly Outcome[] = ["customer_confirmed", "sub
  * person-only list). The agent organises the evidence and tracks the follow-through; it proposes no
  * remedy and writes nothing to the customer.
  */
-const SERIOUS = /\b(damag\w*|broke|broken|shatter\w*|stole|stolen|theft|missing (?:jewel\w*|cash|money|item\w*)|injur\w*|hurt|unsafe|hazard\w*|bleach(?:ed)? (?:stain|my)|harass\w*|inappropriat\w*|threat\w*|assault\w*|police|lawsuit|lawyer|attorney|insurance claim|chargeback)\b/i;
+const SERIOUS = /\b(damag\w*|broke|broken|shatter\w*|stole|stolen|theft|missing (?:jewel\w*|cash|money|item\w*)|injur\w*|hurt|unsafe|hazard\w*|bleach(?:ed)? (?:stain|my)|harass\w*|inappropriat\w*|threat\w*|assault\w*|police|lawsuit|lawyer|attorney|insurance claim|chargeback)\b|\balarm (?:was not|wasn['\u2019]?t|not) (?:set|armed|on)\b|\bdoors? (?:was|were) (?:left )?unlocked\b|\b(?:they|you|crew|team|cleaners?|she|he)\b[^.?!]{0,20}\bleft (?:\w+ ){0,3}unlocked\b/i;
 
 export function seriousReason(words: string | undefined): string | null {
   if (!words) return null;

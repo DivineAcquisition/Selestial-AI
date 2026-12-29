@@ -102,10 +102,32 @@ describe("a customer with a quote", () => {
     expect(c.textsTo(PROSPECT.phone)).toHaveLength(before);
   }, 60_000);
 
-  it.each(["No thanks", "Too expensive for us", "Not interested, but thanks", "We went with another company", "Stop texting me", "Take me off your list please"])("still closes the lead for \"%s\"", async (words) => {
+  it.each(["No thanks", "Too expensive for us, no thanks", "Not interested, but thanks", "We went with another company", "Stop texting me", "Take me off your list please"])("still closes the lead for \"%s\"", async (words) => {
     const c = await quoted();
     await c.says(words);
     expect((await c.lead()).stage).toBe("lost");
+  }, 30_000);
+
+  it("asks once what is behind \"too expensive\", offers no discount, and gives the answer to a person", async () => {
+    const c = await quoted();
+    const before = c.textsTo(PROSPECT.phone).length;
+    await c.says("Too expensive for us");
+    expect(c.textsTo(PROSPECT.phone).slice(before)).toEqual(["Totally fair, thanks for telling me. Is it more than you planned to spend, or are you comparing a couple of quotes?"]);
+    expect((await c.lead()).stage).not.toBe("lost");
+    // Nobody is asked twice, whatever they say next.
+    await c.says("budget mostly, it's too expensive");
+    expect(c.textsTo(PROSPECT.phone)).toHaveLength(before + 1);
+    expect(await c.lead()).toMatchObject({ nextBy: "owner" });
+    expect((await c.escalations())[0].evidence).toEqual([expect.objectContaining({ detail: "budget mostly, it's too expensive" })]);
+  }, 30_000);
+
+  it("is given room while still deciding, and the reminders still go", async () => {
+    const c = await quoted();
+    const before = c.textsTo(PROSPECT.phone).length;
+    await c.says("give me till the weekend, need to talk to my wife");
+    expect(c.textsTo(PROSPECT.phone).slice(before)).toEqual(["No rush at all. Is there anything I can clear up, like what's included or the timing?"]);
+    expect(await c.waiting()).toMatchObject([{ purpose: "quote" }]);
+    expect(await c.escalations()).toEqual([]);
   }, 30_000);
 
   it("says yes by text and gets busy: after being pointed to the page, the reminders still go", async () => {

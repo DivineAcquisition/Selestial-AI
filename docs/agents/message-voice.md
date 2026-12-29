@@ -50,6 +50,23 @@ never given to an agent.
 - **Payment texts** say who they are from and which clean they are for, and get a little firmer. They never name a fee.
 - **Late or locked out.** The task a person gets has the words to send the client. Nothing goes by itself.
 
+- **Price concerns and deciding.** "Too expensive" about a quote gets one question (their budget, or comparing quotes?), and
+  "still deciding" gets a "no rush". What they answer goes to a person. Sales offers no discount. "Too expensive, no thanks"
+  still closes the lead.
+- **Nobody came.** A no-show gets its own apology, not "it wasn't right after your visit".
+- **No secrets in a text.** An agent never asks for a card number or an entry code in a message.
+
+### The review set
+
+`tests/fixtures/customer-texts.json` has 129 invented conversations from the owner's research into how cleaning customers
+write (December 29, 2026). `convex/reviewSetReading.test.ts` runs every customer line through the rules that read a text
+when no model does, with complete lists of what counts as a complaint, a cancellation, a move or a stop, and every
+company line through the rules above. It is for evaluation: no agent is given it and nothing is trained on it. The
+research notes, sources and raw captures stay out of the repository, because they name real people and businesses.
+
+Words that mislead a single-word reader are in `lib/messaging/customerWords.ts`: "I completely forgot" isn't a complaint,
+and "our last company broke a lamp" isn't a claim against this one.
+
 ### Visit reminders
 
 Two workflow templates (`lib/workflows/custom/templates.ts`); a company uses one of them, once it publishes it:
