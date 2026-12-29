@@ -79,12 +79,20 @@ export async function referralFor(ctx: Ctx, settings: Pick<BookingSettings, "cap
       .take(50);
     if (homes.some((home) => line(home.address.line1) === line(session.address!.line1) && normalizePostalCode(home.address.postalCode) === normalizePostalCode(session.address!.postalCode))) return null;
   }
-  if (!email) return code;
-  const same = await ctx.db
-    .query("customers")
-    .withIndex("by_company_email", (q) => q.eq("companyId", session.companyId).eq("email", email))
-    .take(5);
-  for (const customer of same) {
+  // Someone the company already serves is not new to it because they typed another email: their phone finds them too.
+  const byEmail = email
+    ? await ctx.db
+        .query("customers")
+        .withIndex("by_company_email", (q) => q.eq("companyId", session.companyId).eq("email", email))
+        .take(5)
+    : [];
+  const byPhone = phone
+    ? await ctx.db
+        .query("customers")
+        .withIndex("by_company_phone_key", (q) => q.eq("companyId", session.companyId).eq("phoneKey", phone))
+        .take(5)
+    : [];
+  for (const customer of [...byEmail, ...byPhone.filter((row) => !byEmail.some((same) => same._id === row._id))]) {
     const counted = await ctx.db
       .query("referrals")
       .withIndex("by_company_referred", (q) => q.eq("companyId", session.companyId).eq("referredId", customer._id))

@@ -201,6 +201,8 @@ async function act(ctx: MutationCtx, c: Context): Promise<void> {
       await applyOptOut(ctx, sequence, "reply");
       // From another address or one that failed the sender checks: honoured all the same, and a person sees why.
       if (!c.theirs) await taskForPerson(ctx, { org, key: `prospector:reply:${c.message._id}`, title: `${org.name}: an opt-out from another address`, nextAction: `An email from ${c.message.from ?? "another address"} asked not to be contacted, so ${contact.email ?? "the person written to"} was opted out. Check it was meant.`, now });
+      // "Don't email me, call me": no email goes to them again, and a person hears that they still want to talk.
+      else if (reading.wantsPerson) await taskForPerson(ctx, { org, key: `prospector:reply:${c.message._id}`, title: `${org.name}: asked to be reached another way`, nextAction: `${who} asked not to be emailed, so Prospector won't write to them again, but may still want to talk. Read the reply and get in touch only the way they asked.`, now });
       return;
     case "complaint":
       // Honoured as an opt-out at once, and a person reads it: Prospector never answers a complaint itself.
