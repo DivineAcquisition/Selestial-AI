@@ -41,7 +41,7 @@ describe("reading the settings", () => {
 
   it("never gives one host two meanings", () => {
     const map = hostMap({ NEXT_PUBLIC_SITE_ORIGIN: "https://example.test", APP_ORIGIN: "https://www.example.test", LINK_ORIGIN: "https://example.test" });
-    expect(map).toEqual({ public: "https://example.test" });
+    expect(map).toEqual({ public: "https://example.test", updates: "https://updates.example.test" });
   });
 
   it("reads a host name from an origin or a Host header", () => {
@@ -463,7 +463,24 @@ describe("the founding host", () => {
 });
 
 describe("the updates host", () => {
-  const U = hostMap({ ...SETTINGS, UPDATES_ORIGIN: "https://updates.example.test" });
+  // No setting of its own: SETTINGS doesn't name it.
+  const U = FULL;
+  it("is known without a setting, and with one written so it can't be read", () => {
+    for (const value of [undefined, "", "updates.example.test", "https://updates.example.test/updates", '"https://updates.example.test"', "https://www.example.test"]) expect(hostMap({ ...SETTINGS, UPDATES_ORIGIN: value }).updates, String(value)).toBe("https://updates.example.test");
+    expect(hostMap({ ...SETTINGS, UPDATES_ORIGIN: "https://news.example.test" }).updates).toBe("https://news.example.test");
+  });
+  it("is left to the page's own address on a preview, on a computer, and before the site has a name", () => {
+    expect(hostMap({ ...SETTINGS, VERCEL_ENV: "production" }).updates).toBe("https://updates.example.test");
+    expect(hostMap({ ...SETTINGS, VERCEL_ENV: "preview" }).updates).toBeUndefined();
+    expect(hostMap({ NEXT_PUBLIC_SITE_ORIGIN: "http://localhost:3000" }).updates).toBeUndefined();
+    expect(hostMap({ APP_ORIGIN: "https://app.example.test" }).updates).toBeUndefined();
+    expect(hostMap({ ...SETTINGS, DOCS_ORIGIN: "https://updates.example.test" }).updates).toBeUndefined();
+  });
+  it("never shows a page of the main site", () => {
+    for (const path of ["/pricing", "/agents/sales", "/privacy", "/book-a-call", "/nothing-here"]) expect(get("updates.example.test", path, U), path).toEqual(goesTo("https://updates.example.test/"));
+    for (const path of ["/", "/pricing", "/2026-12-28", "/updates"]) expect(JSON.stringify(get("updates.example.test", path, U)), path).not.toContain('"next"');
+    expect(get("updates.example.test", "/sitemap.xml", U)).toEqual(goesTo("https://www.example.test/sitemap.xml"));
+  });
   it("shows every week at its root and one week at its Monday", () => {
     expect(get("updates.example.test", "/", U)).toEqual({ kind: "rewrite", to: "/updates", noindex: false });
     expect(get("updates.example.test", "/2026-12-28", U)).toEqual({ kind: "rewrite", to: "/updates/2026-12-28", noindex: false });
@@ -474,15 +491,15 @@ describe("the updates host", () => {
     for (const host of ["www.example.test", "app.example.test", "docs.example.test", "hq.example.test", "beta.example.test"]) expect(get(host, "/updates", U), host).toEqual(goesTo("https://updates.example.test/"));
     expect(hrefFor("/updates/2026-12-28#note", U)).toBe("https://updates.example.test/2026-12-28#note");
   });
-  it("sends everything else to the host it belongs to, and never replays a form", () => {
+  it("sends the workspace and the guides to their own hosts, and never replays a form", () => {
     expect(get("updates.example.test", "/app/agents/sales/pipeline", U)).toEqual(goesTo("https://app.example.test/app/agents/sales/pipeline"));
     expect(get("updates.example.test", "/changelog", U, "?audience=developers")).toEqual(goesTo("https://docs.example.test/changelog?audience=developers"));
-    expect(get("updates.example.test", "/privacy", U)).toEqual(goesTo("https://www.example.test/privacy"));
     expect(decide({ host: "updates.example.test", pathname: "/updates", method: "POST" }, U).kind).toBe("not_found");
   });
-  it("before its address is set, the pages are read wherever they are asked for", () => {
-    expect(get("www.example.test", "/updates/2026-12-28")).toEqual(serves(false));
-    expect(hrefFor("/updates", FULL)).toBe("/updates");
+  it("on a preview, the pages are read wherever they are asked for", () => {
+    const preview = hostMap({ ...SETTINGS, VERCEL_ENV: "preview" });
+    expect(get("www.example.test", "/updates/2026-12-28", preview)).toEqual(serves(false));
+    expect(hrefFor("/updates", preview)).toBe("/updates");
   });
 });
 
