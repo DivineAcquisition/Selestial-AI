@@ -25,7 +25,7 @@ const ads = [
 const sizes = { '1080x1350': [1080,1350], '1080x1080': [1080,1080] };
 
 function html(ad, w, h) {
-  const sq = w === h, ramp = auras[ad.aura], panelH = sq ? 430 : 600;
+  const sq = w === h, ramp = auras[ad.aura], panelH = sq ? 540 : 600;
   return `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:I;src:url(${font}) format('woff2');font-weight:100 900}
 *{margin:0;padding:0;box-sizing:border-box}
