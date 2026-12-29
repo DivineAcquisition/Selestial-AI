@@ -10,7 +10,7 @@ People notice these without anyone turning anything on:
 2. A cleaner whose accepted visits are taken away by a Sales plan is told. One text for the whole change.
 3. Customer emails carry the public business name, a button that says what it does, and a small "Powered by Selestial".
 4. A booking's earlier links keep working. The confirmation page says how to prepare.
-5. A late-arrival to-do closes when the cleaner arrives or is replaced.
+5. Every notice of a visit's time is checked as it goes, a company's own workflow texts included.
 6. "Tell the office" and "Acknowledge the customer" are two switches on a booking form. Today's behaviour is kept.
 7. Settings › Notifications has Customers, Contractors and Office beside My notifications. Automatic notices read "Off".
 8. Nobody is asked how a visit went while they have a concern open.
