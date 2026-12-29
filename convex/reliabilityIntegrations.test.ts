@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
-import { NOW, start, type T } from "../tests/harness";
+import { company, NOW, start, type T } from "../tests/harness";
 import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, signed } from "../tests/highlevelHarness";
 import { at, connect, DAY, ENV, fakeJobber, INVOICES, onOperate, records, settle, synced } from "../tests/jobberFake";
 import { flush, qualitySetup } from "../tests/qualityHarness";
@@ -126,6 +126,7 @@ describe("Reliability: keeping Jobber in sync", () => {
     const runs = await t.run(async (ctx) => (await ctx.db.query("jobberSyncRuns").collect()).filter((run) => run.kind === "reconcile"));
     expect({ runs: runs.length, before: before > 0 }).toEqual({ runs: 1, before: true });
   });
+
 });
 
 describe("Reliability: reading HighLevel", () => {
@@ -203,5 +204,33 @@ describe("Reliability: reading HighLevel", () => {
     }
     expect((await hlConnection(s)).status).toBe("connected");
     expect({ state: (await hlConnection(s)).history!.state, read: (await hlMessages(s)).length }).toEqual({ state: "done", read: 24 });
+  });
+
+});
+
+describe("Reliability: Google work", () => {
+  let t: T;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    t = start();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("starts a small company's Google work within minutes while another has hundreds of jobs waiting", async () => {
+    const busy = await company(t, "owner-busy", "Busy Cleaning");
+    const small = await company(t, "owner-small", "Small Cleaning");
+    const queue = (companyId: Id<"companies">, key: string, at: number) => t.run((ctx) => ctx.db.insert("googleJobs", { companyId, kind: "travel_refresh", key, status: "queued", payload: "{}", attempts: 0, nextAt: at, createdAt: at, updatedAt: at }));
+    for (let i = 0; i < 600; i += 1) await queue(busy.companyId, `busy-${i}`, NOW - HOUR + i);
+    const mine = await queue(small.companyId, "small", NOW - 1000);
+    let minutes = 0;
+    while (minutes < 40 && (await t.run((ctx) => ctx.db.get(mine)))!.status === "queued") {
+      vi.setSystemTime(Date.now() + 60_000);
+      await t.mutation(internal.googleWork.tick, {});
+      minutes += 1;
+    }
+    expect(minutes).toBeLessThanOrEqual(5);
+    // The busy company is not slowed down for it: it still starts its share every minute.
+    expect(await t.run(async (ctx) => (await ctx.db.query("googleJobs").collect()).filter((job) => job.companyId === busy.companyId && job.status === "running").length)).toBeGreaterThanOrEqual(25 * (minutes - 1));
   });
 });
