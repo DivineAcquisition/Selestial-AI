@@ -40,7 +40,7 @@ import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onb
 import { settleSetupPurchase } from "./lib/setup/continue";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
-import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
+import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, holdsBackNext, monthStart } from "./lib/billing/autoTopUp";
 import { cardReadable, cardStatus } from "./lib/billing/card";
 import { createPlatformPortalSession, stripeConfig } from "./lib/finance/stripe";
 import { portalConfiguration, stripePortalUrl } from "./lib/billing/portal";
@@ -1044,6 +1044,10 @@ export const intentUnknown = internalMutation({
     if (attempts >= UNKNOWN_RETRY.length) {
       await ctx.db.patch(intent._id, { stage: "failed", unconfirmed: true, problem: UNCONFIRMED, updatedAt: now });
       await recordEvent(ctx, { companyId: intent.companyId, type: `billing.${intent.kind}_failed`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null, unconfirmed: true } });
+      if (intent.automatic) {
+        const account = await accountFor(ctx, intent.companyId, intent.env);
+        if (account) await notify(ctx, account, "auto_top_up_failed", "We couldn't confirm an automatic credit top-up with billing, so it may or may not have been charged. It shows under open purchases in Billing, and no other one is bought while we check.");
+      }
       return false;
     }
     await ctx.db.patch(intent._id, { attempts: attempts + 1, problem: UNCONFIRMED_SO_FAR, updatedAt: now });
@@ -1429,8 +1433,24 @@ export const autoTopUpConfirm = internalMutation({
   },
 });
 
-/** Automatic top-ups still running, or done so recently that the balance may not show them yet. */
-const AUTO_TOP_UP_SETTLING = 15 * MINUTE;
+/**
+ * This company's automatic top-ups that matter now: `used` this calendar month, and whether an earlier one holds back the
+ * next (lib/billing/autoTopUp.ts). They are read from before the month too, back to the Owner's agreement: one opened as
+ * the month turned, or never paid, still counts in the new one.
+ */
+async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billingAccounts">, now: number): Promise<{ used: number; holding: "busy" | "owed" | null }> {
+  const month = monthStart(now);
+  const since = Math.min(month, now - OPEN_PURCHASE_WINDOW, account.controls.autoTopUp.authorizedAt ?? now);
+  const rows = (
+    await ctx.db
+      .query("billingIntents")
+      .withIndex("by_company_created", (q) => q.eq("companyId", account.companyId).gte("createdAt", since))
+      .collect()
+  ).filter((row) => row.automatic && row.env === account.env);
+  const paidInvoices = new Set(account.invoices.filter((invoice) => invoice.status === "paid" && invoice.stripeId).map((invoice) => invoice.stripeId!));
+  const holds = rows.map((row) => holdsBackNext(row, { now, window: OPEN_PURCHASE_WINDOW, paidInvoices }));
+  return { used: rows.filter((row) => row.stage === "done" && row.createdAt >= month).length, holding: holds.includes("owed") ? "owed" : holds.includes("busy") ? "busy" : null };
+}
 
 /**
  * After billing sync: buys one approved credit pack when the Owner's automatic top-up says to, within the limits they
@@ -1456,16 +1476,9 @@ async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">,
   }
   const member = await ctx.db.get(policy.authorizedBy);
   if (!member || member.companyId !== account.companyId) return;
-  const recent = await ctx.db
-    .query("billingIntents")
-    .withIndex("by_company_created", (q) => q.eq("companyId", account.companyId).gte("createdAt", monthStart(now)))
-    .collect();
-  const automatic = recent.filter((row) => row.automatic && row.env === account.env);
-  const busy = automatic.some((row) => row.stage === "previewing" || row.stage === "submitting" || row.stage === "awaiting_confirmation" || (row.stage === "done" && now - row.updatedAt < AUTO_TOP_UP_SETTLING));
-  if (busy) return;
-  // A top-up that couldn't be paid stops the next until the Owner deals with it: no retry loop on a failing card.
-  if (automatic.some((row) => row.stage === "payment_needed")) return;
-  const used = automatic.filter((row) => row.stage === "done").length;
+  // One still on its way, unconfirmed or unpaid stops the next: nothing is bought twice, and a failing card isn't tried in a loop.
+  const { used, holding } = await automaticTopUps(ctx, account, now);
+  if (holding) return;
   if (used >= Math.min(policy.maxPerMonth, AUTO_TOP_UP_MAX_PER_MONTH)) return;
   const intentId = await ctx.db.insert("billingIntents", { companyId: account.companyId, env: account.env, kind: "top_up", planId: pack.planId, quantity: pack.credits, memberId: member._id, stage: "previewing", automatic: true, createdAt: now, updatedAt: now });
   await recordEvent(ctx, { companyId: account.companyId, type: "billing.auto_top_up_started", actor: { kind: "system" }, subject: { table: "billingIntents", id: intentId }, data: { credits: pack.credits, below: policy.belowCredits, remaining } });
@@ -1515,11 +1528,7 @@ export const creditAutoTopUp = ownerQuery({
     if (!account) return null;
     const policy = account.controls.autoTopUp;
     const now = Date.now();
-    const intents = await ctx.db
-      .query("billingIntents")
-      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gte("createdAt", monthStart(now)))
-      .collect();
-    const automatic = intents.filter((row) => row.automatic && row.env === state.env);
+    const { used, holding } = await automaticTopUps(ctx, account, now);
     const member = policy.authorizedBy ? await ctx.db.get(policy.authorizedBy) : null;
     return {
       enabled: policy.enabled,
@@ -1529,8 +1538,8 @@ export const creditAutoTopUp = ownerQuery({
       wording: policy.enabled ? (policy.wording ?? null) : null,
       authorizedAt: policy.enabled ? (policy.authorizedAt ?? null) : null,
       authorizedBy: policy.enabled && member ? member.name : null,
-      usedThisMonth: automatic.filter((row) => row.stage === "done").length,
-      waitingForPayment: automatic.some((row) => row.stage === "payment_needed"),
+      usedThisMonth: used,
+      waitingForPayment: holding === "owed",
       packs: isFreeAutumnPlan(account.autumnPlanId) ? [] : topUpPacks().map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents })),
       hasPlan: !!account.plan && !isFreeAutumnPlan(account.autumnPlanId),
       cardValid: cardStatus(account.card, now) === "valid",

@@ -8,12 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, NOW, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { creditAutoTopUpWording } from "./lib/billing/autoTopUp";
 import { setAutumnTransportForTests } from "./lib/billing/autumn";
 
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 const sync = (t: T, companyId: Id<"companies">) => t.action(internal.billing.syncCompany, { companyId });
+const attaches = () => billing.state.calls.filter((call) => call.path === "/v1/billing.attach");
+const PACK = { credits: 480, priceCents: 2_500 };
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Billing tests must use mocked providers; live network is disabled."); }));
@@ -136,5 +139,78 @@ describe("two billing reads in flight at once", () => {
     // Each event is kept once, and a burst ends in a few reads, never one for every repeat.
     expect(after.webhooks).toBe(3);
     expect(billing.state.calls.filter((call) => call.path === "/v1/customers.get_or_create").length).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("automatic top-ups when the month turns", () => {
+  beforeEach(() => { process.env.BILLING_TOP_UP_PACKS = "on"; });
+
+  async function setUp(at: number) {
+    vi.setSystemTime(at);
+    const t = start();
+    const owner = await company(t, "owner-a", "Alpha Cleaning");
+    billing.seed(owner.companyId, { plan: "operate", grant: 1000, periodEnd: at + 20 * 86_400_000 });
+    await sync(t, owner.companyId);
+    await t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch(account._id, { card: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2030, checkedAt: at } });
+    });
+    const wording = creditAutoTopUpWording({ pack: PACK, belowCredits: 100, maxPerMonth: 3 });
+    await owner.as.mutation(api.billing.setCreditAutoTopUp, { companyId: owner.companyId, enabled: true, credits: 480, belowCredits: 100, maxPerMonth: 3, wording });
+    return { t, ...owner, customer: billing.customerFor(`company_${owner.companyId}`) };
+  }
+  const automatic = (t: T) => t.run(async (ctx) => (await ctx.db.query("billingIntents").collect()).filter((row) => row.automatic));
+
+  it("a top-up that couldn't be charged in March still holds back the next one in April", async () => {
+    const lastDay = Date.UTC(2027, 2, 31, 22, 0);
+    const s = await setUp(lastDay);
+    s.customer.cardOnFile = false;
+    s.customer.usage = 950;
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect((await automatic(s.t)).map((row) => row.stage)).toEqual(["payment_needed"]);
+    vi.setSystemTime(Date.UTC(2027, 3, 1, 1, 0));
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect((await automatic(s.t)).map((row) => row.stage)).toEqual(["payment_needed"]);
+    expect(await s.as.query(api.billing.creditAutoTopUp, { companyId: s.companyId })).toMatchObject({ waitingForPayment: true, usedThisMonth: 0 });
+    // Paid: the next dip buys again.
+    billing.payCheckout(s.companyId);
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    s.customer.purchasedUsed = 480;
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect((await automatic(s.t)).map((row) => row.stage)).toEqual(["done", "done"]);
+  });
+
+  it("one dip at midnight buys one pack, not one for each month", async () => {
+    const s = await setUp(Date.UTC(2027, 2, 31, 23, 59, 58));
+    s.customer.usage = 950;
+    billing.state.deferCredits = true;
+    await sync(s.t, s.companyId);
+    await s.t.finishInProgressScheduledFunctions();
+    expect(await automatic(s.t)).toHaveLength(1);
+    vi.setSystemTime(Date.UTC(2027, 3, 1, 0, 0, 5));
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(await automatic(s.t)).toHaveLength(1);
+    expect(attaches()).toHaveLength(1);
+  });
+
+  it("a top-up billing never answered about holds back the next one until it is known", async () => {
+    const s = await setUp(Date.UTC(2027, 2, 10, 12, 0));
+    s.customer.usage = 950;
+    billing.state.outage = "server";
+    billing.state.outageOps = ["/v1/billing.attach"];
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect((await automatic(s.t)).map((row) => [row.stage, row.unconfirmed ?? false])).toEqual([["failed", true]]);
+    billing.state.outage = "none";
+    vi.setSystemTime(Date.now() + 3 * 3_600_000);
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(await automatic(s.t)).toHaveLength(1);
   });
 });

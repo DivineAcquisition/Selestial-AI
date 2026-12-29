@@ -25,3 +25,26 @@ export function monthStart(at: number): number {
   const date = new Date(at);
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
 }
+
+/** After an automatic top-up is accepted, this long is left for the balance to show it. */
+const SETTLING_MS = 15 * 60_000;
+
+/** An automatic top-up, as far as the next one is concerned. `stripeInvoiceId`: the invoice Autumn named for it. */
+export type EarlierTopUp = { stage: string; unconfirmed?: boolean; fulfilledAt?: number; createdAt: number; updatedAt: number; stripeInvoiceId?: string };
+
+/**
+ * Whether an earlier automatic top-up holds back the next one, whatever month it was opened in:
+ *
+ *   busy   it is on its way, it was charged and its credits haven't shown yet, or billing never said whether it went
+ *          through. It may have been paid for, so nothing is bought on top of it. Past `window` its invoice is no longer
+ *          looked for, and it stops counting.
+ *   owed   it couldn't be charged. It waits until it is paid, so a card that fails is never tried in a loop.
+ */
+export function holdsBackNext(row: EarlierTopUp, input: { now: number; window: number; paidInvoices: ReadonlySet<string> }): "busy" | "owed" | null {
+  if (row.stage === "payment_needed") return row.stripeInvoiceId !== undefined && input.paidInvoices.has(row.stripeInvoiceId) ? null : "owed";
+  if (row.stage === "done" && input.now - row.updatedAt < SETTLING_MS) return "busy";
+  if (input.now - row.createdAt >= input.window) return null;
+  if (row.stage === "done") return row.fulfilledAt === undefined ? "busy" : null;
+  if (row.stage === "failed") return row.unconfirmed ? "busy" : null;
+  return "busy";
+}
