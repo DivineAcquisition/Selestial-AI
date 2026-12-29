@@ -238,6 +238,7 @@ describe("Prospector · campaigns", () => {
     await drainScheduled(t);
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...row } = (await ctx.db.get(id))!;
+      void [_id, _creationTime];
       for (let i = 0; i < 500; i += 1) await ctx.db.insert("prospectorCampaigns", { ...row, updatedAt: row.updatedAt - 1000, keepFinding: { on: false, weeklyTarget: 5 } });
       await ctx.db.patch(id, { keepFinding: { on: true, weeklyTarget: 5 } });
     });

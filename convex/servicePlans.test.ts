@@ -98,6 +98,7 @@ describe("Service plans", () => {
     const { planId } = await weekly(large.as, large.companyId);
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...plan } = (await ctx.db.get(planId))!;
+      void [_id, _creationTime];
       for (let i = 0; i < 120; i += 1) await ctx.db.insert("servicePlans", { ...plan, startTime: `${String(6 + (i % 12)).padStart(2, "0")}:${i % 2 ? "30" : "00"}` });
     });
     const next = await company(t, "owner-b", "Bravo Cleaning");

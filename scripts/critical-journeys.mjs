@@ -30,8 +30,15 @@ export function plan(args) {
   return [server, ...(args.includes("--quick") ? [] : browser), ...(args.includes("--stress") ? [stress] : [])];
 }
 
+/** What was asked for that this command doesn't know. It runs nothing then: these suites take many minutes. */
+export const unknownOptions = (args) => args.filter((arg) => !["--quick", "--stress"].includes(arg));
+
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
+  if (unknownOptions(process.argv.slice(2)).length) {
+    console.error("Usage: npm run test:critical [-- --quick | --stress]\n--quick leaves out the browser journeys. --stress adds the stress suite.");
+    process.exit(2);
+  }
   const results = plan(process.argv.slice(2)).map((suite) => {
     console.log(`\n== ${suite.name}`);
     const started = Date.now();

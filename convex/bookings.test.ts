@@ -110,6 +110,7 @@ describe("bookings", () => {
     // 50 bookings that never made it there and were cancelled since, and one whose first try has just failed.
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...row } = (await ctx.db.get(bookingId))!;
+      void [_id, _creationTime];
       for (let i = 0; i < 50; i += 1) await ctx.db.insert("bookings", { ...row, status: "cancelled", handoff: { state: "failed", attempts: 10, problem: "This service is no longer offered." }, updatedAt: NOW - 86_400_000 });
       await ctx.db.patch(bookingId, { status: "confirmed", handoff: { state: "failed", attempts: 1, problem: "Try again." }, updatedAt: NOW - 120_000 });
     });

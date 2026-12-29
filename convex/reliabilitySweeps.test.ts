@@ -354,6 +354,7 @@ describe("a file that was quarantined and deleted", () => {
     const storageId = await heldFile(t, companyId);
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...held } = (await ctx.db.query("fileChecks").first())!;
+      void [_id, _creationTime];
       for (let i = 0; i < 100; i += 1) await ctx.db.insert("fileChecks", { ...held, updatedAt: NOW - 40 * DAY, deletedAt: NOW - 40 * DAY });
     });
     vi.setSystemTime(NOW + 31 * DAY);

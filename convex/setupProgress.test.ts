@@ -54,6 +54,7 @@ describe("setup progress", () => {
     await as.mutation(api.setup.enter, { companyId });
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...setup } = (await ctx.db.query("companySetups").collect())[0];
+      void [_id, _creationTime];
       for (let i = 0; i < 2000; i += 1) await ctx.db.insert("companySetups", { ...setup, companyId: first.companyId, milestones: { startedAt: NOW - 86_400_000 + i, firstReviewedAt: NOW, firstActionAt: NOW, firstPublishedAt: NOW } });
     });
     await agentMessage(t, companyId, NOW + 7_200_000);

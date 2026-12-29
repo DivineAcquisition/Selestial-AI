@@ -414,8 +414,8 @@ export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSes
   if (!Number.isFinite(startsAt) || startsAt <= Date.now()) throw userError("Choose a time that hasn't passed.");
   const pair = session.quote.pair;
   if (pair && (followUpAt === undefined || !Number.isFinite(followUpAt) || followUpAt <= startsAt)) throw userError("Choose a time for the second visit too, after the first.");
-  session = await onPaidInvoice(ctx, session);
-  const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
+  const { invoiceId } = await onPaidInvoice(ctx, session);
+  const invoice = invoiceId ? await ctx.db.get(invoiceId) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   if (!invoice || invoice.status === "void" || !payment || payment.status !== "succeeded" || payment.refundedCents >= payment.amountCents) throw userError("This booking's payment was refunded or its invoice was closed, so no visit was made. Agree a new booking with the customer.");
   const company = (await ctx.db.get(session.companyId))!;

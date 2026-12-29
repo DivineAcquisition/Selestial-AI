@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { cleanEnv, plan } from "./critical-journeys.mjs";
+import { cleanEnv, plan, unknownOptions } from "./critical-journeys.mjs";
 import { MANUAL_CHECKS } from "./release-readiness.mjs";
 
 describe("the local critical journeys", () => {
@@ -17,6 +17,11 @@ describe("the local critical journeys", () => {
     expect(files([])).toHaveLength(4);
     expect(files(["--quick"])).toHaveLength(2);
     expect(files(["--stress"])).toHaveLength(5);
+  });
+
+  it("starts nothing for an option it doesn't know", () => {
+    expect(unknownOptions(["--quick", "--stress"])).toEqual([]);
+    expect(unknownOptions(["--help", "--quick"])).toEqual(["--help"]);
   });
 });
 

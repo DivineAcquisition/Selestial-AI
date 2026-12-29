@@ -707,6 +707,7 @@ describe("Texting launch fixes", () => {
     // 1,000 numbers already charged for this month, registered before one that is not.
     await t.run(async (ctx) => {
       const { _id, _creationTime, setupId, ...row } = (await ctx.db.get(requestId))!;
+      void [_id, _creationTime, setupId];
       for (let i = 0; i < 1000; i += 1) await ctx.db.insert("textingRequests", { ...row, requestedAt: row.requestedAt - 1000 + i, feeMonth: "2026-12" });
     });
     vi.setSystemTime(Date.UTC(2026, 11, 2, 15));

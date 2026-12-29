@@ -440,7 +440,9 @@ describe("Marketing execution", () => {
     // 200 other companies' authorizations, all ending sooner than this one's.
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...campaign } = (await ctx.db.get(campaignId))!;
+      void [_id, _creationTime];
       const { _id: _auth, _creationTime: _at, ...auth } = (await ctx.db.query("marketingAdAuthorizations").first())!;
+      void [_auth, _at];
       for (let i = 0; i < 200; i += 1) {
         const other = await ctx.db.insert("marketingCampaigns", { ...campaign, alias: `other-${i}`, trackingCode: `other-${i}`, execution: { ...campaign.execution!, state: "paused" } });
         await ctx.db.insert("marketingAdAuthorizations", { ...auth, campaignId: other, key: `other-${i}`, terms: { ...auth.terms, endsAt: auth.terms.endsAt - DAY } });

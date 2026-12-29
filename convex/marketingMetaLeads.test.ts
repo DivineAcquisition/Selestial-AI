@@ -428,6 +428,7 @@ describe("when something goes wrong", () => {
     const other = await company(t, "owner-other", "Other Cleaning");
     await t.run(async (ctx) => {
       const { _id, _creationTime, ...held } = (await ctx.db.query("marketingLeadDeliveries").first())!;
+      void [_creationTime];
       await ctx.db.delete(_id);
       for (let i = 0; i < 500; i += 1) await ctx.db.insert("marketingLeadDeliveries", { ...held, companyId: other.companyId, leadId: `other-${i}`, pageId: "999" });
       await ctx.db.insert("marketingLeadDeliveries", held);
