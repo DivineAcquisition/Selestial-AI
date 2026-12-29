@@ -971,16 +971,18 @@ export const archive = managerMutation({
  * weekly target and the campaign's monthly limit. Its ready matches are enrolled within the approval (prospectorWork).
  */
 export const keepFinding = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // Every active campaign, a page at a time. Starting a search moves its campaign to the end of the list, so a later page may
+  // meet it again: one search a week each, by its key.
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => {
     const now = Date.now();
     const week = Math.floor(now / (7 * DAY));
-    const rows = (
-      await ctx.db
-        .query("prospectorCampaigns")
-        .withIndex("by_status", (q) => q.eq("status", "active"))
-        .take(500)
-    ).filter((row) => row.keepFinding.on && approvalCurrent(row));
+    const page = await ctx.db
+      .query("prospectorCampaigns")
+      .withIndex("by_status", (q) => q.eq("status", "active"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.prospectorCampaigns.keepFinding, { cursor: page.continueCursor });
+    const rows = page.page.filter((row) => row.keepFinding.on && approvalCurrent(row));
     let queued = 0;
     for (const row of rows) {
       const company = await ctx.db.get(row.companyId);
