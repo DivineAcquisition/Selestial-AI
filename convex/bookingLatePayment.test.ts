@@ -6,10 +6,10 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, giveDetails, records, see, startBooking, toAccepted } from "../tests/bookingHarness";
+import { accept, ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, giveDetails, records, see, startBooking, toAccepted } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, start } from "../tests/harness";
-import { HALF } from "../tests/offerHarness";
+import { chooseOn, DEEP, HALF, offerToo, openDay, shopWith, STANDARD, toCalendar } from "../tests/offerHarness";
 import { api, internal } from "./_generated/api";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
@@ -71,4 +71,32 @@ it("finds out that a second card worked when the first was declined and no notic
   const { payments, invoices } = await records(t, c.companyId);
   expect(payments).toMatchObject([{ status: "succeeded", amountCents: 7000 }]);
   expect(invoices).toMatchObject([{ totals: { paidCents: 7000 } }]);
+});
+
+// The same $40 is due for both services, so only the price says that it was paid for something else.
+it("gives a deposit to a person when the service changed to one with another price, and never bills the old one", async () => {
+  const stripe = fakeStripe();
+  setStripeTransportForTests(stripe.fetch);
+  const { t, c } = await shopWith(DEEP(), { cleaners: 3 });
+  const soon = async () => { for (let i = 0; i < 8; i += 1) { vi.advanceTimersByTime(5); await t.finishInProgressScheduledFunctions(); } };
+  await connectStripe(c, stripe, soon);
+  await choosePolicy(c, { id: "forty", label: "Deposit", kind: "deposit_fixed", cents: 4000, balanceTerms: "Invoiced after the visit" });
+  const standard = await offerToo(c, STANDARD());
+  const token = await toCalendar(t, c);
+  await chooseOn(t, token, await openDay(t, token, 1));
+  await accept(t, token);
+  await giveDetails(t, token);
+  await t.mutation(api.bookingSessions.startPayment, { token, clientKey: "late-notice-key-0001" });
+  await soon();
+  stripe.settle([...stripe.state.intents.keys()].at(-1)!, "succeeded");
+  await t.mutation(api.bookingSessions.selectService, { token, serviceKey: standard, addOns: [], answers: {} });
+  await accept(t, token);
+  await soon();
+
+  expect(await see(t, token)).toMatchObject({ status: "needs_attention", quote: { grandTotalCents: 16000 } });
+  const { jobs, invoices, payments, tasks } = await records(t, c.companyId);
+  expect(jobs).toEqual([]);
+  expect(invoices).toMatchObject([{ status: "void", totals: { totalCents: 24000, paidCents: 4000 } }]);
+  expect(payments).toMatchObject([{ status: "succeeded", amountCents: 4000 }]);
+  expect(tasks.map((task) => task.title)).toContain("Paid booking needs a person: Dana Whitfield");
 });
