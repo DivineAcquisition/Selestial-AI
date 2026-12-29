@@ -277,6 +277,20 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     expect(await asked(t, "recruiterOnboarding:execute")).toContainEqual({ onboardingId, key: "application", version: 1 });
   });
 
+  it("goes on building a paid company's workspace past 50 that are suspended", async () => {
+    const t = start();
+    const [suspended, paid] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    await t.run((ctx) => ctx.db.patch(suspended.companyId, { suspendedAt: NOW - DAY }));
+    const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    const [intentId] = await rows(t, "billingIntents", 1, () => ({ companyId: paid.companyId, env: "sandbox", kind: "plan_change", stage: "done", memberId: by, createdAt: NOW, updatedAt: NOW }) as never);
+    const setup = (companyId: Id<"companies">, at: number) => ({ companyId, status: "entered", step: "plan", methods: [], secondary: [], answers: {}, skipped: [], revision: 1, attempt: { intentId, memberId: by, plan: "operate", revision: 1, inputsKey: "x", selection: [], returnTo: "/app", state: "verified", createdAt: at, expiresAt: at + DAY, verifiedAt: at }, milestones: { startedAt: at }, updatedAt: at }) as never;
+    await rows(t, "companySetups", 50, () => setup(suspended.companyId, NOW - 3 * DAY));
+    await rows(t, "companySetups", 1, () => setup(paid.companyId, NOW - 2 * DAY));
+    await t.mutation(internal.setup.sweepAttempts, {});
+    await runSteps(t, { "setup:sweepAttempts": internal.setup.sweepAttempts });
+    expect(await asked(t, "setup:runContinue")).toContainEqual({ companyId: paid.companyId, intentId });
+  });
+
   it("reads every custom email domain, past ones the email service never answers for", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");

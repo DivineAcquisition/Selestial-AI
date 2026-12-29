@@ -1167,15 +1167,19 @@ export const continueFailed = internalMutation({
  * asked about again, and a verified one whose worker vanished is picked up. It only reads billing and never charges.
  */
 export const sweepAttempts = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // A paid company that is suspended stays "verified" while it is, so those are read to the end, a page at a time.
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ asked: number; resumed: number }> => {
     const now = Date.now();
     let asked = 0;
-    const open = await ctx.db
-      .query("companySetups")
-      .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "open").gte("attempt.createdAt", now - 7 * ATTEMPT_MS))
-      .order("desc")
-      .take(100);
+    const open =
+      args.cursor !== undefined
+        ? []
+        : await ctx.db
+            .query("companySetups")
+            .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "open").gte("attempt.createdAt", now - 7 * ATTEMPT_MS))
+            .order("desc")
+            .take(100);
     for (const setup of open) {
       const intent = await ctx.db.get(setup.attempt!.intentId);
       if (!intent) continue;
@@ -1193,9 +1197,10 @@ export const sweepAttempts = internalMutation({
     const verified = await ctx.db
       .query("companySetups")
       .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "verified"))
-      .take(50);
+      .paginate({ cursor: args.cursor ?? null, numItems: 50 });
+    if (!verified.isDone) await ctx.scheduler.runAfter(0, internal.setup.sweepAttempts, { cursor: verified.continueCursor });
     let resumed = 0;
-    for (const setup of verified) {
+    for (const setup of verified.page) {
       if (now - (setup.attempt!.verifiedAt ?? now) < 10 * 60_000) continue;
       await ctx.scheduler.runAfter(0, internal.setup.runContinue, { companyId: setup.companyId, intentId: setup.attempt!.intentId });
       resumed += 1;
