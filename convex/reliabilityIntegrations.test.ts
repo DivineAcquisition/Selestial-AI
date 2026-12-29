@@ -3,11 +3,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { dispatchTestEnv } from "../tests/dispatchHarness";
 import { NOW, start, type T } from "../tests/harness";
+import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, signed } from "../tests/highlevelHarness";
 import { at, connect, DAY, ENV, fakeJobber, INVOICES, onOperate, records, settle, synced } from "../tests/jobberFake";
+import { flush, qualitySetup } from "../tests/qualityHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setConnectorFetchForTests } from "./connectors";
+import { HighLevelError, mockHighLevel } from "./lib/highlevel/client";
 import { setSchemaFetchForTests } from "./jobberSchema";
 import { setJobberSyncFetchForTests } from "./jobberSync";
 
@@ -121,5 +125,83 @@ describe("Reliability: keeping Jobber in sync", () => {
     }
     const runs = await t.run(async (ctx) => (await ctx.db.query("jobberSyncRuns").collect()).filter((run) => run.kind === "reconcile"));
     expect({ runs: runs.length, before: before > 0 }).toEqual({ runs: 1, before: true });
+  });
+});
+
+describe("Reliability: reading HighLevel", () => {
+  const MINUTE = 60_000;
+  let undoDispatch: () => void;
+  let env: Awaited<ReturnType<typeof highLevelEnv>>;
+  beforeEach(async () => {
+    undoDispatch = dispatchTestEnv();
+    env = await highLevelEnv();
+  });
+  afterEach(() => {
+    env.undo();
+    undoDispatch();
+  });
+
+  type Setup = Awaited<ReturnType<typeof qualitySetup>>;
+  const post = async (s: Setup, body: string) => (await s.t.fetch("/webhooks/highlevel", await signed(env.pair, body))).status;
+  const hlConnection = (s: Setup) => s.t.run(async (ctx) => (await ctx.db.query("highlevelConnections").first())!);
+  const hlMessages = (s: Setup) => s.t.run(async (ctx) => (await ctx.db.query("highlevelMessages").collect()).map((row) => row.messageId));
+  async function syncs(s: Setup, rounds: number, minutes = 10) {
+    for (let round = 0; round < rounds; round += 1) {
+      vi.setSystemTime(Date.now() + minutes * MINUTE);
+      await s.t.mutation(internal.highlevelSync.sweep, {});
+      await flush(s.t);
+    }
+  }
+
+  for (const kind of ["unavailable", "unauthorized"] as const) {
+    it(`keeps reading a company's messages when HighLevel will not give one call's transcription (${kind})`, async () => {
+      const s = await qualitySetup();
+      const fake = fakeHighLevel();
+      await connectAndActivate(s, { agents: ["sales"] });
+      expect(await post(s, hlEvent({ messageType: "CALL", messageTypeString: "TYPE_CALL", from: "+15125550171", callDuration: 180, callStatus: "completed", messageId: "HL-CALL", body: "", webhookId: "wh-call" }))).toBe(200);
+      await flush(s.t);
+      // Everything else about the account works; this one address answers with an error every time.
+      const read = mockHighLevel.api!.transcription;
+      mockHighLevel.api!.transcription = async (location, id) => {
+        if (id === "HL-CALL") throw new HighLevelError(kind, "HighLevel answered 400 to /conversations/locations/transcription.");
+        return read(location, id);
+      };
+      // More texts than one sync reads, that no webhook brought.
+      fake.pageSize = 2;
+      const from = Date.now();
+      for (let i = 0; i < 24; i += 1) fake.messages.push({ id: `HL-T${i}`, kind: "sms", direction: "incoming", body: `Text ${i}`, contactId: `CT-${i}`, occurredAt: from + (i + 1) * MINUTE, from: `+1512555${String(6000 + i)}`, to: "+15125550199" });
+      await syncs(s, 8);
+      expect((await hlConnection(s)).status).toBe("connected");
+      expect((await hlMessages(s)).filter((id) => id.startsWith("HL-T"))).toHaveLength(24);
+      // The call is not looked for forever: after the last look it is kept without its words.
+      await syncs(s, 6, 6 * 60);
+      expect(await s.t.run(async (ctx) => (await ctx.db.query("highlevelMessages").collect()).find((row) => row.messageId === "HL-CALL")!.transcript)).toBe("unavailable");
+    });
+  }
+
+  it("finishes the 30-day history after an outage longer than its own tries", async () => {
+    const s = await qualitySetup();
+    const fake = fakeHighLevel();
+    fake.pageSize = 2;
+    const now = Date.now();
+    for (let i = 0; i < 24; i += 1) fake.messages.push({ id: `HL-H${i}`, kind: "sms", direction: "incoming", body: `Old ${i}`, contactId: `CT-${i}`, occurredAt: now - 20 * DAY + i * MINUTE, from: `+1512555${String(7000 + i)}`, to: "+15125550199" });
+    await connectAndActivate(s, { history: "30_days", agents: ["sales"] });
+    expect((await hlConnection(s)).history).toMatchObject({ state: "running" });
+    // HighLevel is down for three hours.
+    fake.down = true;
+    for (let i = 0; i < 18; i += 1) {
+      vi.advanceTimersByTime(10 * MINUTE);
+      await s.t.mutation(internal.highlevelSync.sweep, {});
+      await flush(s.t);
+    }
+    expect((await hlConnection(s)).history).toMatchObject({ state: "failed" });
+    fake.down = false;
+    for (let i = 0; i < 20; i += 1) {
+      vi.advanceTimersByTime(10 * MINUTE);
+      await s.t.mutation(internal.highlevelSync.sweep, {});
+      await flush(s.t);
+    }
+    expect((await hlConnection(s)).status).toBe("connected");
+    expect({ state: (await hlConnection(s)).history!.state, read: (await hlMessages(s)).length }).toEqual({ state: "done", read: 24 });
   });
 });
