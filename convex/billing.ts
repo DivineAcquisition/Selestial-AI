@@ -335,6 +335,7 @@ export const storeAccount = internalMutation({
     await usageAlerts(ctx, account);
     if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, now);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
+    await nameStripeInvoices(ctx, args.companyId, invoices);
     await settleHostedPlans(ctx, args.companyId, args.env, projection, rawInvoices, (await ctx.db.get(account._id))!, now);
     // A plan start that was waiting for a card goes on to its $1.00 check once the card is here (convex/billingCardCheck.ts).
     if (billingState().connected) await resumeCardWaits(ctx, { companyId: args.companyId, env: args.env, account, now });
@@ -374,6 +375,24 @@ export const storeAccount = internalMutation({
     if (projection.messaging && projection.messaging.remaining > 0) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: args.companyId });
   },
 });
+
+/**
+ * Messaging top-ups get Stripe's id for their invoice as soon as Autumn's list shows it, beside Autumn's own: a refund or
+ * a dispute comes from Stripe and names only that one (convex/messagingFunds.ts paymentEvent).
+ */
+async function nameStripeInvoices(ctx: MutationCtx, companyId: Id<"companies">, invoices: Doc<"billingAccounts">["invoices"]): Promise<void> {
+  const stripeIdOf = new Map(invoices.filter((row) => row.stripeId !== undefined).map((row) => [row.id, row.stripeId!]));
+  if (!stripeIdOf.size) return;
+  const topUps = await ctx.db
+    .query("messagingTopUps")
+    .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
+    .order("desc")
+    .take(24);
+  for (const row of topUps) {
+    const stripeInvoiceId = row.stripeInvoiceId === undefined && row.invoiceId !== undefined ? stripeIdOf.get(row.invoiceId) : undefined;
+    if (stripeInvoiceId) await ctx.db.patch(row._id, { stripeInvoiceId });
+  }
+}
 
 /** Whether an accepted retention offer still has discounted renewals to come (convex/cancellation.ts). */
 export async function discountRunning(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, env: Doc<"billingIntents">["env"], now: number): Promise<boolean> {
@@ -465,7 +484,8 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
       continue;
     }
     const closing = intent.stage !== "done";
-    await ctx.db.patch(intent._id, { invoiceId: invoice.id, paidAt: intent.paidAt ?? now, reconcile: undefined, ...(closing ? { stage: "done" as const, url: undefined, problem: undefined, unconfirmed: undefined } : {}), updatedAt: now });
+    const stripeInvoiceId = intent.stripeInvoiceId ?? stripeInvoiceOf(invoice) ?? undefined;
+    await ctx.db.patch(intent._id, { invoiceId: invoice.id, ...(stripeInvoiceId ? { stripeInvoiceId } : {}), paidAt: intent.paidAt ?? now, reconcile: undefined, ...(closing ? { stage: "done" as const, url: undefined, problem: undefined, unconfirmed: undefined } : {}), updatedAt: now });
     await funnelStep(ctx, { ...intent, paidAt: now }, "payment_verified", { match: how.get(intent._id) ?? "unique" });
     if (closing) await recordEvent(ctx, { companyId, type: `billing.${intent.kind}_done`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null, source: "autumn" } });
     if (closing && intent.stage === "failed") await funnelStep(ctx, intent, "recovered");

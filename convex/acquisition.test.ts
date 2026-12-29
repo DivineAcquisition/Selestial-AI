@@ -346,6 +346,29 @@ describe("Selestial's acquisition tracking", () => {
       expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund")).toHaveLength(1);
     });
 
+    it("counts the first payment after a free trial as the first payment, though its invoice was written an hour before it was charged", async () => {
+      const { t, companyId } = await paying();
+      const ends = NOW - 60 * 60_000;
+      // Autumn has its own id for the invoice, and Stripe's beside it.
+      billing.seed(companyId, { plan: "operate" as never, invoices: [{ id: "inv_autumn_1", stripe_id: "in_trial_end", plan_ids: ["operate"], status: "paid", total: 349, currency: "usd", created_at: ends, hosted_invoice_url: null }] });
+      await t.action(internal.billing.syncCompany, { companyId });
+      await deliver(t, paidEvent(companyId, { id: "in_trial_end", amount_paid: 34900, billing_reason: "subscription_cycle", created: ends / 1000, status_transitions: { paid_at: NOW / 1000 } }));
+      expect((await rows(t, "revenueEvents")).map((row) => row.kind)).toEqual(["first_payment"]);
+      expect((await rows(t, "metaEvents")).map((row) => row.eventName).filter((name) => name === "Purchase")).toHaveLength(1);
+      // The next month is a renewal.
+      await deliver(t, paidEvent(companyId, { id: "in_month_2", amount_paid: 34900, billing_reason: "subscription_cycle" }));
+      expect((await rows(t, "revenueEvents")).map((row) => row.kind)).toEqual(["first_payment", "renewal"]);
+    });
+
+    it.each([["credits", "credit_pack_25", "credit_purchase"], ["messaging", "messaging_top_up", "messaging_purchase"]] as const)("knows a one-off %s payment by Stripe's invoice id, and its refund", async (product, planId, kind) => {
+      const { t, companyId } = await paying();
+      billing.seed(companyId, { plan: "operate" as never, invoices: [{ id: "inv_autumn_2", stripe_id: "in_one_off", plan_ids: [planId], status: "paid", total: 25, currency: "usd", created_at: NOW - 1_000, hosted_invoice_url: null }] });
+      await t.action(internal.billing.syncCompany, { companyId });
+      await deliver(t, paidEvent(companyId, { id: "in_one_off", amount_paid: 2500, billing_reason: "manual", subscription: null }));
+      await deliver(t, { id: "evt_ref_one", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_one", invoice: "in_one_off", amount_refunded: 2500, currency: "usd" } } });
+      expect((await rows(t, "revenueEvents")).map((row) => [row.kind, row.product])).toEqual([[kind, product], ["refund", product]]);
+    });
+
     it("records a cancellation when Autumn shows the plan has ended", async () => {
       const { t, companyId } = await paying();
       await onPlan(t, companyId, "recruiter");

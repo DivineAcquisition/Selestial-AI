@@ -254,8 +254,9 @@ export const recordPaid = internalMutation({
       .withIndex("by_company", (q) => q.eq("companyId", args.companyId))
       .filter((q) => q.eq(q.field("kind"), "first_payment"))
       .first();
-    // Companies that paid before these records existed: Autumn's invoice list shows an earlier paid plan invoice.
-    const paidPlanBefore = (account?.invoices ?? []).some((row) => row.id !== invoice.invoiceId && row.status === "paid" && row.cents > 0 && row.createdAt < invoice.paidAt - MINUTE && (row.planIds ?? []).some((plan) => productOfPlan(plan) === "recruiter" || productOfPlan(plan) === "platform"));
+    // Companies that paid before these records existed: Autumn's invoice list shows an earlier paid plan invoice. This very
+    // invoice is on that list too, under Autumn's own id, written an hour before it was charged when a trial ends.
+    const paidPlanBefore = (account?.invoices ?? []).some((row) => !isInvoice(row, invoice.invoiceId) && row.status === "paid" && row.cents > 0 && row.createdAt < invoice.paidAt - MINUTE && (row.planIds ?? []).some((plan) => productOfPlan(plan) === "recruiter" || productOfPlan(plan) === "platform"));
     const oneOff = invoice.subscription ? null : await oneOffProduct(ctx, args.companyId, invoice.invoiceId, account);
     const classification = classifyPaidInvoice(invoice, {
       acquiredBefore: acquisition !== null,
@@ -307,6 +308,9 @@ export const recordPaid = internalMutation({
   },
 });
 
+/** Whether a row of Autumn's invoice list is the invoice Stripe names: Autumn has an id of its own for it, and keeps Stripe's beside it. */
+const isInvoice = (row: { id: string; stripeId?: string }, stripeInvoiceId: string) => row.stripeId === stripeInvoiceId || row.id === stripeInvoiceId;
+
 /** What a one-off invoice bought, from Selestial's own purchase records (billing intents, messaging top-ups). */
 async function oneOffProduct(ctx: MutationCtx, companyId: Id<"companies">, invoiceId: string, account: Doc<"billingAccounts"> | null): Promise<Product | null> {
   const intents = await ctx.db
@@ -314,10 +318,10 @@ async function oneOffProduct(ctx: MutationCtx, companyId: Id<"companies">, invoi
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(50);
-  const intent = intents.find((row) => row.invoiceId === invoiceId);
+  const listed = account?.invoices.find((row) => isInvoice(row, invoiceId));
+  const intent = intents.find((row) => row.stripeInvoiceId === invoiceId || row.invoiceId === invoiceId || (listed !== undefined && row.invoiceId === listed.id));
   if (intent?.kind === "top_up") return "credits";
   if (intent?.kind === "messaging_top_up") return "messaging";
-  const listed = account?.invoices.find((row) => row.id === invoiceId);
   for (const plan of listed?.planIds ?? []) {
     const product = productOfPlan(plan);
     if (product === "credits" || product === "messaging") return product;
