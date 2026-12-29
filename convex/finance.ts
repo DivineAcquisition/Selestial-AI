@@ -263,6 +263,10 @@ async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: nu
   return out;
 }
 
+/** The most payments and invoices one page adds up. A company with more in the period is told so (`complete`). */
+const PAYMENTS_ADDED_UP = 5000;
+const INVOICES_ADDED_UP = 3000;
+
 /** The overview: where the money stands, what changed in the period and what needs the Owner. */
 export const overview = ownerQuery({
   args: { period: periodValidator },
@@ -277,29 +281,6 @@ export const overview = ownerQuery({
     const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
     const open = invoices.filter((invoice) => invoice.status === "open");
 
-    // Money in during the period: payments that succeeded, by the day they arrived.
-    const received = await ctx.db
-      .query("payments")
-      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", range.from).lte("succeededAt", range.to))
-      .take(2000);
-    const counted = received.filter((p) => p.status === "succeeded");
-    const refundRows = await ctx.db
-      .query("refunds")
-      .withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", range.from).lte("settledAt", range.to))
-      .take(2000);
-    const refunded = refundRows.filter((r) => REFUND_COUNTS.includes(r.status));
-    const issued = await ctx.db
-      .query("invoices")
-      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", range.from).lte("issuedAt", range.to))
-      .take(2000);
-    const invoicedRows = issued.filter((invoice) => invoice.status !== "void" && invoice.status !== "draft");
-
-    const outstanding = open.filter((invoice) => invoice.totals.balanceCents > 0);
-    const overdue = open.filter((invoice) => invoiceState(invoice, now) === "overdue");
-    // Fees are known only from the provider's own record; a fee it hasn't reported is counted as missing, never as zero.
-    const feeKnown = counted.filter((p) => p.source === "stripe" || p.source === "square");
-    const feeOf = (p: Doc<"payments">) => p.stripe?.feeCents ?? p.square?.feeCents;
-
     // Eight weeks, Monday to Sunday on the company's clock, ending with this week.
     const todayStart = startOfLocalDay(now, tz);
     const weekday = (new Date(todayStart + 12 * 3_600_000).getUTCDay() + 6) % 7;
@@ -308,19 +289,42 @@ export const overview = ownerQuery({
       const from = addLocalDays(thisWeek, (i - 7) * 7, tz);
       return { from, to: addLocalDays(from, 7, tz) - 1 };
     });
-    const trendPayments = await ctx.db
+    // The period and the eight weeks are read together, newest first. Read from the oldest, a busy company's year stopped
+    // growing at its first two thousand payments, and nothing said so.
+    const since = Math.min(range.from, weeks[0].from);
+    const during = (at: number | undefined) => at !== undefined && at >= range.from && at <= range.to;
+
+    // Money in during the period: payments that succeeded, by the day they arrived.
+    const arrived = await ctx.db
       .query("payments")
-      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", weeks[0].from))
-      .take(4000);
-    const trendIssued = await ctx.db
+      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", since))
+      .order("desc")
+      .take(PAYMENTS_ADDED_UP);
+    const received = arrived.filter((p) => during(p.succeededAt));
+    const counted = received.filter((p) => p.status === "succeeded");
+    const refundRows = await ctx.db
+      .query("refunds")
+      .withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", range.from).lte("settledAt", range.to))
+      .take(2000);
+    const refunded = refundRows.filter((r) => REFUND_COUNTS.includes(r.status));
+    const issued = await ctx.db
       .query("invoices")
-      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", weeks[0].from))
-      .take(4000);
+      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", since))
+      .order("desc")
+      .take(INVOICES_ADDED_UP);
+    const invoicedRows = issued.filter((invoice) => during(invoice.issuedAt) && invoice.status !== "void" && invoice.status !== "draft");
+
+    const outstanding = open.filter((invoice) => invoice.totals.balanceCents > 0);
+    const overdue = open.filter((invoice) => invoiceState(invoice, now) === "overdue");
+    // Fees are known only from the provider's own record; a fee it hasn't reported is counted as missing, never as zero.
+    const feeKnown = counted.filter((p) => p.source === "stripe" || p.source === "square");
+    const feeOf = (p: Doc<"payments">) => p.stripe?.feeCents ?? p.square?.feeCents;
+
     const trend = weeks.map((week) => ({
       from: week.from,
       label: new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(week.from)),
-      collectedCents: trendPayments.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + p.amountCents, 0),
-      invoicedCents: trendIssued.filter((invoice) => invoice.status !== "void" && invoice.issuedAt! >= week.from && invoice.issuedAt! <= week.to).reduce((s, invoice) => s + invoice.totals.totalCents, 0),
+      collectedCents: arrived.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + p.amountCents, 0),
+      invoicedCents: issued.filter((invoice) => invoice.status !== "void" && invoice.issuedAt! >= week.from && invoice.issuedAt! <= week.to).reduce((s, invoice) => s + invoice.totals.totalCents, 0),
     }));
 
     const upcoming = open
@@ -392,9 +396,9 @@ export const overview = ownerQuery({
     return {
       period: { id: args.period, label: range.label, from: range.from, to: range.to },
       metrics: {
-        collected: { cents: counted.reduce((s, p) => s + p.amountCents, 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length },
+        collected: { cents: counted.reduce((s, p) => s + p.amountCents, 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length, complete: arrived.length < PAYMENTS_ADDED_UP || arrived[arrived.length - 1]!.succeededAt! < range.from },
         refunded: { cents: refunded.reduce((s, r) => s + r.amountCents, 0), count: refunded.length },
-        invoiced: { cents: invoicedRows.reduce((s, invoice) => s + invoice.totals.totalCents, 0), count: invoicedRows.length },
+        invoiced: { cents: invoicedRows.reduce((s, invoice) => s + invoice.totals.totalCents, 0), count: invoicedRows.length, complete: issued.length < INVOICES_ADDED_UP || issued[issued.length - 1]!.issuedAt! < range.from },
         outstanding: { cents: outstanding.reduce((s, invoice) => s + invoice.totals.balanceCents, 0), count: outstanding.length, processingCents: open.reduce((s, invoice) => s + invoice.totals.processingCents, 0) },
         overdue: { cents: overdue.reduce((s, invoice) => s + amountRequested(invoice), 0), count: overdue.length },
       },

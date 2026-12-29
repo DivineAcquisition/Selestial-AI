@@ -184,6 +184,25 @@ describe("a company with thousands of invoices", () => {
     expect(list.counts).toMatchObject({ outstanding: 1, overdue: 1 });
   });
 
+  it("adds up a year of more than two thousand payments and invoices, and says so when it can't", async () => {
+    const s = await connected(start());
+    const year = Date.UTC(2027, 0, 2, 18);
+    const pay = (count: number, from: number, step: number) =>
+      s.t.run(async (ctx) => {
+        const invoiceId = (await ctx.db.query("invoices").first())!._id;
+        for (let i = 0; i < count; i += 1) await ctx.db.insert("payments", { companyId: s.companyId, invoiceId, customerId: s.place.customerId, amountCents: 10000, method: "cash", source: "manual", status: "succeeded", clientKey: `year-${from}-${i}`, refundedCents: 0, succeededAt: from + i * step, createdAt: from + i * step, updatedAt: from + i * step });
+      });
+    await history(s, 2300, year, 30 * 60_000);
+    await pay(2300, year, 30 * 60_000);
+    const seen = async () => (await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_year" })).metrics;
+    expect((await seen()).collected).toMatchObject({ cents: 2300 * 10000, count: 2300, complete: true });
+    expect((await seen()).invoiced).toMatchObject({ cents: 2300 * 10000, count: 2300, complete: true });
+    // Past what one page can add up, the newest are counted and the page says it isn't all of them.
+    await pay(3000, year + 60_000, 20 * 60_000);
+    const { collected } = await seen();
+    expect(collected).toMatchObject({ complete: false, count: 5000 });
+  });
+
   it("points at a finished visit nobody invoiced, however many later ones were", async () => {
     const s = await connected(start());
     const jobId = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 31000 });

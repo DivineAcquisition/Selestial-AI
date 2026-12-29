@@ -83,7 +83,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
       key: "collected",
       label: "Collected",
       value: m.collected.cents,
-      sub: m.collected.count ? `${m.collected.count} payment${m.collected.count === 1 ? "" : "s"}${m.refunded.cents ? ` · ${usd(m.refunded.cents)} refunded` : ""}` : "No payments in this period",
+      sub: !m.collected.complete ? `Only the newest ${m.collected.count.toLocaleString("en-US")} payments are added up here` : m.collected.count ? `${m.collected.count} payment${m.collected.count === 1 ? "" : "s"}${m.refunded.cents ? ` · ${usd(m.refunded.cents)} refunded` : ""}` : "No payments in this period",
       define: `Payments that arrived in the period (${data.period.label}): card and bank payments Stripe confirmed, plus payments you recorded. Refunds are listed separately, not subtracted.${m.collected.feesCents ? ` Stripe fees on these: ${usd(m.collected.feesCents)}.` : ""}${m.collected.feesMissing ? ` Fees not reported yet on ${m.collected.feesMissing}.` : ""}`,
       tone: "brand" as const,
     },
@@ -108,7 +108,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
       key: "invoiced",
       label: "Invoiced",
       value: m.invoiced.cents,
-      sub: m.invoiced.count ? `${m.invoiced.count} invoice${m.invoiced.count === 1 ? "" : "s"} issued` : "No invoices issued in this period",
+      sub: !m.invoiced.complete ? `Only the newest ${m.invoiced.count.toLocaleString("en-US")} invoices are added up here` : m.invoiced.count ? `${m.invoiced.count} invoice${m.invoiced.count === 1 ? "" : "s"} issued` : "No invoices issued in this period",
       define: "The total of invoices issued in this period, including tax. Drafts and void invoices are not counted. Invoiced is not collected.",
     },
   ];
