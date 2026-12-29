@@ -62,6 +62,10 @@ export const CAPABILITIES = [
   "growth.partnerRules",
   /** Prepare and release payout batches. Granted per person. */
   "growth.partnerPayouts",
+  /** HQ › Release notes: draft product news, say who each note is for, and stop an edition. */
+  "releases.edit",
+  /** Approve exact words to be published or emailed, resume, and turn product news on. */
+  "releases.approve",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 export const capabilityValidator = literals(CAPABILITIES);
@@ -88,12 +92,14 @@ export const CAPABILITY_LABELS: Record<Capability, { label: string; detail: stri
   "growth.partnerLedger": { label: "Partners: adjust commissions", detail: "Add manual commission adjustments and write-offs, each with a reason.", sensitive: true },
   "growth.partnerRules": { label: "Partners: program rules", detail: "Publish program rules after legal review and pause every payout.", sensitive: true },
   "growth.partnerPayouts": { label: "Partners: release payouts", detail: "Prepare and release monthly payout batches that send money.", sensitive: true },
+  "releases.edit": { label: "Release notes: draft and stop", detail: "Draft product news about shipped changes, choose who each note is for, and pause or cancel an edition. Sees counts, never recipients.", sensitive: false },
+  "releases.approve": { label: "Release notes: approve and send", detail: "Approve exact words for publication or email, resume a paused edition, and turn product news on.", sensitive: true },
   "onboarding.evidence": { label: "Onboarding evidence and notes", detail: "Open texting-setup evidence files, record Selestial's internal review of them, write internal notes and track onboarding exceptions. In a workspace, only inside a support session; changes need Manage.", sensitive: false },
 };
 
 /** What each staff role holds without a grant. Reviewers work the request queues and open no workspace. */
 export const ROLE_CAPABILITIES: Record<"admin" | "support" | "reviewer" | "growth", readonly Capability[]> = {
-  admin: ["workspace.view", "records.edit", "agents.recover", "outbound.suspend", "onboarding.evidence", "support.requests", "guides.edit", "growth.read", "growth.edit", "growth.send", "growth.publish", "growth.export", "growth.senders", "growth.finance", "growth.partners"],
+  admin: ["workspace.view", "records.edit", "agents.recover", "outbound.suspend", "onboarding.evidence", "support.requests", "guides.edit", "growth.read", "growth.edit", "growth.send", "growth.publish", "growth.export", "growth.senders", "growth.finance", "growth.partners", "releases.edit", "releases.approve"],
   support: ["workspace.view", "records.edit", "agents.recover", "onboarding.evidence", "support.requests", "guides.edit"],
   reviewer: ["onboarding.evidence"],
   /**

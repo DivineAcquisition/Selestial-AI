@@ -217,7 +217,7 @@ the code has a safe default.
 | `TURNSTILE_SECRET_KEY` | Siteverify from the form actions, and the build's check that Cloudflare knows it (`scripts/turnstile-secret-check.mjs`) | Vercel | Secret | Prod (real key, **Production only**); Preview and Dev only Cloudflare's test secret |
 | `TURNSTILE_HOSTNAMES` | Host names a token may be solved on for the public site's forms (default: its host). No wildcards, no preview hosts on production | Vercel | Config | Optional |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Canonical address, link previews, sitemap | Vercel | Public | Prod |
-| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `HQ_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_`/`HQ_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
+| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `HQ_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `UPDATES_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_`/`HQ_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
 | `GOOGLE_PLACE_API` | Address search from the site's server (`src/app/api/address/route.ts`), tried first | Vercel | Secret (server key; never shipped to browsers, and not accepted as a plain name for the browser key) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address search in the browser, used when the server key is missing or can't answer | Vercel | Public (referrer-restricted) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Drive picker sign-in | Vercel | Public | Prod |
@@ -319,6 +319,9 @@ the code has a safe default.
 | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE`, `HUNTER_CREDIT_COST_MICROS` | Prospector's data source (Hunter). No paid call until `HUNTER_PLATFORM_USE=approved`; Key health reads the free account endpoint for plan and credits left | Secret (the key) | Prod only |
 | `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
 | `DEMO_CAL_EVENT_TYPE_IDS`, `DEMO_CAL_ORGANIZERS`, `DEMO_CAL_FIELDS` | Which Cal.com events are Selestial's sales calls, and extra question identifiers (docs/sales/demo-follow-up.md) | Config | Prod only |
+| `RELEASE_EMAILS`, `RELEASE_EMAIL_FROM` | Product news from HQ (docs/releases/00-runbook.md): whether it may really send (unset: never), and its own address, with no fallback | Config | Prod only |
+| `UPDATES_ORIGIN` | On Convex too, the same value as the site's: where update emails link to. Unset: `/updates` on `SITE_ORIGIN` | Config | Optional |
+| `DOCS_ORIGIN` | On Convex too, the same value as the site's: where the public changelog is read, and where product news links go. Unset: `SITE_ORIGIN` | Config | Optional |
 | `DEMO_SEQUENCE_SENDING`, `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | Whether emails and texts around sales calls really send (unset: never), and the one inbox and phone for tests | Config | Prod only |
 | `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and the address copied on every booking email and told when something is waiting | Config | Prod only |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and messaging profile for sales call texts. Never the sign-in code, notice, Growth or a company's number | Config | Prod only |

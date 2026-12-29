@@ -41,6 +41,7 @@ const MEANT: Record<string, number> = {
   "app/settings/email-previews.tsx": 1,
   "app/subscriptions/waitlist-card.tsx": 3,
   "app/tutorials/player.tsx": 3,
+  "hq/releases/edition.tsx": 1,
   "hq/sales/demo-call.tsx": 1,
   "hq/sales/inbox.tsx": 1,
   "ui/selection/cards.tsx": 1,

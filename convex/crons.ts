@@ -120,6 +120,10 @@ crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteU
 // Booked sales calls (docs/sales/demo-follow-up.md): late or interrupted messages, calls with no outcome recorded, and old records.
 crons.interval("demo follow-up: settle due messages", { minutes: 5 }, internal.demoSequence.sweep, {});
 crons.daily("demo follow-up: delete old records", { hourUTC: 8, minuteUTC: 41 }, internal.demoSequence.purge, {});
+// Product news (docs/releases/00-runbook.md): reads the public changelog for what is approved, drafts the digests an admin
+// asked for, and settles sends that lost their worker. With nothing approved and no digest turned on it does nothing.
+crons.interval("release notes: check what is approved, draft digests, settle sends", { minutes: 5 }, internal.releaseWorker.tick, {});
+crons.daily("release notes: delete old delivery addresses", { hourUTC: 8, minuteUTC: 53 }, internal.releaseWorker.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghlTracking.sweep, {});
 // Prospector's watches (docs/prospector/07-watches.md): the ones an Owner turned on, when their next look is due.

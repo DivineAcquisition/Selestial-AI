@@ -1,4 +1,4 @@
-import { Activity, Building2, CalendarCheckIcon, HandshakeIcon, Kanban, Megaphone, MessagesSquare, Plug, Search, Settings, ShieldCheck, Target, Users, Wallet, Workflow } from "@/components/icons";
+import { Activity, Building2, CalendarCheckIcon, HandshakeIcon, Kanban, Megaphone, MessagesSquare, Newspaper, Plug, Search, Settings, ShieldCheck, Target, Users, Wallet, Workflow } from "@/components/icons";
 
 import type { Capability } from "../../../convex/lib/support/catalog";
 
@@ -25,7 +25,7 @@ export const HQ_HOME = "/sales";
 /**
  * HQ's map: Selestial running its own business (docs/hq/00-architecture.md). The sidebar and the jump menu (⌘K) are
  * drawn from this list. Sales is the first section; Selestial's own dashboard and agents join it as groups of their
- * own, at their own top-level addresses, which HQ_PREFIXES in src/lib/hosts.ts must then name too.
+ * own, at their own top-level addresses, which HQ_PREFIXES in src/lib/hosts.ts must then name too, as /releases does.
  */
 export const HQ_NAV: HqNavGroup[] = [
   {
@@ -54,6 +54,14 @@ export const HQ_NAV: HqNavGroup[] = [
     id: "results",
     label: "Results",
     items: [{ href: "/sales/revenue", label: "Revenue", hint: "Recurring revenue, cash collected and cost per customer", icon: Wallet, needs: "growth.finance", keywords: "mrr churn cac spend cash refunds" }],
+  },
+  {
+    id: "news",
+    label: "Product news",
+    items: [
+      { href: "/releases", label: "Release notes", hint: "What shipped, who hears about it, and the emails that say so", icon: Newspaper, needs: "releases.edit", keywords: "changelog what's new updates product news email major service notice approve" },
+      { href: "/releases/settings", label: "News settings", hint: "Whether update emails may go", icon: Settings, needs: "releases.edit", keywords: "sending pause time zone readiness" },
+    ],
   },
   {
     id: "setup",

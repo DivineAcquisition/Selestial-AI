@@ -1,0 +1,1116 @@
+{
+ "releases:overview": {
+  "can": {
+   "approve": true
+  },
+  "editions": [
+   {
+    "audience": "product",
+    "hold": null,
+    "id": "00000000000010023releaseEditions",
+    "kind": "weekly",
+    "mode": null,
+    "name": "This week in Selestial: Choose who Dispatch asks first",
+    "notes": 2,
+    "publication": {
+     "checkedAt": null,
+     "inRelease": true,
+     "liveAt": null,
+     "state": "not_checked",
+     "words": null
+    },
+    "reach": null,
+    "sendAt": 1799420400000,
+    "sendWords": "Friday, January 8, 2027 at 10:00 AM EST",
+    "status": "needs_review",
+    "updatedAt": 1799161208401
+   },
+   {
+    "audience": "product",
+    "hold": null,
+    "id": "00000000000010013releaseEditions",
+    "kind": "announcement",
+    "mode": "send_when_live",
+    "name": "Book another visit after paying",
+    "notes": 1,
+    "publication": {
+     "checkedAt": 1799157600700,
+     "inRelease": true,
+     "liveAt": 1799157600700,
+     "state": "live",
+     "words": null
+    },
+    "reach": null,
+    "sendAt": null,
+    "sendWords": null,
+    "status": "sent",
+    "updatedAt": 1799157602801
+   }
+  ],
+  "published": [
+   {
+    "entry": {
+     "area": "dispatch",
+     "audience": "product",
+     "body": "Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.",
+     "category": "new",
+     "date": "2027-01-05",
+     "id": "2027-01-05-example-backup-offer",
+     "links": [
+      {
+       "href": "/app/settings/dispatch",
+       "label": "Open Dispatch settings"
+      }
+     ],
+     "major": true,
+     "steps": [
+      "Open Dispatch, then Settings.",
+      "Choose a backup cleaner on the visit, then save."
+     ],
+     "title": "Choose who Dispatch asks first",
+     "who": "Owners and Managers"
+    },
+    "rule": {
+     "agents": [
+      "dispatch"
+     ],
+     "fullPlan": false,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "area": "recruiter",
+     "audience": "product",
+     "body": "Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.",
+     "category": "improved",
+     "date": "2027-01-05",
+     "id": "2027-01-05-example-applicant-notes",
+     "links": [
+      {
+       "href": "/app/agents/recruiter",
+       "label": "Open applicants"
+      }
+     ],
+     "title": "Read an applicant’s answers in one place"
+    },
+    "rule": {
+     "agents": [
+      "recruiter"
+     ],
+     "fullPlan": false,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "area": "booking",
+     "audience": "product",
+     "body": "After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.",
+     "category": "fixed",
+     "date": "2027-01-04",
+     "id": "2027-01-04-example-square",
+     "links": [],
+     "major": true,
+     "title": "Book another visit after paying"
+    },
+    "rule": {
+     "agents": [],
+     "fullPlan": true,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "area": "booking",
+     "audience": "product",
+     "body": "A customer who paid through Square and chose Book another visit was told the booking was open in another tab. It now starts a new booking. You don’t need to change anything on your forms.",
+     "category": "fixed",
+     "date": "2026-12-29",
+     "id": "2026-12-29-square-book-again",
+     "links": [],
+     "title": "Customers can book again after paying with Square",
+     "who": "Companies that take Square payments on a booking form"
+    },
+    "rule": {
+     "agents": [],
+     "fullPlan": true,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "area": "booking",
+     "audience": "product",
+     "body": "Forms that book instantly now take a payment: your own payment policy, or a 25% deposit if you haven’t set one. This includes forms that were already live. If card payments aren’t set up yet, a form with no payment chosen takes requests instead. Forms for homes now also ask the home’s size, and new forms take payment before the address.",
+     "category": "action_required",
+     "date": "2026-12-28",
+     "id": "2026-12-28-booking-form-payments",
+     "links": [
+      {
+       "href": "/app/agents/sales/booking-forms?panel=rules",
+       "label": "Open Booking rules"
+      }
+     ],
+     "major": true,
+     "steps": [
+      "Open Sales, then Booking Forms, and select Booking rules.",
+      "Under Payment policies, set what customers pay when they book. To let them pay later, select Allow pay after the visit. Then select Save booking rules.",
+      "Open each form, choose the policy under Payment when booking, and publish."
+     ],
+     "title": "Check what customers pay on your booking forms",
+     "who": "Owners with a booking form that books instantly"
+    },
+    "rule": {
+     "agents": [],
+     "fullPlan": true,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "area": "sales",
+     "audience": "product",
+     "body": "Pipeline now has a Residential and a Commercial view, each with stages that match how that work is sold. A deal with a proposal or a booking under way moves by itself as that changes, and you can move the rest. The deals you already have are placed for you.",
+     "category": "improved",
+     "date": "2026-12-28",
+     "id": "2026-12-28-two-pipelines",
+     "links": [
+      {
+       "href": "/app/agents/sales/pipeline",
+       "label": "Open Pipeline"
+      }
+     ],
+     "major": true,
+     "steps": [
+      "Open Sales, then Pipeline.",
+      "Choose Residential or Commercial at the top. Short-term rentals are with Commercial.",
+      "Open the menu on a deal to book it, take it over or move it to another stage."
+     ],
+     "title": "Homes and commercial work each have their own pipeline",
+     "who": "Everyone on a plan with Sales"
+    },
+    "rule": {
+     "agents": [
+      "sales"
+     ],
+     "fullPlan": false,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "area": "booking",
+     "audience": "product",
+     "body": "When a customer leaves an online booking at the payment and pays you another way, record it on their invoice. Once what’s due is covered, the visit is booked and they get the confirmation. If the time has passed or was taken, you get a task to agree on a new one.",
+     "category": "improved",
+     "date": "2026-12-28",
+     "id": "2026-12-28-cash-finishes-booking",
+     "links": [
+      {
+       "href": "/app/finance",
+       "label": "Open Revenue"
+      }
+     ],
+     "steps": [
+      "Open Revenue, then Invoices & Payments.",
+      "Open the customer’s invoice and select Record payment.",
+      "Read what it will do to the booking, confirm that you received the money, and record it."
+     ],
+     "title": "Cash can finish an online booking",
+     "who": "Owners, on Launch, Operate and Expand"
+    },
+    "rule": {
+     "agents": [],
+     "fullPlan": true,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "area": "account",
+     "audience": "product",
+     "body": "Decisions waiting on you now come together: the first email goes right away, and anything that follows within four hours arrives in one. Urgent ones still go at once. What agents did on their own comes in one recap a day, at 5:30 PM your company’s time.",
+     "category": "improved",
+     "date": "2026-12-28",
+     "id": "2026-12-28-fewer-agent-emails",
+     "links": [
+      {
+       "href": "/app/settings/notifications",
+       "label": "Open My notifications"
+      }
+     ],
+     "steps": [
+      "Open Settings, then My notifications, to choose which emails you get.",
+      "Open Approvals to see everything that is waiting on you at any time."
+     ],
+     "title": "Fewer emails from your agents",
+     "who": "Owners and Managers"
+    },
+    "rule": {
+     "agents": [],
+     "fullPlan": false,
+     "roles": [
+      "owner",
+      "manager",
+      "office"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "audience": "product",
+     "body": "Guides for every agent, with what each does on its own, what waits for you, and how to pause it. The same guides appear in Help & Support in your workspace.",
+     "date": "2026-12-06",
+     "id": "2026-12-06-docs",
+     "links": [
+      {
+       "href": "doc:docs-agent-sales",
+       "label": "Working with your agents"
+      }
+     ],
+     "title": "Selestial documentation"
+    },
+    "rule": null
+   },
+   {
+    "entry": {
+     "audience": "developers",
+     "body": "Send new inquiries and job applications to a company's AI team, read their status, and receive signed webhooks when they change. Access is invite-only during the pilot; the Owner manages keys and webhooks in Settings › Developer access. The Google Ads lead-form endpoint and the import file formats are documented beside it.",
+     "date": "2026-12-06",
+     "id": "2026-12-06-developers",
+     "links": [
+      {
+       "href": "/developers",
+       "label": "Selestial API reference"
+      },
+      {
+       "href": "doc:help-connect-integration",
+       "label": "Connect your website or a partner"
+      }
+     ],
+     "title": "Selestial API v1, by invitation"
+    },
+    "rule": {
+     "agents": [],
+     "fullPlan": false,
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   {
+    "entry": {
+     "audience": "product",
+     "body": "Marketing drafts campaigns, launch packages and content plans, and reads results from connected ad accounts. You approve and launch everything yourself. Each agent's rules are now under a tab called Playbook.",
+     "date": "2026-12-05",
+     "id": "2026-12-05-marketing",
+     "links": [
+      {
+       "href": "doc:docs-agent-marketing",
+       "label": "Let Marketing prepare campaigns"
+      }
+     ],
+     "title": "Marketing is released"
+    },
+    "rule": null
+   },
+   {
+    "entry": {
+     "audience": "product",
+     "body": "Care answers clients' texts and emails from their visit, plan and invoice records, and coordinates changes through the agent that owns each one.",
+     "date": "2026-11-25",
+     "id": "2026-11-25-care",
+     "links": [
+      {
+       "href": "doc:docs-agent-care",
+       "label": "Let Care answer your clients' requests"
+      }
+     ],
+     "title": "Care is released"
+    },
+    "rule": null
+   }
+  ],
+  "sending": {
+   "on": true,
+   "open": true,
+   "paused": null,
+   "words": "Approved update emails can go."
+  }
+ },
+ "releases:settings": {
+  "allReady": true,
+  "can": {
+   "approve": true
+  },
+  "monthly": {
+   "minute": 600,
+   "prepare": false
+  },
+  "paused": null,
+  "ready": [
+   {
+    "id": "deployment",
+    "label": "This deployment",
+    "ok": true,
+    "words": "RELEASE_EMAILS is on here."
+   },
+   {
+    "id": "provider",
+    "label": "Email service",
+    "ok": true,
+    "words": "Connected."
+   },
+   {
+    "id": "sender",
+    "label": "News address",
+    "ok": true,
+    "words": "Set to \"Selestial\" <messages@mail.selestial.test>. Replies go to support@selestial.io. The email service decides whether its domain is verified: check it there."
+   },
+   {
+    "id": "webhook",
+    "label": "Delivery reports",
+    "ok": true,
+    "words": "At least one signed report has arrived from the email service."
+   },
+   {
+    "id": "unsubscribe",
+    "label": "Unsubscribe",
+    "ok": true,
+    "words": "A link and the mail program’s own button can be made for every email. Try both on the first real edition."
+   },
+   {
+    "id": "address",
+    "label": "Postal address",
+    "ok": true,
+    "words": "Confirmed, and the same in the trust record."
+   },
+   {
+    "id": "origins",
+    "label": "Links",
+    "ok": true,
+    "words": "The changelog and the app both have an address."
+   }
+  ],
+  "sending": true,
+  "timezone": "America/New_York",
+  "weekly": {
+   "minute": 600,
+   "prepare": true,
+   "weekday": 5
+  }
+ },
+ "editing": {
+  "get": {
+   "approval": null,
+   "audience": "product",
+   "can": {
+    "approve": true,
+    "cancel": true,
+    "edit": true,
+    "pause": false,
+    "resume": false,
+    "withdraw": false
+   },
+   "cta": null,
+   "destinations": [
+    {
+     "label": "See what’s new",
+     "url": "https://www.example.test/updates"
+    },
+    {
+     "label": "Open Dispatch settings",
+     "url": "https://app.example.test/app/settings/dispatch"
+    },
+    {
+     "label": "Open applicants",
+     "url": "https://app.example.test/app/agents/recruiter"
+    },
+    {
+     "label": "Choose who Dispatch asks first",
+     "url": "https://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer"
+    },
+    {
+     "label": "Read an applicant’s answers in one place",
+     "url": "https://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes"
+    }
+   ],
+   "fallback": {
+    "cta": {
+     "href": "/updates",
+     "label": "See what’s new"
+    },
+    "preheader": "Also: Read an applicant’s answers in one place",
+    "subject": "This week in Selestial: Choose who Dispatch asks first"
+   },
+   "features": [
+    {
+     "id": "client_triage",
+     "name": "Client inbox triage"
+    },
+    {
+     "id": "advanced_workflows",
+     "name": "Advanced workflow customization"
+    },
+    {
+     "id": "advanced_approvals",
+     "name": "Advanced approval routing"
+    },
+    {
+     "id": "template_governance",
+     "name": "Agreement template governance"
+    },
+    {
+     "id": "creative_studio",
+     "name": "Creative Studio"
+    },
+    {
+     "id": "commercial_estimating",
+     "name": "Commercial bid estimates"
+    },
+    {
+     "id": "commercial_contracts",
+     "name": "Contract scope and shift checklists"
+    },
+    {
+     "id": "commercial_facilities",
+     "name": "Building crews and shift coverage"
+    },
+    {
+     "id": "commercial_quality",
+     "name": "Site inspections and client reports"
+    },
+    {
+     "id": "commercial_billing",
+     "name": "Fixed monthly fees, contract margins and renewals"
+    }
+   ],
+   "hold": null,
+   "id": "00000000000010023releaseEditions",
+   "intro": "",
+   "items": [
+    {
+     "entry": {
+      "area": "dispatch",
+      "audience": "product",
+      "body": "Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.",
+      "category": "new",
+      "date": "2027-01-05",
+      "id": "2027-01-05-example-backup-offer",
+      "links": [
+       {
+        "href": "/app/settings/dispatch",
+        "label": "Open Dispatch settings"
+       }
+      ],
+      "major": true,
+      "steps": [
+       "Open Dispatch, then Settings.",
+       "Choose a backup cleaner on the visit, then save."
+      ],
+      "title": "Choose who Dispatch asks first",
+      "who": "Owners and Managers"
+     },
+     "evidence": null,
+     "published": true,
+     "rule": {
+      "agents": [
+       "dispatch"
+      ],
+      "fullPlan": false,
+      "roles": [
+       "owner",
+       "manager",
+       "office"
+      ]
+     },
+     "ruleWords": "Owners, Managers and Office members on a plan with Dispatch"
+    },
+    {
+     "entry": {
+      "area": "recruiter",
+      "audience": "product",
+      "body": "Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.",
+      "category": "improved",
+      "date": "2027-01-05",
+      "id": "2027-01-05-example-applicant-notes",
+      "links": [
+       {
+        "href": "/app/agents/recruiter",
+        "label": "Open applicants"
+       }
+      ],
+      "title": "Read an applicant’s answers in one place"
+     },
+     "evidence": null,
+     "published": true,
+     "rule": {
+      "agents": [
+       "recruiter"
+      ],
+      "fullPlan": false,
+      "roles": [
+       "owner",
+       "manager",
+       "office"
+      ]
+     },
+     "ruleWords": "Owners, Managers and Office members on a plan with Recruiter"
+    }
+   ],
+   "kind": "weekly",
+   "name": "This week in Selestial: Choose who Dispatch asks first",
+   "pausedFrom": null,
+   "preheader": "",
+   "preparedBy": "ada",
+   "problems": [],
+   "publication": {
+    "checkedAt": null,
+    "inRelease": true,
+    "liveAt": null,
+    "state": "not_checked",
+    "words": null
+   },
+   "reach": null,
+   "results": null,
+   "revision": 1,
+   "sendAt": 1799420400000,
+   "sendWords": "Friday, January 8, 2027 at 10:00 AM EST",
+   "sending": {
+    "ok": true
+   },
+   "status": "needs_review",
+   "subject": "",
+   "timezone": "America/New_York"
+  },
+  "audience": {
+   "eligible": 2,
+   "excluded": 1,
+   "partial": false,
+   "versions": [
+    {
+     "all": true,
+     "count": 1,
+     "subject": "This week in Selestial: Choose who Dispatch asks first",
+     "titles": [
+      "Choose who Dispatch asks first",
+      "Read an applicant’s answers in one place"
+     ]
+    },
+    {
+     "all": false,
+     "count": 1,
+     "subject": "This week in Selestial: Read an applicant’s answers in one place",
+     "titles": [
+      "Read an applicant’s answers in one place"
+     ]
+    }
+   ],
+   "why": [
+    {
+     "count": 1,
+     "reason": "frequency",
+     "words": "Chose to hear less often than this"
+    }
+   ]
+  },
+  "preview": [
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>Also: Read an applicant’s answers in one place</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">Also: Read an applicant’s answers in one place&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">This week in Selestial</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><div style=\"border-top:1px solid #E6E3F0;padding-top:18px;\" class=\"sx-rule\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:700;color:#5126C7;word-break:break-word;\" class=\"sx-link\">New</p><h2 style=\"margin:2px 0 6px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:17px;line-height:24px;font-weight:650;color:#211A35;word-break:break-word;\" class=\"sx-text\"><a href=\"https://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer\" target=\"_blank\" style=\"color:#211A35;text-decoration:none;\" class=\"sx-text\">Choose who Dispatch asks first</a></h2><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.</p><div style=\"padding-top:10px;\"><p style=\"margin:0 0 4px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;line-height:20px;font-weight:700;color:#211A35;\" class=\"sx-text\">How to use it</p><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\"><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">1.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Open Dispatch, then Settings.</td></tr><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">2.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Choose a backup cleaner on the visit, then save.</td></tr></table></div><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;padding-top:6px;font-size:13px;line-height:20px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Who it’s for: Owners and Managers</p></div></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><div style=\"border-top:1px solid #E6E3F0;padding-top:18px;\" class=\"sx-rule\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:700;color:#5126C7;word-break:break-word;\" class=\"sx-link\">Improved</p><h2 style=\"margin:2px 0 6px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:17px;line-height:24px;font-weight:650;color:#211A35;word-break:break-word;\" class=\"sx-text\"><a href=\"https://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes\" target=\"_blank\" style=\"color:#211A35;text-decoration:none;\" class=\"sx-text\">Read an applicant’s answers in one place</a></h2><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.</p></div></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://www.example.test/updates\" style=\"height:46px;v-text-anchor:middle;width:182px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">See what’s new</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">See what’s new</a><!--<![endif]-->\n    </td></tr></table></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "Also: Read an applicant’s answers in one place",
+     "subject": "This week in Selestial: Choose who Dispatch asks first",
+     "text": "Selestial\n\nThis week in Selestial\n\n[New] Choose who Dispatch asks first\nSet a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.\nHow to use it:\n1. Open Dispatch, then Settings.\n2. Choose a backup cleaner on the visit, then save.\nWho it’s for: Owners and Managers\nhttps://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer\n\n[Improved] Read an applicant’s answers in one place\nOpen an applicant to see every answer they gave, in the order they gave it, beside your own notes.\nhttps://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes\n\nSee what’s new:\nhttps://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Choose who Dispatch asks first",
+      "Read an applicant’s answers in one place"
+     ]
+    },
+    "id": "all",
+    "label": "Someone who gets every note"
+   },
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>Also: Read an applicant’s answers in one place</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">Also: Read an applicant’s answers in one place&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">This week in Selestial</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><div style=\"border-top:1px solid #E6E3F0;padding-top:18px;\" class=\"sx-rule\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:700;color:#5126C7;word-break:break-word;\" class=\"sx-link\">New</p><h2 style=\"margin:2px 0 6px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:17px;line-height:24px;font-weight:650;color:#211A35;word-break:break-word;\" class=\"sx-text\"><a href=\"https://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer\" target=\"_blank\" style=\"color:#211A35;text-decoration:none;\" class=\"sx-text\">Choose who Dispatch asks first</a></h2><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.</p><div style=\"padding-top:10px;\"><p style=\"margin:0 0 4px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;line-height:20px;font-weight:700;color:#211A35;\" class=\"sx-text\">How to use it</p><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\"><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">1.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Open Dispatch, then Settings.</td></tr><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">2.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Choose a backup cleaner on the visit, then save.</td></tr></table></div><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;padding-top:6px;font-size:13px;line-height:20px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Who it’s for: Owners and Managers</p></div></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><div style=\"border-top:1px solid #E6E3F0;padding-top:18px;\" class=\"sx-rule\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:700;color:#5126C7;word-break:break-word;\" class=\"sx-link\">Improved</p><h2 style=\"margin:2px 0 6px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:17px;line-height:24px;font-weight:650;color:#211A35;word-break:break-word;\" class=\"sx-text\"><a href=\"https://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes\" target=\"_blank\" style=\"color:#211A35;text-decoration:none;\" class=\"sx-text\">Read an applicant’s answers in one place</a></h2><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.</p></div></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://www.example.test/updates\" style=\"height:46px;v-text-anchor:middle;width:182px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">See what’s new</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">See what’s new</a><!--<![endif]-->\n    </td></tr></table></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "Also: Read an applicant’s answers in one place",
+     "subject": "This week in Selestial: Choose who Dispatch asks first",
+     "text": "Selestial\n\nThis week in Selestial\n\n[New] Choose who Dispatch asks first\nSet a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.\nHow to use it:\n1. Open Dispatch, then Settings.\n2. Choose a backup cleaner on the visit, then save.\nWho it’s for: Owners and Managers\nhttps://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer\n\n[Improved] Read an applicant’s answers in one place\nOpen an applicant to see every answer they gave, in the order they gave it, beside your own notes.\nhttps://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes\n\nSee what’s new:\nhttps://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Choose who Dispatch asks first",
+      "Read an applicant’s answers in one place"
+     ]
+    },
+    "id": "full",
+    "label": "Full platform (Operate), Owner"
+   },
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>Also: Read an applicant’s answers in one place</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">Also: Read an applicant’s answers in one place&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">This week in Selestial</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><div style=\"border-top:1px solid #E6E3F0;padding-top:18px;\" class=\"sx-rule\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:700;color:#5126C7;word-break:break-word;\" class=\"sx-link\">New</p><h2 style=\"margin:2px 0 6px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:17px;line-height:24px;font-weight:650;color:#211A35;word-break:break-word;\" class=\"sx-text\"><a href=\"https://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer\" target=\"_blank\" style=\"color:#211A35;text-decoration:none;\" class=\"sx-text\">Choose who Dispatch asks first</a></h2><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.</p><div style=\"padding-top:10px;\"><p style=\"margin:0 0 4px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;line-height:20px;font-weight:700;color:#211A35;\" class=\"sx-text\">How to use it</p><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\"><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">1.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Open Dispatch, then Settings.</td></tr><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">2.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Choose a backup cleaner on the visit, then save.</td></tr></table></div><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;padding-top:6px;font-size:13px;line-height:20px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Who it’s for: Owners and Managers</p></div></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><div style=\"border-top:1px solid #E6E3F0;padding-top:18px;\" class=\"sx-rule\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:700;color:#5126C7;word-break:break-word;\" class=\"sx-link\">Improved</p><h2 style=\"margin:2px 0 6px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:17px;line-height:24px;font-weight:650;color:#211A35;word-break:break-word;\" class=\"sx-text\"><a href=\"https://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes\" target=\"_blank\" style=\"color:#211A35;text-decoration:none;\" class=\"sx-text\">Read an applicant’s answers in one place</a></h2><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;word-break:break-word;\" class=\"sx-sub\">Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.</p></div></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://www.example.test/updates\" style=\"height:46px;v-text-anchor:middle;width:182px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">See what’s new</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">See what’s new</a><!--<![endif]-->\n    </td></tr></table></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "Also: Read an applicant’s answers in one place",
+     "subject": "This week in Selestial: Choose who Dispatch asks first",
+     "text": "Selestial\n\nThis week in Selestial\n\n[New] Choose who Dispatch asks first\nSet a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.\nHow to use it:\n1. Open Dispatch, then Settings.\n2. Choose a backup cleaner on the visit, then save.\nWho it’s for: Owners and Managers\nhttps://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer\n\n[Improved] Read an applicant’s answers in one place\nOpen an applicant to see every answer they gave, in the order they gave it, beside your own notes.\nhttps://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes\n\nSee what’s new:\nhttps://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Choose who Dispatch asks first",
+      "Read an applicant’s answers in one place"
+     ]
+    },
+    "id": "launch",
+    "label": "Launch, Manager"
+   },
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your…</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your…&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#5E6478;\" class=\"sx-sub\">New</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">Choose who Dispatch asks first</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;\" class=\"sx-sub\">Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0 0 4px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;line-height:20px;font-weight:700;color:#211A35;\" class=\"sx-text\">How to use it</p><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\"><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">1.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Open Dispatch, then Settings.</td></tr><tr><td width=\"22\" valign=\"top\" style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#5126C7;\" class=\"sx-link\">2.</td><td style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;padding-bottom:4px;word-break:break-word;\" class=\"sx-sub\">Choose a backup cleaner on the visit, then save.</td></tr></table></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;\" class=\"sx-sub\">Who it’s for: Owners and Managers</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://app.example.test/app/settings/dispatch\" style=\"height:46px;v-text-anchor:middle;width:254px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">Open Dispatch settings</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://app.example.test/app/settings/dispatch\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">Open Dispatch settings</a><!--<![endif]-->\n    </td></tr></table></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;\" class=\"sx-sub\"><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"color:#5126C7;text-decoration:underline;\" class=\"sx-link\">See every update</a></p></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your…",
+     "subject": "This week in Selestial: Choose who Dispatch asks first",
+     "text": "Selestial\n\nNEW\n\nChoose who Dispatch asks first\n\nSet a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.\n\nHow to use it:\n1. Open Dispatch, then Settings.\n2. Choose a backup cleaner on the visit, then save.\n\nWho it’s for: Owners and Managers\n\nOpen Dispatch settings:\nhttps://app.example.test/app/settings/dispatch\n\nSee every update: https://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Choose who Dispatch asks first"
+     ]
+    },
+    "id": "dispatch",
+    "label": "Dispatch only, Owner (example: not a plan today)"
+   },
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#5E6478;\" class=\"sx-sub\">Improved</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">Read an applicant’s answers in one place</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;\" class=\"sx-sub\">Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://app.example.test/app/agents/recruiter\" style=\"height:46px;v-text-anchor:middle;width:191px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">Open applicants</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://app.example.test/app/agents/recruiter\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">Open applicants</a><!--<![endif]-->\n    </td></tr></table></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;\" class=\"sx-sub\"><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"color:#5126C7;text-decoration:underline;\" class=\"sx-link\">See every update</a></p></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.",
+     "subject": "This week in Selestial: Read an applicant’s answers in one place",
+     "text": "Selestial\n\nIMPROVED\n\nRead an applicant’s answers in one place\n\nOpen an applicant to see every answer they gave, in the order they gave it, beside your own notes.\n\nOpen applicants:\nhttps://app.example.test/app/agents/recruiter\n\nSee every update: https://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Read an applicant’s answers in one place"
+     ]
+    },
+    "id": "recruiter",
+    "label": "Recruiter plan, Owner"
+   }
+  ]
+ },
+ "scheduled": {
+  "get": {
+   "approval": {
+    "at": 1799161208401,
+    "audienceWords": "Owners, Managers and Office members on a plan with Dispatch; Owners, Managers and Office members on a plan with Recruiter",
+    "by": "ada",
+    "eligible": 2,
+    "excluded": 1,
+    "mode": "schedule",
+    "sendWords": "Friday, January 8, 2027 at 10:00 AM EST",
+    "untilWords": "Friday, January 8, 2027 at 4:00 PM EST"
+   },
+   "audience": "product",
+   "can": {
+    "approve": false,
+    "cancel": true,
+    "edit": false,
+    "pause": true,
+    "resume": false,
+    "withdraw": true
+   },
+   "cta": null,
+   "destinations": [
+    {
+     "label": "See what’s new",
+     "url": "https://www.example.test/updates"
+    },
+    {
+     "label": "Open Dispatch settings",
+     "url": "https://app.example.test/app/settings/dispatch"
+    },
+    {
+     "label": "Open applicants",
+     "url": "https://app.example.test/app/agents/recruiter"
+    },
+    {
+     "label": "Choose who Dispatch asks first",
+     "url": "https://www.example.test/updates/2027-01-04#2027-01-05-example-backup-offer"
+    },
+    {
+     "label": "Read an applicant’s answers in one place",
+     "url": "https://www.example.test/updates/2027-01-04#2027-01-05-example-applicant-notes"
+    }
+   ],
+   "fallback": {
+    "cta": {
+     "href": "/updates",
+     "label": "See what’s new"
+    },
+    "preheader": "Also: Read an applicant’s answers in one place",
+    "subject": "This week in Selestial: Choose who Dispatch asks first"
+   },
+   "features": [
+    {
+     "id": "client_triage",
+     "name": "Client inbox triage"
+    },
+    {
+     "id": "advanced_workflows",
+     "name": "Advanced workflow customization"
+    },
+    {
+     "id": "advanced_approvals",
+     "name": "Advanced approval routing"
+    },
+    {
+     "id": "template_governance",
+     "name": "Agreement template governance"
+    },
+    {
+     "id": "creative_studio",
+     "name": "Creative Studio"
+    },
+    {
+     "id": "commercial_estimating",
+     "name": "Commercial bid estimates"
+    },
+    {
+     "id": "commercial_contracts",
+     "name": "Contract scope and shift checklists"
+    },
+    {
+     "id": "commercial_facilities",
+     "name": "Building crews and shift coverage"
+    },
+    {
+     "id": "commercial_quality",
+     "name": "Site inspections and client reports"
+    },
+    {
+     "id": "commercial_billing",
+     "name": "Fixed monthly fees, contract margins and renewals"
+    }
+   ],
+   "hold": null,
+   "id": "00000000000010023releaseEditions",
+   "intro": "",
+   "items": [
+    {
+     "entry": {
+      "area": "dispatch",
+      "audience": "product",
+      "body": "Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.",
+      "category": "new",
+      "date": "2027-01-05",
+      "id": "2027-01-05-example-backup-offer",
+      "links": [
+       {
+        "href": "/app/settings/dispatch",
+        "label": "Open Dispatch settings"
+       }
+      ],
+      "major": true,
+      "steps": [
+       "Open Dispatch, then Settings.",
+       "Choose a backup cleaner on the visit, then save."
+      ],
+      "title": "Choose who Dispatch asks first",
+      "who": "Owners and Managers"
+     },
+     "evidence": null,
+     "published": true,
+     "rule": {
+      "agents": [
+       "dispatch"
+      ],
+      "fullPlan": false,
+      "roles": [
+       "owner",
+       "manager",
+       "office"
+      ]
+     },
+     "ruleWords": "Owners, Managers and Office members on a plan with Dispatch"
+    },
+    {
+     "entry": {
+      "area": "recruiter",
+      "audience": "product",
+      "body": "Open an applicant to see every answer they gave, in the order they gave it, beside your own notes.",
+      "category": "improved",
+      "date": "2027-01-05",
+      "id": "2027-01-05-example-applicant-notes",
+      "links": [
+       {
+        "href": "/app/agents/recruiter",
+        "label": "Open applicants"
+       }
+      ],
+      "title": "Read an applicant’s answers in one place"
+     },
+     "evidence": null,
+     "published": true,
+     "rule": {
+      "agents": [
+       "recruiter"
+      ],
+      "fullPlan": false,
+      "roles": [
+       "owner",
+       "manager",
+       "office"
+      ]
+     },
+     "ruleWords": "Owners, Managers and Office members on a plan with Recruiter"
+    }
+   ],
+   "kind": "weekly",
+   "name": "This week in Selestial: Choose who Dispatch asks first",
+   "pausedFrom": null,
+   "preheader": "",
+   "preparedBy": "ada",
+   "problems": [],
+   "publication": {
+    "checkedAt": null,
+    "inRelease": true,
+    "liveAt": null,
+    "state": "not_checked",
+    "words": null
+   },
+   "reach": null,
+   "results": null,
+   "revision": 1,
+   "sendAt": 1799420400000,
+   "sendWords": "Friday, January 8, 2027 at 10:00 AM EST",
+   "sending": {
+    "ok": true
+   },
+   "status": "scheduled",
+   "subject": "",
+   "timezone": "America/New_York"
+  },
+  "preview": null,
+  "audience": null
+ },
+ "sent": {
+  "get": {
+   "approval": {
+    "at": 1799157600001,
+    "audienceWords": "Owners, Managers and Office members on Launch, Operate or Expand",
+    "by": "ada",
+    "eligible": 2,
+    "excluded": 1,
+    "mode": "send_when_live",
+    "sendWords": null,
+    "untilWords": "Tuesday, January 19, 2027 at 9:00 AM EST"
+   },
+   "audience": "product",
+   "can": {
+    "approve": false,
+    "cancel": false,
+    "edit": false,
+    "pause": false,
+    "resume": false,
+    "withdraw": false
+   },
+   "cta": null,
+   "destinations": [
+    {
+     "label": "Read the update",
+     "url": "https://www.example.test/updates/2027-01-04#2027-01-04-example-square"
+    },
+    {
+     "label": "See every update",
+     "url": "https://www.example.test/updates"
+    }
+   ],
+   "fallback": {
+    "cta": {
+     "href": "/updates/2027-01-04#2027-01-04-example-square",
+     "label": "Read the update"
+    },
+    "preheader": "After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…",
+    "subject": "Book another visit after paying"
+   },
+   "features": [
+    {
+     "id": "client_triage",
+     "name": "Client inbox triage"
+    },
+    {
+     "id": "advanced_workflows",
+     "name": "Advanced workflow customization"
+    },
+    {
+     "id": "advanced_approvals",
+     "name": "Advanced approval routing"
+    },
+    {
+     "id": "template_governance",
+     "name": "Agreement template governance"
+    },
+    {
+     "id": "creative_studio",
+     "name": "Creative Studio"
+    },
+    {
+     "id": "commercial_estimating",
+     "name": "Commercial bid estimates"
+    },
+    {
+     "id": "commercial_contracts",
+     "name": "Contract scope and shift checklists"
+    },
+    {
+     "id": "commercial_facilities",
+     "name": "Building crews and shift coverage"
+    },
+    {
+     "id": "commercial_quality",
+     "name": "Site inspections and client reports"
+    },
+    {
+     "id": "commercial_billing",
+     "name": "Fixed monthly fees, contract margins and renewals"
+    }
+   ],
+   "hold": null,
+   "id": "00000000000010013releaseEditions",
+   "intro": "",
+   "items": [
+    {
+     "entry": {
+      "area": "booking",
+      "audience": "product",
+      "body": "After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.",
+      "category": "fixed",
+      "date": "2027-01-04",
+      "id": "2027-01-04-example-square",
+      "links": [],
+      "major": true,
+      "title": "Book another visit after paying"
+     },
+     "evidence": null,
+     "published": true,
+     "rule": {
+      "agents": [],
+      "fullPlan": true,
+      "roles": [
+       "owner",
+       "manager",
+       "office"
+      ]
+     },
+     "ruleWords": "Owners, Managers and Office members on Launch, Operate or Expand"
+    }
+   ],
+   "kind": "announcement",
+   "name": "Book another visit after paying",
+   "pausedFrom": null,
+   "preheader": "",
+   "preparedBy": "ada",
+   "problems": [],
+   "publication": {
+    "checkedAt": 1799157600700,
+    "inRelease": true,
+    "liveAt": 1799157600700,
+    "state": "live",
+    "words": null
+   },
+   "reach": null,
+   "results": {
+    "accepted": 2,
+    "bounced": 0,
+    "clicked": 0,
+    "complained": 0,
+    "delivered": 1,
+    "failed": 0,
+    "partial": false,
+    "reasons": [],
+    "skipped": 0,
+    "total": 2,
+    "unconfirmed": 0,
+    "unsubscribed": 0,
+    "waiting": 0
+   },
+   "revision": 1,
+   "sendAt": null,
+   "sendWords": null,
+   "sending": {
+    "ok": true
+   },
+   "status": "sent",
+   "subject": "",
+   "timezone": "America/New_York"
+  },
+  "preview": [
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#5E6478;\" class=\"sx-sub\">Fixed</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">Book another visit after paying</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;\" class=\"sx-sub\">After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://www.example.test/updates/2027-01-04#2027-01-04-example-square\" style=\"height:46px;v-text-anchor:middle;width:191px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">Read the update</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://www.example.test/updates/2027-01-04#2027-01-04-example-square\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">Read the update</a><!--<![endif]-->\n    </td></tr></table></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;\" class=\"sx-sub\"><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"color:#5126C7;text-decoration:underline;\" class=\"sx-link\">See every update</a></p></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…",
+     "subject": "Book another visit after paying",
+     "text": "Selestial\n\nFIXED\n\nBook another visit after paying\n\nAfter paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.\n\nRead the update:\nhttps://www.example.test/updates/2027-01-04#2027-01-04-example-square\n\nSee every update: https://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Book another visit after paying"
+     ]
+    },
+    "id": "all",
+    "label": "Someone who gets every note"
+   },
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#5E6478;\" class=\"sx-sub\">Fixed</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">Book another visit after paying</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;\" class=\"sx-sub\">After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://www.example.test/updates/2027-01-04#2027-01-04-example-square\" style=\"height:46px;v-text-anchor:middle;width:191px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">Read the update</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://www.example.test/updates/2027-01-04#2027-01-04-example-square\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">Read the update</a><!--<![endif]-->\n    </td></tr></table></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;\" class=\"sx-sub\"><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"color:#5126C7;text-decoration:underline;\" class=\"sx-link\">See every update</a></p></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…",
+     "subject": "Book another visit after paying",
+     "text": "Selestial\n\nFIXED\n\nBook another visit after paying\n\nAfter paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.\n\nRead the update:\nhttps://www.example.test/updates/2027-01-04#2027-01-04-example-square\n\nSee every update: https://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Book another visit after paying"
+     ]
+    },
+    "id": "full",
+    "label": "Full platform (Operate), Owner"
+   },
+   {
+    "email": {
+     "html": "<!doctype html>\n<html lang=\"en\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…</title>\n<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->\n<style>\n:root{color-scheme:light dark;supported-color-schemes:light dark;}\n@media (prefers-color-scheme: dark){\n  .sx-page{background-color:#100E1C!important;}\n  .sx-card{background-color:#1B1830!important;border-color:#302B4A!important;}\n  .sx-text{color:#F2F0FA!important;}\n  .sx-sub{color:#B9B5CC!important;}\n  .sx-panel{border-color:#302B4A!important;}\n  .sx-rule{border-color:#302B4A!important;}\n  .sx-rule-bg{background-color:#302B4A!important;}\n  .sx-soft{background-color:#272143!important;}\n  .sx-link{color:#B39EFF!important;}\n  .sx-info{color:#B39EFF!important;}\n  .sx-success{color:#6CE9A6!important;}\n  .sx-warning{color:#FEC84B!important;}\n  .sx-danger{color:#FDA29B!important;}\n  .sx-neutral{color:#B9B5CC!important;}\n}\n[data-ogsc] .sx-text{color:#F2F0FA!important;}\n[data-ogsc] .sx-sub{color:#B9B5CC!important;}\n[data-ogsc] .sx-link{color:#B39EFF!important;}\n[data-ogsb] .sx-page{background-color:#100E1C!important;}\n[data-ogsb] .sx-card{background-color:#1B1830!important;}\n@media only screen and (max-width:620px){\n  .sx-pad{padding:24px 20px!important;}\n  .sx-outer{padding:16px 10px!important;}\n}</style>\n</head>\n<body style=\"margin:0;padding:0;background-color:#F5F4FA;\" class=\"sx-page\">\n<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#5E6478;\">After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F5F4FA\" style=\"background-color:#F5F4FA;\" class=\"sx-page\">\n  <tr><td align=\"center\" style=\"padding:32px 16px;\" class=\"sx-outer\">\n    <!--[if mso]><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;\">\n      <tr><td style=\"padding:0 4px 18px 4px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 8px 0 0;vertical-align:middle;\"><img src=\"https://app.example.test/email/selestial-mark.png\" width=\"16\" height=\"28\" alt=\"\" style=\"display:block;width:16px;height:28px;border:0;\"></td><td style=\"vertical-align:middle;\"><span style=\"font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:#211A35;\" class=\"sx-text\">Selestial</span></td></tr></table></td></tr>\n      <tr><td bgcolor=\"#FFFFFF\" style=\"background-color:#FFFFFF;border:1px solid #E6E3F0;border-radius:14px;padding:32px 36px;\" class=\"sx-card sx-pad\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#5E6478;\" class=\"sx-sub\">Fixed</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><h1 style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:32px;font-weight:650;letter-spacing:-0.01em;color:#211A35;word-break:break-word;\" class=\"sx-text\">Book another visit after paying</h1></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;color:#5E6478;\" class=\"sx-sub\">After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.</p></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>\n      <!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"https://www.example.test/updates/2027-01-04#2027-01-04-example-square\" style=\"height:46px;v-text-anchor:middle;width:191px;\" arcsize=\"18%\" stroke=\"f\" fillcolor=\"#6838EF\"><w:anchorlock/><center style=\"color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;\">Read the update</center></v:roundrect><![endif]-->\n      <!--[if !mso]><!--><a href=\"https://www.example.test/updates/2027-01-04#2027-01-04-example-square\" target=\"_blank\" style=\"display:inline-block;background-color:#6838EF;border-radius:9px;padding:13px 24px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;mso-hide:all;\">Read the update</a><!--<![endif]-->\n    </td></tr></table></td></tr><tr><td style=\"height:20px;line-height:20px;font-size:0;\">&nbsp;</td></tr><tr><td><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;line-height:22px;color:#5E6478;\" class=\"sx-sub\"><a href=\"https://www.example.test/updates\" target=\"_blank\" style=\"color:#5126C7;text-decoration:underline;\" class=\"sx-link\">See every update</a></p></td></tr></table>\n      </td></tr>\n      <tr><td style=\"padding:20px 8px 0 8px;\"><p style=\"margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">You’re getting this because you turned on Product news in Selestial’s notification settings.</p><p style=\"margin:6px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Questions? Contact support@selestial.io.</p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\"><a href=\"https://app.example.test/app/settings/notifications\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Notification settings</a> &nbsp;·&nbsp; <a href=\"https://www.example.test/n/unsubscribe#example\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Unsubscribe</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/privacy\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Privacy Notice</a> &nbsp;·&nbsp; <a href=\"https://selestial.io/terms\" target=\"_blank\" style=\"color:#5E6478;text-decoration:underline;\" class=\"sx-sub\">Terms of Service</a></p><p style=\"margin:8px 0 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;color:#5E6478;overflow-wrap:anywhere;word-break:break-word;\" class=\"sx-sub\">Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706</p></td></tr>\n    </table>\n    <!--[if mso]></td></tr></table><![endif]-->\n  </td></tr>\n</table>\n</body>\n</html>\n",
+     "preheader": "After paying on a booking form, select Book another visit to start a fresh booking. Before, the form could…",
+     "subject": "Book another visit after paying",
+     "text": "Selestial\n\nFIXED\n\nBook another visit after paying\n\nAfter paying on a booking form, select Book another visit to start a fresh booking. Before, the form could say the booking was open in another tab.\n\nRead the update:\nhttps://www.example.test/updates/2027-01-04#2027-01-04-example-square\n\nSee every update: https://www.example.test/updates\n\n—\n\nYou’re getting this because you turned on Product news in Selestial’s notification settings.\nQuestions? Contact support@selestial.io.\nNotification settings: https://app.example.test/app/settings/notifications\nUnsubscribe: https://www.example.test/n/unsubscribe#example\nPrivacy Notice: https://selestial.io/privacy\nTerms of Service: https://selestial.io/terms\nSelestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706\n",
+     "titles": [
+      "Book another visit after paying"
+     ]
+    },
+    "id": "launch",
+    "label": "Launch, Manager"
+   },
+   {
+    "email": null,
+    "id": "dispatch",
+    "label": "Dispatch only, Owner (example: not a plan today)"
+   },
+   {
+    "email": null,
+    "id": "recruiter",
+    "label": "Recruiter plan, Owner"
+   }
+  ],
+  "audience": null
+ }
+}

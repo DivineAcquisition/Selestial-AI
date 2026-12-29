@@ -57,6 +57,8 @@ const PRIVATE_SAMPLES = [
   "/staff/operations",
   "/sales",
   "/sales/contacts",
+  "/releases",
+  "/releases/settings",
   "/login",
   "/login?next=/app",
   "/signup",
