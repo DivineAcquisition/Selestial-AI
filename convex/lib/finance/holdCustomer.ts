@@ -17,6 +17,8 @@ type Ctx = QueryCtx | MutationCtx;
 
 /** What the customer can still do themselves. `card`: save another for later. `approve`: place the hold now, on this or another card. */
 function canDo(hold: Doc<"paymentHolds">, now: number, job: Doc<"jobs"> | null): "card" | "approve" | null {
+  // Square has no form on which the customer places a hold themselves: they give a card, with whatever their bank asks, and it is tried at once.
+  if (hold.provider === "square") return hold.operationId || hold.visitStartsAt <= now || job?.status !== "scheduled" || hold.letGo || !(hold.state === "scheduled" || (hold.state === "action_required" && hold.attempts < MAX_ATTEMPTS)) ? null : "card";
   if (hold.operationId || hold.visitStartsAt <= now || job?.status !== "scheduled" || hold.letGo) return null;
   if (hold.state === "scheduled") return "card";
   if (hold.state !== "action_required" || hold.attempts >= MAX_ATTEMPTS) return null;
@@ -47,7 +49,7 @@ export async function customerHold(ctx: Ctx, invoice: Doc<"invoices">) {
   const WORDS: Record<HoldState, { kind: "planned" | "held" | "attention" | "done" | "ended" | "checking"; title: string; body: string }> = {
     scheduled: { kind: "planned", title: "A card hold is planned", body: `Around ${day(hold.dueAt)}, ${company} places a temporary hold of up to ${cap} on ${card}. Nothing is charged then.` },
     authorizing: { kind: "checking", title: "Asking your bank", body: "Your bank is being asked for the temporary hold. This usually takes a few seconds." },
-    action_required: { kind: "attention", title: "Your card needs attention", body: `${hold.refusal === "authentication" ? "Your bank wants you to approve the temporary hold yourself." : "Your bank didn't approve the temporary hold."} Nothing was charged and your visit is still booked.` },
+    action_required: { kind: "attention", title: "Your card needs attention", body: `${hold.refusal === "authentication" ? (hold.provider === "square" ? "Your bank wants to check it is you. Enter your card again, or use another one." : "Your bank wants you to approve the temporary hold yourself.") : "Your bank didn't approve the temporary hold."} Nothing was charged and your visit is still booked.` },
     authorized: { kind: "held", title: `${held} is held on ${card}`, body: `This is a temporary hold, not a payment. After your finished visit is reviewed, ${company} collects what you owe, up to that amount, and lets the rest go.` },
     expiring: { kind: "held", title: `${held} is held on ${card}`, body: `This is a temporary hold, not a payment. ${company} is still reviewing your visit. If it isn't collected in time, your bank lets it go.` },
     capture_pending: { kind: "checking", title: "Your payment is being confirmed", body: "The amount you owe is being collected from the hold. There's nothing more to pay now." },

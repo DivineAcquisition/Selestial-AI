@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { recordEvent } from "./lib/events";
+import { cardOf, withCard } from "./lib/finance/holdAccount";
 import { cardReady, openHold } from "./lib/finance/holds";
 import { cardLabel, cancelConnectedSetup, createConnectedCustomer, createConnectedSetup, retrieveConnectedSetup } from "./lib/finance/stripe";
 
@@ -46,7 +47,7 @@ export const made = internalMutation({
     const open = form.status === "open";
     await ctx.db.patch(form._id, { stripeCustomerId: args.customerId, intentId: args.intentId, clientSecret: open ? args.clientSecret : undefined, updatedAt: Date.now() });
     const authorization = await ctx.db.get(form.authorizationId);
-    if (authorization && !authorization.stripe.customerId) await ctx.db.patch(authorization._id, { stripe: { ...authorization.stripe, customerId: args.customerId }, updatedAt: Date.now() });
+    if (authorization && !cardOf(authorization).customerId) await ctx.db.patch(authorization._id, { ...withCard(authorization, { customerId: args.customerId }), updatedAt: Date.now() });
     if (!open) await ctx.scheduler.runAfter(0, internal.cardForms.close, { formId: form._id });
   },
 });
@@ -81,6 +82,8 @@ export const sync = internalAction({
     const { form } = found;
     if (form.kind === "approve") return void (form.holdId ? await ctx.runAction(internal.paymentHolds.check, { holdId: form.holdId }) : null);
     if (form.status !== "open") return;
+    // Square says nothing about a form nobody finished. A card already typed is asked about again under its own key.
+    if (form.square) return void (form.square.source ? await ctx.runAction(internal.squareCards.save, { formId: form._id, tries: form.square.tries }) : null);
     if (!form.intentId) return void (await ctx.runAction(internal.cardForms.create, args));
     const answer = await retrieveConnectedSetup(form.accountId, form.intentId);
     if (answer.kind !== "ok") return;
@@ -110,12 +113,12 @@ export const read = internalMutation({
       return;
     }
     // A card saved for somebody else, or in the other mode, is no card for this.
-    if (!args.paymentMethodId || args.customerId !== form.stripeCustomerId || args.livemode !== form.livemode) return void (await ctx.db.patch(form._id, { status: "failed", clientSecret: undefined, problem: "The card couldn't be saved. Please try again.", updatedAt: now }));
-    await ctx.db.patch(form._id, { status: "done", clientSecret: undefined, problem: undefined, updatedAt: now });
+    if (!args.paymentMethodId || args.customerId !== (form.square?.customerId ?? form.stripeCustomerId) || args.livemode !== form.livemode) return void (await ctx.db.patch(form._id, { status: "failed", clientSecret: undefined, problem: "The card couldn't be saved. Please try again.", updatedAt: now }));
+    await ctx.db.patch(form._id, { status: "done", clientSecret: undefined, ...(form.square ? { square: { ...form.square, source: undefined } } : {}), problem: undefined, updatedAt: now });
     const authorization = (await ctx.db.get(form.authorizationId))!;
     // Taken back while the form was open: the card is saved at Stripe, and there is no permission to use it.
     if (authorization.status === "stopped" || authorization.status === "unavailable") return;
-    await ctx.db.patch(authorization._id, { status: "active", stripe: { ...authorization.stripe, customerId: args.customerId!, paymentMethodId: args.paymentMethodId, ...(args.methodLabel ? { methodLabel: args.methodLabel } : {}) }, updatedAt: now });
+    await ctx.db.patch(authorization._id, { status: "active", ...withCard(authorization, { customerId: args.customerId!, paymentMethodId: args.paymentMethodId, ...(args.methodLabel ? { methodLabel: args.methodLabel } : {}) }), updatedAt: now });
     await recordEvent(ctx, { companyId: form.companyId, type: authorization.status === "active" ? "payment_authorization.card_changed" : "payment_authorization.active", actor: { kind: "system" }, subject: { table: "customers", id: form.customerId }, data: { scope: authorization.scope.kind, maxCents: authorization.maxCents, hold: true } });
     if (form.holdId) {
       const hold = await ctx.db.get(form.holdId);

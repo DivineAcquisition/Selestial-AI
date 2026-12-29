@@ -2,7 +2,7 @@
 
 /**
  * Taking the payment on the booking page, through whichever provider the company chose: Stripe's own form for the
- * company's connected account, or Square's hosted page. No card detail ever reaches Selestial.
+ * company's connected account, Square's hosted page, or Square's own card form when the card is also kept for a hold. No card detail ever reaches Selestial.
  *
  * Every wait ends in something the customer can do. An attempt whose result isn't known is asked about again and
  * never replaced: only a failed or closed attempt offers a new one. Whether money arrived is the server's answer
@@ -18,11 +18,14 @@ import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { useBooking } from "./context";
+import { SquareCard } from "@/components/pay/square-card";
+
+import { buyerOf, useBooking } from "./context";
 import { Notice } from "./parts";
 import { useSlow } from "./summary";
 import { moneyExact } from "./theme";
 
+const CARD_LOOK = { button: "bk-btn h-14 w-full text-lg", box: "rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4", muted: "text-sm text-[color:var(--bk-muted-text)]", bad: "text-sm text-red-700" };
 const NOT_PAID = "The payment hasn't been received.";
 
 const stripes = new Map<string, Promise<Stripe | null>>();
@@ -399,6 +402,10 @@ export function Payment() {
     ) : (
       <Preparing words={`Preparing ${provider} checkout…`} />
     );
+  }
+  if (attempt?.squareForm) {
+    // Their card is also kept for the hold they ticked, so it is typed here instead of on Square's page.
+    return <SquareCard key={paymentId} form={attempt.squareForm} label={`Pay ${moneyExact(attempt.amountCents)}`} look={CARD_LOOK} amountCents={attempt.amountCents} buyer={buyerOf(view)} problem={attempt.problem} working={false} onSource={(source) => actions.paySquareCard(paymentId, source)} />;
   }
   if (attempt?.checkoutUrl) return <SquareCheckout key={paymentId} paymentId={paymentId} amountCents={attempt.amountCents} checkoutUrl={attempt.checkoutUrl} problem={attempt.problem} back={squareBack === paymentId} />;
   if (attempt?.clientSecret && attempt.publishableKey && attempt.accountId) return <StripeCheckout key={paymentId} paymentId={paymentId} amountCents={attempt.amountCents} clientSecret={attempt.clientSecret} publishableKey={attempt.publishableKey} accountId={attempt.accountId} />;

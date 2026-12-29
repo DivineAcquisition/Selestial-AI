@@ -54,10 +54,20 @@ export function ProtectPage({ token }: { token: string }) {
       </Panel>
       <Panel>{view.hold && !view.offer ? <Existing token={token} view={view} hold={view.hold} /> : view.offer ? <Offer token={token} view={view} offer={view.offer} ended={view.hold} /> : <p className="text-sm text-muted-foreground">{view.noOffer ?? "There's nothing to do here right now."}</p>}</Panel>
       <p className="px-2 text-center text-xs text-muted-foreground">
-        Questions? {view.company.phone ? `Call ${view.company.phone}. ` : ""}{view.company.email ? `Email ${view.company.email}.` : view.company.phone ? "" : `Contact ${view.company.name}.`} Your card is typed into Stripe&apos;s form. {view.company.name} never sees the number.
+        Questions? {view.company.phone ? `Call ${view.company.phone}. ` : ""}{view.company.email ? `Email ${view.company.email}.` : view.company.phone ? "" : `Contact ${view.company.name}.`} Your card is typed into {view.provider}&apos;s form. {view.company.name} never sees the number.
       </p>
     </Shell>
   );
+}
+
+/** Gives Square's one-time token to the backend. */
+async function cardEntered(token: string, formId: string, source: string, enter: (args: { token: string; formId: Id<"cardForms">; source: string }) => Promise<unknown>): Promise<{ ok: true } | { ok: false; why: string }> {
+  try {
+    const answer = (await enter({ token, formId: formId as Id<"cardForms">, source })) as { ok?: boolean; refused?: string };
+    return answer.ok ? { ok: true } : { ok: false, why: answer.refused ?? "The card couldn't be saved. Please try again." };
+  } catch (error) {
+    return { ok: false, why: problemWords(error) };
+  }
 }
 
 const useCardForm = (token: string, formId: string | null): CardFormView | null | undefined => useQuery(api.protect.form, formId ? { token, formId: formId as Id<"cardForms"> } : "skip") as CardFormView | null | undefined;
@@ -66,6 +76,7 @@ function Existing({ token, view, hold }: { token: string; view: View; hold: NonN
   const openCard = useMutation(api.protect.openCard);
   const returned = useMutation(api.protect.returned);
   const withdraw = useMutation(api.protect.withdraw);
+  const enter = useMutation(api.protect.cardEntered);
   const [formId, setFormId] = useState<string | null>(returnedForm);
   const form = useCardForm(token, formId);
   return (
@@ -86,6 +97,7 @@ function Existing({ token, view, hold }: { token: string; view: View; hold: NonN
         }
       }}
       returned={async (formId) => void (await returned({ token, formId: formId as Id<"cardForms"> }).catch(() => undefined))}
+      entered={(formId, source) => cardEntered(token, formId, source, enter)}
       stop={async () => {
         try {
           await withdraw({ token });
@@ -102,6 +114,7 @@ function Existing({ token, view, hold }: { token: string; view: View; hold: NonN
 function Offer({ token, view, offer, ended }: { token: string; view: View; offer: NonNullable<View["offer"]>; ended: View["hold"] }) {
   const agree = useMutation(api.protect.agree);
   const returned = useMutation(api.protect.returned);
+  const enter = useMutation(api.protect.cardEntered);
   const [ticked, setTicked] = useState(false);
   const [formId, setFormId] = useState<string | null>(returnedForm);
   const [busy, setBusy] = useState(false);
@@ -149,7 +162,7 @@ function Offer({ token, view, offer, ended }: { token: string; view: View; offer
         <span className="[overflow-wrap:anywhere]">{offer.words}</span>
       </label>
       {formId ? (
-        <CardForm form={form} look={LOOK} brand={view.company.brandColor ?? undefined} label="Save this card" onReturned={async () => void (await returned({ token, formId: formId as Id<"cardForms"> }).catch(() => undefined))} onAgain={() => { setFormId(null); void begin(); }} />
+        <CardForm form={form} look={LOOK} brand={view.company.brandColor ?? undefined} label="Save this card" onSource={(source) => cardEntered(token, formId, source, enter)} onReturned={async () => void (await returned({ token, formId: formId as Id<"cardForms"> }).catch(() => undefined))} onAgain={() => { setFormId(null); void begin(); }} />
       ) : (
         <button type="button" disabled={!ticked || busy} onClick={() => void begin()} className={LOOK.button}>
           {busy ? "Opening…" : "Agree and add my card"}

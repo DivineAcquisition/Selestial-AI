@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { CustomQuestion } from "../../../convex/lib/booking/definition";
-import { copyOf, sectionOn, useBooking } from "./context";
+import { buyerOf, copyOf, sectionOn, useBooking } from "./context";
 import { AgreementText, CalendarLinks, CreditBox, MoneyBox, ReferralBox, ShareBox, SignedAgreement } from "./extras";
 import { BottomBar, Editable, Field, focusField, Notice, Pill, StepHeading } from "./parts";
 import { Payment } from "./payment";
@@ -452,7 +452,7 @@ function HoldCard() {
     <div className="space-y-3">
       <p className="text-sm text-[color:var(--bk-muted-text)]">First your card is saved, with nothing charged. The hold comes later, and is separate.</p>
       {formId ? (
-        <CardForm form={form} look={HOLD_LOOK} brand={company.brandColor} label="Save my card and book" onReturned={() => actions.cardReturned(formId)} onAgain={() => { setFormId(null); void begin(); }} />
+        <CardForm form={form} look={HOLD_LOOK} brand={company.brandColor} label="Save my card and book" buyer={buyerOf(view)} onReturned={() => actions.cardReturned(formId)} onSource={(source) => actions.cardEntered(formId, source)} onAgain={() => { setFormId(null); void begin(); }} />
       ) : (
         <button type="button" disabled={busy} onClick={() => void begin()} className="bk-btn h-14 w-full text-lg">
           {busy ? "Opening…" : "Add my card"}

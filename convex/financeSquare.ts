@@ -22,6 +22,7 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
+import { HOLDING } from "./lib/finance/holdRules";
 import { settingsOf, settingsRow } from "./lib/finance/settings";
 import {
   authLost,
@@ -32,6 +33,7 @@ import {
   refreshToken,
   retrieveMerchant,
   revokeToken,
+  tokenStatus,
   squareBlockers,
   squareConfig,
   tokensFrom,
@@ -469,7 +471,10 @@ export const syncLocations = internalAction({
       const locations = (answer.data.locations ?? []).map(locationFacts).filter((row): row is NonNullable<typeof row> => row !== null).slice(0, 100);
       const merchant = await retrieveMerchant(access.config, access.token);
       const businessName = merchant.kind === "ok" && typeof merchant.data.merchant?.business_name === "string" ? merchant.data.merchant.business_name.slice(0, 120) : undefined;
-      await ctx.runMutation(internal.financeSquare.locationsRead, { connectionId: args.connectionId, locations, businessName });
+      // What the company granted, read from Square: a connection made before a permission was asked for doesn't have it.
+      const granted = await tokenStatus(access.config, access.token);
+      const scopes = granted.kind === "ok" && Array.isArray(granted.data.scopes) ? granted.data.scopes.filter((scope): scope is string => typeof scope === "string").slice(0, 60) : undefined;
+      await ctx.runMutation(internal.financeSquare.locationsRead, { connectionId: args.connectionId, locations, businessName, ...(scopes ? { scopes } : {}) });
     } else if (authLost(answer)) {
       await ctx.runMutation(internal.financeSquarePay.authorizationLost, { connectionId: args.connectionId, reason: "Square stopped accepting Selestial's access to this account." });
     } else {
@@ -481,7 +486,7 @@ export const syncLocations = internalAction({
 const locationValidator = v.object({ id: v.string(), name: v.string(), currency: v.union(v.string(), v.null()), eligible: v.boolean(), why: v.union(v.string(), v.null()) });
 
 export const locationsRead = internalMutation({
-  args: { connectionId: v.id("squareConnections"), locations: v.array(locationValidator), businessName: v.optional(v.string()) },
+  args: { connectionId: v.id("squareConnections"), locations: v.array(locationValidator), businessName: v.optional(v.string()), scopes: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.connectionId);
     if (!row || row.status === "disconnected" || row.status === "needs_reconnect") return;
@@ -498,7 +503,7 @@ export const locationsRead = internalMutation({
       status = "needs_location";
       locationProblem = eligible.length ? undefined : "None of this business's Square locations can take online card payments in US dollars yet.";
     }
-    await ctx.db.patch(row._id, { locations: args.locations, businessName: args.businessName ?? row.businessName, status, location: status === "needs_location" && row.location && (!chosen || !chosen.eligible) ? undefined : row.location, locationProblem, problem: undefined, checkedAt: now, updatedAt: now });
+    await ctx.db.patch(row._id, { ...(args.scopes ? { scopes: args.scopes } : {}), locations: args.locations, businessName: args.businessName ?? row.businessName, status, location: status === "needs_location" && row.location && (!chosen || !chosen.eligible) ? undefined : row.location, locationProblem, problem: undefined, checkedAt: now, updatedAt: now });
     if (status !== row.status) await recordEvent(ctx, { companyId: row.companyId, type: "square.updated", actor: SYSTEM, subject: { table: "squareConnections", id: row._id }, data: { status } });
   },
 });
@@ -569,8 +574,19 @@ async function disconnectFacts(ctx: QueryCtx | MutationCtx, row: Doc<"squareConn
     }
   }
   const settings = settingsOf(await settingsRow(ctx, row.companyId));
-  return { inFlight, openLinks, refundsInFlight: refunds.length, preferred: settings.paymentProvider === "square", status: row.status };
+  // Money held for visits still to be reviewed. Without access it could be neither collected nor let go.
+  let held = 0;
+  for (const state of HOLDING) {
+    const rows = await ctx.db
+      .query("paymentHolds")
+      .withIndex("by_company_state", (q) => q.eq("companyId", row.companyId).eq("state", state))
+      .take(200);
+    held += rows.filter((hold) => hold.provider === "square" && hold.accountId === row.merchantId).length;
+  }
+  return { held, inFlight, openLinks, refundsInFlight: refunds.length, preferred: settings.paymentProvider === "square", status: row.status };
 }
+
+const holdsStopIt = (count: number) => `${count} card hold${count === 1 ? " is" : "s are"} in place for visits. Collect or release ${count === 1 ? "it" : "them"} on the invoice first: after you disconnect, Selestial could do neither.`;
 
 /** Exactly what disconnecting does, before the Owner confirms. */
 export const disconnectPreview = ownerQuery({
@@ -581,7 +597,9 @@ export const disconnectPreview = ownerQuery({
     if (!row || row.status === "disconnected") return null;
     const facts = await disconnectFacts(ctx, row);
     const blocked =
-      facts.inFlight > 0
+      facts.held > 0 && row.status !== "needs_reconnect"
+        ? holdsStopIt(facts.held)
+        : facts.inFlight > 0
         ? `${facts.inFlight} Square payment${facts.inFlight === 1 ? " is" : "s are"} still being confirmed. Disconnect once ${facts.inFlight === 1 ? "it settles" : "they settle"}, so none goes unrecorded.`
         : facts.refundsInFlight > 0
           ? `${facts.refundsInFlight} Square refund${facts.refundsInFlight === 1 ? " is" : "s are"} still in progress. Disconnect once ${facts.refundsInFlight === 1 ? "it finishes" : "they finish"}.`
@@ -592,7 +610,7 @@ export const disconnectPreview = ownerQuery({
       facts.preferred ? "New payment requests can't be paid online until you choose another way to take payments in Payments setup." : null,
       "Payments and refunds already recorded stay in Revenue, with their Square references.",
     ].filter(Boolean) as string[];
-    return { blocked, lines, bindsTo: `${row._id}:${facts.inFlight}:${facts.openLinks}:${facts.refundsInFlight}:${row.status}` };
+    return { blocked, lines, bindsTo: `${row._id}:${facts.held}:${facts.inFlight}:${facts.openLinks}:${facts.refundsInFlight}:${row.status}` };
   },
 });
 
@@ -605,7 +623,8 @@ export const disconnect = ownerMutation({
     const row = await currentSquareConnection(ctx, ctx.companyId);
     if (!row || row.status === "disconnected") throw userError("Square isn't connected.");
     const facts = await disconnectFacts(ctx, row);
-    if (args.bindsTo !== `${row._id}:${facts.inFlight}:${facts.openLinks}:${facts.refundsInFlight}:${row.status}`) throw userError("Something changed since you looked. Review what disconnecting does again.");
+    if (args.bindsTo !== `${row._id}:${facts.held}:${facts.inFlight}:${facts.openLinks}:${facts.refundsInFlight}:${row.status}`) throw userError("Something changed since you looked. Review what disconnecting does again.");
+    if (facts.held > 0 && row.status !== "needs_reconnect") throw userError(holdsStopIt(facts.held));
     if (facts.inFlight > 0 || facts.refundsInFlight > 0) throw userError("Wait until Square payments and refunds in progress settle, then disconnect.");
     const now = Date.now();
     await ctx.db.patch(row._id, { status: "disconnected", disconnectedAt: now, disconnectedBy: ctx.member._id, refreshingUntil: undefined, updatedAt: now });

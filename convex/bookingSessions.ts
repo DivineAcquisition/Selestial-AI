@@ -38,9 +38,9 @@ import { queueCreditCode } from "./lib/booking/messages";
 import { codeFor, ownCode, tidyCode } from "./lib/booking/referral";
 import { newCode } from "./lib/cleaners/portal";
 import { sha256 } from "./lib/agreements/hash";
-import { checkedKey, closeSessionForms, formByKey, formView, openSaveForm } from "./lib/finance/cardForms";
+import { checkedKey, closeSessionForms, enterCard, formByKey, formView, openSaveForm, squareForm } from "./lib/finance/cardForms";
 import { formOf, openHoldForm } from "./lib/finance/holdCustomer";
-import { currentStripeAccount } from "./lib/finance/stripeState";
+import { payWithCard } from "./squareCards";
 import { authorizationFor, stop } from "./lib/finance/savedCard";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
@@ -165,12 +165,14 @@ export const paymentAttempt = bookingQuery({
     if (payment.square) {
       return {
         status: payment.status,
-        preparing: (payment.status === "awaiting_customer" || payment.status === "checking") && !payment.square.checkoutUrl,
+        preparing: !payment.square.card && (payment.status === "awaiting_customer" || payment.status === "checking") && !payment.square.checkoutUrl,
         amountCents: payment.amountCents,
         problem: payment.problem ?? null,
         clientSecret: null,
         publishableKey: null,
         accountId: null,
+        // Square's own card form on this page, when the card is also kept for a hold.
+        squareForm: payment.square.card && payment.status === "awaiting_customer" ? squareForm(payment.square.locationId) : null,
         // Square's hosted checkout, only while this attempt can still be paid.
         checkoutUrl: payment.status === "awaiting_customer" && payment.square.checkoutUrl ? payment.square.checkoutUrl : null,
       };
@@ -186,6 +188,7 @@ export const paymentAttempt = bookingQuery({
       clientSecret: ready ? payment.stripe.clientSecret! : null,
       publishableKey: ready ? (config?.publishableKey ?? null) : null,
       accountId: ready ? payment.stripe.accountId : null,
+      squareForm: null,
       checkoutUrl: null,
     };
   },
@@ -721,13 +724,11 @@ export const startCardForm = bookingMutation({
     if (!matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt, session.followUp?.startsAt)) return { refused: "The price or your arrival time changed. Review and accept it first." };
     const left = session.blockers.filter((why) => why !== "The card for the hold hasn't been saved.");
     if (left.length) return { refused: left[0]! };
-    const account = await currentStripeAccount(ctx, ctx.companyId);
-    if (!account?.accountId) return { refused: "The card can't be saved right now. Please contact the company." };
     const kind = customerKind(L.experience.kind);
     const customerId = await ensureCustomer(ctx, session, kind);
     await ensureProperty(ctx, (await ctx.db.get(session._id))!, customerId, kind);
     const fresh = (await ctx.db.get(session._id))!;
-    const authorizationId = await grantFor(ctx, { session: fresh, customerId, quote, saves: null, hold: offer, account: { accountId: account.accountId, livemode: account.livemode }, company: L.settings.profile.displayName || ctx.company.name, at: fresh.hold!.at });
+    const authorizationId = await grantFor(ctx, { session: fresh, customerId, quote, saves: null, hold: offer, account: offer.account, company: L.settings.profile.displayName || ctx.company.name, at: fresh.hold!.at });
     // The time stays theirs while they type a card, and no longer than for somebody paying.
     await extendHolds(ctx, ctx.companyId, session._id, Date.now() + 20 * MINUTE, 120 * MINUTE);
     return { formId: await openSaveForm(ctx, { authorization: (await ctx.db.get(authorizationId))!, clientKey, sessionId: session._id }) };
@@ -743,6 +744,33 @@ export const cardForm = bookingQuery({
     if (form?.sessionId === ctx.booking.session._id) return formView(form);
     const invoice = ctx.booking.session.invoiceId ? await ctx.db.get(ctx.booking.session.invoiceId) : null;
     return invoice ? ((await formOf(ctx, invoice, args.formId))?.view ?? null) : null;
+  },
+});
+
+/** Square's own form gave the page a one-time token for the card the customer typed. It is kept only until Square has answered for it. */
+export const cardEntered = bookingMutation({
+  args: { formId: v.id("cardForms"), source: v.string() },
+  afterConfirmation: true,
+  handler: async (ctx, args) => {
+    const form = await ctx.db.get(args.formId);
+    const invoice = ctx.session.invoiceId ? await ctx.db.get(ctx.session.invoiceId) : null;
+    if (!form || !(form.sessionId === ctx.session._id || (invoice && (await formOf(ctx, invoice, args.formId))))) return { refused: "This card form is no longer open. Reload the page and try again." };
+    if (!(await allow(ctx, `card-entered:${ctx.session._id}`, 10, 15 * MINUTE))) return { refused: "Too many tries. Please wait a few minutes and try again." };
+    return enterCard(ctx, form, args.source);
+  },
+});
+
+/**
+ * Pays what is due today with the card typed into Square's form on this page, and keeps it for the hold they ticked. Everything
+ * about the booking is worked out again first, as before any payment. From here the payment is in flight until Square answers.
+ */
+export const paySquareCard = bookingMutation({
+  args: { paymentId: v.id("payments"), source: v.string() },
+  handler: async (ctx, args) => {
+    const ready = await checkBookingPayment(ctx, await recalc(ctx, ctx.session._id), args.paymentId);
+    if (!ready.ok) return { refused: ready.why };
+    if (!(await allow(ctx, `square-card:${ctx.session._id}`, 10, 15 * MINUTE))) return { refused: "Too many tries. Please wait a few minutes and try again." };
+    return payWithCard(ctx, args.paymentId, args.source);
   },
 });
 

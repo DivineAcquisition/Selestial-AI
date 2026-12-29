@@ -10,7 +10,9 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { useEffect, useRef, useState } from "react";
 
-export type CardFormView = { id: string; kind: "save" | "approve"; status: "open" | "done" | "failed" | "closed"; preparing: boolean; problem: string | null; clientSecret: string | null; publishableKey: string | null; accountId: string | null };
+import { SquareCard, type Buyer, type SquareFormView } from "./square-card";
+
+export type CardFormView = { id: string; kind: "save" | "approve"; status: "open" | "done" | "failed" | "closed"; preparing: boolean; problem: string | null; clientSecret: string | null; publishableKey: string | null; accountId: string | null; saving: boolean; square: SquareFormView | null };
 export type CustomerHold = {
   state: string;
   kind: "planned" | "held" | "attention" | "done" | "ended" | "checking";
@@ -87,8 +89,8 @@ function Fields({ form, label, look, onReturned }: { form: CardFormView; label: 
   );
 }
 
-/** Stripe's card form for one of Selestial's card forms, whichever kind it is, until it is finished. */
-export function CardForm({ form, label, look, brand, onReturned, onAgain }: { form: CardFormView | null | undefined; label: string; look: HoldLook; brand?: string; onReturned: () => Promise<void>; onAgain: () => void }) {
+/** The provider's own card form for one of Selestial's card forms, whichever kind it is, until it is finished. */
+export function CardForm({ form, label, look, brand, buyer, onReturned, onSource, onAgain }: { form: CardFormView | null | undefined; label: string; look: HoldLook; brand?: string; buyer?: Buyer; onReturned: () => Promise<void>; /** Square's form gives the page a one-time token for the card. */ onSource: (source: string) => Promise<{ ok: true } | { ok: false; why: string }>; onAgain: () => void }) {
   const [stripe, setStripe] = useState<Stripe | null | undefined>(undefined);
   const key = form?.publishableKey ?? null;
   const account = form?.accountId ?? null;
@@ -110,6 +112,7 @@ export function CardForm({ form, label, look, brand, onReturned, onAgain }: { fo
       </div>
     );
   }
+  if (form.square) return <SquareCard key={form.id} form={form.square} label={label} look={look} amountCents={0} buyer={buyer} problem={form.problem} working={form.saving} onSource={onSource} />;
   if (stripe === null) return <p role="alert" className={look.bad}>The card form couldn&apos;t load. Nothing was charged. Reload the page to try again.</p>;
   if (!stripe || !form.clientSecret) return <p role="status" className={look.muted}>Loading the secure card form…</p>;
   return (
@@ -122,7 +125,7 @@ export function CardForm({ form, label, look, brand, onReturned, onAgain }: { fo
 const MARK: Record<CustomerHold["kind"], string> = { planned: "Planned hold", held: "Temporary hold, not a payment", attention: "Needs you", done: "Collected", ended: "Ended", checking: "Checking" };
 
 /** Where the hold stands, and what the customer can do about it. */
-export function HoldStatus({ hold, look, brand, money, formId, onFormId: setFormId, form, open, returned, stop }: {
+export function HoldStatus({ hold, look, brand, money, formId, onFormId: setFormId, form, buyer, open, returned, entered, stop }: {
   hold: CustomerHold;
   look: HoldLook;
   brand?: string;
@@ -133,6 +136,9 @@ export function HoldStatus({ hold, look, brand, money, formId, onFormId: setForm
   form: CardFormView | null | undefined;
   open: (clientKey: string) => Promise<Opened>;
   returned: (formId: string) => Promise<void>;
+  buyer?: Buyer;
+  /** The card typed into Square's form, as its one-time token. */
+  entered: (formId: string, source: string) => Promise<{ ok: true } | { ok: false; why: string }>;
   stop: () => Promise<{ ok: true } | { ok: false; why: string }>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -168,7 +174,7 @@ export function HoldStatus({ hold, look, brand, money, formId, onFormId: setForm
       </div>
       {hold.noAction ? <p className={look.muted}>{hold.noAction}</p> : null}
       {formId && !settled ? (
-        <CardForm form={form} look={look} brand={brand} label={form?.kind === "approve" ? "Approve the hold" : "Save this card"} onReturned={() => returned(formId)} onAgain={() => { setFormId(null); void begin(); }} />
+        <CardForm form={form} look={look} brand={brand} label={form?.kind === "approve" ? "Approve the hold" : "Save this card"} buyer={buyer} onReturned={() => returned(formId)} onSource={(source) => entered(formId, source)} onAgain={() => { setFormId(null); void begin(); }} />
       ) : hold.action ? (
         <button type="button" disabled={busy} onClick={() => void begin()} className={hold.kind === "attention" ? look.button : look.quiet}>
           {busy ? "Opening…" : hold.actionLabel}

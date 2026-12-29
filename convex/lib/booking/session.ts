@@ -21,6 +21,7 @@ import { currentStripeAccount } from "../finance/stripeState";
 import { cannotHold, holdHash, holdWords, type HoldTerms } from "../finance/holdOffer";
 import { holdDueAt, type LeadHours } from "../finance/holdRules";
 import { customerHold } from "../finance/holdCustomer";
+import type { HoldAccount } from "../finance/holdAccount";
 import { holdsReady } from "../finance/holds";
 import { authorizationFor, balanceWords, savedCardAccount, type AutopayOffer } from "../finance/savedCard";
 import { amountRequested } from "../finance/invoiceState";
@@ -661,11 +662,13 @@ export type HoldOffer = AutopayOffer & {
   declined: "pay_link" | "ask_us";
   policyVersion: number;
   quoteHash: string;
+  /** The company's account the card is kept and held on. */
+  account: HoldAccount;
 };
 
 /**
  * The offer to protect this booking's payment, as it is priced and timed now, or null. Only where the Owner chose it on the
- * policy and switched it on, the company's own Stripe account can hold a card, and one hold can last until the review.
+ * policy and switched it on, the company's own Stripe or Square account can hold a card, and one hold can last until the review.
  */
 export async function holdOffer(ctx: Ctx, L: Loaded, session: Doc<"bookingSessions">, quote: SessionQuote | null): Promise<HoldOffer | null> {
   const rule = quote?.policy ? L.settings.paymentPolicies.find((policy) => policy.id === quote.policy!.id)?.hold : undefined;
@@ -701,6 +704,7 @@ export async function holdOffer(ctx: Ctx, L: Loaded, session: Doc<"bookingSessio
     needsCard: quote.dueNowCents <= 0,
     declined: rule.declined,
     policyVersion,
+    account: ready.account,
     quoteHash: quote.termsHash,
   };
 }
@@ -1291,7 +1295,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       /** The agreement as it was signed: the exact words, by whom and when. */
       signed: acceptance && (session.status !== "active" || session.agreementState === "accepted") ? { title: acceptance.title, markdown: acceptance.markdown, signerName: acceptance.signerName, at: acceptance.acceptedAt } : null,
       /** The card they agreed to have charged later, which they can take back here. */
-      savedCard: saved && !saved.hold ? { words: saved.words, method: saved.stripe.methodLabel ?? "The card you paid with" } : null,
+      savedCard: saved && !saved.hold ? { words: saved.words, method: saved.stripe?.methodLabel ?? "The card you paid with" } : null,
       /** The hold on their card for this visit: planned, in place, in need of them, or over. */
       hold: invoice ? await customerHold(ctx, invoice) : null,
       /** A public link to share: the booking page and nothing about them. What it gives is said only where it is really given. */

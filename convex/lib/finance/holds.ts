@@ -27,6 +27,9 @@ import { MIN_CENTS } from "./provider";
 import { automaticChargesAllowed, requestByLink, whyNotYet } from "./savedCard";
 import { stripeConfig, type HoldAnswer } from "./stripe";
 import { currentStripeAccount } from "./stripeState";
+import { cardOf, PROVIDER_NAME, stillReached, withCard, type HoldAccount, type HoldProvider } from "./holdAccount";
+import { SQUARE_CARD_SCOPES } from "./square";
+import { readySquareConnection } from "./squareState";
 
 /** What follows a payment that arrived: the booking, other open payments, tasks (financeStripe.paymentSettled). Given, so this file never loads function modules. */
 export type Settle = (ctx: MutationCtx, before: Doc<"payments">, status: "succeeded") => Promise<void>;
@@ -52,17 +55,29 @@ export function holdsAllowed(livemode: boolean): boolean {
   return livemode ? flag === "live" && automaticChargesAllowed(true) : flag === "test" || flag === "live";
 }
 
-export type HoldsReady = { ready: true; account: { accountId: string; livemode: boolean } } | { ready: false; code: "off" | "square" | "not_connected" | "live_off" | "suspended"; why: string };
+export type HoldsReady = { ready: true; account: HoldAccount } | { ready: false; code: "off" | "reconnect" | "not_connected" | "live_off" | "suspended"; why: string };
 
 /** Whether this company can place new holds now, and in plain words why not. Its own switch is asked apart from this. */
-export async function holdsReady(ctx: Ctx, company: Doc<"companies">, provider: "stripe" | "square"): Promise<HoldsReady> {
-  if (provider === "square") return { ready: false, code: "square", why: "Payment Protection works with Stripe only for now. Square's hosted checkout can't save a card for a later hold: it needs Square's own card form and permission to keep customers' cards, which this connection doesn't have. Your Square payment links keep working as they are." };
-  const config = stripeConfig();
-  const account = await currentStripeAccount(ctx, company._id);
-  if (!config?.publishableKey || !account?.accountId || account.status !== "active" || account.livemode !== config.livemode) return { ready: false, code: "not_connected", why: "Finish connecting Stripe in Revenue first. Until then customers pay the way they do now." };
+export async function holdsReady(ctx: Ctx, company: Doc<"companies">, provider: HoldProvider): Promise<HoldsReady> {
+  const found = provider === "square" ? await squareAccount(ctx, company._id) : await stripeAccount(ctx, company._id);
+  if (!found) return { ready: false, code: "not_connected", why: `Finish connecting ${PROVIDER_NAME[provider]} in Revenue first. Until then customers pay the way they do now.` };
+  const { account, scopes } = found;
   if (!holdsAllowed(account.livemode)) return account.livemode && holdsAllowed(false) ? { ready: false, code: "live_off", why: "Payment Protection isn't switched on for live accounts yet." } : { ready: false, code: "off", why: "Payment Protection isn't available on this workspace yet." };
+  if (scopes && !SQUARE_CARD_SCOPES.every((scope) => scopes.includes(scope))) return { ready: false, code: "reconnect", why: "Connect Square again in Revenue to use card holds. Square asks you once more, because keeping a customer's card needs a permission your connection doesn't have yet. Your payment links keep working as they are." };
   if (company.suspendedAt) return { ready: false, code: "suspended", why: "This workspace is suspended, so no new hold is placed." };
-  return { ready: true, account: { accountId: account.accountId, livemode: account.livemode } };
+  return { ready: true, account };
+}
+
+async function stripeAccount(ctx: Ctx, companyId: Id<"companies">): Promise<{ account: HoldAccount; scopes?: string[] } | null> {
+  const config = stripeConfig();
+  const account = await currentStripeAccount(ctx, companyId);
+  if (!config?.publishableKey || !account?.accountId || account.status !== "active" || account.livemode !== config.livemode) return null;
+  return { account: { provider: "stripe", accountId: account.accountId, livemode: account.livemode } };
+}
+
+async function squareAccount(ctx: Ctx, companyId: Id<"companies">): Promise<{ account: HoldAccount; scopes?: string[] } | null> {
+  const row = await readySquareConnection(ctx, companyId);
+  return row ? { account: { provider: "square", accountId: row.merchantId, livemode: row.environment === "production", square: { connectionId: row._id, locationId: row.location!.id } }, scopes: row.scopes } : null;
 }
 
 // ── Finding one ──────────────────────────────────────────────────────────────────────────────────────
@@ -228,11 +243,12 @@ export async function openHold(ctx: MutationCtx, input: { authorization: Doc<"pa
   const agreed = authorization.hold;
   if (!agreed || authorization.status !== "active" || job.status !== "scheduled" || authorization.companyId !== job.companyId || authorization.customerId !== job.customerId) return null;
   const now = Date.now();
+  const card = cardOf(authorization);
   const before = await holdForJob(ctx, job);
   if (before) {
     // Agreed again after the first permission ended: the same work, under the new words.
     if (before.authorizationId !== authorization._id && ENDED.has(before.state) && before.state !== "captured") {
-      await ctx.db.patch(before._id, { authorizationId: authorization._id, accountId: authorization.stripe.accountId, livemode: authorization.stripe.livemode, ...(input.invoiceId ? { invoiceId: input.invoiceId } : {}), letGo: undefined, goAhead: undefined, refusal: undefined, problem: undefined, block: undefined, attempts: 0, authorizedCents: undefined });
+      await ctx.db.patch(before._id, { authorizationId: authorization._id, provider: card.provider, accountId: card.accountId, livemode: card.livemode, square: card.square, ...(input.invoiceId ? { invoiceId: input.invoiceId } : {}), letGo: undefined, goAhead: undefined, refusal: undefined, problem: undefined, block: undefined, attempts: 0, authorizedCents: undefined });
       await plan(ctx, (await ctx.db.get(before._id))!, job);
     }
     return before._id;
@@ -250,10 +266,11 @@ export async function openHold(ctx: MutationCtx, input: { authorization: Doc<"pa
     visitEndsAt: job.endsAt,
     dueAt: holdDueAt(job.startsAt, agreed.leadHours, now),
     currency: "usd",
-    provider: "stripe",
-    accountId: authorization.stripe.accountId,
-    livemode: authorization.stripe.livemode,
-    ...(authorization.stripe.methodLabel ? { methodLabel: authorization.stripe.methodLabel } : {}),
+    provider: card.provider,
+    accountId: card.accountId,
+    livemode: card.livemode,
+    ...(card.square ? { square: card.square } : {}),
+    ...(card.methodLabel ? { methodLabel: card.methodLabel } : {}),
     attempts: 0,
     createdAt: now,
     updatedAt: now,
@@ -407,7 +424,8 @@ async function wait(ctx: MutationCtx, hold: Hold, f: Facts): Promise<void> {
     await tellOffice(ctx, hold, { title: `No card hold yet: ${await about(ctx, hold, f)}`, nextAction: `${stop} The visit isn't protected. Fix it, ask for the balance another way, or decide the visit goes ahead.`, dueAt: job.startsAt - 6 * HOUR, done: "A hold is placed, the balance is paid, or somebody decided the visit goes ahead." });
     return void (await note(ctx, hold, { nextActionAt: Math.min(f.now + HOUR, job.startsAt) }));
   }
-  if (!f.authorization?.stripe.customerId || !f.authorization.stripe.paymentMethodId) return refused(ctx, hold, f, "no_card", REFUSAL_WORDS.no_card);
+  const card = f.authorization ? cardOf(f.authorization) : null;
+  if (!card?.customerId || !card.paymentMethodId) return refused(ctx, hold, f, "no_card", REFUSAL_WORDS.no_card);
   let invoice = f.invoice;
   if (!invoice) {
     // A plan's visit is billed at its own price now, so the hold and the capture have one invoice between them.
@@ -430,7 +448,7 @@ async function wait(ctx: MutationCtx, hold: Hold, f: Facts): Promise<void> {
   if (invoice.totals.processingCents > 0) return void (await note(ctx, hold, { nextActionAt: f.now + 5 * MINUTE }));
   const again = await factsOf(ctx, hold);
   const amount = Math.min(again.owedCents, again.capCents);
-  if (amount < MIN_CENTS.stripe) return void (await move(ctx, hold, "not_needed", {}, { reason: "What is left is less than a card can hold." }));
+  if (amount < MIN_CENTS[hold.provider]) return void (await move(ctx, hold, "not_needed", {}, { reason: "What is left is less than a card can hold." }));
   await start(ctx, hold, "authorize", amount, {});
 }
 
@@ -439,9 +457,9 @@ async function cannotPlace(ctx: MutationCtx, hold: Hold, f: Facts): Promise<stri
   const settings = await bookingSettingsOf(ctx, f.company);
   if (!capabilityOn(settings, "holds")) return "Payment Protection is switched off in the booking rules.";
   // The account the customer agreed to. Another one, even the same company's, isn't used instead.
-  const ready = await holdsReady(ctx, f.company, "stripe");
+  const ready = await holdsReady(ctx, f.company, hold.provider);
   if (!ready.ready) return ready.why;
-  return ready.account.accountId === hold.accountId && ready.account.livemode === hold.livemode ? null : "The card was saved on a Stripe account that isn't connected any more. The customer has to agree again.";
+  return ready.account.accountId === hold.accountId && ready.account.livemode === hold.livemode ? null : `The card was saved on a ${PROVIDER_NAME[hold.provider]} account that isn't connected any more. The customer has to agree again.`;
 }
 
 /** Money is reserved: collects it when it may be, and otherwise watches the clock. */
@@ -453,10 +471,9 @@ async function tend(ctx: MutationCtx, hold: Hold, f: Facts, by?: Actor): Promise
     if ((hold.checkedAt ?? 0) < before || (hold.checkedAt ?? 0) < f.now - 9 * MINUTE) await ctx.scheduler.runAfter(0, internal.paymentHolds.check, { holdId: hold._id });
     return void (await note(ctx, hold, { nextActionAt: f.now + 10 * MINUTE }));
   }
-  const live = await currentStripeAccount(ctx, hold.companyId);
   const wait = await whyNotYet(ctx, f.invoice!, by);
   let block: Block | null = null;
-  if (live?.accountId !== hold.accountId || live.livemode !== hold.livemode || live.status === "disconnected") block = "account_changed";
+  if (!(await stillReached(ctx, hold))) block = "account_changed";
   else if (!automaticChargesAllowed(hold.livemode)) block = "collection_off";
   else if (wait?.code === "concern" || wait?.code === "bank_dispute") block = wait.code;
   // The provider said no once. A person asks again; it isn't tried over and over.
@@ -488,7 +505,7 @@ async function tend(ctx: MutationCtx, hold: Hold, f: Facts, by?: Actor): Promise
 /** Everything is settled: asks the provider for what is owed now, up to what was agreed and what is held. */
 async function collectHeld(ctx: MutationCtx, hold: Hold, f: Facts, by?: Actor): Promise<void> {
   const amount = Math.min(f.owedCents, f.capCents, hold.capturableCents ?? 0);
-  if (amount < MIN_CENTS.stripe) return void (await start(ctx, hold, "release", hold.capturableCents ?? 0, { reason: "What is left is less than a card can take.", by }));
+  if (amount < MIN_CENTS[hold.provider]) return void (await start(ctx, hold, "release", hold.capturableCents ?? 0, { reason: "What is left is less than a card can take.", by }));
   await start(ctx, hold, "capture", amount, { by });
 }
 
@@ -514,7 +531,7 @@ export async function refused(ctx: MutationCtx, hold: Hold, f: Facts, refusal: R
   const theirs = refusal !== "account" && refusal !== "invalid";
   await tellOffice(ctx, next, {
     title: `Card hold didn't go through: ${await about(ctx, hold, f)}`,
-    nextAction: `${problem}${when} ${theirs ? "The customer was asked to update their card. Send them the private card link again, or ask for the balance another way." : "Check the Stripe connection in Revenue."} The visit and its crew stay as they are until you decide.`,
+    nextAction: `${problem}${when} ${theirs ? "The customer was asked to update their card. Send them the private card link again, or ask for the balance another way." : "Check the ${PROVIDER_NAME[hold.provider]} connection in Revenue."} The visit and its crew stay as they are until you decide.`,
     dueAt: hold.visitStartsAt - f.now < 24 * HOUR ? f.now + 30 * MINUTE : Math.min(f.now + 24 * HOUR, hold.visitStartsAt - 6 * HOUR),
     done: "A hold is placed, the balance is paid, or somebody decided the visit goes ahead without one.",
   });
@@ -559,10 +576,9 @@ export async function start(ctx: MutationCtx, hold: Hold, kind: Doc<"holdOperati
       customerId: hold.customerId,
       amountCents,
       method: "card",
-      source: "stripe",
       status: "processing",
       clientKey: `hold-${operationId}`,
-      stripe: { accountId: hold.accountId, livemode: hold.livemode, paymentIntentId: hold.intentId, createTries: 1, ...(hold.methodLabel ? { methodLabel: hold.methodLabel } : {}) },
+      ...paidThrough(hold, hold.intentId!, {}),
       authorizationId: hold.authorizationId,
       automatic: true,
       holdId: hold._id,
@@ -629,7 +645,7 @@ export async function answered(ctx: MutationCtx, hold: Hold, operation: Doc<"hol
   if (operation) await ctx.db.patch(operation._id, { status: "done", intentId: answer.intentId, problem: wrong ?? undefined, updatedAt: now });
   if (wrong) {
     const next = await move(ctx, hold, "reconciliation_required", { operationId: undefined, problem: wrong, nextActionAt: now + HOUR }, { reason: wrong });
-    await tellOffice(ctx, next, { title: "A card hold needs checking in Stripe", nextAction: `${wrong} Nothing is collected or placed for this visit until it is settled. Compare the payment in Stripe with this invoice before trying anything new.`, dueAt: now + HOUR, done: "The hold's state in Stripe is known and matches this visit." });
+    await tellOffice(ctx, next, { title: `A card hold needs checking in ${PROVIDER_NAME[hold.provider]}`, nextAction: `${wrong} Nothing is collected or placed for this visit until it is settled. Compare the payment in ${PROVIDER_NAME[hold.provider]} with this invoice before trying anything new.`, dueAt: now + HOUR, done: "The hold's state in Stripe is known and matches this visit." });
     return;
   }
   const f = await factsOf(ctx, hold);
@@ -645,7 +661,7 @@ export async function answered(ctx: MutationCtx, hold: Hold, operation: Doc<"hol
       if (operation?.kind === "authorize") {
         // Approved with another card: that is the card they agreed to from now on.
         const saved = f.authorization;
-        if (operation.onSession && saved && answer.customerId === saved.stripe.customerId && answer.paymentMethodId && answer.paymentMethodId !== saved.stripe.paymentMethodId) await ctx.db.patch(saved._id, { stripe: { ...saved.stripe, paymentMethodId: answer.paymentMethodId, ...(answer.methodLabel ? { methodLabel: answer.methodLabel } : {}) }, updatedAt: now });
+        if (operation.onSession && saved && answer.customerId === cardOf(saved).customerId && answer.paymentMethodId && answer.paymentMethodId !== cardOf(saved).paymentMethodId) await ctx.db.patch(saved._id, { ...withCard(saved, answer), updatedAt: now });
         // Nobody is told their visit is protected when it was cancelled while the bank was answering.
         if (!overWhy(next, f)) await notify(ctx, next, "authorized");
         await officeDone(ctx, next, "The hold was placed.");
@@ -659,7 +675,7 @@ export async function answered(ctx: MutationCtx, hold: Hold, operation: Doc<"hol
       await letGoPayment(ctx, hold, "The hold ended before it was collected.");
       const expired = hold.captureBefore !== undefined && hold.captureBefore <= now;
       const ours = operation?.kind === "release" || hold.state === "release_pending";
-      const next = await move(ctx, hold, expired && !ours ? "expired" : "released", { ...known, capturableCents: 0, block: undefined, ...(!ours && !expired && !hold.letGo ? { letGo: { at: now, reason: "The hold was released in Stripe.", thenAsk: false } } : {}) });
+      const next = await move(ctx, hold, expired && !ours ? "expired" : "released", { ...known, capturableCents: 0, block: undefined, ...(!ours && !expired && !hold.letGo ? { letGo: { at: now, reason: `The hold was released in ${PROVIDER_NAME[hold.provider]}.`, thenAsk: false } } : {}) });
       if (operation?.kind !== "release" || f.owedCents <= 0 || f.job?.status === "cancelled" || f.authorization?.status !== "active" || hold.letGo) await notify(ctx, next, "released");
       if (next.state === "expired" || (!ours && f.owedCents > 0 && f.job?.status !== "cancelled")) {
         await tellOffice(ctx, next, { title: `Hold ended uncollected: ${await about(ctx, hold, f)}`, nextAction: `The bank let the ${dollars(hold.authorizedCents ?? 0)} go and nothing was taken. ${dollars(f.owedCents)} is still owed. Settle anything open about the visit, then ask for it with the invoice's pay link.`, dueAt: now + 4 * HOUR, done: "The balance is paid, or another arrangement is recorded." });
@@ -693,20 +709,28 @@ export async function letGoPayment(ctx: MutationCtx, hold: Hold, why: string): P
   await recompute(ctx, payment.invoiceId);
 }
 
+/** The provider's part of the payment that is a hold's collection: what refunds, fees and disputes on it are found by later. */
+function paidThrough(hold: Hold, id: string, answer: Pick<Partial<HoldAnswer>, "feeCents" | "methodLabel">): Pick<Doc<"payments">, "source" | "stripe" | "square"> {
+  const methodLabel = answer.methodLabel ?? hold.methodLabel;
+  const extra = { createTries: 1, ...(answer.feeCents !== undefined ? { feeCents: answer.feeCents } : {}), ...(methodLabel ? { methodLabel } : {}) };
+  if (hold.provider === "square" && hold.square) return { source: "square", square: { ...hold.square, environment: hold.livemode ? "production" : "sandbox", merchantId: hold.accountId, returnUrl: "", paymentId: id, ...extra } };
+  return { source: "stripe", stripe: { accountId: hold.accountId, livemode: hold.livemode, paymentIntentId: id, ...extra } };
+}
+
 /** The provider took the money: it is written on the original invoice once, whoever asked for it. */
 async function collected(ctx: MutationCtx, hold: Hold, known: Partial<Hold>, answer: HoldAnswer, operation: Doc<"holdOperations"> | null, settle: Settle): Promise<void> {
   const now = Date.now();
   const f = await factsOf(ctx, hold);
   const invoiceId = hold.invoiceId!;
   let payment = hold.paymentId ? await ctx.db.get(hold.paymentId) : null;
-  const stripe = { accountId: hold.accountId, livemode: hold.livemode, paymentIntentId: answer.intentId, createTries: 1, ...(answer.feeCents !== undefined ? { feeCents: answer.feeCents } : {}), ...((answer.methodLabel ?? hold.methodLabel) ? { methodLabel: answer.methodLabel ?? hold.methodLabel } : {}) };
+  const through = paidThrough(hold, answer.intentId, answer);
   const outside = !payment;
   if (!payment) {
-    const paymentId = await ctx.db.insert("payments", { companyId: hold.companyId, invoiceId, customerId: hold.customerId, amountCents: answer.receivedCents, method: "card", source: "stripe", status: "processing", clientKey: `hold-taken-${hold._id}-${hold.revision}`, stripe, authorizationId: hold.authorizationId, automatic: true, holdId: hold._id, refundedCents: 0, createdAt: now, updatedAt: now });
+    const paymentId = await ctx.db.insert("payments", { companyId: hold.companyId, invoiceId, customerId: hold.customerId, amountCents: answer.receivedCents, method: "card", status: "processing", clientKey: `hold-taken-${hold._id}-${hold.revision}`, ...through, authorizationId: hold.authorizationId, automatic: true, holdId: hold._id, refundedCents: 0, createdAt: now, updatedAt: now });
     payment = (await ctx.db.get(paymentId))!;
   }
   if (payment.status !== "succeeded") {
-    await ctx.db.patch(payment._id, { status: "succeeded", amountCents: answer.receivedCents, stripe: { ...payment.stripe, ...stripe }, problem: undefined, succeededAt: now, checkedAt: now, updatedAt: now });
+    await ctx.db.patch(payment._id, { status: "succeeded", amountCents: answer.receivedCents, ...through, problem: undefined, succeededAt: now, checkedAt: now, updatedAt: now });
     await recordEvent(ctx, { companyId: hold.companyId, type: "payment.succeeded", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: answer.receivedCents, source: "hold" } });
   }
   const next = await move(ctx, hold, "captured", { ...known, paymentId: payment._id, capturedCents: answer.receivedCents, capturableCents: 0, block: undefined, problem: undefined });
@@ -723,7 +747,7 @@ async function collected(ctx: MutationCtx, hold: Hold, known: Partial<Hold>, ans
       companyId: hold.companyId,
       agent: "customer-care",
       title: `${dollars(answer.receivedCents)} was collected: check it is right`,
-      nextAction: `The hold for ${await about(ctx, hold, f)} was collected ${outside ? "in Stripe, not by Selestial" : "before it could be released"}.${why ? ` ${why}` : ""} It is recorded on ${invoice.number ?? "the invoice"}. Refund it there if the customer shouldn't have paid.`.slice(0, 500),
+      nextAction: `The hold for ${await about(ctx, hold, f)} was collected ${outside ? `in ${PROVIDER_NAME[hold.provider]}, not by Selestial` : "before it could be released"}.${why ? ` ${why}` : ""} It is recorded on ${invoice.number ?? "the invoice"}. Refund it there if the customer shouldn't have paid.`.slice(0, 500),
       dueAt: now + 4 * HOUR,
       completionCondition: "Somebody checked the payment, and refunded it if it wasn't owed.",
       about: { table: "jobs", id: hold.jobId },

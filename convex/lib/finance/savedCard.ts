@@ -25,6 +25,7 @@ import { HOLDING } from "./holdRules";
 import { holdForInvoice, look, permissionStopped, visitChanged } from "./holds";
 import { prepareDraft } from "./collections";
 import { disputeState, inDepositStage } from "./invoiceState";
+import { accountFields, cardOf, withCard, type HoldAccount } from "./holdAccount";
 import { recompute } from "./ledger";
 import { dollars } from "./money";
 import { invoiceForVisit } from "./planBilling";
@@ -75,7 +76,7 @@ export function balanceWords(input: { company: string; balanceCents: number; vis
 
 export async function grant(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; customerId: Id<"customers">; scope: Extract<Doc<"paymentAuthorizations">["scope"], { kind: "booking" | "plan" }>; offer: AutopayOffer; hold?: Doc<"paymentAuthorizations">["hold"]; account: { accountId: string; livemode: boolean }; at: number },
+  input: { companyId: Id<"companies">; customerId: Id<"customers">; scope: Extract<Doc<"paymentAuthorizations">["scope"], { kind: "booking" | "plan" }>; offer: AutopayOffer; hold?: Doc<"paymentAuthorizations">["hold"]; account: HoldAccount; at: number },
 ): Promise<Id<"paymentAuthorizations">> {
   const now = Date.now();
   // Starting the payment again under the same words is the same permission. Other words replace it.
@@ -85,7 +86,7 @@ export async function grant(
     .take(20);
   for (const row of before) {
     if (row.status !== "pending") continue;
-    if (row.wordsHash === input.offer.hash && row.customerId === input.customerId && row.scope.kind === input.scope.kind && row.stripe.accountId === input.account.accountId) return row._id;
+    if (row.wordsHash === input.offer.hash && row.customerId === input.customerId && row.scope.kind === input.scope.kind && cardOf(row).accountId === input.account.accountId) return row._id;
     await ctx.db.patch(row._id, { status: "stopped", updatedAt: now });
   }
   return ctx.db.insert("paymentAuthorizations", {
@@ -98,7 +99,7 @@ export async function grant(
     ...(input.hold ? { hold: input.hold } : {}),
     ...(input.offer.firstMaxCents !== undefined ? { firstMaxCents: input.offer.firstMaxCents } : {}),
     status: "pending",
-    stripe: input.account,
+    ...accountFields(input.account),
     grantedAt: input.at,
     createdAt: now,
     updatedAt: now,
@@ -109,8 +110,9 @@ export async function grant(
 export async function cardSaved(ctx: MutationCtx, payment: Doc<"payments">, saved: { customerId: string; paymentMethodId: string } | undefined, methodLabel?: string): Promise<void> {
   const row = payment.authorizationId ? await ctx.db.get(payment.authorizationId) : null;
   if (!row || row.status !== "pending" || row.companyId !== payment.companyId) return;
-  const ok = saved !== undefined && (row.stripe.customerId === undefined || row.stripe.customerId === saved.customerId);
-  await ctx.db.patch(row._id, { status: ok ? "active" : "unavailable", ...(ok ? { stripe: { ...row.stripe, ...saved, ...(methodLabel ? { methodLabel } : {}) } } : {}), updatedAt: Date.now() });
+  const known = cardOf(row).customerId;
+  const ok = saved !== undefined && (known === undefined || known === saved.customerId);
+  await ctx.db.patch(row._id, { status: ok ? "active" : "unavailable", ...(ok ? withCard(row, { ...saved, methodLabel }) : {}), updatedAt: Date.now() });
   if (ok) await recordEvent(ctx, { companyId: row.companyId, type: "payment_authorization.active", actor: SYSTEM, subject: { table: "customers", id: row.customerId }, data: { scope: row.scope.kind, maxCents: row.maxCents } });
 }
 
@@ -146,7 +148,7 @@ export async function savedCardView(ctx: Ctx, invoice: Doc<"invoices">, payments
   // A hold has its own panel, and this one's "charge it now" isn't what they agreed to.
   if (!row || row.hold) return null;
   const tried = payments.filter((p) => p.automatic && p.status !== "canceled").at(-1);
-  return { words: row.words, method: row.stripe.methodLabel ?? "The card they paid with", maxCents: row.maxCents, grantedAt: row.grantedAt, tried: tried ? { status: tried.status, problem: tried.problem ?? null } : null };
+  return { words: row.words, method: cardOf(row).methodLabel ?? "The card they paid with", maxCents: row.maxCents, grantedAt: row.grantedAt, tried: tried ? { status: tried.status, problem: tried.problem ?? null } : null };
 }
 
 /** The booking rule a saved card is charged under: a plan's own, or the one for the rest of a booking. */
@@ -238,6 +240,11 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
   const company = (await ctx.db.get(invoice.companyId))!;
   const settings = await bookingSettingsOf(ctx, company);
   if (company.suspendedAt || !capabilityOn(settings, chargedUnder(authorization))) return done({ state: "off", why: "Automatic collection is switched off in the booking rules, so the customer pays by link." });
+  // They agreed to have a hold collected, and to nothing else: without one, a new charge isn't made in its place.
+  if (!authorization.stripe) {
+    const early = await whyNotYet(ctx, invoice, by);
+    return done(early ? { state: early.state, why: early.why } : await ask(ctx, invoice, "The customer agreed to a hold on their card, and there isn't one."));
+  }
   const account = await savedCardAccount(ctx, invoice.companyId);
   if (!account || account.accountId !== authorization.stripe.accountId || account.livemode !== authorization.stripe.livemode) return done(await ask(ctx, invoice, "The saved card is on a Stripe account that isn't connected any more."));
 

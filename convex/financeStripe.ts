@@ -314,7 +314,7 @@ export const savingFor = internalQuery({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.authorizationId);
     const customer = row && row.status === "pending" ? await ctx.db.get(row.customerId) : null;
-    return row && customer ? { customerId: row.stripe.customerId, name: customer.name } : null;
+    return row?.stripe && customer ? { customerId: row.stripe.customerId, name: customer.name } : null;
   },
 });
 
@@ -322,7 +322,7 @@ export const customerMade = internalMutation({
   args: { authorizationId: v.id("paymentAuthorizations"), customerId: v.string() },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.authorizationId);
-    if (row && !row.stripe.customerId) await ctx.db.patch(row._id, { stripe: { ...row.stripe, customerId: args.customerId }, updatedAt: Date.now() });
+    if (row?.stripe && !row.stripe.customerId) await ctx.db.patch(row._id, { stripe: { ...row.stripe, customerId: args.customerId }, updatedAt: Date.now() });
   },
 });
 

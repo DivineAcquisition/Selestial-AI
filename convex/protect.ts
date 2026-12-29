@@ -13,7 +13,8 @@ import { protectMutation, protectQuery } from "./lib/builders";
 import { customerFacingName, settingsRow as bookingSettingsRow } from "./lib/booking/settings";
 import { capabilityOn } from "./lib/booking/capabilities";
 import { recordEvent } from "./lib/events";
-import { checkedKey, closeHoldForms, formByKey, openSaveForm } from "./lib/finance/cardForms";
+import { checkedKey, closeHoldForms, enterCard, formByKey, openSaveForm } from "./lib/finance/cardForms";
+import { accountFields, cardOf, PROVIDER_NAME } from "./lib/finance/holdAccount";
 import { customerHold, formOf, openHoldForm } from "./lib/finance/holdCustomer";
 import { cannotHold, holdHash, holdWords, type HoldTerms } from "./lib/finance/holdOffer";
 import { DEFAULT_LEAD, holdDueAt } from "./lib/finance/holdRules";
@@ -36,7 +37,7 @@ async function offerFor(ctx: QueryCtx | MutationCtx, invoice: Doc<"invoices">, c
   const rule = settings?.paymentPolicies.find((policy) => policy.hold)?.hold;
   const leadHours = rule?.leadHours ?? DEFAULT_LEAD;
   const owed = invoice.totals.balanceCents - invoice.totals.processingCents;
-  const no = cannotHold({ startsAt: job.startsAt, endsAt: job.endsAt, capCents: owed, leadHours, minCents: MIN_CENTS.stripe, visits: invoice.coveredJobIds?.length ?? 1 });
+  const no = cannotHold({ startsAt: job.startsAt, endsAt: job.endsAt, capCents: owed, leadHours, minCents: MIN_CENTS[ready.account.provider], visits: invoice.coveredJobIds?.length ?? 1 });
   if (no) return { ok: false as const, why: no };
   const name = await customerFacingName(ctx, company);
   const now = Date.now();
@@ -64,6 +65,8 @@ export const view = protectQuery({
     return {
       company: { name: await customerFacingName(ctx, company), phone: settings?.profile.phone ?? null, email: settings?.profile.email ?? null, brandColor: settings?.profile.brandColor ?? null },
       customer: customer?.name ?? null,
+      /** Whose card form this page shows. */
+      provider: PROVIDER_NAME[agreed ? cardOf(agreed).provider : settingsOf(await settingsRow(ctx, company._id)).paymentProvider],
       service: invoice.lines[0]?.description ?? "Your visit",
       visit: job ? { startsAt: job.startsAt, label: new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(job.startsAt)), status: job.status } : null,
       timezone: tz,
@@ -106,7 +109,7 @@ export const agree = protectMutation({
         hold: { leadHours: offer.leadHours, termsHash: offer.hash, policyVersion: offer.policyVersion, currency: "usd", quoteHash: offer.quoteHash, companyName: offer.company, customerName: offer.customer.name },
         maxCents: offer.capCents,
         status: "pending",
-        stripe: { accountId: offer.account.accountId, livemode: offer.account.livemode },
+        ...accountFields(offer.account),
         grantedAt: now,
         createdAt: now,
         updatedAt: now,
@@ -131,6 +134,17 @@ export const openCard = protectMutation({
 export const form = protectQuery({
   args: { formId: v.id("cardForms") },
   handler: async (ctx, args) => (ctx.protect ? ((await formOf(ctx, ctx.protect.invoice, args.formId))?.view ?? null) : null),
+});
+
+/** Square's own form gave the page a one-time token for the card the customer typed. */
+export const cardEntered = protectMutation({
+  args: { formId: v.id("cardForms"), source: v.string() },
+  handler: async (ctx, args) => {
+    const found = await formOf(ctx, ctx.invoice, args.formId);
+    if (!found) return { refused: "This card form is no longer open. Reload the page and try again." };
+    if (!(await allow(ctx, `card-entered:${ctx.invoice._id}`, 10, 15 * MINUTE))) return { refused: "Too many tries. Please wait a few minutes and try again." };
+    return enterCard(ctx, found.form, args.source);
+  },
 });
 
 /** Back from the card form: Stripe is asked now. Being back proves nothing. */

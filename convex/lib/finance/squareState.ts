@@ -10,7 +10,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { squareBlockers, squareConfig, webhookReady, type SquareEnvironment } from "./square";
+import { SQUARE_CARD_SCOPES, squareBlockers, squareConfig, webhookReady, type SquareEnvironment } from "./square";
 
 export type SquareState = "unavailable" | "not_connected" | "needs_location" | "ready" | "needs_reconnect" | "disconnected";
 
@@ -55,6 +55,8 @@ export async function squareState(ctx: QueryCtx | MutationCtx, companyId: Id<"co
     location: row?.location ?? null,
     locations: row?.locations ?? [],
     locationProblem: row?.locationProblem ?? null,
+    /** Connected before Square was asked for the permission card holds need: connecting again once adds it. */
+    needsCardPermission: Boolean(row && row.status === "ready" && !SQUARE_CARD_SCOPES.every((scope) => row.scopes.includes(scope))),
     problem: row?.problem ?? null,
     checkedAt: row?.checkedAt ?? null,
     confirmedAt: row?.confirmedAt ?? null,

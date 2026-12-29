@@ -148,7 +148,7 @@ export const BLOCK_WORDS: Record<Block, string> = {
   expiry_early: "The hold ends before the visit can be finished and reviewed.",
   collection_off: "Collecting from saved cards is switched off.",
   account_changed: "The hold is on a payment account that isn't connected any more.",
-  collect_refused: "The provider refused to collect from the hold. Check it in Stripe before trying again.",
+  collect_refused: "The provider refused to collect from the hold. Check the payment there before trying again.",
 };
 
 // ── Words and looks ─────────────────────────────────────────────────────────────────────────────────

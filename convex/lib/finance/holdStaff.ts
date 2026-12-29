@@ -6,6 +6,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { MemberAccess } from "../builders";
 import { byMember } from "../events";
+import { PROVIDER_NAME } from "./holdAccount";
 import { badgeOf, isProtected, RESERVED } from "./holdRules";
 import { factsOf, holdForInvoice, holdForJob, permittedActions } from "./holds";
 import { whyNotYet } from "./savedCard";
@@ -25,8 +26,8 @@ export const HOLD_HISTORY: Record<string, string> = {
   failed: "No hold could be placed",
   reconciliation_required: "The bank's answer was lost. Checking",
   not_needed: "No hold needed",
-  capture_refused: "Stripe refused to collect",
-  release_refused: "Stripe refused to release",
+  capture_refused: "Refused to collect",
+  release_refused: "Refused to release",
   gone_ahead: "The visit goes ahead without a hold",
   link_sent: "Card link made for the customer",
 };
@@ -72,6 +73,7 @@ export async function invoiceHold(ctx: QueryCtx & MemberAccess, invoice: Doc<"in
     agreedAt: f.authorization?.grantedAt ?? null,
     permission: f.authorization?.status ?? "stopped",
     livemode: hold.livemode,
+    provider: PROVIDER_NAME[hold.provider],
     reference: hold.intentId ? { payment: hold.intentId, account: hold.accountId } : null,
     goAhead: hold.goAhead ? { at: hold.goAhead.at, reason: hold.goAhead.reason, risk: hold.goAhead.risk } : null,
     // Collecting is offered once the server would do it, never as a button that can only refuse.

@@ -66,7 +66,7 @@ export const createLink = internalAction({
   args: { paymentId: v.id("payments") },
   handler: async (ctx, args) => {
     const found = await ctx.runQuery(internal.financeSquarePay.paymentFor, args);
-    if (!found || found.square.linkId) return;
+    if (!found || found.square.linkId || found.square.card) return;
     const { payment, square, invoice } = found;
     if (payment.status === "canceled" || payment.status === "succeeded") return;
     const access = await squareAccess(ctx, square.connectionId);
@@ -207,6 +207,9 @@ export const syncPayment = internalAction({
     const found = await ctx.runQuery(internal.financeSquarePay.paymentFor, args);
     if (!found) return;
     const { square } = found;
+    // A hold's collection is the hold's to read: what follows from it is decided there (convex/paymentHolds.ts).
+    if (found.payment.holdId && found.payment.status !== "succeeded") return void (await ctx.runAction(internal.paymentHolds.check, { holdId: found.payment.holdId }));
+    if (square.card && found.payment.status !== "succeeded") return void (found.payment.status === "processing" ? await ctx.runAction(internal.squareCards.charge, { paymentId: args.paymentId, tries: square.card.tries }) : null);
     if (!square.orderId) {
       if (found.payment.status === "checking") await ctx.runAction(internal.financeSquarePay.createLink, args);
       return;
@@ -248,7 +251,7 @@ export const noteChecked = internalMutation({
   },
 });
 
-const factsValidator = v.object({
+export const factsValidator = v.object({
   status: v.union(v.literal("awaiting_customer"), v.literal("processing"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
   squarePaymentId: v.union(v.string(), v.null()),
   receivedCents: v.union(v.number(), v.null()),
@@ -264,6 +267,9 @@ export const paymentRead = internalMutation({
   args: { paymentId: v.id("payments"), facts: factsValidator },
   handler: async (ctx, args) => applySquarePayment(ctx, args.paymentId, args.facts),
 });
+
+/** The same, for a payment made with Square's own form on the booking page (convex/squareCards.ts). */
+export const recordSquarePayment = (ctx: MutationCtx, paymentId: Id<"payments">, facts: typeof factsValidator.type) => applySquarePayment(ctx, paymentId, facts);
 
 const EVENT_FOR: Partial<Record<Doc<"payments">["status"], string>> = { processing: "payment.processing", succeeded: "payment.succeeded", failed: "payment.failed", canceled: "payment.canceled" };
 
@@ -626,6 +632,16 @@ export const webhookReceived = internalMutation({
         if (payment.companyId === row.companyId) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
         return { handled: payment.companyId === row.companyId, unmatched: false };
       }
+      // Money held for a visit, before it is collected: read back by the hold it belongs to.
+      const hold = await ctx.db
+        .query("paymentHolds")
+        .withIndex("by_intent", (q) => q.eq("intentId", event.objectId!))
+        .first();
+      if (hold) {
+        const own = hold.companyId === row.companyId && hold.accountId === event.merchantId;
+        if (own) await ctx.scheduler.runAfter(0, internal.paymentHolds.check, { holdId: hold._id });
+        return { handled: own, unmatched: false };
+      }
       // Not known by its payment id yet: Square's own record says which order (and so which attempt) it is for.
       await ctx.scheduler.runAfter(0, internal.financeSquarePay.matchPayment, { connectionId: row._id, squarePaymentId: event.objectId });
       return { handled: true, unmatched: false };
@@ -855,7 +871,7 @@ export const SQUARE_MIN_CENTS = 100;
  */
 export async function startSquareAttempt(
   ctx: MutationCtx,
-  input: { invoice: Doc<"invoices">; connection: Doc<"squareConnections">; amountCents: number; tipCents: number; clientKey: string; returnTo: string },
+  input: { invoice: Doc<"invoices">; connection: Doc<"squareConnections">; amountCents: number; tipCents: number; clientKey: string; returnTo: string; /** The permission this payment's card is kept for: it is typed into Square's form on the booking page, and no link is made. */ authorizationId?: Id<"paymentAuthorizations"> },
 ): Promise<Id<"payments">> {
   const { invoice, connection } = input;
   if (connection.status !== "ready" || !connection.location) throw new Error("Square isn't ready for this company.");
@@ -870,7 +886,8 @@ export async function startSquareAttempt(
     source: "square",
     status: "awaiting_customer",
     clientKey: input.clientKey,
-    square: { connectionId: connection._id, environment: connection.environment, merchantId: connection.merchantId, locationId: connection.location.id, returnUrl: placeholder, createTries: 0 },
+    square: { connectionId: connection._id, environment: connection.environment, merchantId: connection.merchantId, locationId: connection.location.id, returnUrl: placeholder, createTries: 0, ...(input.authorizationId ? { card: { tries: 0, asks: 0 } } : {}) },
+    ...(input.authorizationId ? { authorizationId: input.authorizationId } : {}),
     refundedCents: 0,
     tipCents: input.tipCents || undefined,
     createdAt: now,
@@ -881,6 +898,6 @@ export async function startSquareAttempt(
   const row = (await ctx.db.get(paymentId))!;
   await ctx.db.patch(paymentId, { square: { ...row.square!, returnUrl: back.toString() } });
   await recordEvent(ctx, { companyId: invoice.companyId, type: "payment.started", actor: SYSTEM, subject: { table: "payments", id: paymentId }, data: { amountCents: input.amountCents, provider: "square" } });
-  await ctx.scheduler.runAfter(0, internal.financeSquarePay.createLink, { paymentId });
+  if (!input.authorizationId) await ctx.scheduler.runAfter(0, internal.financeSquarePay.createLink, { paymentId });
   return paymentId;
 }

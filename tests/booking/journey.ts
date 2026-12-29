@@ -16,7 +16,7 @@ import { fakeStripe } from "../fakeStripe";
 import { start, type T } from "../harness";
 import { serveBackend, type Backend } from "./backend";
 import { BACKEND_PORT, CERTS, SITE_PORT, siteEnv } from "./build";
-import { squarePage, stripeScript, type StripeScript } from "./providers";
+import { squareCardScript, squarePage, stripeScript, type StripeScript } from "./providers";
 
 const { chromium } = createRequire(path.join(process.cwd(), "package.json"))("playwright") as typeof import("playwright");
 export const SITE = `http://127.0.0.1:${SITE_PORT}`;
@@ -51,7 +51,10 @@ const reach = (url: string) =>
   });
 
 let visitors = 0;
-export async function world(): Promise<World> {
+/** `square: "real"`: Square's own script and card frame load in the browser, for the Sandbox suite only (tests/sandbox). Everything else stays here. */
+export async function world(options: { square?: "real" } = {}): Promise<World> {
+  const realSquare = options.square === "real";
+  const SQUARE_HOSTS = /(^|\.)(squarecdn\.com|squareupsandbox\.com|cloudfront\.net|sentry\.io)$/;
   for (const [name, value] of Object.entries({ ...BOOKING_ENV, LINK_ORIGIN: SITE })) vi.stubEnv(name, value);
   const stripe = fakeStripe();
   const square = fakeSquare();
@@ -68,7 +71,7 @@ export async function world(): Promise<World> {
     if (i > 150 || site.exitCode !== null) throw new Error(`The site didn't start:\n${log.slice(-2000)}`);
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  const browser = await chromium.launch(existsSync(chromium.executablePath()) ? {} : { executablePath: "/opt/pw-browsers/chromium" });
+  const browser = await chromium.launch({ ...(existsSync(chromium.executablePath()) ? {} : { executablePath: "/opt/pw-browsers/chromium" }), ...(realSquare && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1" } } : {}) });
   const problems: string[] = [];
   const bank: World["bank"] = { answer: "succeeded", notice: "now", confirmed: [] };
   const settle = async () => {
@@ -137,6 +140,7 @@ export async function world(): Promise<World> {
       return square.linkFor(orderId)!.redirect_url;
     });
     await context.route(/^https:\/\/js\.stripe\.com\//, (route) => (stripeJs === "blocked" ? route.abort() : route.fulfill({ contentType: "text/javascript", body: stripeScript(stripeJs) })));
+    if (!realSquare) await context.route(/^https:\/\/sandbox\.web\.squarecdn\.com\//, (route) => (stripeJs === "blocked" ? route.abort() : route.fulfill({ contentType: "text/javascript", body: squareCardScript })));
     await context.route(/^https:\/\/square\.link\//, async (route) => {
       const link = [...square.state.links.values()].find((row) => route.request().url().startsWith(row.url));
       const order = link ? square.state.orders.get(link.order_id) : null;
@@ -145,7 +149,7 @@ export async function world(): Promise<World> {
     });
     // Anywhere else is outside this machine: refused, and reported.
     await context.route(
-      (url) => !["127.0.0.1", "js.stripe.com", "square.link"].includes(url.hostname) && !/^(data|blob|about):/.test(url.protocol),
+      (url) => !["127.0.0.1", "js.stripe.com", "square.link", "sandbox.web.squarecdn.com"].includes(url.hostname) && !(realSquare && SQUARE_HOSTS.test(url.hostname)) && !/^(data|blob|about):/.test(url.protocol),
       (route) => {
         problems.push(`a page asked for ${route.request().url()}`);
         return route.abort();

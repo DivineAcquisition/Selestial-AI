@@ -62,7 +62,7 @@ export function HoldPanel({ detail, hold }: { detail: Detail; hold: Hold }) {
         {hold.dueAt ? <Fact label={hold.state === "scheduled" ? "Hold placed" : "Tried again"} value={moment(hold.dueAt, timezone, true)} /> : null}
         {hold.heldCents > 0 ? <Fact label="Hold ends" value={hold.captureBefore ? moment(hold.captureBefore, timezone, true) : "Not known"} /> : null}
         {hold.attempts ? <Fact label="Tries" value={`${hold.attempts} of 3`} /> : null}
-        {hold.checkedAt ? <Fact label="Read from Stripe" value={moment(hold.checkedAt, timezone, true)} /> : null}
+        {hold.checkedAt ? <Fact label={`Read from ${hold.provider}`} value={moment(hold.checkedAt, timezone, true)} /> : null}
         <Fact label="Customer's permission" value={hold.permission === "active" ? `Given ${hold.agreedAt ? moment(hold.agreedAt, timezone) : ""}` : "Taken back or ended"} />
         {hold.problem ? <Fact label="What went wrong" value={hold.problem} /> : null}
         {hold.goAhead ? <Fact label="Goes ahead without a hold" value={`${hold.goAhead.reason} ${hold.goAhead.risk}`} /> : null}
@@ -74,7 +74,7 @@ export function HoldPanel({ detail, hold }: { detail: Detail; hold: Hold }) {
           {can("release") ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setStep("release")}>{hold.heldCents > 0 ? "Release the hold" : "Don't place a hold"}</Button> : null}
           {can("ask_by_link") && hold.owedCents > 0 ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setStep("ask_by_link")}>Ask by pay link</Button> : null}
           {can("go_ahead") && !hold.goAhead && hold.owedCents > 0 ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setStep("go_ahead")}>Visit goes ahead</Button> : null}
-          {can("check") ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(async () => ((await check({ companyId, holdId: hold.id })).ok ? "Reading it from Stripe. This updates by itself." : "It was read a moment ago. Wait a little and try again."))}>Check with Stripe</Button> : null}
+          {can("check") ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(async () => ((await check({ companyId, holdId: hold.id })).ok ? "Reading it again. This updates by itself." : "It was read a moment ago. Wait a little and try again."))}>Check with {hold.provider}</Button> : null}
           {can("send_link") ? <CardLink detail={detail} label="Send the card link" /> : null}
         </div>
       ) : (
@@ -95,8 +95,8 @@ export function HoldPanel({ detail, hold }: { detail: Detail; hold: Hold }) {
               disabled={busy || ((step === "release" || step === "go_ahead") && reason.trim().length < 5)}
               onClick={() =>
                 act(async () => {
-                  if (step === "collect") return (await collect({ companyId, invoiceId: detail.id })).ok ? "Stripe is being asked to collect it. This updates by itself." : hold.next;
-                  if (step === "release") return (await release({ companyId, holdId: hold.id, reason: reason.trim(), askByLink: byLink })).state === "release_pending" ? "Stripe is being asked to release it. This updates by itself." : "No hold will be placed.";
+                  if (step === "collect") return (await collect({ companyId, invoiceId: detail.id })).ok ? `${hold.provider} is being asked to collect it. This updates by itself.` : hold.next;
+                  if (step === "release") return (await release({ companyId, holdId: hold.id, reason: reason.trim(), askByLink: byLink })).state === "release_pending" ? `${hold.provider} is being asked to release it. This updates by itself.` : "No hold will be placed.";
                   if (step === "ask_by_link") {
                     await ask({ companyId, holdId: hold.id });
                     return "The pay link asks for the balance now. Send it from below.";
@@ -126,7 +126,7 @@ export function HoldPanel({ detail, hold }: { detail: Detail; hold: Hold }) {
             </li>
           ))}
         </ol>
-        {hold.reference ? <p className="mt-2 text-xs [overflow-wrap:anywhere]">In Stripe: {hold.reference.payment} on {hold.reference.account}</p> : null}
+        {hold.reference ? <p className="mt-2 text-xs [overflow-wrap:anywhere]">In {hold.provider}: {hold.reference.payment} on {hold.reference.account}</p> : null}
       </details>
     </section>
   );

@@ -194,10 +194,15 @@ export function SquareCard({ data }: { data: Settings }) {
 
         {square.state === "ready" && square.locations.filter((l) => l.eligible).length > 1 ? <LocationPicker square={square} compact /> : null}
 
-        {square.state === "not_connected" || square.state === "disconnected" || square.state === "needs_reconnect" ? (
-          <Button variant="default" disabled={busy || !square.canConnect} onClick={connect}>
+        {square.needsCardPermission ? (
+          <Notice tone="info" title="Connect Square again to hold customers' cards">
+            Payment Protection keeps a customer&apos;s card at Square, with their permission. Square has to ask you for that once more. Your location, payments and links stay as they are.
+          </Notice>
+        ) : null}
+        {square.state === "not_connected" || square.state === "disconnected" || square.state === "needs_reconnect" || square.needsCardPermission ? (
+          <Button variant={square.needsCardPermission ? "outline" : "default"} disabled={busy || !square.canConnect} onClick={connect}>
             {busy ? <Loader2 className="motion-safe:animate-spin" aria-hidden /> : <ExternalLink aria-hidden />}
-            {busy ? "Opening Square…" : square.state === "needs_reconnect" ? "Reconnect Square" : "Connect Square"}
+            {busy ? "Opening Square…" : square.state === "needs_reconnect" ? "Reconnect Square" : square.needsCardPermission ? "Connect Square again" : "Connect Square"}
           </Button>
         ) : null}
         {square.state === "needs_reconnect" && !square.canConnect && square.blockers[0] ? <p className="text-xs text-muted-foreground">{square.blockers[0]}</p> : null}

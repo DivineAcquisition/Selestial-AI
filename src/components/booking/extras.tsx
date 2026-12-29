@@ -16,7 +16,7 @@ import { copiedLabel, COPY_REFUSED, useCopy } from "@/lib/app/clipboard";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { useBooking, type Result, type SessionView } from "./context";
+import { buyerOf, useBooking, type Result, type SessionView } from "./context";
 import { Field, Notice } from "./parts";
 import { moneyExact } from "./theme";
 
@@ -315,7 +315,7 @@ const HOLD_LOOK: HoldLook = { button: "bk-btn h-12 w-full text-base", quiet: "bk
 
 /** The hold on their card for this visit, drawn apart from what was paid. */
 function HoldOnCard({ hold }: { hold: NonNullable<SessionView["confirmation"]["hold"]> }) {
-  const { actions, company, token } = useBooking();
+  const { actions, company, token, view } = useBooking();
   const [formId, setFormId] = useState<string | null>(returnedForm);
   const form = useQuery(api.bookingSessions.cardForm, token && formId ? { token, formId: formId as Id<"cardForms"> } : "skip") as CardFormView | null | undefined;
   return (
@@ -328,6 +328,8 @@ function HoldOnCard({ hold }: { hold: NonNullable<SessionView["confirmation"]["h
         formId={formId}
         onFormId={setFormId}
         form={form}
+        buyer={buyerOf(view)}
+        entered={(id, source) => actions.cardEntered(id, source)}
         open={async (clientKey) => {
           const answer = await actions.openHoldCard(clientKey);
           return answer.ok && answer.formId ? { ok: true, formId: answer.formId } : { ok: false, why: answer.ok ? "The card form couldn't be opened. Please try again." : answer.why };

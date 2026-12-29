@@ -48,10 +48,10 @@ export function ProtectionPanel({ policies, on, holds, provider, testMode, forms
         <p className="mt-0.5 text-sm text-muted-foreground">Set aside what&apos;s left of a booking on the customer&apos;s card before the visit, and collect it after you review the finished work. Every customer decides for themselves at checkout.</p>
       </div>
       {holds.ready ? (
-        <p className="text-sm text-muted-foreground"><span className="font-medium text-strong">Stripe</span> · Ready for card holds{testMode ? " · Test mode: no real money moves" : ""}</p>
+        <p className="text-sm text-muted-foreground"><span className="font-medium text-strong">{provider === "square" ? "Square" : "Stripe"}</span> · Ready for card holds{testMode ? " · Test mode: no real money moves" : ""}</p>
       ) : (
-        <Notice tone="info" title={provider === "square" ? "Not available with Square" : "Not available yet"}>
-          {holds.why} {holds.code === "not_connected" ? <Link href="/app/finance/setup" className="font-medium text-brand-300 hover:underline">Open payment setup</Link> : null}
+        <Notice tone="info" title={holds.code === "reconnect" ? "Connect Square again to use this" : "Not available yet"}>
+          {holds.why} {holds.code === "not_connected" || holds.code === "reconnect" ? <Link href={holds.code === "reconnect" ? "/app/finance/setup#square" : "/app/finance/setup"} className="font-medium text-brand-300 hover:underline">Open payment setup</Link> : null}
         </Notice>
       )}
       {firstTime && holds.ready ? <Notice tone="info" title="Protected Booking is recommended for a new business">Look it over and change what you like. It only starts once you press Save booking rules.</Notice> : null}

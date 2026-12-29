@@ -490,6 +490,11 @@ export const financeTables = {
         feeCents: v.optional(v.number()),
         methodLabel: v.optional(v.string()),
         createTries: v.number(),
+        /**
+         * Paid on the booking page with Square's own card form instead of a link, because the card is also saved for a hold. The
+         * form's one-time token is here from the press until Square has answered for it; `tries` numbers the cards tried.
+         */
+        card: v.optional(v.object({ source: v.optional(v.string()), /** When this card was typed. */ at: v.optional(v.number()), tries: v.number(), asks: v.number(), customerId: v.optional(v.string()) })),
         /** Selestial closed the link (another payment settled the invoice, or it was replaced). */
         linkClosed: v.optional(v.boolean()),
         /** Other Square payments found on the same order, which need checking in Square. */
@@ -602,7 +607,10 @@ export const financeTables = {
     firstMaxCents: v.optional(v.number()),
     /** pending: the payment that saves the card hasn't arrived. unavailable: Stripe didn't save the card. */
     status: v.union(v.literal("pending"), v.literal("active"), v.literal("stopped"), v.literal("unavailable")),
-    stripe: v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) }),
+    /** The card, at the provider that keeps it: one of these two. */
+    stripe: v.optional(v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) })),
+    /** Only ever for a hold (lib/finance/holdAccount.ts). */
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), merchantId: v.string(), locationId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), cardId: v.optional(v.string()), methodLabel: v.optional(v.string()) })),
     grantedAt: v.number(),
     /** When its next charge should be looked at. Set by a completed visit or a plan's date, cleared once it is settled. */
     collectAt: v.optional(v.number()),
@@ -640,9 +648,11 @@ export const financeTables = {
     /** When the first try is due. */
     dueAt: v.number(),
     currency: v.literal("usd"),
-    provider: v.literal("stripe"),
+    provider: v.union(v.literal("stripe"), v.literal("square")),
+    /** Stripe's account, or Square's merchant. */
     accountId: v.string(),
     livemode: v.boolean(),
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), locationId: v.string() })),
     /** The provider's reservation, and what it said about it last. */
     intentId: v.optional(v.string()),
     authorizedCents: v.optional(v.number()),
@@ -728,6 +738,11 @@ export const financeTables = {
     status: v.union(v.literal("open"), v.literal("done"), v.literal("failed"), v.literal("closed")),
     accountId: v.string(),
     livemode: v.boolean(),
+    /**
+     * Square's form gives the page a one-time token, which only this business can use and only once. It is here from the press
+     * until Square has answered for it, and `tries` numbers the cards tried, each asked for under its own key.
+     */
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), locationId: v.string(), customerId: v.optional(v.string()), source: v.optional(v.string()), tries: v.number(), asks: v.number() })),
     stripeCustomerId: v.optional(v.string()),
     /** Stripe's SetupIntent, or the hold's PaymentIntent. */
     intentId: v.optional(v.string()),

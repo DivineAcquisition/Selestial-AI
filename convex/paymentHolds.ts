@@ -9,7 +9,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -23,7 +23,10 @@ import { dollars } from "./lib/finance/money";
 import { queueProtectionMessage, addressFor } from "./lib/finance/outbox";
 import { issueProtectLink, protectUrl, revokeProtectLinks } from "./lib/finance/protectLinks";
 import { requestByLink } from "./lib/finance/savedCard";
-import { captureHold, holdFacts, listHolds, placeHold, releaseHold, retrievePaymentIntent, type Answer, type HoldAnswer, type RawPaymentIntent } from "./lib/finance/stripe";
+import type { HoldAnswer } from "./lib/finance/stripe";
+import { cardOf, PROVIDER_NAME } from "./lib/finance/holdAccount";
+import { squareBank, stripeBank, type Asked, type Bank, type Claim } from "./lib/finance/holdBanks";
+import { squareAccess } from "./financeSquare";
 import { allow } from "./lib/rateLimit";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { optionalText, text } from "./lib/text";
@@ -99,8 +102,12 @@ export const begin = internalMutation({
     await ctx.db.patch(operation._id, { tries: operation.tries + 1, leaseUntil: now + LEASE, updatedAt: now });
     const invoice = hold.invoiceId ? await ctx.db.get(hold.invoiceId) : null;
     const company = (await ctx.db.get(hold.companyId))!;
+    const card = authorization ? cardOf(authorization) : null;
     return {
       kind: operation.kind,
+      provider: hold.provider,
+      ...(hold.square ? { square: hold.square } : {}),
+      since: operation.createdAt,
       first: operation.tries === 0,
       late: now - operation.createdAt > REPLAY_WINDOW,
       accountId: operation.accountId,
@@ -108,78 +115,23 @@ export const begin = internalMutation({
       amountCents: operation.amountCents,
       intentId: operation.intentId ?? null,
       onSession: operation.onSession === true,
-      customerId: authorization?.stripe.customerId ?? null,
-      paymentMethodId: authorization?.stripe.paymentMethodId ?? null,
+      customerId: card?.customerId ?? null,
+      paymentMethodId: card?.paymentMethodId ?? null,
       description: `Hold for ${invoice?.number ?? "a visit"} · ${company.name}`.slice(0, 200),
       tags: { operationId: operation._id as string, holdId: hold._id as string, companyId: hold.companyId as string, invoiceId: (hold.invoiceId ?? "") as string },
     };
   },
 });
 
-type Claim = {
-  kind: Doc<"holdOperations">["kind"];
-  /** Nobody asked the provider yet. */
-  first: boolean;
-  /** Asked so long ago that the provider no longer replays its first answer. */
-  late: boolean;
-  accountId: string;
-  requestKey: string;
-  amountCents: number;
-  intentId: string | null;
-  onSession: boolean;
-  customerId: string | null;
-  paymentMethodId: string | null;
-  description: string;
-  tags: { operationId: string; holdId: string; companyId: string; invoiceId: string };
-};
-
-const toResult = (answer: Answer<RawPaymentIntent>): Result =>
-  answer.kind === "ok"
-    ? { kind: "answer", answer: holdFacts(answer.data) }
-    : answer.kind === "unavailable"
-      ? { kind: "lost" }
-      : { kind: "refused", status: answer.status, code: answer.code, message: answer.message, ...(answer.declineCode ? { declineCode: answer.declineCode } : {}), ...(answer.adviceCode ? { adviceCode: answer.adviceCode } : {}) };
-
-async function askToPlace(claim: Claim): Promise<Result> {
-  if (!claim.customerId || (!claim.onSession && !claim.paymentMethodId)) return { kind: "refused", status: 400, code: "resource_missing", message: REFUSAL_WORDS.no_card };
-  // Asked before: it is looked for first, because the answer that was lost may be a hold.
-  if (!claim.first) {
-    const list = await listHolds(claim.accountId, claim.customerId);
-    if (list.kind === "unavailable") return { kind: "lost" };
-    const made = list.kind === "ok" ? list.data.data.find((pi) => pi.metadata?.selestial_hold_operation === claim.tags.operationId) : undefined;
-    if (made && claim.onSession && made.status !== "requires_capture" && made.status !== "succeeded") {
-      // The customer's time to approve it is over. It is ended at Stripe first, so it can't be approved after this is written.
-      const ended = toResult(await releaseHold({ accountId: claim.accountId, intentId: made.id, requestKey: `${claim.requestKey}-tidy` }));
-      if (ended.kind !== "answer" || ended.answer.status !== "released") return { kind: "lost" };
-      return { kind: "refused", status: 402, code: "authentication_required", message: "The hold wasn't approved in time." };
-    }
-    if (made) return { kind: "answer", answer: holdFacts(made) };
-    if (claim.late) return { kind: "never" };
-  }
-  const answer = await placeHold({ accountId: claim.accountId, requestKey: claim.requestKey, amountCents: claim.amountCents, customerId: claim.customerId, ...(claim.onSession ? {} : { paymentMethodId: claim.paymentMethodId! }), description: claim.description, tags: claim.tags, onSession: claim.onSession });
-  if (claim.onSession && answer.kind === "ok" && answer.data.client_secret && ["requires_payment_method", "requires_confirmation", "requires_action"].includes(answer.data.status)) return { kind: "opened", intentId: answer.data.id, clientSecret: answer.data.client_secret };
-  const result = toResult(answer);
-  // A payment the bank refused stays open at Stripe with nothing reserved. It is closed, so nothing can ever finish it.
-  const left = answer.kind === "refused" ? answer.intentId : result.kind === "answer" && ["declined", "needs_customer"].includes(result.answer.status) ? result.answer.intentId : undefined;
-  if (left) await releaseHold({ accountId: claim.accountId, intentId: left, requestKey: `${claim.requestKey}-tidy` });
-  return result;
-}
-
-/** Collects or releases. Asked again, or refused, the hold is read first: it can only ever be collected once. */
-async function askToFinish(claim: Claim): Promise<Result> {
-  const intentId = claim.intentId;
-  if (!intentId) return { kind: "never" };
-  const read = async () => toResult(await retrievePaymentIntent(claim.accountId, intentId));
-  if (!claim.first) {
-    const now = await read();
-    if (now.kind !== "answer" || now.answer.status !== "held") return now;
-  }
-  const result = toResult(claim.kind === "capture" ? await captureHold({ accountId: claim.accountId, intentId, amountCents: claim.amountCents, requestKey: claim.requestKey }) : await releaseHold({ accountId: claim.accountId, intentId, requestKey: claim.requestKey }));
-  if (result.kind !== "refused") return result;
-  const now = await read();
-  if (now.kind === "lost") return now;
-  if (now.kind === "answer" && now.answer.status !== "held") return now;
-  return now.kind === "answer" ? { ...result, held: now.answer } : result;
+/**
+ * Who to ask about a hold. Square is asked with the company's own authorization: when that is gone, the money may still be held and
+ * Selestial can't reach it, which is a person's to know and not something to try again.
+ */
+async function bankFor(ctx: ActionCtx, of: { provider: Doc<"paymentHolds">["provider"]; square?: Doc<"paymentHolds">["square"] }): Promise<Bank | Extract<Asked, { kind: "refused" | "lost" }>> {
+  if (of.provider === "stripe" || !of.square) return stripeBank;
+  const access = await squareAccess(ctx, of.square.connectionId);
+  if (access.kind === "ok") return squareBank(access.config, access.token, of.square.locationId, async () => void (await ctx.runMutation(internal.financeSquarePay.authorizationLost, { connectionId: access.connection._id, reason: "Square stopped accepting Selestial's access to this account." })));
+  return access.kind === "lost" ? { kind: "refused", status: 401, code: "ACCESS_LOST", message: "Square has to be connected again in Revenue first." } : { kind: "lost" };
 }
 
 /** Asks the provider for one request and writes what it said. */
@@ -188,7 +140,8 @@ export const work = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const claim: Claim | null = await ctx.runMutation(internal.paymentHolds.begin, args);
     if (!claim) return;
-    const result = claim.kind === "authorize" ? await askToPlace(claim) : await askToFinish(claim);
+    const bank = await bankFor(ctx, claim);
+    const result: Result = "kind" in bank ? bank : claim.kind === "authorize" ? await bank.place(claim) : await bank.finish(claim);
     await ctx.runMutation(internal.paymentHolds.finish, { ...args, result });
   },
 });
@@ -240,7 +193,7 @@ export const finish = internalMutation({
         const invoice = hold.invoiceId ? await ctx.db.get(hold.invoiceId) : null;
         if (invoice?.status === "open") await ctx.db.patch(invoice._id, { protection: { holdId: hold._id, stage: "held" } });
         await recordEvent(ctx, { companyId: hold.companyId, type: `payment_hold.${operation.kind}_refused`, actor: { kind: "system" }, subject: { table: "paymentHolds", id: hold._id }, data: { jobId: hold.jobId, revision: hold.revision, reason: result.message.slice(0, 200) } });
-        await urgent(ctx, hold, `${dollars(hold.capturableCents ?? 0)} is still held: Stripe wouldn't ${operation.kind === "capture" ? "collect" : "release"} it`, `Stripe said: ${result.message} Open the payment in Stripe and compare it with this invoice. Then try again from the invoice, or finish it in Stripe: Selestial reads the result.`);
+        await urgent(ctx, hold, `${dollars(hold.capturableCents ?? 0)} is still held: ${PROVIDER_NAME[hold.provider]} wouldn't ${operation.kind === "capture" ? "collect" : "release"} it`, `${PROVIDER_NAME[hold.provider]} said: ${result.message} Open the payment in ${PROVIDER_NAME[hold.provider]} and compare it with this invoice. Then try again from the invoice, or finish it in ${PROVIDER_NAME[hold.provider]}: Selestial reads the result.`);
         return;
       }
     }
@@ -297,9 +250,10 @@ export const check = internalAction({
     const { hold, operation } = found;
     const intentId = hold.intentId ?? operation?.intentId;
     if (!intentId) return void (await ctx.runMutation(internal.paymentHolds.lookAt, { holdId: hold._id }));
-    const answer = await retrievePaymentIntent(hold.accountId, intentId);
-    if (answer.kind === "ok") await ctx.runMutation(internal.paymentHolds.checked, { holdId: hold._id, answer: holdFacts(answer.data) });
-    else await ctx.runMutation(internal.paymentHolds.unread, { holdId: hold._id, gone: answer.kind === "refused", message: answer.message });
+    const bank = await bankFor(ctx, hold);
+    const answer: Asked = "kind" in bank ? bank : await bank.read(hold.accountId, intentId);
+    if (answer.kind === "answer") await ctx.runMutation(internal.paymentHolds.checked, { holdId: hold._id, answer: answer.answer });
+    else await ctx.runMutation(internal.paymentHolds.unread, { holdId: hold._id, gone: answer.kind === "refused", message: answer.kind === "refused" ? answer.message : "" });
   },
 });
 
@@ -341,7 +295,7 @@ export const unread = internalMutation({
   handler: async (ctx, args) => {
     const hold = await ctx.db.get(args.holdId);
     if (!hold || hold.state === "captured") return;
-    if (args.gone && (RESERVED.has(hold.state) || hold.state === "reconciliation_required")) await urgent(ctx, hold, "A card hold can't be read from Stripe", `Stripe won't show this hold: ${args.message} The company's Stripe account may have been disconnected. Open the payment in Stripe, then collect or release it there.`);
+    if (args.gone && (RESERVED.has(hold.state) || hold.state === "reconciliation_required")) await urgent(ctx, hold, `A card hold can't be read from ${PROVIDER_NAME[hold.provider]}`, `${PROVIDER_NAME[hold.provider]} won't show this hold: ${args.message} The company's ${PROVIDER_NAME[hold.provider]} account may have been disconnected. Connect it again in Revenue, or open the payment in ${PROVIDER_NAME[hold.provider]} and collect or release it there.`);
   },
 });
 

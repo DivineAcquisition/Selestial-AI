@@ -42,6 +42,31 @@ window.Stripe = function (key, options) {
   };
 };`;
 
+/** Square's own card form on the page: a labelled box, and a one-time token when it is asked. The last digits say what the bank does. */
+export const squareCardScript = `
+window.Square = { payments: (applicationId, locationId) => {
+  (window.__squareForm = window.__squareForm || []).push({ applicationId, locationId });
+  let n = 0;
+  return { card: async () => {
+    let box = null;
+    return {
+      attach: async (target) => {
+        box = document.createElement("div");
+        box.setAttribute("data-stand-in", "square-card");
+        box.innerHTML = '<label style="display:block;font:14px system-ui">Test card (stand-in for Square)<input aria-label="Square test card" value="4111 1111 1111 1111" style="display:block;width:100%;padding:10px;border:1px solid #ccc;border-radius:8px"></label>';
+        target.appendChild(box);
+      },
+      destroy: async () => { if (box) box.remove(); },
+      tokenize: async (details) => {
+        (window.__squareForm.asked = window.__squareForm.asked || []).push(details);
+        const typed = box.querySelector("input").value.replace(/\\D/g, "");
+        if (typed.length < 15) return { status: "Invalid", errors: [{ message: "Credit card number is not valid" }] };
+        return { status: "OK", token: "cnon:" + (typed === "4000000000000002" ? "declined" : "typed") + "-" + Date.now() + "-" + (n += 1) + "-" + typed.slice(-4) };
+      },
+    };
+  } };
+} };`;
+
 export const squarePage = (order: { id: string; total: number; name: string }) => `<!doctype html><meta name="viewport" content="width=device-width"><title>Square (stand-in)</title>
 <main style="font:16px system-ui;max-width:24rem;margin:3rem auto;padding:0 1rem">
 <h1>Square checkout (stand-in)</h1><p id="order">${order.name}</p><p id="total">$${(order.total / 100).toFixed(2)}</p>
