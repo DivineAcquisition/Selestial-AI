@@ -102,4 +102,17 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await runSteps(t, { "billingLock:sweep": internal.billingLock.sweep });
     expect(await t.run((ctx) => ctx.db.get(unpaid.companyId))).toMatchObject({ billingStoppedAt: expect.any(Number) });
   });
+
+  it("reminds every company of its team pay review day, past the first 500 with a schedule", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    const schedule = { companyId, startOn: "2027-03-01", time: "09:00", updatedBy: by, updatedAt: NOW };
+    await rows(t, "payReleaseSettings", 500, () => ({ ...schedule, cadence: "manual" }));
+    await rows(t, "payReleaseSettings", 1, () => ({ ...schedule, cadence: "weekly" }));
+    vi.setSystemTime(NOW + 6 * HOUR);
+    await t.mutation(internal.payRelease.remindSweep, {});
+    await runSteps(t, { "payRelease:remindSweep": internal.payRelease.remindSweep });
+    expect(await t.run((ctx) => ctx.db.query("payReleaseReminders").collect())).toMatchObject([{ companyId, reviewOn: "2027-03-01", status: "open" }]);
+  });
 });
