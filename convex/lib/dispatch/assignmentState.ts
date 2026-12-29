@@ -14,6 +14,7 @@ import { assertChange, ASSIGNMENT_CHANGES, type AssignmentStatus, type EndCause 
 import { jobCoverageRequests, settleCoverage } from "./coverage";
 import { requiredCrew, staffing } from "./crew";
 import { emailAssignment } from "../notices/crew";
+import { clientVacated } from "../notices/dayOf";
 import { sendChecklistLink } from "./focusLinks";
 import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, jobberAround, jobFacts, standingProblem } from "./facts";
 import { cleanerJobberSpans } from "../jobber/busy";
@@ -49,7 +50,11 @@ export async function endAssignment(
     subject: { table: "assignments", id: assignment._id },
     data: { from: assignment.status, jobId: assignment.jobId, cleanerId: assignment.cleanerId, ...extra.data },
   });
-  if (assignment.status === "accepted") await endPrompts(ctx, assignment);
+  if (assignment.status === "accepted") {
+    await endPrompts(ctx, assignment, extra.endCause);
+    // A visit that moved or was cancelled is its own news to the client (lib/notices/visitChange.ts).
+    if (to === "cancelled" && extra.endCause !== "job_moved" && extra.endCause !== "job_cancelled") await clientVacated(ctx, assignment);
+  }
   // The offer is answered either way, so its link is done. Anything but an acceptance closes the job link too.
   await revokeAssignmentLinks(ctx, assignment, to === "accepted" ? "The offer was answered." : extra.endReason ?? `The assignment is ${to}.`, actor, to === "accepted" ? "offer" : undefined);
 }

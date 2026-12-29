@@ -1079,12 +1079,10 @@ export const sweep = internalMutation({
       await ctx.scheduler.runAfter(0, internal.migration.runStep, { runId: run._id, ...(attempts > 1 ? { batch: 1 } : {}) });
     }
     // An undo whose step stopped picks up from its checkpoint too.
-    const migrations = await ctx.db.query("migrations").take(500);
-    for (const m of migrations) {
-      if (m.undo?.status === "running" && m.undo.leaseUntil < now) {
-        await ctx.db.patch(m._id, { undo: { ...m.undo, leaseUntil: now + LIMITS.leaseMs } });
-        await ctx.scheduler.runAfter(0, internal.migration.undoStep, { migrationId: m._id });
-      }
+    const undoing = await ctx.db.query("migrations").withIndex("by_undo", (q) => q.eq("undo.status", "running").lt("undo.leaseUntil", now)).take(20);
+    for (const m of undoing) {
+      await ctx.db.patch(m._id, { undo: { ...m.undo!, leaseUntil: now + LIMITS.leaseMs } });
+      await ctx.scheduler.runAfter(0, internal.migration.undoStep, { migrationId: m._id });
     }
     return stuck.length;
   },

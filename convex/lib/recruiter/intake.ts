@@ -10,8 +10,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { noteFirstGenuineApplicant } from "../acquisition/applicants";
 import { recordEvent } from "../events";
-import { askPerson, isActive, RECRUITER, setNextAction, withdrawApplication } from "./applications";
-import { grantApplicationEmail, withdrawApplicantContact } from "./consent";
+import { applicantsByEmail, askPerson, currentApplicant, isActive, RECRUITER, setNextAction, withdrawApplication } from "./applications";
+import { grantApplicationEmail, stopContact } from "./consent";
 import { resolveContact } from "./contact";
 import type { Interpretation } from "./interpret";
 import { routeApplication } from "./invitations";
@@ -68,13 +68,6 @@ export async function matchNeed(ctx: QueryCtx | MutationCtx, companyId: Id<"comp
   return pick(needs.filter((need) => names(need).some((name) => name.length >= 4 && (` ${wanted} `.includes(` ${name} `)))));
 }
 
-async function applicantByEmail(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, email: string): Promise<Doc<"applicants"> | null> {
-  return ctx.db
-    .query("applicants")
-    .withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", email))
-    .first();
-}
-
 /**
  * The applicant who writes from this address, or null. Their own address on file, or a supported board's
  * forwarding address that one of their applications was received with (a reply through Indeed or
@@ -83,8 +76,8 @@ async function applicantByEmail(ctx: QueryCtx | MutationCtx, companyId: Id<"comp
  */
 export async function applicantForSender(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, address: string | null): Promise<Doc<"applicants"> | null> {
   if (!address || isAutomatedSender(address)) return null;
-  const byEmail = await applicantByEmail(ctx, companyId, address);
-  if (byEmail) return byEmail.redactedAt ? null : byEmail;
+  const byEmail = await currentApplicant(ctx, await applicantsByEmail(ctx, companyId, address));
+  if (byEmail) return byEmail;
   const board = isRelayAddress(address) ? boardFor(address) : null;
   if (!board) return null;
   const recent = await ctx.db
@@ -101,12 +94,12 @@ export async function applicantForSender(ctx: QueryCtx | MutationCtx, companyId:
 }
 
 /** The applicant this evidence reliably points at, and one it only might be. */
-async function findApplicant(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, evidence: ContactEvidence[], phone: string | undefined, name: string | undefined) {
+async function findApplicant(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, evidence: ContactEvidence[], phone: string | undefined, name: string | undefined, needId: Id<"hiringNeeds"> | undefined) {
   for (const kind of ["direct", "relay"] as const) {
     for (const entry of evidence.filter((row) => row.kind === kind)) {
       // A relay address is not kept as anyone's own email; it is found through the applications it came with.
-      const found = kind === "relay" ? await applicantForSender(ctx, companyId, entry.address) : await applicantByEmail(ctx, companyId, entry.address);
-      if (found && !found.redactedAt) return { applicant: found, maybe: null };
+      const found = kind === "relay" ? await applicantForSender(ctx, companyId, entry.address) : await currentApplicant(ctx, await applicantsByEmail(ctx, companyId, entry.address), needId);
+      if (found) return { applicant: found, maybe: null };
     }
   }
   const sameName = (other: Doc<"applicants">) => Boolean(name && other.name && normalizeTitle(other.name) === normalizeTitle(name));
@@ -116,7 +109,7 @@ async function findApplicant(ctx: QueryCtx | MutationCtx, companyId: Id<"compani
       .withIndex("by_company_phone", (q) => q.eq("companyId", companyId).eq("phone", phone))
       .take(5);
     // A shared phone is common in a household. A phone and a name together are one person.
-    const both = byPhone.find((row) => !row.redactedAt && sameName(row));
+    const both = await currentApplicant(ctx, byPhone.filter((row) => !row.redactedAt && sameName(row)), needId);
     if (both) return { applicant: both, maybe: null };
   }
   if (name) {
@@ -207,8 +200,7 @@ export async function applicantReplied(
     return "withdrawn";
   }
   if (intent === "no_contact") {
-    await ctx.db.patch(applicant._id, { doNotContact: { at: Date.now(), reason: "Asked by email not to be contacted." } });
-    await withdrawApplicantContact(ctx, applicant, { source: "email_reply", evidence: "Asked by email not to be contacted.", recordedBy: { kind: "recipient" } }, { kind: "system" });
+    await stopContact(ctx, applicant, "Asked by email not to be contacted.", { source: "email_reply", evidence: "Asked by email not to be contacted.", recordedBy: { kind: "recipient" } }, { kind: "system" });
     for (const row of applications) {
       await setNextAction(ctx, row, { what: `${who} asked not to be contacted. Nothing more will be sent. Close the application unless they tell you otherwise.`, by: "owner", dueAt: Date.now() + DAY });
       await askPerson(ctx, row, { what: "reply", title: `${who} asked not to be contacted`, question: "Recruiter has stopped all messages to this person. Close the application, or record that they changed their mind.", dueAt: Date.now() + DAY, completionCondition: "The application was closed, or contact was allowed again" });
@@ -327,7 +319,7 @@ export async function ingestMessage(ctx: MutationCtx, connection: Doc<"mailboxCo
   }
 
   const need = await matchNeed(ctx, companyId, read.role);
-  const found = application ? { applicant: await ctx.db.get(application.applicantId), maybe: null } : await findApplicant(ctx, companyId, evidence, read.phone, read.name);
+  const found = application ? { applicant: await ctx.db.get(application.applicantId), maybe: null } : await findApplicant(ctx, companyId, evidence, read.phone, read.name, need?._id);
   if (!application && found.applicant) {
     const theirs = await ctx.db
       .query("applications")

@@ -302,15 +302,31 @@ export const refresh = ownerMutation({
 /** Every 15 minutes: completed jobs get their earnings worked out, for every company. */
 export const sweep = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())), since: v.optional(v.number()) },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ jobs: number }> => {
     const since = args.since ?? Date.now() - 45 * DAY;
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", "completed").gte("startsAt", since))
-      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
-    for (const job of page.page) await syncJobEarnings(ctx, job);
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.teamPay.sweep, { cursor: page.continueCursor, since });
-    return { jobs: page.page.length };
+    const jobIds = page.page.map((job) => job._id);
+    try {
+      if (jobIds.length) await ctx.runMutation(internal.teamPay.syncJobs, { jobIds });
+    } catch {
+      // One visit that can't be worked out never holds back anyone else's pay: each is tried in a step of its own, where its error is seen.
+      for (const jobId of jobIds) await ctx.scheduler.runAfter(0, internal.teamPay.syncJobs, { jobIds: [jobId] });
+    }
+    return { jobs: jobIds.length };
+  },
+});
+
+export const syncJobs = internalMutation({
+  args: { jobIds: v.array(v.id("jobs")) },
+  handler: async (ctx, args): Promise<void> => {
+    for (const jobId of args.jobIds) {
+      const job = await ctx.db.get(jobId);
+      if (job?.status === "completed") await syncJobEarnings(ctx, job);
+    }
   },
 });
 
@@ -461,7 +477,7 @@ export const paymentPreview = ownerQuery({
     const earnings = [];
     for (const id of args.earningIds) earnings.push(await owned(ctx, id));
     const parts = earnings.map((e) => ({ earning: e, owed: owedOn(e) }));
-    const blocked = earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
+    const blocked = earnings.length > PER_PAYMENT ? `One payment covers up to ${PER_PAYMENT} jobs. Record the rest as another payment.` : earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
     const total = parts.reduce((s, p) => s + p.owed.jobCents + p.owed.lateTipCents, 0);
     return {
       blocked,
@@ -586,6 +602,8 @@ export const cancelPayment = ownerMutation({
     const payment = await owned(ctx, args.paymentId);
     if (payment.status === "canceled") return { already: true };
     if (payment.status === "paid") throw userError("A confirmed payment can't be canceled. If it was recorded by mistake, add an adjustment on a future job and explain why.");
+    if (payment.provider?.adapter === "stripe_connect") throw userError("This is part of a bank transfer run. Cancel the run from Pay run; one already sent can't be canceled.");
+    if (payment.provider?.adapter === "stripe_ach") throw userError("Cancel the scheduled run in Team Pay before dispatch. Submitted ACH transfers must be reconciled with Stripe.");
     // A payout the provider may have sent can't be undone here: canceling it would make the jobs payable twice.
     if (payment.provider && payment.provider.state !== "reserved" && payment.provider.state !== "not_found") throw userError("This payout was sent to the provider. Check its status; a failed or returned payout makes the jobs owed again by itself.");
     const reason = args.reason.trim();
@@ -734,4 +752,3 @@ export const sendStatement = ownerMutation({
     return { status: message.status, problem: message.problem ?? null };
   },
 });
-

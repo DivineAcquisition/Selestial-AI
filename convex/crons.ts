@@ -13,6 +13,7 @@ crons.interval("file intake: retry stuck checks, delete old quarantined files", 
 crons.interval("drafts: delete unsaved edits kept longer than 14 days", { hours: 24 }, internal.drafts.purge, {});
 crons.interval("received email: restart stalled processing, remove content past retention", { hours: 1 }, internal.emailInbound.sweep, {});
 crons.interval("custom email domains: read verification from the email service", { hours: 1 }, internal.emailDomains.sweep, {});
+crons.interval("team pay: autopay paydays an Owner authorized (off unless ACH_AUTOPAY is on)", { minutes: 5 }, internal.payAutopay.sweep, {});
 crons.interval("team pay: open the review reminder when a review day comes (never pays)", { hours: 1 }, internal.payRelease.remindSweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
@@ -280,5 +281,8 @@ crons.interval("old security events are deleted", { hours: 24 }, internal.securi
 
 // The company's own workflows: a run whose moment passed without its job, after an outage or a failed step, is looked at again.
 crons.interval("custom workflows: runs whose moment passed", { minutes: 15 }, internal.workflowRuns.sweep, {});
+
+// Contractor pay over Stripe Connect: a run whose next step was lost is taken up again, so no company's money is ever left waiting.
+crons.interval("contractor pay: runs that should have moved", { minutes: 5 }, internal.connectPay.sweep, {});
 
 export default crons;

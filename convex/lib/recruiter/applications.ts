@@ -162,6 +162,33 @@ async function endOnboarding(ctx: MutationCtx, application: Doc<"applications">,
   });
 }
 
+/** Everyone on file with this address whose details are still kept. */
+export async function applicantsByEmail(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, email: string): Promise<Doc<"applicants">[]> {
+  const rows = await ctx.db
+    .query("applicants")
+    .withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", email))
+    .take(20);
+  return rows.filter((row) => !row.redactedAt);
+}
+
+/**
+ * Which of several records of what may be one person a message or a new application is about. Someone who applies again is
+ * kept as a second person until a person merges them (convex/applyPublic.ts), so one address can be on file more than once:
+ * the record with an open application is theirs today, the one for this role first, then the newest. With none open, the
+ * first on file, as before.
+ */
+export async function currentApplicant(ctx: QueryCtx | MutationCtx, people: Doc<"applicants">[], needId?: Id<"hiringNeeds">): Promise<Doc<"applicants"> | null> {
+  if (people.length < 2) return people[0] ?? null;
+  let best: { person: Doc<"applicants">; sameRole: boolean; at: number } | null = null;
+  for (const person of people) {
+    for (const application of await activeApplicationsOf(ctx, person.companyId, person._id)) {
+      const sameRole = needId !== undefined && application.needId === needId;
+      if (!best || (sameRole && !best.sameRole) || (sameRole === best.sameRole && application.createdAt > best.at)) best = { person, sameRole, at: application.createdAt };
+    }
+  }
+  return best?.person ?? people[0];
+}
+
 export async function activeApplicationsOf(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, applicantId: Id<"applicants">): Promise<Doc<"applications">[]> {
   const rows = await ctx.db
     .query("applications")

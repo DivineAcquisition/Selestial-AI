@@ -7,7 +7,7 @@
  * comes next. Work that has to happen whatever became of the run (finding cover, handing a prospect over) is only kept
  * while the run is open.
  */
-import type { Doc } from "../../../_generated/dataModel";
+import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { workflowsOn } from "../../dispatch/coverRule";
 import type { Owned } from "../ownership";
@@ -21,15 +21,20 @@ const WHILE_OPEN: readonly string[] = ["cover.search", "prospect.hand_off"];
 /** Whether this run has this work for its record now. */
 export const keeps = (run: Pick<Doc<"customWorkflowRuns">, "status" | "claims">, claim: string): boolean => run.status !== "skipped" && run.claims.includes(claim) && (!WHILE_OPEN.includes(claim) || OPEN_RUNS.includes(run.status));
 
+/** Every run that worked this record, newest first. A client can have many over the years, and an old one may still have the work; the ones never started say nothing. */
+export async function runsFor(ctx: Ctx, companyId: Id<"companies">, recordId: string): Promise<Doc<"customWorkflowRuns">[]> {
+  return ctx.db
+    .query("customWorkflowRuns")
+    .withIndex("by_company_record", (q) => q.eq("companyId", companyId).eq("recordId", recordId))
+    .order("desc")
+    .filter((q) => q.neq(q.field("status"), "skipped"))
+    .take(500);
+}
+
 /** The run that has this work for this record, or null. A company that never published its own workflow is asked nothing more than its own row. */
 export async function claimedRun(ctx: Ctx, company: Pick<Doc<"companies">, "_id" | "workflows" | "customWorkflows">, recordId: string, claim: Claim): Promise<Doc<"customWorkflowRuns"> | null> {
   if (!company.customWorkflows || !workflowsOn(company)) return null;
-  const runs = await ctx.db
-    .query("customWorkflowRuns")
-    .withIndex("by_company_record", (q) => q.eq("companyId", company._id).eq("recordId", recordId))
-    .order("desc")
-    .take(30);
-  return runs.find((run) => keeps(run, claim)) ?? null;
+  return (await runsFor(ctx, company._id, recordId)).find((run) => keeps(run, claim)) ?? null;
 }
 
 /** The same, as the runtime's tools and the older paths are told it. */

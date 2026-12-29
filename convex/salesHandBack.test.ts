@@ -77,4 +77,24 @@ describe("a lead a person took and handed back", () => {
     await days(8);
     expect(await reminders()).toEqual([1, 2]);
   }, 30_000);
+
+  // Found by salesLeadsFuzz seed 2036: "ask Sales to work on it" left the customer's yes unread and said it was waiting for them.
+  it("reads the customer's unanswered words when a person asks Sales to work on it", async () => {
+    const s = await agentSetup({});
+    await s.reviewed();
+    const pending = async () => (await s.t.run((ctx) => ctx.db.query("approvals").collect())).filter((a) => a.status === "pending");
+    const decide = async (decision: "approved" | "skipped") => { const [first] = await pending(); await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: first!._id, decision }); await flush(s.t); };
+    await s.text(PROSPECT.phone, `House cleaning please, 3 bed 2 bath, ${AREA}`, "evt-1");
+    await flush(s.t);
+    await decide("approved");
+    vi.setSystemTime(Date.now() + HOUR);
+    await s.text(PROSPECT.phone, "Yes, sounds good", "evt-2");
+    await flush(s.t);
+    await decide("skipped");
+    const [{ _id: opportunityId }] = await s.opportunities();
+    await s.as.mutation(api.salesInquiries.work, { companyId: s.companyId, opportunityId });
+    await flush(s.t);
+    expect(await pending()).toHaveLength(1);
+    expect((await s.actions()).at(-1)).toMatchObject({ status: "awaiting_approval", summary: expect.stringContaining("to the quote page to accept") });
+  }, 30_000);
 });

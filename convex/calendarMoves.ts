@@ -15,6 +15,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
+import { atSiteClock } from "./lib/commercial/facilities";
 import { dispatchPolicy } from "./lib/dispatch/policy";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
 import { forVisit } from "./lib/dispatch/residential";
@@ -100,10 +101,12 @@ export const previewVisit = companyQuery({
     const property = await ctx.db.get(job.propertyId);
     const timezone = ctx.company.timezone;
     const rules = await forVisit(ctx, ctx.company, job);
+    // What the client was told, and is told now, is on the clock of the visit's own address.
+    const site = await atSiteClock(ctx, ctx.company, job);
     const commitments: string[] = [];
     if (job.arrivalWindowMinutes) commitments.push(`The ${job.arrivalWindowMinutes}-minute arrival window moves with the visit.`);
     if (plan.hardDeadlineAt !== null) commitments.push(`It must be finished by ${dayName(plan.hardDeadlineAt, timezone)} at ${clock(plan.hardDeadlineAt, timezone)}${property?.kind === "short_term_rental" ? ", before the next guest" : ""}.`);
-    commitments.push(`The client was told ${dayName(job.startsAt, timezone)} at ${clock(job.startsAt, timezone)}.`);
+    commitments.push(`The client was told ${dayName(job.startsAt, site.timezone)} at ${clock(job.startsAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}.`);
     const series = await seriesOf(ctx, job, move.startsAt);
     const notice = await previewMoved(ctx, ctx.company, job, move.startsAt, byMember(ctx));
     return {

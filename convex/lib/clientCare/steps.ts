@@ -382,6 +382,7 @@ export async function afterCareReply(ctx: MutationCtx, message: Doc<"messages">)
 }
 
 const HELD = "Care's message is ready but held: ";
+const NOT_KNOWN = "It is not known whether Care's message went.";
 const BEFORE = " Before that: ";
 
 /** What a finished (or stuck) step means for its request. */
@@ -396,7 +397,8 @@ async function settled(ctx: MutationCtx, step: Step, message?: Doc<"messages">) 
     if (message) await noteResponse(ctx, request._id, { at: Date.now(), words: "A message went to the client", automatic: step.createdBy.kind !== "member" && !step.approvalId });
     let now = (await ctx.db.get(request._id))!;
     // A message that was held went once the funds, limit or pause were fixed: what it was waiting on is over.
-    if (isOpen(now) && now.blocker?.startsWith(HELD)) {
+    // Likewise one nobody knew the fate of, once the provider said it went.
+    if (isOpen(now) && (now.blocker?.startsWith(HELD) || now.blocker?.startsWith(NOT_KNOWN))) {
       const earlier = now.blocker.includes(BEFORE) ? now.blocker.slice(now.blocker.indexOf(BEFORE) + BEFORE.length) : null;
       now = earlier
         ? await moveRequest(ctx, now, { blocker: earlier, waiting: { on: "owner", reason: earlier, since: Date.now() } })
@@ -415,7 +417,7 @@ async function settled(ctx: MutationCtx, step: Step, message?: Doc<"messages">) 
       ? `${(partsDetail(step, "change") ?? "The change was made").replace(/\.$/, "")}. It is not known whether the message telling the client went; it was not sent again. Check with the client before sending another.`
       : `${(partsDetail(step, "change") ?? "The change was made").replace(/\.$/, "")}. The message telling the client did not go: ${(partsDetail(step, "notify") ?? "it could not be sent").replace(/\.$/, "")}. Retry it or reach them another way.`
     : notify === "uncertain"
-      ? "It is not known whether Care's message went. It was not sent again. Check with the client before sending another."
+      ? `${NOT_KNOWN} It was not sent again. Check with the client before sending another.`
       : `Care's message did not go: ${(partsDetail(step, "notify") ?? "it could not be sent").replace(/\.$/, "")}.`;
   await addEntry(ctx, request, { kind: "problem", text: problem, ...(message ? { source: { table: "messages", id: message._id, label: "Message" } } : {}) });
   // What the request already needed a person for stays in view beside the message problem.

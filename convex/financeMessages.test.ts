@@ -226,6 +226,22 @@ describe("Selestial prepares, the Owner approves", () => {
     expect(mockEmails[0].text).toContain("$140.00");
   });
 
+  it("doesn't send a reminder that waited for the morning once part of it was paid: the amount in it is no longer owed", async () => {
+    const s = await setup();
+    await readyToEmail(s);
+    // 6 AM in Chicago: approved now, it goes when quiet hours end.
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, quietHours: { start: "21:00", end: "08:00", appliesToOperational: true } });
+    await s.as.mutation(api.financeMessages.prepare, { companyId: s.companyId, invoiceId: s.invoiceId, kind: "reminder" });
+    const [draft] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting;
+    expect(draft.body).toContain("$240.00");
+    expect(await s.as.mutation(api.financeMessages.approve, { companyId: s.companyId, draftId: draft.id, bindsTo: draft.bindsTo! })).toMatchObject({ ok: true, words: expect.stringContaining("Scheduled") });
+    await s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId: s.invoiceId, amountCents: 10000, method: "check", receivedOn: "2027-03-01", reference: null, note: null, confirmedReceived: true, clientKey: "client-key-part-0001" });
+    await settle(s.t);
+    expect(mockEmails.filter((mail) => mail.to === "dana@example.com")).toEqual([]);
+    const [sent] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).recent;
+    expect(sent.delivery).toMatchObject({ state: "needs_attention", words: "Not sent", detail: expect.stringContaining("What's owed changed") });
+  });
+
   it("Send all sends each one that is still true and reports the others, and a voided invoice stops a scheduled message", async () => {
     const s = await setup();
     await readyToEmail(s);

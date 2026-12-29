@@ -69,11 +69,14 @@ export function fromOpenRouter(body: Completion, fallbackModel: string): LLMRepl
   const choice = body.choices?.[0];
   if (!choice?.message) throw new ProviderError(body.error?.message ? `The model provider had a problem: ${body.error.message.slice(0, 200)}` : "The model returned no answer.", true);
   const text = choice.message.content ?? "";
+  const cutOff = choice.finish_reason === "length";
   const toolCalls = (choice.message.tool_calls ?? []).map((call) => {
     let input: unknown;
     try {
       input = JSON.parse(call.function.arguments || "{}");
     } catch {
+      // Cut off at the length limit: the run is told so and asks again (loop.ts). The provider isn't down.
+      if (cutOff) return { id: call.id, name: call.function.name, input: {} };
       // Fails closed: an action whose input can't be read is never carried out.
       throw new ProviderError("The model's action could not be read, so it was not carried out.", true);
     }

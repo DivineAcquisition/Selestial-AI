@@ -19,6 +19,13 @@ describe("the arrival clock", () => {
     expect(arrivalClock(job, { late: late(at(10, 10)) }, waits)).toMatchObject({ deadlineAt: at(10, 30), noShowAt: at(11, 10) });
   });
 
+  it("counts nobody late from before they took the visit", () => {
+    // Taken at 10:50, after the window: the waits run from then. Taken before it closed, nothing changes.
+    expect(arrivalClock(job, { respondedAt: at(10, 50, 20) }, waits)).toMatchObject({ windowEndsAt: at(10, 30), deadlineAt: at(10, 50), contactAt: at(11, 0), alertAt: at(11, 10), noShowAt: at(11, 30), moved: false });
+    expect(arrivalClock(job, { respondedAt: at(10, 20) }, waits).deadlineAt).toBe(at(10, 30));
+    expect(arrivalClock(job, { respondedAt: at(10, 50), late: late(at(11, 15)) }, waits).deadlineAt).toBe(at(11, 15));
+  });
+
   it("keeps a window of zero minutes as the start itself", () => {
     expect(arrivalClock({ startsAt: TEN, arrivalWindowMinutes: 0 }, {}, waits)).toMatchObject({ windowEndsAt: TEN, contactAt: at(10, 10), noShowAt: at(10, 40) });
     expect(arrivalClock({ startsAt: TEN }, {}, waits).deadlineAt).toBe(TEN);

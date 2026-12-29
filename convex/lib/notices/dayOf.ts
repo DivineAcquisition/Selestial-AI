@@ -12,6 +12,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { arrivalEndsAt } from "../dispatch/arrival";
 import { requiredCrew } from "../dispatch/crew";
+import { handOff } from "../dispatch/handoffs";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, setTaskState } from "../taskState";
 import { claimedRun, ownerOf } from "../workflows/custom/claims";
@@ -280,11 +281,45 @@ export async function clientArrived(ctx: MutationCtx, loaded: Loaded, now: numbe
   await owe(ctx, { company, rule: "arrived", moment: `${job._id}:${job.startsAt}`, customer, jobId: job._id, assignmentId: assignment._id, visitAt: job.startsAt, expiresAt: now + HOUR, vars: vars && { ...vars, time: `${shortClock(now, timezone)}${zone}` }, actor: SYSTEM });
 }
 
-/** A cleaner is off the visit: their arrival time is nobody's now. */
-export async function clientVacated(ctx: MutationCtx, loaded: Loaded): Promise<void> {
-  const { assignment, job, company } = loaded;
-  await supersede(ctx, company._id, { jobId: job._id }, "That cleaner is no longer on the visit, so their arrival time is no longer right.", { rules: ["on_the_way", "running_late"], assignmentId: assignment._id });
-  await closeDelay(ctx, loaded, "That cleaner is no longer on the visit. Cover is being arranged.");
+/**
+ * A cleaner is off the visit, whoever ended it. Nothing that names when they arrive goes any more. A to-do about their delay
+ * already says to tell the client who comes next (lib/dispatch/prompts.ts endPrompts). If the client was given their arrival
+ * time and nobody is asked anything, somebody is asked now: the last thing the client heard is no longer true.
+ */
+export async function clientVacated(ctx: MutationCtx, assignment: Doc<"assignments">): Promise<void> {
+  const job = await ctx.db.get(assignment.jobId);
+  if (!job || job.status !== "scheduled") return;
+  const rows = await ctx.db
+    .query("noticeObligations")
+    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+    .order("desc")
+    .take(100);
+  // On a crew, "one of your cleaners is on the way" may still be true of another.
+  const about: readonly RuleKey[] = requiredCrew(job) > 1 ? ["running_late"] : ["running_late", "on_the_way"];
+  let heard = false;
+  for (const row of rows) {
+    if (row.assignmentId !== assignment._id || row.visitAt !== job.startsAt || !about.includes(row.rule)) continue;
+    if (row.state === "sent" || row.state === "delivered" || row.state === "unknown" || row.state === "met") heard = true;
+    else if (row.state === "pending") heard ||= (await ctx.db.query("messages").withIndex("by_obligation", (q) => q.eq("obligationId", row._id)).take(20)).some((message) => message.status === "sending");
+  }
+  await supersede(ctx, job.companyId, { jobId: job._id }, "That cleaner is no longer on the visit, so their arrival time is no longer right.", { rules: ["on_the_way", "running_late"], assignmentId: assignment._id, keepAsk: true });
+  const key = delayTaskKey(assignment._id, job.startsAt);
+  if (!heard || (await liveTaskByKey(ctx, job.companyId, key))) return;
+  const [customer, cleaner] = [await ctx.db.get(job.customerId), await ctx.db.get(assignment.cleanerId)];
+  const name = customer?.name ?? "the customer";
+  await handOff(ctx, {
+    companyId: job.companyId,
+    to: "customer_care",
+    key,
+    title: `Tell ${name} their cleaner has changed`,
+    question: `${name} was given ${cleaner?.name ?? "the cleaner"}'s arrival time, and ${cleaner?.name ?? "that cleaner"} is no longer on this visit. Tell them what happens next once you know who is coming.`,
+    trigger: "The cleaner whose arrival time the client was given is no longer on the visit.",
+    completionCondition: "The client has been told what happens next, or a person decided not to",
+    escalation: "If nobody acts, the client goes on expecting the wrong arrival time.",
+    dueAt: Math.max(arrivalEndsAt(job), Date.now()),
+    about: { table: "jobs", id: job._id },
+    actor: DISPATCH,
+  });
 }
 
 /** Every job from two to four days ahead, for companies that remind early. Dispatch's own look covers the two days before a visit. */

@@ -549,12 +549,13 @@ export const leave = companyMutation({
 
 /** Presence rows nobody has refreshed in a day are removed (crons.ts). */
 export const sweepPresence = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const rows = await ctx.db.query("inboxPresence").take(500);
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => {
+    const page = await ctx.db.query("inboxPresence").paginate({ cursor: args.cursor ?? null, numItems: 500 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.inbox.sweepPresence, { cursor: page.continueCursor });
     const cutoff = Date.now() - 24 * 3600_000;
     let removed = 0;
-    for (const row of rows) {
+    for (const row of page.page) {
       if (row.at < cutoff) {
         await ctx.db.delete(row._id);
         removed += 1;

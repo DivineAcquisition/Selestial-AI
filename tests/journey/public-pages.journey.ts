@@ -63,6 +63,8 @@ describe("the pages a launch opens", () => {
       const free = page.getByRole("button", { name: /^[A-Z][a-z]+ \d{1,2}$/ }).and(page.locator(":enabled"));
       if (await free.count()) { await free.first().click(); await page.waitForTimeout(600); const time = page.locator("button:visible:enabled").filter({ hasText: /\d{1,2}(:\d\d)?\s?(AM|PM)/i }); if (await time.count()) await time.first().click(); await page.waitForTimeout(500); }
       const next = page.getByRole("button", { name: /^(continue|start my application|see my price|save and continue|save details|send|request a|request my|submit|agree|book|confirm|sign|review)/i }).and(page.locator(":enabled")).last();
+      // Still pricing or saving what was just chosen: the button comes back by itself, sooner or later by how busy the machine is.
+      await next.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
       if (!(await next.count())) { throw new Error(`${name} stopped at: ${(await page.evaluate(() => document.body.innerText)).slice(0, 600)}`); }
       await next.click();
     }

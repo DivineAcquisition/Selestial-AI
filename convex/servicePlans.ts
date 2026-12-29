@@ -24,7 +24,7 @@ import { userError } from "./lib/errors";
 import { windowWords } from "./lib/notices/facts";
 import { choiceValidator, previewPlanNotice, resultOf, tellPlanChanged, type Choice, type PlanChange } from "./lib/notices/visitChange";
 import { byMember, recordEvent } from "./lib/events";
-import { cancelVisit } from "./lib/jobs/visits";
+import { cancelVisit, moveSold, soldAlready } from "./lib/jobs/visits";
 import { isManager } from "./lib/roles";
 import { dayOfMonth } from "./lib/booking/repeat";
 import { collectSoon } from "./lib/finance/savedCard";
@@ -218,7 +218,11 @@ export const start = managerMutation({
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     if (plan.state !== "setup") throw userError("Only a plan being set up can be started.");
     const today = dayOf(Date.now(), ctx.company.timezone);
-    await ctx.db.patch(plan._id, { state: "active", startsOn: plan.startsOn < today ? today : plan.startsOn, revision: plan.revision + 1, updatedAt: Date.now() });
+    const startsOn = plan.startsOn < today ? today : plan.startsOn;
+    // A month's fee runs from the day the service does. The dates that passed while it was set up were never billed, and
+    // the next one was up to a month away: the visits until then belonged to no month and could not be invoiced either.
+    const billing = plan.billing?.kind === "monthly" ? { billing: { ...plan.billing, nextOn: startsOn, anchorDay: dayOfMonth(startsOn) } } : {};
+    await ctx.db.patch(plan._id, { state: "active", startsOn, ...billing, revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.started", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId } });
     return bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
   },
@@ -237,16 +241,17 @@ export const affected = managerQuery({
   },
 });
 
-/** Cancels exactly the visits the person was shown. If the plan's visits changed since, nothing is changed. */
-async function cancelShown(ctx: MutationCtx & MemberAccess, plan: Doc<"servicePlans">, from: string, until: string | undefined, shown: Id<"jobs">[], reason: string, skipped: boolean) {
+/** Cancels exactly the visits the person was shown, but the ones to keep. If the plan's visits changed since, nothing is changed. */
+async function cancelShown(ctx: MutationCtx & MemberAccess, plan: Doc<"servicePlans">, from: string, until: string | undefined, shown: Id<"jobs">[], reason: string, skipped: boolean, keep: readonly Id<"jobs">[] = []) {
   const visits = (await upcomingPlanVisits(ctx, plan, from)).filter((job) => !until || (job.planDate ?? "") < until);
   const now = visits.map((j) => j._id as string).sort().join(",");
   if (now !== [...shown].map(String).sort().join(",")) throw userError("The plan's booked visits changed after you looked. Review the visits again before changing the plan.");
+  const ending = visits.filter((job) => !keep.includes(job._id));
   // Each cleaner hears of all of it once, not once for every visit.
   const displaced: Displaced[] = [];
-  for (const job of visits) await cancelVisit(ctx, job, reason, byMember(ctx), skipped, displaced);
+  for (const job of ending) await cancelVisit(ctx, job, reason, byMember(ctx), skipped, displaced);
   await tellCrewTogether(ctx, ctx.companyId, displaced, byMember(ctx));
-  return visits;
+  return ending;
 }
 
 /** The start of a plan's day on the company's clock. */
@@ -372,7 +377,8 @@ export const end = managerMutation({
 /**
  * "This and future visits": changes the series from a day. Visits from then on that have not started
  * are cancelled, as shown, and the series is booked again with the new time, cadence or arrival window.
- * The price is not changed here.
+ * One already sold to the client (the first visit they paid for online) keeps its price, its invoice and its booking,
+ * and moves with the series. The price is not changed here.
  */
 export const changeSeries = managerMutation({
   fullPlan: true,
@@ -384,7 +390,9 @@ export const changeSeries = managerMutation({
     if (args.from < dayOf(Date.now(), ctx.company.timezone)) throw userError("A change cannot start in the past.");
     if (args.startTime !== undefined && !TIME.test(args.startTime)) throw userError("The start time must be a time of day.");
     if (args.arrivalWindowMinutes !== undefined && (!Number.isInteger(args.arrivalWindowMinutes) || args.arrivalWindowMinutes < 0 || args.arrivalWindowMinutes > 720)) throw userError("The arrival window must be from 0 to 720 minutes.");
-    const gone = await cancelShown(ctx, plan, args.from, undefined, args.shown, "Replaced by a change to the plan's series.", false);
+    const sold: Doc<"jobs">[] = [];
+    for (const job of await upcomingPlanVisits(ctx, plan, args.from)) if (await soldAlready(ctx, job)) sold.push(job);
+    const gone = await cancelShown(ctx, plan, args.from, undefined, args.shown, "Replaced by a change to the plan's series.", false, sold.map((job) => job._id));
     const cancelled = gone.length;
     // Only a new cadence starts the series again from the day of the change. A new time, window or note keeps the
     // series on its own days (platform review P3-008: Calendar's "whole series" passes today, and a Tuesday client
@@ -403,11 +411,19 @@ export const changeSeries = managerMutation({
       updatedAt: Date.now(),
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.series_changed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, cancelled } });
-    const result = await bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
-    const terms = { cadence: args.cadence ?? plan.cadence, startTime: args.startTime ?? plan.startTime, arrivalWindowMinutes: args.arrivalWindowMinutes ?? plan.arrivalWindowMinutes };
-    // A note for the crew alone is nothing to the client.
+    const changed = (await ctx.db.get(plan._id))!;
+    // On its own day at the new time, or on the first days of a series that starts again.
+    const days = restarts ? seriesDays(changed, args.from, addDays(args.from, 90)) : [];
+    for (const [i, job] of sold.entries()) {
+      const day = days[i] ?? job.planDate!;
+      await ctx.db.patch(job._id, { planDate: day, ...(args.arrivalWindowMinutes !== undefined ? { arrivalWindowMinutes: args.arrivalWindowMinutes || undefined } : {}) });
+      if (restarts || (args.startTime !== undefined && args.startTime !== plan.startTime)) await moveSold(ctx, ctx.company, (await ctx.db.get(job._id))!, instantOn(day, changed.startTime, ctx.company.timezone), byMember(ctx));
+    }
+    const result = await bookAhead(ctx, changed, byMember(ctx));
+    // A note for the crew alone is nothing to the client. Every visit it touches counts, moved or made again.
     const theirs = args.cadence !== undefined || args.startTime !== undefined || args.arrivalWindowMinutes !== undefined;
-    const customerNotice = theirs ? await tellClient(ctx, plan, { kind: "change", from: at(args.from, terms.startTime, ctx), schedule: scheduleWords(ctx, terms, args.from), dates: gone.map((job) => job.startsAt) }, args.client, gone[0]?.startsAt ?? null) : null;
+    const dates = [...gone, ...sold].map((job) => job.startsAt).sort((a, b) => a - b);
+    const customerNotice = theirs ? await tellClient(ctx, plan, { kind: "change", from: at(args.from, changed.startTime, ctx), schedule: scheduleWords(ctx, changed, args.from), dates }, args.client, dates[0] ?? null) : null;
     return { cancelled, ...result, customerNotice };
   },
 });
@@ -450,39 +466,56 @@ export const billPlanMonth = internalMutation({
 });
 
 const BOOK_COMPANIES_PER_STEP = 10;
-const BOOK_PLANS_PER_STEP = 100;
+const BOOK_PLANS_PER_STEP = 50;
+/** How many plans the step that reads the plans books itself. The rest are each booked in a step of their own. */
+const BOOK_HERE = 3;
 
 /**
  * Once a day: every running recurring plan books its visits through the horizon. Companies are read a page at a
  * time, and a company with more plans than one step holds carries on in its own steps, so every company and every
  * plan is reached however many there are (platform review P5-003: it used to stop at the first 500 companies and
- * 500 plans each, all in one transaction).
+ * 500 plans each, all in one transaction). A plan is booked in a step of its own: about 100 plans in one step was more
+ * than the backend lets a step read, and one that failed took every company after it along, every day.
  */
 export const bookAll = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
-  handler: async (ctx, args) => {
-    let booked = 0;
+  handler: async (ctx, args): Promise<{ booked: number }> => {
+    const count = { booked: 0, here: 0 };
     const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: BOOK_COMPANIES_PER_STEP });
     for (const company of page.page) {
       if (company.suspendedAt) continue;
-      booked += await bookCompanyPlans(ctx, company, null);
+      await bookCompanyPlans(ctx, company, null, count);
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.servicePlans.bookAll, { cursor: page.continueCursor });
-    return { booked };
+    return { booked: count.booked };
   },
 });
 
 /** The rest of one company's plans, after the plan created at `after`. */
 export const bookCompany = internalMutation({
   args: { companyId: v.id("companies"), after: v.number() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ booked: number }> => {
     const company = await ctx.db.get(args.companyId);
     if (!company || company.suspendedAt) return { booked: 0 };
-    return { booked: await bookCompanyPlans(ctx, company, args.after) };
+    const count = { booked: 0, here: 0 };
+    await bookCompanyPlans(ctx, company, args.after, count);
+    return { booked: count.booked };
   },
 });
 
-async function bookCompanyPlans(ctx: MutationCtx, company: Doc<"companies">, after: number | null): Promise<number> {
+/** One running plan's visits through the horizon. A paused-until plan resumes on its own once the pause is over. */
+export const bookOne = internalMutation({
+  args: { planId: v.id("servicePlans") },
+  handler: async (ctx, args): Promise<number> => {
+    const plan = await ctx.db.get(args.planId);
+    const company = plan ? await ctx.db.get(plan.companyId) : null;
+    if (!plan || plan.state !== "active" || !company || company.suspendedAt) return 0;
+    if (plan.pausedUntil && plan.pausedUntil <= dayOf(Date.now(), company.timezone)) await ctx.db.patch(plan._id, { pausedFrom: undefined, pausedUntil: undefined });
+    return (await bookAhead(ctx, (await ctx.db.get(plan._id))!, { kind: "system" })).booked;
+  },
+});
+
+async function bookCompanyPlans(ctx: MutationCtx, company: Doc<"companies">, after: number | null, count: { booked: number; here: number }): Promise<void> {
   const plans = await ctx.db
     .query("servicePlans")
     .withIndex("by_company_state", (q) => {
@@ -490,12 +523,18 @@ async function bookCompanyPlans(ctx: MutationCtx, company: Doc<"companies">, aft
       return after === null ? active : active.gt("_creationTime", after);
     })
     .take(BOOK_PLANS_PER_STEP);
-  let booked = 0;
-  for (const plan of plans) {
-    // A paused-until plan resumes on its own once the pause is over.
-    if (plan.pausedUntil && plan.pausedUntil <= dayOf(Date.now(), company.timezone)) await ctx.db.patch(plan._id, { pausedFrom: undefined, pausedUntil: undefined });
-    booked += (await bookAhead(ctx, (await ctx.db.get(plan._id))!, { kind: "system" })).booked;
+  for (const { _id: planId } of plans) {
+    if (count.here >= BOOK_HERE) {
+      await ctx.scheduler.runAfter(0, internal.servicePlans.bookOne, { planId });
+      continue;
+    }
+    count.here += 1;
+    try {
+      count.booked += await ctx.runMutation(internal.servicePlans.bookOne, { planId });
+    } catch {
+      // Tried again in a step of its own, where its error is seen and stops nobody else's.
+      await ctx.scheduler.runAfter(0, internal.servicePlans.bookOne, { planId });
+    }
   }
   if (plans.length === BOOK_PLANS_PER_STEP) await ctx.scheduler.runAfter(0, internal.servicePlans.bookCompany, { companyId: company._id, after: plans[plans.length - 1]._creationTime });
-  return booked;
 }

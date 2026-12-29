@@ -322,8 +322,37 @@ describe("Cleaners", () => {
     await pay({ provider: { adapter: "test", operationKey: "op-1", state: "submitted", history: [] } });
     await now(s.t);
     expect(textsTo(s.phone.Lena)).toEqual(["Hi Lena, Alpha Cleaning here. We recorded your payment as paid on Monday, March 1. Ask us for your statement if you want the details."]);
-    // Nothing tells Selestial that a payment failed today, so that notice can't be turned on.
+    // Nothing tells Selestial that a payment of theirs failed, so that notice can't be turned on.
     expect(await refusal(s.as.mutation(api.notices.saveRule, { companyId: s.companyId, rule: "pay_problem", choice: { enabled: true }, expectedRevision: 1 }))).toContain("No payout provider");
+  });
+
+  it("a failed payment is told only when real money had left, once, and only where payouts are connected", async () => {
+    vi.setSystemTime(NOW + 2 * HOUR);
+    const s = await reachable({ rules: { pay_problem: { enabled: true } } });
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://made-up.convex.test");
+    vi.stubEnv(`ACH_CONFIG_${s.companyId}`, JSON.stringify({ company: s.companyId, deployment: "https://made-up.convex.test", mode: "live", account: "fa_madeup", reserveCents: 1, maxRunCents: 1000, destinations: {} }));
+    vi.stubEnv(`ACH_KEY_${s.companyId}`, "rk_live_madeup");
+    try {
+      const shown = async () => (await s.as.query(api.notices.overview, { companyId: s.companyId })).rules.find((row) => row.key === "pay_problem")!.state;
+      expect(await shown()).toBe("ready");
+      const provider = { adapter: "stripe_ach", operationKey: "op-1", history: [], ach: { mode: "live", account: "fa_madeup", recipient: "acct_madeup", bank: "usba_madeup", preference: "p", reserveCents: 1 } };
+      const fails = (fields: Record<string, unknown>) =>
+        s.t.run(async (ctx) => {
+          const member = (await ctx.db.query("members").first())!;
+          const id = await ctx.db.insert("teamPayments", { companyId: s.companyId, cleanerId: s.cleaners.Lena, parts: [], amountCents: 12345, method: "bank_transfer", status: "canceled", startedAt: Date.now(), recordedBy: member._id, clientKey: `k-${Math.random()}`, createdAt: Date.now(), updatedAt: Date.now(), ...fields } as never);
+          for (let i = 0; i < 2; i += 1) await cleanerPayment(ctx, id as Id<"teamPayments">, "pay_problem", { kind: "system" });
+        });
+      // Stopped before it left: they were never told it was coming. Test money: nothing really happened.
+      await fails({ provider: { ...provider, state: "failed", failure: "Not sent." } });
+      await fails({ provider: { ...provider, state: "returned", ref: "obt_1", ach: { ...provider.ach, mode: "test" } } });
+      await now(s.t);
+      expect(textsTo(s.phone.Lena)).toEqual([]);
+      await fails({ provider: { ...provider, state: "returned", ref: "obt_2" } });
+      await now(s.t);
+      expect(textsTo(s.phone.Lena)).toEqual(["Hi Lena, Alpha Cleaning here. A payment to you didn't go through. We're looking into it and will be in touch."]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

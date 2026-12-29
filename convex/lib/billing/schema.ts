@@ -155,6 +155,10 @@ export const billingTables = {
     /** Recent invoices as Autumn lists them. Amounts in cents. */
     invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()), /** Autumn's plan ids on the invoice. Missing on rows stored before they were kept. */ planIds: v.optional(v.array(v.string())), /** Stripe's invoice id, which the invoice center opens by. */ stripeId: v.optional(v.string()) })),
     syncedAt: v.number(),
+    /** When the read of Autumn's record kept here was started: a read started earlier that finishes later never replaces it. */
+    readAt: v.optional(v.number()),
+    /** Autumn is read again at this moment, because such a late read was put aside. */
+    rereadAt: v.optional(v.number()),
     syncProblem: v.optional(v.string()),
     /** Stripe's customer under Autumn's, once the server found and checked it (convex/retention.ts). Never from a request. */
     stripeCustomerId: v.optional(v.string()),
@@ -390,6 +394,8 @@ export const billingTables = {
     grantBaseline: v.optional(v.number()),
     /** When Autumn's own paid invoice for this purchase was found (lib/billing/checkout.ts matchInvoices). */
     paidAt: v.optional(v.number()),
+    /** An automatic top-up that couldn't be charged: when its invoice was first seen paid or voided (lib/billing/autoTopUp.ts). */
+    settledAt: v.optional(v.number()),
     /** When the grant it bought was seen: purchased credits, the messaging funds ledger row, or the plan on Autumn's record. */
     fulfilledAt: v.optional(v.number()),
     /** Paid invoices exist that it or an identical purchase could own, and nothing says which: left for support, never guessed. */

@@ -1336,16 +1336,19 @@ const PAYOUT_STUCK_MS = 60 * 60_000;
  * before anything is sent again (sendPayout), under the same key.
  */
 export const sweepPayouts = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const before = Date.now() - PAYOUT_STUCK_MS;
-    const stuck = (status: "processing" | "reserved") =>
-      ctx.db
-        .query("partnerPayouts")
-        .withIndex("by_status", (q) => q.eq("status", status).lt("updatedAt", before))
-        .take(100);
+  // A payout waits as "reserved" for as long as its batch isn't released, so the list is read to the end, a page at a time.
+  args: { status: v.optional(v.union(v.literal("processing"), v.literal("reserved"))), cursor: v.optional(v.string()), before: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const before = args.before ?? Date.now() - PAYOUT_STUCK_MS;
+    const status = args.status ?? "processing";
+    const page = await ctx.db
+      .query("partnerPayouts")
+      .withIndex("by_status", (q) => q.eq("status", status).lt("updatedAt", before))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.partners.sweepPayouts, { status, cursor: page.continueCursor, before });
+    else if (status === "processing") await ctx.scheduler.runAfter(0, internal.partners.sweepPayouts, { status: "reserved", before });
     let again = 0;
-    for (const payout of [...(await stuck("processing")), ...(await stuck("reserved"))]) {
+    for (const payout of page.page) {
       if (payout.status === "reserved") {
         const batch = await ctx.db.get(payout.batchId);
         if (batch?.status !== "released" || (batch.releasedAt ?? 0) > before) continue;

@@ -30,7 +30,7 @@ import { admitFile, fileView } from "./lib/files/intake";
 import { isManager, runsBuildings } from "./lib/roles";
 import { cadenceLabel, dayNumber, dayString, type Cadence } from "./lib/sales/cadence";
 import { optionalText, tags, text } from "./lib/text";
-import { freshUpload } from "./lib/uploads";
+import { deleteStored, freshUpload } from "./lib/uploads";
 import { siteUsage } from "./lib/commercial/sites";
 import { todayIn, versionsOf } from "./lib/sales/plans";
 
@@ -519,7 +519,7 @@ export const removeFile = managerMutation({
     if (!file) return { revision: facility.revision };
     const revision = facility.revision + 1;
     await ctx.db.patch(facility._id, { files: facility.files.filter((row) => row !== file), revision, updatedAt: Date.now() });
-    await ctx.storage.delete(file.storageId);
+    await deleteStored(ctx, file.storageId);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "facility.file_removed", actor: byMember(ctx), subject: { table: "facilities", id: facility._id }, data: { propertyId: args.propertyId } });
     return { revision };
   },

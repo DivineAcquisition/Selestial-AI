@@ -246,6 +246,20 @@ describe("On the way and arrived", () => {
     expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. Our updated arrival estimate is 11 AM. Does that still work for you? Reply here if you need another time."]);
   });
 
+  it("a client told that their only cleaner is on the way is put right when that cleaner can't come; one of a crew isn't the crew", async () => {
+    for (const [requiredCrew, told, asked] of [[1, true, 1], [1, false, 0], [2, true, 0]] as const) {
+      const s = await visit({ rules: DAY_OF, requiredCrew });
+      vi.setSystemTime(JOB_START - 30 * MINUTE);
+      if (told) await s.t.mutation(api.links.onMyWayJob, { token: s.jobToken, etaMinutes: 25 });
+      await flush(s.t);
+      expect(textsTo()).toHaveLength(told ? 1 : 0);
+      await s.t.mutation(api.links.cannotAttendJob, { token: s.jobToken, reason: "The car broke down" });
+      await flush(s.t);
+      expect(await openTasks(s.t, s.companyId, /their cleaner has changed/)).toHaveLength(asked);
+      mockOutbox.length = 0;
+    }
+  });
+
   it("arrival is told once, from a check-in, whoever of the crew is first", async () => {
     const s = await visit({ rules: DAY_OF });
     vi.setSystemTime(JOB_START + 3 * MINUTE);
@@ -377,6 +391,23 @@ describe("Running late", () => {
     }
   });
 
+  it.each(["they drop out", "the office takes them off"] as const)("a client who was given an arrival time is put right when %s: somebody is asked to, once", async (how) => {
+    const s = await visit({ rules: LATE });
+    await s.allow("dispatch.notify_running_late", "execute");
+    await report(s);
+    expect(textsTo()).toHaveLength(1);
+    // Told, so nobody has anything to do about it yet.
+    expect(await openTasks(s.t, s.companyId, /^Tell Dana/)).toEqual([]);
+    if (how === "they drop out") await s.t.mutation(api.links.cannotAttendJob, { token: s.jobToken, reason: "The car broke down" });
+    else await s.as.mutation(api.assignments.release, { companyId: s.companyId, assignmentId: s.assignmentId, reason: "Sent to another visit" });
+    await flush(s.t);
+    const asked = await openTasks(s.t, s.companyId, /^Tell Dana/);
+    expect(asked.map((row) => row.title)).toEqual(["Tell Dana Whitfield their cleaner has changed"]);
+    expect(asked[0].openQuestion).toContain("was given Lena's arrival time, and Lena is no longer on this visit");
+    // Nobody knows yet who is coming, so nothing is sent by itself.
+    expect(textsTo()).toHaveLength(1);
+  });
+
   it("raises later visits for the office by their times, and names no other client", async () => {
     const s = await visit({ rules: LATE });
     const other = await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Priya Raman", kind: "home" });
@@ -396,6 +427,25 @@ describe("Running late", () => {
 // ── Moves and cancellations ──────────────────────────────────────────────────────────────────────
 
 describe("When a change's message can't do its job", () => {
+  it("a notice of a move that was waiting when this shipped is still asked whether it is true", async () => {
+    for (const [change, status] of [["none", "delivered"], ["moved", "not_sent"], ["cancelled", "not_sent"]] as const) {
+      const s = await visit({ state: "off" });
+      mockOutbox.length = 0;
+      const messageId = await s.t.run(async (ctx) => {
+        const job = (await ctx.db.get(s.jobId))!;
+        // As Calendar queued it before: no notice of its own, and the time it names in its key.
+        const id = await ctx.db.insert("messages", { companyId: s.companyId, purpose: "customer_message", channel: "sms", customerId: job.customerId, jobId: job._id, to: CLIENT_PHONE, body: "Your visit has moved.", dedupeKey: `calendar-move:${job._id}:${job.startsAt}`, status: "queued", attempts: 0, queuedAt: Date.now() });
+        if (change === "moved") await ctx.db.patch(job._id, { startsAt: job.startsAt + HOUR });
+        if (change === "cancelled") await ctx.db.patch(job._id, { status: "cancelled" });
+        return id;
+      });
+      await s.t.action(internal.messaging.deliver, { messageId });
+      await flush(s.t);
+      expect((await s.t.run((ctx) => ctx.db.get(messageId)))?.status).toBe(status);
+      expect(textsTo()).toHaveLength(status === "delivered" ? 1 : 0);
+    }
+  });
+
   const cancel = (s: Awaited<ReturnType<typeof visit>>, client: "notify" | "told" | "none" = "notify") => s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId: s.jobId, reason: "Client asked", client });
 
   it("cancelling stands when they can't be reached: one to-do, with a time, and nobody called told", async () => {

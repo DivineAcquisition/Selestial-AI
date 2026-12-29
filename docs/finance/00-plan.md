@@ -109,6 +109,9 @@ hourly sweep (financeMessages.sweep)            Owner: "Send invoice" / "Prepare
  claim: invoice still open and owing? pay link made now ── provider (Resend / company Gmail / Telnyx)
 ```
 
+- Closing a visit asks for the rest of its deposit (`askForRest` in `convex/lib/finance/savedCard.ts`; owner, December 29, 2026):
+  the pay link asks for it at once and a message is prepared. On unless the company turns it off in Finance setup. It stays with
+  the Owner when a saved card is charged instead, another visit on the invoice isn't finished, or a concern or a dispute is open.
 - Selestial prepares; a person approves every send. A schedule step is prepared once per invoice; a newer
   step sets the older waiting draft aside; a draft whose invoice is paid or voided is set aside by the sweep.
 - Templates are code, not a model: every amount and date comes from the invoice. `{link}` becomes the pay

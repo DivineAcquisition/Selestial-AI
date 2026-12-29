@@ -25,16 +25,17 @@ import { AI_MODES, designSummary, type MessageDesign } from "../workflows/messag
 import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, routeAction, voiceOf, type NewAction, type Routed } from "./actions";
 import { quiet } from "./quiet";
 import { bookingReadiness, whenWords } from "./agentBooking";
-import { dueProblem, planFollowUp, PURPOSE_WORDS, resumeFollowUps } from "./agentFollowUps";
+import { dueProblem, openFollowUps, planFollowUp, PURPOSE_WORDS, resumeFollowUps, stopFollowUps } from "./agentFollowUps";
 import { approvedAnswer, isAcknowledgement, PRICE_QUESTION } from "./decide";
 import { salesHold } from "../quo/route";
 import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setStage, type Opp } from "./agentOpportunity";
-import { priceOpportunity, quotedForOtherDetails, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
+import { priceOpportunity, quotedForOtherDetails, quotePer, quoteService, quoteTax, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
 import type { Reading, RunStep, Trigger } from "./agentSchema";
 import { factOf, FACT_LABELS, factWords, kindOfService, known, missingFor, requirementsFor, withFact } from "./facts";
-import { asFacts, asksAnotherWay, lostReasonFrom } from "./interpret";
+import { accepts, asFacts, asksAnotherWay, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
 import { quoteReminderDesign } from "./quoteRule";
+import { reminderComing } from "./runs";
 import { salesSettings } from "./settings";
 import { askTogether, noRushMessage, priceQuestionMessage, shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, roomsHeard, serviceQuestion } from "./words";
 
@@ -55,6 +56,8 @@ export type RunInput = {
   messageRef?: string;
   /** The customer's words, for excerpts shown to the owner. */
   messageText?: string;
+  /** When they wrote it. "Next month" is a month from then, however much later it is read. */
+  messageAt?: number;
   followUpId?: Id<"salesFollowUps">;
   /** False when the caller will word the drafts first and route them afterwards. */
   route: boolean;
@@ -113,6 +116,26 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
     return routed;
   };
   const escalate = (summary: string, reason: string, evidence: NewAction["evidence"] = []) => act({ kind: "escalation", summary, reason, evidence, permission: REPLY_AND_QUOTE });
+
+  /** The date they asked for came and went without a check-in, while a person had the conversation or nothing could be sent. */
+  const dateGone = async (): Promise<RunOutput> => {
+    await setNext(ctx, await fresh(), { what: `The date to check back with ${first} has passed, and nothing was sent. Write to them, choose a new date, or close it.`, by: "owner", dueAt: Date.now() + DAY });
+    return done("The date they asked for has passed, so it went to a person. The agent sent nothing.");
+  };
+  /** Deferred, and nothing new to answer. The one check-in they were promised is planned again when a reply or a person stopped it. */
+  const keepDate = async (): Promise<RunOutput> => {
+    const waits = done("Deferred. The agent waits for the date or the customer.");
+    if (opportunity.agent.next?.by === "owner") return waits;
+    for (const row of await openFollowUps(ctx, opportunity)) if (await reminderComing(ctx, row)) return waits;
+    const until = opportunity.deferredUntil ?? 0;
+    if (until <= Date.now()) {
+      await stopFollowUps(ctx, opportunity, "Its date passed before it could be sent.", SALES);
+      return dateGone();
+    }
+    const planned = await planFollowUp(ctx, company, opportunity, { purpose: "deferred", attempt: 1, reason: `${first} asked for more time. One check-in, then it is yours to decide.`, preview: `Asks ${first} whether to pick this back up. Written when it is due.`, at: until, actor: SALES });
+    await setNext(ctx, await fresh(), planned ? { what: `Check back with ${first} once`, by: "sales", dueAt: planned.dueAt } : { what: `Check back with ${first} on the date they asked for. The agent has no check-in left to send.`, by: "owner", dueAt: until });
+    return waits;
+  };
 
   step("read_opportunity", "read", `${name}: ${opportunity.agent.stage.replace(/_/g, " ")}, ${opportunity.agent.facts.filter((fact) => fact.status !== "unverified").length} details on record.`);
   if (opportunity.agent.takeover) return done("A person is handling this conversation, so the agent did nothing.");
@@ -197,8 +220,12 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
     }
     if (reading.intent === "defer" && opportunity.agent.stage !== "booking_pending") {
       await quiet(ctx, opportunity, "The customer asked for more time.", SALES);
+      const wroteAt = input.messageAt ?? Date.now();
       const until = reading.date ? Date.parse(`${reading.date}T15:00:00Z`) : NaN;
-      const when = Number.isFinite(until) && until > Date.now() + DAY ? until : Date.now() + 30 * DAY;
+      const when = Number.isFinite(until) && until > wroteAt + DAY ? until : wroteAt + 30 * DAY;
+      if (when <= Date.now()) return dateGone();
+      // Asked for more time again, or read again after a person had the conversation: the date is what they said, once.
+      if (opportunity.agent.stage === "deferred" && opportunity.deferredUntil !== when) await ctx.db.patch(opportunity._id, { deferredUntil: when });
       opportunity = await setStage(ctx, await fresh(), "deferred", SALES, { deferredUntil: when, note: input.messageText?.slice(0, 300) });
       const voice = await voiceOf(ctx, company, opportunity);
       const service = opportunity.serviceKey ? (await publishedCatalog(ctx, company._id)).find((row) => row.service.key === opportunity.serviceKey)?.version.spec.name ?? null : null;
@@ -207,6 +234,20 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       step("defer_opportunity", "done", `${first} asked for more time. Deferred, with one check-in planned.`);
       return done("Deferred at the customer's request.");
     }
+  }
+
+  // ── They asked for more time ────────────────────────────────────────────────────────────────────
+  if (opportunity.agent.stage === "deferred" && input.trigger !== "follow_up_due") {
+    const words = input.messageText ?? "";
+    if (!reading || (reading.intent !== "accept" && isAcknowledgement(words))) return keepDate();
+    if (reading.facts.length === 0 && reading.questions.length === 0 && reading.intent !== "question" && reading.intent !== "accept" && !accepts(words)) {
+      await escalate(`${name} wrote before the date they asked for, and the agent has nothing approved to say back.`, "They asked for more time, so the agent does not press them. Reply to them yourself.", [{ label: `${first} wrote`, detail: words.slice(0, 280) }]);
+      return done("They wrote before the date they asked for. The message needs a person.");
+    }
+    // They are back sooner: it carries on where it was, as it would for anybody who writes.
+    const held = await currentQuote(ctx, opportunity);
+    opportunity = await setStage(ctx, opportunity, held?.status === "accepted" ? "booking_pending" : held?.status === "sent" && held.expiresAt > Date.now() ? "quote_sent" : opportunity.firstResponseAt ? "qualifying" : "new", SALES);
+    step("read_opportunity", "done", `${first} wrote before the date they asked for, so this carries on where it was.`);
   }
 
   // ── The service ─────────────────────────────────────────────────────────────────────────────────
@@ -273,8 +314,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   const requirements = requirementsFor(spec, opportunity.agent.kind);
 
   // ── Deferred, and its date arrived ──────────────────────────────────────────────────────────────
-  if (opportunity.agent.stage === "deferred") {
-    if (input.trigger !== "follow_up_due" || !followUp) return done("Deferred. The agent waits for the date or the customer.");
+  if (opportunity.agent.stage === "deferred" && followUp) {
     opportunity = await setStage(ctx, opportunity, opportunity.firstResponseAt ? "qualifying" : "new", SALES);
     await act({ kind: "follow_up", channel, subject: `Checking back from ${voice.company}`, body: requestedDateMessage(onRecord, voice, { service: spec.name }), followUpId: followUp._id, summary: `Check back with ${first}, as they asked.`, reason: followUp.reason, evidence: [{ label: "Planned", detail: PURPOSE_WORDS[followUp.purpose] }], nextStep: "If there is no answer, the opportunity goes to you. The agent does not keep chasing.", permission: FOLLOW_UP });
     return done("Checked back with the customer on the date they asked for.");
@@ -522,7 +562,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
     const validUntil = shortDate(Date.now() + settings.quotes.validDays * DAY, company.timezone);
     const snapshot = (current.snapshot ?? {}) as { cadence?: string | null; outcome?: string };
     const ongoing = current.kind === "recurring" && snapshot.cadence ? { cents: current.visit.totalCents, cadence: snapshot.cadence } : null;
-    const body = quoteMessage(onRecord, await voiceOf(ctx, company, await fresh()), { service: quoteService(current), totalCents: quoteTotal(current), per: quotePer(current), estimate: (snapshot.outcome ?? current.visit.outcome) === "estimate", validUntil, depositCents: current.depositCents, ongoing, lead: [answered, heard].filter(Boolean).join(" ") || null });
+    const body = quoteMessage(onRecord, await voiceOf(ctx, company, await fresh()), { service: quoteService(current), totalCents: quoteTotal(current), per: quotePer(current), estimate: (snapshot.outcome ?? current.visit.outcome) === "estimate", validUntil, depositCents: current.depositCents, ongoing, lead: [answered, heard].filter(Boolean).join(" ") || null, tax: (await quoteTax(ctx, current))?.label ?? null });
     await act({
       kind: "send_quote",
       channel,

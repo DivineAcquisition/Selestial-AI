@@ -10,6 +10,7 @@ import type { MutationCtx } from "../../_generated/server";
 import type { Actor } from "../events";
 import { currentPermission } from "../compliance/permissions";
 import { funnel } from "./funnel";
+import { messageByKey } from "../messaging/outbox";
 import { queueBookingMessage } from "./messages";
 import { bookingSettingsOf } from "./settings";
 import { unsubscribeLinksConfigured } from "./unsubscribe";
@@ -40,9 +41,15 @@ export async function knownCustomer(ctx: MutationCtx, session: Doc<"bookingSessi
   return rows.find((c) => c.status === "active")?._id ?? null;
 }
 
+const recoveryKey = (session: Pick<Doc<"bookingSessions">, "_id">) => `booking:${session._id}:recovery`;
+
 export async function remindToFinish(ctx: MutationCtx, session: Doc<"bookingSessions">, customerId: Id<"customers">, actor: Actor): Promise<Doc<"messages"> | null> {
   if (!session.customerId) await ctx.db.patch(session._id, { customerId });
-  const message = await queueBookingMessage(ctx, { sessionId: session._id, purpose: "booking_recovery", dedupeKey: `booking:${session._id}:recovery`, actor });
+  // One refused before (no permission yet, say) never went: once that is put right it can be sent, under a key of its own.
+  const key = recoveryKey(session);
+  const refused = (await messageByKey(ctx, session.companyId, key))?.status === "not_sent";
+  const message = await queueBookingMessage(ctx, { sessionId: session._id, purpose: "booking_recovery", dedupeKey: refused ? `${key}:${Date.now()}` : key, actor });
+  if (!message || message.status === "not_sent") return message;
   // Counts as a change, so a reminder waiting for quiet hours to end is not dropped by the stale sweep (platform review P2-079).
   await ctx.db.patch(session._id, { recoveryOfferedAt: Date.now(), updatedAt: Date.now() });
   await funnel(ctx, (await ctx.db.get(session._id))!, "recovery_offered");
@@ -69,6 +76,8 @@ export async function remindUnfinished(ctx: MutationCtx, company: Doc<"companies
     if (!customerId) continue;
     const permission = await currentPermission(ctx, company._id, { kind: "customer", id: customerId }, "email", "marketing");
     if (permission?.status !== "granted" || permission.source === "import") continue;
+    // Refused once, it isn't tried again by itself every few minutes. A person can, once what was in the way is put right.
+    if (await messageByKey(ctx, company._id, recoveryKey(session))) continue;
     // They finished, or started again and finished, under another session since.
     const later = await ctx.db
       .query("bookingSessions")

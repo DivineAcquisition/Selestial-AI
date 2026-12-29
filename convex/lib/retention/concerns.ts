@@ -19,10 +19,10 @@ export async function openCasesFor(ctx: QueryCtx, companyId: Id<"companies">, cu
 /**
  * The customer's unresolved concerns: an open recovery or continuity case, and a complaint Care is handling that no open
  * case already counts (a complaint reported in conversation before its recovery case is opened, or while that step waits
- * for approval). A feedback request that is out is not a concern.
+ * for approval). A feedback request that is out is not a concern, and neither is `own`, the case an offer itself is on.
  */
-export async function openConcernsFor(ctx: QueryCtx, companyId: Id<"companies">, customerId: Id<"customers">): Promise<{ count: number; cases: Doc<"retentionCases">[]; complaints: Doc<"careRequests">[] }> {
-  const cases = (await openCasesFor(ctx, companyId, customerId)).filter((row) => row.kind === "recovery" || row.kind === "continuity");
+export async function openConcernsFor(ctx: QueryCtx, companyId: Id<"companies">, customerId: Id<"customers">, own?: Id<"retentionCases">): Promise<{ count: number; cases: Doc<"retentionCases">[]; complaints: Doc<"careRequests">[] }> {
+  const cases = (await openCasesFor(ctx, companyId, customerId)).filter((row) => row._id !== own && (row.kind === "recovery" || row.kind === "continuity"));
   const counted = new Set<string>(cases.map((row) => row._id));
   const complaints = (
     await ctx.db

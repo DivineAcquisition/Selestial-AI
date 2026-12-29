@@ -19,10 +19,10 @@ import { money } from "../dispatch/pay";
 import { coverKey } from "../dispatch/workflow";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
-import { recompute } from "../finance/ledger";
+import { cancelStartedPayments, closeOversizedPayments, recompute, REFUND_COUNTS } from "../finance/ledger";
 import { createVisit } from "../jobs/visits";
 import { isOwner, roleOf } from "../roles";
-import { checkCapacity } from "../sales/capacity";
+import { checkCapacity, crewBetween, mayOffer } from "../sales/capacity";
 import { businessSettingsOf } from "../settings/business";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { addLocalDays, clock, dayName, startOfLocalDay } from "../time";
@@ -62,6 +62,8 @@ export const ACTION_WORDS: Record<ActionKind, string> = {
 };
 
 const MESSAGE_KINDS: readonly ActionKind[] = ["request_feedback", "message", "scope_clarification", "confirm_correction", "return_offer"];
+/** What asks a customer to buy more. None goes out over an unresolved concern: sent by Retention, or handed to Sales. */
+const OFFERS: readonly ActionKind[] = ["return_offer", "recurring_offer"];
 const HANDOFF_WORDS: Record<HandoffTo, string> = { dispatch: "Dispatch", sales: "Sales", finance: "Revenue (the Owner)", quality: "Quality (a person)", owner: "The Owner" };
 
 export const whenWords = (at: number, timezone: string) => `${dayName(at, timezone)} at ${clock(at, timezone)}`;
@@ -176,7 +178,9 @@ export async function correctionSlots(ctx: Ctx, company: Doc<"companies">, input
   for (const minute of [9 * 60, 13 * 60]) minuteOptions.add(minute);
   const out: { startsAt: number; endsAt: number; state: "fits" | "tight" }[] = [];
   const base = startOfLocalDay(now, tz);
-  for (let day = 1; day <= (input.days ?? 7) && out.length < 4; day += 1) {
+  const days = input.days ?? 7;
+  const team = await crewBetween(ctx, company, addLocalDays(base, 1, tz), addLocalDays(base, days + 1, tz) + input.minutes * 60_000);
+  for (let day = 1; day <= days && out.length < 4; day += 1) {
     const dayStart = addLocalDays(base, day, tz);
     for (const minute of minuteOptions) {
       const startsAt = dayStart + minute * 60_000;
@@ -185,10 +189,10 @@ export async function correctionSlots(ctx: Ctx, company: Doc<"companies">, input
         const weekday = localParts(startsAt, tz).weekday;
         if (!hours.some((w) => w.weekday === weekday && w.startMinute <= minute && minute + input.minutes <= w.endMinute)) continue;
       }
-      const answer = await checkCapacity(ctx, company, { startsAt, endsAt }, input.crew);
+      const answer = team.at({ startsAt, endsAt }, input.crew);
       // A time on a busy block of the Owner's Google Calendar is not offered (convex/lib/google/busy.ts).
-      if ((answer.state === "fits" || answer.state === "tight") && !answer.calendarBusy) {
-        out.push({ startsAt, endsAt, state: answer.state });
+      if (await mayOffer(ctx, company, { startsAt, endsAt }, answer)) {
+        out.push({ startsAt, endsAt, state: answer.state as "fits" | "tight" });
         break;
       }
     }
@@ -249,13 +253,13 @@ export async function submitAction(ctx: MutationCtx, company: Doc<"companies">, 
     if (!row.serious) await moveCase(ctx, (await ctx.db.get(row._id))!, { status: "needs_attention", doing: "A correction visit is prepared. It is not booked.", needs: `Set the crew's pay for the correction visit. ${detail}` }, actor);
     return { status: "proposed", detail };
   }
-  // A return offer goes to Approvals only when nothing about this customer is unresolved (checked again at sending).
-  if (action.kind === "return_offer") {
-    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId);
+  // An offer goes to Approvals only when nothing about this customer is unresolved (checked again as it is carried out).
+  if (OFFERS.includes(action.kind)) {
+    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId, row._id);
     if (concerns.count) {
       const detail = `${concernWords(concerns)} ${HELD_OFFER}`;
       await setAction(ctx, action, { result: detail });
-      await moveCase(ctx, row, { status: "needs_attention", doing: "A return offer is prepared and held.", needs: detail }, actor);
+      await moveCase(ctx, row, { status: "needs_attention", doing: `A ${ACTION_WORDS[action.kind].toLowerCase()} is prepared and held.`, needs: detail }, actor);
       return { status: "proposed", detail };
     }
   }
@@ -368,12 +372,12 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
     return { ok: false, detail: "Not carried out. The case was closed first." };
   }
   if (company.pausedAgents.includes("retention") && decidedBy.kind === "agent") return fail("Retention is paused.", "blocked");
-  if (action.kind === "return_offer") {
-    // A return offer is checked for open concerns when it is prepared (relationships.ts) and submitted; a concern
+  if (OFFERS.includes(action.kind)) {
+    // An offer is checked for open concerns when it is prepared (relationships.ts) and submitted; a concern
     // opened while it waited for approval holds it too, at the last moment before it would go. This comes before the
     // evidence check, since a complaint is itself new evidence: the reason it waits is the concern. The offer is kept,
     // back with a person: once the concern is resolved, submitting it again sends it back to Approvals.
-    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId);
+    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId, row._id);
     if (concerns.count) return fail(`${concernWords(concerns)} ${HELD_OFFER}`, "proposed");
   }
   // The evidence as it is now, against what the action was prepared on.
@@ -494,8 +498,11 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
     // A credit on an open invoice is written by the Owner who approved it, through Finance's own ledger. Anything else is Finance's to do by hand.
     if (action.kind === "credit" && invoice && member && isOwner(roleOf(member.role)) && invoice.status === "open" && amount > 0 && amount <= invoice.totals.balanceCents - invoice.totals.processingCents) {
       const creditId = await ctx.db.insert("invoiceCredits", { companyId: company._id, invoiceId: invoice._id, customerId: invoice.customerId, amountCents: amount, reason: `Service recovery: ${action.reason}`.slice(0, 500), by: member._id, at: Date.now() });
-      await recompute(ctx, invoice._id);
+      const after = await recompute(ctx, invoice._id);
       await recordEvent(ctx, { companyId: company._id, type: "credit.added", actor: decidedBy, subject: { table: "invoiceCredits", id: creditId }, data: { amountCents: amount, via: "retention_case" } });
+      // As when a credit is given in Revenue: a card form still open for the old amount is closed, so it can't take too much.
+      if (after.status === "paid") await cancelStartedPayments(ctx, invoice._id);
+      else await closeOversizedPayments(ctx, invoice._id);
       await setAction(ctx, action, { status: "done", money: { ...action.money!, creditId }, actualCostCents: amount, result: `${money(amount)} credited on invoice ${invoice.number ?? ""}. No money moved.` });
       await addEntry(ctx, row, { kind: "action", text: `Credit of ${money(amount)} recorded on invoice ${invoice.number ?? ""} by the Owner.`, source: { table: "invoiceCredits", id: creditId, label: "Credit" }, actor: decidedBy });
       return { ok: true, detail: `${money(amount)} credited. The case stays open until the outcome is recorded.` };
@@ -601,7 +608,8 @@ export async function syncHandoff(ctx: MutationCtx, action: Action): Promise<boo
     const rows = action.kind === "credit"
       ? await ctx.db.query("invoiceCredits").withIndex("by_company_customer", (q) => q.eq("companyId", action.companyId).eq("customerId", row.customerId).gte("at", action.createdAt)).take(20)
       : action.money.invoiceId ? await ctx.db.query("refunds").withIndex("by_company_invoice", (q) => q.eq("companyId", action.companyId).eq("invoiceId", action.money!.invoiceId!)).take(20) : [];
-    const match = rows.find((r) => r.amountCents === action.money!.amountCents && (!("reversed" in r) || !r.reversed) && (!("createdAt" in r) || (r as Doc<"refunds">).createdAt >= action.createdAt));
+    // A refund counts once the money went back: one still being sent, or refused, has returned nothing.
+    const match = rows.find((r) => r.amountCents === action.money!.amountCents && (!("reversed" in r) || !r.reversed) && (!("status" in r) || REFUND_COUNTS.includes(r.status)) && (!("createdAt" in r) || (r as Doc<"refunds">).createdAt >= action.createdAt));
     if (match) {
       await enqueueQualityRun(ctx, { companyId: action.companyId, kind: "financial_settled", key: `money:${action._id}`, payload: { retentionCaseId: action.caseId } });
       return finish(true, `${action.kind === "credit" ? "A credit" : "A refund"} of ${money(action.money.amountCents)} is recorded in Revenue.`, { actualCostCents: action.money.amountCents });
@@ -613,15 +621,22 @@ export async function syncHandoff(ctx: MutationCtx, action: Action): Promise<boo
   return false;
 }
 
+/** What a case needs while nobody knows whether its message went. */
+const UNKNOWN_NEEDS = "A message may not have reached the customer. Check with them before sending another.";
+
 /** A message this action sent has a final answer from the provider. */
 export async function afterCareMessage(ctx: MutationCtx, message: Doc<"messages">): Promise<void> {
   const action = message.retentionActionId ? await ctx.db.get(message.retentionActionId) : null;
-  if (!action || action.status !== "underway") return;
+  if (!action) return;
+  // Nobody knew whether it went, and now the provider has said: the action and its case say so too.
+  const wasUnknown = action.status === "blocked" && action.messageId === message._id && (action.result ?? "").startsWith("Unknown.") && message.status !== "unconfirmed";
+  if (action.status !== "underway" && !wasUnknown) return;
   const row = await ctx.db.get(action.caseId);
   if (!row) return;
   if (message.status === "sent" || message.status === "delivered") {
     // Sent is the action done. The case is not: it waits for the customer.
     await setAction(ctx, action, { status: "done", result: message.status === "delivered" ? "Delivered." : "Sent. Delivery not yet confirmed." });
+    if (wasUnknown && row.status === "needs_attention" && row.needs === UNKNOWN_NEEDS) await moveCase(ctx, row, { status: action.kind === "confirm_correction" ? "monitoring" : "waiting_on_customer", clearNeeds: true }, SYSTEM);
     return;
   }
   if (message.status === "not_sent") {
@@ -634,7 +649,7 @@ export async function afterCareMessage(ctx: MutationCtx, message: Doc<"messages"
   const why = message.problem ?? (unknown ? "It is not known whether it went." : "It was not delivered.");
   await setAction(ctx, action, { status: unknown ? "blocked" : "failed", result: unknown ? `Unknown. ${why} It was not sent again.` : `Not delivered. ${why}` });
   await addEntry(ctx, row, { kind: "action", text: unknown ? `It is not known whether "${action.summary}" went. It was not sent again.` : `"${action.summary}" did not go: ${why}`, actor: SYSTEM });
-  if (row.status !== "closed") await moveCase(ctx, row, { status: "needs_attention", needs: unknown ? "A message may not have reached the customer. Check with them before sending another." : `A message to the customer did not go through: ${why} Reach them another way or correct the address.` }, SYSTEM);
+  if (row.status !== "closed") await moveCase(ctx, row, { status: "needs_attention", needs: unknown ? UNKNOWN_NEEDS : `A message to the customer did not go through: ${why} Reach them another way or correct the address.` }, SYSTEM);
 }
 
 export { careChannel };

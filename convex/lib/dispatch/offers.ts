@@ -35,10 +35,19 @@ export function personRules(allowTightSchedule: boolean): Rules {
   return { serviceArea: false, travelBuffer: !allowTightSchedule, ended: false, pay: false };
 }
 
+/**
+ * Whether a place on this visit can still be offered: until it starts, and once the rest of the crew has checked in, until
+ * it would end. Accepting follows the same rule (answerOffer), so nobody is asked for a place they could not take.
+ */
+export const takesOffers = (job: Pick<Doc<"jobs">, "status" | "endsAt">, now = Date.now()): boolean => job.status === "scheduled" || (job.status === "in_progress" && now < job.endsAt);
+
+/** Cover for a place that lost its cleaner is still worth finding after the start, until the visit would have ended. */
+export const lateCover = (job: Pick<Doc<"jobs">, "startsAt" | "endsAt">, now = Date.now()): boolean => job.startsAt <= now && now < job.endsAt;
+
 /** Why this offer cannot be made right now, or null when it can. */
 export async function offerProblem(ctx: QueryCtx | MutationCtx, request: OfferRequest, known?: { assignments: Doc<"assignments">[]; history: JobHistory }): Promise<string | null> {
   const { company, job, cleaner, respondBy, rules } = request;
-  if (job.status !== "scheduled") return "Only a scheduled job can be offered.";
+  if (!takesOffers(job)) return "Only a scheduled job can be offered.";
   if (respondBy <= Date.now()) return "The response deadline must be in the future.";
   if (request.afterStart ? respondBy > job.endsAt : respondBy > job.startsAt) return request.afterStart ? "The response deadline must be before the job ends." : "The response deadline must be before the job starts.";
 

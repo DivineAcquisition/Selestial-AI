@@ -375,6 +375,8 @@ export type SquarePaymentFacts = {
   problem: string | null;
   /** Payments on this order other than the one counted: a second buyer on the same link, which Square shouldn't allow. */
   extraPaymentIds: string[];
+  /** Square already has a refund on the payment that settled it, wherever it was made. */
+  hasRefunds?: boolean;
 };
 
 const BRAND: Record<string, string> = { VISA: "Visa", MASTERCARD: "Mastercard", AMERICAN_EXPRESS: "American Express", DISCOVER: "Discover", DISCOVER_DINERS: "Diners Club", JCB: "JCB", CHINA_UNIONPAY: "UnionPay", SQUARE_GIFT_CARD: "Square gift card", INTERAC: "Interac", EFTPOS: "EFTPOS", FELICA: "FeliCa" };
@@ -417,7 +419,7 @@ export function orderOutcome(order: RawOrder | null, payments: RawPayment[]): Sq
   if (done[0]) {
     const received = cents(done[0].amount_money);
     if (received === null) return { ...base, status: "processing", problem: "Square reported this payment in a currency Selestial doesn't take. It needs checking in Square." };
-    return { ...base, status: "succeeded", receivedCents: received, feeCents: feeOf(done[0]), receiptUrl: typeof done[0].receipt_url === "string" && done[0].receipt_url.startsWith("https://") ? done[0].receipt_url.slice(0, 500) : null };
+    return { ...base, status: "succeeded", receivedCents: received, feeCents: feeOf(done[0]), receiptUrl: typeof done[0].receipt_url === "string" && done[0].receipt_url.startsWith("https://") ? done[0].receipt_url.slice(0, 500) : null, ...(done[0].refund_ids?.length ? { hasRefunds: true } : {}) };
   }
   if (flying[0]) return { ...base, status: "processing" };
   if (order?.state === "CANCELED") return { ...base, status: "canceled" };

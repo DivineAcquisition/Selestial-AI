@@ -29,6 +29,7 @@ import { rateCardAt } from "./lib/messagingBilling/rates";
 import { readProfile } from "./lib/compliance/profile";
 import { textingProvider } from "./lib/quo/route";
 import { MANAGED, NOTICE_AUDIENCES, RULE_KEYS, RULES, ruleKeyValidator, VARIABLES, type NoticeChannel, type RuleKey, type Words } from "./lib/notices/catalog";
+import { payoutsConnected } from "./lib/notices/crew";
 import { EARLY_FROM_MS, EARLY_TO_MS, remindClient, reviewOverdue } from "./lib/notices/dayOf";
 import { approveDraft, markTold, NOTICES_PAUSED, tryAgain } from "./lib/notices/engine";
 import { raiseUnclaimed, tellOfficeOfNotice } from "./lib/notices/office";
@@ -38,6 +39,7 @@ import { checkedWords, compose, estimateSms, LINK, problemsIn, SAMPLE_VARS, type
 import { ruleWords } from "./lib/notices/describe";
 
 const MINUTE = 60_000;
+const NO_PAYOUTS = "No payout provider is connected for this company, so Selestial can't know that a payment didn't arrive.";
 const STALE = "Someone else saved these notices after you opened them. Reload to see the latest, then make your change again.";
 
 type Member = (QueryCtx | MutationCtx) & MemberAccess;
@@ -90,8 +92,8 @@ export const overview = managerQuery({
         const draft = own.filter((row) => row.status === "draft").sort((a, b) => b.version - a.version)[0];
         const chosen = info.channels.filter((channel) => rule[channel]);
         const blocked = info.audience === "office" || !rule.enabled ? [] : chosen.map((channel) => gaps[channel]).filter((gap): gap is string => gap !== null);
-        // Selestial never learns that a payment to a cleaner failed until a live payout provider is connected.
-        const unsupported = key === "pay_problem" ? "No payout provider is connected, so Selestial can't know that a payment didn't arrive." : null;
+        // Selestial never learns that a payment to a cleaner failed until a payout provider carries this company's payments.
+        const unsupported = key === "pay_problem" && !payoutsConnected(ctx.companyId) ? NO_PAYOUTS : null;
         const state = unsupported ? "unsupported" : !rule.enabled ? "off" : !chosen.length ? "no_channel" : blocked.length === chosen.length && chosen.length ? "blocked" : "ready";
         return {
           key,
@@ -202,7 +204,7 @@ export const saveRule = managerMutation({
       const member = await owned(ctx, choice.backupId);
       if (member.status !== "active") throw userError("Choose someone who is on the team.");
     }
-    if (choice.enabled && args.rule === "pay_problem") throw userError("No payout provider is connected, so there is nothing to tell anyone.");
+    if (choice.enabled && args.rule === "pay_problem" && !payoutsConnected(ctx.companyId)) throw userError(NO_PAYOUTS);
     const clean = Object.fromEntries(Object.entries(choice).filter(([, value]) => value !== undefined)) as RuleChoice;
     const result = await saved(ctx, args.expectedRevision, (now) => ({ rules: { ...now?.rules, [args.rule]: clean } }));
     await recordEvent(ctx, { companyId: ctx.companyId, type: "notices.rule_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { rule: args.rule, enabled: clean.enabled ?? null, minutes: clean.minutes ?? null } });

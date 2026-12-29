@@ -19,7 +19,7 @@ import { readProfile } from "./lib/compliance/profile";
 import { overtaken } from "./lib/dispatch/atSend";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
 import { afterPromptSent } from "./lib/dispatch/prompts";
-import { afterSalesMessage, salesClaim } from "./lib/sales/outbox";
+import { afterSalesMessage, salesClaim, salesMessageConfirmed } from "./lib/sales/outbox";
 import { jobberClaim } from "./jobberActions";
 import { customerClaim } from "./lib/finance/outbox";
 import { afterCareMessage } from "./lib/retention/actions";
@@ -188,6 +188,7 @@ export const claim = internalMutation({
       }
     }
     // A text to a cleaner about a visit is asked whether it is still true: they may have checked in, or sent a new ETA.
+    // So is a client's message that names their visit's time: it may have moved again.
     const stale = message.reconcile ? null : await overtaken(ctx, message);
     if (stale) {
       await ctx.db.patch(message._id, { status: "not_sent", problem: stale, refusal: "overtaken", holdReason: undefined });
@@ -227,7 +228,17 @@ export const claim = internalMutation({
     // after the message was planned stops it here. A refusal is final; only "not yet" holds it again.
     // Messages to applicants are asked this too, and then also pass the Recruiter's own gate below.
     // A verification code is only ever queued from the person's own link, at their request (lib/cleaners/outbox.ts).
-    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (isCode(message) && (message.cleanerId !== undefined || message.bookingSessionId !== undefined)) || message.purpose === "texting_test" || message.purpose === "email_test" });
+    const intent = await intentOf(ctx, message);
+    // Written for an address that is no longer the customer's: whoever has it now is not who this is for, whatever they agreed to since.
+    const elsewhere = await customerMoved(ctx, message, intent);
+    if (elsewhere) {
+      if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${elsewhere}`);
+      await ctx.db.patch(message._id, { status: "not_sent", problem: elsewhere, refusal: "address_changed", holdReason: undefined });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "address_changed" } });
+      await afterNotSent(ctx, message, elsewhere);
+      return null;
+    }
+    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...intent, requestedCode: (isCode(message) && (message.cleanerId !== undefined || message.bookingSessionId !== undefined)) || message.purpose === "texting_test" || message.purpose === "email_test" });
     // Allowed now, or asked to wait longer: either way a held message whose moment has passed closes here instead.
     const waitedTooLong = message.status === "held" && !message.reconcile && !isCode(message) && (answer.ok || answer.retryAt !== undefined) && heldTooLong(message, Date.now());
     if (waitedTooLong) {
@@ -716,6 +727,7 @@ export const settle = internalMutation({
       if (message.retentionActionId) await afterCareMessage(ctx, (await ctx.db.get(message._id))!);
       if (message.qualityRequestId) await afterQualityMessage(ctx, (await ctx.db.get(message._id))!);
       if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      if (message.reconcile) await salesMessageConfirmed(ctx, message);
       await onNotice(ctx, message._id);
       return null;
     }
@@ -1034,12 +1046,41 @@ async function sendRest(ctx: MutationCtx, messageId: Id<"messages">): Promise<vo
   await ctx.scheduler.runAfter(betweenTexts(), internal.messaging.deliver, { messageId: next });
 }
 
+/**
+ * Why a message to a customer must not go to the address it was written for: their own number or email changed while it
+ * waited. Only where the address was the customer's own when it was written: every text checked as the customer, and
+ * the emails that only ever go to the customer's own address (an invoice, a booking, a Retention message).
+ */
+async function customerMoved(ctx: MutationCtx, message: Doc<"messages">, intent: SendIntent): Promise<string | null> {
+  if (intent.recipient?.kind !== "customer" || intent.reply || isCode(message)) return null;
+  const channel = message.channel ?? "sms";
+  if (channel === "email" && message.purpose !== "invoice_sent" && message.purpose !== "payment_reminder" && !message.bookingSessionId && !message.retentionActionId) return null;
+  const customerId = ctx.db.normalizeId("customers", intent.recipient.id);
+  const customer = customerId ? await ctx.db.get(customerId) : null;
+  if (!customer || customer.companyId !== message.companyId) return null;
+  if (normalAddress(channel, channel === "sms" ? customer.phone : customer.email) === normalAddress(channel, message.to)) return null;
+  return channel === "sms" ? "Their phone number changed before this went, so it was not sent to the old one." : "Their email address changed before this went, so it was not sent to the old one.";
+}
+
 /** Whether the person has written since this was queued. */
 async function wroteSince(ctx: MutationCtx, message: Doc<"messages">): Promise<boolean> {
   const opportunity = message.opportunityId ? await ctx.db.get(message.opportunityId) : null;
   if (opportunity) return (opportunity.lastInboundAt ?? 0) > message.queuedAt;
   const request = message.careRequestId ? await ctx.db.get(message.careRequestId) : null;
   return request ? (await lastClientMessageAt(ctx, request)) > message.queuedAt : false;
+}
+
+/**
+ * Nobody knew whether this message went, and now the provider has said. The record that sent it hears the answer, so
+ * nobody is left reading "not known, check with them" about a message that arrived, or that never went.
+ */
+export async function fateKnown(ctx: MutationCtx, messageId: Id<"messages">): Promise<void> {
+  const message = await ctx.db.get(messageId);
+  if (!message) return;
+  if (message.retentionActionId) await afterCareMessage(ctx, message);
+  if (message.qualityRequestId) await afterQualityMessage(ctx, message);
+  if (message.careRequestId) await afterCareReply(ctx, message);
+  if (message.opportunityId) await (message.status === "not_sent" ? afterSalesMessage : salesMessageConfirmed)(ctx, message);
 }
 
 async function afterNotSent(ctx: MutationCtx, message: Doc<"messages">, problem: string) {
@@ -1064,6 +1105,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       if (!open || message.deliveryUnconfirmedAt !== undefined) return "ignored" as const;
       await ctx.db.patch(message._id, { status: "sent", deliveryUnconfirmedAt: now, ...(message.sentAt === undefined ? { sentAt: now } : {}) });
       await logStep(ctx, message, { type: "message.delivery_unconfirmed", data: { purpose: message.purpose } });
+      if (message.status === "unconfirmed") await fateKnown(ctx, message._id);
       return "unconfirmed" as const;
     }
 
@@ -1088,8 +1130,9 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
       // It wasn't known whether the first half went, and it did.
       await sendRest(ctx, message._id);
+      if (message.status === "unconfirmed") await fateKnown(ctx, message._id);
       // Care keeps accepted and delivered apart on its step.
-      if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      else if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
       await onNotice(ctx, message._id);
       return "delivered" as const;
     }
@@ -1130,51 +1173,68 @@ async function backToUnconfirmed(ctx: MutationCtx, message: Doc<"messages">, pro
 /** Run on a schedule: a send that started and never settled is marked unconfirmed and handed on. */
 export const sweepStuck = internalMutation({
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<number> => {
     const stuck = await ctx.db
       .query("messages")
       .withIndex("by_status_attempted", (q) => q.eq("status", "sending").lt("attemptedAt", Date.now() - STUCK_AFTER))
       .take(100);
-    for (const message of stuck) {
-      const problem = "The send was started and never finished, so it is not known whether the message went. It was not sent again.";
-      // A check with the provider that itself never answered is over: clearing it lets Selestial or a person check again.
-      await ctx.db.patch(message._id, { status: "unconfirmed", problem, reconcile: undefined });
-      // Not known whether the provider took it: the hold stays until it is reconciled, and is released uncharged if it never is.
-      const charge = await ctx.db
-        .query("messagingCharges")
-        .withIndex("by_message", (q) => q.eq("messageId", message._id))
-        .first();
-      if (charge) await markPending(ctx, charge._id);
-      await logStep(ctx, message, { type: "message.unconfirmed", data: { purpose: message.purpose } });
-      // A Quo text is checked against Quo's own message list (convex/quoSend.ts), never sent again blindly.
-      if (message.provider === "quo") await ctx.scheduler.runAfter(0, internal.quoSend.reconcile, { messageId: message._id });
-      // A HighLevel text likewise, against its HighLevel conversation (convex/highlevelSend.ts).
-      if (message.provider === "highlevel") await ctx.scheduler.runAfter(0, internal.highlevelSend.reconcile, { messageId: message._id });
-      if (message.purpose === "member_notice") {
-        await onNotice(ctx, message._id);
-        continue;
+    for (const { _id: messageId } of stuck) {
+      try {
+        await ctx.runMutation(internal.messaging.settleStuck, { messageId });
+      } catch {
+        // One message's trouble stays its own: tried again in a step of its own, where its error is seen, and every other
+        // company's messages are still settled.
+        await ctx.scheduler.runAfter(0, internal.messaging.settleStuck, { messageId });
       }
-      if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
-      else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "unconfirmed", problem });
-      else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "unconfirmed", problem });
-      else if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "unconfirmed", problem });
-      else if (message.obligationId) continue;
-      else if (!message.invoiceId && !message.bookingSessionId && !message.salesLinks && message.purpose !== "earnings_statement") await afterMessageFailed(ctx, { ...message, status: "unconfirmed", problem });
-    else if (message.opportunityId) await afterSalesMessage(ctx, { ...message, status: "unconfirmed", problem });
     }
     return stuck.length;
   },
 });
 
+/** One send that started and never finished: marked unconfirmed, and what was waiting on it goes on. */
+export const settleStuck = internalMutation({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args): Promise<void> => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || message.status !== "sending" || (message.attemptedAt ?? 0) >= Date.now() - STUCK_AFTER) return;
+    const problem = "The send was started and never finished, so it is not known whether the message went. It was not sent again.";
+    // A check with the provider that itself never answered is over: clearing it lets Selestial or a person check again.
+    await ctx.db.patch(message._id, { status: "unconfirmed", problem, reconcile: undefined });
+    // Not known whether the provider took it: the hold stays until it is reconciled, and is released uncharged if it never is.
+    const charge = await ctx.db
+      .query("messagingCharges")
+      .withIndex("by_message", (q) => q.eq("messageId", message._id))
+      .first();
+    if (charge) await markPending(ctx, charge._id);
+    await logStep(ctx, message, { type: "message.unconfirmed", data: { purpose: message.purpose } });
+    // A Quo text is checked against Quo's own message list (convex/quoSend.ts), never sent again blindly.
+    if (message.provider === "quo") await ctx.scheduler.runAfter(0, internal.quoSend.reconcile, { messageId: message._id });
+    // A HighLevel text likewise, against its HighLevel conversation (convex/highlevelSend.ts).
+    if (message.provider === "highlevel") await ctx.scheduler.runAfter(0, internal.highlevelSend.reconcile, { messageId: message._id });
+    if (message.purpose === "member_notice") {
+      await onNotice(ctx, message._id);
+      return;
+    }
+    if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
+    else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "unconfirmed", problem });
+    else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "unconfirmed", problem });
+    else if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "unconfirmed", problem });
+    // A notice heard of it through logStep, and asked somebody itself.
+    else if (message.obligationId) return;
+    else if (!message.invoiceId && !message.bookingSessionId && !message.salesLinks && message.purpose !== "earnings_statement") await afterMessageFailed(ctx, { ...message, status: "unconfirmed", problem });
+    else if (message.opportunityId) await afterSalesMessage(ctx, { ...message, status: "unconfirmed", problem });
+  },
+});
+
 /**
- * Why an interview reminder or confirmation planned under `dedupeKey` ("interview-reminder:<id>:<startsAt>",
- * "interview-confirm:<id>:<startsAt>") may no longer go.
+ * Why an interview reminder or confirmation planned under `dedupeKey` ("interview-reminder:<id>:<startsAt>:<bookedAt>",
+ * "interview-confirm:<id>:<startsAt>:<bookedAt>"; one planned before bookedAt was kept has none) may no longer go.
  */
 async function interviewChanged(ctx: MutationCtx, dedupeKey: string | undefined): Promise<string | null> {
-  const match = /^interview-(reminder|confirm):([^:]+):(\d+)/.exec(dedupeKey ?? "");
+  const match = /^interview-(reminder|confirm):([^:]+):(\d+)(?::(\d+))?/.exec(dedupeKey ?? "");
   if (!match) return null;
   const interviewId = ctx.db.normalizeId("interviews", match[2]);
   const interview = interviewId ? await ctx.db.get(interviewId) : null;
-  if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[3])) return `The interview time was cancelled or changed after this ${match[1] === "confirm" ? "confirmation" : "reminder"} was planned.`;
+  if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[3]) || (match[4] && interview.bookedAt !== Number(match[4]))) return `The interview time was cancelled or changed after this ${match[1] === "confirm" ? "confirmation" : "reminder"} was planned.`;
   return null;
 }

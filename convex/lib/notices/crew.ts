@@ -6,6 +6,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { expectedFinish } from "../dispatch/focusLinks";
 import type { Actor } from "../events";
+import { sender } from "../finance/stripeAch";
+import { connectOpenTo, connectPlatform } from "../finance/stripeConnectPay";
 import { greetingName } from "../greeting";
 import { usableName } from "../messaging/identity";
 import { atLocalMinute, startOfDate } from "../time";
@@ -82,12 +84,27 @@ export async function visitReviewed(ctx: MutationCtx, company: Doc<"companies">,
 }
 
 /**
- * The Owner's own record that a cleaner was paid, or a provider's that a payment failed. Only the test payout adapter exists
- * today, and its rows look real, so a payment it carried says nothing to anyone.
+ * Whether a real payout provider can carry this company's payments, so that one that failed is known (docs/finance/connect-pay.md,
+ * docs/finance/company-ach.md). Both are off until an operator sets them up for a company. Test money tells nobody anything.
+ */
+export function payoutsConnected(companyId: Id<"companies">): boolean {
+  if (sender(companyId)?.mode === "live") return true;
+  const connect = connectOpenTo(companyId) ? connectPlatform() : null;
+  return connect?.ok === true && connect.platform.mode === "live";
+}
+
+const testMoney = (provider: Doc<"teamPayments">["provider"]) => provider !== undefined && (provider.adapter === "test" || provider.connect?.mode === "test" || provider.ach?.mode === "test");
+const hadLeft = (payment: Doc<"teamPayments">) => payment.status === "paid" || payment.provider?.ref !== undefined || payment.provider?.posted === true || payment.provider?.state === "returned";
+
+/**
+ * The Owner's own record that a cleaner was paid, or a provider's that a payment failed. A payment made with test money looks
+ * real, so it says nothing to anyone. One that was stopped before it left (their bank wasn't ready, say) is owed again, and
+ * the Owner sees it: the cleaner was never told it was coming, so they aren't told that it isn't.
  */
 export async function cleanerPayment(ctx: MutationCtx, paymentId: Id<"teamPayments">, rule: "pay_sent" | "pay_problem", actor: Actor): Promise<void> {
   const payment = await ctx.db.get(paymentId);
-  if (!payment || payment.provider?.adapter === "test" || !(await running(ctx, payment.companyId, rule))) return;
+  if (!payment || testMoney(payment.provider) || !(await running(ctx, payment.companyId, rule))) return;
+  if (rule === "pay_problem" && !hadLeft(payment)) return;
   const company = await ctx.db.get(payment.companyId);
   const cleaner = await ctx.db.get(payment.cleanerId);
   if (!company || !cleaner) return;

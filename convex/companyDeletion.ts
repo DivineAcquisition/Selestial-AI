@@ -34,6 +34,7 @@ import schema from "./schema";
 import { ownerQuery, staffMutation, staffQuery, type StaffAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
+import { disputeState } from "./lib/finance/invoiceState";
 import { AGENTS } from "./lib/statuses";
 import { capabilitiesOf } from "./lib/support/catalog";
 import { isFullPlan } from "./lib/billing/catalog";
@@ -117,7 +118,7 @@ const fieldsOf = (table: string) => TABLES[table]?.validator.fields ?? {};
 
 // ── Preconditions ─────────────────────────────────────────────────────────────────────────────────
 
-export type PreconditionKey = "plan" | "payments" | "messaging" | "texting" | "connections" | "export";
+export type PreconditionKey = "plan" | "payments" | "contractor_pay" | "messaging" | "texting" | "connections" | "export";
 export type Precondition = {
   key: PreconditionKey;
   label: string;
@@ -164,10 +165,17 @@ export async function preconditions(ctx: QueryCtx | MutationCtx, company: Doc<"c
   // Only payments that were ever disputed, however many the company has taken (platform review P5-012: the first 2,000
   // were read, and a dispute moves its payment to the end of that order).
   const disputed = await ctx.db.query("payments").withIndex("by_company_dispute", (q) => q.eq("companyId", companyId).gte("dispute.status", "")).take(2000);
-  const disputes = disputed.filter((row) => row.dispute && !["won", "lost", "warning_closed"].includes(row.dispute.status));
+  const disputes = disputed.filter((row) => disputeState(row) === "open");
   const openInvoices = await ctx.db.query("invoices").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open")).take(200);
   const money = [inFlight.length ? plural(inFlight.length, "card payment in progress", "card payments in progress") : "", refunds.length ? plural(refunds.length, "refund in progress", "refunds in progress") : "", disputes.length ? plural(disputes.length, "open dispute", "open disputes") : "", openInvoices.length ? plural(openInvoices.length, "open invoice", "open invoices") : ""].filter(Boolean);
   item("payments", "No customer payments, refunds or disputes in flight", money.length === 0, money.length ? `${money.join(", ")}. Let them settle, or have the Owner void the invoices.` : "Nothing in flight.");
+
+  // Contractor pay over Stripe Connect (convex/connectPay.ts): the company's own money may be in Selestial's account, or owed to it.
+  const owed = (await ctx.db.query("connectBanks").withIndex("by_company", (q) => q.eq("companyId", companyId)).unique())?.owedCents ?? 0;
+  const runs = await ctx.db.query("payReleaseBatches").withIndex("by_company_approved", (q) => q.eq("companyId", companyId)).order("desc").take(200);
+  const moving = runs.filter((row) => row.collection && row.status !== "canceled" && row.collection.state !== "done" && row.collection.state !== "failed").length;
+  const contractorPay = [moving ? plural(moving, "contractor pay run isn't finished", "contractor pay runs aren't finished") : "", owed ? `the company owes $${(owed / 100).toFixed(2)} for pay its bank took back` : ""].filter(Boolean);
+  item("contractor_pay", "No contractor pay in progress or owed", contractorPay.length === 0, contractorPay.length ? `${contractorPay.join(", and ")}. See docs/finance/connect-pay.md.` : "Nothing in progress.");
 
   // 3. Messaging charges not yet settled with Autumn.
   const charges = await ctx.db.query("messagingCharges").withIndex("by_company_created", (q) => q.eq("companyId", companyId)).order("desc").take(2000);

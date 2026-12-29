@@ -18,6 +18,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { readProfile } from "../compliance/profile";
 import { normalAddress } from "../compliance/recipients";
 import { linkState } from "../dispatch/links";
+import { delayUpdateKey } from "../dispatch/prompts";
 import { payToken, payUrl } from "../finance/payLinks";
 import { handOff } from "../dispatch/handoffs";
 import { recordEvent, type Actor } from "../events";
@@ -260,7 +261,7 @@ export async function neverApproved(ctx: MutationCtx, row: Obligation): Promise<
 }
 
 /** The one to-do about telling a client that this cleaner is late (lib/dispatch/live.ts), whoever opens it. */
-export const delayTaskKey = (assignmentId: Id<"assignments">, startsAt: number) => `customer_care.delay:${assignmentId}:${startsAt}`;
+export const delayTaskKey = (assignmentId: Id<"assignments">, startsAt: number) => delayUpdateKey({ _id: assignmentId }, { startsAt });
 const taskKey = (row: Pick<Obligation, "key" | "rule" | "assignmentId" | "visitAt">) => (row.rule === "running_late" && row.assignmentId && row.visitAt !== undefined ? delayTaskKey(row.assignmentId, row.visitAt) : `notice:${row.key}`);
 
 const ASK: Partial<Record<RuleKey, (name: string) => string>> = {
@@ -456,7 +457,7 @@ const UNMET: readonly ObligationState[] = ["blocked", "failed", "unknown"];
  * be called back. One that never reached them is over too, with the to-do it left: nobody should ring a client about a time
  * that has changed again since.
  */
-export async function supersede(ctx: MutationCtx, companyId: Id<"companies">, about: { jobId?: Id<"jobs">; planRef?: string }, why: string, options: { rules?: readonly RuleKey[]; assignmentId?: Id<"assignments">; except?: Id<"noticeObligations"> } = {}): Promise<number> {
+export async function supersede(ctx: MutationCtx, companyId: Id<"companies">, about: { jobId?: Id<"jobs">; planRef?: string }, why: string, options: { rules?: readonly RuleKey[]; assignmentId?: Id<"assignments">; except?: Id<"noticeObligations">; /** Somebody still has to speak to them, about something else now: the to-do stays. */ keepAsk?: boolean } = {}): Promise<number> {
   const rows = about.jobId
     ? await ctx.db
         .query("noticeObligations")
@@ -480,7 +481,7 @@ export async function supersede(ctx: MutationCtx, companyId: Id<"companies">, ab
       await ctx.db.patch(message._id, { status: "not_sent", problem: why, refusal: "overtaken", holdReason: undefined });
       await recordEvent(ctx, { companyId, type: "message.not_sent", actor: SYSTEM, subject: { table: "messages", id: message._id }, data: { purpose: message.purpose, policy: "overtaken" } });
     }
-    await closeAsk(ctx, row, why, SYSTEM);
+    if (!options.keepAsk) await closeAsk(ctx, row, why, SYSTEM);
     dropped += 1;
   }
   return dropped;

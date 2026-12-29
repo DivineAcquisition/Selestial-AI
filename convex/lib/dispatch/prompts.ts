@@ -21,6 +21,7 @@ import { dispatchPolicy } from "./policy";
 import { elapsed, forVisit } from "./residential";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { clock as clockWords, dayName } from "../time";
+import type { EndCause } from "../statuses";
 import { checkInNudgeSms, departureSms, reconfirmSms } from "./sms";
 
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
@@ -189,7 +190,8 @@ const RECONFIRM_WAIT = 4 * 60 * MINUTE;
 export async function askBeforeVisit(ctx: MutationCtx, loaded: Loaded, now: number): Promise<void> {
   const { assignment, job, company, cleaner } = loaded;
   const policy = dispatchPolicy(company);
-  if (assignment.checkIn || job.status !== "scheduled" || now >= arrivalEndsAt(job)) return;
+  // A teammate who checked in early started the visit. This cleaner is still asked, up to its own start.
+  if (assignment.checkIn || (job.status !== "scheduled" && job.status !== "in_progress") || now >= arrivalEndsAt(job)) return;
   const lead = (minutes: number) => job.startsAt - minutes * MINUTE;
   const heard = assignment.departed !== undefined || assignment.late !== undefined;
 
@@ -235,11 +237,36 @@ async function openedBefore(ctx: MutationCtx, companyId: Id<"companies">, key: s
 
 export type Said = NonNullable<Doc<"assignments">["reconfirmed"]>["via"];
 
-/** They are no longer on the visit, whoever ended it: nothing about it is asked, decided or followed up any more. */
-export async function endPrompts(ctx: MutationCtx, assignment: Doc<"assignments">): Promise<void> {
+/** The tasks opened about one cleaner's own arrival at one visit. Each ends with their place on it. */
+export const noCheckInKey = (assignmentId: Id<"assignments">) => `dispatch.no_check_in:${assignmentId}`;
+export const delayKey = (assignmentId: Id<"assignments">) => `dispatch.delay:${assignmentId}`;
+/** The client's update about this cleaner being late, waiting for a person to send. */
+export const delayUpdateKey = (assignment: Pick<Doc<"assignments">, "_id">, job: Pick<Doc<"jobs">, "startsAt">) => `customer_care.delay:${assignment._id}:${job.startsAt}`;
+
+/**
+ * They are no longer on the visit, whoever ended it: nothing about it is asked, decided or followed up any more. The
+ * client's update about them being late can't go as it was drafted. While the visit is still on, the client is still
+ * waiting to hear, so that stays with a person and says what is true now; once it moved or was cancelled, it closes.
+ */
+export async function endPrompts(ctx: MutationCtx, assignment: Doc<"assignments">, cause: EndCause | undefined): Promise<void> {
   await withdrawPrompts(ctx, assignment, "They are no longer on this visit.");
-  const task = await liveTaskByKey(ctx, assignment.companyId, reconfirmKey(assignment._id));
-  if (task) await setTaskState(ctx, task, "done", { outcome: "They are no longer on this visit.", closedAt: Date.now(), withPersonSince: null }, DISPATCH);
+  const name = (await ctx.db.get(assignment.cleanerId))?.name ?? "The cleaner";
+  const outcome = cause === "dropped" ? `${name} said they cannot attend. Cover is being arranged.` : cause === "no_show" ? "Recorded as a no-show. Cover is being arranged." : "They are no longer on this visit.";
+  const now = Date.now();
+  for (const key of [reconfirmKey(assignment._id), noCheckInKey(assignment._id), delayKey(assignment._id)]) {
+    const task = await liveTaskByKey(ctx, assignment.companyId, key);
+    if (task) await setTaskState(ctx, task, "done", { outcome, closedAt: now, withPersonSince: null }, DISPATCH);
+  }
+  const job = await ctx.db.get(assignment.jobId);
+  const update = job && assignment.late ? await liveTaskByKey(ctx, assignment.companyId, delayUpdateKey(assignment, job)) : null;
+  if (!job || !update) return;
+  if (cause === "job_moved" || cause === "job_cancelled" || job.status === "cancelled" || job.status === "completed") {
+    await setTaskState(ctx, update, "done", { outcome: cause === "job_moved" ? "The visit was moved to another time." : "The visit is closed.", closedAt: now, withPersonSince: null }, DISPATCH);
+    return;
+  }
+  const customer = (await ctx.db.get(job.customerId))?.name ?? "the customer";
+  await ctx.db.patch(update._id, { title: `Tell ${customer} their cleaner has changed`.slice(0, 200) });
+  await setTaskState(ctx, (await ctx.db.get(update._id))!, "needs_decision", { openQuestion: `${name} was expected late and is no longer on this visit, so don't send ${customer} a time for them. Tell them what happens next once you know who is coming.`.slice(0, 1000), dueAt: Math.max(update.dueAt, now) }, DISPATCH, { sameStatus: true });
 }
 
 /** Ends the questions a cleaner just answered, and the task that was waiting on it. */

@@ -8,7 +8,7 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
 import { endConnection, forgetAgency, highLevelAccess, mirrorToQuality } from "./highlevel";
 import { highLevelApp, highLevelClient, HighLevelError, parseHighLevelMessage, type HighLevelApi, type HighLevelMessage } from "./lib/highlevel/client";
@@ -161,7 +161,10 @@ export const syncFinish = internalMutation({
       // An unfinished window keeps the cursor where it stopped (it may be inside the overlap, already read once: read
       // again, never skipped). A finished one moves it to its end.
       const cursor = args.cursor === undefined ? {} : args.finished === false ? { syncCursor: args.cursor, syncPartial: true } : { syncCursor: Math.max(connection.syncCursor ?? 0, args.cursor), syncPartial: undefined };
-      await ctx.db.patch(connection._id, { leaseUntil: undefined, lastSuccessAt: now, failures: 0, ...(connection.status === "needs_attention" ? { status: "connected" as const, problem: undefined } : {}), ...cursor });
+      // HighLevel answers again: a history import that gave up in an outage, or whose worker was lost, carries on from where it was.
+      const again = historyWaits(connection.history, now);
+      await ctx.db.patch(connection._id, { leaseUntil: undefined, lastSuccessAt: now, failures: 0, ...(connection.status === "needs_attention" ? { status: "connected" as const, problem: undefined } : {}), ...cursor, ...(again ? { history: { ...connection.history!, state: "running" as const, finishedAt: undefined, at: now } } : {}) });
+      if (again) await ctx.scheduler.runAfter(0, internal.highlevelSync.importHistory, { connectionId: connection._id });
     } else if (args.refused) {
       await endConnection(ctx, connection, SYSTEM, "highlevel.reconnect_required", "reconnect_required", "HighLevel ended Selestial's access. Reconnect HighLevel to keep agents informed.");
     } else {
@@ -173,6 +176,17 @@ export const syncFinish = internalMutation({
     return null;
   },
 });
+
+/** Longer than all the history import's own tries take together. */
+const HISTORY_QUIET = 2 * 60 * MINUTE;
+/** How long after it began the history import is still worth finishing. */
+const HISTORY_TRY_FOR = 7 * 24 * 60 * MINUTE;
+
+/** Whether the 30-day history still has to be read and nothing is reading it. */
+function historyWaits(history: Doc<"highlevelConnections">["history"], now: number): boolean {
+  if (!history || history.state === "done" || now - history.startedAt > HISTORY_TRY_FOR) return false;
+  return now - (history.state === "failed" ? (history.finishedAt ?? 0) : (history.at ?? history.startedAt)) > HISTORY_QUIET;
+}
 
 type Window = { from: number; to: number; historical?: boolean };
 
@@ -208,6 +222,21 @@ async function readWindow(ctx: ActionCtx, connectionId: Id<"highlevelConnections
   return { upTo, read, finished };
 }
 
+/**
+ * One call's transcription, as one more look for it. The messages were just read with this same sign-in, so an error here is
+ * about this call only: it counts as "none yet" and never fails the sync, which would stop reading everything else for good.
+ * Null: HighLevel asked to slow down, so the rest are looked for on the next sync.
+ */
+async function transcriptionOf(api: HighLevelApi, locationId: string, messageId: string) {
+  try {
+    return await api.transcription(locationId, messageId);
+  } catch (error) {
+    if (error instanceof HighLevelError && error.kind === "rate_limited") return null;
+    console.warn(`highlevel transcription ${messageId}: ${error instanceof HighLevelError ? `${error.kind}: ${error.message}` : "unreadable"}`);
+    return [];
+  }
+}
+
 export const sync = internalAction({
   args: { connectionId: v.id("highlevelConnections") },
   handler: async (ctx, args): Promise<null> => {
@@ -220,7 +249,11 @@ export const sync = internalAction({
       const api = highLevelClient(found.token, app.version);
       const { upTo, finished } = await readWindow(ctx, args.connectionId, api, found.locationId, { from: begun.since, to: Date.now() });
       const transcripts = [];
-      for (const messageId of begun.recheck) transcripts.push({ messageId, sentences: await api.transcription(found.locationId, messageId) });
+      for (const messageId of begun.recheck) {
+        const sentences = await transcriptionOf(api, found.locationId, messageId);
+        if (sentences === null) break;
+        transcripts.push({ messageId, sentences });
+      }
       if (transcripts.length) await ctx.runMutation(internal.highlevelSync.syncApply, { connectionId: args.connectionId, messages: [], transcripts });
       await ctx.runMutation(internal.highlevelSync.syncFinish, { connectionId: args.connectionId, ok: true, cursor: upTo, finished });
       // Then what the Owner chose to have written into HighLevel, if anything (convex/highlevelMirror.ts).
@@ -240,7 +273,7 @@ export const historyProgress = internalMutation({
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
     if (!connection?.history || connection.history.state !== "running") return null;
-    const history = { ...connection.history, cursor: args.cursor, read: connection.history.read + args.read, ...(args.done || args.failed ? { state: args.failed ? ("failed" as const) : ("done" as const), finishedAt: Date.now() } : {}) };
+    const history = { ...connection.history, cursor: args.cursor, read: connection.history.read + args.read, at: Date.now(), ...(args.done || args.failed ? { state: args.failed ? ("failed" as const) : ("done" as const), finishedAt: Date.now() } : {}) };
     await ctx.db.patch(connection._id, { history });
     return null;
   },

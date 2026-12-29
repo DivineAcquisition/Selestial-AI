@@ -9,6 +9,7 @@
 import type { UserIdentity } from "convex/server";
 import { publishDefinition } from "../../bookingExperiences";
 import type { MemberAccess } from "../../lib/builders";
+import { stableHash } from "../../lib/chat/fields";
 import { defineTool, type AgentTool } from "../runtime/tool";
 import { idField, own } from "./common";
 import { ownerOf } from "./workspace";
@@ -25,7 +26,7 @@ export const SALES_BOOKING_TOOLS: AgentTool[] = [
       const experience = await own(ctx, "bookingExperiences", input.experienceId);
       if (!experience) return { summary: "Publish a booking form", refuse: "There is no such booking form." };
       if (experience.status === "archived") return { summary: `Publish "${experience.name}"`, refuse: "That booking form is archived. Restore it on the Booking Forms page first." };
-      return { summary: `Publish the booking form "${experience.name}" so customers can book from it`, propose: "Publishing a booking form is the Owner's decision.", ownerOnly: true };
+      return { summary: `Publish the booking form "${experience.name}" so customers can book from it`, propose: "Publishing a booking form is the Owner's decision.", ownerOnly: true, bindsTo: stableHash([experience.name, experience.draft]) };
     },
     async execute(ctx, input) {
       const experience = await own(ctx, "bookingExperiences", input.experienceId);

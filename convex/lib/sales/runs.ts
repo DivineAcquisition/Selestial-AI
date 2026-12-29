@@ -15,6 +15,13 @@ export async function runByKey(ctx: QueryCtx | MutationCtx, companyId: Id<"compa
     .first();
 }
 
+/** Whether a planned reminder will still be looked at: its run has not started, or waits. One whose run met a person holding the texts, or a plan without Sales, is not started again. */
+export async function reminderComing(ctx: QueryCtx | MutationCtx, followUp: Doc<"salesFollowUps">): Promise<boolean> {
+  if (followUp.status !== "scheduled") return false;
+  const run = await runByKey(ctx, followUp.companyId, `follow-up:${followUp._id}`);
+  return !run || run.status === "queued" || run.status === "running" || run.heldForPause === true;
+}
+
 export async function enqueueRun(ctx: MutationCtx, opportunity: Pick<Doc<"salesOpportunities">, "_id" | "companyId">, input: { trigger: Trigger; key: string; messageId?: Id<"salesMessages">; followUpId?: Id<"salesFollowUps">; delayMs?: number }): Promise<Id<"salesRuns"> | null> {
   const existing = await runByKey(ctx, opportunity.companyId, input.key);
   // A run that only met a pause is the same piece of work, still owed: it starts again rather than blocking its key.

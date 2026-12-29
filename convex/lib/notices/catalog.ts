@@ -459,7 +459,7 @@ export const RULES: Record<RuleKey, RuleInfo> = {
       email: "Hi {first_name},\n\nA payment from {company} to you didn't go through. We're looking into it and will be in touch.",
       action: "",
     },
-    notes: ["No amount and no bank details."],
+    notes: ["Only when the money had left. A payment stopped before that is owed again and the Owner sees it.", "No amount and no bank details."],
   },
 
   // ── Office. These go to members through their own notification settings, never around them. ────

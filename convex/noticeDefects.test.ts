@@ -188,11 +188,14 @@ describe("7. A client's update about a late cleaner", () => {
     expect(await d.open()).toEqual([]);
   });
 
-  it("ends when that cleaner can no longer come: the old arrival time is not anyone's", async () => {
+  it("stops offering the old arrival time when that cleaner can no longer come, and says to tell the client who does", async () => {
     const d = await late();
     await d.t.mutation(api.links.cannotAttendJob, { token: d.jobToken, reason: "The car broke down" });
     await flush(d.t);
-    expect(await d.open()).toEqual([]);
+    const [task, ...others] = await d.open();
+    expect(others).toEqual([]);
+    expect(task).toMatchObject({ title: "Tell Dana Whitfield their cleaner has changed", openQuestion: expect.stringContaining("don't send Dana Whitfield a time for them") });
+    expect(task.openQuestion).not.toContain("Draft:");
   });
 });
 

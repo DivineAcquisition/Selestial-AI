@@ -77,7 +77,8 @@ async function sound(c: BookingCompany, email: string, visits = 1) {
 async function neverOverbooked(c: BookingCompany, cleaners: number) {
   const { jobs } = await records(w.t, c.companyId);
   const live = jobs.filter((j) => j.status !== "cancelled");
-  for (const j of live) expect(live.filter((o) => o.startsAt < j.endsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.requiredCrew ?? 1), 0), `visits at ${new Date(j.startsAt).toISOString()}`).toBeLessThanOrEqual(cleaners);
+  // The most at once is always reached as one of them starts.
+  for (const j of live) expect(live.filter((o) => o.startsAt <= j.startsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.requiredCrew ?? 1), 0), `visits at ${new Date(j.startsAt).toISOString()}`).toBeLessThanOrEqual(cleaners);
   return live.length;
 }
 async function inGroups<T, R>(items: T[], size: number, run: (item: T, i: number) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
@@ -316,10 +317,12 @@ describe("a long visit", () => {
     await page.getByRole("button", { name: "Selected" }).waitFor();
     const day = page.getByRole("button", { name: /^[A-Z][a-z]+ \d+$/ }).and(page.locator("button:enabled"));
     await day.first().waitFor();
-    // Late in a month there may be fewer than three days left in it.
-    await day.nth(Math.min(2, (await day.count()) - 1)).click();
     const slots = page.getByRole("button", { name: /^Arrives/ }).and(page.locator("button:enabled"));
-    await slots.first().waitFor();
+    // Late in a month few days are left in it, and the crowds before this took their times: the next month has open days.
+    if ((await day.count()) < 3) await page.getByRole("button", { name: "Next month" }).click();
+    await expect.poll(() => day.count()).toBeGreaterThan(2);
+    await day.nth(2).click();
+    await slots.nth(1).waitFor();
     const names = [await slots.nth(0).getAttribute("aria-label"), await slots.nth(1).getAttribute("aria-label")].map((name) => name!);
     const times: number[] = [];
     let start = { mb: 0, nodes: 0 };
