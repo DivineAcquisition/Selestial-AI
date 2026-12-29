@@ -187,7 +187,9 @@ export async function careClaim(ctx: MutationCtx, message: Doc<"messages">): Pro
   if (!action || action.companyId !== message.companyId) return { problem: "The case this message belongs to no longer exists." };
   const row = await ctx.db.get(action.caseId);
   if (!row || row.status === "closed") return { problem: "The case was closed before the message went out." };
-  if (action.status !== "underway") return { problem: "This message was withdrawn before it went out." };
+  // Asked again only whether it went (lib/operations/reconcile.ts): the action is set aside because nobody knows, not withdrawn.
+  const asking = message.reconcile !== undefined && action.status === "blocked" && action.messageId === message._id;
+  if (action.status !== "underway" && !asking) return { problem: "This message was withdrawn before it went out." };
   const customer = message.customerId ? await ctx.db.get(message.customerId) : null;
   if (!customer) return { problem: "The customer no longer exists." };
   if (message.draftedBy === "agent") {

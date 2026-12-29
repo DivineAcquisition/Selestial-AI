@@ -253,6 +253,46 @@ export function deliveryWords(message: Pick<Doc<"messages">, "status" | "problem
   }
 }
 
+/** Why a reminder stopped, and how the next step begins, while nobody knows whether the message before it went. */
+const UNKNOWN_STOP = "It wasn't known whether a message to this customer went.";
+const UNKNOWN_NEXT = "It is not known whether ";
+
+/**
+ * The provider has since confirmed that a message nobody was sure of went. The conversation says so: the action is sent,
+ * the reminders that stopped for it are planned again, and the next step is the customer's, not a person's to chase.
+ * A reply, a takeover or a close since then stands.
+ */
+export async function salesMessageConfirmed(ctx: MutationCtx, message: Doc<"messages">): Promise<void> {
+  const opportunity = message.opportunityId ? await ctx.db.get(message.opportunityId) : null;
+  if (!opportunity) return;
+  const entry = await ctx.db
+    .query("salesMessages")
+    .withIndex("by_company_message", (q) => q.eq("companyId", message.companyId).eq("messageId", message._id))
+    .first();
+  const action = entry?.actionId ? await ctx.db.get(entry.actionId) : null;
+  const now = Date.now();
+  if (action?.status === "failed" && action.result?.startsWith("Unknown.")) await ctx.db.patch(action._id, { status: "sent", result: "Handed to the message service. Delivery is shown on the message.", updatedAt: now });
+  if (opportunity.stage === "won" || opportunity.stage === "lost" || (opportunity.lastInboundAt ?? 0) > message.queuedAt) return;
+  let remindAt: number | undefined;
+  if (opportunity.followUps === "on") {
+    const rows = await ctx.db
+      .query("salesFollowUps")
+      .withIndex("by_company_opportunity", (q) => q.eq("companyId", opportunity.companyId).eq("opportunityId", opportunity._id))
+      .take(100);
+    if (!rows.some((row) => row.status === "scheduled")) {
+      for (const row of rows) {
+        if (row.status !== "stopped" || row.stopReason !== UNKNOWN_STOP) continue;
+        remindAt = Math.max(row.dueAt, now + 60 * 60_000);
+        await ctx.db.patch(row._id, { status: "scheduled", stopReason: undefined, doneAt: undefined, dueAt: remindAt });
+        await ctx.scheduler.runAt(remindAt, internal.salesFollowUps.due, { followUpId: row._id });
+      }
+    }
+  }
+  if (!opportunity.nextAction?.startsWith(UNKNOWN_NEXT)) return;
+  const who = (opportunity.customerId ? await ctx.db.get(opportunity.customerId) : null)?.name ?? "the customer";
+  await ctx.db.patch(opportunity._id, { nextAction: `Waiting for ${who} to answer${remindAt ? "; a reminder is planned" : ""}`.slice(0, 300), nextBy: "customer", nextActionAt: remindAt ?? now + 3 * 24 * 60 * 60_000, updatedAt: now });
+}
+
 /**
  * A message in a Sales conversation did not go, or nobody knows whether it did. The agent's action is
  * marked, reminders stop (a second message to an address that just failed helps nobody), and the
@@ -273,12 +313,12 @@ export async function afterSalesMessage(ctx: MutationCtx, message: Doc<"messages
     .query("salesFollowUps")
     .withIndex("by_company_opportunity", (q) => q.eq("companyId", opportunity.companyId).eq("opportunityId", opportunity._id))
     .take(50);
-  for (const row of scheduled) if (row.status === "scheduled") await ctx.db.patch(row._id, { status: "stopped", stopReason: "A message to this customer did not go through.", doneAt: Date.now() });
+  for (const row of scheduled) if (row.status === "scheduled") await ctx.db.patch(row._id, { status: "stopped", stopReason: unknown ? UNKNOWN_STOP : "A message to this customer did not go through.", doneAt: Date.now() });
   if (opportunity.stage === "won" || opportunity.stage === "lost") return;
   const customer = opportunity.customerId ? await ctx.db.get(opportunity.customerId) : null;
   const email = (message.channel ?? "sms") === "email";
   const who = customer?.name ?? "the customer";
-  const what = unknown ? `It is not known whether ${email ? "an email" : "a text"} to ${who} went. It was not sent again: check with them before sending another.` : `${email ? "An email" : "A text"} to ${who} did not go through: ${why} Reach them another way or correct the address.`;
+  const what = unknown ? `${UNKNOWN_NEXT}${email ? "an email" : "a text"} to ${who} went. It was not sent again: check with them before sending another.` : `${email ? "An email" : "A text"} to ${who} did not go through: ${why} Reach them another way or correct the address.`;
   await ctx.db.patch(opportunity._id, { nextAction: what.slice(0, 300), nextBy: "owner", nextActionAt: Date.now() + 4 * 60 * 60_000, updatedAt: Date.now() });
   await recordEvent(ctx, { companyId: opportunity.companyId, type: unknown ? "opportunity.send_unknown" : "opportunity.send_failed", actor: { kind: "system" }, subject: { table: "salesOpportunities", id: opportunity._id }, data: { channel: message.channel ?? "sms" } });
 }

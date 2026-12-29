@@ -6,11 +6,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { careSetup, TUESDAY_10, WEDNESDAY_10 } from "../tests/careHarness";
 import { dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
-import { dispatchJob, HOUR, JOB_START, NOW } from "../tests/harness";
+import { dispatchJob, HOUR, JOB_START, NOW, type T } from "../tests/harness";
+import { retentionSetup } from "../tests/retentionHarness";
+import { agentSetup, flush as salesFlush } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mockOutbox } from "./lib/messaging/provider";
+import { mockOutbox, resetMockProvider } from "./lib/messaging/provider";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -25,6 +28,7 @@ type S = Awaited<ReturnType<typeof setup>>;
 let undo = () => {};
 beforeEach(() => {
   undo = dispatchTestEnv();
+  resetMockProvider();
   vi.setSystemTime(MORNING);
 });
 afterEach(() => undo());
@@ -144,5 +148,88 @@ describe("a customer's number changing while a text waits", () => {
     await until(s, MORNING);
     expect(sentTo(DANA)).toEqual([]);
     expect(await message(s, written.messageId)).toMatchObject({ status: "not_sent", problem: expect.stringContaining("phone number changed") });
+  });
+});
+
+describe("a text nobody knew the fate of, once the provider says", () => {
+  /** The provider takes a text to this number and its answer is lost; asked again under the same key, it says so. */
+  const LOST = "+15550100006";
+  const reachable = async (s: { as: S["as"]; companyId: Id<"companies">; place: S["place"] }) => {
+    await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, phone: LOST });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Booking form." });
+  };
+  const unknown = async (t: T) => {
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    await t.mutation(internal.messaging.sweepStuck, {});
+    await flush(t);
+  };
+  const asked = async (t: T) => {
+    await t.mutation(internal.operations.runCheck, { check: "uncertain_messages" });
+    await flush(t);
+    // Asked once more under its own key, and never a second text.
+    expect(mockOutbox.filter((row) => row.to === LOST).map((row) => row.result)).toEqual(["accepted", "replayed"]);
+  };
+
+  it("Care's question waits on the client again, not on the Owner", async () => {
+    const s = await careSetup();
+    await reachable(s);
+    await s.visit(TUESDAY_10);
+    await s.visit(WEDNESDAY_10);
+    await s.text("I need to cancel", LOST);
+    await unknown(s.t);
+    expect((await s.requests())[0]).toMatchObject({ status: "waiting_owner", blocker: expect.stringContaining("not known whether") });
+    await asked(s.t);
+    const [request] = await s.requests();
+    expect(request).toMatchObject({ status: "waiting_customer", pending: { kind: "which_visit" } });
+    expect(request.blocker).toBeUndefined();
+  });
+
+  it("Care's question the same way, when it is Quo that says it went, and a retry is offered when Quo says it never did", async () => {
+    for (const went of [true, false]) {
+      resetMockProvider();
+      const s = await careSetup();
+      await reachable(s);
+      await s.visit(TUESDAY_10);
+      await s.visit(WEDNESDAY_10);
+      await s.text("I need to cancel", LOST);
+      await unknown(s.t);
+      const [sent] = await s.outbound();
+      if (went) await s.t.mutation(internal.quoSend.settleReconciled, { messageId: sent._id, providerMessageId: "quo-1", delivered: true });
+      else await s.t.mutation(internal.quoSend.notSent, { messageId: sent._id });
+      const [request] = await s.requests();
+      expect(request.status).toBe(went ? "waiting_customer" : "waiting_owner");
+      if (!went) expect(request.blocker).toContain("it wasn't sent");
+      expect((await s.steps()).at(-1)!.status).toBe(went ? "done" : "failed");
+    }
+  });
+
+  it("Retention's question is checked with the provider at all, and its case waits on the customer again", async () => {
+    const s = await retentionSetup();
+    await s.trust();
+    await reachable(s);
+    await s.completed();
+    await unknown(s.t);
+    expect((await s.cases())[0]).toMatchObject({ status: "needs_attention", needs: expect.stringContaining("may not have reached") });
+    await asked(s.t);
+    expect((await s.cases())[0]).toMatchObject({ status: "waiting_on_customer" });
+    expect((await s.cases())[0].needs).toBeUndefined();
+    expect((await s.actions())[0]).toMatchObject({ status: "done" });
+  });
+
+  it("Sales waits on the customer again, with its reminder planned", async () => {
+    const s = await agentSetup();
+    await s.autonomous();
+    await s.text(LOST, "Hi, do you clean homes? I need a quote");
+    await salesFlush(s.t);
+    const read = () => s.t.run(async (ctx) => ({ opportunity: (await ctx.db.query("salesOpportunities").collect())[0], action: (await ctx.db.query("salesActions").collect())[0], reminders: await ctx.db.query("salesFollowUps").collect() }));
+    await unknown(s.t);
+    let now = await read();
+    expect(now.opportunity).toMatchObject({ nextBy: "owner", nextAction: expect.stringContaining("not known whether") });
+    expect(now.reminders.map((row) => row.status)).toEqual(["stopped"]);
+    await asked(s.t);
+    now = await read();
+    expect(now.action.status).toBe("sent");
+    expect(now.opportunity).toMatchObject({ nextBy: "customer", nextAction: expect.stringContaining("a reminder is planned") });
+    expect(now.reminders.map((row) => row.status)).toEqual(["scheduled"]);
   });
 });

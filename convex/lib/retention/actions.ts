@@ -617,15 +617,22 @@ export async function syncHandoff(ctx: MutationCtx, action: Action): Promise<boo
   return false;
 }
 
+/** What a case needs while nobody knows whether its message went. */
+const UNKNOWN_NEEDS = "A message may not have reached the customer. Check with them before sending another.";
+
 /** A message this action sent has a final answer from the provider. */
 export async function afterCareMessage(ctx: MutationCtx, message: Doc<"messages">): Promise<void> {
   const action = message.retentionActionId ? await ctx.db.get(message.retentionActionId) : null;
-  if (!action || action.status !== "underway") return;
+  if (!action) return;
+  // Nobody knew whether it went, and now the provider has said: the action and its case say so too.
+  const wasUnknown = action.status === "blocked" && action.messageId === message._id && (action.result ?? "").startsWith("Unknown.") && message.status !== "unconfirmed";
+  if (action.status !== "underway" && !wasUnknown) return;
   const row = await ctx.db.get(action.caseId);
   if (!row) return;
   if (message.status === "sent" || message.status === "delivered") {
     // Sent is the action done. The case is not: it waits for the customer.
     await setAction(ctx, action, { status: "done", result: message.status === "delivered" ? "Delivered." : "Sent. Delivery not yet confirmed." });
+    if (wasUnknown && row.status === "needs_attention" && row.needs === UNKNOWN_NEEDS) await moveCase(ctx, row, { status: action.kind === "confirm_correction" ? "monitoring" : "waiting_on_customer", clearNeeds: true }, SYSTEM);
     return;
   }
   if (message.status === "not_sent") {
@@ -638,7 +645,7 @@ export async function afterCareMessage(ctx: MutationCtx, message: Doc<"messages"
   const why = message.problem ?? (unknown ? "It is not known whether it went." : "It was not delivered.");
   await setAction(ctx, action, { status: unknown ? "blocked" : "failed", result: unknown ? `Unknown. ${why} It was not sent again.` : `Not delivered. ${why}` });
   await addEntry(ctx, row, { kind: "action", text: unknown ? `It is not known whether "${action.summary}" went. It was not sent again.` : `"${action.summary}" did not go: ${why}`, actor: SYSTEM });
-  if (row.status !== "closed") await moveCase(ctx, row, { status: "needs_attention", needs: unknown ? "A message may not have reached the customer. Check with them before sending another." : `A message to the customer did not go through: ${why} Reach them another way or correct the address.` }, SYSTEM);
+  if (row.status !== "closed") await moveCase(ctx, row, { status: "needs_attention", needs: unknown ? UNKNOWN_NEEDS : `A message to the customer did not go through: ${why} Reach them another way or correct the address.` }, SYSTEM);
 }
 
 export { careChannel };

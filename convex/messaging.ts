@@ -20,7 +20,7 @@ import { noticeOvertaken } from "./lib/calendar/customerNotice";
 import { overtaken } from "./lib/dispatch/atSend";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
 import { afterPromptSent } from "./lib/dispatch/prompts";
-import { afterSalesMessage, salesClaim } from "./lib/sales/outbox";
+import { afterSalesMessage, salesClaim, salesMessageConfirmed } from "./lib/sales/outbox";
 import { jobberClaim } from "./jobberActions";
 import { customerClaim } from "./lib/finance/outbox";
 import { afterCareMessage } from "./lib/retention/actions";
@@ -695,6 +695,7 @@ export const settle = internalMutation({
       if (message.retentionActionId) await afterCareMessage(ctx, (await ctx.db.get(message._id))!);
       if (message.qualityRequestId) await afterQualityMessage(ctx, (await ctx.db.get(message._id))!);
       if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      if (message.reconcile) await salesMessageConfirmed(ctx, message);
       await onNotice(ctx, message._id);
       return null;
     }
@@ -1033,6 +1034,19 @@ async function wroteSince(ctx: MutationCtx, message: Doc<"messages">): Promise<b
   return request ? (await lastClientMessageAt(ctx, request)) > message.queuedAt : false;
 }
 
+/**
+ * Nobody knew whether this message went, and now the provider has said. The record that sent it hears the answer, so
+ * nobody is left reading "not known, check with them" about a message that arrived, or that never went.
+ */
+export async function fateKnown(ctx: MutationCtx, messageId: Id<"messages">): Promise<void> {
+  const message = await ctx.db.get(messageId);
+  if (!message) return;
+  if (message.retentionActionId) await afterCareMessage(ctx, message);
+  if (message.qualityRequestId) await afterQualityMessage(ctx, message);
+  if (message.careRequestId) await afterCareReply(ctx, message);
+  if (message.opportunityId) await (message.status === "not_sent" ? afterSalesMessage : salesMessageConfirmed)(ctx, message);
+}
+
 async function afterNotSent(ctx: MutationCtx, message: Doc<"messages">, problem: string) {
   if (message.assignmentId && (message.purpose === "offer" || message.purpose === "backup_offer")) {
     const intent = await intentOf(ctx, message);
@@ -1055,6 +1069,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       if (!open || message.deliveryUnconfirmedAt !== undefined) return "ignored" as const;
       await ctx.db.patch(message._id, { status: "sent", deliveryUnconfirmedAt: now, ...(message.sentAt === undefined ? { sentAt: now } : {}) });
       await logStep(ctx, message, { type: "message.delivery_unconfirmed", data: { purpose: message.purpose } });
+      if (message.status === "unconfirmed") await fateKnown(ctx, message._id);
       return "unconfirmed" as const;
     }
 
@@ -1079,8 +1094,9 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
       // It wasn't known whether the first half went, and it did.
       await sendRest(ctx, message._id);
+      if (message.status === "unconfirmed") await fateKnown(ctx, message._id);
       // Care keeps accepted and delivered apart on its step.
-      if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      else if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
       await onNotice(ctx, message._id);
       return "delivered" as const;
     }
