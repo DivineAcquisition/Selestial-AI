@@ -355,6 +355,8 @@ export const complianceTables = {
     recordedBy: recordedByValidator,
     /** Set when the withdrawal came from a STOP reply, so only START undoes it. */
     stopKeyword: v.optional(v.boolean()),
+    /** Set when it ended because the customer's phone number changed: not their choice, so a new yes is taken as usual. */
+    numberChanged: v.optional(v.boolean()),
     at: v.number(),
   })
     .index("by_company_recipient", ["companyId", "recipient.kind", "recipient.id", "channel", "category"])

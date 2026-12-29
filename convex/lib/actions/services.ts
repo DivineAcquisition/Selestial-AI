@@ -16,7 +16,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { publicUrl, publishDefinition } from "../../bookingExperiences";
 import { approveServiceChange, publishServiceDraft } from "../../services";
 import { blockersOf, catalogOf, readiness } from "../booking/readiness";
-import { bookingSettingsOf } from "../booking/settings";
+import { bookingSettingsOf, paymentFor } from "../booking/settings";
 import { stableHash } from "../chat/fields";
 import { priceSummary } from "../services/engine";
 import { canonical, describeChanges, draftOf, priceComparison, publishedSpec, submissionProblems } from "../services/store";
@@ -338,7 +338,7 @@ async function bookingPreview(ctx: ActionCtx, input: Record<string, unknown>) {
     }
   }
   const def = experience.draft;
-  const policy = settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId) ?? null;
+  const policy = paymentFor(def.behavior, settings);
   const agreement = settings.agreements.find((a) => a.id === def.behavior.agreementId) ?? null;
   const offered = def.services.offered.filter((o) => !o.hidden).map((o) => catalog.get(o.serviceKey)?.spec.name ?? o.displayName ?? o.serviceKey);
   const url = publicUrl(settings.handle, experience.slug);

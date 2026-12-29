@@ -158,6 +158,7 @@ describe("two times, one purchase", () => {
 
   it("asks for both times, reserving and charging nothing, when no time can be kept", async () => {
     const { t, c } = await shop({ cleaners: 0 });
+    await saveRules(c, { scheduling: { ...RULES, payForPreferred: false } });
     const token = await toPair(t, c);
     const [first, second] = (await t.query(api.bookingSessions.days, { token }))!.days.filter((d) => d.available).slice(0, 2);
     await chooseOn(t, token, first!.date);

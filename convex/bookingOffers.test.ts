@@ -191,7 +191,7 @@ describe("a request says it is one, and never advertises a deposit", () => {
     { name: "the company takes preferred times", setup: { cleaners: 2 }, mode: "request" as const },
   ])("when $name, before and after a time is chosen", async ({ setup, mode }) => {
     const { t, c } = await shop(flatSpec(), setup);
-    await saveRules(c, { scheduling: { ...RULES, mode } });
+    await saveRules(c, { scheduling: { ...RULES, mode, payForPreferred: false } });
     const token = await toCalendar(t, c);
     const before = await outcomes(t, token);
     expect(before.offer).toMatchObject({ ...REQUEST, reason: "preferred_time", badge: "Request a time" });
@@ -273,6 +273,8 @@ describe("a request says it is one, and never advertises a deposit", () => {
 
   it("tells the Owner which offers become requests, why, and where that is changed", async () => {
     const { c } = await shop(flatSpec(), { cleaners: 0 });
+    // The opening hours are booked with a deposit unless the Owner turns that off.
+    await saveRules(c, { scheduling: { ...RULES, payForPreferred: false } });
     const said = async (): Promise<unknown> => (await c.as.query(api.bookingExperiences.get, { companyId: c.companyId, experienceId: c.experienceId })).offers[c.serviceKey];
     expect(await said()).toMatchObject({ kind: "request", badge: "Request a time", why: expect.stringContaining("No ready cleaner has said when they work"), link: { href: "/app/cleaners" } });
     await saveRules(c, { scheduling: { ...RULES, mode: "request" } });

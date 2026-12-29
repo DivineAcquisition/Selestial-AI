@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accept, BOOKING_ENV, choosePolicy, connectStripe, editForm, giveDetails, pickTime, PUBLIC_SECRET, publishForm, records, saveRules, see, startBooking } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, refusal, type T } from "../tests/harness";
-import { flatSpec, HALF, offerToo, shopWith, toCalendar } from "../tests/offerHarness";
+import { flatSpec, HALF, offerToo, shopWith, toCalendar, ENDING } from "../tests/offerHarness";
+import { PAY_LATER } from "../tests/payLater";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { dayStartOf } from "./lib/booking/capacity";
@@ -46,7 +47,7 @@ async function shop(spec: Spec = flatSpec(), options: Parameters<typeof shopWith
   setStripeTransportForTests(stripe.fetch);
   const { t, c } = await shopWith(spec, options);
   await connectStripe(c, stripe, () => settle(t));
-  await saveRules(c, { paymentPolicies: [HALF, FULL] });
+  await saveRules(c, { paymentPolicies: [HALF, FULL, PAY_LATER] });
   await choosePolicy(c, HALF);
   return { t, c };
 }
@@ -70,7 +71,7 @@ describe("each service's own payment rule", () => {
   async function two() {
     const s = await shop(flatSpec({ name: "Whole home", pricing: { method: "fixed", amountCents: 24000, laborMinutes: 180 } }));
     const focused = await offerToo(s.c, flatSpec({ name: "Kitchen only", pricing: { method: "fixed", amountCents: 9500, laborMinutes: 60 } }));
-    const own = (id: string | null | undefined, publish = true) =>
+    const own = (id: string | undefined, publish = true) =>
       editForm(s.c, (def) => {
         const card = def.services.offered.find((o) => o.serviceKey === focused)!;
         if (id === undefined) delete card.paymentPolicyId;
@@ -96,15 +97,16 @@ describe("each service's own payment rule", () => {
     expect((await records(t, c.companyId)).invoices.map((i) => [i.totals.totalCents, i.totals.paidCents]).sort()).toEqual([[24000, 12000], [9500, 9500]]);
   });
 
-  it("keeps nothing online apart from the form's rule, and going back to it", async () => {
+  it("lets one service be paid after the visit where the Owner allows it, and goes back to the form's deposit", async () => {
     const { t, c, focused, own } = await two();
     const due = async (visitor: string) => {
       const token = await toCalendar(t, c, { serviceKey: focused, visitor, email: `${visitor}@example.com` });
       await pickTime(t, token);
       return (await see(t, token)).outcome;
     };
-    await own(null);
+    await own(PAY_LATER.id);
     expect(await due("nothing")).toMatchObject({ kind: "book", dueNowCents: 0 });
+    expect(await checklist({ t, c })).toContainEqual(expect.objectContaining({ field: `service:${focused}`, message: 'Pay after the visit is on for "Kitchen only": customers book without paying anything.' }));
     await own(undefined);
     expect(await due("inherits")).toMatchObject({ kind: "book_and_pay", dueNowCents: 4750 });
   });
@@ -112,7 +114,7 @@ describe("each service's own payment rule", () => {
   it("stops publishing, booking and removing a rule that a service names, and says which card", async () => {
     const { t, c, focused, own } = await two();
     await own("full");
-    expect(await refusal(saveRules(c, { paymentPolicies: [HALF] }))).toContain('Customers pay with "Paid when booking" on your published form');
+    expect(await refusal(saveRules(c, { paymentPolicies: [HALF, PAY_LATER] }))).toContain('Customers pay with "Paid when booking" on your published form');
     // Lost some other way: that service stops, and the other one keeps booking.
     await t.run(async (ctx) => {
       const row = (await ctx.db.query("bookingSettings").first())!;
@@ -129,10 +131,10 @@ describe("each service's own payment rule", () => {
 
   it("needs card payments only for a rule somebody uses, and never lets a request take one", async () => {
     const { t, c } = await shopWith(flatSpec());
-    await saveRules(c, { paymentPolicies: [FULL] });
-    await editForm(c, (def) => { def.behavior.paymentPolicyId = null; def.services.offered[0]!.paymentPolicyId = "full"; }, false);
+    await saveRules(c, { paymentPolicies: [FULL, PAY_LATER] });
+    await editForm(c, (def) => { def.behavior.paymentPolicyId = PAY_LATER.id; def.services.offered[0]!.paymentPolicyId = "full"; }, false);
     expect(await refusal(publishForm(c))).toContain("aren't ready in Revenue");
-    await editForm(c, (def) => { def.behavior.mode = "estimate_request"; });
+    await editForm(c, (def) => { def.behavior.mode = "estimate_request"; def.behavior.paymentPolicyId = null; });
     const token = await toCalendar(t, c);
     expect((await see(t, token)).outcome).toMatchObject({ kind: "request", dueNowCents: 0 });
   });
@@ -338,6 +340,11 @@ describe("a visit for today", () => {
 
   it("is never sold as a request: with nobody to hold it for, today isn't offered and nothing is added", async () => {
     const { t, c } = await todayShop({}, { cleaners: 0 });
+    // The opening hours can be booked without a team unless the Owner turned that off.
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("bookingSettings").first())!;
+      await ctx.db.patch(row._id, { scheduling: { ...row.scheduling, payForPreferred: false } });
+    });
     const token = await toCalendar(t, c);
     expect((await day(t, token))!.available).toBe(false);
     expect(await times(t, token)).toEqual([]);
@@ -418,9 +425,15 @@ describe("the size of the home", () => {
 });
 
 describe("a link to one offer", () => {
-  const recurring = () => {
+  /** A schedule can be named only where choosing it starts a plan online. */
+  const recurring = async (plans = true) => {
     const base = flatSpec();
-    return shop({ ...base, modifiers: { ...base.modifiers, recurring: { enabled: true, options: [{ schedule: "every_14_days", discount: { kind: "percent", value: 10 } }] } } });
+    const s = await shop({ ...base, modifiers: { ...base.modifiers, recurring: { enabled: true, options: [{ schedule: "every_14_days", discount: { kind: "percent", value: 10 } }] } } });
+    if (plans) {
+      await saveRules(s.c, { capabilities: { plans: true } });
+      await editForm(s.c, (def) => void (def.services.offered[0]!.repeat = { collect: "link", cancellation: ENDING }));
+    }
+    return s;
   };
   const open = (t: T, c: { handle: string; slug: string }, wanted: Record<string, string>, postalCode = "02108", visitorKey = `link-${Math.random()}`) =>
     t.mutation(api.bookingPublic.start, { secret: PUBLIC_SECRET, handle: c.handle, slug: c.slug, postalCode, attribution: { source: "newsletter", medium: "email", campaign: "january", referrer: "", landing: "/b" }, visitorKey, wanted }).then((r) => (r as { token: string }).token);
@@ -431,6 +444,8 @@ describe("a link to one offer", () => {
     expect(await see(t, token)).toMatchObject({ postalCode: "02108", contact: null, selection: { serviceKey: c.serviceKey, schedule: "every_14_days" } });
     expect((await records(t, c.companyId)).sessions[0]!.attribution).toMatchObject({ source: "newsletter", campaign: "january" });
     expect(await see(t, await open(t, c, { service: c.serviceKey }, "02111"))).toMatchObject({ outOfArea: true, selection: null });
+    const without = await recurring(false);
+    expect((await see(without.t, await open(without.t, without.c, { service: without.c.serviceKey, every: "every_14_days" }))).selection).toEqual({ serviceKey: without.c.serviceKey, addOns: [], answers: {} });
   });
 
   it("leaves out what the page doesn't offer: a hidden service, another company's, a made-up size or schedule", async () => {

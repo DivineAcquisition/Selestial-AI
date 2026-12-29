@@ -17,7 +17,7 @@ export type BookingActions = {
   start: (postalCode: string) => Promise<Result>;
   setLocation: (postalCode: string) => Promise<Result & { inArea?: boolean }>;
   setContact: (c: { firstName: string; lastName: string; email: string; phone: string; textOk: boolean; textVersion?: number }) => Promise<Result>;
-  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number }) => Promise<Result & { oversize?: boolean }>;
+  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number; units?: number }) => Promise<Result & { oversize?: boolean }>;
   /** `needs`: what still has to be chosen on the card before it has a price, first one first. */
   selectService: (sel: { serviceKey: string; pairId?: string; firstKey?: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result & { needs?: string[] }>;
   /** `visit` 2: the second of two visits sold together. */

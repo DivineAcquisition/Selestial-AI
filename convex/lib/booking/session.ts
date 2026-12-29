@@ -33,7 +33,7 @@ import { localParts } from "../availability";
 import { sha256 } from "../agreements/hash";
 import { stateCode } from "../usStates";
 import { prepareAgreement, type BookingFacts, type Prepared } from "./agreement";
-import { anyoneWorks, holdLive, releaseHolds } from "./capacity";
+import { canStaff, holdLive, readyTeam, releaseHolds, type Need } from "./capacity";
 import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { capabilityOn } from "./capabilities";
 import { heldCredit, keepCredit, settleCredit, usableCredits, withCredit } from "./credit";
@@ -46,9 +46,9 @@ import { referralFor } from "./referral";
 import { firstRenewal, laterWords, longDate, planTerms, type PlanQuote, type RepeatRule } from "./repeat";
 import { termsAccepted } from "./sameDay";
 import { bookingSummary, type BookingSummary } from "./summary";
-import { upgradeDefinition, type BookingMode, type Definition, type OfferedService, type StepId } from "./definition";
-import { choicesNeeded, confirmationGate, matchesAccepted, matchesAcceptedPrice, instantBlocker, pairPolicyId, policyIdFor, price, priceNeedsDate, promotionUsable, quoteInputFor, sizeComplete, sizeNeedsRequest, sizePlan, stepsFor, visibleQuestions, type HomeFacts, type Selection, type SizePlan } from "./logic";
-import { bookingSettingsOf, dueNow, policyWords, type BookingSettings } from "./settings";
+import { upgradeDefinition, type BookingMode, type CustomQuestion, type Definition, type OfferedService, type StepId } from "./definition";
+import { choicesNeeded, confirmationGate, detailNeedsPerson, detailQuestions, matchesAccepted, matchesAcceptedPrice, instantBlocker, pairPolicyId, paymentOf, policyIdFor, price, priceNeedsDate, promotionUsable, quoteInputFor, sizeComplete, sizeNeedsRequest, sizePlan, stepsFor, visibleQuestions, type HomeFacts, type Selection, type SizePlan } from "./logic";
+import { bookingSettingsOf, dueNow, opensHours, policyWords, type BookingSettings } from "./settings";
 import type { BookingAgreementRule, ChosenTime, PaymentPolicy, SessionQuote } from "./schema";
 import { fileUrl } from "../files/intake";
 
@@ -77,8 +77,14 @@ export type Loaded = {
   referral: { code: Doc<"referralCodes">; promotionId: string | null } | null;
   plan: SizePlan;
   finance: { taxRateBps: number; taxLabel: string; taxable: Set<string> };
-  /** What a service asks for when booking: its own policy or the form's. `missing`: it names one the rules no longer have. */
-  policyFor: (choice: string | { serviceKey: string; pairId?: string }) => { policy: PaymentPolicy | null; missing: boolean };
+  /**
+   * How a choice is paid: its own policy or the form's, and the company's deposit when neither names one.
+   *  - `missing`: it names a policy the rules no longer have.
+   *  - `openTeam`: the opening hours are offered for it while no ready cleaner fits (settings.ts opensHours).
+   *  - `unpayable`: published before every form took a deposit, by a company that can't take a card yet. It takes requests:
+   *    not free visits, and not a checkout nobody can finish.
+   */
+  policyFor: (choice: string | { serviceKey: string; pairId?: string }) => { policy: PaymentPolicy | null; missing: boolean; openTeam: boolean; unpayable: boolean };
   agreementRule: BookingAgreementRule | null;
   /** This page has terms for each service and state, and none are approved for this choice (or it isn't known yet). */
   agreementGap: "none_approved" | "not_known_yet" | null;
@@ -92,7 +98,7 @@ export type Loaded = {
   /** How full the company's day around this instant is. Read once per day, however many services are priced for it. */
   fullness: (at: number) => Promise<number | undefined>;
   /** Whether times are reserved at all: the company books by capacity, and somebody ready has said when they work or the Owner takes bookings without one. */
-  timesHeld: () => Promise<boolean>;
+  timesHeld: (choice: { serviceKey: string; pairId?: string }, needs: Need[]) => Promise<boolean>;
 };
 
 /** Asks once per key, and hands everybody the same answer. */
@@ -191,6 +197,16 @@ function enrolls(L: Loaded, row: OfferedRow | null, selection: Selection | null)
   return rule;
 }
 
+/** The schedules a customer may pick for a service because each starts by itself (enrolls). A package's days are its own, so it has none to pick. */
+export function startsPlans(L: Loaded, row: OfferedRow): Spec["modifiers"]["recurring"]["options"] {
+  const { recurring } = row.spec.modifiers;
+  if (!recurring.enabled || row.spec.pricing.method === "recurring_package") return [];
+  return recurring.options.filter((option) => enrolls(L, row, { serviceKey: row.service.key, schedule: option.schedule, addOns: [], answers: {} }) !== null);
+}
+
+/** Whether the opening hours are offered for what this session chose while no ready cleaner fits it. */
+export const openTeamFor = (L: Loaded, session: Pick<Doc<"bookingSessions">, "selection">): boolean => L.policyFor(session.selection ?? "").openTeam;
+
 const pairOf = (L: Pick<Loaded, "pairs">, selection: Pick<Selection, "pairId"> | null | undefined): PairRow | null => (selection?.pairId ? (L.pairs.find((row) => row.pair.id === selection.pairId) ?? null) : null);
 
 /** Which agreement this booking signs: the page's one agreement, or the one for the chosen service in the state it is in. */
@@ -219,14 +235,16 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const canEnroll = { card: plansOn && (await savedCardAccount(ctx, company._id)) !== null, agreement: plansOn && (await agreementFitsPlans(ctx, def, settings)) };
   const code = await referralFor(ctx, settings, session);
   const fin = financeSettingsOf(await financeRow(ctx, company._id));
+  const online = await onlinePaymentState(ctx, company._id);
   const policyFor: Loaded["policyFor"] = (choice) => {
     const pair = typeof choice === "string" ? null : pairOf({ pairs }, choice);
-    const id = def.behavior.mode !== "instant" ? null : pair ? pairPolicyId(def, pair.pair) : policyIdFor(def, typeof choice === "string" ? choice : choice.serviceKey);
-    const policy = id ? (settings.paymentPolicies.find((p) => p.id === id) ?? null) : null;
-    return { policy, missing: id !== null && policy === null };
+    const serviceKey = typeof choice === "string" ? choice : choice.serviceKey;
+    const policy = paymentOf(def, settings, pair ? { pair: pair.pair } : { serviceKey });
+    const named = pair ? pairPolicyId(def, pair.pair) : policyIdFor(def, serviceKey);
+    return { policy, missing: def.behavior.mode === "instant" && policy === null, openTeam: opensHours(settings, policy), unpayable: named === null && policy !== null && policy.kind !== "none" && !online.ready };
   };
+  const team = once((id: Id<"companies">) => readyTeam(ctx, id), (id) => id);
   const { rule: agreementRule, gap: agreementGap } = agreementChoice(def, settings, session);
-  const online = await onlinePaymentState(ctx, company._id);
   let eligible: Loaded["eligible"] = { ok: true };
   if (company.suspendedAt) eligible = { ok: false, why: "This company isn't taking online bookings right now." };
   // Booking pages are part of the full plan, not Recruiter (platform review P3-031: a page published before a move to
@@ -263,7 +281,12 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     canPayByCard: online.ready,
     stripeTestMode: online.testMode,
     fullness: once((at: number) => dayFullness(ctx, company, at), (at) => localParts(at, company.timezone).day),
-    timesHeld: once(async () => settings.scheduling.mode === "capacity" && (settings.scheduling.payForPreferred === true || (await anyoneWorks(ctx, company._id))), () => "") as () => Promise<boolean>,
+    timesHeld: async (choice, needs) => {
+      if (settings.scheduling.mode !== "capacity") return false;
+      if (policyFor(choice).openTeam) return true;
+      const ready = await team(company._id);
+      return ready.length > 0 && needs.every((need) => canStaff(ready, need));
+    },
   };
 }
 
@@ -296,9 +319,12 @@ function choiceReason(session: Doc<"bookingSessions">, L: Loaded, row: OfferedRo
   if (L.def.behavior.mode === "walkthrough_request") return "walkthrough";
   const gap = row && (selection?.serviceKey !== session.selection?.serviceKey || selection?.pairId !== session.selection?.pairId) ? agreementChoice(L.def, L.settings, { address: session.address, selection: { serviceKey: row.service.key, addOns: [], answers: {}, ...(selection?.pairId ? { pairId: selection.pairId } : {}) } }).gap : L.agreementGap;
   if (gap === "none_approved") return "agreement";
+  // Somebody whose money is here or on its way isn't sent back to asking because the company's card payments stopped since.
+  if (L.policyFor(selection ?? row?.service.key ?? "").unpayable && !moneyMoving(session)) return "unpayable";
   const second = pairOf(L, selection)?.second.spec;
   if ([row?.spec, ...(second ? [second] : [])].some((spec) => sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea, spec))) return "size";
   if (row && instantBlocker(row.spec, selection) && !enrolls(L, row, selection)) return row.spec.pricing.method === "custom_quote" ? "service" : "recurring";
+  if (row && session.selection?.serviceKey === row.service.key && detailNeedsPerson(row.spec, session.answers)) return "answer";
   if (quote?.outcome === "walkthrough") return "needs_walkthrough";
   if (quote?.outcome === "estimate" && !quote.awaitingDate) return "estimated_price";
   return null;
@@ -629,12 +655,18 @@ export async function agreementFor(ctx: Ctx, session: Doc<"bookingSessions">, L:
   return prepareAgreement(ctx, L.company._id, L.agreementRule, agreementFacts(session, L, quote));
 }
 
+/** Everything asked with the address: the form's own questions, then what the chosen service still must know. */
+export function questionsOf(session: Doc<"bookingSessions">, L: Loaded): CustomQuestion[] {
+  const row = rowOf(L, session.selection);
+  return [...L.def.behavior.questions, ...(row ? detailQuestions(L.def, row.spec, { home: session.home, answers: session.selection!.answers }) : [])];
+}
+
 /** Whether the customer has given everything the booking needs, apart from price, time, signature and payment. */
 export function answersComplete(session: Doc<"bookingSessions">, L: Loaded, request: boolean): boolean {
   if (!session.contact || !session.postalCode) return false;
   if (!request && !sizeComplete(L.plan, session.home)) return false;
   if (!session.address) return false;
-  const questions = visibleQuestions(L.def.behavior.questions, { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode });
+  const questions = visibleQuestions(questionsOf(session, L), { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode });
   for (const q of questions) {
     if (!q.required) continue;
     if (q.purpose === "access") {
@@ -787,15 +819,14 @@ export type OfferView = {
   outcomeFor: Outcome;
   /** Why choosing this sends a request, or null. The same words as `outcomeFor.why`. */
   request: string | null;
-  extras: { id: string; label: string; priceCents: number; per: "visit" | "item" | "hour"; itemWord: string | null; max: number; included: boolean }[];
-  conditions: { id: string; label: string }[];
-  frequencies: { schedule: string; label: string; discount: string }[];
+  /** The schedules this one can start by itself (Services' own options), where the Owner turned that on. Absent otherwise: nothing else is asked. */
+  frequencies?: { schedule: string; label: string; discount: string }[];
   /** Choosing this as it is now starts a plan: what comes after today's amount, and which other service its first visit is. */
   plan: { then: string; first: string | null } | null;
   /** Services a plan of this one can start with instead. */
   firsts: { serviceKey: string; name: string }[];
-  questions: { id: string; label: string; kind: "number" | "choice" | "yes_no" | "text"; required: boolean; options: string[] }[];
-  unitWord: string | null;
+  /** What booking this pays, in words, also before the price is known. Null for a request. */
+  pays: { later: boolean; words: string } | null;
   /** A focused clean: the spaces a customer picks from, in order. Empty for every other service. */
   spaces: { id: string; label: string; priceCents: number; max: number }[];
   /** What still has to be chosen on the card before it has a price, first one first. */
@@ -844,7 +875,8 @@ async function offerOutcome(session: Doc<"bookingSessions">, L: Loaded, row: Off
   const reason = choiceReason(session, L, row, pairId ? choice : own, quote);
   // A date-less price is worked out as if nothing else moved it, so its deposit is only what it would be.
   const about = quote.awaitingDate && quote.grandTotalCents !== null ? dueNow(quote.policy ?? L.policyFor(choice).policy, quote.grandTotalCents) : quote.dueNowCents;
-  const held = time ? !time.preferredOnly : await L.timesHeld();
+  const visit = (part: Pick<SessionQuote, "crew" | "elapsedMinutes" | "windowMinutes">, spec: Spec | undefined): Need => ({ crew: part.crew, skills: spec?.team.skills ?? [], postalCode: session.postalCode ?? "", elapsedMinutes: part.elapsedMinutes, windowMinutes: part.windowMinutes });
+  const held = time ? !time.preferredOnly : await L.timesHeld(choice, [visit(quote, row.spec), ...(quote.pair ? [visit(quote.pair.second, offeredRow(L, quote.pair.second.serviceKey)?.spec)] : [])]);
   return describeOutcome({
     unavailable: reason === null && L.policyFor(choice).missing,
     reason: reason ?? (held || quote.outcome === "incomplete" ? null : "preferred_time"),
@@ -873,7 +905,8 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
     const pendingDate = quote.grandTotalCents !== null && !dated && (quote.awaitingDate === true || (quote.outcome === "firm" && (two ? [two.first, two.second].some((r) => priceNeedsDate(r.spec, null)) : priceNeedsDate(spec, L.def.behavior.promotionId) || priceNeedsDate(spec, L.referral?.promotionId ?? null))));
     const outcome = await offerOutcome(session, L, row, quote, pendingDate, pairId);
     const request = outcome.kind === "request";
-    const repeats = !two && spec.modifiers.recurring.enabled && spec.pricing.method !== "recurring_package";
+    const frequencies = two ? [] : startsPlans(L, row).map((option) => ({ schedule: option.schedule, label: scheduleLabel(option.schedule), discount: discountWords(option.discount) }));
+    const paid = L.policyFor({ serviceKey: row.service.key, ...(pairId ? { pairId } : {}) }).policy;
     const tasks = (of: OfferedRow) => of.spec.included.map((item) => (item.section ? `${item.section}: ${item.label}` : item.label));
     const nameOf = (of: OfferedRow) => of.offered.displayName || of.spec.name;
     out.push({
@@ -902,15 +935,10 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
       pendingDate,
       outcomeFor: outcome,
       request: outcome.why,
-      extras: L.def.services.showExtras
-        ? spec.addOns.map((a) => ({ id: a.id, label: a.label, priceCents: a.priceCents, per: a.per, itemWord: a.itemWord ?? null, max: a.maxQuantity, included: Boolean(a.coversItemId && spec.included.some((i) => i.id === a.coversItemId)) }))
-        : [],
-      conditions: spec.modifiers.condition.enabled ? spec.modifiers.condition.levels.map((l) => ({ id: l.id, label: l.label })) : [],
       plan: quote.plan ? { then: planThen(quote.plan), first: quote.plan.firstKey ?? null } : null,
       firsts: !two && row.offered.repeat?.firstKey && spec.pricing.method !== "recurring_package" && capabilityOn(L.settings, "plans") ? L.firsts.filter((r) => r.service.key === row.offered.repeat!.firstKey).map((r) => ({ serviceKey: r.service.key, name: nameOf(r) })) : [],
-      frequencies: L.def.services.showFrequencies && repeats ? spec.modifiers.recurring.options.map((o) => ({ schedule: o.schedule, label: scheduleLabel(o.schedule), discount: discountWords(o.discount) })) : [],
-      questions: spec.questions.map((qq) => ({ id: qq.id, label: qq.label, kind: qq.kind, required: qq.required, options: qq.options })),
-      unitWord: spec.pricing.method === "per_unit" ? spec.pricing.unitWord : null,
+      ...(frequencies.length ? { frequencies } : {}),
+      pays: request || !paid ? null : { later: paid.kind === "none", words: policyWords(paid) },
       spaces: spacesOf(spec).map((space) => ({ id: space.id, label: space.label, priceCents: space.unitCents, max: space.maxQuantity })),
       needs: choicesNeeded(spec, own),
       savings: savingsOf(spec, quote, L, row.service.key),
@@ -960,7 +988,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     session.status === "cancelled"
       ? null
       : paidFor || session.paymentState === "simulated"
-      ? describeOutcome({ reason: null, pendingDate: false, reserves: session.capacityState === "held" || session.capacityState === "committed", quote: quote ? { outcome: quote.outcome, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, balanceCents: quote.balanceCents, balanceTerms: quote.policy?.balanceTerms ?? "" } : null, payment: { state: session.paymentState, paidCents, needsPerson: session.status === "needs_attention" } })
+      ? describeOutcome({ reason: null, pendingDate: false, reserves: session.capacityState === "held" || session.capacityState === "committed", quote: quote ? { outcome: quote.outcome, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, creditCents: quote.creditCents, balanceCents: quote.balanceCents, balanceTerms: quote.policy?.balanceTerms ?? "" } : null, payment: { state: session.paymentState, paidCents, needsPerson: session.status === "needs_attention" } })
       : reason
         ? describeOutcome({ reason, why: whyWords(L, reason, quote), pendingDate: false, reserves: false, quote: null })
         : (chosen?.outcomeFor ?? null);
@@ -1049,7 +1077,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     address: session.address ?? null,
     answers: session.answers,
     accessSaved: Boolean(session.accessNotes),
-    questions: visibleQuestions(L.def.behavior.questions, { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode }),
+    questions: visibleQuestions(questionsOf(session, L), { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode }),
     agreement: L.agreementRule && !request
       ? {
           required: true,

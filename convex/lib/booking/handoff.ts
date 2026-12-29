@@ -38,7 +38,7 @@ import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
 import { moneyMoving } from "./checkout";
-import { addressLine, customerName, finishReason, load, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded } from "./session";
+import { addressLine, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
 import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
@@ -166,7 +166,7 @@ function instructions(session: Doc<"bookingSessions">, L: Loaded, customer: Doc<
   if (customer && contact && (customer.name.trim().toLowerCase() !== customerName(session).trim().toLowerCase() || (contact.phone && digits(customer.phone) !== digits(contact.phone)))) {
     lines.push(`Booked as ${customerName(session)}, ${contact.phone} (differs from the customer record: check before calling).`);
   }
-  for (const q of L.def.behavior.questions) {
+  for (const q of questionsOf(session, L)) {
     const answer = session.answers[q.id];
     if (answer === undefined || q.purpose === "access") continue;
     lines.push(`${q.label}: ${Array.isArray(answer) ? answer.join(", ") : String(answer)}`);
@@ -207,7 +207,7 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
       const at = want.visit === 2 ? session.followUp! : time;
       if (!holdLive(at.holdId ? await ctx.db.get(at.holdId) : null)) missing.push(want);
     }
-    const again = missing.length ? await acquireHolds(ctx, { company, sessionId, wants: missing, holdMinutes: 10, openTeam: L.settings.scheduling.payForPreferred }) : null;
+    const again = missing.length ? await acquireHolds(ctx, { company, sessionId, wants: missing, holdMinutes: 10, openTeam: openTeamFor(L, session) }) : null;
     if (again?.ok) {
       const holdOf = (visit: 1 | 2) => again.holds[missing.findIndex((want) => want.visit === visit)];
       await ctx.db.patch(sessionId, {

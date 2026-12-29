@@ -35,7 +35,7 @@ import {
   type SectionId,
   type StepId,
 } from "../../../../convex/lib/booking/definition";
-import { policyWords } from "../../../../convex/lib/booking/settings";
+import { paymentFor, policyWords } from "../../../../convex/lib/booking/settings";
 import { contrast } from "@/components/booking/theme";
 import { PairList, PairPanel } from "./pair-panel";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
@@ -278,8 +278,6 @@ function ServicesPanel({ def, change, data }: Props) {
         <Select value={def.services.featuredKey ?? ""} onValueChange={(next) => change((d) => void (d.services.featuredKey = (next ?? "") || null))} options={def.services.offered.map((o) => ({ value: o.serviceKey, label: o.displayName || data.services.find((s) => s.key === o.serviceKey)?.name || o.serviceKey }))} emptyLabel="None" placeholder="None" searchable="auto" />
       </Field>
       <PairList def={def} change={change} data={data} />
-      <Toggle label="Show extras on the selected card" checked={def.services.showExtras} onChange={(v) => change((d) => void (d.services.showExtras = v))} />
-      <Toggle label="Show recurring schedules" description="Choosing one sends you a request, or starts the plan online where a service's card is set to." checked={def.services.showFrequencies} onChange={(v) => change((d) => void (d.services.showFrequencies = v))} />
     </Panel>
   );
 }
@@ -300,34 +298,27 @@ function OnThePage({ note }: { note?: NonNullable<BuilderData["offers"]>[string]
 }
 
 const INHERIT = "form";
-const NOTHING = "none";
 
-/** What this service asks for when it is booked. "Same as the form" and "nothing" are different choices, and say so. */
+/** What this service asks for when it is booked: the form's payment, or one of the company's own policies. */
 function ServicePayment({ def, change, data, index }: Omit<Props, "selected"> & { index: number }) {
-  const own = def.services.offered[index].paymentPolicyId;
+  const own = def.services.offered[index].paymentPolicyId ?? undefined;
   const policies = data.settings.paymentPolicies;
-  const form = policies.find((p) => p.id === def.behavior.paymentPolicyId);
+  const form = paymentFor(def.behavior, data.settings);
   const chosen = own === undefined ? form : policies.find((p) => p.id === own);
-  const gone = Boolean(own) && !chosen;
-  const hint = gone
-    ? "The policy this service used was removed from the booking rules. Customers can't book it until you choose another."
-    : own === null
-      ? "Nothing is charged online for this service, whatever the form asks."
-      : chosen
-        ? policyWordsFor(chosen)
-        : "Nothing is charged online; the visit is invoiced as usual.";
+  const gone = own !== undefined && !chosen;
+  const hint = gone ? "The policy this service used was removed from the booking rules. Customers can't book it until you choose another." : chosen ? policyWordsFor(chosen) : undefined;
   return (
     <Field label="Payment for this service" hint={hint}>
       <Select
-        value={own === undefined ? INHERIT : own === null ? NOTHING : `policy:${own}`}
+        value={own === undefined ? INHERIT : `policy:${own}`}
         onValueChange={(next) =>
           change((d) => {
             const card = d.services.offered[index];
             if (!next || next === INHERIT) delete card.paymentPolicyId;
-            else card.paymentPolicyId = next === NOTHING ? null : next.slice("policy:".length);
+            else card.paymentPolicyId = next.slice("policy:".length);
           })
         }
-        options={[{ value: INHERIT, label: `Same as the form (${form?.label ?? "no payment online"})` }, { value: NOTHING, label: "No payment online" }, ...policies.map((p) => ({ value: `policy:${p.id}`, label: p.label }))]}
+        options={[{ value: INHERIT, label: `Same as the form${form ? ` (${form.label})` : ""}` }, ...policies.map((p) => ({ value: `policy:${p.id}`, label: p.label }))]}
         searchable="auto"
       />
     </Field>
@@ -376,7 +367,9 @@ function CardLink({ def, data, serviceKey, frequencies }: { def: Definition; dat
   const [every, setEvery] = useState("");
   const [copied, setCopied] = useState(false);
   if (!data.url) return <p className="text-sm text-muted-foreground">Publish this form to get a link that opens it with this service chosen.</p>;
-  const url = `${data.url}?${new URLSearchParams({ service: serviceKey, ...(size ? { size } : {}), ...(every && def.services.showFrequencies ? { every } : {}) }).toString()}`;
+  // A schedule is only something to pick where choosing one starts a plan online.
+  const repeats = frequencies.length > 0 && data.settings.capabilities?.plans === true && def.services.offered.some((o) => o.serviceKey === serviceKey && o.repeat);
+  const url = `${data.url}?${new URLSearchParams({ service: serviceKey, ...(size ? { size } : {}), ...(every && repeats ? { every } : {}) }).toString()}`;
   const sizes = (data.sizeCards ?? []).filter((card) => !card.key.endsWith("-custom"));
   return (
     <Disclosure title="Link to this service" summary="For ads, texts and your website">
@@ -386,7 +379,7 @@ function CardLink({ def, data, serviceKey, frequencies }: { def: Definition; dat
             <Select value={size} onValueChange={(next) => setSize(next ?? "")} options={sizes.map((card) => ({ value: card.key, label: card.label }))} emptyLabel="They choose" placeholder="They choose" searchable="auto" />
           </Field>
         ) : null}
-        {frequencies.length && def.services.showFrequencies ? (
+        {repeats ? (
           <Field label="How often">
             <Select value={every} onValueChange={(next) => setEvery(next ?? "")} options={frequencies.map((f) => ({ value: f.schedule, label: f.label }))} emptyLabel="They choose" placeholder="They choose" searchable="auto" />
           </Field>
@@ -762,8 +755,8 @@ function PolicyLinks({ def, change }: Pick<Props, "def" | "change">) {
 
 function BehaviorPanel({ def, change, data }: Props) {
   const b = def.behavior;
-  const policy = data.settings.paymentPolicies.find((p) => p.id === b.paymentPolicyId);
-  const missingPolicy = b.paymentPolicyId !== null && !policy;
+  const policy = paymentFor(b, data.settings) ?? undefined;
+  const missingPolicy = b.mode === "instant" && !policy;
   const provider = data.inherited.paymentProvider === "square" ? "Square" : "Stripe";
   const promotions = data.services.filter((s) => def.services.offered.some((o) => o.serviceKey === s.key)).flatMap((s) => s.promotions.map((p) => ({ ...p, service: s.name })));
   return (
@@ -782,13 +775,13 @@ function BehaviorPanel({ def, change, data }: Props) {
         })}
       />
       {b.mode === "instant" ? (
-        <Field label="Payment when booking" hint={policy ? policyWordsFor(policy) : missingPolicy ? "The policy this form used was removed from the booking rules." : "Nothing is charged online; the visit is invoiced as usual."}>
-          <Select value={b.paymentPolicyId ?? ""} onValueChange={(next) => change((d) => void (d.behavior.paymentPolicyId = (next ?? "") || null))} options={data.settings.paymentPolicies.map((p) => ({ value: p.id, label: p.label }))} emptyLabel="No payment online" placeholder="No payment online" searchable="auto" />
+        <Field label="Payment when booking" hint={policy ? policyWordsFor(policy) : missingPolicy ? "The policy this form used was removed from the booking rules." : undefined}>
+          <Select value={policy?.id ?? ""} onValueChange={(next) => change((d) => void (d.behavior.paymentPolicyId = (next ?? "") || null))} options={data.settings.paymentPolicies.map((p) => ({ value: p.id, label: p.label }))} placeholder="Choose how customers pay" searchable="auto" />
         </Field>
       ) : (
         <p className="text-sm text-muted-foreground">A request doesn&apos;t collect payment. To take a card when customers book, choose &ldquo;Book instantly&rdquo;.</p>
       )}
-      {b.mode === "instant" && missingPolicy ? <Notice tone="warning" title="Choose how customers pay">Customers can&apos;t finish booking with a policy that no longer exists. Choose another one, or no payment online, then publish.</Notice> : null}
+      {b.mode === "instant" && missingPolicy ? <Notice tone="warning" title="Choose how customers pay">Customers can&apos;t finish booking with a policy that no longer exists. Choose another one, then publish.</Notice> : null}
       {b.mode === "instant" && policy && policy.kind !== "none" ? (
         data.inherited.canPayByCard ? (
           <p className="text-sm text-muted-foreground">

@@ -329,6 +329,7 @@ async function permissionAnswer(ctx: Ctx, input: PolicyInput, address: string): 
   // When several people share an address, every one of them must have agreed: one person's withdrawal stands.
   for (const recipient of recipients) {
     const row = await currentPermission(ctx, input.companyId, recipient, input.channel, input.category);
+    if (row?.status === "withdrawn" && row.numberChanged) return no("no_permission", "This person's phone number changed, and they haven't agreed to texts on the new one yet.");
     if (!row || row.status !== "granted") return no("no_permission", `There is no recorded permission to send ${what} to this person.`);
     if (row.source === "import") return no("no_permission", `There is no recorded permission to send ${what} to this person. An imported contact is not permission.`);
     if (input.channel === "sms" && input.category === "marketing" && !row.disclosureId && !row.disclosureText) {

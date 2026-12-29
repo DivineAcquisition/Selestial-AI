@@ -405,7 +405,10 @@ export function SizeStep() {
   const [baths, setBaths] = useState<number | undefined>(bathroomsOf(home));
   const [beds, setBeds] = useState(home.beds !== undefined ? String(home.beds) : "");
 
+  const [units, setUnits] = useState(home.units !== undefined ? String(home.units) : "");
+
   if (!plan) return null;
+  const typed = plan.area?.kind === "input" || plan.rooms || plan.beds || plan.units !== null;
   const cards = plan.area?.kind === "cards" ? plan.area : null;
 
   const save = async (facts: Parameters<typeof actions.setHome>[0], advance: boolean) => {
@@ -424,16 +427,18 @@ export function SizeStep() {
   const roomsReady = !plan.rooms || (bedrooms !== undefined && baths !== undefined);
   const areaReady = !plan.area || (cards ? Boolean(home.sizeKey) : Number(area) > 0);
   const bedsReady = !plan.beds || Number(beds) > 0;
-  const ready = roomsReady && areaReady && bedsReady;
+  const unitsReady = !plan.units?.required || Number(units) > 0;
+  const ready = roomsReady && areaReady && bedsReady && unitsReady;
   const pickCard = async (key: string) => {
     // A card alone answers everything: go straight on, as the reference does.
-    await save({ sizeKey: key }, !plan.rooms && !plan.beds);
+    await save({ sizeKey: key }, !typed);
   };
   const finish = async () => {
     const facts: Parameters<typeof actions.setHome>[0] = {};
     if (plan.area?.kind === "input") facts.area = Number(area);
     if (plan.rooms && bedrooms !== undefined && baths !== undefined) Object.assign(facts, { bedrooms }, bathroomFacts(baths));
     if (plan.beds) facts.beds = Number(beds);
+    if (plan.units && Number(units) > 0) facts.units = Number(units);
     await save(facts, true);
   };
 
@@ -486,15 +491,22 @@ export function SizeStep() {
           </Field>
         </div>
       ) : null}
+      {plan.units !== null ? (
+        <div className="bk-card mx-auto mb-6 max-w-md p-5">
+          <Field id="bk-units" label={`How many ${plan.units.word}s?`} required={plan.units.required} help={plan.units.required ? undefined : `Only for ${plan.units.services.join(" or ")}.`}>
+            <input id="bk-units" className="bk-input text-center text-lg" inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value.replace(/\D/g, "").slice(0, 2))} />
+          </Field>
+        </div>
+      ) : null}
       {error ? <Notice tone="bad" title={error} /> : null}
-      {plan.area?.kind === "input" || plan.rooms || plan.beds ? (
+      {typed ? (
         <div className="hidden justify-center @3xl:flex">
           <button type="button" disabled={!ready || busy} onClick={() => void finish()} className="bk-btn h-12 min-w-[220px] px-8 text-base">
             {busy ? "Saving…" : copy.button || "Continue"}
           </button>
         </div>
       ) : null}
-      <BottomBar onBack={back ?? undefined} onContinue={plan.area?.kind === "input" || plan.rooms || plan.beds ? () => void finish() : home.sizeKey ? next : undefined} continueLabel={copy.button || "Continue"} disabled={!ready} busy={busy} />
+      <BottomBar onBack={back ?? undefined} onContinue={typed ? () => void finish() : home.sizeKey ? next : undefined} continueLabel={copy.button || "Continue"} disabled={!ready} busy={busy} />
       {view && view.requestWords && home.area && !oversize ? (
         <div className="mx-auto mt-4 max-w-xl">
           <Pill tone="muted">{view.requestWords}</Pill>

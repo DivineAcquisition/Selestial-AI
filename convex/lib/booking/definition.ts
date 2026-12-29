@@ -230,6 +230,7 @@ export const definitionValidator = v.object({
     /** Two visits sold as one purchase (pairs.ts). Shown while the booking rules allow it. */
     pairs: v.optional(v.array(pairOfferValidator)),
     /** Show the extras of a selected service. */
+    /** Not used since a chosen service is followed only by a date and a time. Kept because saved forms carry them. */
     showExtras: v.boolean(),
     showFrequencies: v.boolean(),
   }),

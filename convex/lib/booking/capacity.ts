@@ -43,7 +43,7 @@ export type Demand = { span: Span; crew: number; holdId?: Id<"bookingHolds"> };
 
 /** `through`, when a read was cut short: where what was read ends. Nothing reaching past it is offered. */
 export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string; through?: number;
-  /** No ready cleaner, and the Owner takes bookings anyway: every visit already made, so one more is offered only where there is none. */
+  /** No ready cleaner who fits, and the Owner takes bookings anyway: every visit already made, so one more is offered only where there is none. */
   openTeam?: Span[] };
 
 /**
@@ -52,7 +52,7 @@ export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinute
  * its cleaner just the same (platform review P2-086). Only live visits and holds are read, nearest first, up to
  * `visits` of each; when a read is cut short, `through` says where it stopped (platform review P3-066).
  */
-export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number, options: { visits?: number; openTeam?: boolean } = {}): Promise<Supply> {
+export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number, options: { visits?: number; openTeam?: boolean; need?: Need | null } = {}): Promise<Supply> {
   const tz = company.timezone;
   const bufferMinutes = dispatchSettings(company).travelBufferMinutes;
   const buffer = bufferMinutes * MINUTE;
@@ -126,7 +126,19 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
     }
     cleaners.push({ id: cleaner._id, skills: cleaner.skills, areas: cleaner.serviceAreas.map(normalizePostalCode), windows: windows.map((w) => ({ weekday: w.weekday, startMinute: w.startMinute, endMinute: w.endMinute })), off, busy: busyByCleaner.get(cleaner._id) ?? [] });
   }
-  return { cleaners, demand, bufferMinutes, timezone: tz, ...(Number.isFinite(through) ? { through } : {}), ...(options.openTeam && !cleaners.length ? { openTeam: visits } : {}) };
+  // A visit this team could never do, on any day, is the same as having nobody: offered as such, not as a full calendar.
+  const staffed = options.need && !canStaff(cleaners, options.need) ? [] : cleaners;
+  return { cleaners: staffed, demand, bufferMinutes, timezone: tz, ...(Number.isFinite(through) ? { through } : {}), ...(options.openTeam && !staffed.length ? { openTeam: visits } : {}) };
+}
+
+/**
+ * Whether enough ready cleaners fit this visit at all, before looking at any day: the service's skills, the postal code,
+ * and a working window long enough. When too few do, every day would read as full for good.
+ */
+export function canStaff(cleaners: readonly Pick<CleanerSupply, "skills" | "areas" | "windows">[], need: Need): boolean {
+  const postal = normalizePostalCode(need.postalCode);
+  const minutes = need.windowMinutes + need.elapsedMinutes;
+  return cleaners.filter((c) => need.skills.every((skill) => c.skills.includes(skill)) && c.areas.includes(postal) && c.windows.some((w) => w.endMinute - w.startMinute >= minutes)).length >= need.crew;
 }
 
 /** The local midnight a YYYY-MM-DD names, on the company's clock. */
@@ -175,25 +187,28 @@ export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"b
   return free - taken;
 }
 
-/** True when times can be held: a ready cleaner has said when they work, or the Owner takes bookings without one. */
+/** True when times can be held: ready cleaners who fit the visit have said when they work, or the Owner takes bookings without them. */
 export function hasSupply(supply: Supply): boolean {
   return supply.cleaners.length > 0 || supply.openTeam !== undefined;
 }
 
-/** The same answer without reading any visits: for a page that only needs to know whether times are reserved at all. */
-export async function anyoneWorks(ctx: QueryCtx, companyId: Id<"companies">): Promise<boolean> {
+/** Ready cleaners who have said when they work, with what decides whether they fit a visit at all (canStaff). No calendar is read. */
+export async function readyTeam(ctx: QueryCtx, companyId: Id<"companies">): Promise<Pick<CleanerSupply, "skills" | "areas" | "windows">[]> {
   const ready = await ctx.db
     .query("cleaners")
     .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "ready"))
     .take(300);
-  for (const cleaner of ready) {
-    const window = await ctx.db
-      .query("availabilityWindows")
-      .withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleaner._id))
-      .first();
-    if (window) return true;
-  }
-  return false;
+  const team = await Promise.all(
+    ready.map(async (cleaner) => ({
+      skills: cleaner.skills,
+      areas: cleaner.serviceAreas.map(normalizePostalCode),
+      windows: await ctx.db
+        .query("availabilityWindows")
+        .withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleaner._id))
+        .take(50),
+    })),
+  );
+  return team.filter((cleaner) => cleaner.windows.length > 0);
 }
 
 export type Slot = { startsAt: number; label: string; windowLabel: string; period: "morning" | "afternoon" | "evening"; available: boolean };
@@ -267,7 +282,7 @@ export async function acquireHolds(
   const spans = input.wants.map((want) => occupied(want.startsAt, want.need));
   for (const [i, want] of input.wants.entries()) {
     const span = spans[i]!;
-    const supply = await loadSupply(ctx, input.company, span.startsAt - MINUTE, span.endsAt + MINUTE, { openTeam: input.openTeam });
+    const supply = await loadSupply(ctx, input.company, span.startsAt - MINUTE, span.endsAt + MINUTE, { openTeam: input.openTeam, need: want.need });
     // The other time in this same request needs its own crew, though it has no hold yet.
     supply.demand.push(...input.wants.flatMap((other, k) => (k === i ? [] : [{ span: spans[k]!, crew: other.need.crew, holdId: `want-${k}` as Id<"bookingHolds"> }])));
     if (spareCrew(supply, span, want.need, replaced.map((hold) => hold._id)) < want.need.crew) return { ok: false, visit: want.visit ?? 1, why: "That time was just taken. Please choose another." };

@@ -63,7 +63,7 @@ export function PairPanel({ def, change, data, pairId }: Props & { pairId: strin
   const set = (patch: Partial<PairOffer>) => change((d) => void Object.assign(d.services.pairs![index]!, patch));
   const note = data.offers?.[`pair:${pairId}`];
   const policies = data.settings.paymentPolicies;
-  const own = pair.paymentPolicyId;
+  const own = pair.paymentPolicyId ?? undefined;
   return (
     <div className="space-y-4">
       {note ? (
@@ -91,13 +91,13 @@ export function PairPanel({ def, change, data, pairId }: Props & { pairId: strin
       <p className="text-sm text-muted-foreground">Counted in days on your company&apos;s calendar: {daysWords(pair)} after the first visit. The form&apos;s own promotion isn&apos;t added to these discounts, and a service&apos;s discount limit and minimum still hold.</p>
       <Field label="Payment for this offer" hint="A deposit is worked out on both visits together.">
         <Select
-          value={own === undefined ? "form" : own === null ? "none" : `policy:${own}`}
+          value={own === undefined ? "form" : `policy:${own}`}
           onValueChange={(next) => change((d) => {
             const row = d.services.pairs![index]!;
             if (!next || next === "form") delete row.paymentPolicyId;
-            else row.paymentPolicyId = next === "none" ? null : next.slice("policy:".length);
+            else row.paymentPolicyId = next.slice("policy:".length);
           })}
-          options={[{ value: "form", label: "Same as the first service" }, { value: "none", label: "No payment online" }, ...policies.map((p) => ({ value: `policy:${p.id}`, label: p.label }))]}
+          options={[{ value: "form", label: "Same as the first service" }, ...policies.map((p) => ({ value: `policy:${p.id}`, label: p.label }))]}
           searchable="auto"
         />
       </Field>

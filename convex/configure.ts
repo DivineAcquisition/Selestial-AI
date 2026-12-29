@@ -563,6 +563,7 @@ async function buildBooking(ctx: Access, row: Doc<"configOutputs">, inputs: Inpu
       def.services.comparison.rows = [...labels.entries()].slice(0, 30).map(([label, entry]) => ({ label: label.slice(0, 120), group: entry.group.slice(0, 80), included: [...entry.included] }));
     }
     def.behavior.mode = mode;
+    // Null is the company's own deposit when the page books instantly (lib/booking/settings.ts paymentFor).
     def.behavior.paymentPolicyId = null;
     // The schedule the owner asked for, in the words a customer reads. Never a price, a discount or a claim.
     if (inputs.cadence && kind === "residential") {

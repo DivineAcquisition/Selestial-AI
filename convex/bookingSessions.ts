@@ -28,7 +28,7 @@ import { bathroomsOk, choicesNeeded, ROOM_LIMITS, sizeNeedsRequest, waitlistWord
 import { earliestOn, sameDayOpen, termsAccepted } from "./lib/booking/sameDay";
 import { spacesOf } from "./lib/services/spaces";
 import { checkBookingPayment, startBookingPayment } from "./lib/booking/payments";
-import { autopayOffer, choiceQuote, currentArea, finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
+import { autopayOffer, choiceQuote, currentArea, finishReason, inArea, load, openTeamFor, questionsOf, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
 import { capabilityOn } from "./lib/booking/capabilities";
 import { canEmail } from "./lib/booking/mailbox";
 import { queueCreditCode } from "./lib/booking/messages";
@@ -100,7 +100,7 @@ export const days = bookingQuery({
     const tz = company.timezone;
     const { now, earliest, until } = args.visit === 2 ? secondWindow(L, session, quote) : window(L);
     // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
-    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ, openTeam: L.settings.scheduling.payForPreferred }) : null;
+    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ, openTeam: openTeamFor(L, session), need: n }) : null;
     const capacity = Boolean(supply && hasSupply(supply)) && requestReason(session, L, quote) === null;
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);
@@ -138,7 +138,7 @@ export const slots = bookingQuery({
     const mine = (args.visit === 2 ? session.followUp : session.schedule)?.holdId;
     const starts = candidateStarts({ date: args.date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest: from.at, need: n, timezone: tz }).filter((at) => at < until);
     const capacity = L.settings.scheduling.mode === "capacity" && requestReason(session, L, quote) === null;
-    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
+    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR, { openTeam: openTeamFor(L, session), need: n }) : null;
     const counting = Boolean(supply && hasSupply(supply));
     if (from.sameDay && !counting) return [];
     // A time on a busy block of the Owner's Google Calendar is shown as taken (convex/lib/google/busy.ts).
@@ -284,7 +284,7 @@ const number = (value: number | undefined, label: string, max: number, step = 1)
 };
 
 export const setHome = bookingMutation({
-  args: { sizeKey: v.optional(v.string()), area: v.optional(v.number()), bedrooms: v.optional(v.number()), bathrooms: v.optional(v.number()), halfBaths: v.optional(v.number()), beds: v.optional(v.number()) },
+  args: { sizeKey: v.optional(v.string()), area: v.optional(v.number()), bedrooms: v.optional(v.number()), bathrooms: v.optional(v.number()), halfBaths: v.optional(v.number()), beds: v.optional(v.number()), units: v.optional(v.number()) },
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const L = await load(ctx, ctx.session, ctx.company);
@@ -308,6 +308,10 @@ export const setHome = bookingMutation({
       home.halfBaths = number(args.halfBaths ?? 0, "Half baths", 5);
     }
     if (args.beds !== undefined) home.beds = number(args.beds, "Beds", 40);
+    if (args.units !== undefined) {
+      if (!Number.isInteger(args.units) || args.units < 1 || args.units > 100) throw userError("Choose how many.");
+      home.units = args.units;
+    }
     await ctx.db.patch(ctx.session._id, { home });
     // The time is held again for the visit's new length and crew, or let go (lib/booking/holding.ts settleTime).
     const after = await recalc(ctx, ctx.session._id);
@@ -403,7 +407,7 @@ export const chooseTime = bookingMutation({
     if (!starts.includes(args.startsAt) || args.startsAt >= until) throw userError("That time can't be booked. Please choose another.");
     const span = { startsAt: args.startsAt, endsAt: args.startsAt + n.elapsedMinutes * 60_000 };
     if (isBusy(await calendarBusy(ctx, ctx.companyId, span.startsAt, span.endsAt), span)) return { ok: false, why: "That time was just taken. Please choose another." };
-    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
+    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR, { openTeam: openTeamFor(L, ctx.session), need: n }) : null;
     const counting = Boolean(supply && hasSupply(supply)) && requestReason(wanted, L, quote) === null;
     // Nobody to keep today for: it isn't sold as a request, with or without its charge.
     if (!counting && from?.sameDay) return { ok: false, why: "Today can't be reserved. Please choose another day." };
@@ -523,7 +527,7 @@ export const setDetails = bookingMutation({
     const answers: Doc<"bookingSessions">["answers"] = {};
     const access: string[] = [];
     const accessAnswered: string[] = [];
-    for (const q of L.def.behavior.questions) {
+    for (const q of questionsOf(ctx.session, L)) {
       const raw = args.answers[q.id];
       const value = checkAnswer(q, raw);
       if (value === null) continue;

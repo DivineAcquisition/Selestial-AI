@@ -31,7 +31,7 @@ import { blockersOf, catalogOf, FIX_LINKS, readiness, offerNotes } from "./lib/b
 import { capabilitiesValidator } from "./lib/booking/capabilities";
 import { bookingAgreementValidator, paymentPolicyValidator, referralRuleValidator, sameDayValidator } from "./lib/booking/schema";
 import { policiesUsed } from "./lib/booking/logic";
-import { bookingSettingsOf, normalizeSettings, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS } from "./lib/booking/settings";
+import { bookingSettingsOf, normalizeSettings, paymentFor, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS, withDeposit } from "./lib/booking/settings";
 import { unsubscribeLinksConfigured } from "./lib/booking/unsubscribe";
 import { customerName } from "./lib/booking/session";
 import { newToken, OPEN_SESSION_LIFE, tokenHash } from "./lib/booking/tokens";
@@ -94,9 +94,9 @@ const CATEGORY_FOR: Record<ExperienceKind, Category[]> = {
  */
 export async function starterDefinition(ctx: QueryCtx, companyId: Id<"companies">, kind: ExperienceKind): Promise<Definition> {
   const def = defaultDefinition(kind);
-  // One payment policy is the company's answer to how customers pay, so a new form starts with it. With several, a person picks.
-  const policies = (await settingsRow(ctx, companyId))?.paymentPolicies ?? [];
-  if (def.behavior.mode === "instant" && policies.length === 1) def.behavior.paymentPolicyId = policies[0].id;
+  // A new form that books instantly starts with the company's deposit. Paying after the visit is only ever chosen by a person.
+  const company = await ctx.db.get(companyId);
+  if (company) def.behavior.paymentPolicyId = paymentFor(def.behavior, await bookingSettingsOf(ctx, company))?.id ?? null;
   const catalog = await publishedCatalog(ctx, companyId);
   const fits = catalog.filter((row) => CATEGORY_FOR[kind].includes(row.version.spec.category)).slice(0, 6);
   def.services.offered = fits.map((row) => ({ serviceKey: row.service.key, displayName: "", blurb: "", benefits: [], badge: "", hidden: false }));
@@ -349,7 +349,7 @@ export const rules = companyQuery({
       forms: await Promise.all((await currentExperiences(ctx, ctx.companyId, 100)).map(async (row) => {
         const published = row.status === "published" && row.publishedVersion !== undefined;
         const live = !published ? null : row.draftDiffers ? (await versionRow(ctx, row, row.publishedVersion!))?.definition : row.draft;
-        return { id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published, liveInstant: live?.behavior.mode === "instant", livePolicyId: live?.behavior.paymentPolicyId ?? null, /** Every policy its services use, the form's and their own: on the draft, and on the page customers see. */ policies: policiesUsed(row.draft), livePolicies: live ? policiesUsed(live) : [], draftDiffers: row.draftDiffers, publishedVersion: row.publishedVersion ?? null, underWay: underWay.get(row._id)?.length ?? 0, onOlderVersions: (underWay.get(row._id) ?? []).filter((version) => version !== row.publishedVersion).length };
+        return { id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId ?? paymentFor(row.draft.behavior, settings)?.id ?? null, published, liveInstant: live?.behavior.mode === "instant", livePolicyId: live ? (live.behavior.paymentPolicyId ?? paymentFor(live.behavior, settings)?.id ?? null) : null, /** Every policy its services use, the form's and their own: on the draft, and on the page customers see. */ policies: policiesUsed(row.draft, settings), livePolicies: live ? policiesUsed(live, settings) : [], draftDiffers: row.draftDiffers, publishedVersion: row.publishedVersion ?? null, underWay: underWay.get(row._id)?.length ?? 0, onOlderVersions: (underWay.get(row._id) ?? []).filter((version) => version !== row.publishedVersion).length };
       })),
       hasTimes,
       canChange: ctx.role === "owner",
@@ -735,7 +735,7 @@ export const saveRules = ownerMutation({
     const live = new Set(args.scheduling.sameDay ? (await publishedCatalog(ctx, ctx.companyId)).filter((s) => s.service.status === "active").map((s) => s.service.key) : []);
     const scheduling = args.scheduling.sameDay ? { ...args.scheduling, sameDay: { ...args.scheduling.sameDay, serviceKeys: args.scheduling.sameDay.serviceKeys.filter((key) => live.has(key)) } } : args.scheduling;
     const next = normalizeSettings({ ...args, scheduling }, row ?? undefined);
-    await keepLivePolicies(ctx, ctx.companyId, row?.paymentPolicies ?? [], next.paymentPolicies);
+    await keepLivePolicies(ctx, ctx.companyId, withDeposit(row?.paymentPolicies ?? []), withDeposit(next.paymentPolicies));
     if (next.handle) {
       const taken = await ctx.db
         .query("bookingSettings")

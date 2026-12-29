@@ -7,7 +7,7 @@
  */
 
 /** Why a choice is sent as a request instead of being booked. */
-export const REQUEST_REASONS = ["out_of_area", "area_check", "estimate", "walkthrough", "agreement", "size", "service", "recurring", "estimated_price", "needs_walkthrough", "preferred_time"] as const;
+export const REQUEST_REASONS = ["out_of_area", "area_check", "estimate", "walkthrough", "agreement", "size", "service", "recurring", "estimated_price", "needs_walkthrough", "answer", "unpayable", "preferred_time"] as const;
 export type RequestReason = (typeof REQUEST_REASONS)[number];
 
 export const REQUEST_WORDS: Record<string, string> = {
@@ -20,6 +20,8 @@ export const REQUEST_WORDS: Record<string, string> = {
   recurring: "Repeating visits are set up by the team, so this is sent as a request.",
   estimated_price: "This is an estimate. The team confirms the price with you.",
   needs_walkthrough: "This property needs a walkthrough before a firm price.",
+  answer: "One of your answers means the team needs to see the property first. They'll arrange a time with you.",
+  unpayable: "The team confirms this booking with you. Nothing is charged now.",
   preferred_time: "You choose a preferred time. The team confirms it with you.",
   area_check: "We're confirming that we serve your address. The team will reply to confirm your booking.",
 };
@@ -36,6 +38,8 @@ export const REASON_WORDS: Record<string, string> = {
   recurring: "Repeating visits set up by the team",
   estimated_price: "Price is an estimate",
   needs_walkthrough: "Property needs a walkthrough",
+  answer: "An answer needs a person",
+  unpayable: "Card payments aren't set up",
   preferred_time: "Time to be confirmed",
 };
 
@@ -50,6 +54,8 @@ const REQUEST_BADGES: Record<RequestReason, string> = {
   recurring: "Request this plan",
   estimated_price: "Request an estimate",
   needs_walkthrough: "Request a walkthrough",
+  answer: "Request a walkthrough",
+  unpayable: "Request to book",
   preferred_time: "Request a time",
 };
 
@@ -100,7 +106,7 @@ export type OutcomeFacts = {
   reason: RequestReason | null;
   /** Why, in the words of the answer that made it one, when there is one. */
   why?: string;
-  quote: { outcome: string; grandTotalCents: number | null; dueNowCents: number; balanceCents: number; balanceTerms: string } | null;
+  quote: { outcome: string; grandTotalCents: number | null; dueNowCents: number; balanceCents: number; balanceTerms: string; /** The customer's own credit, used on it. */ creditCents?: number } | null;
   /** The price is worked out without the visit's date, which can change it. The split is then only what it would be. */
   pendingDate: boolean;
   reserves: boolean;
@@ -114,7 +120,7 @@ export function describeOutcome(f: OutcomeFacts): Outcome {
   const none = { reason: null, why: null, dueNowCents: 0, laterCents: 0, laterWords: "", conditional: null, approximate: false, reserves: f.reserves };
   const total = f.quote?.grandTotalCents ?? null;
   if (f.payment && ["processing", "succeeded", "simulated"].includes(f.payment.state)) {
-    const later = Math.max(0, (total ?? 0) - f.payment.paidCents);
+    const later = Math.max(0, (total ?? 0) - (f.quote?.creditCents ?? 0) - f.payment.paidCents);
     const rest = { laterCents: later, laterWords: later > 0 ? f.quote?.balanceTerms || DEFAULT_BALANCE_TERMS : "" };
     if (f.payment.state === "processing") return { ...none, ...rest, kind: "processing", badge: "Payment processing", headline: "Your payment is processing. Please don't pay again." };
     if (f.payment.needsPerson) return { ...none, ...rest, kind: "recovery", badge: "Needs a person", headline: "Your payment was received. The team will contact you to settle the time. Please don't pay again." };

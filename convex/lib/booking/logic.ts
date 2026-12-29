@@ -14,7 +14,7 @@ import { quote as runQuote, type Quote, type QuoteInput } from "../services/engi
 import { chosenSpaces } from "../services/spaces";
 import type { Schedule, Spec } from "../services/spec";
 import { conditionHolds, STEP_LABELS, type BookingMode, type CustomQuestion, type Definition, type StepId } from "./definition";
-import { dueNow } from "./settings";
+import { dueNow, paymentFor } from "./settings";
 import type { PairOffer } from "./pairs";
 import type { PaymentPolicy } from "./schema";
 
@@ -29,6 +29,8 @@ export type SizePlan = {
   area: { kind: "cards"; unit: "sq_ft" | "sq_m"; cards: SizeCard[]; customQuoteFrom: number | null } | { kind: "input"; unit: "sq_ft" | "sq_m" } | null;
   rooms: boolean;
   beds: boolean;
+  /** What services priced by the unit count ("room"), and which they are. Required only when every service is one of them. */
+  units: { word: string; required: boolean; services: string[] } | null;
   /** Something must be asked on the size step. */
   needed: boolean;
 };
@@ -46,6 +48,9 @@ export function sizePlan(specs: Spec[], labels: Definition["sizes"]["labels"], c
   const perArea = specs.some((s) => s.pricing.method === "per_area");
   const rooms = specs.some((s) => s.pricing.method === "bed_bath");
   const beds = specs.some((s) => s.str?.enabled === true);
+  const counted = specs.filter((s) => s.pricing.method === "per_unit");
+  const words = [...new Set(counted.map((s) => (s.pricing.method === "per_unit" ? s.pricing.unitWord : "")))];
+  const units = counted.length ? { word: words.length === 1 ? words[0]! : "unit", required: counted.length === specs.length, services: counted.map((s) => s.name) } : null;
   let area: SizePlan["area"] = null;
   const unit = (banded[0]?.pricing.unit ?? (specs.find((s) => s.pricing.method === "per_area")?.pricing as { unit?: "sq_ft" | "sq_m" } | undefined)?.unit) ?? "sq_ft";
   if (perArea || (banded.length && banded.some((s) => s.pricing.unit !== unit))) {
@@ -80,7 +85,7 @@ export function sizePlan(specs: Spec[], labels: Definition["sizes"]["labels"], c
     }
     area = { kind: "cards", unit, cards: cards.filter((c) => !c.customQuote), customQuoteFrom: limit };
   }
-  return { area, rooms, beds, needed: Boolean(area) || rooms || beds };
+  return { area, rooms, beds, units, needed: Boolean(area) || rooms || beds || units !== null };
 }
 
 /** The room counts shown as buttons. 0 is a studio. A larger home types its own number, so nobody is priced as "6+". */
@@ -104,6 +109,7 @@ export function sizeComplete(plan: SizePlan, home: HomeFacts): boolean {
   if (plan.area && home.area === undefined) return false;
   if (plan.rooms && (home.bedrooms === undefined || home.bathrooms === undefined)) return false;
   if (plan.beds && home.beds === undefined) return false;
+  if (plan.units?.required && home.units === undefined) return false;
   return true;
 }
 
@@ -116,6 +122,52 @@ export function sizeNeedsRequest(plan: SizePlan, home: HomeFacts, customQuoteAbo
   if (customQuoteAboveArea !== null && home.area >= customQuoteAboveArea) return true;
   if (plan.area?.kind === "cards" && plan.area.customQuoteFrom !== null && home.area >= plan.area.customQuoteFrom) return true;
   return false;
+}
+
+// ── What a service asks ──────────────────────────────────────────────────────────────────────────────
+
+type Asked = Spec["questions"][number];
+
+/** A service's question the size step already answered ("Home size (sq ft)"), so nobody is asked twice. */
+export function sizeAnswer(spec: Spec, q: Pick<Asked, "kind" | "label">, home: HomeFacts): number | undefined {
+  if (q.kind !== "number") return undefined;
+  const label = q.label.trim().toLowerCase();
+  if (/\bsq\.? ?(ft|feet|foot|m)\b|square (f(ee|oo)t|met(er|re)s?)|m²/.test(label)) return home.area;
+  if (/^(number of |how many )?bed ?rooms?\b/.test(label)) return home.bedrooms;
+  if (/^(number of |how many )?bath ?rooms?\b/.test(label)) return home.bathrooms === undefined ? undefined : home.bathrooms + (home.halfBaths ?? 0) * 0.5;
+  if (/^(number of |how many )?beds\b/.test(label)) return home.beds;
+  if (spec.pricing.method === "per_unit" && (/\b(units?|loads?)\b/.test(label) || label.includes(spec.pricing.unitWord.toLowerCase()))) return home.units;
+  return undefined;
+}
+
+const DETAIL_TYPE = { number: "number", choice: "choice", yes_no: "yes_no", text: "short_text" } as const;
+const detailId = (id: string) => `service:${id}`;
+
+/**
+ * Choosing a service is followed by a date and a time, and by nothing else. What the service still must know is asked with
+ * the address: its required questions the size step didn't answer. How the crew gets in stays private, and is left to
+ * the form's own access question when it has one.
+ */
+export function detailQuestions(def: Pick<Definition, "behavior">, spec: Spec, facts: { home: HomeFacts; answers: Selection["answers"] }): CustomQuestion[] {
+  const out: CustomQuestion[] = [];
+  for (const q of spec.questions) {
+    if (!q.required || facts.answers[q.id] !== undefined || sizeAnswer(spec, q, facts.home) !== undefined) continue;
+    const access = q.kind === "text" && /\bget in\b|\baccess\b|\balarm\b|\bentry\b|lock ?box|\b(gate|door) code\b|\bkeys?\b/i.test(q.label);
+    if (access && def.behavior.questions.some((own) => own.purpose === "access")) continue;
+    out.push({ id: detailId(q.id), label: q.label, help: access ? "Only the assigned crew sees this." : "", type: DETAIL_TYPE[q.kind], purpose: access ? "access" : "property", required: def.behavior.mode === "instant", options: q.options, max: q.kind === "number" ? 100_000 : 500 });
+  }
+  return out;
+}
+
+/** An answer given with the address that means a person must see the property first. */
+export function detailNeedsPerson(spec: Spec, answers: Record<string, unknown>): boolean {
+  return spec.questions.some((q) => {
+    const answer = answers[detailId(q.id)];
+    const rule = q.walkthroughIf;
+    if (answer === undefined || !rule) return false;
+    const said = typeof answer === "boolean" ? (answer ? "yes" : "no") : String(answer).toLowerCase();
+    return (rule.equals !== undefined && said === rule.equals.toLowerCase()) || (rule.atLeast !== undefined && Number(answer) >= rule.atLeast);
+  });
 }
 
 // ── Quotes ──────────────────────────────────────────────────────────────────────────────────────────
@@ -134,7 +186,8 @@ export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: S
   }
   if (spec.str?.enabled && home.beds !== undefined) input.beds = home.beds;
   const sel = facts.selection && facts.selection.serviceKey ? facts.selection : null;
-  if (spec.pricing.method === "per_unit" && sel?.units !== undefined) input.units = sel.units;
+  const units = sel?.units ?? home.units;
+  if (spec.pricing.method === "per_unit" && units !== undefined) input.units = units;
   // Kept only for a service sold by the space, and only spaces it sells: another service's never reach its price.
   const spaces = chosenSpaces(spec, sel?.spaces).map(({ space, quantity }) => ({ id: space.id, quantity }));
   if (spaces.length) input.spaces = spaces;
@@ -147,7 +200,10 @@ export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: S
     const addOns = sel.addOns.filter((a) => a.quantity > 0 && spec.addOns.some((x) => x.id === a.id));
     if (addOns.length) input.addOns = addOns.map((a) => ({ id: a.id, quantity: Math.min(a.quantity, spec.addOns.find((x) => x.id === a.id)!.maxQuantity) }));
     const answers: Record<string, string | number | boolean> = {};
-    for (const q of spec.questions) if (sel.answers[q.id] !== undefined) answers[q.id] = sel.answers[q.id];
+    for (const q of spec.questions) {
+      const known = sel.answers[q.id] ?? sizeAnswer(spec, q, home);
+      if (known !== undefined) answers[q.id] = known;
+    }
     if (Object.keys(answers).length) input.answers = answers;
   }
   if (spec.modifiers.firstClean.enabled) input.firstVisit = !facts.again;
@@ -180,7 +236,8 @@ export type Priced = {
 
 /** The engine's quote, plus tax and the payment split. The total is the sum of the lines, then tax. */
 export function price(spec: Spec, input: QuoteInput, money: { taxRateBps: number; taxable: boolean; policy: Pick<PaymentPolicy, "kind" | "percent" | "cents"> | null }): Priced {
-  const quote = runQuote(spec, input);
+  // No question changes a price, so none holds it back: the required ones are asked with the address (detailQuestions).
+  const quote = runQuote({ ...spec, questions: spec.questions.map((q) => ({ ...q, required: false })) }, input);
   if (quote.totalCents === null) return { quote, taxCents: 0, grandTotalCents: null, dueNowCents: 0, balanceCents: 0 };
   const taxCents = money.taxable && money.taxRateBps > 0 ? Math.round((quote.totalCents * money.taxRateBps) / 10_000) : 0;
   const grand = quote.totalCents + taxCents;
@@ -199,24 +256,30 @@ export function pairPolicyId(def: Pick<Definition, "services" | "behavior">, pai
   return pair.paymentPolicyId === undefined ? policyIdFor(def, pair.first.serviceKey) : pair.paymentPolicyId;
 }
 
-/** Every policy a form's visible services use, each once. A form that sends requests uses none. */
-export function policiesUsed(def: Pick<Definition, "services" | "behavior">): string[] {
-  if (def.behavior.mode !== "instant") return [];
-  const used = def.services.offered.filter((s) => !s.hidden).map((s) => policyIdFor(def, s.serviceKey));
-  const pairs = (def.services.pairs ?? []).filter((pair) => !pair.hidden).map((pair) => pairPolicyId(def, pair));
-  return [...new Set([...(used.length ? used : [def.behavior.paymentPolicyId]), ...pairs])].filter((id): id is string => id !== null);
+/** How one choice on a form is paid: its own policy, or the form's, or the company's default (settings.ts paymentFor). Null: it names one since removed. */
+export function paymentOf(def: Pick<Definition, "services" | "behavior">, settings: { paymentPolicies: readonly PaymentPolicy[] }, choice: { serviceKey: string } | { pair: PairOffer }): PaymentPolicy | null {
+  return paymentFor({ mode: def.behavior.mode, paymentPolicyId: "pair" in choice ? pairPolicyId(def, choice.pair) : policyIdFor(def, choice.serviceKey) }, settings);
 }
 
 /**
- * What a customer still has to choose before a service has a price, in the order the card shows it. Each is the id of
- * that choice on the page, so the first one missing can be brought into view.
+ * Every policy a form's visible services name, each once. A form that sends requests uses none. With the company's
+ * settings, a choice that names none counts as the policy it falls back to.
+ */
+export function policiesUsed(def: Pick<Definition, "services" | "behavior">, settings?: { paymentPolicies: readonly PaymentPolicy[] }): string[] {
+  if (def.behavior.mode !== "instant") return [];
+  const used = def.services.offered.filter((s) => !s.hidden).map((s) => policyIdFor(def, s.serviceKey));
+  const pairs = (def.services.pairs ?? []).filter((pair) => !pair.hidden).map((pair) => pairPolicyId(def, pair));
+  const named = [...(used.length ? used : [def.behavior.paymentPolicyId]), ...pairs].map((id) => id ?? (settings ? (paymentFor({ mode: "instant", paymentPolicyId: null }, settings)?.id ?? null) : null));
+  return [...new Set(named)].filter((id): id is string => id !== null);
+}
+
+/**
+ * What a customer still has to choose on a card before it has a price. Choosing a service is followed by a date and a time;
+ * only a clean sold by the room has something to pick first. Everything else is asked with the size or with the address
+ * (detailQuestions). Each is the id of that choice on the page, so it can be brought into view.
  */
 export function choicesNeeded(spec: Spec, selection: Selection | null): string[] {
-  const out: string[] = [];
-  if (spec.pricing.method === "spaces" && !chosenSpaces(spec, selection?.spaces).length) out.push("spaces");
-  if (spec.pricing.method === "per_unit" && selection?.units === undefined) out.push("units");
-  for (const q of spec.questions) if (q.required && (selection?.answers[q.id] === undefined || selection.answers[q.id] === "")) out.push(`q-${q.id}`);
-  return out;
+  return spec.pricing.method === "spaces" && !chosenSpaces(spec, selection?.spaces).length ? ["spaces"] : [];
 }
 
 /** Whether a promotion's dates or a demand rule could still move this price once the visit has a date. */

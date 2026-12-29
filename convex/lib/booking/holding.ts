@@ -12,7 +12,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { acquireHolds, holdLive, occupied, releaseHolds, type Need, type Want } from "./capacity";
 import { inWindow } from "./pairQuote";
 import { daysWords } from "./pairs";
-import { offeredRow, quotedRow, type Loaded } from "./session";
+import { offeredRow, openTeamFor, quotedRow, type Loaded } from "./session";
 import type { ChosenTime, SessionQuote } from "./schema";
 
 type Session = Doc<"bookingSessions">;
@@ -44,7 +44,7 @@ type At = Pick<ChosenTime, "date" | "startsAt" | "sameDay">;
 
 /** Reserves times for the session, all or none, and writes them down. What it held before is let go only when they are taken. */
 export async function holdTimes(ctx: MutationCtx, session: Session, L: Loaded, times: { visit: 1 | 2; serviceKey: string; need: Need; at: At }[]): Promise<{ ok: true } | { ok: false; why: string; visit: 1 | 2 }> {
-  const held = await acquireHolds(ctx, { company: L.company, sessionId: session._id, wants: times.map(({ visit, serviceKey, need, at }) => ({ visit, serviceKey, need, startsAt: at.startsAt })), holdMinutes: L.settings.scheduling.holdMinutes, openTeam: L.settings.scheduling.payForPreferred });
+  const held = await acquireHolds(ctx, { company: L.company, sessionId: session._id, wants: times.map(({ visit, serviceKey, need, at }) => ({ visit, serviceKey, need, startsAt: at.startsAt })), holdMinutes: L.settings.scheduling.holdMinutes, openTeam: openTeamFor(L, session) });
   if (!held.ok) return held;
   const patch: Partial<Session> = { versionNotice: undefined };
   for (const [i, { visit, need, at }] of times.entries()) patch[field(visit)] = { date: at.date, startsAt: at.startsAt, windowMinutes: need.windowMinutes, preferredOnly: false, holdId: held.holds[i]!, ...(at.sameDay ? { sameDay: true } : {}) };

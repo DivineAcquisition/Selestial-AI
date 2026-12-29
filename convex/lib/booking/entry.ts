@@ -9,16 +9,15 @@ import { v } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import type { Loaded } from "./session";
+import { startsPlans, type Loaded } from "./session";
 
 export const wantedValidator = v.object({ service: v.optional(v.string()), size: v.optional(v.string()), every: v.optional(v.string()), /** A referral code, matched apart from everything else (referral.ts). */ ref: v.optional(v.string()) });
 export type Wanted = typeof wantedValidator.type;
 
 /** The parts of a link that are really offered here. */
-export function checkedWant(L: Pick<Loaded, "offered" | "plan" | "def" | "policyFor">, want: Wanted): { serviceKey?: string; schedule?: string; home?: { sizeKey: string; area: number } } {
+export function checkedWant(L: Loaded, want: Wanted): { serviceKey?: string; schedule?: string; home?: { sizeKey: string; area: number } } {
   const row = want.service && want.service.length <= 80 ? L.offered.find((r) => r.service.key === want.service && !L.policyFor(r.service.key).missing) : undefined;
-  const recurring = row?.spec.modifiers.recurring;
-  const repeats = row && L.def.services.showFrequencies && recurring?.enabled && row.spec.pricing.method !== "recurring_package" && recurring.options.some((o) => o.schedule === want.every);
+  const repeats = row && startsPlans(L, row).some((option) => option.schedule === want.every);
   const area = L.plan.area;
   const card = area?.kind === "cards" ? area.cards.find((c) => c.key === want.size) : undefined;
   return {

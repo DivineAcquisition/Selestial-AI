@@ -11,6 +11,7 @@ import { accept, BOOKING_ENV, choosePolicy, connectStripe, editForm, giveDetails
 import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, type T } from "../tests/harness";
 import { alsoOffer, chooseOn, DEEP, ENDING, flatSpec, HALF, openDay, packageSpec, planShop, repeatSpec, toCalendar } from "../tests/offerHarness";
+import { PAY_LATER } from "../tests/payLater";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { nextMonth } from "./lib/booking/repeat";
@@ -101,7 +102,7 @@ describe("what is still a request", () => {
     await saveRules(c, { capabilities: {} });
     expect(await reason(token)).toMatchObject({ kind: "request", reason: "recurring", dueNowCents: 0 });
     await saveRules(c, { capabilities: { plans: true } });
-    await editForm(c, (def) => void (def.behavior.paymentPolicyId = null));
+    await editForm(c, (def) => void (def.behavior.paymentPolicyId = PAY_LATER.id));
     const other = await toCalendar(t, c, { ...every14, visitor: "no-policy" });
     expect(await reason(other)).toMatchObject({ kind: "request", reason: "recurring" });
     expect(await plans(t)).toEqual([]);

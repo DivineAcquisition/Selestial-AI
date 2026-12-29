@@ -15,12 +15,13 @@ import { startingCents } from "../services/engine";
 import { publishedCatalog } from "../services/store";
 import type { Spec } from "../services/spec";
 import { prepareAgreement, sampleFacts } from "./agreement";
-import { anyoneWorks, hasSupply, loadSupply } from "./capacity";
+import { hasSupply, loadSupply, readyTeam } from "./capacity";
 import type { Definition } from "./definition";
+import type { PaymentPolicy } from "./schema";
 import { capabilityOn } from "./capabilities";
-import { instantBlocker, pairPolicyId, policyIdFor, sizePlan } from "./logic";
+import { instantBlocker, paymentOf, sizePlan } from "./logic";
 import { daysWords, pairBlocker } from "./pairs";
-import { dueNow, policyWords, type BookingSettings } from "./settings";
+import { dueNow, opensHours, paymentFor, policyWords, type BookingSettings } from "./settings";
 
 export type Fix = "services" | "booking_rules" | "agreements" | "finance" | "business" | "experience" | "billing" | "cleaners";
 
@@ -74,8 +75,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
       if (offered.hidden || !rule || !found) continue;
       const field = `service:${offered.serviceKey}`;
       const stays = (why: string, fix: Fix) => warn(`"${found.name}" is set to start plans online, but customers still send a request: ${why}`, fix, field);
-      const policyId = policyIdFor(def, offered.serviceKey);
-      const policy = settings.paymentPolicies.find((p) => p.id === policyId);
+      const policy = paymentOf(def, settings, offered);
       if (!capabilityOn(settings, "plans")) stays("recurring visits and monthly plans are switched off in the booking rules.", "booking_rules");
       else if (found.spec.pricing.method === "recurring_package" && found.spec.pricing.basis !== "schedule") stays("this package has a number of visits a month but no schedule to book them by.", "services");
       else if (rule.collect === "card" && (!policy || policy.kind === "none")) stays("a card is only saved with a payment, and nothing is paid when booking.", "booking_rules");
@@ -92,7 +92,6 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
       const why = startsOnline(spec) ? null : instantBlocker(spec, null);
       if (why) warn(`"${spec.name}": ${why} Customers who choose it send a request instead.`, "services");
       else if (spec.pricing.method === "hourly_per_cleaner" || spec.pricing.method === "hourly_per_crew") warn(`"${spec.name}" is priced by the hour, so customers see an estimate and send a request.`, "services");
-      if (spec.modifiers.recurring.enabled && def.services.showFrequencies && !startsOnline(spec)) warn(`"${spec.name}" offers recurring schedules. Choosing one sends a request, because recurring visits and billing aren't connected yet.`, "services");
     }
   }
 
@@ -105,48 +104,47 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     else if (carriers.some((spec) => !spec.modifiers.promotions.find((p) => p.id === def.behavior.promotionId)!.approved)) block("The chosen offer isn't approved in Services.", "services", "behavior.promotionId");
   }
 
-  // Payment: each service's rule from the booking rules, its own or the form's, and a way to take cards.
-  const byKey = new Map(def.services.offered.filter((o) => !o.hidden).map((o) => [o.serviceKey, catalog.get(o.serviceKey)] as const));
-  const names = (keys: string[]) => keys.map((key) => `"${byKey.get(key)?.name ?? key}"`).join(", ");
-  const using = new Map<string, { own: string[]; all: string[] }>();
+  // Payment: each service's policy, its own or the form's, and a way to take cards.
   if (def.behavior.mode === "instant") {
-    for (const offered of def.services.offered) {
-      if (offered.hidden) continue;
-      const id = policyIdFor(def, offered.serviceKey);
-      if (id === null) continue;
-      const row = using.get(id) ?? { own: [], all: [] };
-      row.all.push(offered.serviceKey);
-      if (offered.paymentPolicyId !== undefined) row.own.push(offered.serviceKey);
-      using.set(id, row);
-    }
-    if (!using.size && def.behavior.paymentPolicyId && !shown.length) using.set(def.behavior.paymentPolicyId, { own: [], all: [] });
-  }
-  let collects = false;
-  for (const [id, { own, all }] of using) {
-    const policy = settings.paymentPolicies.find((p) => p.id === id);
-    // Where it is chosen: on the service's card when only services name it, otherwise on the form.
-    const chosenBy = def.behavior.paymentPolicyId === id || !own.length ? "behavior.paymentPolicyId" : `service:${own[0]}`;
-    if (!policy) {
-      block(chosenBy === "behavior.paymentPolicyId" ? "The chosen payment policy no longer exists in the booking rules." : `The payment policy chosen for ${names(own)} no longer exists in the booking rules. Choose another on its card.`, "booking_rules", chosenBy);
-      continue;
-    }
-    if (policy.kind === "none") continue;
-    collects = true;
+    const byKey = new Map(shown.map((o) => [o.serviceKey, catalog.get(o.serviceKey)] as const));
+    const names = (keys: string[]) => keys.map((key) => `"${byKey.get(key)?.name ?? key}"`).join(", ");
+    const formId = paymentFor(def.behavior, settings)?.id ?? null;
     const online = await onlinePaymentState(ctx, company._id);
     const provider = online.provider === "square" ? "Square" : "Stripe";
-    // A percentage of the least a service can cost: below the provider's minimum, that customer couldn't pay.
-    const least = policy.kind === "deposit_percent" ? Math.min(...all.flatMap((key) => (byKey.get(key) ? [startingCents(byKey.get(key)!.spec)] : [])).filter((cents): cents is number => cents !== null && cents > 0)) : Infinity;
-    if (Number.isFinite(least) && dueNow(policy, least) < online.minCents) warn(`${policy.percent}% of your smallest price is under $${(online.minCents / 100).toFixed(2)}, the least ${provider} takes online. Those customers are asked to contact you. Raise the deposit to avoid it.`, "booking_rules", chosenBy);
-    if (policy.kind === "deposit_fixed" && (policy.cents ?? 0) < online.minCents) block("This deposit is below your payment provider’s minimum. Increase it in booking rules.", "booking_rules", chosenBy);
-    if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${provider} aren't ready in Revenue.`, "finance", chosenBy);
-  }
-  if (collects) {
-    if (settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
-  } else if (![...using.keys()].length && settings.paymentPolicies.some((p) => p.kind !== "none")) {
-    // The company set up a way to be paid and this form doesn't use it: say so here, where the form is published.
-    warn(def.behavior.mode === "instant" ? "This form doesn't collect payment. Your booking rules have a payment policy, but it isn't chosen on this form." : "This form sends a request, so it doesn't collect payment. Choose \"Book instantly\" to use a payment policy.", "experience", "behavior.paymentPolicyId");
-  } else if (!using.size && def.behavior.mode === "instant") {
-    warn("No payment is taken when booking. The visit is invoiced through Revenue as usual.", "booking_rules", "behavior.paymentPolicyId");
+    // The services on each policy. `null`: one that names a policy since removed. With nothing offered, the form's own is checked.
+    const using = new Map<string | null, { policy: PaymentPolicy | null; own: string[]; all: string[] }>();
+    for (const offered of shown) {
+      const policy = paymentOf(def, settings, offered);
+      const row = using.get(policy?.id ?? null) ?? { policy, own: [], all: [] };
+      row.all.push(offered.serviceKey);
+      if (offered.paymentPolicyId) row.own.push(offered.serviceKey);
+      using.set(policy?.id ?? null, row);
+    }
+    if (!shown.length) using.set(formId, { policy: paymentFor(def.behavior, settings), own: [], all: [] });
+    let collects = false;
+    for (const { policy, own, all } of using.values()) {
+      // Where it is chosen: on the service's card when only services name it, otherwise on the form.
+      const onCard = own.length > 0 && (own.length === all.length || (policy !== null && policy.id !== formId));
+      const chosenBy = onCard ? `service:${own[0]}` : "behavior.paymentPolicyId";
+      if (!policy) {
+        block(onCard ? `The payment policy chosen for ${names(own)} no longer exists in the booking rules. Choose another on its card.` : "The chosen payment policy no longer exists in the booking rules.", "booking_rules", chosenBy);
+        continue;
+      }
+      if (policy.kind === "none") {
+        warn(onCard ? `Pay after the visit is on for ${names(own)}: customers book without paying anything.` : "Pay after the visit is on for this form: customers book without paying anything.", "booking_rules", chosenBy);
+        continue;
+      }
+      collects = true;
+      // A percentage of the least a service can cost: below the provider's minimum, that customer couldn't pay.
+      const least = policy.kind === "deposit_percent" ? Math.min(...all.flatMap((key) => (byKey.get(key) ? [startingCents(byKey.get(key)!.spec)] : [])).filter((cents): cents is number => cents !== null && cents > 0)) : Infinity;
+      if (Number.isFinite(least) && dueNow(policy, least) < online.minCents) warn(`${policy.percent}% of your smallest price is under $${(online.minCents / 100).toFixed(2)}, the least ${provider} takes online. Those customers are asked to contact you. Raise the deposit to avoid it.`, "booking_rules", chosenBy);
+      if (policy.kind === "deposit_fixed" && (policy.cents ?? 0) < online.minCents) block("This deposit is below your payment provider’s minimum. Increase it in booking rules.", "booking_rules", chosenBy);
+      if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${provider} aren't ready in Revenue. Set them up, or allow pay after the visit in booking rules.`, "finance", chosenBy);
+    }
+    if (collects && settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
+  } else {
+    // Every instant booking pays a deposit unless the Owner says otherwise, and a request never does: said where it is published.
+    warn("This form sends a request, so it doesn't collect payment. Choose \"Book instantly\" to use a payment policy.", "experience", "behavior.paymentPolicyId");
   }
 
   // Agreement: approved, and complete once a booking's facts are filled in.
@@ -185,18 +183,19 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   if (!business.hours.length) warn("No booking hours are set, so times are offered Monday to Saturday, 8 AM to 6 PM.", "business");
   if (def.behavior.mode === "instant" && settings.scheduling.mode === "capacity") {
     const supply = await loadSupply(ctx, company, Date.now(), Date.now() + 14 * 24 * 60 * 60_000);
-    if (!hasSupply(supply) && settings.scheduling.payForPreferred) warn("No ready cleaner has said when they work. Customers can still book your opening hours, one visit at a time. Assign a cleaner to each visit in Dispatch.", "cleaners");
+    if (!hasSupply(supply) && opensHours(settings, paymentFor(def.behavior, settings))) warn("No ready cleaner has said when they work. Customers can still book your opening hours, one visit at a time. Assign a cleaner to each visit in Dispatch.", "cleaners");
     else if (!hasSupply(supply)) warn("No ready cleaner has said when they work, so customers can only request a time. Payment is skipped until open times are available.", "cleaners");
     else {
-      // A cleaner counts for a time only in their own ZIP codes and with the service's skills. A gap in either shows
-      // customers a calendar with every day full, which nobody sees from the form itself.
+      // A cleaner counts for a time only in their own ZIP codes and with the service's skills. A gap in either means no
+      // cleaner's hours are offered there (capacity.ts canStaff), which nobody sees from the form itself.
+      const instead = opensHours(settings, paymentFor(def.behavior, settings)) ? "book your opening hours, one visit at a time, and you assign a cleaner in Dispatch" : "can only ask for a time, and pay nothing";
       const worked = new Set(supply.cleaners.flatMap((cleaner) => cleaner.areas));
       const empty = business.serviceAreas.filter((zip) => !worked.has(zip) && !business.excludedAreas.includes(zip));
-      if (empty.length) warn(`No ready cleaner with working hours covers ${empty.length === 1 ? empty[0] : `${empty.length} of your ZIP codes (${empty.slice(0, 4).join(", ")}${empty.length > 4 ? "…" : ""})`}, so customers there see every day as full. Add ${empty.length === 1 ? "it" : "them"} to a cleaner's areas.`, "cleaners");
+      if (empty.length) warn(`No ready cleaner with working hours covers ${empty.length === 1 ? empty[0] : `${empty.length} of your ZIP codes (${empty.slice(0, 4).join(", ")}${empty.length > 4 ? "…" : ""})`}, so customers there ${instead}. Add ${empty.length === 1 ? "it" : "them"} to a cleaner's areas.`, "cleaners");
       for (const spec of specs) {
         if (instantBlocker(spec, null)) continue;
         const able = supply.cleaners.filter((cleaner) => spec.team.skills.every((skill) => cleaner.skills.includes(skill))).length;
-        if (able < spec.team.crewSize) warn(`"${spec.name}" needs ${spec.team.crewSize === 1 ? "a cleaner" : `${spec.team.crewSize} cleaners`}${spec.team.skills.length ? ` with ${spec.team.skills.join(", ")}` : ""}, and ${able === 0 ? "no ready cleaner with working hours fits" : `only ${able} fit${able === 1 ? "s" : ""}`}. Customers see every day as full for it.`, "cleaners");
+        if (able < spec.team.crewSize) warn(`"${spec.name}" needs ${spec.team.crewSize === 1 ? "a cleaner" : `${spec.team.crewSize} cleaners`}${spec.team.skills.length ? ` with ${spec.team.skills.join(", ")}` : ""}, and ${able === 0 ? "no ready cleaner with working hours fits" : `only ${able} fit${able === 1 ? "s" : ""}`}. Customers who choose it ${instead}.`, "cleaners");
       }
     }
   }
@@ -231,9 +230,8 @@ export async function pairItems(ctx: QueryCtx, company: Doc<"companies">, def: D
       const limit = spec.modifiers.discounts.maxTotalPercent;
       if (off.value > limit) add("warning", `"${pair.name}" takes ${off.value}% off the ${which} visit, but "${spec.name}" allows discounts up to ${limit}% in Services. Customers get ${limit}%.`, "services", field);
     }
-    const id = pairPolicyId(def, pair);
-    const policy = id ? settings.paymentPolicies.find((p) => p.id === id) : null;
-    if (id && !policy) add("blocker", `The payment policy chosen for "${pair.name}" no longer exists in the booking rules.`, "booking_rules", field);
+    const policy = paymentOf(def, settings, { pair });
+    if (!policy) add("blocker", `The payment policy chosen for "${pair.name}" no longer exists in the booking rules.`, "booking_rules", field);
     if (policy && policy.kind !== "none" && !online.ready) add("blocker", `"${pair.name}" takes a card payment, but online payments aren't ready in Revenue.`, "finance", field);
     const rule = def.behavior.agreementId && !def.behavior.serviceAgreements?.length ? settings.agreements.find((a) => a.id === def.behavior.agreementId) : undefined;
     if (rule) {
@@ -252,18 +250,17 @@ export type OfferNote = { kind: "book" | "request" | "off"; badge: string; why: 
  */
 export async function offerNotes(ctx: QueryCtx, company: Doc<"companies">, def: Definition, settings: BookingSettings, catalog: Catalog): Promise<Record<string, OfferNote>> {
   const out: Record<string, OfferNote> = {};
-  const works = await anyoneWorks(ctx, company._id);
-  // Without a ready cleaner, the Owner can still take bookings in the opening hours, one visit at a time.
-  const holds = settings.scheduling.mode === "capacity" && (works || settings.scheduling.payForPreferred === true);
+  const works = (await readyTeam(ctx, company._id)).length > 0;
+  // Without a ready cleaner, the opening hours are still booked, one visit at a time, where something is paid.
+  const holdsWith = (policy: PaymentPolicy | null) => settings.scheduling.mode === "capacity" && (works || opensHours(settings, policy));
   const cards = def.services.offered.some((o) => o.repeat) && (await savedCardAccount(ctx, company._id)) !== null;
   const request = (badge: string, why: string, fix: Fix): OfferNote => ({ kind: "request", badge, why, fix });
   for (const offered of def.services.offered) {
     const spec = catalog.get(offered.serviceKey)?.spec;
     if (!spec) continue;
-    const id = policyIdFor(def, offered.serviceKey);
-    const policy = settings.paymentPolicies.find((p) => p.id === id);
+    const policy = paymentOf(def, settings, offered);
     // A plan that starts online is a booking like any other here; what still stops one is on the checklist.
-    const startsPlan = spec.pricing.method === "recurring_package" && spec.pricing.basis === "schedule" && offered.repeat !== undefined && capabilityOn(settings, "plans") && (offered.repeat.collect === "link" || (policy !== undefined && policy.kind !== "none" && cards));
+    const startsPlan = spec.pricing.method === "recurring_package" && spec.pricing.basis === "schedule" && offered.repeat !== undefined && capabilityOn(settings, "plans") && (offered.repeat.collect === "link" || (policy !== null && policy.kind !== "none" && cards));
     const blocked = startsPlan ? null : instantBlocker(spec, null);
     out[offered.serviceKey] =
       def.behavior.mode !== "instant"
@@ -272,20 +269,19 @@ export async function offerNotes(ctx: QueryCtx, company: Doc<"companies">, def: 
           ? request(spec.pricing.method === "custom_quote" ? "Request a quote" : "Request this plan", blocked, "services")
           : spec.pricing.method === "hourly_per_cleaner" || spec.pricing.method === "hourly_per_crew"
             ? request("Request an estimate", "It is priced by the hour, so customers see an estimate.", "services")
-            : holds
+            : holdsWith(policy)
               ? { kind: "book", badge: policy && policy.kind !== "none" ? `Books. ${policyWords(policy)}` : "Books with nothing due today", why: works ? null : "No ready cleaner has said when they work, so your opening hours are booked, one visit at a time.", fix: works ? null : "cleaners" }
               : settings.scheduling.mode === "request"
                 ? request("Request a time", "Your booking rules take preferred times. Choose open times to reserve them and take payment.", "booking_rules")
                 : request("Request a time", "No ready cleaner has said when they work, so no time can be reserved and nothing is charged.", "cleaners");
   }
   for (const pair of def.services.pairs ?? []) {
-    const id = pairPolicyId(def, pair);
-    const policy = settings.paymentPolicies.find((p) => p.id === id);
+    const policy = paymentOf(def, settings, { pair });
     out[`pair:${pair.id}`] = !capabilityOn(settings, "pairs")
       ? { kind: "off", badge: "Not shown", why: "Two-visit offers are switched off in the booking rules.", fix: "booking_rules" }
       : def.behavior.mode !== "instant"
         ? { kind: "off", badge: "Not shown", why: "This form sends requests.", fix: "experience" }
-        : holds
+        : holdsWith(policy)
           ? { kind: "book", badge: policy && policy.kind !== "none" ? `Books both visits. ${policyWords(policy)}` : "Books both visits with nothing due today", why: null, fix: null }
           : request("Request both times", "No time can be reserved with your booking rules and cleaners as they are, so both visits are asked for and nothing is charged.", settings.scheduling.mode === "request" ? "booking_rules" : "cleaners");
   }

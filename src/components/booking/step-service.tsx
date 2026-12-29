@@ -2,8 +2,9 @@
 
 /**
  * The service step, laid out as the reference's offer page: a centered heading, vertically stacked offer
- * cards with the featured one marked, a comparison a tap away, the selected card opening to its choices,
- * then the date and arrival-window picker. Every price on the page is the engine's, from the server.
+ * cards with the featured one marked, a comparison a tap away, then the date and arrival-window picker. Choosing a
+ * service asks nothing more, unless it is sold by the room or starts a plan online: the size step came before, and what
+ * the service still must know is asked with the address. Every price on the page is the engine's, from the server.
  */
 import { ArrowLeft, ArrowRight, CalendarBlank, CaretLeft, CaretRight, Check, Clock, Info, Minus, Moon, Plus, Sparkle, Sun, SunHorizon, X } from "@phosphor-icons/react";
 import { useQuery } from "convex/react";
@@ -133,7 +134,7 @@ type Picked = NonNullable<SessionView["selection"]>;
 
 /**
  * The customer's choices on the cards, for the whole step. What was pressed last is what is on screen and what is sent
- * last: presses made while an answer is on its way are kept and sent after it, so three quick taps are three ovens and a
+ * last: presses made while an answer is on its way are kept and sent after it, so three quick taps are three rooms and a
  * slow answer never puts an older choice back.
  */
 function useChoices() {
@@ -168,7 +169,7 @@ function useChoices() {
   };
   const change = (offer: Pick<Offer, "serviceKey" | "pair">, patch: Partial<Picked>) => {
     const base = waiting.current ?? view?.selection;
-    return send({ ...(base && isChoice(offer, base) ? base : { serviceKey: offer.serviceKey, ...(offer.pair ? { pairId: offer.pair.id } : {}), addOns: [], answers: base?.answers ?? {} }), ...patch });
+    return send({ ...(base && isChoice(offer, base) ? base : { serviceKey: offer.serviceKey, ...(offer.pair ? { pairId: offer.pair.id } : {}), addOns: [], answers: {} }), ...patch });
   };
   return { shown, pending: draft !== null, error, change };
 }
@@ -177,16 +178,18 @@ type ChoiceState = ReturnType<typeof useChoices>;
 /** Where a choice is on the page, by what the server says is still needed. */
 const choiceId = (need: string) => `bk-choice-${need}`;
 
-/** The selected card's own choices: spaces, condition, frequency, how many, extras and the service's questions. */
+/**
+ * What a chosen card still has to ask, which for most is nothing: a service is followed by a date and a time. Only what the
+ * Owner sells that has no meaning without an answer is here: which rooms, for a clean sold by the room, and how often, for a
+ * plan that starts online.
+ */
 function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
   const sel = isChoice(offer, choices.shown) ? choices.shown : null;
   const update = (patch: Partial<Picked>) => choices.change(offer, patch);
   const error = isChoice(offer, choices.error?.picked) ? choices.error!.why : null;
-  if (!sel || (!error && !offer.spaces.length && !offer.unitWord && !offer.conditions.length && !offer.frequencies.length && !offer.extras.length && !offer.questions.length)) return null;
+  if (!sel || (!error && !offer.spaces.length && !offer.frequencies?.length)) return null;
   const spaces = (id: string) => sel.spaces?.find((s) => s.id === id)?.quantity ?? 0;
   const setSpace = (id: string, quantity: number) => void update({ spaces: [...(sel.spaces ?? []).filter((s) => s.id !== id), ...(quantity > 0 ? [{ id, quantity }] : [])] });
-  const qty = (id: string) => sel.addOns.find((a) => a.id === id)?.quantity ?? 0;
-  const setQty = (id: string, quantity: number) => void update({ addOns: [...sel.addOns.filter((a) => a.id !== id), ...(quantity > 0 ? [{ id, quantity }] : [])] });
   const chip = (active: boolean) => cn("rounded-lg border px-3 py-2 text-xs font-medium @2xl:text-sm", active ? "border-[var(--bk-brand)] bg-[rgb(var(--bk-brand-rgb)/0.1)] text-[color:var(--bk-brand-text)]" : "border-[color:var(--bk-hairline)] text-[color:var(--bk-muted-text)] hover:border-[rgb(var(--bk-brand-rgb)/0.4)]");
   return (
     <div className="space-y-4 border-t border-[color:var(--bk-hairline)] pt-4 bk-rise" onClick={(e) => e.stopPropagation()}>
@@ -216,25 +219,7 @@ function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
           {sel.spaces?.length ? null : <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">Choose at least one. Only the spaces you choose are cleaned and charged.</p>}
         </fieldset>
       ) : null}
-      {offer.unitWord ? (
-        <div id={choiceId("units")} className="flex scroll-mt-28 items-center justify-between">
-          <p className="text-sm font-medium">How many {offer.unitWord}s?</p>
-          <Stepper value={sel.units ?? 0} min={1} max={30} label={`${offer.unitWord}s`} onChange={(n) => void update({ units: n })} />
-        </div>
-      ) : null}
-      {offer.conditions.length ? (
-        <fieldset>
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">Condition</legend>
-          <RadioButtonGroup aria-label="Condition" className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-            {offer.conditions.map((c, i) => (
-              <button key={c.id} type="button" role="radio" aria-checked={(sel.condition ?? offer.conditions[0].id) === c.id} onClick={() => void update({ condition: c.id })} className={chip((sel.condition ?? offer.conditions[0].id) === c.id || (!sel.condition && i === 0))}>
-                {c.label}
-              </button>
-            ))}
-          </RadioButtonGroup>
-        </fieldset>
-      ) : null}
-      {offer.frequencies.length ? (
+      {offer.frequencies?.length ? (
         <fieldset>
           <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">How often</legend>
           <RadioButtonGroup aria-label="How often" className="flex flex-wrap gap-2">
@@ -264,56 +249,6 @@ function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
           </RadioButtonGroup>
         </fieldset>
       ) : null}
-      {offer.extras.length ? (
-        <fieldset>
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">{offer.pair || offer.plan ? "Extras on the first visit" : "Extras"}</legend>
-          <div className="grid gap-2">
-            {offer.extras.map((x) => {
-              const n = qty(x.id);
-              return (
-                <div key={x.id} className={cn("flex items-center justify-between rounded-lg border px-3 py-2.5", n > 0 ? "border-[var(--bk-brand)] bg-[rgb(var(--bk-brand-rgb)/0.05)]" : "border-[color:var(--bk-hairline)]")}>
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
-                    <Checkbox checked={n > 0} disabled={x.included} onCheckedChange={(checked) => setQty(x.id, checked ? 1 : 0)} />
-                    <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{x.label}</span>
-                    <span className="shrink-0 rounded-full border border-[color:var(--bk-hairline)] px-2 py-0.5 text-[10px]">{x.included ? "Included" : `+${money(x.priceCents)}${x.per === "item" ? ` per ${x.itemWord ?? "item"}` : x.per === "hour" ? " per hour" : ""}`}</span>
-                  </label>
-                  {n > 0 && x.max > 1 ? <Stepper value={n} min={0} max={x.max} label={x.itemWord ?? x.label} onChange={(q) => setQty(x.id, q)} /> : null}
-                </div>
-              );
-            })}
-          </div>
-        </fieldset>
-      ) : null}
-      {offer.questions.map((q) => {
-        const answer = sel.answers[q.id];
-        return (
-          <div key={q.id} id={choiceId(`q-${q.id}`)} className="scroll-mt-28 space-y-1.5 text-left">
-            <p className="text-sm font-medium">
-              {q.label}
-              {q.required ? <span className="text-red-700"> *</span> : null}
-            </p>
-            {q.kind === "choice" ? (
-              <RadioButtonGroup aria-label={q.label} className="flex flex-wrap gap-2">
-                {q.options.map((o) => (
-                  <button key={o} type="button" role="radio" aria-checked={answer === o} className={chip(answer === o)} onClick={() => void update({ answers: { ...sel.answers, [q.id]: o } })}>
-                    {o}
-                  </button>
-                ))}
-              </RadioButtonGroup>
-            ) : q.kind === "yes_no" ? (
-              <RadioButtonGroup aria-label={q.label} className="flex gap-2">
-                {[true, false].map((b) => (
-                  <button key={String(b)} type="button" role="radio" aria-checked={answer === b} className={chip(answer === b)} onClick={() => void update({ answers: { ...sel.answers, [q.id]: b } })}>
-                    {b ? "Yes" : "No"}
-                  </button>
-                ))}
-              </RadioButtonGroup>
-            ) : (
-              <input className="bk-input" aria-label={q.label} inputMode={q.kind === "number" ? "numeric" : undefined} defaultValue={answer === undefined ? "" : String(answer)} onBlur={(e) => e.target.value !== "" && void update({ answers: { ...sel.answers, [q.id]: q.kind === "number" ? Number(e.target.value) : e.target.value } })} />
-            )}
-          </div>
-        );
-      })}
       {error ? <p role="alert" className="text-xs text-red-700">{error}</p> : null}
     </div>
   );
@@ -341,7 +276,7 @@ function OfferCard({ offer, index, choices }: { offer: Offer; index: number; cho
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-[rgb(var(--bk-brand-rgb)/0.1)] text-[color:var(--bk-brand-text)]">
             <Sparkle className="h-4 w-4" aria-hidden weight="duotone" />
           </span>
-          <Pill tone={offer.outcomeFor.kind === "request" || offer.outcomeFor.kind === "needs_info" ? "muted" : "brand"}>{offer.outcomeFor.badge}</Pill>
+          <Pill tone={offer.outcomeFor.kind === "request" || (offer.outcomeFor.kind === "needs_info" && !offer.pays) ? "muted" : "brand"}>{offer.outcomeFor.kind === "needs_info" && offer.pays ? (offer.pays.later ? "Pay after the visit" : offer.pays.words) : offer.outcomeFor.badge}</Pill>
         </div>
         <div className="text-left">
           <Editable id={offer.pair ? offer.id : `service:${offer.serviceKey}`} label={offer.pair ? "this two-visit offer" : "this service's card"}>
@@ -809,7 +744,7 @@ export function ServiceStep() {
     if (!view.request && quote.outcome === "incomplete") {
       const chosen = view.offers.find((o) => isChoice(o, view.selection));
       if (chosen?.needs.length) focusField(choiceId(chosen.needs[0]!));
-      return setError(`We need a little more for your price: ${(chosen?.missing ?? []).join(", ") || "answer the questions on the service you chose"}.`);
+      return setError(`We need a little more for your price: ${(chosen?.missing ?? []).join(", ") || (chosen?.needs.length ? "choose what to clean" : "go back and check the size")}.`);
     }
     const waits = schedule.needed ? schedule : pair && second.needed ? second : null;
     if (waits) {
