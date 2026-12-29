@@ -157,12 +157,12 @@ describe("two things racing, 50 times each", () => {
     return b.c.as.mutation(api.jobs.reviewCompletion, { companyId: b.c.companyId, jobId: copy.jobId, decision: "close" });
   };
   /** Runs both, one a few steps into the other, in an order and at a depth the seed chooses. */
-  async function race(name: string, at: "scheduled" | "authorized", first: (b: Protected, copy: Copy) => Promise<unknown>, second: (b: Protected, copy: Copy) => Promise<unknown>, after: (row: Awaited<ReturnType<typeof truth>>, b: Protected) => void) {
+  async function race(name: string, at: "scheduled" | "authorized", first: (b: Protected, copy: Copy) => Promise<unknown>, second: (b: Protected, copy: Copy) => Promise<unknown>, after: (row: Awaited<ReturnType<typeof truth>>, b: Protected) => void, before: Partial<Doc<"jobs">> = {}) {
     const { b, from } = await template(at);
     const next = random(20261229);
     const ends: Record<string, number> = {};
     for (let run = 0; run < RUNS; run += 1) {
-      const copy = await another(b.t, from);
+      const copy = await another(b.t, { ...from, job: { ...from.job, ...before } });
       const [one, two] = next() < 0.5 ? [first, second] : [second, first];
       const steps = Math.floor(next() * 4);
       const racing = one(b, copy).catch(() => null);
@@ -184,12 +184,23 @@ describe("two things racing, 50 times each", () => {
     return ends;
   }
 
-  it("collecting and cancelling the visit", async () => {
-    const ends = await race("collect/cancel", "authorized", async (b, copy) => {
+  it("closing the visit and cancelling it", async () => {
+    // The crew has reported it done. Then a person closes it in the moment another calls it off.
+    const ends = await race("close/cancel", "authorized", (b, copy) => b.c.as.mutation(api.jobs.reviewCompletion, { companyId: b.c.companyId, jobId: copy.jobId, decision: "close" }), (b, copy) => b.c.as.mutation(api.jobs.cancel, { companyId: b.c.companyId, jobId: copy.jobId, reason: "The customer called it off." }), (row) => {
+      expect(["captured", "released"]).toContain(row.hold.state);
+      expect(row.taken).toBe(row.hold.state === "captured" ? 22500 : 0);
+      expect(row.reserved).toBe(0);
+    }, { status: "in_progress", completionReportedAt: NOW });
+    expect(ends.captured).toBeGreaterThan(5);
+    expect(ends.released).toBeGreaterThan(5);
+  });
+
+  it("collecting and releasing the hold", async () => {
+    const ends = await race("collect/release", "authorized", async (b, copy) => {
       await reviewed(b, [copy]);
       return b.t.mutation(internal.financeAutopay.run, { invoiceId: copy.invoiceId });
     }, async (b, copy) => {
-      // A visit that is done can't be cancelled, so the other way money is let go: the Owner releases it.
+      // The other way money is let go: the Owner releases it.
       const hold = await b.t.run((ctx) => ctx.db.get(copy.holdId));
       return b.c.as.mutation(api.paymentHolds.release, { companyId: b.c.companyId, holdId: hold!._id, reason: "The customer pays another way.", askByLink: true });
     }, (row) => {
