@@ -226,7 +226,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             </p>
             <p>
               <span className="font-medium text-strong">Open times: </span>
-              {state.scheduling.mode === "request" ? "Customers ask for a time and you confirm it." : rules.hasTimes ? "Counted from your ready cleaners' working hours." : state.scheduling.payForPreferred ? "Your opening hours, one visit at a time, until a ready cleaner says when they work." : "No ready cleaner has said when they work, so customers can only ask for a time."}
+              {state.scheduling.mode === "request" ? "Customers ask for a time and you confirm it." : rules.hasTimes ? "Counted from your ready cleaners' working hours." : state.scheduling.payForPreferred !== false ? "Your opening hours, one visit at a time, until a ready cleaner says when they work." : "No ready cleaner has said when they work, so customers can only ask for a time."}
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               <Link href="/app/settings/business" className="font-medium text-brand-300 hover:underline">Review ZIP codes and hours</Link>
@@ -244,16 +244,16 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 <span className="font-medium">{rules.paymentProvider === "square" ? "Square's hosted checkout" : "Stripe's card form"}</span> · {rules.paymentReady ? "Ready to take payments" : "Not ready"}
                 {rules.paymentTestMode ? " · Test mode: no real money moves" : ""}
               </p>
-              <p>Customers pay when they book an open time on a published form that books instantly. Requests, preferred times and test bookings never take a payment.</p>
+              <p>Every booking on a published form that books instantly pays a deposit, or the full price. Choose a percentage or a fixed amount below. Estimate and walkthrough requests, and test bookings, never take a payment.</p>
               <Link href="/app/finance/setup" className="font-medium text-brand-300 hover:underline">{rules.paymentReady ? "Payment setup in Revenue" : "Finish payment setup in Revenue"}</Link>
             </div>
           </div>
           {!rules.paymentReady && state.policies.some((p) => p.kind !== "none") ? (
             <Notice tone="warning" title={`${rules.paymentProvider === "square" ? "Square" : "Stripe"} can't take payments yet`}>Published forms that ask for a payment stop at checkout until this is fixed. Selestial never switches to another provider for you.</Notice>
           ) : null}
-          {state.scheduling.mode === "capacity" && (state.scheduling.payForPreferred || state.policies.some((p) => p.kind !== "none")) ? (
+          {state.scheduling.mode === "capacity" && state.policies.some((p) => p.kind !== "none") ? (
             <CheckboxRow
-              checked={state.scheduling.payForPreferred === true}
+              checked={state.scheduling.payForPreferred !== false}
               onCheckedChange={(checked) => set({ scheduling: { ...state.scheduling, payForPreferred: checked } })}
               disabled={!can || busy}
               title="Take paid bookings when no cleaner is active"
@@ -261,7 +261,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               bordered
             />
           ) : null}
-          {state.policies.some((p) => p.kind !== "none") && (state.scheduling.mode === "request" || (!rules.hasTimes && !state.scheduling.payForPreferred)) ? (
+          {state.policies.some((p) => p.kind !== "none") && (state.scheduling.mode === "request" || (!rules.hasTimes && state.scheduling.payForPreferred === false)) ? (
             <Notice tone="warning" title="Customers aren't asked to pay right now">{state.scheduling.mode === "request" ? "Preferred times skip payment. Choose “Open times, held for them” to take a payment when customers book." : "There are no open times to hold, so every booking is a request. Add working hours to a ready cleaner, or take paid bookings without one, above."}</Notice>
           ) : null}
           {rules.forms
@@ -272,6 +272,14 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 <Link href={`/app/agents/sales/booking-forms/${f.id}`} className="font-medium text-brand-300 hover:underline">Open the form</Link>, choose how customers pay, then publish.
               </Notice>
             ))}
+          <CheckboxRow
+            checked={state.policies.some((p) => p.kind === "none")}
+            onCheckedChange={(checked) => set({ policies: checked ? [...state.policies, { id: uid("later"), label: "Pay after the visit", kind: "none", balanceTerms: "Invoiced after the visit." }] : state.policies.filter((p) => p.kind !== "none") })}
+            disabled={!can || busy}
+            title="Allow pay after the visit"
+            description="Off by default: customers can't book online without paying. When it's on, you can choose it on a form, and customers book there without paying anything."
+            bordered
+          />
           {state.policies.map((p, i) => (
             <div key={p.id} className="space-y-3 rounded-xl border border-border p-3">
               <div className="flex gap-2">
@@ -282,7 +290,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="What's paid when booking">
-                  <Select value={p.kind} options={PAY_KINDS} onValueChange={(kind) => (kind ? set({ policies: state.policies.map((x, j) => (j === i ? { ...x, kind, label: named(x, kind) } : x)) }) : undefined)} />
+                  <Select value={p.kind} options={p.kind === "none" ? PAY_KINDS.filter((k) => k.value === "none") : PAY_KINDS.filter((k) => k.value !== "none")} onValueChange={(kind) => (kind ? set({ policies: state.policies.map((x, j) => (j === i ? { ...x, kind, label: named(x, kind) } : x)) }) : undefined)} />
                 </Field>
                 {p.kind === "deposit_percent" ? (
                   <Field label="Deposit" hint="1 to 99 percent of the visit price.">
@@ -310,7 +318,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               ) : null}
             </div>
           ))}
-          <button type="button" onClick={() => set({ policies: [...state.policies, { id: uid("pay"), label: "Deposit", kind: "deposit_percent", balanceTerms: "" }] })} className={buttonVariants({ variant: "outline", size: "xs" })}>
+          <button type="button" onClick={() => set({ policies: [...state.policies, { id: uid("pay"), label: "Deposit", kind: "deposit_percent", percent: 25, balanceTerms: "Invoiced after the visit." }] })} className={buttonVariants({ variant: "outline", size: "xs" })}>
             <Plus aria-hidden /> Add a payment policy
           </button>
 

@@ -6,12 +6,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, editForm, giveDetails, records, saveRules, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
+import { ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, deepSpec, connectStripe, editForm, giveDetails, records, saveRules, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { dispatchCleaner, NOW, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
+import type { Spec } from "./lib/services/spec";
 
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 const soon = async (t: T) => {
@@ -45,7 +46,7 @@ async function shop(options: { payFirst?: boolean; cleaners?: number; mode?: "ca
   const t = start();
   const c = await bookingCompany(t, { ...ALPHA, cleaners: options.cleaners ?? 0 });
   await connectStripe(c, stripe, () => settle(t));
-  await saveRules(c, { scheduling: { ...RULES, mode: options.mode ?? "capacity", ...(options.payFirst === false ? {} : { payForPreferred: true }) } });
+  await saveRules(c, { scheduling: { ...RULES, mode: options.mode ?? "capacity", payForPreferred: options.payFirst !== false } });
   await choosePolicy(c, HALF);
   return { t, c };
 }
@@ -73,7 +74,15 @@ const confirm = (c: BookingCompany, sessionId: Id<"bookingSessions">, date: stri
 const taken = async (t: T, token: string, startsAt: number) => t.mutation(api.bookingSessions.chooseTime, { token, startsAt });
 
 describe("paid bookings with no active cleaner", () => {
-  it("stays a request that takes no money until the Owner chooses this", async () => {
+  it("takes the deposit without anyone choosing it, and gives no visit away on a form that lets customers pay later", async () => {
+    const { t, c } = await shop();
+    await saveRules(c, { scheduling: RULES });
+    expect(await see(t, await toCheckout(t, c))).toMatchObject({ request: false, payment: { required: true }, quote: { dueNowCents: 7000 } });
+    await choosePolicy(c, null);
+    expect(await see(t, await toCheckout(t, c, "later"))).toMatchObject({ request: true, payment: { required: false }, schedule: { preferredOnly: true } });
+  });
+
+  it("is a request that takes no money when the Owner turns this off", async () => {
     const { t, c } = await shop({ payFirst: false });
     const token = await toCheckout(t, c);
     expect(await see(t, token)).toMatchObject({ request: true, payment: { required: false } });
@@ -127,9 +136,61 @@ describe("paid bookings with no active cleaner", () => {
     await toAccepted(t, c, token);
     const { schedule } = await see(t, token);
     expect(new Date(`${schedule!.date}T12:00:00Z`).getUTCDay()).toBe(3);
-    // Not where that cleaner doesn't work.
+    // Where that cleaner doesn't work, nobody ever could: the opening hours are booked, not a calendar full for good.
     const elsewhere = await startBooking(t, c, "02109", "elsewhere");
-    expect(await refusal(toAccepted(t, c, elsewhere, { email: "else@example.com" }))).not.toBeNull();
+    await toAccepted(t, c, elsewhere, { email: "else@example.com" });
+    expect(await see(t, elsewhere)).toMatchObject({ request: false, states: { capacity: "held" }, payment: { required: true } });
+  });
+
+  async function deep(t: T, extra: Spec["questions"] = [], patch: Record<string, unknown> = {}) {
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1, everyDay: true, spec: deepSpec(extra) });
+    await connectStripe(c, stripe, () => settle(t));
+    await choosePolicy(c, HALF);
+    await saveRules(c, { scheduling: { ...RULES, ...patch } });
+    const token = await startBooking(t, c);
+    await t.mutation(api.bookingSessions.setContact, { token, firstName: "Dana", lastName: "Whitfield", email: "dana@example.com", phone: "(617) 555-0199", textOk: false });
+    await t.mutation(api.bookingSessions.setHome, { token, sizeKey: "area-0-1000" });
+    await t.mutation(api.bookingSessions.selectService, { token, serviceKey: c.serviceKey, addOns: [], answers: {} });
+    return { c, token };
+  }
+  const openDays = async (t: T, token: string) => (await t.query(api.bookingSessions.days, { token }))!.days.filter((day) => day.available);
+
+  it("goes from the service straight to a date and a time, with the size already given and a crew bigger than the team", async () => {
+    const t = start();
+    const { c, token } = await deep(t);
+    expect(await see(t, token)).toMatchObject({ request: false, quote: { outcome: "firm", grandTotalCents: 22000, dueNowCents: 11000 } });
+    const day = (await openDays(t, token))[0]!;
+    const slot = (await t.query(api.bookingSessions.slots, { token, date: day.date }))!.find((s) => s.available)!;
+    expect(slot).toMatchObject({ preferredOnly: false });
+    expect(await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: slot.startsAt })).toMatchObject({ ok: true });
+    // The size isn't asked again, and the way in is the form's own private question.
+    expect((await see(t, token)).questions.map((q) => q.id)).toEqual(["pets", "parking", "access"]);
+    const priced = (await see(t, token)).quote!;
+    await t.mutation(api.bookingSessions.acceptQuote, { token, inputHash: priced.inputHash, grandTotalCents: priced.grandTotalCents!, dueNowCents: priced.dueNowCents });
+    await giveDetails(t, token);
+    await settlePayment(t, await begin(t, token));
+    expect((await records(t, c.companyId)).jobs).toHaveLength(1);
+    const words = (await c.as.query(api.bookingExperiences.get, { companyId: c.companyId, experienceId: c.experienceId })).items.map((i) => i.message).join(" ");
+    expect(words).toContain('"Deep clean" needs 2 cleaners, and only 1 fits. Customers who choose it book your opening hours');
+  });
+
+  it("asks for a preferred time, not a calendar full for good, when the Owner takes no bookings without a crew", async () => {
+    const t = start();
+    const { token } = await deep(t, [], { payForPreferred: false });
+    const day = (await openDays(t, token))[0]!;
+    expect((await t.query(api.bookingSessions.slots, { token, date: day.date }))!.some((s) => s.available && s.preferredOnly)).toBe(true);
+  });
+
+  it("asks what else the service must know with the address, and sends a booking a person must see as a request", async () => {
+    const t = start();
+    const { token } = await deep(t, [{ id: "empty", label: "Will the home be empty", kind: "yes_no", required: true, options: [], walkthroughIf: { equals: "no" } }]);
+    expect((await see(t, token)).questions.at(-1)).toMatchObject({ id: "service:empty", type: "yes_no", required: true });
+    const send = (answers: Record<string, string | boolean>) => t.mutation(api.bookingSessions.setDetails, { token, address: ADDRESS, answers: { pets: "No pets", ...answers } });
+    expect(await send({})).toMatchObject({ complete: false });
+    expect(await send({ "service:empty": true })).toMatchObject({ complete: true });
+    expect(await see(t, token)).toMatchObject({ request: false });
+    await send({ "service:empty": false });
+    expect(await see(t, token)).toMatchObject({ request: true, requestWords: expect.stringContaining("see the property first"), payment: { required: false } });
   });
 
   it("asks a person for a time when the one they paid for was taken, and makes one visit on the paid invoice", async () => {
@@ -191,7 +252,7 @@ describe("paid bookings with no active cleaner", () => {
   it("keeps a time already held when the Owner turns this off, and offers no more", async () => {
     const { t, c } = await shop();
     const paid = await begin(t, await toCheckout(t, c, "paid"));
-    await saveRules(c, { scheduling: RULES });
+    await saveRules(c, { scheduling: { ...RULES, payForPreferred: false } });
     await settlePayment(t, paid);
     expect((await records(t, c.companyId)).jobs).toHaveLength(1);
     expect(await see(t, await toCheckout(t, c, "later"))).toMatchObject({ request: true, payment: { required: false } });
@@ -237,8 +298,36 @@ describe("paid bookings with no active cleaner", () => {
     const { c } = await shop();
     const words = async () => (await c.as.query(api.bookingExperiences.get, { companyId: c.companyId, experienceId: c.experienceId })).items.map((i) => i.message).join(" ");
     expect(await words()).toContain("Assign a cleaner to each visit in Dispatch");
-    await saveRules(c, { scheduling: RULES });
+    await saveRules(c, { scheduling: { ...RULES, payForPreferred: false } });
     expect(await words()).toContain("Payment is skipped until open times are available");
+  });
+});
+
+describe("a form published before every form took a deposit", () => {
+  const older = async (t: T, cards: boolean) => {
+    const c = await bookingCompany(t, { ...ALPHA, everyDay: true });
+    if (cards) await connectStripe(c, stripe, () => settle(t));
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("bookingSettings").collect()) await ctx.db.patch(row._id, { paymentPolicies: [] });
+      for (const row of await ctx.db.query("bookingExperienceVersions").collect()) await ctx.db.patch(row._id, { definition: { ...row.definition, behavior: { ...row.definition.behavior, paymentPolicyId: null } } });
+    });
+    return c;
+  };
+
+  it("takes the default deposit once cards are ready", async () => {
+    const t = start();
+    const token = await toCheckout(t, await older(t, true));
+    expect(await see(t, token)).toMatchObject({ request: false, payment: { required: true }, quote: { dueNowCents: 3500 } });
+  });
+
+  it("takes requests until then, so nobody is stuck at a checkout and no visit is made without its deposit", async () => {
+    const t = start();
+    const c = await older(t, false);
+    const token = await toCheckout(t, c);
+    expect(await see(t, token)).toMatchObject({ request: true, requestWords: expect.stringContaining("Nothing is charged now"), payment: { required: false }, offers: [{ dueNowCents: 0, request: expect.any(String) }] });
+    expect(await t.mutation(api.bookingSessions.sendRequest, { token })).toMatchObject({ ok: true });
+    const got = await records(t, c.companyId);
+    expect([got.jobs.length, got.payments.length, got.sessions[0]?.status]).toEqual([0, 0, "requested"]);
   });
 });
 

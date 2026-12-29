@@ -31,9 +31,9 @@ import { prepareAgreement, type BookingFacts, type Prepared } from "./agreement"
 import { holdLive, releaseHolds } from "./capacity";
 import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { bookingSummary, type BookingSummary } from "./summary";
-import { upgradeDefinition, type BookingMode, type Definition, type OfferedService, type StepId } from "./definition";
-import { confirmationGate, matchesAcceptedPrice, instantBlocker, price, promotionUsable, quoteInputFor, sizeComplete, sizeNeedsRequest, sizePlan, stepsFor, visibleQuestions, type SizePlan } from "./logic";
-import { bookingSettingsOf, policyWords, type BookingSettings } from "./settings";
+import { upgradeDefinition, type BookingMode, type CustomQuestion, type Definition, type OfferedService, type StepId } from "./definition";
+import { confirmationGate, detailNeedsPerson, detailQuestions, matchesAcceptedPrice, instantBlocker, price, promotionUsable, quoteInputFor, sizeComplete, sizeNeedsRequest, sizePlan, stepsFor, visibleQuestions, type SizePlan } from "./logic";
+import { bookingSettingsOf, opensHours, paymentFor, policyWords, type BookingSettings } from "./settings";
 import type { BookingAgreementRule, PaymentPolicy, SessionQuote } from "./schema";
 import { fileUrl } from "../files/intake";
 
@@ -52,6 +52,10 @@ export type Loaded = {
   offered: OfferedRow[];
   plan: SizePlan;
   finance: { taxRateBps: number; taxLabel: string; taxable: Set<string> };
+  /** The opening hours are offered while no ready cleaner has said when they work (`opensHours`). */
+  openTeam: boolean;
+  /** Published before every form took a deposit, by a company that can't take a card yet: it takes requests, not free visits and not a checkout nobody can finish. */
+  unpayable: boolean;
   policy: PaymentPolicy | null;
   agreementRule: BookingAgreementRule | null;
   /** This page has terms for each service and state, and none are approved for this choice (or it isn't known yet). */
@@ -103,7 +107,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const settings = await bookingSettingsOf(ctx, company);
   const offered = await offeredRows(ctx, company._id, def);
   const fin = financeSettingsOf(await financeRow(ctx, company._id));
-  const policy = def.behavior.paymentPolicyId ? (settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId) ?? null) : null;
+  const policy = paymentFor(def.behavior, settings);
   const { rule: agreementRule, gap: agreementGap } = agreementChoice(def, settings, session);
   const online = await onlinePaymentState(ctx, company._id);
   let eligible: Loaded["eligible"] = { ok: true };
@@ -128,6 +132,8 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     ),
     finance: { taxRateBps: fin.taxRateBps ?? 0, taxLabel: fin.taxLabel, taxable: new Set(fin.taxableServiceIds) },
     policy,
+    openTeam: opensHours(settings, policy),
+    unpayable: def.behavior.paymentPolicyId === null && policy !== null && policy.kind !== "none" && !online.ready,
     agreementRule,
     agreementGap,
     eligible,
@@ -161,11 +167,13 @@ export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote:
   if (L.def.behavior.mode === "estimate_request") return "estimate";
   if (L.def.behavior.mode === "walkthrough_request") return "walkthrough";
   if (L.agreementGap === "none_approved") return "agreement";
+  if (L.unpayable) return "unpayable";
   if (sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea)) return "size";
   const row = session.selection ? L.offered.find((r) => r.offered.serviceKey === session.selection!.serviceKey) : null;
   if (row) {
     const blocked = instantBlocker(row.spec, session.selection ?? null);
     if (blocked) return "service";
+    if (detailNeedsPerson(row.spec, session.answers)) return "answer";
   }
   if (quote && (quote.outcome === "walkthrough" || quote.outcome === "estimate")) return quote.outcome;
   return null;
@@ -197,6 +205,8 @@ export const REQUEST_WORDS: Record<string, string> = {
   agreement: "The team confirms the terms for this service with you before it's booked.",
   size: "This property is larger than we price online, so we'll prepare a custom quote.",
   service: "This choice is set up by the team, so it's sent as a request.",
+  unpayable: "The team confirms this booking with you. Nothing is charged now.",
+  answer: "One of your answers means the team needs to see the property first. They'll arrange a time with you.",
   preferred_time: "You chose a preferred time. The team confirms it with you.",
   area_check: "We're confirming that we serve your address. The team will reply to confirm your booking.",
 };
@@ -271,7 +281,7 @@ export async function quoteFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Loa
 
 /** True when nothing about the mode or the size already makes this a request (the selected service is checked by the quote). */
 function requestReasonless(session: Doc<"bookingSessions">, L: Loaded): boolean {
-  return L.def.behavior.mode === "instant" && !sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea);
+  return L.def.behavior.mode === "instant" && !L.unpayable && !sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea);
 }
 
 export function customerName(session: Pick<Doc<"bookingSessions">, "contact">): string {
@@ -306,12 +316,18 @@ export async function agreementFor(ctx: Ctx, session: Doc<"bookingSessions">, L:
   return prepareAgreement(ctx, L.company._id, L.agreementRule, agreementFacts(session, L, quote));
 }
 
+/** Everything asked with the address: the form's own questions, then what the chosen service still must know. */
+export function questionsOf(session: Doc<"bookingSessions">, L: Loaded): CustomQuestion[] {
+  const row = session.selection ? L.offered.find((r) => r.offered.serviceKey === session.selection!.serviceKey) : null;
+  return [...L.def.behavior.questions, ...(row ? detailQuestions(L.def, row.spec, { home: session.home, answers: session.selection!.answers }) : [])];
+}
+
 /** Whether the customer has given everything the booking needs, apart from price, time, signature and payment. */
 export function answersComplete(session: Doc<"bookingSessions">, L: Loaded, request: boolean): boolean {
   if (!session.contact || !session.postalCode) return false;
   if (!request && !sizeComplete(L.plan, session.home)) return false;
   if (!session.address) return false;
-  const questions = visibleQuestions(L.def.behavior.questions, { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode });
+  const questions = visibleQuestions(questionsOf(session, L), { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode });
   for (const q of questions) {
     if (!q.required) continue;
     if (q.purpose === "access") {
@@ -424,16 +440,9 @@ export type OfferView = {
   reasons: string[];
   missing: string[];
   request: string | null;
-  extras: { id: string; label: string; priceCents: number; per: "visit" | "item" | "hour"; itemWord: string | null; max: number; included: boolean }[];
-  conditions: { id: string; label: string }[];
-  frequencies: { schedule: string; label: string; discount: string }[];
-  questions: { id: string; label: string; kind: "number" | "choice" | "yes_no" | "text"; required: boolean; options: string[] }[];
-  unitWord: string | null;
+  /** What booking this pays, in words, also before the price is known. Null for a request. */
+  pays: { later: boolean; words: string } | null;
 };
-
-function discountWords(a: { kind: "percent" | "fixed"; value: number }): string {
-  return a.kind === "percent" ? `${a.value}% off each visit` : `$${(a.value / 100).toFixed(2)} off each visit`;
-}
 
 /** The price this property would pay for each offered service, worked out with the same engine. */
 export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Loaded): Promise<OfferView[]> {
@@ -445,10 +454,10 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
     const promotionId = promotionUsable(spec, L.def.behavior.promotionId, date).ok ? L.def.behavior.promotionId : null;
     const input = quoteInputFor(spec, { home: session.home, selection: own ?? { serviceKey: row.service.key, addOns: [], answers: session.selection?.answers ?? {} }, postalCode: session.postalCode, date, promotionId });
     const blocked = instantBlocker(spec, own);
-    const policy = L.def.behavior.mode === "instant" && !blocked ? L.policy : null;
+    const policy = L.def.behavior.mode === "instant" && !blocked && !L.unpayable ? L.policy : null;
     const priced = price(spec, input, { taxRateBps: L.finance.taxRateBps, taxable: L.finance.taxable.has(row.service.key), policy });
     const q = priced.quote;
-    const request = L.def.behavior.mode !== "instant" ? REQUEST_WORDS[L.def.behavior.mode === "estimate_request" ? "estimate" : "walkthrough"] : blocked ? blocked : q.outcome === "walkthrough" ? "This property needs a walkthrough before a firm price." : q.outcome === "estimate" ? "This is an estimate. The team confirms the price." : null;
+    const request = L.def.behavior.mode !== "instant" ? REQUEST_WORDS[L.def.behavior.mode === "estimate_request" ? "estimate" : "walkthrough"] : blocked ? blocked : L.unpayable ? REQUEST_WORDS.unpayable : q.outcome === "walkthrough" ? "This property needs a walkthrough before a firm price." : q.outcome === "estimate" ? "This is an estimate. The team confirms the price." : null;
     out.push({
       serviceKey: row.service.key,
       serviceName: spec.name,
@@ -469,13 +478,7 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
       reasons: q.reasons,
       missing: q.missing,
       request,
-      extras: L.def.services.showExtras
-        ? spec.addOns.map((a) => ({ id: a.id, label: a.label, priceCents: a.priceCents, per: a.per, itemWord: a.itemWord ?? null, max: a.maxQuantity, included: Boolean(a.coversItemId && spec.included.some((i) => i.id === a.coversItemId)) }))
-        : [],
-      conditions: spec.modifiers.condition.enabled ? spec.modifiers.condition.levels.map((l) => ({ id: l.id, label: l.label })) : [],
-      frequencies: L.def.services.showFrequencies && spec.modifiers.recurring.enabled ? spec.modifiers.recurring.options.map((o) => ({ schedule: o.schedule, label: scheduleLabel(o.schedule), discount: discountWords(o.discount) })) : [],
-      questions: spec.questions.map((qq) => ({ id: qq.id, label: qq.label, kind: qq.kind, required: qq.required, options: qq.options })),
-      unitWord: spec.pricing.method === "per_unit" ? spec.pricing.unitWord : null,
+      pays: request || !policy ? null : { later: policy.kind === "none", words: policyWords(policy) },
     });
   }
   return out;
@@ -585,7 +588,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     address: session.address ?? null,
     answers: session.answers,
     accessSaved: Boolean(session.accessNotes),
-    questions: visibleQuestions(L.def.behavior.questions, { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode }),
+    questions: visibleQuestions(questionsOf(session, L), { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode }),
     agreement: L.agreementRule && !request
       ? {
           required: true,

@@ -13,7 +13,7 @@ import { createExperience, writeDraft } from "../../bookingExperiences";
 import { normalizeDefinition, EXPERIENCE_KINDS, KIND_LABELS, STEP_IDS, STEP_LABELS, type Definition, type ExperienceKind, type StepId } from "../booking/definition";
 import { instantBlocker } from "../booking/logic";
 import { catalogOf, readiness, type Item } from "../booking/readiness";
-import { bookingSettingsOf } from "../booking/settings";
+import { bookingSettingsOf, paymentFor } from "../booking/settings";
 import { chatToolFromAction } from "../actions/chatAdapter";
 import { BOOKING_ACTIONS } from "../actions/services";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
@@ -111,7 +111,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
       const def = experience.draft;
       const settings = await bookingSettingsOf(ctx, ctx.company);
       const items = await readiness(ctx, ctx.company, def, settings, await catalogOf(ctx, ctx.company._id));
-      const policy = settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId) ?? null;
+      const policy = paymentFor(def.behavior, settings);
       return {
         status: "done",
         summary: `${experience.name}: ${words(items).blockers.length ? `${words(items).blockers.length} thing(s) block publishing` : "ready to publish"}.`,
@@ -121,7 +121,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
           steps: def.steps.map((s) => ({ step: STEP_LABELS[s.id], title: s.copy.title, subtitle: s.copy.subtitle, blocks: s.sections.filter((x) => !x.hidden).map((x) => x.id) })),
           services: def.services.offered.map((o) => ({ key: o.serviceKey, displayName: o.displayName || null, featured: def.services.featuredKey === o.serviceKey, hidden: o.hidden })),
           mode: def.behavior.mode,
-          payment: policy ? `${policy.label} (from the booking rules)` : "No payment online",
+          payment: policy ? `${policy.label} (from the booking rules)` : def.behavior.mode === "instant" ? "The chosen payment policy no longer exists" : "No payment: this form sends a request",
           agreement: settings.agreements.find((a) => a.id === def.behavior.agreementId)?.label ?? null,
           brand: def.theme.useCompanyBrand ? `The company's colors (${settings.profile.brandColor}, ${settings.profile.accentColor})` : `${def.theme.brandColor}, ${def.theme.accentColor}`,
           quoteBlockers: await quoteBlockers(ctx, def),
@@ -283,7 +283,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
           uses: ["Prices, scope and questions from Services (unchanged)", "Payment and agreement rules from the booking rules (unchanged)"],
           effects: {
             price: "None: display words never change a price.",
-            payment: fresh.draft.behavior.mode === "instant" ? (settings.paymentPolicies.find((p) => p.id === fresh.draft.behavior.paymentPolicyId)?.label ?? "No payment online") : "No payment: requests never charge.",
+            payment: fresh.draft.behavior.mode === "instant" ? (paymentFor(fresh.draft.behavior, settings)?.label ?? "The chosen payment policy no longer exists") : "No payment: requests never charge.",
             booking: fresh.draft.behavior.mode === "instant" ? "Customers can book instantly where the price is firm." : "Customers send a request; nothing is reserved or charged.",
           },
           publishReady: words(items).blockers.length === 0,

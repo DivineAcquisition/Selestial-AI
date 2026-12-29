@@ -34,7 +34,7 @@ import {
   type SectionId,
   type StepId,
 } from "../../../../convex/lib/booking/definition";
-import { policyWords } from "../../../../convex/lib/booking/settings";
+import { paymentFor, policyWords } from "../../../../convex/lib/booking/settings";
 import { contrast } from "@/components/booking/theme";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 import { Disclosure, StoredNumberField } from "@/components/ui/fields";
@@ -271,8 +271,6 @@ function ServicesPanel({ def, change, data }: Props) {
       <Field label="Featured service">
         <Select value={def.services.featuredKey ?? ""} onValueChange={(next) => change((d) => void (d.services.featuredKey = (next ?? "") || null))} options={def.services.offered.map((o) => ({ value: o.serviceKey, label: o.displayName || data.services.find((s) => s.key === o.serviceKey)?.name || o.serviceKey }))} emptyLabel="None" placeholder="None" searchable="auto" />
       </Field>
-      <Toggle label="Show extras on the selected card" checked={def.services.showExtras} onChange={(v) => change((d) => void (d.services.showExtras = v))} />
-      <Toggle label="Show recurring schedules" description="Choosing one sends a request: recurring billing isn't connected yet." checked={def.services.showFrequencies} onChange={(v) => change((d) => void (d.services.showFrequencies = v))} />
     </Panel>
   );
 }
@@ -584,8 +582,8 @@ function policyWordsFor(policy: BuilderData["settings"]["paymentPolicies"][numbe
 
 function BehaviorPanel({ def, change, data }: Props) {
   const b = def.behavior;
-  const policy = data.settings.paymentPolicies.find((p) => p.id === b.paymentPolicyId);
-  const missingPolicy = b.paymentPolicyId !== null && !policy;
+  const policy = paymentFor(b, data.settings) ?? undefined;
+  const missingPolicy = b.mode === "instant" && !policy;
   const provider = data.inherited.paymentProvider === "square" ? "Square" : "Stripe";
   const promotions = data.services.filter((s) => def.services.offered.some((o) => o.serviceKey === s.key)).flatMap((s) => s.promotions.map((p) => ({ ...p, service: s.name })));
   return (
@@ -604,13 +602,13 @@ function BehaviorPanel({ def, change, data }: Props) {
         })}
       />
       {b.mode === "instant" ? (
-        <Field label="Payment when booking" hint={policy ? policyWordsFor(policy) : missingPolicy ? "The policy this form used was removed from the booking rules." : "Nothing is charged online; the visit is invoiced as usual."}>
-          <Select value={b.paymentPolicyId ?? ""} onValueChange={(next) => change((d) => void (d.behavior.paymentPolicyId = (next ?? "") || null))} options={data.settings.paymentPolicies.map((p) => ({ value: p.id, label: p.label }))} emptyLabel="No payment online" placeholder="No payment online" searchable="auto" />
+        <Field label="Payment when booking" hint={policy ? policyWordsFor(policy) : missingPolicy ? "The policy this form used was removed from the booking rules." : undefined}>
+          <Select value={policy?.id ?? ""} onValueChange={(next) => change((d) => void (d.behavior.paymentPolicyId = (next ?? "") || null))} options={data.settings.paymentPolicies.map((p) => ({ value: p.id, label: p.label }))} placeholder="Choose how customers pay" searchable="auto" />
         </Field>
       ) : (
         <p className="text-sm text-muted-foreground">A request doesn&apos;t collect payment. To take a card when customers book, choose &ldquo;Book instantly&rdquo;.</p>
       )}
-      {b.mode === "instant" && missingPolicy ? <Notice tone="warning" title="Choose how customers pay">Customers can&apos;t finish booking with a policy that no longer exists. Choose another one, or no payment online, then publish.</Notice> : null}
+      {b.mode === "instant" && missingPolicy ? <Notice tone="warning" title="Choose how customers pay">Customers can&apos;t finish booking with a policy that no longer exists. Choose another one, then publish.</Notice> : null}
       {b.mode === "instant" && policy && policy.kind !== "none" ? (
         data.inherited.canPayByCard ? (
           <p className="text-sm text-muted-foreground">

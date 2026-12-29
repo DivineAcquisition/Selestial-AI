@@ -16,6 +16,7 @@ import { authorize } from "./lib/actions/contract";
 import { PUBLISH_SERVICE } from "./lib/actions/services";
 import { toolsFor } from "./lib/chat/tools";
 import { blankSpec, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 let keys = 0;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -79,7 +80,7 @@ const RULES = {
   handle: "alpha-clean",
   profile: { displayName: "Alpha Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", website: "alpha.example", brandColor: "#1f6feb", accentColor: "#8e5bff" },
   scheduling: { mode: "capacity" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
-  paymentPolicies: [],
+  paymentPolicies: [PAY_LATER],
   agreements: [],
 };
 
@@ -87,7 +88,9 @@ async function bookingReady(s: S) {
   await dispatchCleaner(s.as, s.companyId, "Cleaner 1");
   const current = await s.as.query(api.bookingExperiences.rules, { companyId: s.companyId });
   await s.as.mutation(api.bookingExperiences.saveRules, { companyId: s.companyId, expectedRevision: current.revision, ...RULES } as never);
-  return s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name: "Home cleaning" });
+  const experienceId = await s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name: "Home cleaning" });
+  await choosePayLater(s.t, experienceId);
+  return experienceId;
 }
 
 describe("publishing from Company Chat", () => {
