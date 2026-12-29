@@ -331,4 +331,19 @@ describe("what a person was shown is what happens", () => {
     await s.as.mutation(api.jobs.edit, { companyId: s.companyId, jobId, expectedStartsAt: JOB_START, instructions: "Gate code 5522." });
     expect((await s.as.query(api.approvals.list, { companyId: s.companyId })).map((row) => row._id)).toEqual(now.map((row) => row._id));
   });
+
+  it("leaves a crew's open place with a person once nobody decided on it, as the proposal says", async () => {
+    const s = await setup(["Lena", "Mia", "Rosa"]);
+    const jobId = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "x", startsAt: JOB_START, endsAt: JOB_END, priceCents: 16000, requiredCrew: 2 });
+    const lena = await s.as.mutation(api.assignments.offer, { companyId: s.companyId, jobId, cleanerId: s.cleaners.Lena, respondBy: NOW + HOUR, payCents: 5000 });
+    await s.as.mutation(api.assignments.recordAnswer, { companyId: s.companyId, assignmentId: lena, answer: "accepted" });
+    const [proposal] = await s.as.query(api.approvals.list, { companyId: s.companyId });
+    expect(proposal.ifWaiting).toMatch(/the visit then waits for you\.$/);
+    vi.setSystemTime(proposal.decideBy + MINUTE);
+    await s.t.mutation(internal.approvals.expireDue, {});
+    await s.t.mutation(internal.dispatch.sweep, {});
+    await flush(s.t);
+    expect(await s.as.query(api.approvals.list, { companyId: s.companyId })).toEqual([]);
+    expect((await s.tasks("needs_decision")).map((task) => task.openQuestion)).toEqual(["Nobody decided on offering this visit to Mia before the deadline. Offer the visit yourself, or hand it back to Dispatch."]);
+  });
 });

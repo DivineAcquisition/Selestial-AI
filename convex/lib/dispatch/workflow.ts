@@ -738,6 +738,12 @@ export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">
   return { ok: true, detail };
 }
 
+/** Every place is accepted or has an offer out. One cleaner of two having accepted leaves a place to decide about. */
+function nothingToDecide(job: Doc<"jobs">, assignments: Doc<"assignments">[]): boolean {
+  const staff = staffing(job, assignments);
+  return staff.offersOut >= staff.open;
+}
+
 /** Dispatch's runtime tools that offer a visit to a cleaner (agents/tools/dispatch.ts). */
 const RUN_OFFERS = ["offer_visit", "offer_replacement", "offer_backup_cover", "offer_after_reassignment"];
 
@@ -758,7 +764,7 @@ export async function afterRunOffer(ctx: MutationCtx, companyId: Id<"companies">
     await ctx.db.patch(job._id, { avoidCleanerIds: [...new Set([...(job.avoidCleanerIds ?? []), cleaner._id])] });
     return;
   }
-  if ((await jobAssignments(ctx, job)).some((row) => row.status === "accepted" || row.status === "offered")) return;
+  if (nothingToDecide(job, await jobAssignments(ctx, job))) return;
   await holdForPerson(
     ctx,
     job,
@@ -776,7 +782,7 @@ export async function afterExpiry(ctx: MutationCtx, approval: Doc<"approvals">) 
   const job = await ctx.db.get(proposal.jobId);
   if (!job || !takesOffers(job)) return;
   const assignments = await jobAssignments(ctx, job);
-  if (assignments.some((row) => row.status === "accepted" || row.status === "offered")) return;
+  if (nothingToDecide(job, assignments)) return;
   const cleaner = await ctx.db.get(proposal.cleanerId);
   await holdForPerson(ctx, job, `Nobody decided on offering this visit to ${cleaner?.name ?? "a cleaner"} before the deadline. Offer the visit yourself, or hand it back to Dispatch.`, SYSTEM);
 }
