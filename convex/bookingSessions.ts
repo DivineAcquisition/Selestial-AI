@@ -559,6 +559,8 @@ export const setDetails = bookingMutation({
 /** How a test ends: confirmed, without a visit, a message or money. */
 async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
   await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
+  // Nobody is coming, so the time is a real customer's again at once.
+  await releaseHolds(ctx, session.companyId, session._id);
   await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined, visits: session.quote?.pair ? 2 : 1, detail: offerKind(session.quote) });
 }
 

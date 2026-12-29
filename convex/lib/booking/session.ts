@@ -309,7 +309,9 @@ const rowOf = (L: Loaded, selection: Selection | null | undefined): OfferedRow |
 
 /** Why this session must become a request instead of an instant booking, or null. */
 export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): RequestReason | null {
-  return choiceReason(session, L, rowOf(L, session.selection), session.selection ?? null, quote);
+  const reason = choiceReason(session, L, rowOf(L, session.selection), session.selection ?? null, quote);
+  // A plan they agreed to and paid for stays one, whatever was switched off before its payment arrived.
+  return reason === "recurring" && quote?.plan && moneyMoving(session) && matchesAcceptedPrice(quote, session.accepted ?? null) ? null : reason;
 }
 
 /**
