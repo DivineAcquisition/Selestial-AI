@@ -1063,7 +1063,7 @@ export const intentFor = internalQuery({
     if (!intent) return null;
     const account = await accountFor(ctx, intent.companyId, intent.env);
     const company = await ctx.db.get(intent.companyId);
-    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
+    return { intent, plan: account?.plan ?? null, ending: !!account?.subscription.endsAt, changing: !!account?.subscription.scheduledPlan, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
   },
 });
 
@@ -1214,7 +1214,16 @@ export const runIntent = internalAction({
         await syncAccount(ctx, intent.companyId);
         return;
       }
-      return failed(answer as never);
+      if (answer.kind !== "unavailable") return failed(answer as never);
+      // The answer was lost, so Autumn may have made the change all the same: its own record says whether it did. If that
+      // can't be read either, it is read once more in a minute, so the page doesn't go on showing the plan as it was.
+      if (!(await syncAccount(ctx, intent.companyId))) {
+        await ctx.scheduler.runAfter(MINUTE, internal.billing.syncCompany, { companyId: intent.companyId });
+        return answered("failed", { problem: "Billing didn’t answer, so we don’t know yet whether this went through. Nothing was charged. Your plan shows what billing has in a few minutes: check it before trying again." });
+      }
+      const after = await ctx.runQuery(internal.billing.intentFor, { intentId: intent._id });
+      const took = intent.kind === "cancel" ? !after?.plan || after.ending : !!after?.plan && !after.ending && !after.changing;
+      return took ? answered("done") : failed(answer as never);
     }
 
     // The early-user price is Autumn's own plan; the intent still names the app's plan (Operate).
