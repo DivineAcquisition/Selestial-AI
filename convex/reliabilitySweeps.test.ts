@@ -10,9 +10,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, dispatchCleaner, dispatchJob, dispatchPlace, HOUR, NOW, runSteps, start, type T } from "../tests/harness";
+import { company, dispatchCleaner, dispatchJob, dispatchPlace, finishFileChecks, HOUR, NOW, runSteps, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
+import { admitFile } from "./lib/files/intake";
 
 const broken = vi.hoisted(() => ({ companyId: null as string | null }));
 // What follows an expired Dispatch proposal, failing for one company: a record it needs is not as it should be.
@@ -193,5 +194,34 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
       await t.mutation(internal.emailDomains.sweep, {});
     }
     expect(await asked(t, "emailDomains:verify")).toContainEqual({ domainId, ask: true });
+  });
+});
+
+describe("a file that was quarantined and deleted", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** A file that isn't what it says it is: held when it is checked, and its contents deleted 30 days later. The record it came with keeps its id. */
+  const heldFile = async (t: T, companyId: Id<"companies">) => {
+    const storageId = await t.run((ctx) => ctx.storage.store(new Blob(["<html>not a document</html>"], { type: "application/pdf" })));
+    await t.run((ctx) => admitFile(ctx, { storageId, policy: "document", source: "email.attachment", companyId, fromLink: true }));
+    await finishFileChecks(t);
+    return storageId;
+  };
+
+  it("doesn't keep the ones held after it from being deleted 30 days later, once 100 were", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const storageId = await heldFile(t, companyId);
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...held } = (await ctx.db.query("fileChecks").first())!;
+      for (let i = 0; i < 100; i += 1) await ctx.db.insert("fileChecks", { ...held, updatedAt: NOW - 40 * DAY, deletedAt: NOW - 40 * DAY });
+    });
+    vi.setSystemTime(NOW + 31 * DAY);
+    await t.mutation(internal.fileChecks.sweep, {});
+    expect(await t.run((ctx) => ctx.db.system.get(storageId))).toBeNull();
   });
 });

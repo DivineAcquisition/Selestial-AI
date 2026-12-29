@@ -391,6 +391,8 @@ export default defineSchema({
   })
     .index("by_storage", ["storageId"])
     .index("by_status_updated", ["status", "updatedAt"])
+    // Quarantined files whose contents are still kept: one already deleted keeps its row, and never stands in front of these.
+    .index("by_status_deleted_updated", ["status", "deletedAt", "updatedAt"])
     .index("by_company_created", ["companyId", "createdAt"]),
 
   /**
