@@ -16,6 +16,9 @@ import { api, internal } from "./_generated/api";
 import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
 import { resetMockProvider } from "./lib/messaging/provider";
 
+// The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const MINUTE = 60_000;
 const at = (clock: string) => {
   const [hours, minutes] = clock.split(":").map(Number);

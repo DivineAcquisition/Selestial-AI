@@ -14,6 +14,9 @@ import type { Id } from "./_generated/dataModel";
 import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
 import { mockOutbox, resetMockProvider } from "./lib/messaging/provider";
 
+// The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const MINUTE = 60_000;
 type S = Awaited<ReturnType<typeof setup>>;
 const applyPreset = (s: S, policy: Record<string, unknown> = {}) => s.as.mutation(api.dispatchPlaybook.apply, { companyId: s.companyId, settings: RESIDENTIAL_PRESET.settings, policy: { ...RESIDENTIAL_PRESET.policy, ...policy }, expectedRevision: null });

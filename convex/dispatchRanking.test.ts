@@ -4,7 +4,7 @@
  * The weighted order and the drive between visits, on the record: who is asked first and why, what is never counted
  * against anyone, and the same hard rules before and after.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
 import { dispatchJob, HOUR, JOB_START, NOW } from "../tests/harness";
@@ -13,6 +13,9 @@ import type { Id } from "./_generated/dataModel";
 import { addressKey } from "./lib/field/geo";
 import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
 import { mockOutbox } from "./lib/messaging/provider";
+
+// The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const DAY = 24 * HOUR;
 type S = Awaited<ReturnType<typeof setup>>;

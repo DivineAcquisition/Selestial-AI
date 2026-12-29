@@ -9,6 +9,9 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockOutbox } from "./lib/messaging/provider";
 
+// The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const MINUTE = 60_000;
 type S = Awaited<ReturnType<typeof setup>>;
 const groups = async (s: S) => Object.fromEntries((await s.as.query(api.dispatchReadiness.upcoming, { companyId: s.companyId, asOf: Date.now() })).groups.map((row) => [row.code, row]));

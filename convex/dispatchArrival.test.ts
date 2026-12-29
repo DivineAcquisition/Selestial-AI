@@ -13,6 +13,9 @@ import { HOUR, JOB_END, JOB_START, NOW, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { mockOutbox, resetMockProvider, setMockOutage } from "./lib/messaging/provider";
 
+// The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const MINUTE = 60_000;
 /** "11:25" on the visit's morning, with seconds when they matter. */
 const at = (clock: string) => {
