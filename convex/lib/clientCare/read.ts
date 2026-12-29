@@ -16,7 +16,25 @@ import { addLocalDays, startOfLocalDay } from "../time";
 import type { Ask, CancelKind, CareCategory, PreferenceScope } from "./schema";
 
 export type Intent = { category: CareCategory; ask: Ask; words: string };
-export type Answer = { choice?: number; yes?: boolean; no?: boolean; day?: string; weekday?: number; minute?: number; scope?: PreferenceScope; cancel?: CancelKind };
+export type Answer = {
+  choice?: number;
+  yes?: boolean;
+  no?: boolean;
+  day?: string;
+  weekday?: number;
+  minute?: number;
+  /** A time said without morning or afternoon ("10 works", "2:30"), in minutes on a twelve-hour clock. */
+  clock?: number;
+  part?: "morning" | "afternoon";
+  /** Which of the times offered, without naming one. */
+  pick?: "earlier" | "later" | "either";
+  /** "Sounds good", "ok", "perfect". It answers "does that work?" and nothing that costs money. */
+  fine?: boolean;
+  /** Something doesn't work, wherever it says so ("Thursday doesn't work"). */
+  refuses?: boolean;
+  scope?: PreferenceScope;
+  cancel?: CancelKind;
+};
 export type Reading = {
   intents: Intent[];
   /** Nothing but thanks, an OK or an emoji. */
@@ -37,6 +55,10 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 const ACK = /^(?:ok(?:ay)?|k|thanks?(?: you)?(?: so much)?|thank u|thx|ty|great|perfect|sounds good|got it|cool|awesome|will do|noted|appreciate it|👍|🙏|❤️|😊|\s)+[.!]*$/i;
 const YES = /^(?:yes|yep|yeah|yup|sure|correct|that'?s right|confirm(?:ed)?|please do|go ahead|that works|works for me|do it)\b/i;
 const NO = /^(?:no|nope|nah|not really|don'?t|never ?mind|cancel that)\b/i;
+const FINE = /^(?:ok(?:ay)?|k|great|perfect|sounds good|cool|awesome|👍)(?=$|[\s.!,])/i;
+const REFUSES = /\b(?:neither|none|not|cannot|(?:ca|do|does|wo|is|are)n['’]?t)\b/i;
+/** What says a number is a time, not the number of a choice. */
+const TIME_AFTER = String.raw`(?!:\d|\s?(?:[ap]\.?m\b|o['’]?clock))`;
 
 const RESCHEDULE = /\b(reschedul\w*|move (?:my|our|the|it|this|friday|monday|tuesday|wednesday|thursday|saturday|sunday)\b|move\b.*\bto\b|push (?:it|back|the)|change (?:the )?(?:day|date|time)|different (?:day|time|date)|another (?:day|time)|come (?:on|a) (?:different|another)|instead of|switch (?:it )?to|can (?:you|we) (?:come|do (?:it|that)) (?:on|at)\b.*\binstead)/i;
 const SKIP = /\b(skip|don'?t come|no (?:need to come|cleaning)|won'?t need (?:you|cleaning|the cleaning)|not need (?:you|cleaning))\b/i;
@@ -162,7 +184,10 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
   const moving = RESCHEDULE.test(clause) && !cancel && !skip;
   if (moving) {
     // "Move Friday's cleaning to Monday": the day after "to" (or "instead") is the new one; the other is the visit.
-    const toIndex = clause.toLowerCase().search(/\b(?:to|for|until|instead|on)\b/);
+    // Only after the word that asks for the move: "I need to move Wednesday's cleaning" names the visit, not the new day.
+    const verb = Math.max(0, clause.toLowerCase().search(/\b(?:reschedul\w*|move|push|change|switch)\b/));
+    const after = clause.toLowerCase().slice(verb).search(/\b(?:to|for|until|instead|on)\b/);
+    const toIndex = after < 0 ? -1 : verb + after;
     const newer = days.find((d) => toIndex >= 0 && d.index > toIndex) ?? (days.length === 1 && /\binstead\b|\bcan (?:you|we) (?:come|do)/i.test(clause) ? days[0] : days.length > 1 ? days[days.length - 1] : undefined);
     const target = days.find((d) => d !== newer);
     add("reschedule", {
@@ -202,7 +227,7 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
 function answerIn(text: string, now: number, timezone: string): Answer | null {
   const trimmed = text.trim().toLowerCase();
   const answer: Answer = {};
-  const choice = /^(?:option\s*)?#?([1-5])\b|^(?:the )?(first|second|third|fourth|fifth)(?: one| option)?\b/.exec(trimmed);
+  const choice = new RegExp(`^(?:option\\s*)?#?([1-5])\\b${TIME_AFTER}|^(?:the )?(first|second|third|fourth|fifth)(?: one| option)?\\b`).exec(trimmed);
   if (choice) answer.choice = choice[1] ? Number(choice[1]) : ["first", "second", "third", "fourth", "fifth"].indexOf(choice[2]) + 1;
   if (YES.test(trimmed)) answer.yes = true;
   else if (NO.test(trimmed)) answer.no = true;
@@ -212,7 +237,14 @@ function answerIn(text: string, now: number, timezone: string): Answer | null {
     answer.weekday = days[0].weekday;
   }
   const time = timeIn(text);
+  if (time?.words === "morning" || time?.words === "afternoon") answer.part = time.words;
   if (time) answer.minute = time.minute;
+  const clock = time ? null : /^(?:(?:the|around|about|let['’]?s do|how about|can we do) )?(\d{1,2})(?::([0-5]\d))?\b(?!\/)/.exec(trimmed);
+  if (clock && Number(clock[1]) >= 1 && Number(clock[1]) <= 12) answer.clock = (Number(clock[1]) % 12) * 60 + Number(clock[2] ?? 0);
+  if (/\b(?:later|latest|last) (?:one|time|slot|option)\b|^(?:the )?later\b/.test(trimmed)) answer.pick = "later";
+  else if (/\b(?:earlier|earliest) (?:one|time|slot|option)\b|^(?:the )?earlier\b/.test(trimmed)) answer.pick = "earlier";
+  else if (/\b(?:either|whichever|both work|you (?:pick|choose)|any ?time)\b/.test(trimmed)) answer.pick = "either";
+  if (REFUSES.test(trimmed)) answer.refuses = true;
   const scope = scopeIn(text);
   if (scope) answer.scope = scope;
   if (END_PLAN.test(text) || /\b(?:the )?whole (?:plan|service|thing)|everything|all of (?:it|them)\b/i.test(text)) answer.cancel = "end_plan";
@@ -238,7 +270,7 @@ export function readByRule(text: string, now: number, timezone: string): Reading
     }
   }
   const access = ACCESS.test(body) && withholdAccess(body).withheld;
-  return { intents, ack, answer: ack ? null : answerIn(body, now, timezone), serious: seriousReason(body), access, areas: areasIn(body), reader: "rules" };
+  return { intents, ack, answer: ack ? (FINE.test(body) ? { fine: true } : null) : answerIn(body, now, timezone), serious: seriousReason(body), access, areas: areasIn(body), reader: "rules" };
 }
 
 /**
