@@ -335,6 +335,38 @@ describe("recurring-service continuity", () => {
     expect(await s.t.run(async (ctx) => (await ctx.db.query("refunds").collect()).length)).toBe(0);
   });
 
+  it("calls a refund it handed to Revenue done only once the money went back, never while it is being sent or after it failed", async () => {
+    const s = await retentionSetup();
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, { startsAt: JOB_START + WEEK, endsAt: JOB_START + WEEK + 2 * HOUR });
+    const invoiceId = await openInvoice(s, 0, { jobId, paidCents: 16000, status: "paid" });
+    await s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId, reason: "No cleaner available" });
+    await s.reconcile();
+    const [signal] = (await s.signals()).filter((row) => row.kind === "paid_without_service");
+    const { caseId } = await s.as.mutation(api.retentionAgent.caseFromSignal, { companyId: s.companyId, signalId: signal._id });
+    await s.as.mutation(api.retentionAgent.proposeRemedy, { companyId: s.companyId, caseId, kind: "refund", reason: "The visit was cancelled by us.", amountCents: 16000, invoiceId });
+    for (const approval of await s.pending()) await s.approve(approval._id);
+    const action = async () => (await s.detail(caseId)).actions.find((a) => a.kind === "refund")!;
+    expect(await action()).toMatchObject({ status: "underway", handoff: { status: "open" } });
+    const again = async () => {
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      await s.reconcile();
+    };
+    // The Owner starts it in Revenue; Stripe refuses it. Nothing went back to the customer.
+    const refundId = await s.t.run(async (ctx) => {
+      const now = Date.now();
+      const paymentId = await ctx.db.insert("payments", { companyId: s.companyId, invoiceId, customerId: s.place.customerId, amountCents: 16000, method: "card", source: "stripe", status: "succeeded", clientKey: "paid-0001", stripe: { accountId: "acct_1", livemode: false, createTries: 1, paymentIntentId: "pi_1" }, refundedCents: 0, succeededAt: now, createdAt: now, updatedAt: now });
+      return ctx.db.insert("refunds", { companyId: s.companyId, paymentId, invoiceId, customerId: s.place.customerId, amountCents: 16000, reason: "Cancelled by us", status: "sending", alsoCredit: false, tries: 1, clientKey: "refund-0001", createdAt: now, updatedAt: now });
+    });
+    await again();
+    expect(await action()).toMatchObject({ status: "underway" });
+    await s.t.run((ctx) => ctx.db.patch(refundId, { status: "failed", problem: "Stripe didn't refund it: insufficient funds." }));
+    await again();
+    expect(await action()).toMatchObject({ status: "underway", actualCostCents: null });
+    await s.t.run((ctx) => ctx.db.patch(refundId, { status: "succeeded", settledAt: Date.now() }));
+    await again();
+    expect(await action()).toMatchObject({ status: "done", handoff: { status: "returned" }, actualCostCents: 16000 });
+  });
+
   it("pauses service without pausing billing, says so before and after, and raises what is still due", async () => {
     const s = await retentionSetup();
     const { planId, jobs } = await weeklyPlan(s, { visits: [JOB_START + WEEK, JOB_START + 2 * WEEK] });

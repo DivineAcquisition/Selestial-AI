@@ -19,7 +19,7 @@ import { money } from "../dispatch/pay";
 import { coverKey } from "../dispatch/workflow";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
-import { recompute } from "../finance/ledger";
+import { recompute, REFUND_COUNTS } from "../finance/ledger";
 import { createVisit } from "../jobs/visits";
 import { isOwner, roleOf } from "../roles";
 import { checkCapacity } from "../sales/capacity";
@@ -601,7 +601,8 @@ export async function syncHandoff(ctx: MutationCtx, action: Action): Promise<boo
     const rows = action.kind === "credit"
       ? await ctx.db.query("invoiceCredits").withIndex("by_company_customer", (q) => q.eq("companyId", action.companyId).eq("customerId", row.customerId).gte("at", action.createdAt)).take(20)
       : action.money.invoiceId ? await ctx.db.query("refunds").withIndex("by_company_invoice", (q) => q.eq("companyId", action.companyId).eq("invoiceId", action.money!.invoiceId!)).take(20) : [];
-    const match = rows.find((r) => r.amountCents === action.money!.amountCents && (!("reversed" in r) || !r.reversed) && (!("createdAt" in r) || (r as Doc<"refunds">).createdAt >= action.createdAt));
+    // A refund counts once the money went back: one still being sent, or refused, has returned nothing.
+    const match = rows.find((r) => r.amountCents === action.money!.amountCents && (!("reversed" in r) || !r.reversed) && (!("status" in r) || REFUND_COUNTS.includes(r.status)) && (!("createdAt" in r) || (r as Doc<"refunds">).createdAt >= action.createdAt));
     if (match) {
       await enqueueQualityRun(ctx, { companyId: action.companyId, kind: "financial_settled", key: `money:${action._id}`, payload: { retentionCaseId: action.caseId } });
       return finish(true, `${action.kind === "credit" ? "A credit" : "A refund"} of ${money(action.money.amountCents)} is recorded in Revenue.`, { actualCostCents: action.money.amountCents });
