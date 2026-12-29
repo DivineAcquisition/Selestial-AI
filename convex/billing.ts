@@ -347,7 +347,7 @@ export const storeAccount = internalMutation({
     if (billingState().connected && projection.plan) await openTeamSetup(ctx, { companyId: args.companyId, env: args.env, trialRunning: typeof projection.subscription.trialEndsAt === "number" && projection.subscription.trialEndsAt > now, now });
     // The early-user offer: a place is claimed only here, once Autumn shows the $199 plan paid and active.
     if (billingState().connected) {
-      const offer = await onAccountSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
+      const offer = await onAccountSynced(ctx, { companyId: args.companyId, env: args.env, projection, invoices, now });
       if (offer) await recordEvent(ctx, { companyId: args.companyId, type: `billing.early_offer_${offer}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
       // Founding Access: the Owner hears once that the claim is verified. The notice is kept once by its key,
       // so a duplicate or out-of-order webhook that re-runs this sends nothing twice.
