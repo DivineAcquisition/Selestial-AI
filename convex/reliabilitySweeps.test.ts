@@ -115,4 +115,16 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await runSteps(t, { "payRelease:remindSweep": internal.payRelease.remindSweep });
     expect(await t.run((ctx) => ctx.db.query("payReleaseReminders").collect())).toMatchObject([{ companyId, reviewOn: "2027-03-01", status: "open" }]);
   });
+
+  it("ends complimentary months that are over, past the first 500 founding partners", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const [invitedBy] = await rows(t, "staff", 1, () => ({ email: "staff@example.com", name: "Sam", role: "admin", status: "active", addedAt: NOW, addedBy: "test" }) as never);
+    const grant = (i: number) => ({ offerId: "founding", offerVersion: "1", months: 12, email: `partner-${i}@example.com`, contactName: "Dana", companyName: "Alpha", cc: [], publicId: `grant-${i}`, state: "active" as const, invitedAt: NOW, invitedBy, delivery: { state: "sent", at: NOW, sendNumber: 1, attempts: 1, cc: [] }, companyId, log: [], updatedAt: NOW });
+    await rows(t, "foundingPartnerGrants", 500, (i) => ({ ...grant(i), endsAt: NOW + 200 * DAY }) as never);
+    const [grantId] = await rows(t, "foundingPartnerGrants", 1, () => ({ ...grant(500), endsAt: NOW - DAY }) as never);
+    await t.mutation(internal.foundingPartners.sweep, {});
+    await runSteps(t, { "foundingPartners:sweep": internal.foundingPartners.sweep });
+    expect(await asked(t, "foundingPartners:endPlan")).toEqual([{ grantId }]);
+  });
 });
