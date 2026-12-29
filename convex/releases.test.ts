@@ -908,7 +908,7 @@ describe("a service notice", () => {
   it("isn't sent to an Owner who chose a payment, or whose address bounced, before it went", async () => {
     const w = await world();
     const companies = await Promise.all(["One", "Two", "Three"].map((name) => w.company(name)));
-    const forms = [];
+    const forms: Id<"bookingExperiences">[] = [];
     for (const [i, companyId] of companies.entries()) forms.push(await form(w, companyId, await w.member(companyId, `owner${i}@x.test`, null)));
     await w.open();
     ship([act("pay")]);
