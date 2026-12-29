@@ -53,7 +53,7 @@ async function companyFacts(ctx: Ctx, companyId: Id<"companies">, asked: readonl
   const access: AccessContext = plan ? {} : { noPlan: planRequired() || (await planEnded(ctx, company)) ? "needs_plan" : "open" };
   const agents = new Set(AGENT_IDS.filter((agent) => agentAccessFor(company, agent, true, access).executable));
   // A company with no plan where one is needed has no agents to hear about.
-  return { open: agents.size > 0, agents, features: featuresOf(plan), fullPlan: plan === null ? agents.size > 0 : isFullPlan(plan), conditions: await conditionsOf(ctx, companyId, asked) };
+  return { open: agents.size > 0, agents, features: featuresOf(plan), fullPlan: plan === null ? agents.size > 0 : isFullPlan(plan), conditions: await conditionsOf(ctx, company, asked) };
 }
 
 export type Reader = { ok: true; items: Item[] } | { ok: false; why: Excluded };

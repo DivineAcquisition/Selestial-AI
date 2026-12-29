@@ -116,8 +116,9 @@ There is no weekly email. The page is weekly; an email goes only for one of thes
 | Unsubscribe | In every email | None: it is about their account |
 
 A service notice must say what makes a company affected, and that is read from the company's own records as each email goes.
-Someone who has dealt with it in the meantime gets nothing. Today there is one: a live form that books instantly with no payment
-chosen on it. Add another in `convex/lib/releases/affected.ts`, with a test.
+Someone who has dealt with it in the meantime gets nothing. Today there is one: a live form that books instantly, with no
+payment chosen for something customers can see and book on it. Companies whose customers ask for a preferred time are left out,
+because nothing is charged there. Add another in `convex/lib/releases/affected.ts`, with a test.
 
 Only active members of companies are ever looked at. A company's clients, applicants and cleaners never are.
 
