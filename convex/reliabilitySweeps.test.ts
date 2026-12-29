@@ -291,6 +291,19 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     expect(await asked(t, "setup:runContinue")).toContainEqual({ companyId: paid.companyId, intentId });
   });
 
+  it("clears who had a conversation open past 500 who still have one open", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const memberId = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    const [conversationId] = await rows(t, "smsConversations", 1, () => ({ companyId, address: "+15125550100", provider: "quo", sender: "+15125550199", owner: { kind: "agents" }, ownerReason: "New", ownerChangedAt: NOW, createdAt: NOW }) as never);
+    const open = { companyId, conversationId: conversationId!, memberId, typing: false };
+    await rows(t, "inboxPresence", 500, () => ({ ...open, at: NOW }));
+    await rows(t, "inboxPresence", 1, () => ({ ...open, at: NOW - 2 * DAY }));
+    await t.mutation(internal.inbox.sweepPresence, {});
+    await runSteps(t, { "inbox:sweepPresence": internal.inbox.sweepPresence });
+    expect(await t.run(async (ctx) => (await ctx.db.query("inboxPresence").collect()).length)).toBe(500);
+  });
+
   it("renews every Gmail notice that is about to end, past 5,000 mailboxes", async () => {
     vi.stubEnv("GOOGLE_PUBSUB_TOPIC", "projects/test/topics/gmail");
     const t = start();
