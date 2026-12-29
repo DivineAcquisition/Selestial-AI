@@ -109,15 +109,27 @@ function invoiceRow(invoice: Doc<"invoices">, customer: string, now: number) {
   };
 }
 
+/**
+ * The newest invoices, and every one still open or still a draft however old it is, newest first. Read by age alone, an
+ * unpaid invoice left what is owed, what is overdue and every list as soon as enough newer ones existed.
+ */
 async function companyInvoices(ctx: QueryCtx, companyId: Id<"companies">, limit = 500): Promise<Doc<"invoices">[]> {
-  return ctx.db
+  const unfinished = (status: "open" | "draft", most: number) =>
+    ctx.db
+      .query("invoices")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(most);
+  const newest = await ctx.db
     .query("invoices")
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(limit);
+  if (newest.length < limit) return newest;
+  const rows = new Map([...newest, ...(await unfinished("open", 2000)), ...(await unfinished("draft", 300))].map((invoice) => [invoice._id, invoice]));
+  return [...rows.values()].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Completed visits with a price that have no invoice yet (or only void ones), most recent first. */
 /**
  * Team pay as the Overview needs it: what is waiting on the Owner (for the findings) and the period's
  * figures. Amounts are the recorded earnings and payments; nothing is estimated.
@@ -210,15 +222,22 @@ async function expensesSummary(ctx: QueryCtx & { companyId: Id<"companies">; com
   };
 }
 
-async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: number) {
+/**
+ * Completed visits of the last 60 days with a price that have no invoice yet (or only void ones), most recent first.
+ * `known`: invoices already read, so a visit they bill is passed over without looking for its invoice again. The 200
+ * counted are visits still to invoice: ones already billed used to fill those places and hide the rest.
+ */
+async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: number, known: readonly Doc<"invoices">[]) {
+  const billed = new Set(known.filter((invoice) => invoice.status !== "void").flatMap((invoice) => [...(invoice.jobId ? [invoice.jobId] : []), ...(invoice.coveredJobIds ?? [])]));
   const jobs = await ctx.db
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "completed").gte("startsAt", now - 60 * DAY))
     .order("desc")
-    .take(200);
+    .take(1500);
   const out: Doc<"jobs">[] = [];
   for (const job of jobs) {
-    if (job.priceCents === undefined) continue;
+    if (out.length >= 200) break;
+    if (job.priceCents === undefined || billed.has(job._id)) continue;
     // A correction visit is at no charge to the customer: its price is only the basis the crew is paid from.
     if (job.recovery) continue;
     // Its own invoice, or a monthly plan invoice that lists it: either way it is already billed.
@@ -310,7 +329,7 @@ export const overview = ownerQuery({
     // A failed attempt that was followed by a successful one is not a problem any more.
     const failedStill = troubled.filter((p) => p.status !== "failed" || !received.some((r) => r.invoiceId === p.invoiceId && r.createdAt > p.createdAt));
 
-    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now);
+    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, [...invoices, ...trendIssued]);
     const jobNames = await namesFor(ctx, jobs.map((job) => job.customerId));
     const stripe = await stripeState(ctx, ctx.companyId);
     const square = await squareState(ctx, ctx.companyId, await secretsConfigured());
@@ -700,7 +719,7 @@ export const invoiceSources = ownerQuery({
       .query("customers")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active"))
       .take(500);
-    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now);
+    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, await companyInvoices(ctx, ctx.companyId, 1500));
     const names = await namesFor(ctx, jobs.map((job) => job.customerId));
     return {
       customers: customers.map((c) => ({ id: c._id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
