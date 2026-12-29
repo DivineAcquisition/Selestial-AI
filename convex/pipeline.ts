@@ -18,6 +18,7 @@ import { owned } from "./lib/access";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { readOnce } from "./lib/readOnce";
 import { literals } from "./lib/statuses";
 import { openTask } from "./lib/taskState";
 import { quiet } from "./lib/sales/quiet";
@@ -129,17 +130,39 @@ async function describe(ctx: Reader, row: Doc<"salesOpportunities">, walkthrough
   };
 }
 
+/** The most deals under way, and finished ones, the board shows. What each costs to read is bounded by what one call may look up. */
+const UNDER_WAY = 500;
+const FINISHED = 300;
+
+/**
+ * Every deal under way, however long since it last changed, and the newest finished ones. Read together by when they
+ * changed, a deal waiting on a client left the board as soon as enough others were won, lost or came in.
+ */
+async function boardRows(ctx: Reader, companyId: Id<"companies">) {
+  const inStages = async (stages: readonly Doc<"salesOpportunities">["stage"][], most: number) => {
+    const found = await Promise.all(
+      stages.map((stage) =>
+        ctx.db
+          .query("salesOpportunities")
+          .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", stage))
+          .order("desc")
+          .take(most + 1),
+      ),
+    );
+    const rows = found.flat().sort((a, b) => b.updatedAt - a.updatedAt);
+    return { rows: rows.slice(0, most), more: rows.length > most };
+  };
+  const [underWay, finished] = await Promise.all([inStages(["new", "qualifying", "quoting"], UNDER_WAY), inStages(["won", "lost"], FINISHED)]);
+  return { rows: [...underWay.rows, ...finished.rows].sort((a, b) => b.updatedAt - a.updatedAt), more: underWay.more };
+}
+
 export const list = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db
-      .query("salesOpportunities")
-      .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId))
-      .order("desc")
-      .take(300);
+    const { rows, more } = await boardRows(ctx, ctx.companyId);
+    const once = readOnce(ctx);
     const walkthroughs = await walkthroughsOf(ctx, ctx.companyId);
-    const out = [];
-    for (const row of rows) out.push(await describe(ctx, row, walkthroughs));
+    const out = await Promise.all(rows.map((row) => describe(once, row, walkthroughs)));
     const since = Date.now() - 30 * 86_400_000;
     const proposals = await ctx.db
       .query("proposals")
@@ -155,6 +178,8 @@ export const list = companyQuery({
       .take(300);
     return {
       opportunities: out,
+      /** More deals are under way than the board shows: the ones that changed longest ago are left out. */
+      more: more ? UNDER_WAY : null,
       last30: {
         quotes: quotes.length,
         proposalsSent: proposals.filter((p) => p.sentVersion > 0).length,
