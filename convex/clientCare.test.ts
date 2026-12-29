@@ -561,6 +561,7 @@ describe("Care: when the message doesn't go", () => {
   it("keeps a change that was made, retries only the message, and never makes the change twice", async () => {
     const s = await careSetup();
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, phone: "+15550100001" });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the new number." });
     const jobId = await s.visit(TUESDAY_10);
     await s.allow("care.update_preferences", "execute");
     await s.text("Please don't clean the guest bedroom this Tuesday only", "+15550100001");
@@ -617,6 +618,7 @@ describe("Care: when the message doesn't go", () => {
   it("leaves an uncertain send uncertain and never sends it again by itself", async () => {
     const s = await careSetup();
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, phone: "+15550100006" });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the new number." });
     await s.visit(TUESDAY_10);
     await s.text("When are you coming?", "+15550100006");
     await s.t.mutation(internal.messaging.sweepStuck, {});
@@ -676,6 +678,7 @@ describe("Care: what the Owner is told", () => {
     expect(urgent[0].text).not.toContain("grandmother");
     // A change made whose message didn't go needs a person: they are told, once.
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, phone: "+15550100001" });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the new number." });
     await s.visit(TUESDAY_10 + WEEK);
     await s.allow("care.update_preferences", "execute");
     await s.text("Please don't clean the guest bedroom next Tuesday only", "+15550100001");

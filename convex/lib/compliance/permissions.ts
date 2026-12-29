@@ -8,6 +8,7 @@ import { recordEvent, type Actor } from "../events";
 import { appendPermissionHistory } from "./ledger";
 import type { Category, Channel, PermissionSource, PermissionStatus, Recipient, RecordedBy, SuppressionReason, SuppressionScope } from "./schema";
 import { CATEGORIES } from "./schema";
+import { normalAddress } from "./recipients";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -38,6 +39,7 @@ export type PermissionChange = {
   evidence?: string;
   recordedBy: RecordedBy;
   stopKeyword?: boolean;
+  numberChanged?: boolean;
   at: number;
   actor: Actor;
 };
@@ -51,6 +53,7 @@ export async function setPermission(ctx: MutationCtx, change: PermissionChange):
     evidence: change.evidence,
     recordedBy: change.recordedBy,
     stopKeyword: change.stopKeyword || undefined,
+    numberChanged: change.numberChanged || undefined,
     at: change.at,
     ...(change.disclosureId !== undefined || change.disclosureText !== undefined ? { disclosureId: change.disclosureId, disclosureText: change.disclosureText } : {}),
   };
@@ -86,6 +89,22 @@ export async function withdrawChannel(
     withdrawn.push(category);
   }
   return withdrawn;
+}
+
+/**
+ * A yes to texts was given for one number (the owner's decision, December 28, 2026). When a customer's changes, what they
+ * agreed to ends until they agree on the new one: whoever answers it may never have. Call it wherever a customer's phone
+ * is changed, with the phone as it was and as it is. The same number written another way changes nothing.
+ */
+export async function customerNumberChanged(ctx: MutationCtx, input: { companyId: Id<"companies">; customerId: Id<"customers">; before: string | undefined; after: string | undefined; actor: Actor }): Promise<void> {
+  const before = normalAddress("sms", input.before);
+  if (before === null || before === normalAddress("sms", input.after)) return;
+  const recipient = { kind: "customer" as const, id: input.customerId };
+  for (const category of CATEGORIES) {
+    const row = await currentPermission(ctx, input.companyId, recipient, "sms", category);
+    if (row?.status !== "granted") continue;
+    await setPermission(ctx, { companyId: input.companyId, recipient, channel: "sms", category, status: "withdrawn", source: "staff", evidence: `Their phone number changed. They had agreed for the one ending ${before.slice(-4)}.`, recordedBy: { kind: "system" }, numberChanged: true, at: Date.now(), actor: input.actor });
+  }
 }
 
 // ── Suppressions ─────────────────────────────────────────────────────────────────────────────────
