@@ -8,16 +8,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { agentIn, calledBefore, collabEnv, DAY, goalOf, HOUR, lastTools, MINUTE, play, requestIn, soon, switchOn, until, world, type Shown, type World } from "../../tests/collabHarness";
+import { careSetup } from "../../tests/careHarness";
 import { flush } from "../../tests/dispatchHarness";
 import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, JOB_START, NOW as MONDAY, start, type T } from "../../tests/harness";
 import { CUSTOMER_PHONE, qualitySetup } from "../../tests/qualityHarness";
+import { studio } from "../../tests/workflowHarness";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { observeCapacity } from "../intelligence/situations";
 import { mockChat } from "../lib/chat/model";
 import { recordEvent } from "../lib/events";
 import { checkSend } from "../lib/messaging/policy";
+import { raiseSignal } from "../lib/retention/signals";
 import type { Agent } from "../lib/statuses";
+import { templateOf } from "../lib/workflows/custom/templates";
+import type { Definition } from "../lib/workflows/custom/types";
 import { mockAgentLLM, type MockTurn } from "./runtime/providers/mock";
 
 const LONG = 60_000;
@@ -369,6 +374,50 @@ describe("Selestial AI: one objective, several agents", () => {
     } finally {
       delete process.env.OBJECTIVES_DAILY_RUN_CAP;
     }
+  }, LONG);
+});
+
+describe("Work a company's own workflow starts", () => {
+  it("asks, waits and goes on by itself, for the people who run the company, and never twice", async () => {
+    const s = await careSetup();
+    const w = studio(s);
+    await w.enable();
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: "expand" }));
+    await switchOn(s.t, s.companyId);
+    for (const agent of ["marketing", "dispatch"] as const) await s.t.run((ctx) => ctx.db.insert("agentRuntimeSettings", { companyId: s.companyId, agent, enabled: true, updatedAt: Date.now() }));
+    const row = templateOf("reengage");
+    if (row?.status !== "ready") throw new Error("no template");
+    const quiet: Definition = {
+      ...row.definition,
+      steps: [
+        { id: "ask", kind: "action", action: "team.ask_agent", title: "Ask Marketing", inputs: { agent: "marketing", note: "Prepare one campaign for quiet clients, only if the schedule has room. Don't start it." }, control: "automatic", onFailure: "person", next: "done" },
+        row.definition.steps.find((step) => step.id === "done")!,
+      ],
+      start: "ask",
+    };
+    play({
+      Marketing: (shown) => {
+        if (goalOf(shown).includes("was waiting for")) return { text: `Room confirmed: ${/answered: <said by="Dispatch">([^<]*)</.exec(goalOf(shown))?.[1]}` };
+        return calledBefore(shown, "ask_agent") ? { text: "Asked Dispatch about room first." } : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Does the schedule have room for more visits next week?" } }] };
+      },
+      Dispatch: (shown) => (calledBefore(shown, "reply_to_agent") ? { text: "Sent." } : { toolCalls: [{ name: "look_up", input: { tool: "list_jobs", arguments: JSON.stringify({ from: "2027-03-08", to: "2027-03-12" }) } }, { name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer: "Yes, most of it is open." } }] }),
+    });
+    await w.live("Fill quiet weeks", quiet);
+    const signal = () => s.t.run((ctx) => raiseSignal(ctx as never, { companyId: s.companyId, kind: "plan_missing_visit", key: "test:quiet", basis: "fact", customerId: s.place.customerId, segment: "residential_recurring", what: "Their weekly plan has no visit booked.", source: { table: "customers", id: s.place.customerId, label: "Dana" }, occurredAt: Date.now(), suggestedAction: "Check in." }));
+    await signal();
+    await flush(s.t);
+    await soon(s.t, 10 * MINUTE);
+    const runs = (await all(s.t, "agentRuns")).filter((run) => run.agent === "marketing");
+    expect(runs.map((run) => [run.trigger.name, run.status])).toEqual([["workflow.step", "done"], ["agent.reply", "done"]]);
+    expect(runs[1].result).toBe("Room confirmed: Yes, most of it is open.");
+    expect(runs[1].requestedBy).toBeUndefined();
+    const [conversation] = await all(s.t, "agentConversations");
+    expect(conversation).toMatchObject({ audience: "managers", status: "resolved", outcome: runs[1].result });
+    // The workflow's own step was done when Marketing took it, as always; nobody got a second task for it.
+    expect((await w.runs()).map((run) => run.status)).toEqual(["completed"]);
+    expect((await all(s.t, "tasks")).filter((task) => task.key?.startsWith("collab:"))).toEqual([]);
+    const outside = await s.t.run((ctx) => ctx.db.query("agentThreadMessages").collect());
+    expect(outside.filter((message) => message.role === "user")).toEqual([]);
   }, LONG);
 });
 
