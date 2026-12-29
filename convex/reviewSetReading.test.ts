@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import texts from "../tests/fixtures/customer-texts.json";
 import { classify } from "./inbound";
 import { readByRule as readCare } from "./lib/clientCare/read";
+import { pricePushback, stillDeciding } from "./lib/messaging/customerWords";
 import { asksForPerson, asksIfAutomated, styleProblem, voiceProblem } from "./lib/messaging/smsVoice";
 import { checked, readByRule as readSales, type ReadInput } from "./lib/sales/interpret";
 
@@ -127,5 +128,16 @@ describe("the review set: what customers write", () => {
     // Before there is a quote, "too expensive" is still a no.
     expect(sales("too expensive", false).intent).toBe("decline");
     expect(sales("too expensive, no thanks").intent).toBe("decline");
+  });
+
+  it("isn't fooled by the same words in another sentence", () => {
+    const complaint = has("complaint");
+    for (const text of ["You forgot the bathroom", "they totally forgot the bathroom", "sorry but you missed the kitchen", "the last cleaner broke my lamp", "everything was not very good"]) expect(complaint(text), text).toBe(true);
+    for (const text of ["I missed the cleaner this morning", "our old cleaner never came, can you do fridays?", "not good this week, can we do next?", "I want you to come back next week", "I told them anyway", "I left the door unlocked for you"]) expect(complaint(text), text).toBe(false);
+    expect(classify("can you remove my number from the gate list?")).toBe("ignored");
+    expect(has("reschedule")("can you push back on that charge")).toBe(false);
+    for (const text of ["a little expensive but ok, let's do it", "I've got to talk to my wife but let's book it", "it's not too expensive"]) expect([pricePushback(text), stillDeciding(text)], text).toEqual([false, false]);
+    expect(care("can you come on the 28th instead?").intents[0].ask.when).toMatchObject({ day: "2027-03-28" });
+    expect(care("we're on the 4th floor").answer?.day).toBeUndefined();
   });
 });

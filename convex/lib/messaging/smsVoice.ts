@@ -232,7 +232,8 @@ const EMOJI = /\p{Extended_Pictographic}/gu;
 /** A door, gate or alarm code said in a message. */
 const SPOKEN_CODE = /\b(?:code|combo|combination|passcode|password|pin)\b(?:\s+(?:for|to|on)\s+(?:the\s+)?\w+(?:\s\w+)?)?(?:\s+(?:is|was|:|=))*\s*[#*]?\d{3,}/i;
 /** Asking for something that must never travel in a message: a card number, or a way through the door. */
-const ASKS_SECRET = /\b(?:text|send|reply with|give|share|tell)\b[^.?!]{0,25}\b(?:card (?:number|details|info)|cvv|cvc|(?:door|gate|garage|alarm|entry|lockbox) code|password)\b/i;
+const SECRET = String.raw`(?:card (?:number|details|info)|cvv|cvc|(?:door|gate|garage|alarm|entry|lockbox) code|password)\b`;
+const ASKS_SECRET = new RegExp(String.raw`\b(?:(?:text|send|give|tell|message) (?:me|us)|(?:text|send|reply with|send over)(?= (?:the|your|a)\b)|what(?:'s| is|'s))\b[^.?!]{0,25}\b${SECRET}`, "i");
 const DONT = /\b(?:don't|do not|never|please don't|no need to)\b/i;
 /** Two texts' worth, with room for a link: longer than this isn't a text a person would send. */
 export const TEXT_LIMIT = 420;
