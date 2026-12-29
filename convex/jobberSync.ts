@@ -32,6 +32,7 @@ import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { possibleDuplicates, refreshClient } from "./lib/clients/directory";
+import { customerNumberChanged } from "./lib/compliance/permissions";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 import { ConnectorError, type Fetcher } from "./lib/connectors/common";
 import { jobberApp, jobberNumber, jobberRedirect } from "./lib/connectors/jobber";
@@ -485,6 +486,7 @@ async function writeClientFields(ctx: MutationCtx, customer: Doc<"customers">, r
   if (!Object.keys(patch).length) return;
   // A save names the revision it started from: an edit begun before this change is refused, not overwritten.
   await ctx.db.patch(customer._id, { ...patch, revision: (customer.revision ?? 0) + 1, updatedAt: Date.now() });
+  if (patch.phone !== undefined) await customerNumberChanged(ctx, { companyId: customer.companyId, customerId: customer._id, before: customer.phone, after: patch.phone, actor: { kind: "system" } });
   await refreshClient(ctx, customer._id);
 }
 

@@ -116,7 +116,10 @@ export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, i
   }
   // What they agreed to, as they gave it. Nothing is assumed from the fact that they asked.
   for (const consent of input.consent ?? []) {
-    if (!normalAddress(consent.channel, consent.channel === "email" ? customer.email : customer.phone)) continue;
+    const onRecord = normalAddress(consent.channel, consent.channel === "email" ? customer.email : customer.phone);
+    const given = normalAddress(consent.channel, consent.channel === "email" ? input.contact.email : input.contact.phone);
+    // A customer matched by one address may have typed another they agreed for: that is no yes for the one on record.
+    if (!onRecord || (given && given !== onRecord)) continue;
     await setPermission(ctx, { companyId: company._id, recipient: { kind: "customer", id: customer._id }, channel: consent.channel, category: "operational", status: "granted", source: consent.source, evidence: consent.evidence.slice(0, 300), ...(consent.disclosureText ? { disclosureText: consent.disclosureText.slice(0, 1000) } : {}), recordedBy: input.actor.kind === "member" ? { kind: "member", memberId: input.actor.memberId } : input.source.kind === "manual" ? { kind: "system" } : { kind: "recipient" }, at: now, actor: input.actor });
   }
   const opportunityId = await ctx.db.insert("salesOpportunities", {
