@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundsOf, byUrgency, cluster, CLUSTER_MAX_ZOOM, markerLabel, matches, NO_FILTERS, readParams, shapeOf, stacks, stepWords, type CheckInSteps, visible, worldPixel, worstShape, writeParams, type VisitLike } from "./logic";
+import { boundsOf, byUrgency, cluster, CLUSTER_MAX_ZOOM, markerLabel, matches, NO_FILTERS, readParams, shapeOf, stacks, stepWords, visible, worldPixel, worstShape, writeParams, boardColumns, broughtIn, inViewOrder, placeIn, pointAt, type CheckInSteps, type VisitLike } from "./logic";
 
 let n = 0;
 function visit(over: Omit<Partial<VisitLike>, "field"> & { field?: Partial<VisitLike["field"]> } = {}): VisitLike {
@@ -131,5 +131,48 @@ describe("stacking and clustering", () => {
     const one = boundsOf([{ lat: 40, lng: -75 }])!;
     expect(one.north).toBeGreaterThan(one.south);
     expect(boundsOf([{ lat: 40, lng: -75 }, { lat: 41, lng: -74 }])).toEqual({ north: 41, south: 40, east: -74, west: -75 });
+  });
+});
+
+describe("the order Previous and Next follow", () => {
+  const row = (jobId: string, stage: "confirmed" | "in_progress" | "completed", cancelled = false) => visit({ jobId, cancelled, field: { stage } });
+  const day = [row("a", "in_progress"), row("b", "confirmed"), row("c", "completed"), row("d", "confirmed")];
+
+  it("is the list's on the map and in the list, and goes down each column on the board", () => {
+    expect(inViewOrder(day, "map").map((v) => v.jobId)).toEqual(["a", "b", "c", "d"]);
+    expect(inViewOrder(day, "board").map((v) => v.jobId)).toEqual(["b", "d", "a", "c"]);
+    expect(boardColumns([...day, row("x", "confirmed", true)]).at(-1)).toMatchObject({ id: "cancelled", visits: [{ jobId: "x" }] });
+  });
+
+  it("goes on from where a visit was once it leaves the list, passing none over", () => {
+    const ids = (place: ReturnType<typeof placeIn>) => [place.previous && (place.previous as { jobId: string }).jobId, place.next && (place.next as { jobId: string }).jobId];
+    expect(ids(placeIn(day, "b", null))).toEqual(["a", "c"]);
+    expect(ids(placeIn(day, "a", null))).toEqual([null, "b"]);
+    const left = day.filter((v) => v.jobId !== "b");
+    expect(placeIn(left, "b", 1).index).toBe(-1);
+    expect(ids(placeIn(left, "b", 1))).toEqual(["a", "c"]);
+    expect(ids(placeIn(left, "elsewhere", null))).toEqual([null, "a"]);
+    expect(ids(placeIn([], "b", 1))).toEqual([null, null]);
+  });
+});
+
+describe("bringing a pin into view", () => {
+  const middle = { lat: 30.2672, lng: -97.7431 };
+  const box = { w: 600, h: 400 };
+  const away = (x: number, y: number) => {
+    const from = worldPixel(middle, 13);
+    return pointAt({ x: from.x + x, y: from.y + y }, 13);
+  };
+
+  it("leaves the map alone when the pin already shows", () => {
+    expect(broughtIn(away(0, 0), middle, 13, box)).toBeNull();
+    expect(broughtIn(away(270, -170), middle, 13, box)).toBeNull();
+  });
+
+  it("moves only as far as it takes, and only the way it has to", () => {
+    const to = broughtIn(away(500, 0), middle, 13, box)!;
+    const [from, now, pin] = [worldPixel(middle, 13), worldPixel(to, 13), worldPixel(away(500, 0), 13)];
+    expect(now.y).toBeCloseTo(from.y, 3);
+    expect(pin.x - now.x).toBeCloseTo(600 / 2 - 72, 3);
   });
 });

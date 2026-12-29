@@ -15,6 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { countBetween, jobsBetween, liveRow } from "./dispatchViews";
 import { owned } from "./lib/access";
 import { missingPair } from "./lib/checklist/areas";
+import { bookedExtras, visitRepeats } from "./lib/checklist/customerScope";
 import { jobAreas } from "./lib/checklist/records";
 import { authorityFor } from "./lib/authority";
 import { atSiteClock } from "./lib/commercial/facilities";
@@ -257,6 +258,9 @@ export const visit = companyQuery({
         accessInstructions: manager ? (property?.accessInstructions ?? null) : null,
         customerAccess: manager && job.customerAccess ? { text: job.customerAccess.text, at: job.customerAccess.at } : null,
         parking: property?.parking ?? null,
+        /** The extras booked for this visit and how often it comes round, by name. Never a price. */
+        extras: await bookedExtras(ctx, job),
+        repeats: await visitRepeats(ctx, job),
       },
       progress: {
         checklist: items.map((i) => ({ id: i._id, section: i.section ?? null, areaKey: i.areaKey ?? null, label: i.label, state: i.state, skipReason: i.skipReason ?? null, requiresPhoto: i.requiresPhoto, by: i.byCleanerId ? (names.get(i.byCleanerId) ?? "A cleaner") : null, at: i.at ?? null })),

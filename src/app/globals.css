@@ -3331,6 +3331,7 @@ textarea.bk-input {
  *   --app-bottom-bar     the height of a bar fixed to the bottom of the screen (0 when there is none).
  *   --app-dock-lift      how far the agent chat button must rise to clear a sticky save bar (0 when none).
  *   --app-panel-width    the chat panel's width while it is open beside the page (0 when closed).
+ *   --app-inspector-width the width of a record docked at the page's right edge (0 when none). The page makes room for it.
  */
 :root {
   --app-sidebar-width: 16rem; /* 256px: within the 240-264px enterprise range (was 272px) */
@@ -3348,6 +3349,7 @@ textarea.bk-input {
   /* Room kept under the last row of a page so the agent chat button never sits on it. */
   --app-dock-clearance: calc(var(--app-dock-size) + var(--app-dock-offset) * 2);
   --app-panel-width: 0px;
+  --app-inspector-width: 0px;
   /* Content widths: a focused form, a record, and the widest a workspace grows. */
   --app-width-focused: 52rem;
   --app-width-detail: 72rem;

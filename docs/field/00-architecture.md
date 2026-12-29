@@ -89,9 +89,8 @@ allowed". A leaked link exposes only its own visit, and access details only on a
 
 - **Reads:** `api.fieldOps.day({from, to})` returns the visits (Dispatch's live row plus field facts), a
   summary, filters, the coverage layer, and pause states.
-- **Drawer:** `api.fieldOps.visit` supplies the Visit, Progress, Quality and Activity tabs. Permissions are
-  applied there: access instructions, customer access and time records are Owner/Manager only, and pay
-  amounts are Owner only.
+- **The open visit:** `api.fieldOps.visit` supplies the panel (below). Permissions are applied there: access
+  instructions, customer access and time records are Owner/Manager only, and pay amounts are Owner only.
 - **Actions:**
   - Dispatch's existing crew actions
   - `dispatchOps.decideReport`
@@ -99,8 +98,41 @@ allowed". A leaked link exposes only its own visit, and access details only on a
   - `quality.reviewNow`, `fieldOps.retryReview`
   - `fieldOps.locate`
   - `fieldOps.shareVisitLink`: issues the link and shows it; nothing is sent.
-- **Address state:** the day, filters, view and selected visit live in the URL, so the selection survives
-  a change of view.
+- **Address state:** the day, filters, view and selected visit (`?visit=<jobId>`) live in the URL, so the
+  selection survives a change of view, a reload and a shared link. Every change is a `router.replace` that keeps
+  whatever else is in the address. What was asked for shows at once and the address follows.
+
+### The open visit
+
+A selected visit is docked at the right edge with the map, board or list live beside it
+(`src/components/app/screens/dispatch/live/inspector.tsx`). It is a labelled region, not a dialog.
+
+- **First screen:** who, what, where and the arrival window; how it stands in a few words; the next action with its
+  owner and time, what is in the way, and one action this role may take; each cleaner and open place; tasks done.
+  The rules are plain functions in `live/glance.ts`. They read the server's own facts and claim nothing else:
+  accepting is not arriving, ticking every task is not finishing, and the booked time is never an ETA.
+- **Sections:** Visit, Progress and Quality (`live/drawer.tsx`), and Activity (`live/timeline.tsx`). Activity is one
+  line through time: what was recorded and each message's delivery above "Now", and what is expected below it, headed
+  as not having happened. Then the messages word for word.
+- **Opening:** a card, a pin, the chooser at a shared address, or a link. Nothing else opens one, and no update
+  changes which is open. Opening writes nothing and sends nothing.
+- **Moving on:** another card or pin swaps the visit in place. Previous and Next follow the list as filtered (on the
+  board, down each column). One that leaves the filter stays open, says so with a way back, and Next goes on from
+  where it was. Changing the day closes it; a link to a visit on another day opens it and offers that day.
+- **One visit at a time:** there is one `fieldOps.visit` subscription. Until it answers, the day's own row for that
+  visit is shown, never another visit's. Drafts, open rows, photos and a revealed customer link go with the visit,
+  and with a change of company or role.
+- **Something typed and not saved** (`live/drafts.tsx`) is asked about in the panel before the visit changes or closes.
+- **Not available:** a removed visit, another company's, or a link that names none all say the same neutral words.
+- **Room:** 448px, or 352px where that leaves the page too little. The width is reported as `--app-inspector-width`,
+  which the page and the Chat button make room for. With less room, or a short screen, it is a bottom sheet: the same
+  sheet the map's list uses, so there are never two. It steps aside for the full record and comes back as it was.
+- **Keyboard:** a visit opened with the keyboard takes it; a click leaves it on the card. Escape closes the nearest
+  thing first, and the keyboard returns to the visit's card or pin.
+- **Checked by** `tests/journey/live-jobs.journey.ts` (a real browser over the real functions), `live-jobs.test.tsx`,
+  `live/glance.test.ts` and `live/logic.test.ts`.
+
+There is no booking number to show: visits have only an internal id, so none is shown.
 
 ### Map
 
@@ -109,7 +141,8 @@ allowed". A leaked link exposes only its own visit, and access details only on a
   screen-reader labels. Pure grid clustering; one marker per property, with several visits listed
   (`src/components/app/screens/dispatch/live/logic.ts`).
 - **View:** fitted only when the day changes or on "Fit visits", so background updates keep the zoom and the
-  selection.
+  selection. When a visit docks beside the map its middle stays put, a hidden pin is brought in no further than it
+  takes, and closing puts the map back unless a person moved it. The board and list hand it back where it was left.
 - **Layers:** Visits, Needs attention, Service coverage, Team assignments, Quality. Coverage circles are drawn
   as configured and labelled as straight-line distance. ZIP lists are described, not drawn.
 - **Points:** come only from the Census geocoder (US government data, which may be stored) or from Google

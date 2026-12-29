@@ -142,6 +142,29 @@ export function saidWords(member: { acceptedAt?: number | null; reconfirmed?: { 
   ];
 }
 
+// ── The board, and the order Previous and Next follow ──────────────────────────────────────────────
+
+export type Column<T> = { id: string; label: string; hint: string; visits: T[] };
+/** The board's columns, each with its visits in the list's own order. Cancelled visits only have one when they are asked for. */
+export function boardColumns<T extends VisitLike>(visits: T[]): Column<T>[] {
+  const cancelled = visits.filter((v) => v.cancelled);
+  return [...STAGES.map((s) => ({ ...s, visits: visits.filter((v) => !v.cancelled && v.field.stage === s.id) })), ...(cancelled.length ? [{ id: "cancelled", label: "Cancelled", hint: "Cancelled visits.", visits: cancelled }] : [])];
+}
+
+/** The visits in the order a person sees them: down the list, or down each of the board's columns in turn. */
+export const inViewOrder = <T extends VisitLike>(visits: T[], view: ViewMode): T[] => (view === "board" ? boardColumns(visits).flatMap((column) => column.visits) : visits);
+
+/**
+ * Where a visit sits among them, and who is either side. One that has just left the list keeps its old place (`was`), so
+ * Next goes on to the visit that took it: work through what needs attention and none is passed over.
+ */
+export function placeIn<T extends { jobId: string }>(order: T[], jobId: string, was: number | null): { index: number; previous: T | null; next: T | null } {
+  const index = order.findIndex((v) => v.jobId === jobId);
+  if (index >= 0) return { index, previous: order[index - 1] ?? null, next: order[index + 1] ?? null };
+  const gap = Math.min(was ?? 0, order.length);
+  return { index: -1, previous: order[gap - 1] ?? null, next: order[gap] ?? null };
+}
+
 // ── Filters ─────────────────────────────────────────────────────────────────────────────────────────
 
 export type Filters = { area: string; team: string; service: string; status: string; quality: string; attention: boolean };
@@ -293,6 +316,28 @@ export function worldPixel(point: { lat: number; lng: number }, zoom: number): {
   const scale = TILE * 2 ** zoom;
   const sin = Math.min(Math.max(Math.sin((point.lat * Math.PI) / 180), -0.9999), 0.9999);
   return { x: ((point.lng + 180) / 360) * scale, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale };
+}
+
+/** The point a world pixel is at: worldPixel, the other way round. */
+export function pointAt(pixel: { x: number; y: number }, zoom: number): { lat: number; lng: number } {
+  const scale = TILE * 2 ** zoom;
+  return { lng: (pixel.x / scale) * 360 - 180, lat: (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * pixel.y) / scale)) };
+}
+
+/**
+ * Where the middle of the map has to be for a point to be well inside it, moving no further than that takes. Null when
+ * the point already shows.
+ */
+export function broughtIn(point: { lat: number; lng: number }, middle: { lat: number; lng: number }, zoom: number, box: { w: number; h: number }): { lat: number; lng: number } | null {
+  const from = worldPixel(middle, zoom);
+  const to = worldPixel(point, zoom);
+  const shift = (away: number, size: number) => {
+    if (Math.abs(away) <= size / 2 - 28) return 0;
+    const room = Math.max(0, size / 2 - 72);
+    return away - Math.sign(away) * room;
+  };
+  const [x, y] = [shift(to.x - from.x, box.w), shift(to.y - from.y, box.h)];
+  return x || y ? pointAt({ x: from.x + x, y: from.y + y }, zoom) : null;
 }
 
 /** Visits at one property share one marker, so a second visit is never hidden under the first. */

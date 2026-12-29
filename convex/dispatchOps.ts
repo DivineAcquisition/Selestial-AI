@@ -409,8 +409,14 @@ export const askCleaner = managerMutation({
     if (job.status !== "scheduled" && job.status !== "in_progress") throw userError("This visit is closed.");
     refuseHeld(job);
     if (!cleaner.phone) throw userError(`${cleaner.name} has no phone number on record. Add one on their record, or call them another way.`);
-    const dedupeKey = `manual_nudge:${assignment._id}:${Math.floor(Date.now() / (15 * 60_000))}`;
-    const repeated = (await messageByKey(ctx, ctx.companyId, dedupeKey)) !== null;
+    // At most one text a quarter hour. One that never left (no link, no texting set up) isn't one: it can be tried again.
+    let dedupeKey = `manual_nudge:${assignment._id}:${Math.floor(Date.now() / (15 * 60_000))}`;
+    let before = await messageByKey(ctx, ctx.companyId, dedupeKey);
+    for (let i = 0; before?.status === "not_sent" && i < 10; i += 1) {
+      dedupeKey = `manual_nudge:${assignment._id}:after:${before._id}`;
+      before = await messageByKey(ctx, ctx.companyId, dedupeKey);
+    }
+    const repeated = before !== null;
     const message = await queueMessage(ctx, {
       companyId: ctx.companyId,
       purpose: "check_in_nudge",

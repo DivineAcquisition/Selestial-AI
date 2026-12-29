@@ -1,22 +1,13 @@
 /**
  * A made-up town drawn on a canvas, with the small part of Google's Maps API the app's own map uses (src/lib/app/maps.ts).
- * So the pins, clusters, shared-address chooser and "bring the selected visit into view" here are the app's own code
- * (live/map.tsx) over invented streets. No map service is called.
+ * So the pins, clusters, shared-address chooser and what happens to the map beside an open visit are the app's own code
+ * (live/map.tsx) over invented streets. No map service is called. A journey turns it on with `window.__mapsKey`.
+ *
+ * Resizing keeps the top-left corner where it was, the least helpful thing a map could do, so a check that the middle
+ * stays put is about the app.
  */
-import type { BoundsLiteral, GMap, LatLngLiteral, MapsApi, MapsStatus, OverlayViewBase, Point } from "../../../../src/lib/app/maps";
-import { worldPixel } from "../../../../src/components/app/screens/dispatch/live/logic";
-
-export type * from "../../../../src/lib/app/maps";
-
-const TILE = 256;
-function latLngAt(pixel: Point, zoom: number): LatLngLiteral {
-  const scale = TILE * 2 ** zoom;
-  const n = Math.PI - (2 * Math.PI * pixel.y) / scale;
-  return { lng: (pixel.x / scale) * 360 - 180, lat: (180 / Math.PI) * Math.atan(Math.sinh(n)) };
-}
-
-/** Kept clear on the right when something floats over the map, so a selected pin is never left under it. */
-export const cover = { right: 0, bottom: 0 };
+import type { BoundsLiteral, GMap, LatLngLiteral, MapsApi, OverlayViewBase, Point } from "@/lib/app/maps";
+import { pointAt, worldPixel } from "@/components/app/screens/dispatch/live/logic";
 
 type Road = { points: LatLngLiteral[]; size: 1 | 2 | 3; name?: string };
 const CENTER = { lat: 30.0, lng: -97.008 };
@@ -54,8 +45,8 @@ class TownMap implements GMap {
   zoom = 13;
   overlays = new Set<TownOverlay>();
   listeners = new Map<string, Set<() => void>>();
-  /** Where the person left the map, when it was moved only to show a pin. */
-  left: LatLngLiteral | null = null;
+  was: { w: number; h: number } | null = null;
+  resting = 0;
   canvas = document.createElement("canvas");
   pane = document.createElement("div");
   constructor(
@@ -80,9 +71,18 @@ class TownMap implements GMap {
       buttons.append(button);
     }
     element.append(buttons);
-    new ResizeObserver(() => this.draw()).observe(element);
+    new ResizeObserver(() => {
+      const { w, h } = this.size();
+      if (this.was && (this.was.w !== w || this.was.h !== h)) {
+        const c = worldPixel(this.center, this.zoom);
+        this.center = pointAt({ x: c.x + (w - this.was.w) / 2, y: c.y + (h - this.was.h) / 2 }, this.zoom);
+      }
+      this.was = { w, h };
+      this.settle();
+    }).observe(element);
     new MutationObserver(() => this.draw()).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     let from: { x: number; y: number; center: Point } | null = null;
+    let dragging = false;
     this.canvas.addEventListener("pointerdown", (event) => {
       from = { x: event.clientX, y: event.clientY, center: worldPixel(this.center, this.zoom) };
       this.canvas.setPointerCapture(event.pointerId);
@@ -90,11 +90,12 @@ class TownMap implements GMap {
     });
     this.canvas.addEventListener("pointermove", (event) => {
       if (!from) return;
-      this.left = null;
-      this.center = latLngAt({ x: from.center.x - (event.clientX - from.x), y: from.center.y - (event.clientY - from.y) }, this.zoom);
-      this.draw();
+      if (!dragging) this.tell("dragstart");
+      dragging = true;
+      this.center = pointAt({ x: from.center.x - (event.clientX - from.x), y: from.center.y - (event.clientY - from.y) }, this.zoom);
+      this.settle();
     });
-    for (const end of ["pointerup", "pointercancel"]) this.canvas.addEventListener(end, () => ((from = null), (this.canvas.style.cursor = "grab")));
+    for (const end of ["pointerup", "pointercancel"]) this.canvas.addEventListener(end, () => ((from = null), (dragging = false), (this.canvas.style.cursor = "grab")));
     let turned = 0;
     this.canvas.addEventListener(
       "wheel",
@@ -107,7 +108,7 @@ class TownMap implements GMap {
       },
       { passive: false },
     );
-    // Read by the review's checks, to prove a selection leaves the map where the person put it.
+    // Read by the journey, to prove a selection leaves the map where the person put it.
     (window as Window & { __town?: TownMap }).__town = this;
   }
   size() {
@@ -126,10 +127,10 @@ class TownMap implements GMap {
     for (; zoom > 3; zoom -= 1) {
       const a = worldPixel({ lat: box.north, lng: box.west }, zoom);
       const b = worldPixel({ lat: box.south, lng: box.east }, zoom);
-      if (b.x - a.x <= w - cover.right - pad * 2 && b.y - a.y <= h - cover.bottom - pad * 2) break;
+      if (b.x - a.x <= w - 0 - pad * 2 && b.y - a.y <= h - 0 - pad * 2) break;
     }
     const middle = worldPixel({ lat: (box.north + box.south) / 2, lng: (box.east + box.west) / 2 }, zoom);
-    this.center = latLngAt({ x: middle.x + cover.right / 2, y: middle.y + cover.bottom / 2 }, zoom);
+    this.center = pointAt({ x: middle.x + 0 / 2, y: middle.y + 0 / 2 }, zoom);
     this.setZoom(zoom);
     this.draw();
   }
@@ -139,39 +140,37 @@ class TownMap implements GMap {
   setZoom(zoom: number) {
     const next = Math.min(18, Math.max(10, zoom));
     if (next !== this.zoom) {
-      this.left = null;
       this.zoom = next;
-      for (const listener of this.listeners.get("zoom_changed") ?? []) listener();
+      this.tell("zoom_changed");
     }
-    this.draw();
+    this.settle();
   }
-  /** Only as far as it takes to bring the point into the clear part of the map, never a jump to the middle. */
   panTo(point: LatLngLiteral) {
-    const { w, h } = this.size();
-    const edge = 64;
-    const at = this.toPane(point);
-    const x = Math.min(Math.max(at.x, edge), Math.max(edge, w - cover.right - edge));
-    const y = Math.min(Math.max(at.y, edge), Math.max(edge, h - cover.bottom - edge));
-    const c = worldPixel(this.center, this.zoom);
-    this.left ??= this.center;
-    this.center = latLngAt({ x: c.x + (at.x - x), y: c.y + (at.y - y) }, this.zoom);
-    this.draw();
-  }
-  /** Back to where the person had it, once the panel that made it move has gone. A map they moved since is left alone. */
-  putBack() {
-    if (this.left) this.center = this.left;
-    this.left = null;
-    this.draw();
+    this.center = point;
+    this.settle();
   }
   setCenter(point: LatLngLiteral) {
     this.panTo(point);
+  }
+  getCenter() {
+    const { lat, lng } = this.center;
+    return { lat: () => lat, lng: () => lng };
+  }
+  /** Drawn now, and at rest a moment later, as Google's map says it is. */
+  settle() {
+    this.draw();
+    window.clearTimeout(this.resting);
+    this.resting = window.setTimeout(() => this.tell("idle"), 60);
+  }
+  tell(event: string) {
+    for (const listener of this.listeners.get(event) ?? []) listener();
   }
   getBounds() {
     const { w, h } = this.size();
     return {
       contains: (point: LatLngLiteral) => {
         const at = this.toPane(point);
-        return at.x >= 24 && at.y >= 24 && at.x <= w - cover.right - 24 && at.y <= h - cover.bottom - 24;
+        return at.x >= 24 && at.y >= 24 && at.x <= w - 0 - 24 && at.y <= h - 0 - 24;
       },
     };
   }
@@ -232,8 +231,6 @@ class TownMap implements GMap {
   }
 }
 
-export const putMapBack = () => (window as Window & { __town?: TownMap }).__town?.putBack();
-
 class TownOverlay implements OverlayViewBase {
   map: TownMap | null = null;
   static preventMapHitsAndGesturesFrom(element: HTMLElement) {
@@ -275,9 +272,7 @@ const town = {
   },
 } as unknown as MapsApi;
 
-export const loadMaps = () => Promise.resolve(town);
-export const mapsAuthFailed = () => false;
-export const onAuthFailure = () => () => undefined;
-export const unavailableOf = () => "load_failed" as const;
-export const UNAVAILABLE_WORDS: Record<Extract<MapsStatus, { state: "unavailable" }>["why"], string> = { no_key: "", load_failed: "", auth_failed: "" };
-export const UNAVAILABLE_FIX = UNAVAILABLE_WORDS;
+export const townMap = () => {
+  const win = window as Window & { __mapsKey?: string; google?: { maps: MapsApi } };
+  if (win.__mapsKey) win.google = { maps: town };
+};

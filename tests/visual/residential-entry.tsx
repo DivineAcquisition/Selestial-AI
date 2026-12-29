@@ -3,14 +3,19 @@
  * components over what the real queries answered (tests/fixtures/residentialScreens.json). `#screen` picks one. The
  * preview is worked out here by the same timing and checks the server uses, so changing a value changes it.
  */
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { CompanyProvider } from "@/components/app/company";
+import { useNow } from "@/components/app/use-now";
 import { VisitActionsProvider, useLinkActions } from "@/components/cleaner/visit-actions";
 import { VisitView } from "@/components/cleaner/visit-page";
-import { VisitDrawer } from "@/components/app/screens/dispatch/live/drawer";
+import { VisitInspector } from "@/components/app/screens/dispatch/live/inspector";
+import type { Tab } from "@/components/app/screens/dispatch/live/glance";
 import { ReadinessPanel } from "@/components/app/screens/dispatch/readiness";
 import { ResidentialPlaybook } from "@/components/app/screens/dispatch/residential-playbook";
+
+import { localDate } from "@/lib/app/format";
 
 import { examples, textCounts } from "../../convex/lib/dispatch/cadence";
 import { checkedPolicy, POLICY_DEFAULTS, type DispatchPolicy } from "../../convex/lib/dispatch/policy";
@@ -50,6 +55,11 @@ const [kind, which] = (screen ?? "").split(":");
   "links:job": cleaner[which ?? "asked"],
 };
 
+function Visit({ data }: { data: { row: { jobId: string; startsAt: number } } }) {
+  const [tab, setTab] = useState<Tab>("visit");
+  return <VisitInspector jobId={data.row.jobId as never} day={null} now={useNow()} position={null} onDay={() => undefined} viewedDay={localDate(data.row.startsAt, COMPANY.timezone)} tab={tab} onTab={setTab} onClose={() => undefined} asking={null} />;
+}
+
 function Cleaner() {
   return (
     <VisitActionsProvider actions={useLinkActions("sample.token")}>
@@ -65,7 +75,7 @@ createRoot(main).render(
       <Cleaner />
     ) : kind === "drawer" ? (
       <main className="mx-auto max-w-[27rem] border-x border-border bg-card">
-        <VisitDrawer jobId={"job" as never} onClose={() => undefined} />
+        <Visit data={visits[which ?? "missing"] as { row: { jobId: string; startsAt: number } }} />
       </main>
     ) : kind === "readiness" ? (
       <main className="mx-auto max-w-4xl p-4">

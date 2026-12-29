@@ -1031,9 +1031,11 @@
    },
    "customer": "Dana Whitfield",
    "customerAccess": null,
+   "extras": [],
    "instructions": null,
    "mapSource": "census",
-   "parking": null
+   "parking": null,
+   "repeats": null
   },
   "waiting": [
    {

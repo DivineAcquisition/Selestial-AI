@@ -7,7 +7,9 @@
  *
  * Markers are HTML buttons in an OverlayView (no map ID is needed), so each has a shape, a label for screen
  * readers and a keyboard focus. Background updates redraw markers in place; the view is only fitted when the
- * day changes or a person asks, so an update never moves the map or drops the selection.
+ * day changes or a person asks, so an update never moves the map or drops the selection. A visit opened beside the map
+ * keeps the middle of the map where it was, brings its own pin into view if the narrower map would hide it, and puts the
+ * map back once it is closed, unless a person has moved it since.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -15,7 +17,7 @@ import { createPortal } from "react-dom";
 import { loadMaps, mapsAuthFailed, onAuthFailure, unavailableOf, type GMap, type MapsApi, type MapsStatus, type OverlayViewBase } from "@/lib/app/maps";
 import { cn } from "@/lib/utils";
 
-import { boundsOf, cluster, metersOf, QUALITY_LOOK, SHAPE_WORDS, shapeOf, stacks, worstShape, markerLabel, type Shape, type Stack, type Tone, type VisitLike } from "./logic";
+import { boundsOf, broughtIn, cluster, metersOf, QUALITY_LOOK, SHAPE_WORDS, shapeOf, stacks, worstShape, markerLabel, type Shape, type Stack, type Tone, type VisitLike } from "./logic";
 
 export type Layers = { visits: boolean; attention: boolean; coverage: boolean; teams: boolean; quality: boolean };
 export const DEFAULT_LAYERS: Layers = { visits: true, attention: true, coverage: false, teams: false, quality: true };
@@ -144,29 +146,38 @@ type Props = {
   maps: MapsApi;
   visits: MapVisit[];
   selected: string | null;
-  onSelect: (jobId: string) => void;
+  /** `keyboard` when it was chosen with the keyboard, so the keyboard can follow it. */
+  onSelect: (jobId: string, keyboard: boolean) => void;
   layers: Layers;
   coverage: CoverageLayer;
   teamOf: (visit: MapVisit) => { name: string; color: string } | null;
   clockOf: (at: number) => string;
   /** The map is fitted again only when this changes (the day), or when a person chooses "Fit visits". */
   fitKey: string;
+  /** Where a person left the map, so coming back to it from the board or the list finds it there. */
+  camera: React.RefObject<Camera | null>;
   className?: string;
   children?: ReactNode;
 };
 
+type LatLng = { lat: number; lng: number };
+export type Camera = { day: string; center: LatLng; zoom: number };
 const US_CENTER = { lat: 39.5, lng: -98.35 };
 
-export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, teamOf, clockOf, fitKey, className, children }: Props) {
+export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, teamOf, clockOf, fitKey, camera, className, children }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<GMap | null>(null);
   const overlay = useRef<OverlayViewBase | null>(null);
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [frame, setFrame] = useState(0);
   const [zoom, setZoom] = useState(11);
+  const [room, setRoom] = useState(0);
   const [hover, setHover] = useState<string | null>(null);
   const [openStack, setOpenStack] = useState<string | null>(null);
   const fitted = useRef<string | null>(null);
+  /** The middle of the map as it last came to rest, and where a person had it before a visit's pin was brought into view. */
+  const rest = useRef<LatLng | null>(null);
+  const before = useRef<LatLng | null>(null);
   const reduce = useReducedMotion();
 
   const shown = useMemo(() => visits.filter((v) => layers.visits || (layers.attention && v.field.attention.length > 0)), [visits, layers.visits, layers.attention]);
@@ -175,9 +186,10 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
   // The map and its marker layer, made once.
   useEffect(() => {
     if (!element.current) return;
+    const kept = camera.current;
     const created = new maps.Map(element.current, {
-      center: US_CENTER,
-      zoom: 4,
+      center: kept?.center ?? US_CENTER,
+      zoom: kept?.zoom ?? 4,
       mapTypeControl: false,
       streetViewControl: false,
       fullscreenControl: false,
@@ -206,18 +218,50 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
     const layer = new Markers();
     layer.setMap(created);
     overlay.current = layer;
-    const listener = created.addListener("zoom_changed", () => setZoom(Math.round(created.getZoom() ?? 11)));
+    if (kept) {
+      fitted.current = kept.day;
+      setZoom(Math.round(kept.zoom));
+    }
+    const box = element.current;
+    let size = { w: box.clientWidth, h: box.clientHeight };
+    const middle = () => {
+      const at = created.getCenter();
+      return at ? { lat: at.lat(), lng: at.lng() } : null;
+    };
+    const moved = () => void (before.current = null);
+    const listeners = [
+      created.addListener("zoom_changed", () => {
+        moved();
+        setZoom(Math.round(created.getZoom() ?? 11));
+      }),
+      created.addListener("dragstart", moved),
+      created.addListener("idle", () => {
+        rest.current = middle();
+        if (rest.current && fitted.current) camera.current = { day: fitted.current, center: rest.current, zoom: created.getZoom() ?? 11 };
+      }),
+    ];
+    // The room for the map changes when a visit opens beside it. Its middle stays its middle.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (box.clientWidth === size.w && box.clientHeight === size.h) return;
+      size = { w: box.clientWidth, h: box.clientHeight };
+      if (rest.current) created.setCenter(rest.current);
+      setRoom((n) => n + 1);
+    });
+    observer?.observe(box);
     setMap(created);
     return () => {
-      listener.remove();
+      listeners.forEach((listener) => listener.remove());
+      observer?.disconnect();
       layer.setMap(null);
       overlay.current = null;
       setMap(null);
     };
-  }, [maps]);
+  }, [maps, camera]);
 
   const fit = (box = boundsOf(points)) => {
-    if (map && box) map.fitBounds(box, 56);
+    if (!map || !box) return;
+    before.current = null;
+    map.fitBounds(box, 56);
   };
 
   // Fit once per day; later updates leave the view where the person put it.
@@ -228,14 +272,34 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
     if (box) map.fitBounds(box, 56);
   }, [map, fitKey, points]);
 
-  // A visit chosen in the list is brought into view, without changing the zoom.
+  // A visit that is opened is brought into view without changing the zoom, and only as far as it takes: when it is chosen,
+  // and when the map is made narrower for it. Never on an update, so the map stays where a person puts it meanwhile.
+  const pins = useRef(visits);
+  useEffect(() => void (pins.current = visits), [visits]);
   useEffect(() => {
-    if (!map || !selected) return;
-    const point = visits.find((v) => v.jobId === selected)?.field.point;
-    if (!point || map.getBounds()?.contains(point)) return;
-    if (reduce) map.setCenter(point);
-    else map.panTo(point);
-  }, [map, selected, visits, reduce]);
+    if (!map) return;
+    const go = (to: LatLng) => {
+      // Where it is going is where it stays if the map is resized on the way.
+      rest.current = to;
+      if (reduce) map.setCenter(to);
+      else map.panTo(to);
+    };
+    if (!selected) {
+      if (before.current) go(before.current);
+      before.current = null;
+      return;
+    }
+    const point = pins.current.find((v) => v.jobId === selected)?.field.point;
+    const middle = map.getCenter();
+    const scale = map.getZoom();
+    const box = element.current;
+    if (!point || !middle || scale === undefined || !box) return;
+    const at = { lat: middle.lat(), lng: middle.lng() };
+    const to = broughtIn(point, at, scale, { w: box.clientWidth, h: box.clientHeight });
+    if (!to) return;
+    before.current ??= at;
+    go(to);
+  }, [map, selected, room, reduce]);
 
   // Coverage circles, as configured. Straight-line radii; ZIP lists are described, not drawn.
   useEffect(() => {
@@ -286,9 +350,22 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
     const halo = layers.attention && stack.visits.some((v) => v.field.attention.length > 0);
     const key = stack.propertyId;
     return (
-      <div key={reactKey} className="absolute" style={{ left: at.x, top: at.y, zIndex: isSelected ? 30 : hover === key || openStack === key ? 20 : halo ? 10 : 1 }}>
+      <div
+        key={reactKey}
+        className="absolute"
+        style={{ left: at.x, top: at.y, zIndex: openStack === key ? 40 : isSelected ? 30 : hover === key ? 20 : halo ? 10 : 1 }}
+        onKeyDown={(event) => {
+          // The chooser is on top of everything here, so Escape puts it away first.
+          if (event.key !== "Escape" || openStack !== key) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpenStack(null);
+          event.currentTarget.querySelector<HTMLElement>("[data-pins]")?.focus();
+        }}
+      >
         <button
           type="button"
+          data-pins={stack.visits.map((v) => v.jobId).join(" ")}
           aria-label={markerLabel(stack.visits, clockOf)}
           aria-pressed={isSelected}
           aria-expanded={many ? openStack === key : undefined}
@@ -296,10 +373,10 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
           onMouseLeave={() => setHover((h) => (h === key ? null : h))}
           onFocus={() => setHover(key)}
           onBlur={() => setHover((h) => (h === key ? null : h))}
-          onClick={() => (many ? setOpenStack((o) => (o === key ? null : key)) : onSelect(first.jobId))}
+          onClick={(event) => (many ? setOpenStack((o) => (o === key ? null : key)) : onSelect(first.jobId, event.detail === 0))}
           className={cn(
             "relative -translate-x-1/2 -translate-y-1/2 rounded-full p-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
-            isSelected && "bg-brand-50 ring-3 ring-brand-950",
+            isSelected && "bg-brand-50 shadow-[0_0_0_7px_rgb(104_56_239/0.22)] ring-3 ring-brand-950",
             halo && !isSelected && "ring-2 ring-[#d97706]/60",
             "motion-safe:transition-transform motion-safe:hover:scale-110",
           )}
@@ -326,8 +403,8 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
                 <li key={v.jobId}>
                   <button
                     type="button"
-                    onClick={() => {
-                      onSelect(v.jobId);
+                    onClick={(event) => {
+                      onSelect(v.jobId, event.detail === 0);
                       setOpenStack(null);
                     }}
                     className={cn("flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", v.jobId === selected && "bg-brand-950")}

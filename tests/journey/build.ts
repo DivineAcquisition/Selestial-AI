@@ -21,7 +21,7 @@ export default async function setup() {
     root: here,
     logLevel: "error",
     configFile: false,
-    define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": JSON.stringify(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY), "process.env.NEXT_PUBLIC_CONVEX_URL": JSON.stringify(env.NEXT_PUBLIC_CONVEX_URL), "process.env": JSON.stringify(env) },
+    define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": JSON.stringify(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY), "process.env.NEXT_PUBLIC_CONVEX_URL": JSON.stringify(env.NEXT_PUBLIC_CONVEX_URL), "process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY": "window.__mapsKey", "process.env": JSON.stringify(env) },
     resolve: {
       alias: [
         { find: /^(\.\.\/)+app\/(b|apply)\/actions$/, replacement: path.join(here, "mocks/public-actions.ts") },
