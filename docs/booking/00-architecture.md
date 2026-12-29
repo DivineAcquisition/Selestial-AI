@@ -51,8 +51,11 @@ Three layers stay apart:
   templates in Agreements; sending policy in Messaging. Booking rules (`bookingSettings`) add only what
   is new: the public handle, the public profile, scheduling (notice, horizon, slot length, hold length,
   arrival window), payment policies (none, deposit %, fixed deposit, full) and agreement rules.
-  A payment policy charges nobody until a form uses it: a new instant form starts with it when it is the only
-  one, Booking rules sets it on every instant form's draft at once, and the checklist warns when a form skips it.
+  Every form that books instantly takes a payment: the policy it names, or the company's first that takes one, or a
+  25% deposit until the Owner sets their own (`DEFAULT_DEPOSIT`, `paymentFor` in `lib/booking/settings.ts`). "Pay after
+  the visit" is a policy of its own (`none`). It exists only once the Owner allows it in Booking rules, and applies only
+  to a form where a person chooses it. A form that needs a payment can't be published until Stripe or Square is ready;
+  Launch publishes a page that takes estimate requests until then, and says so.
 - **Booking state** is `bookingSessions`, one row per visitor, with separate states that are never
   inferred from one another: `answersState`, `quoteState` (firm / estimate / walkthrough / incomplete),
   `agreementState`, `paymentState`, `capacityState`, `confirmationState`, plus `blockers` in words.
@@ -86,7 +89,9 @@ the 100-form limit, and are restored from Archived forms below it.
 2. **Area, size, service.** See section 9 for the service area rule. Out-of-area ZIPs stop here, before contact,
    prices or times; the visitor may ask about future service when the Owner allows it. Size cards are built from the union
    of the offered services' price bands, or bedrooms/bathrooms, or square footage, or beds for a rental.
-   Every price shown comes from `quote()` on the server with the published service version.
+   Every price shown comes from `quote()` on the server with the published service version. A service priced by the unit
+   has its count asked here too. Choosing a service is followed by a date and a time and nothing else: no extras,
+   condition, frequency or question is asked there.
 3. **Quote kinds.** A firm price books instantly. Hourly pricing is an estimate. A walkthrough answer,
    a condition that needs a walkthrough, a size above the custom-quote size, a custom-quote service, a
    recurring schedule or a package sends a request instead: nothing is reserved or charged.
@@ -97,11 +102,13 @@ the 100-form limit, and are restored from Archived forms below it.
    customer adds details) and are swept every five minutes. A company
    can choose request-only scheduling instead. Without a ready cleaner who has said when they work, or with
    request-only scheduling, a chosen time is only a preference: nothing is reserved, and the booking is sent as a
-   request that takes no payment. The Owner can choose **Take paid bookings when no cleaner is active**
-   (`scheduling.payForPreferred`, off by default). Then, while no ready cleaner has said when they work, the company's
-   opening hours are offered instead, one visit at a time (`Supply.openTeam`): a time overlapping any visit or live hold
+   request that takes no payment. **Take paid bookings when no cleaner is active** (`scheduling.payForPreferred`) is on
+   unless the Owner turns it off, for forms that take a payment (`opensHours`). While it is on and no ready cleaner has
+   said when they work, the company's opening hours are offered instead, one visit at a time (`Supply.openTeam`): a time overlapping any visit or live hold
    is taken. It is held, paid and confirmed like any open time, and Dispatch raises the visit as one that needs a cleaner.
-   A ready cleaner's own hours take over as soon as there is one. If a paid booking's time was taken after its hold
+   A ready cleaner's own hours take over as soon as there is one. The same holds for a visit the ready cleaners could
+   never do, whatever the day (`canStaff`: too few for its crew, or none with its skills, ZIP code or a long enough
+   window): it is offered as with no cleaner at all, never as a calendar that is full for good. If a paid booking's time was taken after its hold
    ended, the booking needs attention with `timeToConfirm`: an Owner or Manager presses Confirm time in Recent bookings
    (`bookingExperiences.confirmTime`) with a time they agreed, and the visit is made on the invoice already paid toward.
    Any booking whose payment is refunded in full before it has a visit is closed (`bookingOps.refunded`): it can't be
@@ -110,7 +117,9 @@ the 100-form limit, and are restored from Archived forms below it.
 5. **Accept.** The accepted quote (total, lines, engine version, tax, amount due now) is frozen. If the
    price changes before payment the visitor is asked to accept again; the amount charged is always the
    amount accepted, checked against the invoice before an intent is created.
-6. **Details and agreement.** Address, access and the service's own questions (with conditions).
+6. **Details and agreement.** Address, access and the form's own questions (with conditions), then any required question
+   of the chosen service that the size step didn't answer (`detailQuestions` in `lib/booking/logic.ts`). An answer that
+   means a walkthrough turns the booking into a request.
    When the agreement rule applies, the approved template is rendered with the booking's facts and
    accepted inline by typed name (optionally drawn), with the content hash, time and IP hash kept as
    evidence. There is no production e-signature provider yet, so this is click-to-accept evidence.
@@ -187,7 +196,7 @@ companies on Square (docs/finance/square.md), and an email provider.
 | Illustrated home-size cards | Implemented; built from the services' own price bands |
 | Stacked offer cards, featured card, "most popular" | Implemented; badge and order editable |
 | What's-included comparison | Implemented; rows from published scope |
-| Frequency choice with discounts | Shown from the service's recurring options; booking a schedule is a request until recurring billing exists |
+| Frequency choice with discounts | Not asked: a chosen service is followed only by a date and a time. A schedule set up by the team is still a request |
 | Add-ons with quantities | Implemented from published add-ons |
 | Calendar and arrival windows | Implemented from Dispatch supply with atomic holds |
 | Single-column checkout, order summary, deposit | Implemented; deposit %, fixed, full or none |

@@ -16,6 +16,8 @@ import { blankSpec, type Spec } from "../convex/lib/services/spec";
 import type { fakeSquare } from "./fakeSquare";
 import type { fakeStripe } from "./fakeStripe";
 import { company, dispatchCleaner, type T } from "./harness";
+import { DEFAULT_DEPOSIT } from "../convex/lib/booking/settings";
+import { choosePayLater, PAY_LATER } from "./payLater";
 
 export const PUBLIC_SECRET = "public-form-secret-for-tests-0123456789";
 export const BOOKING_ENV: Record<string, string> = {
@@ -53,6 +55,21 @@ export function cleanSpec(patch: Partial<Spec> = {}): Spec {
     team: { crewSize: 1, maxCrew: 3, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 },
     ...patch,
   };
+}
+
+/** The first operator's own deep clean: priced by size, two people, and it asks the size and the way in again. */
+export function deepSpec(more: Spec["questions"] = []): Spec {
+  return cleanSpec({
+    name: "Deep clean", addOns: [],
+    pricing: { method: "size_bands", unit: "sq_ft", bands: [{ from: 0, to: 1000, amountCents: 22000, laborMinutes: 180 }, { from: 1000, to: 2000, amountCents: 30000, laborMinutes: 240 }] },
+    team: { crewSize: 2, maxCrew: 3, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 },
+    questions: [
+      { id: "home-size", label: "Home size (sq ft)", kind: "number", required: true, options: [], walkthroughIf: null },
+      { id: "condition", label: "How would you describe the home's condition", kind: "choice", required: false, options: ["Kept up", "Heavy build-up"], walkthroughIf: { equals: "Heavy build-up" } },
+      { id: "way-in", label: "How will the crew get in", kind: "text", required: true, options: [], walkthroughIf: null },
+      ...more,
+    ],
+  });
 }
 
 type As = ReturnType<T["withIdentity"]>;
@@ -93,14 +110,14 @@ export async function saveCoverage(c: Pick<BookingCompany, "as" | "companyId">, 
   await c.as.mutation(api.coverage.save, { companyId: c.companyId, expectedRevision: now.revision, serviceAreas: coverage.serviceAreas ?? [], excludedAreas: coverage.excludedAreas ?? [], radii: coverage.radii ?? [] });
 }
 
-/** What a policy asks for, chosen on the form and published. `null` publishes with no payment. */
+/** What a policy asks for, chosen on the form and published. `null` is "pay after the visit", which these companies allow. */
 export async function choosePolicy(c: BookingCompany, policy: PaymentPolicy | null) {
   if (policy) {
     const now = await c.as.query(api.bookingExperiences.rules, { companyId: c.companyId });
-    await saveRules(c, { paymentPolicies: [...now.paymentPolicies.filter((p) => p.id !== policy.id), policy] });
+    await saveRules(c, { paymentPolicies: [...now.paymentPolicies.filter((p) => p.id !== policy.id && p.id !== DEFAULT_DEPOSIT.id), policy] });
   }
   await editForm(c, (def) => {
-    def.behavior.paymentPolicyId = policy?.id ?? null;
+    def.behavior.paymentPolicyId = policy?.id ?? PAY_LATER.id;
   });
 }
 
@@ -118,9 +135,11 @@ export async function bookingCompany(t: T, input: CompanyInput): Promise<Booking
     handle: input.handle,
     profile: { displayName: input.name, phone: input.phone, email: `hello@${input.handle}.example`, brandColor: input.color, accentColor: input.color },
     scheduling: { mode: "capacity", noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
+    paymentPolicies: [PAY_LATER],
   });
   await saveCoverage({ as, companyId }, { serviceAreas: ["02108", "02109"], excludedAreas: ["02110"] });
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name: "Home cleaning" });
+  await choosePayLater(t, experienceId);
   const base = { as, companyId, experienceId, serviceKey, handle: input.handle, name: input.name };
   await publishForm(base);
   const got = await as.query(api.bookingExperiences.get, { companyId, experienceId });

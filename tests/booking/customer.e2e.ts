@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 
-import { ALPHA, BETA, bookingCompany, connectSquare, connectStripe, editForm, records, saveCoverage, saveRules, choosePolicy, type BookingCompany } from "../bookingHarness";
+import { ALPHA, BETA, bookingCompany, connectSquare, connectStripe, editForm, records, saveCoverage, saveRules, choosePolicy, deepSpec, type BookingCompany } from "../bookingHarness";
 import { api } from "../../convex/_generated/api";
 import { address, contact, DESKTOP, details, enterZip, focused, forward, oneBar, PHONE, pressable, service, shot, SITE, size, time, world, type World } from "./journey";
 
@@ -40,12 +40,12 @@ afterEach(async ({ task }) => {
 afterAll(() => w?.close());
 
 /** ZIP to accepted price. */
-async function toDetails(page: Page, c: BookingCompany, options: { zip?: string; ovens?: number; person?: [string, string] } = {}) {
+async function toDetails(page: Page, c: BookingCompany, options: { zip?: string; person?: [string, string] } = {}) {
   await page.goto(address(c));
   await enterZip(page, options.zip ?? "02108");
   await contact(page, options.person);
   await size(page);
-  await service(page, { ovens: options.ovens });
+  await service(page);
   await time(page);
   await forward(page);
 }
@@ -203,9 +203,9 @@ describe("paying Alpha Cleaning by Stripe", () => {
     });
   }
 
-  it("shows a long scope by room, two ovens and the exclusion, with the keyboard alone", async () => {
+  it("shows a long scope by room and the exclusion, with the keyboard alone", async () => {
     const { page } = await w.open({ viewport: DESKTOP });
-    await toCheckout(page, alpha, { ovens: 2, person: ["Kai", "Moss"] });
+    await toCheckout(page, alpha, { person: ["Kai", "Moss"] });
     const included = page.getByRole("region", { name: "What's included" });
     expect(await included.locator("summary").allInnerTexts()).toEqual([expect.stringContaining("Kitchen"), expect.stringContaining("Bathrooms"), expect.stringContaining("Bedrooms"), expect.stringContaining("Living areas")]);
     expect(await included.getByText("Mop hard floors").isVisible()).toBe(false);
@@ -214,7 +214,7 @@ describe("paying Alpha Cleaning by Stripe", () => {
     expect(await included.getByText("Mop hard floors").isVisible()).toBe(true);
     expect(await included.getByRole("listitem", { includeHidden: true }).count()).toBe(14);
     const page1 = await page.locator("main").innerText();
-    for (const text of ["Inside the oven × 2", "2 × $25.00 per oven", "$190.00", "$47.50", "$142.50", "Exterior windows"]) expect(page1).toContain(text);
+    for (const text of ["$140.00", "$35.00", "$105.00", "Exterior windows"]) expect(page1).toContain(text);
     await shot(page, "scope-1440");
   });
 
@@ -518,6 +518,35 @@ describe("a test booking", () => {
     await page.getByText("Test confirmed").waitFor();
     const got = await mine(alpha, "tess@example.com");
     expect([got.jobs.length, got.invoices.length, got.payments.length, w.bank.confirmed.length]).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("a service that needs more cleaners than the company has, and asks the size again", () => {
+  it("goes from the service to a date, a time and the deposit, with nothing else to fill in", async () => {
+    const c = await bookingCompany(w.t, { owner: "owner-deep", account: "Harbor Fresh LLC", name: "Harbor Fresh", handle: "harbor-fresh", color: "#0f5f7a", phone: "(617) 555-0144", cleaners: 1, everyDay: true, spec: deepSpec() });
+    await connectStripe(c, w.stripe, w.settle);
+    await choosePolicy(c, { ...DEPOSIT, percent: 50 });
+    for (const [viewport, first] of [[PHONE, "Nova"], [DESKTOP, "Vera"]] as const) {
+      const { page } = await w.open({ viewport });
+      await page.goto(address(c));
+      await enterZip(page, "02108");
+      await contact(page, [first, "Deep"]);
+      await page.getByRole("radio", { name: /Under 1,000 sq ft/ }).click();
+      await service(page, "Deep clean");
+      await shot(page, `deep-service-${viewport.width}`);
+      await time(page);
+      if (viewport === PHONE) await oneBar(page, "a chosen service");
+      await forward(page);
+      // Only the address and the form's own questions: no size, and the way in only once.
+      const text = await page.locator("main").innerText();
+      expect(text).not.toMatch(/sq ft|How will the crew get in/i);
+      await details(page);
+      await page.getByRole("button", { name: /^(Continue|Save|Review)/ }).and(page.locator(":visible")).first().click();
+      await page.getByLabel("Test card").waitFor();
+      await (await pressable(page, "Pay $110.00")).click();
+      await page.getByText("Booking confirmed").waitFor({ timeout: 20_000 });
+      expect((await mine(c, `${first.toLowerCase()}@example.com`)).jobs).toHaveLength(1);
+    }
   });
 });
 
