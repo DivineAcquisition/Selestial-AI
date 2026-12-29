@@ -12,6 +12,7 @@ import { refreshClient, visitBooked } from "../clients/directory";
 import { endAssignment, tellCleanerEnded } from "../dispatch/assignmentState";
 import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
+import { purchaseVisitCancelled } from "../booking/purchase";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { syncJobEarnings } from "../finance/teamPay";
@@ -102,7 +103,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
       if (status === "archived") throw userError(`"${catalog?.service.name ?? legacy?.name}" is archived, so new visits cannot use it. Choose an active service.`);
     }
     const spec = catalog?.version.spec ?? null;
-    const service = legacy ? { name: legacy.name, scope: legacy.scope, defaultCrew: legacy.defaultCrew, skills: legacy.skills, startingPriceCents: legacy.startingPriceCents } : spec ? { name: spec.name, scope: visitScope(spec), defaultCrew: spec.team.crewSize, skills: spec.team.skills, startingPriceCents: undefined } : null;
+    const service = legacy ? { name: legacy.name, scope: legacy.scope, defaultCrew: legacy.defaultCrew, skills: legacy.skills, startingPriceCents: legacy.startingPriceCents } : spec ? { name: spec.name, scope: visitScope(spec, args.quoteInput?.spaces), defaultCrew: spec.team.crewSize, skills: spec.team.skills, startingPriceCents: undefined } : null;
     const serviceType = args.serviceType ?? service?.name;
     const scope = args.scope ?? service?.scope;
     if (serviceType === undefined || scope === undefined) throw userError("Choose a service, or enter the service type and scope.");
@@ -146,7 +147,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
               serviceSnapshot: {
                 serviceId: catalog.service.key,
                 name: spec.name,
-                scope: visitScope(spec),
+                scope: visitScope(spec, args.quoteInput?.spaces),
                 durationMinutes: priced?.result.time.elapsedMinutes ?? Math.max(15, Math.round((times.endsAt - times.startsAt) / 60_000)),
                 defaultCrew: spec.team.crewSize,
                 skills: spec.team.skills,
@@ -198,5 +199,6 @@ export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"
   // A cleaner who had already checked in is owed something for their time: Team Pay puts it in front of the Owner.
   if (assignments.some((row) => row.checkIn !== undefined && ACTIVE_ASSIGNMENT.includes(row.status))) await syncJobEarnings(ctx, (await ctx.db.get(job._id))!);
   await coverJob(ctx, job._id);
+  await purchaseVisitCancelled(ctx, job);
   await refreshClient(ctx, job.customerId);
 }

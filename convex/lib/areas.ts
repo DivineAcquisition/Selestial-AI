@@ -32,6 +32,7 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
   financeMessages: "finance",
   financeSquare: "finance",
   financeStripe: "finance",
+  financeAutopay: "finance",
   expenses: "finance",
   teamPay: "finance",
   payRelease: "finance",

@@ -42,10 +42,6 @@ export function Chip({ tone, children }: { tone: Tone; children: React.ReactNode
 /** Said wherever pretend money could be taken for real money. */
 export const Sandbox = ({ words = "Sandbox" }: { words?: string }) => <span className="inline-flex items-center rounded-full border border-brand-500/25 bg-brand-soft px-2 py-px text-xs font-semibold text-(--state-selected-ink)">{words}</span>;
 
-/** The glass the cards are made of, in light and dark. */
-export const GLASS =
-  "border border-white/80 bg-[radial-gradient(75%_90%_at_100%_0%,rgb(140_104_250/.24),transparent_70%),linear-gradient(155deg,rgb(255_255_255/.94),rgb(238_232_255/.8))] shadow-[inset_0_1px_0_#fff,0_0_0_1px_rgb(104_56_239/.13),0_22px_34px_-26px_rgb(74_32_200/.5)] backdrop-blur-xl dark:border-white/10 dark:bg-[radial-gradient(75%_90%_at_100%_0%,rgb(140_104_250/.3),transparent_70%),linear-gradient(155deg,rgb(34_29_52/.96),rgb(26_21_44/.94))] dark:shadow-[inset_0_1px_0_rgb(255_255_255/.14)]";
-
 /** Something to know before acting, in words. `alert` is for what stops the pay. */
 export function PayNote({ title, children, action, alert }: { title: string; children?: React.ReactNode; action?: React.ReactNode; alert?: boolean }) {
   return (

@@ -36,7 +36,7 @@ export async function invoiceRows(ctx: QueryCtx | MutationCtx, invoice: Pick<Doc
  * The invoice that bills a visit, if one is live (not void): the visit's own invoice, or a monthly plan
  * invoice that lists it among the visits it covers. A visit with one is never invoiced again.
  */
-export async function liveInvoiceForJob(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "_creationTime" | "companyId" | "customerId">): Promise<Doc<"invoices"> | null> {
+export async function liveInvoiceForJob(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "_creationTime" | "companyId" | "customerId" | "purchase">): Promise<Doc<"invoices"> | null> {
   const own = await ctx.db
     .query("invoices")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -50,7 +50,9 @@ export async function liveInvoiceForJob(ctx: QueryCtx | MutationCtx, job: Pick<D
  * Whether a contract's fixed monthly fee already pays for this visit. Its price is then only what the crew's pay is worked
  * out from, and it is never invoiced, before or after the month's invoice exists.
  */
-export async function paidByFee(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<boolean> {
+export async function paidByFee(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId" | "planId" | "planDate">): Promise<boolean> {
+  // A visit of a service plan charged by the month, on a day of its series. Extra work on another day is billed as any visit.
+  if (job.planId && job.planDate && (await ctx.db.get(job.planId))?.billing?.kind === "monthly") return true;
   const visit = await ctx.db
     .query("planVisits")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -58,13 +60,16 @@ export async function paidByFee(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs
   return visit ? (await ctx.db.get(visit.planId))?.billing === "fixed_monthly" : false;
 }
 
-/** Monthly invoices, void ones included, that list this visit. Only invoices made after the visit existed can. */
-export async function invoicesCovering(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "_creationTime" | "companyId" | "customerId">): Promise<Doc<"invoices">[]> {
+/** Invoices that list this visit among others, void ones included: a month's, made after the visit, or the one it was bought on. */
+export async function invoicesCovering(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "_creationTime" | "companyId" | "customerId" | "purchase">): Promise<Doc<"invoices">[]> {
+  // One of two visits sold together: its invoice was made at checkout, before the visit was, so it is named on the visit.
+  const bought = job.purchase?.invoiceId ? await ctx.db.get(job.purchase.invoiceId) : null;
   const since = await ctx.db
     .query("invoices")
     .withIndex("by_company_customer", (q) => q.eq("companyId", job.companyId).eq("customerId", job.customerId).gte("createdAt", Math.floor(job._creationTime)))
     .take(300);
-  return since.filter((invoice) => invoice.coveredJobIds?.includes(job._id));
+  const covering = since.filter((invoice) => invoice.coveredJobIds?.includes(job._id));
+  return bought && bought.coveredJobIds?.includes(job._id) && !covering.some((invoice) => invoice._id === bought._id) ? [bought, ...covering] : covering;
 }
 
 export function sums(rows: { payments: Doc<"payments">[]; refunds: Doc<"refunds">[]; credits: Doc<"invoiceCredits">[] }) {

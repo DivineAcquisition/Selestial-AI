@@ -5,6 +5,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { issueAreas, jobChecklist } from "../checklist/records";
+import { inChosenSpaces, type ChosenSpace } from "../services/spaces";
 
 export const serviceKey = (serviceType: string) => serviceType.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -42,6 +43,22 @@ export async function currentTemplate(ctx: QueryCtx | MutationCtx, companyId: Id
   return byName.createdAt > own.createdAt ? byName : own;
 }
 
+/**
+ * What a focused clean was bought for, as a test of a task's section: a visit for the kitchen isn't handed the bedrooms'
+ * tasks. Null for every other service, whose whole checklist is the visit's.
+ */
+export async function chosenScope(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">): Promise<((section: string | undefined) => boolean) | null> {
+  const snapshot = job.serviceSnapshot;
+  const version = snapshot?.versionId ? await ctx.db.get(snapshot.versionId) : null;
+  if (!version || version.companyId !== job.companyId || version.spec.pricing.method !== "spaces") return null;
+  const quote = snapshot?.quoteId ? await ctx.db.get(snapshot.quoteId) : null;
+  const plan = !quote && job.planId ? await ctx.db.get(job.planId) : null;
+  const input = quote?.companyId === job.companyId ? quote.input : plan?.companyId === job.companyId ? plan.quoteInput : null;
+  const chosen = input ? ((JSON.parse(input) as { spaces?: ChosenSpace[] }).spaces ?? []) : [];
+  // Nothing on record: the crew sees every task rather than none.
+  return chosen.length ? (section) => inChosenSpaces(version.spec, chosen, section) : null;
+}
+
 /** Copies the service's current template onto a new visit. Answers with the version used, or null. */
 export async function applyTemplate(ctx: MutationCtx, job: Doc<"jobs">): Promise<{ templateId: Id<"checklistTemplates">; version: number } | null> {
   const template = await currentTemplate(ctx, job.companyId, job.serviceType, job.serviceSnapshot?.serviceId);
@@ -49,8 +66,10 @@ export async function applyTemplate(ctx: MutationCtx, job: Doc<"jobs">): Promise
   // Run again for a visit that already has its checklist, it adds nothing.
   if ((await jobChecklist(ctx, job)).length > 0) return job.checklistTemplate ?? null;
   await issueAreas(ctx, job, template.areas ?? []);
+  const chosen = await chosenScope(ctx, job);
   let order = 0;
   for (const item of template.items) {
+    if (chosen && !chosen(item.section)) continue;
     await ctx.db.insert("checklistItems", { companyId: job.companyId, jobId: job._id, order: order++, section: item.section, label: item.label, requiresPhoto: item.requiresPhoto, state: "pending", ...(item.areaId ? { areaKey: item.areaId } : {}) });
   }
   const used = { templateId: template._id, version: template.version };

@@ -97,6 +97,22 @@ export function replyBody(text: string): string {
 }
 
 /**
+ * Words that say an applicant with a withdrawal phrase in their message may still want the job: "please don't withdraw my
+ * application", "no longer interested in nights", "I accepted another job but I can still do weekends", "should I withdraw
+ * my application if I can't drive?". A person reads those.
+ */
+const STAYS = new RegExp(
+  [
+    String.raw`\b(?:don't|do not|didn't|did not|not|never|haven't|hasn't|without)\s+(?:yet\s+|want(?:ed)? to\s+|wish to\s+|going to\s+|trying to\s+|looking to\s+)*(?:withdraw(?:ing|n)?|accepted|found|cancel)\b`,
+    String.raw`\bstill\s+(?:very |really )?(?:interested|want|would|like|available|hoping|open|looking|can|able|do|work)\b`,
+    String.raw`\b(?:should|do|would|must|can) i (?:have to |need to |still )?(?:withdraw|cancel|reapply)\b|\bhow (?:do|can) i\b|\bwhat happens\b|\b(?:if|unless|until) i\b`,
+    String.raw`\bno longer interested in (?!the (?:job|position|role|offer|opportunity|application|company)\b|(?:this|that|your|working|applying|pursuing|moving|continuing|it|being)\b)`,
+    String.raw`\bbut (?:i|we)(?:'m| am| can| could| would|'d| want) (?!no longer\b|not\b|withdraw|like to (?:withdraw|thank)|to (?:withdraw|thank))`,
+    String.raw`\bbut (?:i )?(?:changed|have changed|'ve changed) my mind\b`,
+  ].join("|"),
+);
+
+/**
  * What a reply asks for, read by rule. Only plain words act on their own (withdrawing, or asking not to be
  * contacted); anything that merely contains a phrase like "not interested in weekends" or "found a job ad" is a
  * question a person reads, because a wrong withdrawal silently loses an applicant.
@@ -107,7 +123,7 @@ export function replyIntentOf(text: string): ReplyIntent {
   const plainWithdrawal = /\b(please withdraw|withdraw my application|i('d| would) like to withdraw|i('m| am) withdrawing|i want to withdraw|no longer interested|not interested anymore|not interested any more|not interested at this time|not interested in (the|this) (job|position|role|offer)|accepted (another|a different) (job|position|offer)|found another (job|position)|please cancel my application)\b/;
   // Said on its own line and nothing more: "I'm not interested." / "I already found a job."
   const wholeLine = /^\s*(thanks?[,!.]?\s*(but\s*)?)?(i'm|i am) not interested\s*[.!]?\s*$|^\s*(thanks?[,!.]?\s*(but\s*)?)?i already found (a|another) (job|position)\s*[.!]?\s*$/m;
-  if (plainWithdrawal.test(head) || wholeLine.test(head)) return "withdraw";
+  if ((plainWithdrawal.test(head) || wholeLine.test(head)) && !STAYS.test(head)) return "withdraw";
   if (/\b(what (does|do|would) (it|this|the job|the position|you) pay|how much (does|do|would) (it|this|the job|you) pay|pay rate|hourly rate|per hour|wage|salary|how much is the pay)\b/.test(head)) return "pay";
   if (/\b(i('m| am) (available|free)|i can (work|start|do)|available (on|every|any|mon|tue|wed|thu|fri|sat|sun|weekdays|weekends|mornings|afternoons|evenings)|my availability)\b/.test(head) && !/\?/.test(head.slice(0, 400))) return "availability";
   return "question";

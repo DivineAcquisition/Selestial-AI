@@ -30,6 +30,7 @@ crons.interval("dispatch watches the day of service", { minutes: 5 }, internal.d
 // and payments a customer started and abandoned are stopped. Nothing is ever charged or refunded again here.
 crons.interval("finance reconciles payments with Stripe", { minutes: 10 }, internal.financeStripe.reconcile, {});
 crons.interval("finance reconciles payments with Square", { minutes: 10 }, internal.financeSquarePay.reconcile, {});
+crons.interval("finance collects agreed balances a finished visit's own run missed", { hours: 1 }, internal.financeAutopay.sweep, {});
 crons.interval("finance refreshes Square authorizations", { hours: 12 }, internal.financeSquare.sweep, {});
 // Finance: Selestial prepares the payment reminders each open invoice is due for. It prepares only; a person approves every send.
 crons.interval("finance prepares payment reminders", { hours: 1 }, internal.financeMessages.sweep, {});
@@ -92,6 +93,7 @@ crons.interval("expire agreement signing requests", { minutes: 30 }, internal.ag
 crons.daily("remind about agreement renewals and expiries", { hourUTC: 13, minuteUTC: 11 }, internal.agreementRenewals.sweep, {});
 // Service plans keep their visits booked about four weeks ahead.
 crons.daily("service plans book their visits ahead", { hourUTC: 10, minuteUTC: 47 }, internal.servicePlans.bookAll, {});
+crons.daily("service plans charged by the month bill the month that begins", { hourUTC: 13, minuteUTC: 23 }, internal.servicePlans.billMonths, {});
 // Property prices: two weeks before a review or end date the Owner gets a task; past an end date it is marked ended.
 crons.daily("remind about property price review and end dates", { hourUTC: 12, minuteUTC: 23 }, internal.propertyPrices.sweep, {});
 crons.daily("remove abandoned agreement uploads", { hourUTC: 8, minuteUTC: 29 }, internal.agreementFiles.cleanup, {});
@@ -175,6 +177,7 @@ crons.daily("renew gmail push watches", { hourUTC: 9, minuteUTC: 41 }, internal.
 crons.interval("cleaners follow-ups", { minutes: 30 }, internal.cleanerFollowUps.sweep, {});
 crons.interval("cleaners requirements that expire", { minutes: 60 }, internal.requirements.expireDue, {});
 // Booking Experiences: holds that ended, and sessions customers walked away from.
+crons.daily("referrals: thank whoever sent a customer whose visit is settled", { hourUTC: 14, minuteUTC: 11 }, internal.bookingOps.settleReferrals, {});
 crons.interval("bookings let go of ended holds", { minutes: 5 }, internal.bookingOps.sweep, {});
 
 // A migration import whose background step stopped picks up from its last checkpoint (convex/migration.ts).

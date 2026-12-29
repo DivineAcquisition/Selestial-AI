@@ -200,14 +200,14 @@ companies on Square (docs/finance/square.md), and an email provider.
 | Illustrated home-size cards | Implemented; built from the services' own price bands |
 | Stacked offer cards, featured card, "most popular" | Implemented; badge and order editable |
 | What's-included comparison | Implemented; rows from published scope |
-| Frequency choice with discounts | Not asked: a chosen service is followed only by a date and a time. A schedule set up by the team is still a request |
+| Frequency choice with discounts | Not asked, unless the Owner lets this service's plan start online (section 14). A schedule set up by the team is still a request |
 | Add-ons with quantities | Implemented from published add-ons |
 | Calendar and arrival windows | Implemented from Dispatch supply with atomic holds |
 | Single-column checkout, order summary, deposit | Implemented; deposit %, fixed, full or none |
 | Property details, access, agreement | Implemented; agreement from approved templates |
 | Confirmation and next steps | Implemented; states shown separately |
 | Mobile bottom bar | Implemented |
-| Memberships, bundles of visits, focused-area add-on pricing | Not carried over (see section 7) |
+| Memberships, bundles of visits, focused-area pricing | See sections 11 and 12 |
 
 ## 8. Status
 
@@ -329,3 +329,249 @@ key stops it before anything is made. It doesn't draw Stripe's card form or prov
 Square's Sandbox the same way, paid on Square's own test page; only the company's authorization is a stand-in. It found
 that Square refuses a whole checkout over an email it doesn't accept ("dana@gmail.con"), so the checkout is asked for
 again without it (`convex/financeSquarePay.ts` createLink).
+
+## 10. One booking says one thing (January 2027)
+
+**One price path.** `quoteService` in `lib/booking/session.ts` is the only way from a service to an amount: the engine, on
+the company's own calendar day, with that day's demand, the approved promotion, tax and the payment policy. The card of
+the service that is chosen shows the session's own saved quote, which is what is accepted, invoiced and charged. The
+other cards are worked out the same way for the same day, and `Loaded.fullness` reads how full a day is once per read.
+Nothing is worked out in React.
+
+**One outcome.** `lib/booking/outcome.ts` names what finishing a choice does and what is due today. The badge, the split,
+the calendar, the bar at the bottom of a phone, the review, the confirmation and the messages all read it
+(`view.offers[].outcomeFor`, `view.outcome`), and the builder shows the Owner the same facts per card with where to change
+them (`readiness.ts` `offerNotes`, in `bookingExperiences.get` as `offers`).
+
+| Kind | When | Due today |
+|---|---|---|
+| `request` | Nobody ready has said when they work (unless the Owner takes paid bookings without a cleaner, which holds opening hours), preferred-time rules, an estimate, a walkthrough, terms not approved, an address still being checked, a repeating schedule or plan | Nothing, ever |
+| `book` | A time is held and the policy asks for nothing | Nothing, with the company's own balance terms |
+| `book_and_pay` | A time is held once chosen, with a deposit or full payment | The split. Before a time is held it says it is charged only once one is |
+| `processing`, `paid`, `recovery` | Money is on its way or here | Nothing more |
+
+A day that is staffed but full is not a request: its times are shown as taken. A crew is counted as a pool, so no cleaner
+has to be named, or to have accepted, before a time is held.
+
+**A price that only waits for a date** (`awaitingDate` from the engine: demand pricing with no visit date and nothing else
+missing) is not a reason to become a request. `chooseTime` prices the candidate day first, then decides. An hourly price, a
+walkthrough or an unsupported plan stays a request whatever the date.
+
+**The time follows the choice** (`lib/booking/holding.ts` `settleTime`, called from `recalc`). A choice that makes the booking
+a request lets go of the crew at once and keeps the time as a preference; undoing it takes the same time again. A visit that
+became longer, needs another crew or is another service is held again at its new length, or let go with a sentence saying so.
+
+**What is accepted** is the total, what is due today, the scope, service, cadence and balance terms (`termsHash`), and the
+arrival time. A change to any of them asks again and says which (`view.changed`). A day that got busier without moving the
+price asks nobody. The page sends what it was showing; `acceptQuote` refuses a different time, a time no longer held, or none.
+Older pages and acceptances without the new fields are matched as before.
+
+**The day on screen is not the time that is reserved** (`src/components/booking/schedule-state.ts`). The picker's button and
+the phone's bar read one state. Looking at another day moves nothing and lets go of nothing.
+
+**How often** (`Cadence` in `lib/booking/summary.ts`) keeps visits and billing apart: one visit, a repeating visit charged each
+time, a monthly plan on a schedule, or a monthly plan with a number of visits. Only one visit is called "One time". It is on
+the review, the confirmation, the Sales task and the customer's email.
+
+**Compatibility.** Every new field is optional (`awaitingDate`, `termsHash`, `accepted.startsAt`, `schedule.wasHeld`,
+`bookingHolds.serviceKey`). Published versions, drafts and open sessions are read as they are; an open session's quote gets the
+new fields the next time it changes. Nothing is migrated.
+
+**Verified by** `convex/bookingOffers.test.ts`, `src/components/booking/schedule-state.test.ts`, `checkout.test.tsx`, and in a
+browser `tests/booking/offers.e2e.ts`.
+
+## 11. What an Owner can set for each offer (January 2027)
+
+Everything here is optional and off, or the same as before, until an Owner sets it. A form or a rule saved earlier has none
+of these fields and behaves as it did.
+
+**Payment, per service** (`services.offered[].paymentPolicyId`, on the card in the builder). Absent: the form's policy.
+Otherwise one from the booking rules, by id, which can be "pay after the visit" once the Owner allows it. A choice that names none
+takes the company's deposit, like the form itself (`paymentFor`). `paymentOf` in `lib/booking/logic.ts` is the only place it is
+resolved, and it also decides whether the opening hours are booked without a team for that choice, so the card, the acceptance, the invoice, readiness and the provider's minimum agree. A policy a
+published form's service uses can't be removed from the rules. One lost some other way blocks publishing, names the card, and
+stops only that service. A request collects nothing whatever is chosen.
+
+**Savings.** A card shows a lower price beside the old one only when the engine took an approved discount off that very quote.
+The old price is the engine's for the same scope without it. A code, a campaign or a claim is never a saving.
+
+**Focused cleaning** (pricing method `spaces` in Services, `lib/services/spaces.ts`). Each space has a price, a time, the most per
+visit, whether the condition changes it, and the scope section whose tasks go with it. At least one has to be chosen. There is
+no base for the whole home, and a space can't also be sold as an extra. The condition, the minimum charge and everything after
+follow the engine's usual order. The spaces chosen decide the scope on the review, the invoice lines, the agreement's areas, the
+visit's time and the crew's checklist. Looking at another service and coming back keeps them. The size of the home doesn't stop
+a focused clean.
+
+**Same-day visits** (`scheduling.sameDay`, `lib/booking/sameDay.ts`). The Owner chooses the services, the cutoff on the company's
+clock, the words a customer accepts, and, only if they want it, a shorter notice for today. The charge is the service's rush charge
+from Services, added once. Today is offered only as a time a crew is really held for, never as a request. The rule is checked
+when the time is chosen, when it is accepted (with the version of the words) and before paying. Something accepted before the
+cutoff can still be paid while its time is held. Another date drops the charge and the acceptance. A visit chosen before midnight
+for the next day doesn't become a same-day one when the clock passes it.
+
+**The size.** Bedrooms go from a studio to 5 as buttons, and any other number is typed, up to 20. Bathrooms count by halves. Zero
+and half baths are kept. A home past what is priced online gets a short form (about how large, a note) instead of a price, a
+calendar and an address: `askForQuote` opens one Sales task. Coverage and contact details are still asked first.
+
+**Questions.** Type of home, floors, pets, parking and access can be added with one press. Each keeps one id, so none is asked
+twice. Parking and access go to the crew alone.
+
+**Links** (`lib/booking/entry.ts`). `?service=`, `?size=` and `?every=` open the page with a choice already made (`?every=` only
+where that schedule starts a plan online). The card in the builder writes them. Each is checked against the published version when the ZIP code is; anything not offered there is left out.
+Nothing else in an address is read, so a price, a discount, a promise or a name can't arrive that way. A booking already open in
+the browser is not changed by a link.
+
+**Policies** (`content.policies`). Links to the company's own https pages, shown at checkout. One marked as required must be ticked
+before paying or confirming; the name, address and time are kept on the session. The signed agreement is separate and unchanged.
+
+**The waitlist** (`behavior.waitlist`, table `bookingWaitlist`). Outside the area, a visitor can leave an email for that ZIP code. It
+makes no customer, task or booking and is not marketing permission. Booking Forms shows the Owner and Managers who is waiting.
+Nothing is sent from it: telling people is still a person's job.
+
+**Verified by** `convex/bookingOfferRules.test.ts`, `convex/lib/services/engine.test.ts`, and in a browser `tests/booking/choices.e2e.ts`.
+
+## 12. Two visits sold as one purchase
+
+A form can sell a first visit and a second one within a number of days as one offer (`services.pairs`, at most six,
+`lib/booking/pairs.ts`): two published services, what comes off each, the days between, and its own payment policy. It is
+shown while **Two visits sold together** is on in the booking rules (`capabilities.pairs`). Nothing about one visit changes.
+
+**One price from two.** Each visit is priced by the same path as any service, on its own day, with the offer's discount
+in place of the form's promotion, inside the service's own discount limit and above its minimum. `pairQuote.ts` joins them:
+one total, tax worked out once the way the invoice does, one amount due today, one hash to accept. The session's `quote`
+holds both amounts, with each visit's share in `quote.pair`. A second visit is never asked anything of its own, so a service
+priced by the hour, by a count, by the spaces or after a walkthrough can't be the second one (`pairBlocker`), and the form
+can't be published with it.
+
+**Two times, one transaction.** `schedule` is the first visit's time and `followUp` the second's, each with its own hold
+(`bookingHolds.visit`), length, crew and skills. `acquireHolds` takes every time asked for or none, and both end at the same
+moment. The second calendar offers only the company's calendar days inside the offer. Moving the first keeps the second
+while it is still inside them, and lets it go with a sentence when it isn't. `capacityState` is as sure as the less sure of
+the two, so nothing is accepted, charged or confirmed with one.
+
+**One invoice, two visits.** `makeVisit` makes both jobs in one transaction, each marked `purchase { visit, of, invoiceId }`,
+with its own price, checklist and crew. The one invoice lists both (`coveredJobIds`) and says which line bills which visit
+(`coveredLines`), so Finance never offers either to be invoiced again, and `purchase.ts` `sharesOf` always adds up to the
+invoice. It falls due with the last visit. One confirmation names both dates, and the calendar file has two events.
+
+**When a time is lost after the money arrived**, both are taken again if both are free. Otherwise neither is booked, the
+payment stays as recorded, and one task asks the office to agree both times; **Confirm time** takes the two together.
+
+**When one visit is cancelled**, the other keeps its price, time and crew. One task says the share to credit, what to refund
+if it was already paid, and what is then left. Nothing is credited or refunded by itself.
+
+**Verified by** `convex/bookingPairs.test.ts` and in a browser `tests/booking/pairs.e2e.ts`.
+
+## 13. Charging the rest after the visit
+
+By default the rest of a booking is asked for with the invoice's pay link, as before. A company can also offer to charge it to
+the card the customer pays with: **Charge the rest after the visit** in the booking rules (`capabilities.auto_balance`), then
+**Offer to charge the rest to their card** on a deposit policy (`offerAutopay`). It needs the company's own Stripe account.
+
+**Permission** (`paymentAuthorizations`, `lib/finance/savedCard.ts`). Paying a deposit is never permission. The customer ticks a
+box of its own beside exact words: the company, what for, when, and the most it can be. The words are hashed; a changed amount
+unticks it. It is optional, and nothing is lost by leaving it empty. The permission belongs to one company, customer and booking.
+Stripe saves the card with the deposit (`setup_future_usage`) to a customer on the company's account, and Selestial keeps
+Stripe's ids and "Visa ending 4242", never a card number. The customer or the Owner can take it back.
+
+**When.** After a person reviews and closes the finished visit (`jobs.reviewCompletion`), for two visits after both. A visit
+closed without a review isn't charged by itself; the Owner can press **Charge it now** on the invoice. Cancelled work, an open
+concern about the visit, a disputed payment, an uncredited cancelled share, more than the customer agreed to, or a Stripe
+account that changed all leave it to a person.
+
+**Once.** `collect` works out what is owed now, after part payments, credits and refunds, and writes the payment as `processing`
+before Stripe is asked. The pay link, a payment recorded by hand and a second completion all read the same invoice in
+serializable transactions and find nothing left to ask for. A customer who has the pay link open is left to finish. Each invoice
+is charged automatically once. Every try carries the payment's own request key, so a lost answer is asked again and never
+charged again; the hourly sweep and `financeStripe.reconcile` finish what a lost job or notice left.
+
+**A declined card**, or a bank that wants the customer, moves the invoice to its pay link and opens one task. The card isn't
+tried again by itself.
+
+**Real money is off until it is checked.** On a live Stripe account nothing is saved or charged unless the deployment sets
+`BOOKING_AUTOMATIC_CHARGES=live`. Until then live companies' customers see no box and pay by link; test accounts work.
+`BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`, `credits`, `referrals`) stops any of these for every company at once. Turning one off never
+touches a visit, an invoice or a payment that already exists: a balance is then paid by link.
+
+**Verified by** `convex/bookingBalance.test.ts`, against a stand-in for Stripe. Not verified against Stripe itself.
+
+## 14. Plans that start from the booking page
+
+A repeating schedule or a monthly package is still a request by default. An Owner can let a service start a plan online:
+**Recurring visits and monthly plans** in the booking rules (`capabilities.plans`), then **Start it online** on the service's card
+(`offered[].repeat`): how later amounts are paid, the cancellation terms customers agree to, and, for visits charged one by one,
+another service they may start with. What still stands in the way is on the form's checklist, and until it is settled customers
+send the same request as before: no payment policy to save a card with, no Stripe account that may charge one, a package with a
+number of visits but no schedule, extras on a package, or an agreement template written for one visit.
+
+**What a card asks.** Choosing a service is followed by a date and a time, and nothing else. Two offers have no meaning without an
+answer, so only their cards ask one: which rooms, for a clean sold by the room (section 11), and how often, for a service whose
+plan starts online. Extras, condition and the service's own questions aren't asked on the card for any of them.
+
+**Two schedules, two prices.** Charged by the visit (`per_visit`): each finished visit at the price agreed. Charged by the month
+(`monthly`): one fee on the plan's own date, the same whether the month has 4 or 5 visits. A visit under a monthly fee carries its
+yearly average part of it, only as the basis for the crew's pay, and is never invoiced (`ledger.paidByFee`). Every 14 days is 26 visits a year, never two a
+month. The first visit's reset, extras, rush, date and promotion are in today's amount and in no later one.
+
+**What the customer agrees to** is written from the plan they are choosing (`lib/booking/repeat.ts` `planTerms`): the service, the
+schedule, the first day, what is left of today's booking, each later amount with tax and when, how it is paid, and the company's
+cancellation words. Nothing can be paid or confirmed until the box is ticked, and any change to those words unticks it. The words
+are kept on the plan (`servicePlans.billing.words`).
+
+**One enrollment, one plan, one first visit.** `lib/booking/enroll.ts` writes the same `servicePlans` row a manager's form does, in
+the transaction that confirms the paid booking. The first visit is made on it with its day of the series, so the scheduler, which
+skips days that have a visit, never makes it again. A repeated notice, finalize or page changes nothing. No manager's function is
+called for a customer. The next visits are booked in a step of their own: a day that can't be booked asks a person once and
+never undoes a booking that was paid for. If Stripe kept no card, the plan runs, is paid by link, and the office is told.
+
+**Later amounts** (`lib/finance/planBilling.ts`) are ordinary invoices: one per finished visit, or one per month from `servicePlans.billMonths`,
+which moves the plan's date on in the same transaction. They are settled by section 13's rules: once, up to the amount agreed, and
+by pay link after a decline. A declined renewal opens one task; the plan goes on until a person pauses or ends it. A month whose
+date falls in a pause isn't billed, and an ended plan has no more. Visits already finished are still charged.
+
+**Plans a manager sets up** are unchanged, except that a monthly package is no longer priced as if its fee were each visit's. Its
+month is drafted for the Owner on the plan's date. A package plan made before this keeps the visit price it was given: check those by
+hand in Clients.
+
+**Verified by** `convex/bookingPlans.test.ts` and in a browser `tests/booking/plans.e2e.ts`, against a stand-in for Stripe.
+
+## 15. Credit, referrals and the finished booking
+
+**Four things that are never each other.** A campaign says which link or ad brought somebody (`attribution`). A referral says who
+sent them (`bookingSessions.referral`). A discount is an approved promotion in Services, with its dates and limits, and the engine
+decides whether it takes anything off. Credit is money the company owes a customer (`customerCredits`). A code alone saves nothing:
+a saving is shown only as a line of the price the server worked out.
+
+**Credit** (`capabilities.credits`, `lib/booking/credit.ts`). The Owner gives it on a client's Billing tab, or a referral earns it.
+Typing an email address never shows a balance. The page asks for a code, the answer is the same whether or not there is any credit,
+and a code goes only to the address on the customer's own record. It works for ten minutes, for that booking, for five tries; only
+its hash is kept, and the code is never in the stored message. Changing the email lets the credit go. Without a way to send email
+credit isn't offered.
+
+Credit comes off what is paid, not off the price: the price, its tax, the crew's pay and the revenue stay what they were. The
+payment policy is worked out on what is left, and never leaves an amount the provider would refuse. A booking *reserves* what it
+uses in the transaction that prices it, for two hours at a time and for as long as a payment is on its way, so two bookings can't
+use the same dollar. It is *applied* once, as a credit on the booking's invoice (`invoiceCredits.customerCredit`), when the booking is
+made, and *released* when the booking is left, becomes a request, or its invoice is voided or its credit reversed. Refunding a card
+payment doesn't give credit back by itself: reverse the credit on the invoice for that. No total is stored; what is left is
+always worked out from the credits and their uses.
+
+**Referrals** (`capabilities.referrals`, `bookingSettings.referrals`, `lib/booking/referral.ts`). After a confirmed booking a customer can get a
+public link: the booking page with `?ref=` and a random code that says nothing about them. It counts for somebody who has never had a
+visit, not for the person it belongs to (by email, phone or home), and once for each new customer. The new customer's discount is a
+promotion chosen by the Owner; with the form's own promotion, the larger one counts, never both. Whoever referred them earns
+credit once their first visit is finished and reviewed, with nothing in dispute and not wholly refunded; a daily job settles what
+had to wait. The reward is what was promised when the new customer booked. Because a discount for new customers is, by its nature,
+absent for existing ones, starts and code tries are limited per visitor.
+
+**The finished booking.** Confirmed, requested, payment on its way, details still needed and with the staff stay separate states. A
+confirmed one shows its visits from the calendar itself, so a visit the office moved or cancelled is right here too; Google and
+Outlook links and the `.ics` file, one event per visit, with only a title and the time; the invoice's own figures, with a pay link once the company asks for the rest;
+the card kept for later and the way to stop it; and the agreement exactly as signed. Nothing but a confirmed visit gets a calendar
+action. No second receipt is sent.
+
+**Results** count requests, confirmed bookings and the visits in them apart, with two-visit offers and plans beside them, which kind of
+offer was chosen, why a request was one, and times really held. Rows hold our own words and amounts, never a customer's details,
+access notes, a code or a token, and tests are left out.
+
+**Verified by** `convex/bookingCredit.test.ts` and in a browser `tests/booking/after.e2e.ts`.

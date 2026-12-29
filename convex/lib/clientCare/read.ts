@@ -10,13 +10,32 @@
  * What is never inferred: a whole-plan cancellation from "cancel Friday", a payment from "I paid", a scope
  * for a preference that names none, an arrival time, or who someone is from a first name.
  */
+import { straightQuotes } from "../text";
 import { localParts } from "../availability";
 import { areasIn, seriousReason } from "../retention/cases";
 import { addLocalDays, startOfLocalDay } from "../time";
 import type { Ask, CancelKind, CareCategory, PreferenceScope } from "./schema";
 
 export type Intent = { category: CareCategory; ask: Ask; words: string };
-export type Answer = { choice?: number; yes?: boolean; no?: boolean; day?: string; weekday?: number; minute?: number; scope?: PreferenceScope; cancel?: CancelKind };
+export type Answer = {
+  choice?: number;
+  yes?: boolean;
+  no?: boolean;
+  day?: string;
+  weekday?: number;
+  minute?: number;
+  /** A time said without morning or afternoon ("10 works", "2:30"), in minutes on a twelve-hour clock. */
+  clock?: number;
+  part?: "morning" | "afternoon";
+  /** Which of the times offered, without naming one. */
+  pick?: "earlier" | "later" | "either";
+  /** "Sounds good", "ok", "perfect". It answers "does that work?" and nothing that costs money. */
+  fine?: boolean;
+  /** Something doesn't work, wherever it says so ("Thursday doesn't work"). */
+  refuses?: boolean;
+  scope?: PreferenceScope;
+  cancel?: CancelKind;
+};
 export type Reading = {
   intents: Intent[];
   /** Nothing but thanks, an OK or an emoji. */
@@ -27,6 +46,11 @@ export type Reading = {
   /** The message gives new access details (a code, a key place). Their words are withheld from storage. */
   access: boolean;
   areas: string[];
+  /**
+   * They want things left as they are: "never mind", or a change named only to say no to it ("please don't cancel").
+   * `declined`: the second, with the day it named.
+   */
+  keeps?: { declined: boolean; target?: Ask["target"] };
   reader: string;
 };
 
@@ -37,12 +61,36 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 const ACK = /^(?:ok(?:ay)?|k|thanks?(?: you)?(?: so much)?|thank u|thx|ty|great|perfect|sounds good|got it|cool|awesome|will do|noted|appreciate it|👍|🙏|❤️|😊|\s)+[.!]*$/i;
 const YES = /^(?:yes|yep|yeah|yup|sure|correct|that'?s right|confirm(?:ed)?|please do|go ahead|that works|works for me|do it)\b/i;
 const NO = /^(?:no|nope|nah|not really|don'?t|never ?mind|cancel that)\b/i;
+const FINE = /^(?:ok(?:ay)?|k|great|perfect|sounds good|cool|awesome|👍)(?=$|[\s.!,])/i;
+const REFUSES = /\b(?:neither|none|not|cannot|(?:ca|do|does|wo|is|are)n['’]?t)\b/i;
+/** What says a number is a time, not the number of a choice. */
+const TIME_AFTER = String.raw`(?!:\d|\s?(?:[ap]\.?m\b|o['’]?clock|(?:day|week|month|hour)s?\b))`;
 
 const RESCHEDULE = /\b(reschedul\w*|move (?:my|our|the|it|this|friday|monday|tuesday|wednesday|thursday|saturday|sunday)\b|move\b.*\bto\b|push (?:it|back|the)|change (?:the )?(?:day|date|time)|different (?:day|time|date)|another (?:day|time)|come (?:on|a) (?:different|another)|instead of|switch (?:it )?to|can (?:you|we) (?:come|do (?:it|that)) (?:on|at)\b.*\binstead)/i;
 const SKIP = /\b(skip|don'?t come|no (?:need to come|cleaning)|won'?t need (?:you|cleaning|the cleaning)|not need (?:you|cleaning))\b/i;
 const CANCEL_WORD = /\bcancel\w*\b/i;
 const PAUSE = /\b(pause|put (?:it |the service |us )?on hold|hold off|take a break|on vacation|away until|until (?:we|i)'?(?:re| am| are)? back)\b/i;
 const END_PLAN = /\b(cancel (?:my|our|the) (?:service|plan|account|subscription|recurring|cleanings)|stop (?:the |my |our )?(?:service|cleanings|recurring)|end (?:my|our|the) (?:service|plan)|no longer need (?:you|the service|cleaning)|don'?t need (?:you|the service|cleaning) (?:any ?more|anymore)|cancel (?:everything|all (?:future|the) (?:visits|cleanings))|cancel (?:it )?(?:permanently|for good|going forward)|(?:we'?re|i'?m) moving (?:out|away))\b/i;
+// ── A change named, and a change asked for ───────────────────────────────────────────────────────
+// "Please don't cancel", "what's your cancellation policy?" and "is Friday cancelled?" all say the word. None asks for it.
+const CHANGE = String.raw`(?:cancel\w*|skip\w*|paus\w*|stop\w*|end(?:ing)?|reschedul\w*|mov(?:e|ing))`;
+const DECLINED = new RegExp(String.raw`\b(?:do(?:es)?n['’]?t|do(?:es)? not|didn['’]?t|did not|never|not|no need to|without|rather than|instead of)\s+(?:(?:want|wanna|wish|need|mean|ask|asked|say|said|saying|try|trying|plan|planning|going|have|you|us|me|to|it|ever|please|yet|actually|really|just|be|on|for|anyone|that)\s+){0,5}${CHANGE}\b`, "gi");
+/** The terms of cancelling, or what would happen. */
+const HYPOTHETICAL = new RegExp(String.raw`\bcancel+ation\s+(?:polic(?:y|ies)|fees?|charges?|terms|rules?|notice|window|period|deadline)\b|\b(?:policy|fees?|charged?|penalty|rules?)\b[^.?!,]*\b${CHANGE}\b|\bif (?!you (?:can|could|would)\b)(?:i|we|you|it|they|he|she)\b[^.?!,]*\b${CHANGE}\b|\b(?:how (?!about\b)|what happens|what if|when can|until when)[^.?!]*\b${CHANGE}\b`, "gi");
+/** Whether it was cancelled, which the record answers. */
+const CANCELLED = /\b(?:is|was|were|are|has|have|been|got|why|who|when)\b[^.?!,]{0,60}\bcancel+ed\b|\b(?:did|have|has) (?:you|they|someone|somebody|anyone|the office|we|i)\b[^.?!,]{0,40}\bcancel\w*/gi;
+const WANTS = /\b(?:please|(?:i|we)(?:['’]d| would) like|(?:i|we) (?:need|want))\b(?!.*\b(?:know|sure|check|confirm|ask|understand|see)\b)/i;
+/** Cancelling something that isn't a visit or the service: an extra, an invoice, a call. */
+const OTHER_THING = /\bcancel(?:l?ing)?\s+(?:(?:the|my|our|that|this|your|an?|any|those|these)\s+)?(?:\w+\s+){0,2}?(?:add[- ]?ons?|extras?|oven|fridge|refrigerator|windows?|laundry|invoice|bill|payment|charge|card|deposit|refund|quote|estimate|order|texts?|messages?|reminders?|emails?|call|dentist|doctor|request|change|move)\b/gi;
+/** Leave it as it was. */
+const NEVER_MIND = /\b(?:never ?mind|forget (?:it|about it)|scratch that|disregard|leave (?:it|everything|things)(?: as)?|keep (?:it|everything|things|(?:my|our|the) (?:\w+ )?(?:cleaning|visit|appointment|service|time|plan|booking))|as (?:it )?is)\b/i;
+
+/** What is left of a message once the changes it only talks about are taken out. */
+function askedFor(text: string): string {
+  const kept = text.replace(DECLINED, " ").replace(OTHER_THING, " ").replace(HYPOTHETICAL, " ");
+  return WANTS.test(kept) ? kept : kept.replace(CANCELLED, " ");
+}
+
 const APPOINTMENT = /\b(when (?:are|is|will) (?:you|the cleaner|someone|they|my|our)|what time|(?:is|has) (?:my|our|the) (?:cleaning|visit|appointment|service)\b.*\b(?:confirmed|booked|scheduled|still on)|(?:are|is) (?:you|they|we) (?:still )?(?:coming|on for)|who(?:'s| is) (?:coming|assigned|cleaning)|which cleaner|eta\b|on (?:the|their) way|running late|next (?:cleaning|visit|appointment)|what(?:'s| is) included|does (?:it|the (?:clean|cleaning|service)) include|is .* included|what do you clean|confirm (?:my|our|the) (?:cleaning|visit|appointment))\b/i;
 const BILLING = /\b(invoice|bill(?:ed|ing)?\b|receipt|balance|how much (?:do|did) (?:i|we) owe|amount due|payment|pay (?:my|the|online|link)|paid|charge(?:d)?|deposit|refund|credit card|card on file|statement)\b/i;
 const PREFERENCE = /\b(fragrance|scent(?:ed)?|unscented|perfume|bleach|products?|allerg\w*|chemicals?|eco|green products|shoes|pets?|dog|cat|don'?t (?:clean|touch|vacuum|mop|move|use|go in)|(?:please )?(?:skip|avoid|leave) the\b|focus on|extra attention|please (?:also )?make sure|prefer(?:ence)?|instead of the usual|do not (?:clean|touch|use|go in))\b/i;
@@ -155,15 +203,21 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
   const access = ACCESS.test(clause);
   if (access) add("access", { detail: withholdAccess(clause).text.slice(0, 300), ...(scope ? { scope } : {}) });
 
-  const ends = END_PLAN.test(clause);
-  const pause = PAUSE.test(clause);
-  const skip = SKIP.test(clause);
-  const cancel = CANCEL_WORD.test(clause);
-  const moving = RESCHEDULE.test(clause) && !cancel && !skip;
+  const asked = askedFor(clause);
+  const ends = END_PLAN.test(asked);
+  const pause = PAUSE.test(asked);
+  const skip = SKIP.test(asked);
+  const cancel = CANCEL_WORD.test(asked);
+  // "Cancel Wednesday and rebook Friday" is one visit moving, not one lost.
+  const swap = cancel && days.length > 1 && /\b(?:re-?book|re-?schedul\w*|switch|move|come|do|instead)\b/i.test(asked);
+  const moving = swap || (RESCHEDULE.test(asked) && !cancel && !skip);
   if (moving) {
     // "Move Friday's cleaning to Monday": the day after "to" (or "instead") is the new one; the other is the visit.
-    const toIndex = clause.toLowerCase().search(/\b(?:to|for|until|instead|on)\b/);
-    const newer = days.find((d) => toIndex >= 0 && d.index > toIndex) ?? (days.length === 1 && /\binstead\b|\bcan (?:you|we) (?:come|do)/i.test(clause) ? days[0] : days.length > 1 ? days[days.length - 1] : undefined);
+    // Only after the word that asks for the move: "I need to move Wednesday's cleaning" names the visit, not the new day.
+    const verb = Math.max(0, clause.toLowerCase().search(/\b(?:reschedul\w*|move|push|change|switch)\b/));
+    const after = clause.toLowerCase().slice(verb).search(/\b(?:to|for|until|instead|on)\b/);
+    const toIndex = after < 0 ? -1 : verb + after;
+    const newer = swap ? days.at(-1) : days.find((d) => toIndex >= 0 && d.index > toIndex) ?? (days.length === 1 && /\binstead\b|\bcan (?:you|we) (?:come|do)/i.test(clause) ? days[0] : days.length > 1 ? days[days.length - 1] : undefined);
     const target = days.find((d) => d !== newer);
     add("reschedule", {
       ...(target ? { target: { day: target.day, weekday: target.weekday, words: target.words } } : {}),
@@ -176,17 +230,20 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
     const ask: Ask = { ...(kind && !(cancel && !ends && !pause && !skip && !target) ? { cancel: kind } : {}), ...(target ? { target: { day: target.day, weekday: target.weekday, words: target.words } } : {}) };
     if (pause && days.length > 0) ask.when = { day: days[days.length - 1].day, weekday: days[days.length - 1].weekday, words: days[days.length - 1].words };
     add("cancellation", ask);
+  } else if (!/\bwhy\b/i.test(clause) && CANCEL_WORD.test(clause) && clause.replace(CANCELLED, " ") !== clause) {
+    // "Is Friday cancelled?" The visit's own record says. Why one was is for a person.
+    add("appointment", { question: days[0] ? "confirmed" : "when", ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
   }
 
   const serious = seriousReason(clause);
   if (serious || COMPLAINT.test(clause)) add("complaint", { ...(serious ? { serious } : {}), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}), detail: clause.slice(0, 300) });
 
   if (BILLING.test(clause) && !/\b(?:quote|estimate)\b/i.test(clause)) add("billing", {});
-  if (APPOINTMENT.test(clause) && !moving) {
+  if (APPOINTMENT.test(clause) && !moving && !out.some((i) => i.category === "appointment")) {
     const question: Ask["question"] = /\bwho\b|which cleaner/i.test(clause) ? "who" : /\binclud|what do you clean/i.test(clause) ? "included" : /confirm|booked|scheduled|still on/i.test(clause) ? "confirmed" : "when";
     add("appointment", { question, ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
   }
-  if (!access && PREFERENCE.test(clause) && !COMPLAINT.test(clause) && !moving && !(skip && !/\bthe\b/i.test(clause))) {
+  if (!access && PREFERENCE.test(clause.replace(/\bdon['’]?t move (?:it|that|us|(?:my|our|the) (?:cleaning|visit|appointment|service|time))\b/gi, " ")) && !COMPLAINT.test(clause) && !moving && !(skip && !/\bthe\b/i.test(clause))) {
     add("preference", { detail: clause.slice(0, 300), ...(scope ? { scope } : {}), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
   }
   if (EXTRA.test(clause) && !COMPLAINT.test(clause)) add("extra", { detail: clause.slice(0, 300), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
@@ -202,7 +259,7 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
 function answerIn(text: string, now: number, timezone: string): Answer | null {
   const trimmed = text.trim().toLowerCase();
   const answer: Answer = {};
-  const choice = /^(?:option\s*)?#?([1-5])\b|^(?:the )?(first|second|third|fourth|fifth)(?: one| option)?\b/.exec(trimmed);
+  const choice = new RegExp(`^(?:option\\s*)?#?([1-5])\\b${TIME_AFTER}|^(?:the )?(first|second|third|fourth|fifth)(?: one| option)?\\b`).exec(trimmed);
   if (choice) answer.choice = choice[1] ? Number(choice[1]) : ["first", "second", "third", "fourth", "fifth"].indexOf(choice[2]) + 1;
   if (YES.test(trimmed)) answer.yes = true;
   else if (NO.test(trimmed)) answer.no = true;
@@ -212,16 +269,28 @@ function answerIn(text: string, now: number, timezone: string): Answer | null {
     answer.weekday = days[0].weekday;
   }
   const time = timeIn(text);
+  if (time?.words === "morning" || time?.words === "afternoon") answer.part = time.words;
   if (time) answer.minute = time.minute;
+  const clock = time ? null : /^(?:(?:the|around|about|let['’]?s do|how about|can we do) )?(\d{1,2})(?::([0-5]\d))?\b(?!\/)/.exec(trimmed);
+  if (clock && Number(clock[1]) >= 1 && Number(clock[1]) <= 12) answer.clock = (Number(clock[1]) % 12) * 60 + Number(clock[2] ?? 0);
+  if (/\b(?:later|latest|last) (?:one|time|slot|option)\b|^(?:the )?later\b/.test(trimmed)) answer.pick = "later";
+  else if (/\b(?:earlier|earliest) (?:one|time|slot|option)\b|^(?:the )?earlier\b/.test(trimmed)) answer.pick = "earlier";
+  else if (/\b(?:either|whichever|both work|you (?:pick|choose)|any ?time)\b/.test(trimmed)) answer.pick = "either";
+  if (REFUSES.test(trimmed)) answer.refuses = true;
   const scope = scopeIn(text);
   if (scope) answer.scope = scope;
-  if (END_PLAN.test(text) || /\b(?:the )?whole (?:plan|service|thing)|everything|all of (?:it|them)\b/i.test(text)) answer.cancel = "end_plan";
-  else if (PAUSE.test(text)) answer.cancel = "pause_plan";
-  else if (/\bjust (?:the|that|this|one)|only (?:the|that|this|one)|one visit|that (?:one|day)\b/i.test(text)) answer.cancel = "skip_visit";
+  const asked = askedFor(text);
+  const whole = /\b(?:the )?whole (?:plan|service|thing)|everything|all of (?:it|them)\b/i;
+  // "Not the whole plan, just Wednesday": the smaller change is the one they mean.
+  const one = /\bjust (?:the|that|this|one)\b(?! whole)|\bonly (?:the|that|this|one)\b(?! whole)|\bone visit\b|\bthat (?:one|day)\b/i.test(asked) || (days.length === 1 && /\b(?:just|only)\b/i.test(asked));
+  if (one) answer.cancel = "skip_visit";
+  else if (END_PLAN.test(asked) || (whole.test(asked) && !answer.refuses)) answer.cancel = "end_plan";
+  else if (PAUSE.test(asked)) answer.cancel = "pause_plan";
   return Object.keys(answer).length ? answer : null;
 }
 
-export function readByRule(text: string, now: number, timezone: string): Reading {
+export function readByRule(written: string, now: number, timezone: string): Reading {
+  const text = straightQuotes(written);
   const body = text.replace(/\s+/g, " ").trim();
   const ack = ACK.test(body);
   const intents: Intent[] = [];
@@ -238,16 +307,22 @@ export function readByRule(text: string, now: number, timezone: string): Reading
     }
   }
   const access = ACCESS.test(body) && withholdAccess(body).withheld;
-  return { intents, ack, answer: ack ? null : answerIn(body, now, timezone), serious: seriousReason(body), access, areas: areasIn(body), reader: "rules" };
+  const declined = body.replace(DECLINED, " ") !== body;
+  const changes = intents.some((intent) => intent.category === "cancellation" || intent.category === "reschedule");
+  const named = daysIn(body, now, timezone)[0];
+  const keeps = !changes && (declined || NEVER_MIND.test(body)) ? { declined, ...(named ? { target: { day: named.day, weekday: named.weekday, words: named.words } } : {}) } : undefined;
+  return { ...(keeps ? { keeps } : {}), intents, ack, answer: ack ? (FINE.test(body) ? { fine: true } : null) : answerIn(body, now, timezone), serious: seriousReason(body), access, areas: areasIn(body), reader: "rules" };
 }
 
 /**
  * A model's reading, kept only where the message supports it: a category the rules also see, or one whose
- * quoted words are in the message. Dates and times always come from the rules, never from the model.
+ * quoted words are in the message. Dates and times always come from the rules, never from the model. Nothing is
+ * cancelled on the model's word alone: a cancellation the rules don't see goes to a person as a message.
  */
-export function checkedReading(model: Reading, rules: Reading, text: string): Reading {
+export function checkedReading(model: Reading, rules: Reading, written: string): Reading {
+  const text = straightQuotes(written);
   const lower = text.toLowerCase();
-  const kept = model.intents.filter((intent) => rules.intents.some((row) => row.category === intent.category) || (intent.words.trim().length >= 4 && lower.includes(intent.words.trim().toLowerCase().slice(0, 60))));
+  const kept = model.intents.filter((intent) => rules.intents.some((row) => row.category === intent.category) || (intent.category !== "cancellation" && !rules.keeps && intent.words.trim().length >= 4 && lower.includes(straightQuotes(intent.words).trim().toLowerCase().slice(0, 60))));
   const intents = kept.map((intent) => {
     const rule = rules.intents.find((row) => row.category === intent.category);
     return { category: intent.category, words: intent.words.slice(0, 300), ask: { ...(rule?.ask ?? {}), ...(intent.ask.question ? { question: intent.ask.question } : {}), ...(intent.ask.scope && !rule?.ask.scope && scopeIn(text) === intent.ask.scope ? { scope: intent.ask.scope } : {}) } };

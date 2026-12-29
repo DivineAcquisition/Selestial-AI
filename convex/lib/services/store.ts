@@ -126,6 +126,20 @@ export function normalizeSpec(input: Spec): Spec {
     case "per_unit":
       pricing = { method: p.method, unitWord: str(p.unitWord, "The unit", 30).toLowerCase(), unitCents: cents(p.unitCents, "The price per unit"), baseCents: cents(p.baseCents, "The base price"), minimumUnits: num(p.minimumUnits, "The minimum units", 0, 1000, true), laborMinutesPerUnit: minutes(p.laborMinutesPerUnit, "The time per unit"), baseLaborMinutes: minutes(p.baseLaborMinutes, "The base time") };
       break;
+    case "spaces":
+      pricing = {
+        method: p.method,
+        spaces: list(p.spaces, "Spaces", 20).map((space) => ({
+          id: id(space.id, "A space"),
+          label: str(space.label, "A space's name", 40),
+          unitCents: cents(space.unitCents, `${space.label || "A space"}'s price`),
+          laborMinutes: minutes(space.laborMinutes, `${space.label || "A space"}'s time`),
+          maxQuantity: num(space.maxQuantity, `${space.label || "A space"}'s most per visit`, 1, 50, true),
+          section: space.section?.trim() ? str(space.section, "A space's section", 60) : null,
+          conditionApplies: space.conditionApplies !== false,
+        })),
+      };
+      break;
     case "recurring_package":
       pricing = { method: p.method, monthlyCents: cents(p.monthlyCents, "The monthly price"), basis: p.basis, schedule: p.schedule, includedVisits: num(p.includedVisits, "Included visits", 0, 31, true), extraVisitCents: p.extraVisitCents === null ? null : cents(p.extraVisitCents, "An extra visit's price"), laborMinutesPerVisit: minutes(p.laborMinutesPerVisit, "The time per visit") };
       break;
@@ -444,6 +458,15 @@ export function sampleInputs(spec: Spec): { label: string; input: QuoteInput }[]
       ].map(([bedrooms, bathrooms]) => ({ label: `${bedrooms} bed, ${bathrooms} bath`, input: { bedrooms, bathrooms, ...beds } }));
     case "per_unit":
       return [1, 3, 6].map((units) => ({ label: `${units} ${p.unitWord}${units === 1 ? "" : "s"}`, input: { units, ...beds } }));
+    case "spaces": {
+      const first = p.spaces[0];
+      const two = p.spaces.find((space) => space.maxQuantity > 1) ?? first;
+      if (!first) return [];
+      return [
+        { label: first.label, input: { spaces: [{ id: first.id, quantity: 1 }], ...beds } },
+        ...(two && two !== first ? [{ label: `${first.label} and 2 × ${two.label.toLowerCase()}`, input: { spaces: [{ id: first.id, quantity: 1 }, { id: two.id, quantity: 2 }], ...beds } }] : []),
+      ];
+    }
     default:
       return [{ label: "A usual visit", input: { ...beds } }];
   }
@@ -564,6 +587,8 @@ export function hasPrice(spec: Spec): boolean {
       return p.baseCents > 0;
     case "per_unit":
       return p.unitCents > 0;
+    case "spaces":
+      return p.spaces.some((space) => space.unitCents > 0);
     case "recurring_package":
       return p.monthlyCents > 0;
     case "custom_quote":

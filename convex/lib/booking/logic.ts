@@ -11,9 +11,11 @@
  *  - Confirmation checks every requirement separately and says what is missing.
  */
 import { quote as runQuote, type Quote, type QuoteInput } from "../services/engine";
+import { chosenSpaces } from "../services/spaces";
 import type { Schedule, Spec } from "../services/spec";
 import { conditionHolds, STEP_LABELS, type BookingMode, type CustomQuestion, type Definition, type StepId } from "./definition";
-import { dueNow } from "./settings";
+import { dueNow, paymentFor } from "./settings";
+import type { PairOffer } from "./pairs";
 import type { PaymentPolicy } from "./schema";
 
 // ── Sizes ───────────────────────────────────────────────────────────────────────────────────────────
@@ -86,9 +88,16 @@ export function sizePlan(specs: Spec[], labels: Definition["sizes"]["labels"], c
   return { area, rooms, beds, units, needed: Boolean(area) || rooms || beds || units !== null };
 }
 
-/** The room counts a bedroom card offers. Bathrooms are chosen beside them. */
-export const BEDROOM_CHOICES = [1, 2, 3, 4, 5, 6] as const;
-export const BATHROOM_CHOICES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 5] as const;
+/** The room counts shown as buttons. 0 is a studio. A larger home types its own number, so nobody is priced as "6+". */
+export const BEDROOM_CHOICES = [0, 1, 2, 3, 4, 5] as const;
+export const BATHROOM_CHOICES = [1, 1.5, 2, 2.5, 3, 3.5, 4] as const;
+export const ROOM_LIMITS = { bedrooms: 20, bathrooms: 20 } as const;
+
+/** Whole and half bathrooms: 0 to 20, by halves. */
+export const bathroomsOk = (total: number) => Number.isFinite(total) && total >= 0 && total <= ROOM_LIMITS.bathrooms && Number.isInteger(total * 2);
+
+/** The number a customer chose, from what is kept of it: two and one half bath is 2.5, and none is none. */
+export const bathroomsOf = (home: Pick<HomeFacts, "bathrooms" | "halfBaths">): number | undefined => (home.bathrooms === undefined ? undefined : home.bathrooms + (home.halfBaths ?? 0) * 0.5);
 
 export function bathroomFacts(value: number): Pick<HomeFacts, "bathrooms" | "halfBaths"> {
   const full = Math.floor(value);
@@ -104,9 +113,12 @@ export function sizeComplete(plan: SizePlan, home: HomeFacts): boolean {
   return true;
 }
 
-/** True when the chosen size is past what can be priced online: the request flow takes over. */
-export function sizeNeedsRequest(plan: SizePlan, home: HomeFacts, customQuoteAboveArea: number | null): boolean {
-  if (home.area === undefined) return false;
+/**
+ * True when the chosen size is past what can be priced online: the request flow takes over. A focused clean doesn't
+ * depend on the size of the home, only on the spaces chosen, so a large home can still book one.
+ */
+export function sizeNeedsRequest(plan: SizePlan, home: HomeFacts, customQuoteAboveArea: number | null, spec?: Pick<Spec, "pricing">): boolean {
+  if (home.area === undefined || spec?.pricing.method === "spaces") return false;
   if (customQuoteAboveArea !== null && home.area >= customQuoteAboveArea) return true;
   if (plan.area?.kind === "cards" && plan.area.customQuoteFrom !== null && home.area >= plan.area.customQuoteFrom) return true;
   return false;
@@ -160,10 +172,10 @@ export function detailNeedsPerson(spec: Spec, answers: Record<string, unknown>):
 
 // ── Quotes ──────────────────────────────────────────────────────────────────────────────────────────
 
-export type Selection = { serviceKey: string; condition?: string; schedule?: string; units?: number; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> };
+export type Selection = { serviceKey: string; pairId?: string; firstKey?: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> };
 
 /** The engine's input for one service, from what the session knows. Only facts the customer gave, and the date once chosen. */
-export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: Selection | null; postalCode?: string; date?: string; promotionId?: string | null }): QuoteInput {
+export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: Selection | null; postalCode?: string; date?: string; sameDay?: boolean; promotionId?: string | null; /** What a published two-visit offer takes off this visit. */ offer?: QuoteInput["offer"]; /** The second of two visits: not a first clean. */ again?: boolean }): QuoteInput {
   const input: QuoteInput = {};
   const home = facts.home;
   if (home.area !== undefined && (spec.pricing.method === "size_bands" || spec.pricing.method === "per_area")) input.area = home.area;
@@ -176,11 +188,15 @@ export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: S
   const sel = facts.selection && facts.selection.serviceKey ? facts.selection : null;
   const units = sel?.units ?? home.units;
   if (spec.pricing.method === "per_unit" && units !== undefined) input.units = units;
+  // Kept only for a service sold by the space, and only spaces it sells: another service's never reach its price.
+  const spaces = chosenSpaces(spec, sel?.spaces).map(({ space, quantity }) => ({ id: space.id, quantity }));
+  if (spaces.length) input.spaces = spaces;
   if (sel) {
     // An unstated condition would make the engine call the price an estimate. The first level is shown as
     // chosen on the card, and the customer can change it, so it is a stated answer rather than an assumption.
     if (spec.modifiers.condition.enabled && spec.modifiers.condition.levels.length) input.condition = sel.condition ?? spec.modifiers.condition.levels[0].id;
-    if (sel.schedule && spec.modifiers.recurring.enabled && spec.modifiers.recurring.options.some((o) => o.schedule === sel.schedule)) input.schedule = sel.schedule as Schedule;
+    // A monthly plan has its own calendar; a frequency left from another service is not part of it.
+    if (sel.schedule && spec.pricing.method !== "recurring_package" && spec.modifiers.recurring.enabled && spec.modifiers.recurring.options.some((o) => o.schedule === sel.schedule)) input.schedule = sel.schedule as Schedule;
     const addOns = sel.addOns.filter((a) => a.quantity > 0 && spec.addOns.some((x) => x.id === a.id));
     if (addOns.length) input.addOns = addOns.map((a) => ({ id: a.id, quantity: Math.min(a.quantity, spec.addOns.find((x) => x.id === a.id)!.maxQuantity) }));
     const answers: Record<string, string | number | boolean> = {};
@@ -190,9 +206,12 @@ export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: S
     }
     if (Object.keys(answers).length) input.answers = answers;
   }
-  if (spec.modifiers.firstClean.enabled) input.firstVisit = true;
+  if (spec.modifiers.firstClean.enabled) input.firstVisit = !facts.again;
+  if (facts.offer) input.offer = facts.offer;
   if (facts.postalCode) input.postalCode = facts.postalCode;
   if (facts.date) input.date = facts.date;
+  // The service's own rush charge, once, for a visit booked on the day itself.
+  if (facts.sameDay && spec.modifiers.rush.enabled) input.rush = true;
   if (facts.promotionId && spec.modifiers.promotions.some((p) => p.id === facts.promotionId)) input.promotionId = facts.promotionId;
   return input;
 }
@@ -224,6 +243,50 @@ export function price(spec: Spec, input: QuoteInput, money: { taxRateBps: number
   const grand = quote.totalCents + taxCents;
   const now = quote.outcome === "firm" ? dueNow(money.policy, grand) : 0;
   return { quote, taxCents, grandTotalCents: grand, dueNowCents: now, balanceCents: grand - now };
+}
+
+/** The payment policy a service uses on this form, by id: its own choice, or the form's. Null: nothing is paid online. */
+export function policyIdFor(def: Pick<Definition, "services" | "behavior">, serviceKey: string): string | null {
+  const own = def.services.offered.find((s) => s.serviceKey === serviceKey)?.paymentPolicyId;
+  return own === undefined ? def.behavior.paymentPolicyId : own;
+}
+
+/** The payment policy a two-visit offer uses: its own choice, or its first service's. */
+export function pairPolicyId(def: Pick<Definition, "services" | "behavior">, pair: PairOffer): string | null {
+  return pair.paymentPolicyId === undefined ? policyIdFor(def, pair.first.serviceKey) : pair.paymentPolicyId;
+}
+
+/** How one choice on a form is paid: its own policy, or the form's, or the company's default (settings.ts paymentFor). Null: it names one since removed. */
+export function paymentOf(def: Pick<Definition, "services" | "behavior">, settings: { paymentPolicies: readonly PaymentPolicy[] }, choice: { serviceKey: string } | { pair: PairOffer }): PaymentPolicy | null {
+  return paymentFor({ mode: def.behavior.mode, paymentPolicyId: "pair" in choice ? pairPolicyId(def, choice.pair) : policyIdFor(def, choice.serviceKey) }, settings);
+}
+
+/**
+ * Every policy a form's visible services name, each once. A form that sends requests uses none. With the company's
+ * settings, a choice that names none counts as the policy it falls back to.
+ */
+export function policiesUsed(def: Pick<Definition, "services" | "behavior">, settings?: { paymentPolicies: readonly PaymentPolicy[] }): string[] {
+  if (def.behavior.mode !== "instant") return [];
+  const used = def.services.offered.filter((s) => !s.hidden).map((s) => policyIdFor(def, s.serviceKey));
+  const pairs = (def.services.pairs ?? []).filter((pair) => !pair.hidden).map((pair) => pairPolicyId(def, pair));
+  const named = [...(used.length ? used : [def.behavior.paymentPolicyId]), ...pairs].map((id) => id ?? (settings ? (paymentFor({ mode: "instant", paymentPolicyId: null }, settings)?.id ?? null) : null));
+  return [...new Set(named)].filter((id): id is string => id !== null);
+}
+
+/**
+ * What a customer still has to choose on a card before it has a price. Choosing a service is followed by a date and a time;
+ * only a clean sold by the room has something to pick first. Everything else is asked with the size or with the address
+ * (detailQuestions). Each is the id of that choice on the page, so it can be brought into view.
+ */
+export function choicesNeeded(spec: Spec, selection: Selection | null): string[] {
+  return spec.pricing.method === "spaces" && !chosenSpaces(spec, selection?.spaces).length ? ["spaces"] : [];
+}
+
+/** Whether a promotion's dates or a demand rule could still move this price once the visit has a date. */
+export function priceNeedsDate(spec: Spec, promotionId: string | null): boolean {
+  if (spec.modifiers.demand.enabled && spec.pricing.method !== "recurring_package") return true;
+  const promo = promotionId ? spec.modifiers.promotions.find((p) => p.id === promotionId && p.approved) : undefined;
+  return Boolean(promo && (promo.startsOn || promo.endsOn));
 }
 
 /** Whether the service can be booked instantly at all. Recurring packages and visit plans need billing that doesn't exist yet. */
@@ -283,8 +346,18 @@ export function visibleQuestions(questions: CustomQuestion[], facts: { answers: 
 export type ConfirmationFacts = {
   request: boolean;
   answersComplete: boolean;
-  quote: { outcome: string; grandTotalCents: number | null; inputHash: string; dueNowCents?: number } | null;
-  accepted: { inputHash: string; grandTotalCents: number; dueNowCents?: number } | null;
+  quote: { outcome: string; grandTotalCents: number | null; inputHash: string; dueNowCents?: number; termsHash?: string } | null;
+  accepted: { inputHash: string; grandTotalCents: number; dueNowCents?: number; termsHash?: string; startsAt?: number; followUpStartsAt?: number } | null;
+  /** The arrival time as it stands. */
+  startsAt?: number;
+  /** Two visits sold together: the second one's time, or null while it isn't chosen. Absent for one visit. */
+  followUpStartsAt?: number | null;
+  /** A policy the page asks to be acknowledged hasn't been. */
+  policiesPending?: boolean;
+  /** A plan's own terms haven't been agreed to as they read now. */
+  planPending?: boolean;
+  /** The visit is for today and its same-day terms haven't been accepted as they read now. */
+  sameDayPending?: boolean;
   agreementRequired: boolean;
   agreementAccepted: boolean;
   paymentRequired: boolean;
@@ -300,9 +373,20 @@ export type ConfirmationFacts = {
   eligibilityWhy?: string;
 };
 
-/** A different deposit requires fresh acceptance even if the total is unchanged. */
+/**
+ * A different deposit requires fresh acceptance even if the total is unchanged. So does a different scope, service,
+ * cadence or balance terms at the very same price (`termsHash`); a day that only got a little busier does not. An
+ * acceptance from before terms were hashed is matched by its inputs, as it was then.
+ */
 export function matchesAcceptedPrice(quote: NonNullable<ConfirmationFacts["quote"]>, accepted: ConfirmationFacts["accepted"]): boolean {
-  return !!accepted && accepted.inputHash === quote.inputHash && accepted.grandTotalCents === quote.grandTotalCents && accepted.dueNowCents === quote.dueNowCents;
+  if (!accepted || accepted.grandTotalCents !== quote.grandTotalCents || accepted.dueNowCents !== quote.dueNowCents) return false;
+  if (accepted.termsHash !== undefined && quote.termsHash !== undefined) return accepted.termsHash === quote.termsHash;
+  return accepted.inputHash === quote.inputHash;
+}
+
+/** The same, and the arrival times are the ones that were on screen when it was accepted. */
+export function matchesAccepted(quote: NonNullable<ConfirmationFacts["quote"]>, accepted: ConfirmationFacts["accepted"], startsAt: number | undefined, followUpStartsAt?: number | null): boolean {
+  return matchesAcceptedPrice(quote, accepted) && (accepted!.startsAt === undefined || accepted!.startsAt === startsAt) && (accepted!.followUpStartsAt === undefined || accepted!.followUpStartsAt === (followUpStartsAt ?? undefined));
 }
 
 export type Gate = { ready: boolean; blockers: string[] };
@@ -318,8 +402,13 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
   if (!f.request) {
     if (!f.quote || f.quote.outcome !== "firm" || f.quote.grandTotalCents === null) blockers.push("There is no firm price for this booking.");
     else if (!matchesAcceptedPrice(f.quote, f.accepted)) blockers.push("The price changed and needs to be accepted again.");
-    if (f.capacity !== "held" && f.capacity !== "committed" && !(f.timeLater && f.capacity === "requested")) blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
+    else if (!matchesAccepted(f.quote, f.accepted, f.startsAt, f.followUpStartsAt)) blockers.push("The time changed and needs to be accepted again.");
+    if (f.followUpStartsAt === null && f.startsAt !== undefined) blockers.push("The second visit has no time yet.");
+    else if (f.capacity !== "held" && f.capacity !== "committed" && !(f.timeLater && f.capacity === "requested")) blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
   }
+  if (!f.request && f.sameDayPending) blockers.push("The same-day terms haven't been accepted.");
+  if (!f.request && f.planPending) blockers.push("The plan's terms haven't been agreed to.");
+  if (!f.request && f.policiesPending) blockers.push("The company's policies haven't been acknowledged.");
   if (f.agreementRequired && !f.agreementAccepted) blockers.push("The service agreement hasn't been signed.");
   if (f.paymentMismatch) blockers.push("The payment received doesn't match this booking as it now stands.");
   else if (!f.request && f.paymentRequired && !f.paymentSucceeded) blockers.push("The payment hasn't been received.");
@@ -333,3 +422,6 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
 export function bookingEmailDisclosure(company: string): string {
   return `${company} will email your booking details, confirmation and updates to this address.`;
 }
+
+/** What someone outside the area agrees to by leaving an email. Kept word for word with it; it is not marketing permission. */
+export const waitlistWords = (company: string, postalCode: string) => `${company} will email this address if it starts serving ${postalCode}, and for nothing else.`;

@@ -31,7 +31,7 @@ import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setS
 import { priceOpportunity, quotedForOtherDetails, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
 import type { Reading, RunStep, Trigger } from "./agentSchema";
 import { factOf, FACT_LABELS, factWords, kindOfService, known, missingFor, requirementsFor, withFact } from "./facts";
-import { asFacts, lostReasonFrom } from "./interpret";
+import { asFacts, asksAnotherWay, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
 import { quoteReminderDesign } from "./quoteRule";
 import { salesSettings } from "./settings";
@@ -174,6 +174,12 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       await quiet(ctx, opportunity, "The customer asked for a person.", SALES);
       await escalate(`${name} asked to talk to a person.`, "Reply to them yourself, or hand the conversation back to the agent.", said);
       return done("The customer asked for a person, so it went to one.");
+    }
+    // They told us how to reach them, not to go away: the agent stops writing, and the lead stays open for a person.
+    if (input.messageText && asksAnotherWay(input.messageText)) {
+      await quiet(ctx, opportunity, "The customer asked to be reached another way.", SALES);
+      await escalate(`${name} asked to be reached another way.`, "The agent has stopped writing to them. Reach them the way they asked.", said);
+      return done("The customer asked to be reached another way, so it went to a person.");
     }
     if (reading.intent === "opt_out") {
       await quiet(ctx, opportunity, "The customer asked not to be contacted.", SALES);

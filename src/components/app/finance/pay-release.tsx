@@ -12,6 +12,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState, type ReactNode } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { GLASS } from "@/components/app/glass";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { VioletPanel, onViolet, onVioletQuiet } from "@/components/app/one-answer";
@@ -28,7 +29,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { GLASS, PayNote, Sandbox, STAGE_LOOK } from "./ach-parts";
+import { PayNote, Sandbox, STAGE_LOOK } from "./ach-parts";
 import { AchSetup, stepsLeft, useAchRefresh, useAchSetup, type AchSetupView } from "./ach-setup";
 import { Autopay } from "./autopay";
 import { PayPerson } from "./pay-person";

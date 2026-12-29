@@ -46,7 +46,7 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
                   <span
                     className={cn(
                       "text-2xs font-medium",
-                      agent.state === "needs_you" ? "text-warning-foreground" : "text-muted-foreground",
+                      agent.state === "needs_you" ? "text-state-selected-ink" : "text-muted-foreground",
                     )}
                   >
                     {agent.state === "working" ? "Open task" : STATE[agent.state].label}
@@ -101,7 +101,7 @@ export function HomeHeader({ firstName, now, timezone, connected, decisions, day
           {connected ? (day.part === "night" ? "Your team worked while you were off" : "Live updates") : "Reconnecting · Updates may be delayed"}
         </p>
         {!!decisions && (
-          <a href="#decisions" className="mt-3 inline-flex min-h-control-sm w-fit items-center gap-1.5 rounded-full border border-warning/25 bg-warning/12 px-3.5 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11">
+          <a href="#decisions" className="mt-3 inline-flex min-h-control-sm w-fit items-center gap-1.5 rounded-full border border-brand-500/30 bg-card px-3.5 text-sm font-semibold text-state-selected-ink hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11">
             {decisions} {decisions === 1 ? "thing needs" : "things need"} you <span aria-hidden>↓</span>
           </a>
         )}

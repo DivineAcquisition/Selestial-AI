@@ -12,7 +12,7 @@ import { convexUrl } from "@/lib/app/config";
 
 import { api } from "../../../convex/_generated/api";
 import { bookingPostalCode } from "../../../convex/lib/booking/area";
-import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
+import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution, type Wanted } from "../../app/b/actions";
 import { BookingSurface, useSessionActions } from "./renderer";
 import { useSlow } from "./summary";
 
@@ -154,6 +154,14 @@ function clickKind(params: URLSearchParams): Attribution["clickKind"] | null {
   return null;
 }
 
+/** The service, size or schedule a link names, and a referral code. Anything else in an address (a price, a name) is never read. */
+export function wantedNow(search = window.location.search): Wanted | null {
+  const params = new URLSearchParams(search);
+  const read = (name: string) => (/^[\w-]{1,80}$/.test(params.get(name) ?? "") ? params.get(name)! : undefined);
+  const wanted = { service: read("service"), size: read("size"), every: read("every"), ref: read("ref") };
+  return wanted.service || wanted.size || wanted.ref ? wanted : null;
+}
+
 export function LiveBooking({ handle, slug }: { handle: string; slug: string }) {
   const page = useQuery(api.bookingPublic.page, { handle, slug });
   const key = storageKey(handle, slug);
@@ -176,7 +184,8 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
   const server = useMemo(
     () => ({
       start: async (postalCode: string) => {
-        const r = await startBooking({ handle, slug, postalCode, attribution: attributionNow() });
+        const wanted = wantedNow();
+        const r = await startBooking({ handle, slug, postalCode, attribution: attributionNow(), ...(wanted ? { wanted } : {}) });
         if (r.ok) {
           writeToken(key, r.token);
           return { ok: true as const };
@@ -245,6 +254,9 @@ function Returned({ company }: { company: { name: string; phone: string | null; 
   );
 }
 
+// Plain HTML, so it works when React never started. A link would drop a private token from the end of the address.
+const RELOAD = '<button type="button" onclick="location.reload()" class="rounded-lg bg-zinc-900 px-5 py-3 text-sm font-medium text-white">Reload the page</button>';
+
 function Loading() {
   const slow = useSlow(true);
   if (slow) {
@@ -269,6 +281,11 @@ function Loading() {
         <div className="h-48 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
       </div>
       <p className="sr-only">Loading the booking page…</p>
+      {/* When the connection drops while the page's own code is loading, nothing above ever runs. This shows itself without any. */}
+      <div className="bk-still-loading mx-auto mt-10 max-w-md space-y-3 px-4 text-center">
+        <p className="text-sm text-zinc-600">Still loading? Check your connection. Anything you already entered is saved.</p>
+        <div dangerouslySetInnerHTML={{ __html: RELOAD }} />
+      </div>
     </main>
   );
 }

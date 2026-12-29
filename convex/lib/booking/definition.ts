@@ -16,6 +16,8 @@
  */
 import { v } from "convex/values";
 
+import { normalizeRepeat, repeatValidator } from "./repeat";
+import { normalizePair, PAIR_LIMITS, pairOfferValidator } from "./pairs";
 import { userError } from "../errors";
 import { literals } from "../statuses";
 
@@ -175,6 +177,13 @@ export const offeredServiceValidator = v.object({
   /** A small label on the card ("Most popular"). Shown only on the featured card. */
   badge: v.string(),
   hidden: v.boolean(),
+  /**
+   * Its own payment policy from the booking rules, by id. Absent: the form's. Null: nothing is paid online for this one,
+   * whatever the form asks. A request takes no payment either way.
+   */
+  paymentPolicyId: v.optional(v.union(v.string(), v.null())),
+  /** A repeating schedule or a monthly plan of this service starts by itself when it is booked. Absent: it is sent as a request. */
+  repeat: v.optional(repeatValidator),
 });
 export type OfferedService = typeof offeredServiceValidator.type;
 
@@ -218,6 +227,8 @@ export const definitionValidator = v.object({
     offered: v.array(offeredServiceValidator),
     featuredKey: v.union(v.string(), v.null()),
     comparison: v.object({ title: v.string(), rows: v.array(comparisonRowValidator) }),
+    /** Two visits sold as one purchase (pairs.ts). Shown while the booking rules allow it. */
+    pairs: v.optional(v.array(pairOfferValidator)),
     /** Show the extras of a selected service. */
     /** Not used since a chosen service is followed only by a date and a time. Kept because saved forms carry them. */
     showExtras: v.boolean(),
@@ -230,6 +241,11 @@ export const definitionValidator = v.object({
     faqs: v.array(v.object({ id: v.string(), question: v.string(), answer: v.string() })),
     nextSteps: v.array(v.object({ id: v.string(), title: v.string(), body: v.string() })),
     promo: v.object({ text: v.string() }),
+    /**
+     * The company's own policies, by link: cancellation, satisfaction, privacy. Shown before booking; one marked
+     * `acknowledge` needs the customer's tick, kept with the time. Apart from the agreement, which is signed.
+     */
+    policies: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), acknowledge: v.boolean() }))),
     outOfAreaTitle: v.string(),
     outOfAreaBody: v.string(),
     requestTitle: v.string(),
@@ -251,6 +267,8 @@ export const definitionValidator = v.object({
     serviceAgreements: v.optional(v.array(v.object({ serviceKey: v.string(), state: v.string(), agreementId: v.string() }))),
     detailsTiming: literals(DETAILS_TIMING),
     outOfArea: literals(OUT_OF_AREA),
+    /** Someone outside the area can leave an email to hear when that changes. Apart from a question, which a person answers. */
+    waitlist: v.optional(v.boolean()),
     /** An approved promotion on the offered services that this experience applies, by id. */
     promotionId: v.union(v.string(), v.null()),
     questions: v.array(customQuestionValidator),
@@ -315,6 +333,18 @@ const STR_QUESTIONS: CustomQuestion[] = [
   { id: "laundry", label: "Laundry", help: "", type: "choice", purpose: "property", required: true, options: ["Washer and dryer on site", "Off-site laundry", "Host handles linens"], max: 0 },
   { id: "supplies", label: "Restocking supplies", help: "", type: "choice", purpose: "property", required: false, options: ["Supplies are on site", "Please bring supplies", "No restocking"], max: 0 },
   { id: "access", label: "Lockbox or door code", help: "Only the assigned crew sees this.", type: "long_text", purpose: "access", required: true, options: [], max: 500 },
+];
+
+/**
+ * Common property questions an Owner can add with one press. Each keeps the id the starting questions use, so pets or
+ * access is never asked twice, and access and parking go to the crew alone.
+ */
+export const QUESTION_PRESETS: readonly CustomQuestion[] = [
+  { id: "dwelling", label: "Type of home", help: "", type: "choice", purpose: "property", required: false, options: ["House", "Apartment or condo", "Townhouse", "Other"], max: 0 },
+  { id: "flooring", label: "Floors", help: "So the team brings the right products.", type: "multi_choice", purpose: "property", required: false, options: ["Carpet", "Hardwood", "Tile", "Laminate or vinyl", "Natural stone"], max: 0 },
+  RESIDENTIAL_QUESTIONS[0]!,
+  RESIDENTIAL_QUESTIONS[1]!,
+  RESIDENTIAL_QUESTIONS[2]!,
 ];
 
 export function questionsFor(kind: ExperienceKind): CustomQuestion[] {
@@ -400,7 +430,23 @@ export const LIMITS = {
   numberMax: 1_000_000,
   footer: 400,
   sizeLabels: 12,
+  policies: 6,
+  policyLabel: 80,
+  policyUrl: 400,
 } as const;
+
+/** A policy's address: a public https page, without a sign-in or a fragment in it. */
+export function policyUrl(value: string): string {
+  const text = plain(value, "A policy's link", LIMITS.policyUrl, false);
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
+  } catch {
+    throw userError("A policy's link must be an address like https://example.com/cancellation.");
+  }
+  if (url.protocol !== "https:" || url.username || url.password || !url.hostname.includes(".")) throw userError("A policy's link must start with https:// and open for anyone.");
+  return url.toString();
+}
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 
@@ -500,6 +546,9 @@ export function normalizeDefinition(input: Definition): Definition {
   const featuredKey = def.services.featuredKey && serviceKeys.has(def.services.featuredKey) ? def.services.featuredKey : null;
   if (def.services.featuredKey && !featuredKey) throw userError("The featured service must be one of the offered services.");
 
+  const pairs = unique(def.services.pairs ?? [], (p) => p.id, "two-visit offers").map((p) => normalizePair(p, plain));
+  if (pairs.length > PAIR_LIMITS.offers) throw userError(`An experience can have at most ${PAIR_LIMITS.offers} two-visit offers.`);
+
   const earlier = new Set<string>();
   const questions = unique(def.behavior.questions, (q) => q.id, "questions").map((q) => {
     const checked = question(q, earlier);
@@ -519,6 +568,9 @@ export function normalizeDefinition(input: Definition): Definition {
   if (faqs.length > LIMITS.faqs) throw userError(`An experience can show at most ${LIMITS.faqs} questions and answers.`);
   const nextSteps = unique(def.content.nextSteps, (n) => n.id, "next steps").map((n) => ({ id: id(n.id, "A next step"), title: plain(n.title, "A next step's title", LIMITS.title, false), body: plain(n.body, "A next step's text", LIMITS.subtitle) }));
   if (nextSteps.length > LIMITS.nextSteps) throw userError(`An experience can show at most ${LIMITS.nextSteps} next steps.`);
+
+  const policies = unique(def.content.policies ?? [], (p) => p.id, "policies").map((p) => ({ id: id(p.id, "A policy"), label: plain(p.label, "A policy's name", LIMITS.policyLabel, false), url: policyUrl(p.url), acknowledge: p.acknowledge === true }));
+  if (policies.length > LIMITS.policies) throw userError(`An experience can link at most ${LIMITS.policies} policies.`);
 
   const rows = def.services.comparison.rows.map((row) => ({ label: plain(row.label, "A comparison row", LIMITS.benefit, false), group: plain(row.group, "A comparison group", LIMITS.name), included: row.included.filter((key) => serviceKeys.has(key)) }));
   if (rows.length > LIMITS.comparisonRows) throw userError(`A comparison can have at most ${LIMITS.comparisonRows} rows.`);
@@ -551,10 +603,13 @@ export function normalizeDefinition(input: Definition): Definition {
           benefits: s.benefits.map((b) => plain(b, "A benefit", LIMITS.benefit, false)),
           badge: plain(s.badge, "A card label", 30),
           hidden: s.hidden,
+          ...(s.paymentPolicyId === undefined ? {} : { paymentPolicyId: s.paymentPolicyId === null ? null : plain(s.paymentPolicyId, "A service's payment policy", 40, false) }),
+          ...(s.repeat ? { repeat: normalizeRepeat(s.repeat, s.serviceKey, plain) } : {}),
         };
       }),
       featuredKey,
       comparison: { title: plain(def.services.comparison.title, "The comparison title", LIMITS.title), rows },
+      ...(pairs.length ? { pairs } : {}),
       showExtras: def.services.showExtras,
       showFrequencies: def.services.showFrequencies,
     },
@@ -564,6 +619,7 @@ export function normalizeDefinition(input: Definition): Definition {
       faqs,
       nextSteps,
       promo: { text: plain(def.content.promo.text, "The offer banner", LIMITS.subtitle) },
+      ...(policies.length ? { policies } : {}),
       outOfAreaTitle: plain(def.content.outOfAreaTitle, "The out-of-area title", LIMITS.title),
       outOfAreaBody: plain(def.content.outOfAreaBody, "The out-of-area text", LIMITS.subtitle),
       requestTitle: plain(def.content.requestTitle, "The request title", LIMITS.title),
@@ -578,6 +634,7 @@ export function normalizeDefinition(input: Definition): Definition {
       ...(def.behavior.serviceAgreements?.length ? { serviceAgreements: def.behavior.serviceAgreements.slice(0, 400).map((row) => ({ serviceKey: plain(row.serviceKey, "A service", 80, false), state: plain(row.state, "A state", 2, false).toUpperCase(), agreementId: plain(row.agreementId, "An agreement", 80, false) })) } : {}),
       detailsTiming: def.behavior.detailsTiming,
       outOfArea: def.behavior.outOfArea,
+      ...(def.behavior.waitlist ? { waitlist: true } : {}),
       promotionId: def.behavior.promotionId ? plain(def.behavior.promotionId, "The promotion", 80) || null : null,
       questions,
       notifyOfficeOnRequest: def.behavior.notifyOfficeOnRequest,

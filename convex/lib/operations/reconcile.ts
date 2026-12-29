@@ -18,6 +18,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { internal } from "../../_generated/api";
+import { isCode } from "../messaging/codes";
 import { openByKey } from "./incidents";
 
 const MINUTE = 60_000;
@@ -42,7 +43,7 @@ export function reconcilable(message: Pick<Doc<"messages">, "status" | "channel"
     message.status === "unconfirmed" &&
     (message.channel ?? "sms") === "sms" &&
     REPLAYING.has(message.provider ?? "") &&
-    message.purpose !== "verification_code" &&
+    !isCode(message) &&
     message.purpose !== "member_notice" &&
     message.reviewedAt === undefined &&
     first !== undefined &&

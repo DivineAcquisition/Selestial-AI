@@ -762,7 +762,7 @@ function Activity({ detail, now }: { detail: Detail; now: number }) {
 
 // ── The drawer ──────────────────────────────────────────────────────────────────────────────────────
 
-function Body({ opportunityId, now, initial }: { opportunityId: string; now: number; initial?: TabId }) {
+function Body({ opportunityId, now, initial, road }: { opportunityId: string; now: number; initial?: TabId; road?: Road }) {
   const { companyId, timezone } = useCompany();
   const detail = useQuery(api.salesInquiries.opportunity, { companyId, opportunityId: opportunityId as Id<"salesOpportunities"> });
   const takeOver = useMutation(api.salesInquiries.takeOver);
@@ -878,7 +878,7 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
                   {detail.outcome.note ? ` “${detail.outcome.note}”` : ""}
                 </p>
               ) : (
-                <Parts onViolet label="How far along" parts={STEPS} done={at} current={open ? at : undefined} className="mt-6 max-w-xl" />
+                <Parts onViolet label="How far along" {...(road && open ? { ...road, current: road.done, long: road.parts.length > 6 } : { parts: STEPS, done: at, current: open ? at : undefined })} className={cn("mt-6", road ? "max-w-4xl" : "max-w-xl")} />
               )}
               {open && card.nextAction ? (
                 <p className="mt-5 text-sm leading-relaxed text-white/90">
@@ -958,6 +958,8 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
 
 /** The road from a first message to a booking, and where each stage stands on it. Deferred keeps the place it was at. */
 const STEPS = ["Asked", "Details", "Quote", "Booking", "Booked"] as const;
+/** The stages of the pipeline it was opened from, and how many are behind it (convex/lib/sales/board.ts). */
+type Road = { parts: readonly string[]; done: number };
 const STEP_OF: Record<Stage, number> = { new: 1, qualifying: 1, quote_ready: 2, quote_sent: 2, booking_pending: 3, won: 5, deferred: 1, closed_lost: 0 };
 
 /** Where it stands, in a few words worked out from the record. */
@@ -987,10 +989,10 @@ function nextPress(detail: Detail): { label: string; tab: TabId } | null {
 }
 
 /** One opportunity drawn in place, for a list that opens it beside itself (Sales › Pipeline). */
-export function OpportunityRecord({ opportunityId, now }: { opportunityId: string; now: number }) {
+export function OpportunityRecord({ opportunityId, now, road }: { opportunityId: string; now: number; road?: Road }) {
   return (
     <Boundary key={opportunityId}>
-      <Body opportunityId={opportunityId} now={now} />
+      <Body opportunityId={opportunityId} now={now} road={road} />
     </Boundary>
   );
 }

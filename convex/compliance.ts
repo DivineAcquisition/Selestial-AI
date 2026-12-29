@@ -205,6 +205,8 @@ export const setSuspended = staffMutation({
     if (!company) notFound();
     const note = text(args.note, "The note", 500);
     if (note.length < 10) throw userError("Say why, so the next person can tell what happened and when it can be lifted.");
+    // A company being deleted was suspended so nothing more is sent to its customers. That stays.
+    if (!args.suspended && (company.closingAt !== undefined || company.deletedAt !== undefined)) throw userError("This company is being deleted, so its sending stays suspended.");
     await ctx.db.patch(company._id, { suspendedAt: args.suspended ? (company.suspendedAt ?? Date.now()) : undefined });
     // During a restore's lock-down, the decision is kept on the company's lock-down row, so release never undoes it
     // however busy the company was (platform review P5-013: release looked for it among 2,000 events only).

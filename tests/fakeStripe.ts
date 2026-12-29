@@ -14,6 +14,9 @@ type Intent = {
   last_payment_error: { message: string } | null;
   fee: number | null;
   disputed: boolean;
+  /** The customer and card, on a payment that saves one or charges a saved one. */
+  customer?: string;
+  payment_method?: string;
 };
 type Refund = { id: string; account: string; payment_intent: string; amount: number; status: "pending" | "succeeded" | "failed" | "canceled"; metadata: Record<string, string> };
 
@@ -83,6 +86,8 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
       taxStatus: "pending",
       taxRegistrations: [] as { id: string; country: string; country_options: Record<string, { state?: string }>; status: string }[],
     },
+    /** Customers made on companies' own accounts, and how the bank answers their saved cards when nobody is at the page. */
+    connected: { customers: new Map<string, { id: string; account: string; metadata: Record<string, string> }>(), cards: new Map<string, { customer: string; account: string }>(), answer: "succeeded" as "succeeded" | "declined" | "authentication_required" | "processing" },
     /** New refunds start in this state. */
     refundStatus: "succeeded" as Refund["status"],
     seq: 0,
@@ -100,6 +105,8 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
       livemode: false,
       metadata: pi.metadata,
       last_payment_error: pi.last_payment_error,
+      customer: pi.customer ?? null,
+      payment_method: pi.payment_method ?? null,
       latest_charge:
         pi.status === "succeeded" || pi.status === "processing"
           ? { id: `ch_${pi.id}`, disputed: pi.disputed, balance_transaction: pi.fee === null ? null : { fee: pi.fee }, payment_method_details: { type: "card", card: { brand: "visa", last4: "4242" } } }
@@ -366,6 +373,11 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
       state.accounts.set(id, { id, charges_enabled: false, payouts_enabled: false, details_submitted: false, currently_due: ["external_account"], disabled_reason: null, name: form.get("business_profile[name]") ?? "" });
       return { status: 200, body: accountBody(id) };
     }
+    if (method === "POST" && path === "/v1/customers" && account) {
+      const id = next("cus");
+      state.connected.customers.set(id, { id, account, metadata: { selestial_authorization: form.get("metadata[selestial_authorization]") ?? "" } });
+      return { status: 200, body: { id, object: "customer" } };
+    }
     if (method === "POST" && path === "/v1/account_links") return { status: 200, body: { url: `https://connect.stripe.com/setup/s/${next("link")}`, expires_at: Math.floor(Date.now() / 1000) + 300 } };
     if (method === "GET" && (match = path.match(/^\/v1\/accounts\/(acct_\w+)$/))) {
       return state.accounts.has(match[1]) ? { status: 200, body: accountBody(match[1]) } : { status: 403, body: { error: { message: "No access" } } };
@@ -380,6 +392,22 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
       const metadata: Record<string, string> = {};
       for (const [key, value] of form) if (key.startsWith("metadata[")) metadata[key.slice(9, -1)] = value;
       const pi: Intent = { id, account: account ?? "", amount: Number(form.get("amount")), status: "requires_payment_method", client_secret: `${id}_secret_test`, metadata, last_payment_error: null, fee: null, disputed: false };
+      const customer = form.get("customer");
+      if (customer && state.connected.customers.get(customer)?.account !== account) return { status: 400, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      if (customer) pi.customer = customer;
+      if (form.get("off_session") === "true") {
+        const card = state.connected.cards.get(form.get("payment_method") ?? "");
+        if (!card || card.customer !== customer || card.account !== account) return { status: 400, body: { error: { code: "resource_missing", message: "No such PaymentMethod" } } };
+        pi.payment_method = form.get("payment_method")!;
+        const answer = state.connected.answer;
+        if (answer === "declined" || answer === "authentication_required") {
+          pi.last_payment_error = { message: answer === "declined" ? "Your card was declined." : "This transaction requires authentication." };
+          state.intents.set(id, pi);
+          return { status: 402, body: { error: { type: "card_error", code: answer === "declined" ? "card_declined" : "authentication_required", message: pi.last_payment_error.message, payment_intent: piBody(pi) } } };
+        }
+        pi.status = answer;
+        if (answer === "succeeded") pi.fee = Math.round(pi.amount * 0.029) + 30;
+      }
       state.intents.set(id, pi);
       return { status: 200, body: piBody(pi) };
     }
@@ -467,6 +495,11 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
         pi.status = status;
         pi.last_payment_error = null;
         pi.fee = status === "succeeded" ? fee : null;
+        // A payment made for a customer keeps what it was paid with, as `setup_future_usage` asks.
+        if (status === "succeeded" && pi.customer && !pi.payment_method) {
+          pi.payment_method = `pm_${pi.id}`;
+          state.connected.cards.set(pi.payment_method, { customer: pi.customer, account: pi.account });
+        }
       }
     },
     /**

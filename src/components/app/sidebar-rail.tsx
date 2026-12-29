@@ -54,11 +54,11 @@ function Flyout({ children }: { children: React.ReactNode }) {
 }
 
 /** A destination in a flyout. One that is not built is listed and says so; it cannot be chosen. */
-function FlyoutLink({ href, label, on, badge }: { href: string | null; label: string; on: boolean; badge?: Badge | null }) {
+function FlyoutLink({ href, label, on, badge, agent }: { href: string | null; label: string; on: boolean; badge?: Badge | null; agent?: string }) {
   const inner = (
     <>
       <span className="min-w-0 flex-1 break-words">{label}</span>
-      {href === null ? <NotBuilt /> : badge ? <NavBadge badge={badge} /> : null}
+      {href === null ? <NotBuilt /> : badge ? <NavBadge badge={badge} agent={agent} /> : null}
     </>
   );
   if (href === null) {
@@ -140,7 +140,7 @@ function RailAgent({ agent, active, facts, access }: { agent: AgentNav; active: 
   const face = (
     <>
       <Portrait agent={agent.id} className={built ? "ring-brand-500/30" : "opacity-50 ring-border grayscale"} />
-      {badge ? <BadgeCount badge={badge} /> : null}
+      {badge ? <BadgeCount badge={badge} agent={agent.id} /> : null}
     </>
   );
   const look = cn("relative", cell, here ? current : linked, ring);
@@ -177,11 +177,11 @@ function RailAgent({ agent, active, facts, access }: { agent: AgentNav; active: 
         <Menu.Group>
           <Menu.GroupLabel className="grid gap-1 px-2.5 pt-1.5 pb-2">
             <span className="text-sm font-semibold text-strong">{agent.label}</span>
-            {status ? <span className="text-2xs leading-none font-medium text-state-selected-ink">{status}</span> : badge ? <span className="flex min-w-0"><NavBadge badge={badge} /></span> : null}
+            {status ? <span className="text-2xs leading-none font-medium text-state-selected-ink">{status}</span> : badge ? <span className="flex min-w-0"><NavBadge badge={badge} agent={agent.id} /></span> : null}
           </Menu.GroupLabel>
           {overview ? <FlyoutLink href={overview} label={built ? "Overview" : "What’s coming"} on={here && active.tab === null} /> : null}
           {disclosedTabs(agent).map((tab) => (
-            <FlyoutLink key={tab.id} href={hrefFor(tab)} label={tab.label} on={here && active.tab === tab.id} badge={tabBadge(agent.id, tab.id, facts)} />
+            <FlyoutLink key={tab.id} href={hrefFor(tab)} label={tab.label} on={here && active.tab === tab.id} badge={tabBadge(agent.id, tab.id, facts)} agent={agent.id} />
           ))}
         </Menu.Group>
       </Flyout>

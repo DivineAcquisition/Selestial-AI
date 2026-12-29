@@ -8,12 +8,15 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { isEmail } from "../text";
+import { normalizeCapabilities, type Capabilities } from "./capabilities";
 import { plain } from "./definition";
-import type { BookingAgreementRule, PaymentPolicy } from "./schema";
+import type { BookingAgreementRule, PaymentPolicy, ReferralRule } from "./schema";
 
 export type BookingSettings = Omit<Doc<"bookingSettings">, "_id" | "_creationTime">;
 
 export const SCHEDULING_DEFAULTS = { mode: "capacity" as const, noticeHours: 24, horizonDays: 45, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 };
+
+const SAME_DAY_NOTICE = { min: 0, max: 23 };
 
 export const SCHEDULING_LIMITS = {
   noticeHours: { min: 0, max: 24 * 30 },
@@ -162,13 +165,13 @@ export function normalizePolicy(input: PaymentPolicy): PaymentPolicy {
       const percent = input.percent ?? 0;
       if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw userError("A percentage deposit is a whole number from 1 to 99. Use \"Full payment\" for 100%.");
       if (!balanceTerms) throw userError("Say how the rest is collected, for example \"Invoiced after the visit\".");
-      return { id: input.id, label, kind: "deposit_percent", percent, balanceTerms };
+      return { id: input.id, label, kind: "deposit_percent", percent, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}) };
     }
     case "deposit_fixed": {
       const cents = input.cents ?? 0;
       if (!Number.isSafeInteger(cents) || cents < 50 || cents > 10_000_00) throw userError("A fixed deposit is from $0.50 to $10,000.");
       if (!balanceTerms) throw userError("Say how the rest is collected, for example \"Invoiced after the visit\".");
-      return { id: input.id, label, kind: "deposit_fixed", cents, balanceTerms };
+      return { id: input.id, label, kind: "deposit_fixed", cents, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}) };
     }
   }
 }
@@ -192,10 +195,37 @@ export type SettingsInput = {
   scheduling: BookingSettings["scheduling"];
   paymentPolicies: PaymentPolicy[];
   agreements: BookingAgreementRule[];
+  /** Absent: left as they are, for a page from before there were any. */
+  capabilities?: Capabilities;
+  referrals?: ReferralRule;
 };
 
+/** What a referral gives, tidied. Nothing set is nothing given. */
+function referralRule(input: ReferralRule | undefined): ReferralRule | undefined {
+  if (!input) return undefined;
+  if (!Number.isSafeInteger(input.rewardCents) || input.rewardCents < 0 || input.rewardCents > 1_000_00) throw userError("A referral reward is from $0 to $1,000.");
+  const friendPromotionId = input.friendPromotionId ? plain(input.friendPromotionId, "The new customer's promotion", 80) : "";
+  return { rewardCents: input.rewardCents, ...(input.rewardDays === undefined ? {} : { rewardDays: bounded(input.rewardDays, "How long a reward can be used", { min: 1, max: 1095 }) }), ...(friendPromotionId ? { friendPromotionId } : {}) };
+}
+
+/** The same-day rule, tidied. New words get a new version, so an acceptance always names the words it was for. */
+function sameDay(input: NonNullable<BookingSettings["scheduling"]["sameDay"]>, before: BookingSettings["scheduling"]["sameDay"]): NonNullable<BookingSettings["scheduling"]["sameDay"]> {
+  const serviceKeys = [...new Set(input.serviceKeys.map((key) => plain(key, "A service", 80, false)))];
+  if (!serviceKeys.length) throw userError("Choose at least one service that can be booked for the same day.");
+  if (serviceKeys.length > 60) throw userError("At most 60 services can be booked for the same day.");
+  const terms = plain(input.terms, "What customers accept for a same-day visit", 600);
+  if (!terms) throw userError("Say what customers accept when they book for the same day, for example how the extra charge works.");
+  return {
+    serviceKeys,
+    cutoffMinute: bounded(input.cutoffMinute, "The same-day cutoff", { min: 1, max: 24 * 60 }),
+    ...(input.noticeHours === undefined ? {} : { noticeHours: bounded(input.noticeHours, "Notice for today", SAME_DAY_NOTICE) }),
+    terms,
+    termsVersion: before && before.terms === terms ? before.termsVersion : (before?.termsVersion ?? 0) + 1,
+  };
+}
+
 /** Checks and tidies the whole rules draft. Nothing is written until every part is valid. */
-export function normalizeSettings(input: SettingsInput): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
+export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling" | "capabilities" | "referrals">): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
   const policies = input.paymentPolicies.map(normalizePolicy);
   if (policies.length > 8) throw userError("At most 8 payment policies.");
   if (new Set(policies.map((p) => p.id)).size !== policies.length) throw userError("Two payment policies share an id.");
@@ -225,9 +255,12 @@ export function normalizeSettings(input: SettingsInput): Omit<BookingSettings, "
       holdMinutes: bounded(s.holdMinutes, "How long a time is held", SCHEDULING_LIMITS.holdMinutes),
       defaultWindowMinutes: bounded(s.defaultWindowMinutes, "The arrival window", SCHEDULING_LIMITS.defaultWindowMinutes),
       ...(s.payForPreferred === undefined ? {} : { payForPreferred: s.payForPreferred }),
+      ...(s.sameDay ? { sameDay: sameDay(s.sameDay, before?.scheduling.sameDay) } : {}),
     },
     paymentPolicies: policies,
     agreements,
+    capabilities: normalizeCapabilities(input.capabilities ?? before?.capabilities),
+    referrals: referralRule(input.referrals ?? before?.referrals),
   };
 }
 

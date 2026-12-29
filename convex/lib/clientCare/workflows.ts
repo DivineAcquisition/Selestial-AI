@@ -33,7 +33,7 @@ import { priceExtra } from "./extras";
 import { acknowledgmentWords, addedWords, checkInWords, complaintPinFor, complaintRuleForRequest, playbookComplaint } from "./complaintRule";
 import { changeRules, timing } from "./policy";
 import type { Answer } from "./read";
-import { addEntry, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRequest, type Request } from "./requests";
+import { addEntry, cancelOpenSteps, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRequest, type Request } from "./requests";
 import type { Pending, StepPayload } from "./schema";
 import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
@@ -187,11 +187,52 @@ async function triage(ctx: Ctx, w: W) {
   return handOff(ctx, w, "owner", `${CATEGORY_WORDS[request.category]}: on Launch a person answers this.`, passed("the team"), true);
 }
 
+/**
+ * The client took back a change that hasn't been made: what was prepared for it is set aside, its approval withdrawn, and
+ * they are told that nothing changes. A request a person already has stays with them, with the client's new wish on it.
+ */
+export async function keepAsIs(ctx: Ctx, company: Doc<"companies">, requestId: Id<"careRequests">): Promise<unknown> {
+  const before = (await ctx.db.get(requestId))!;
+  const why = `${before.authority.name} changed their mind and wants to keep it as it is.`;
+  await cancelOpenSteps(ctx, before, why);
+  if (before.owner.kind !== "care") return moveRequest(ctx, before, { blocker: why, nextAction: why, material: true });
+  const request = await moveRequest(ctx, before, { status: "in_progress", material: true, clear: ["pending", "waiting", "blocker"] });
+  const customer = (await ctx.db.get(request.customerId))!;
+  const w: W = { company, request, customer, voice: await voiceFor(ctx, company, request), now: Date.now(), text: request.summary };
+  const job = request.jobId ? await ctx.db.get(request.jobId) : null;
+  const booked = job?.status === "scheduled" ? ` Your visit on ${visitLabel(job, null, company.timezone, false)} is still booked.` : "";
+  return say(ctx, w, "kept", "care.answer_question", compose(w.voice, `No problem, nothing changes.${booked}`), { resolves: "The client changed their mind, and nothing was changed." });
+}
+
 // ── Answers to Care's own questions ─────────────────────────────────────────────────────────────
+
+/** Morning or afternoon wasn't said: a cleaning visit at "2" is in the afternoon, at "9" in the morning. */
+const spokenMinute = (clock: number) => (clock < 7 * 60 ? clock + 12 * 60 : clock);
+
+/**
+ * Which of the times Care offered an answer takes, or undefined when it takes none of them. The message names the times
+ * and never asks for a number, so what they say is read as a time first: "1 pm" is one o'clock, not the first choice.
+ */
+function takenTime(answer: Answer, options: Pending["options"], tz: string): Pending["options"][number] | undefined {
+  if (answer.no || answer.refuses) return undefined;
+  const at = (o: Pending["options"][number]) => localParts(o.startsAt!, tz);
+  const times = options.filter((o) => o.startsAt !== undefined);
+  const byClock = answer.clock === undefined ? [] : times.filter((o) => at(o).minute % 720 === answer.clock);
+  if (byClock.length === 1) return byClock[0];
+  if (answer.choice !== undefined) return options[answer.choice - 1];
+  if (answer.clock !== undefined) return undefined;
+  const fits = times.filter((o) => (!answer.day || at(o).day === answer.day) && (answer.part ? at(o).minute < 720 === (answer.part === "morning") : answer.minute === undefined || at(o).minute === answer.minute));
+  if (answer.pick === "earlier" || answer.pick === "later") {
+    const inOrder = [...fits].sort((a, b) => a.startsAt! - b.startsAt!);
+    return answer.pick === "earlier" ? inOrder[0] : inOrder.at(-1);
+  }
+  // "Either work?" "Yes": the first one offered, and the message that follows says which it was.
+  return answer.day || answer.minute !== undefined || answer.pick || answer.yes || answer.fine ? fits[0] : undefined;
+}
 
 async function answered(ctx: Ctx, w: W, answer: Answer): Promise<boolean> {
   const pending = w.request.pending!;
-  const option = answer.choice !== undefined ? pending.options[answer.choice - 1] : pending.options.find((o) => (o.startsAt !== undefined && answer.day && localParts(o.startsAt, w.company.timezone).day === answer.day && (answer.minute === undefined || localParts(o.startsAt, w.company.timezone).minute === answer.minute)) || (answer.scope && o.scope === answer.scope) || (answer.cancel && o.cancel === answer.cancel));
+  const option = pending.kind === "choose_time" ? takenTime(answer, pending.options, w.company.timezone) : answer.choice !== undefined ? pending.options[answer.choice - 1] : pending.options.find((o) => (o.startsAt !== undefined && answer.day && localParts(o.startsAt, w.company.timezone).day === answer.day && (answer.minute === undefined || localParts(o.startsAt, w.company.timezone).minute === answer.minute)) || (answer.scope && o.scope === answer.scope) || (answer.cancel && o.cancel === answer.cancel));
   const done = async (patch: Parameters<typeof moveRequest>[2]) => {
     const request = await moveRequest(ctx, w.request, { ...patch, material: true, clear: ["pending", "waiting"], status: "in_progress" });
     await addEntry(ctx, request, { kind: "received", text: `${w.request.authority.name} answered: ${option?.label ?? "(in their own words)"}` });
@@ -209,8 +250,18 @@ async function answered(ctx: Ctx, w: W, answer: Answer): Promise<boolean> {
     return false;
   }
   if (!option) {
-    // A day or time named instead of a numbered choice: the request is worked again with it.
-    if (pending.kind === "choose_time" && answer.day) return done({ ask: { ...w.request.ask, when: { day: answer.day, weekday: answer.weekday, minute: answer.minute, words: "their answer" } } });
+    if (pending.kind === "choose_time") {
+      const offered = [...new Set(pending.options.map((o) => (o.startsAt === undefined ? undefined : localParts(o.startsAt, w.company.timezone).day)))];
+      const minute = answer.minute ?? (answer.clock === undefined ? undefined : spokenMinute(answer.clock));
+      // None of them works, and nothing else was named: ask, instead of offering the same times again.
+      if (answer.refuses || (answer.no && (!answer.day || offered.includes(answer.day)))) {
+        await ask(ctx, w, "details", "What day and time would work instead?", [], compose(w.voice, "No problem. What day and time would work better?"));
+        return true;
+      }
+      // A day or time named instead of one of those offered: the request is worked again with it. A time alone is that day's.
+      const day = answer.day ?? (minute !== undefined && offered.length === 1 ? offered[0] : undefined);
+      if (day || minute !== undefined) return done({ ask: { ...w.request.ask, when: { ...(day ? { day } : {}), ...(answer.weekday !== undefined ? { weekday: answer.weekday } : {}), ...(minute !== undefined ? { minute } : {}), words: "their answer" } } });
+    }
     if (pending.kind === "details" && (answer.day || answer.minute !== undefined)) return done({ ask: { ...w.request.ask, when: { day: answer.day, weekday: answer.weekday, minute: answer.minute, words: "their answer" } } });
     if (pending.kind === "which_change" && answer.cancel) return done({ ask: { ...w.request.ask, cancel: answer.cancel } });
     if (pending.kind === "which_scope" && answer.scope) return done({ ask: { ...w.request.ask, scope: answer.scope } });
@@ -427,7 +478,10 @@ async function reschedule(ctx: Ctx, w: W) {
     return ask(ctx, w, "choose_time", "Which of these times works?", options, compose(w.voice, `${desired.words ? `${desired.words.charAt(0).toUpperCase()}${desired.words.slice(1)} isn't available. ` : ""}I've got ${either(options)} open. ${options.length > 1 ? "Either work?" : "Does that work?"}`));
   }
   const options = slots.slice(0, 2).map((s, i) => ({ key: String(i + 1), label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, jobId: target._id }));
-  return ask(ctx, w, "choose_time", "Which of these times works?", options, compose(w.voice, `${failed.length ? "Sorry, that time was just taken. " : "No problem! "}For your ${visitLabel(target, null, tz, false)} visit I've got ${either(options)} open. ${options.length > 1 ? "Either work, or is another day better?" : "Does that work, or is another day better?"}`));
+  // The time they named isn't one of these, so it is said before offering others.
+  const named = day && desired.minute !== undefined ? dayStartOf(day, tz) : null;
+  const closed = named !== null ? `${dayName(named + desired.minute! * MINUTE, tz)} at ${clock(named + desired.minute! * MINUTE, tz)} isn't open, sorry. ` : null;
+  return ask(ctx, w, "choose_time", "Which of these times works?", options, compose(w.voice, `${failed.length ? "Sorry, that time was just taken. " : (closed ?? "No problem! ")}For your ${visitLabel(target, null, tz, false)} visit I've got ${either(options)} open. ${options.length > 1 ? "Either work, or is another day better?" : "Does that work, or is another day better?"}`));
 }
 
 // ── E. Skips and cancellations ──────────────────────────────────────────────────────────────────
@@ -481,6 +535,8 @@ async function cancellation(ctx: Ctx, w: W) {
     }
     return step(ctx, w, { kind: "cancel_visit", key: "cancel", permission: "care.skip_visit", summary: `Cancel the one-time visit on ${label}`, payload: { jobId: target._id, staleSafe: true, resolves: "Cancelled the visit, and the client was told." }, message: { channel: request.conversation.channel, body: compose(w.voice, `Done, your visit on ${label} is cancelled. If you'd like another day instead, just text back.`) } });
   }
+  // "We're on vacation next week" doesn't say to pause everything from tomorrow: a person settles which visits it means.
+  if (kind === "pause_plan" && !request.ask.when && !/\b(?:pause|hold|break|stop)\b/i.test(w.text)) return handOff(ctx, w, "owner", `${request.authority.name} will be away and didn't say which visits to leave out.`, compose(w.voice, "Thanks for letting us know. I've asked the team to sort out which visits to leave out, and they'll confirm with you."), true);
   // A pause or the end of the service. Retention hears of it as the client's stated wish; it does not delay it.
   const plan = plans.length === 1 ? plans[0] : request.plan ? plans.find((p) => p.ref.id === request.plan!.id) : null;
   if (!plan) {

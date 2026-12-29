@@ -188,7 +188,14 @@ function Plans({ profile }: { profile: Profile }) {
               <div>
                 <dt className="text-xs text-muted-foreground">Price</dt>
                 <dd className="text-strong">
-                  {plan.priceCents !== null ? `${money(plan.priceCents)} a ${plan.kind === "standing" ? "turnover" : "visit"}` : "Not priced"}
+                  {plan.billing?.kind === "monthly" ? `${money(plan.billing.cents)} a month` : plan.priceCents !== null ? `${money(plan.priceCents)} a ${plan.kind === "standing" ? "turnover" : "visit"}` : "Not priced"}
+                  {plan.billing ? (
+                    <span className="block text-xs text-muted-foreground">
+                      {plan.billing.collect === "card" ? "Charged to the customer's saved card" : plan.billing.collect === "draft" ? "A draft invoice each month" : "Paid by link"}
+                      {plan.billing.nextOn ? `, next on ${plan.billing.nextOn}` : ""}
+                      {plan.billing.online ? " · Started online" : ""}
+                    </span>
+                  ) : null}
                   {plan.firstVisit?.priceCents != null ? <span className="block text-xs text-muted-foreground">First visit {money(plan.firstVisit.priceCents)}</span> : null}
                 </dd>
               </div>
@@ -323,9 +330,10 @@ function PlanForm({ profile, onDone }: { profile: Profile; onDone: () => void })
       {preview ? (
         <div role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[0.05] px-3.5 py-2.5 text-sm">
           <p className="text-strong">
-            <span className="font-heading text-lg tabular-nums">{money(preview.perVisitCents)}</span> a {form.kind === "standing" ? "turnover" : "visit"}
+            <span className="font-heading text-lg tabular-nums">{money(preview.monthlyCents ?? preview.perVisitCents)}</span> a {preview.monthlyCents !== null ? "month" : form.kind === "standing" ? "turnover" : "visit"}
             {preview.estimate ? " (estimate)" : ""} · about {Math.round(preview.durationMinutes / 6) / 10} h with {preview.crewSize} cleaner{preview.crewSize === 1 ? "" : "s"}
           </p>
+          {preview.monthlyCents !== null ? <p className="text-muted-foreground">One fee however many visits a month has. Each visit counts as {money(preview.perVisitCents)} for your crew&apos;s pay, and the month&apos;s invoice is drafted for you on the plan&apos;s date.</p> : null}
           {preview.firstVisit ? <p className="text-muted-foreground">First visit {preview.firstVisit.priceCents !== null ? money(preview.firstVisit.priceCents) : ""}, about {Math.round(preview.firstVisit.durationMinutes / 6) / 10} h.</p> : null}
           {preview.propertyPrice !== null ? <p className="text-muted-foreground">Uses this property&apos;s own base price.</p> : null}
           {preview.firstDays.length ? <p className="text-muted-foreground">First days: {preview.firstDays.slice(0, 4).join(", ")}…</p> : null}

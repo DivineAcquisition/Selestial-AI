@@ -12,13 +12,15 @@ import { useState, type ReactNode } from "react";
 import { ShowMore } from "@/components/app/agentic/more";
 import { WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
+import { FIGURE } from "@/components/app/glass";
 import { Door, Doors, Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
-import { Mark, Ticket, type TicketPaint } from "@/components/app/sales/look";
+import { Mark, Ticket } from "@/components/app/sales/look";
 import { BarChart3, CheckCircle2, Clock, Kanban, Link2, MessagesSquare } from "@/components/icons";
 import { usd } from "@/lib/app/finance";
 import { money, whenLabel } from "@/lib/app/format";
 import { recordHref } from "@/lib/app/record-link";
+import { cn } from "@/lib/utils";
 
 import { NeedsYou } from "./review";
 import { ActionCard, LOST_WORDS, plural, ReadinessPanel, SALES_PATH, Stat, type Overview, type ReadinessRow } from "./shared";
@@ -102,22 +104,21 @@ export function Measures({ measures }: { measures: Overview["measures"] }) {
   );
 }
 
-const PAINTS: TicketPaint[] = ["violet", "green", "blue"];
 const CREW = { accepted: "Crew confirmed", offered: "Crew asked, not confirmed", not_yet: "No crew yet" } as const;
 type Booking = Overview["recentBookings"][number];
 
-function BookedTicket({ booking, paint, now, timezone }: { booking: Booking; paint: TicketPaint; now: number; timezone: string }) {
+function BookedTicket({ booking, now, timezone }: { booking: Booking; now: number; timezone: string }) {
   return (
     <Link href={recordHref("opportunity", booking.opportunityId)} className="group rounded-[1.5rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500">
       <Ticket
-        paint={paint}
+        paint="glass"
         className="h-full transition-transform group-hover:-translate-y-0.5 motion-reduce:transition-none"
         top={
           <div className="flex items-center gap-3.5">
-            <Mark name={booking.customer} className="ring-[3px] ring-white/85" />
+            <Mark name={booking.customer} />
             <span className="min-w-0">
               <span className="block truncate text-lg leading-tight font-semibold tracking-[-0.025em]">{booking.customer}</span>
-              <span className="block truncate text-sm text-white/85">{[booking.service, booking.recurring ? "repeating" : null].filter(Boolean).join(", ") || (booking.recurring ? "Repeating" : "One time")}</span>
+              <span className="block truncate text-sm text-muted-foreground">{[booking.service, booking.recurring ? "repeating" : null].filter(Boolean).join(", ") || (booking.recurring ? "Repeating" : "One time")}</span>
             </span>
           </div>
         }
@@ -125,9 +126,9 @@ function BookedTicket({ booking, paint, now, timezone }: { booking: Booking; pai
         <div className="flex items-end justify-between gap-3">
           <span className="min-w-0">
             <span className="block text-base font-semibold first-letter:uppercase">{booking.startsAt ? whenLabel(booking.startsAt, now, timezone) : "Time not set"}</span>
-            <span className="block text-sm text-white/85">{CREW[booking.crew]}</span>
+            <span className="block text-sm text-muted-foreground">{CREW[booking.crew]}</span>
           </span>
-          {booking.priceCents !== null ? <span className="shrink-0 font-heading text-[1.75rem] leading-none font-semibold tracking-[-0.045em] tabular-nums">{money(booking.priceCents)}</span> : null}
+          {booking.priceCents !== null ? <span className={cn("shrink-0 font-heading text-[1.75rem] leading-none font-semibold tracking-[-0.045em] tabular-nums", FIGURE)}>{money(booking.priceCents)}</span> : null}
         </div>
       </Ticket>
     </Link>
@@ -165,9 +166,9 @@ export function SalesHome({ overview, readiness, now, actions, onOpen, heading, 
           </VioletPanel>
         ) : (
           <ul className="grid gap-3.5 @xl/main:grid-cols-2 @4xl/main:grid-cols-3" aria-label="Booked in the last 7 days">
-            {week.slice(0, 6).map((booking, index) => (
+            {week.slice(0, 6).map((booking) => (
               <li key={booking.opportunityId} className="min-w-0">
-                <BookedTicket booking={booking} paint={PAINTS[index % PAINTS.length]} now={now} timezone={timezone} />
+                <BookedTicket booking={booking} now={now} timezone={timezone} />
               </li>
             ))}
           </ul>
@@ -183,7 +184,7 @@ export function SalesHome({ overview, readiness, now, actions, onOpen, heading, 
         <Door icon={MessagesSquare} title="Conversations" href={`${SALES_PATH}/calls-messages`} detail={counts.awaitingDetails ? `${plural(counts.awaitingDetails, "customer")} answering a question` : "Every text and email"} />
         <Door icon={BarChart3} title={`Last ${measures.days} days`} detail={measures.inquiries === 0 ? "No inquiry yet" : `${measures.inquiries} asked, ${measures.bookings} booked`} {...door("month")} />
         <Door icon={CheckCircle2} title="What Sales did" detail={done.length === 0 ? "Nothing in the last 7 days" : `${plural(done.length, "thing")} sent or finished in the last 7 days`} {...door("done")} />
-        <Door icon={Link2} title="Set up" detail={readiness === undefined ? "Checking" : gaps.length ? gaps.map((row) => row.label).join(", ") : "Everything Sales needs is in place"} flag={gaps.length ? `${gaps.length} to fix` : null} {...door("setup")} />
+        <Door icon={Link2} title="Set up" detail={readiness === undefined ? "Checking" : gaps.length ? gaps.map((row) => row.label).join(", ") : "Everything Sales needs is in place"} aside={gaps.length ? <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-state-selected-ink">{gaps.length} to fix</span> : null} {...door("setup")} />
       </Doors>
       {part === "month" ? <Measures measures={measures} /> : null}
       {part === "done" ? (

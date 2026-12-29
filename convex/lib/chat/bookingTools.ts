@@ -119,7 +119,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
           name: experience.name,
           status: experience.status,
           steps: def.steps.map((s) => ({ step: STEP_LABELS[s.id], title: s.copy.title, subtitle: s.copy.subtitle, blocks: s.sections.filter((x) => !x.hidden).map((x) => x.id) })),
-          services: def.services.offered.map((o) => ({ key: o.serviceKey, displayName: o.displayName || null, featured: def.services.featuredKey === o.serviceKey, hidden: o.hidden })),
+          services: def.services.offered.map((o) => ({ key: o.serviceKey, displayName: o.displayName || null, featured: def.services.featuredKey === o.serviceKey, hidden: o.hidden, ...(o.paymentPolicyId === undefined ? {} : { ownPayment: settings.paymentPolicies.find((p) => p.id === o.paymentPolicyId)?.label ?? "No payment online" }) })),
           mode: def.behavior.mode,
           payment: policy ? `${policy.label} (from the booking rules)` : def.behavior.mode === "instant" ? "The chosen payment policy no longer exists" : "No payment: this form sends a request",
           agreement: settings.agreements.find((a) => a.id === def.behavior.agreementId)?.label ?? null,

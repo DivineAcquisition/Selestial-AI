@@ -42,6 +42,7 @@ import { reconcilable } from "../operations/reconcile";
 import { actionDef, PERSON_ONLY } from "../permissionCatalog";
 import { isManager, isOwner } from "../roles";
 import type { Capability } from "./catalog";
+import { isCode } from "../messaging/codes";
 import type { FixKind, FixResult, FixRow, FixTarget } from "./fixSchema";
 
 /** A read for one person in one company. The assistant's tool runner builds one without a sign-in identity. */
@@ -138,7 +139,7 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
     case "check_message": {
       const message = await ctx.db.get(target.messageId);
       // Notices to members and sign-in codes are never part of support.
-      if (!message || message.companyId !== ctx.companyId || message.purpose === "verification_code" || message.purpose === "member_notice") return empty;
+      if (!message || message.companyId !== ctx.companyId || isCode(message) || message.purpose === "member_notice") return empty;
       const channel = message.channel ?? "sms";
       const preview: FixPreview = {
         ...empty,

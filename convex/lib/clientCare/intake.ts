@@ -13,6 +13,7 @@
  * question, a reply on an open request of the same kind, a resolved request the client says isn't done, or a
  * new request. Thanks and acknowledgments are kept on the request and open nothing.
  */
+import { straightQuotes } from "../text";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -29,7 +30,7 @@ import { withholdAccess, type Intent, type Reading } from "./read";
 import { addEntry, CARE, cancelOpenSteps, isOpen, moveRequest, openRequest, openRequestsFor, recentRequestsFor, reopenRequest, type Request } from "./requests";
 import type { Authority, CareCategory } from "./schema";
 import { careSettings } from "./settings";
-import { advance } from "./workflows";
+import { advance, keepAsIs } from "./workflows";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -196,20 +197,33 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     return moveRequest(ctx, request, { lastCustomerAt: message.receivedAt, summary: request.summary, ...(words ? {} : {}) });
   };
 
+  // They changed their mind about a change that hasn't happened yet: it is withdrawn, whoever was about to approve it.
+  const changing = reading.keeps && !options.recordOnly ? open.filter((row) => row.category === "cancellation" || row.category === "reschedule") : [];
+  for (const row of changing) await keepAsIs(ctx, company, (await received(row, message.text))._id);
+  const withdrawn = new Set(changing.map((row) => row._id));
+  if (changing.length && reading.intents.length === 0) {
+    await ctx.db.patch(message._id, { status: "read", requestIds: [...withdrawn], reader: reading.reader });
+    return "They asked to keep things as they are.";
+  }
+  // "Please don't cancel my cleaning", with no such change under way: what is booked, from the record.
+  const intents = reading.keeps?.declined && !changing.length && reading.intents.length === 0 ? [{ category: "appointment" as const, ask: { question: "when" as const, ...(reading.keeps.target ? { target: reading.keeps.target } : {}) }, words: message.text.slice(0, 300) }] : reading.intents;
+
   // An answer to the question Care asked on this thread.
-  const asking = open.find((row) => row.pending);
-  if (asking && reading.answer && !touched.has(asking._id)) {
+  const asking = open.find((row) => row.pending && !withdrawn.has(row._id));
+  // "Sounds good" answers "does that work?" only: a price is confirmed with a yes.
+  const answers = reading.answer && (!reading.ack || asking?.pending?.kind === "choose_time");
+  if (asking && answers && !touched.has(asking._id)) {
     const request = await received(asking, message.text);
     touched.set(request._id, { request, text: message.text, answer: true });
   }
-  if (reading.ack && reading.intents.length === 0) {
+  if (reading.ack && reading.intents.length === 0 && !touched.size) {
     const latest = open[0];
     if (latest) await received(latest, message.text);
     await ctx.db.patch(message._id, { status: "read", requestIds: latest ? [latest._id] : [], note: "Thanks or an acknowledgment. Nothing new was opened.", reader: reading.reader });
     return "An acknowledgment; nothing new opened.";
   }
   const recent = await recentRequestsFor(ctx, company._id, customer._id, Date.now() - 14 * DAY);
-  for (const intent of reading.intents) {
+  for (const intent of intents) {
     if (asking && touched.has(asking._id) && asking.category === intent.category) continue;
     const same = open.find((row) => row.category === intent.category && !touched.has(row._id));
     if (same) {
@@ -221,7 +235,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
       continue;
     }
     const resolved = recent.find((row) => !isOpen(row) && row.category === intent.category && row.conversation.address === message.from);
-    if (resolved && (intent.category === "complaint" || UNDONE.test(message.text))) {
+    if (resolved && (intent.category === "complaint" || UNDONE.test(straightQuotes(message.text)))) {
       const reopened = await reopenRequest(ctx, await received(resolved, intent.words), `${authority.name} wrote again: "${intent.words.slice(0, 160)}"`);
       touched.set(reopened._id, { request: reopened, text: intent.words, answer: false });
       continue;
@@ -251,7 +265,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
   if (touched.size === 0) {
     const waiting = open.find((row) => row.status === "waiting_customer") ?? open[0];
     // "Still not fixed" names no request type: it is about the request most recently resolved on this thread.
-    const undone = !waiting && UNDONE.test(message.text) ? recent.find((row) => !isOpen(row) && row.status === "resolved" && row.conversation.address === message.from) : undefined;
+    const undone = !waiting && UNDONE.test(straightQuotes(message.text)) ? recent.find((row) => !isOpen(row) && row.status === "resolved" && row.conversation.address === message.from) : undefined;
     if (undone) {
       const reopened = await reopenRequest(ctx, await received(undone, message.text), `${authority.name} wrote again: "${message.text.slice(0, 160)}"`);
       touched.set(reopened._id, { request: reopened, text: message.text, answer: false });
