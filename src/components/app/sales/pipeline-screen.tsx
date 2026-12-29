@@ -210,6 +210,7 @@ export function PipelineScreen() {
           if (row && row.place !== place) void moveTo(row._id, place);
         }}
       />
+      {data.more ? <p className="mt-3 px-1 text-sm text-muted-foreground">Showing the {data.more} deals under way that changed most recently, in both pipelines. Win or lose the ones that are over to see the rest.</p> : null}
       <Doors label="More from the pipeline" className="mt-2 @2xl/main:grid-cols-3">
         <Door icon={Search} title="Find a deal" detail={pipeline === "commercial" ? "By name, person, source or kind" : "By name, person or source"} {...door("find")} expanded={finding} current={finding} />
         <Door icon={BarChart3} title="Last 30 days" detail={`Both pipelines: ${stats.quotes} quote${stats.quotes === 1 ? "" : "s"} saved, ${stats.bookingsConfirmed} booked`} {...door("month")} />
