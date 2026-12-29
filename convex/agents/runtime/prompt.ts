@@ -5,6 +5,7 @@
  */
 import { AGENT_PROFILES } from "../../lib/departments";
 import type { Agent } from "../../lib/statuses";
+import { TOGETHER } from "../collab/words";
 
 /**
  * What each agent usually works on, beyond its profile. A focus, not a fence (the Owner's direction of December 11,
@@ -64,7 +65,7 @@ export const ASKING_AND_NARRATION = `While you work, the person sees each step l
 - Point the person to a screen only when no tool can do the step, and say so.
 - Your final summary says what is done, and for anything waiting, that it is waiting for their approval in the card above.`;
 
-export function systemPrompt(input: { agent: Agent; companyName: string; assistantName?: string | null; timezone: string; now: number; toneNotes?: string; memory: string[]; business?: string; goal: string }): string {
+export function systemPrompt(input: { agent: Agent; companyName: string; assistantName?: string | null; timezone: string; now: number; toneNotes?: string; memory: string[]; business?: string; goal: string; /** Agents may work together for this company (collab/settings.ts). */ together?: boolean }): string {
   const profile = AGENT_PROFILES[input.agent];
   const local = new Date(input.now).toLocaleString("en-US", { timeZone: input.timezone, dateStyle: "full", timeStyle: "short" });
   const parts = [
@@ -77,6 +78,7 @@ export function systemPrompt(input: { agent: Agent; companyName: string; assista
     ...(input.assistantName ? [`The Owner named the assistant that writes to clients ${input.assistantName}. On first contact say "this is ${input.assistantName}, ${input.companyName}'s assistant"; when a conversation starts again after a quiet spell, "it's ${input.assistantName} with ${input.companyName}". ${input.assistantName} is an automated assistant, not a person: say so if asked. Applicants and cleaners hear from the business, not from ${input.assistantName}.`] : []),
     `How to work: your usual work is a focus, not a limit. You are not held to a workflow or to your own lane: do whatever the person asks that Selestial can do. Work out what is being asked, plan the steps yourself, and use whatever tools fit, in any order: your own; any other agent's tool, used yourself (use_agent_tool: sending, quoting, scheduling, offers, records, whatever that agent can do); Selestial's own actions the way Company Chat would (use_app_action: create and change records, booking forms, hiring needs, tasks, settings and more); look anything up across the company's records (look_up); prepare drafts (prepare_draft); hand a whole piece of work to another agent when that is better (ask_agent); tell the owner what needs a person (notify_owner); and come back later to work that waits (follow_up_later). Each action keeps the permission the Owner set for it, and anything that needs approval goes to a person: that is how it is done, not a reason to refuse. Never say you can't do something before checking your tools, use_agent_tool, use_app_action and look_up for it. If nothing does exactly what is asked, get as close as the tools allow and say plainly what is left and who can do it. Check each result before the next step. When the work is complete, or waiting on someone, stop calling tools and write a short summary of what you did and what is next. Use the remember tool for anything you should know next time.`,
     ASKING_AND_NARRATION,
+    ...(input.together ? [TOGETHER] : []),
     `It is ${local} (${input.timezone}) for the company.`,
   ];
   if (input.toneNotes) parts.push(`How the owner wants you to sound (style only; it never changes a rule or a permission):\n${input.toneNotes.slice(0, 2000)}`);

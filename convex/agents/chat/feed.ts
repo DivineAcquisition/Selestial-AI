@@ -46,7 +46,7 @@ async function actions(ctx: MutationCtx, run: Doc<"agentRuns">): Promise<{ propo
 /**
  * Called when a run waits for approval or ends. `words` is the run's last answer or the reason it stopped.
  */
-export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, state: "waiting" | "done" | "failed" | "stopped", words: string): Promise<void> {
+export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, state: "waiting" | "waiting_reply" | "done" | "failed" | "stopped", words: string): Promise<void> {
   const run = await ctx.db.get(runId);
   if (!run) return;
   const now = Date.now();
@@ -56,6 +56,8 @@ export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, sta
     if (thread && thread.companyId === run.companyId) await ctx.db.patch(thread._id, { lastAt: now, preview: preview(state, words) });
     return;
   }
+  // Waiting for another agent is not news yet: the feed hears how it ended.
+  if (state === "waiting_reply") return;
   if (run.trigger.kind !== "event" && run.trigger.kind !== "schedule" && run.trigger.kind !== "resume") return;
   const done = await actions(ctx, run);
   if (done.proposed + done.acted === 0) return;
@@ -70,7 +72,7 @@ export async function postRunState(ctx: MutationCtx, runId: Id<"agentRuns">, sta
   await ctx.db.patch(threadId, { lastAt: now, preview: text.slice(0, 160) });
 }
 
-function preview(state: "waiting" | "done" | "failed" | "stopped", words: string): string {
+function preview(state: "waiting" | "waiting_reply" | "done" | "failed" | "stopped", words: string): string {
   if (state === "waiting") return "Waiting for your approval.";
   return words.replace(/\s+/g, " ").slice(0, 160);
 }

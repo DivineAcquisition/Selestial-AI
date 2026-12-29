@@ -9,8 +9,14 @@ import { v } from "convex/values";
 
 import { END_REASONS } from "../../lib/executionLifecycle";
 import { literals, agentValidator } from "../../lib/statuses";
+import { restrictionsValidator, runCollabValidator } from "../collab/schema";
 
-export const RUN_STATUSES = ["queued", "running", "waiting_approval", "done", "failed", "stopped"] as const;
+/**
+ * waiting_reply: the run asked another agent (or is missing a detail) and stopped to wait. It is neither finished nor
+ * working: nothing is charged for it, no fallback starts, and its chat or record is free for other work. A stored
+ * continuation starts a fresh run with the answer (agents/collab/deliver.ts), and this one then reads as done.
+ */
+export const RUN_STATUSES = ["queued", "running", "waiting_approval", "waiting_reply", "done", "failed", "stopped"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 export const runStatusValidator = literals(RUN_STATUSES);
 export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = ["queued", "running", "waiting_approval"];
@@ -108,6 +114,15 @@ export const agentRuntimeTables = {
     model: v.optional(v.string()),
     /** Approvals this run is waiting on. It resumes when the last is decided or expires. */
     waitingOn: v.optional(v.array(v.id("approvals"))),
+    /** What this run is to agents' shared work (agents/collab): the one asking, answering or going on. Set by the server. */
+    collab: v.optional(runCollabValidator),
+    /** What the person said not to do, kept through every hand-over of the work. The gate refuses it. */
+    restrictions: v.optional(restrictionsValidator),
+    /**
+     * The business record the work is about ("jobs:<id>") when entityKey names something else, such as one question:
+     * memory about that record is read and written under this key.
+     */
+    subjectKey: v.optional(v.string()),
     /** The objective step this run works for (convex/objectives.ts). Absent for every other run. */
     objective: v.optional(v.object({ objectiveId: v.id("objectives"), revision: v.number(), step: v.string() })),
     result: v.optional(v.string()),

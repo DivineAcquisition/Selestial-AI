@@ -3,7 +3,9 @@
  * execution, and nothing else in the runtime can execute a tool. In order:
  *
  *   1. Lane: the tool belongs to this run's agent (or is a shared internal tool).
- *   2. Stop: global kill switch, company kill switch, agent paused, runtime off for the agent.
+ *   2. Stop: global kill switch, company kill switch, agent paused, runtime off for the agent, shared work called off.
+ *   2b. Ceiling: a run answering another agent's question only looks things up and replies, and what the person said not
+ *      to do ("don't contact them, don't book") is refused, whatever tool it is tried with (collab/restrictions.ts).
  *   3. Input: checked against the tool's own schema, whatever the model was told, with each record id on its own.
  *   4. Once: a call already carried out under the same idempotency key answers with its first result.
  *   5. Authority: the owner's level for the tool's catalog action (lib/authority.ts): person-only, unknown,
@@ -24,6 +26,8 @@ import { grantFor } from "../../lib/controls/grants";
 import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
+import { aboveCeiling, collabStop } from "../collab/guard";
+import { collaborationOff, collaborationOn } from "../collab/settings";
 import { bareIds } from "../tools/common";
 import { redact, redactText } from "./redact";
 import { lentCall, toolFor, USE_AGENT_TOOL } from "./registry";
@@ -250,7 +254,8 @@ export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: 
     // taking events on its own is no denial: that is the rollout default, not the Owner's choice.)
     (owner !== run.agent ? await lenderStop(ctx, company, owner) : null) ??
     (await personStopReason(ctx, run, owner === run.agent ? [run.agent] : [run.agent, owner])) ??
-    (await objectiveStopReason(ctx, run))
+    (await objectiveStopReason(ctx, run)) ??
+    ((await collabStop(ctx, run))?.words ?? null)
   );
 }
 
@@ -292,6 +297,13 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     return answer({ status: "blocked", why: stop }, true);
   }
 
+  // 2b. The run's ceiling, for the tool that would really run: its own, a borrowed one or an app action alike.
+  const ceiling = await aboveCeiling(ctx, run, tool, rawInput);
+  if (ceiling) {
+    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "refused", why: ceiling, input: rawInput });
+    return answer({ status: "refused", why: ceiling }, true);
+  }
+
   // 3. Input.
   let input: Record<string, unknown>;
   try {
@@ -318,6 +330,11 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     .first();
   if (earlier && earlier.decision !== "invalid") return answer({ status: "already_done", decision: earlier.decision, result: earlier.output ?? null });
 
+  if (tool.together && !(await collaborationOn(ctx, run.companyId))) {
+    const why = (await collaborationOff(ctx, run.companyId)) ?? "This isn't on.";
+    await logStep(ctx, run, { ...base, decision: "blocked", why, input });
+    return answer({ status: "blocked", why }, true);
+  }
   if (tool.available && !(await tool.available(ctx, company))) {
     await logStep(ctx, run, { ...base, decision: "blocked", why: "What this tool needs is not connected.", input });
     return answer({ status: "blocked", why: "What this tool needs is not connected or not switched on." }, true);

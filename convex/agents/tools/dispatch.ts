@@ -19,6 +19,10 @@ import { dispatchSettings } from "../../lib/dispatch/settings";
 import { runTool, type ToolName } from "../../lib/dispatch/tools";
 import { candidatesFor, currentCoverAction, jobApprovals, RUN_BACKUP, whenWords } from "../../lib/dispatch/workflow";
 import { staffing } from "../../lib/dispatch/crew";
+import { askTimezone, coverageLines, firstDate, MAX_VISITS, MAX_WEEKDAYS, recurringCoverage, strongest, WEEKDAY_NAMES } from "../../lib/dispatch/recurring";
+import { publishedCatalog } from "../../lib/services/store";
+import { figuresOf } from "../collab/evidence";
+import { addMessage, agentSpeaker } from "../collab/store";
 import type { Actor } from "../../lib/events";
 import { coverOwnedBy } from "../../lib/workflows/ownership";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
@@ -109,6 +113,74 @@ export const DISPATCH_TOOLS: AgentTool[] = [
   readTool("inspect_visit", "inspect_job", "Read a visit: status, time, skills it needs, who is on it, offers out, open coverage requests."),
   readTool("find_eligible_cleaners", "find_eligible_cleaners", "Rank the cleaners eligible for a visit, with the reasons, and list who is excluded by a hard rule and why."),
   readTool("read_offer_responses", "inspect_offer_responses", "Read the offers made for a visit and how each cleaner answered."),
+
+  defineTool({
+    name: "check_recurring_coverage",
+    agent: "dispatch",
+    description: `Check whether a crew is free for a visit that repeats every week, date by date, against everyone's hours, skills, area, time away, travel time and the visits and holds already on the schedule. Compare up to ${MAX_WEEKDAYS} weekdays at once. It holds and books nothing. The crew size must be known: ask for it if no record says it.`,
+    risk: "read",
+    input: {
+      type: "object",
+      properties: {
+        weekdays: { type: "array", minItems: 1, maxItems: MAX_WEEKDAYS, items: { type: "string", enum: [...WEEKDAY_NAMES] }, description: "The day first asked for, then any to compare." },
+        time: { type: "string", max: 5, description: 'When the visit starts, 24-hour, for example "09:00".' },
+        durationMinutes: { type: "number", integer: true, min: 30, max: 720 },
+        visits: { type: "number", integer: true, min: 1, max: MAX_VISITS, description: "How many weekly visits." },
+        crew: { type: "number", integer: true, min: 1, max: 12, optional: true, description: "Cleaners each visit needs. Leave out only when nobody has said." },
+        startDate: { type: "string", max: 10, optional: true, description: "The first day it could begin, YYYY-MM-DD. The next such day when left out." },
+        propertyId: { type: "string", max: 64, optional: true },
+        customerId: { type: "string", max: 64, optional: true },
+        postalCode: { type: "string", max: 12, optional: true, description: "Where it is, when there is no property on record." },
+        service: { type: "string", max: 80, optional: true },
+        skills: { type: "array", optional: true, maxItems: 6, items: { type: "string", max: 60 } },
+        preferredCleanerIds: { type: "array", optional: true, maxItems: 4, items: { type: "string", max: 64 } },
+      },
+    },
+    async execute(ctx, input) {
+      const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(input.time));
+      if (!time) return { ok: false, why: 'Give the time as 24-hour clock, for example "09:00".' };
+      const property = input.propertyId ? await own(ctx, "properties", input.propertyId) : null;
+      if (input.propertyId && !property) return { ok: false, why: "There is no such property." };
+      const customer = input.customerId ? await own(ctx, "customers", input.customerId) : null;
+      if (input.customerId && !customer) return { ok: false, why: "There is no such customer." };
+      const postalCode = property?.address.postalCode ?? (input.postalCode ? String(input.postalCode) : null);
+      if (!postalCode) return { ok: false, why: "Where the visit is isn't known. Name the property or its postal code." };
+      const weekdays = [...new Set((input.weekdays as string[]).map((day) => WEEKDAY_NAMES.indexOf(day as (typeof WEEKDAY_NAMES)[number])))];
+      const timezone = await askTimezone(ctx, ctx.company, property?._id);
+      // A service on record brings its own skills. Its usual crew is what it usually takes, not what this visit was agreed at.
+      const named = input.service ? (await publishedCatalog(ctx, ctx.company._id)).find((row) => row.service.name.toLowerCase() === String(input.service).toLowerCase()) : undefined;
+      const crew = input.crew as number | undefined;
+      if (crew === undefined) return { ok: false, why: `The crew size isn't known, and the answer depends on it.${named ? ` The published service usually takes ${named.version.spec.team.crewSize}; that is a usual size, not what was agreed.` : ""} Ask for it with request_clarification (field "crew size").` };
+      const startDate = input.startDate ? String(input.startDate) : firstDate(weekdays, timezone, ctx.now);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return { ok: false, why: "Give the start date as YYYY-MM-DD." };
+      const preferred = [];
+      for (const id of (input.preferredCleanerIds as string[] | undefined) ?? []) {
+        const row = await own(ctx, "cleaners", id);
+        if (row) preferred.push(row._id);
+      }
+      const check = await recurringCoverage(ctx, ctx.company, { postalCode, skills: [...new Set([...((input.skills as string[] | undefined) ?? []), ...(named?.version.spec.team.skills ?? [])])], ...(input.service ? { service: String(input.service) } : {}), startDate, weekdays, minute: Number(time[1]) * 60 + Number(time[2]), durationMinutes: Number(input.durationMinutes), visits: Number(input.visits), crew, timezone, ...(customer ? { customerId: customer._id } : {}), ...(property ? { propertyId: property._id } : {}), ...(preferred.length ? { preferredCleanerIds: preferred } : {}) }, ctx.now);
+      const lines = coverageLines(check);
+      const best = strongest(check.options);
+      const collab = ctx.run.collab;
+      // For a question from another agent the check is kept with it, so the answer can be checked again before it is used.
+      if (collab?.role === "answer" && collab.requestId) {
+        const request = await ctx.db.get(collab.requestId);
+        if (request && request.revision === collab.revision) await addMessage(ctx, collab.conversationId, { kind: "check", from: agentSpeaker(ctx.run.agent), request, text: lines.join("\n"), check, runId: ctx.run._id });
+      }
+      return {
+        ok: true,
+        summary: check.options.map((option) => `${option.label}: ${option.covered} of ${option.outOf}`).join("; "),
+        result: {
+          crew,
+          findings: Object.fromEntries([...figuresOf(check)].map(([name, figure]) => [name, figure])),
+          days: check.options.map((option) => ({ day: option.label, fullCrewOn: option.covered, of: option.outOf, notConfirmed: option.unverified, freeForEveryDate: option.sameLead.map((person) => person.name), gaps: option.dates.filter((row) => row.state !== "covered").map((row) => ({ date: row.date, state: row.state, short: row.short, why: row.why, conflicts: row.conflicts })) })),
+          stronger: best ? best.label : null,
+          note: "This is who is free now. Nobody has accepted, and nothing is held or booked.",
+        },
+        display: [{ kind: "records", title: `Crew of ${crew}, ${Number(input.visits)} visits`, items: check.options.map((option) => ({ title: option.label, subtitle: option.sameLead.length ? `Same lead possible: ${option.sameLead[0].name}` : "No one is free for every date", badge: `${option.covered} of ${option.outOf}` })) }],
+      };
+    },
+  }),
 
   offerTool("offer_visit", "dispatch.request_acceptance", "Send the first offer for a visit nobody has been asked about yet."),
   offerTool("offer_replacement", "dispatch.send_replacement_offer", "Offer a visit to the next cleaner after one said no or did not answer."),

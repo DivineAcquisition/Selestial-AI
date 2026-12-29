@@ -223,7 +223,7 @@ export const READABLE = [
 export const WHOLE = [
   "branches",
   "agentRuntimeCompany", "agentRuntimeSettings", "agreementTemplateVersions", "agreementTemplates", "bookingExperienceVersions",
-  "bookingExperiences", "bookingImages", "bookingSettings", "checklistTemplates", "companyFacts", "companyKnowledge", "companySetups",
+  "bookingExperiences", "bookingImages", "bookingSettings", "checklistTemplates", "collaborationSettings", "companyFacts", "companyKnowledge", "companySetups",
   "complianceProfiles", "consentDisclosures", "customWorkflowRevisions", "customWorkflows", "emailDomains", "emailSenders", "emailSettings",
   "expenseRules", "financeSettings", "googleSettings", "impactAssumptions", "knowledgeCollections", "knowledgeEntries", "knowledgePassages",
   "knowledgeSources", "knowledgeVersions", "objectiveSettings", "onboardingConfigs", "payReleaseSettings", "performanceGoals", "permissions",
@@ -238,7 +238,7 @@ export const HIDDEN_WHOLE = [
 ] as const;
 
 export const HIDDEN = [
-  "agentAccessRequests", "agentHandoffs", "agentMemories", "agentRoutines", "agentRunSteps", "agentRuns", "aiExecutions", "aiUsage",
+  "agentAccessRequests", "agentContinuations", "agentConversationLinks", "agentConversationMessages", "agentConversations", "agentHandoffs", "agentMemories", "agentRequests", "agentRoutines", "agentRunSteps", "agentRuns", "agentSubscriptions", "aiExecutions", "aiUsage",
   "allowanceReservations", "apiIdempotency", "apiRecords", "apiRequests", "applicantAttachments", "applicantBriefChanges", "applicantBriefs",
   "applicantDocumentLinks", "applicantDocumentReadings", "applicantDocuments", "applicantLinks", "applicants", "applicationFormVersions",
   "applications", "billingCardChecks", "billingCardSetups", "billingDisputes", "billingIntents", "billingInvoices", "billingProfiles",

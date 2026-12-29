@@ -328,6 +328,14 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentDailyUsage", "Daily counts of agent runs, sends and cost."),
   del("agentRoutines", "Work an agent repeats on a schedule someone asked for: its note, how often and until when."),
   del("agentMemories", "What agents remember about the company and its customers, applicants and cleaners, and the Owner's notes."),
+  // Agents' shared work (convex/agents/collab/schema.ts).
+  del("agentConversations", "Work agents did together: what it was about, who may see it, the limits set on it and how it ended."),
+  del("agentConversationLinks", "Which records each piece of shared work is about."),
+  del("agentRequests", "Questions agents asked one another, who owed the next step, and how each ended."),
+  del("agentConversationMessages", "What agents and people said in shared work, with what each answer was checked against."),
+  del("agentContinuations", "Which waiting work each answer went back to."),
+  del("agentSubscriptions", "Changes to a record an agent asked to be told about, and until when."),
+  del("collaborationSettings", "Whether agents may work together for the company, its budget and notices, and who switched it."),
   // The intelligence layer (convex/intelligence/schema.ts).
   del("situations", "Situations found across the business (such as not enough cleaner time), with the forecast behind them."),
   del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),

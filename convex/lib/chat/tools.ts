@@ -124,6 +124,8 @@ export type ChatTool = {
   alsoIn?: readonly ("recruiter" | "marketing")[];
   /** The access area the tool reads or changes. Recruiter's tools are Recruiting unless they say otherwise. */
   area?: Area;
+  /** Offered only while agents may work together for the company (agents/collab/settings.ts). It checks that again itself. */
+  together?: true;
   /** The person approves the exact preview before anything happens. */
   confirm?: boolean;
   /** For a `confirm` tool: what approving will do, bound to the state it was shown for. */
@@ -1109,14 +1111,14 @@ export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
-export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember): ChatTool[] {
-  return ALL.filter((tool) => (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (member ? areaBlock(member, role, tool) === null : !tool.power || mayWorkflow({}, role, tool.power)));
+export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember, together = false): ChatTool[] {
+  return ALL.filter((tool) => (together || !tool.together) && (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (member ? areaBlock(member, role, tool) === null : !tool.power || mayWorkflow({}, role, tool.power)));
 }
 
 /** The tool definitions a model is given. */
-export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember) {
+export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember, together = false) {
   return [
-    ...toolsFor(role, company, only, member).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
+    ...toolsFor(role, company, only, member, together).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
     { name: ASK_FOLLOWUP.name, description: ASK_FOLLOWUP.description, input_schema: jsonSchema(ASK_FOLLOWUP.input) },
   ];
 }

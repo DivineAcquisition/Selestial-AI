@@ -21,6 +21,10 @@ import { RETENTION_TOOLS } from "../tools/retention";
 import { SALES_TOOLS } from "../tools/sales";
 import { SHARED_TOOLS } from "../tools/shared";
 import { WORKSPACE_TOOLS } from "../tools/workspace";
+import { STAFFING_TOOLS } from "../tools/staffing";
+import { COLLAB_TOOLS } from "../collab/tools";
+import { REPLY_TOOLS } from "../collab/restrictions";
+import { ONE_WAY_ASK } from "../tools/workspace";
 import { SUBMIT_SECTION } from "../../lib/objectives/research";
 import { READ_RESEARCH, researchTool } from "../../lib/research/tools";
 import { jsonSchema } from "../../lib/chat/fields";
@@ -54,7 +58,7 @@ function recruiterTools(): AgentTool[] {
 
 export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
   // Recruiter prepares its own hiring setup from its chat, with the same actions Company Chat uses.
-  recruiter: [...recruiterTools(), ...RECRUITER_RECORD_TOOLS, appActionTool("recruiter")],
+  recruiter: [...recruiterTools(), ...RECRUITER_RECORD_TOOLS, ...STAFFING_TOOLS, appActionTool("recruiter")],
   // Selestial's actions under each agent's own catalog action (tools/appActions.ts).
   // Each lane's own setup from its chat (the Owner's decision of December 11, 2026), as the person who asked and always
   // through approval of the exact preview (tools/configuration.ts): services for Sales, its rules for Dispatch, messaging,
@@ -79,7 +83,7 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
 
 function ownTools(agent: Agent): AgentTool[] {
   // submit_assessment_section: any agent working on an assessment objective hands in its section (lib/objectives/research.ts).
-  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS, SUBMIT_SECTION, READ_RESEARCH];
+  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...COLLAB_TOOLS, ...MEMORY_TOOLS, SUBMIT_SECTION, READ_RESEARCH];
 }
 
 /**
@@ -111,10 +115,10 @@ export function lentTools(agent: Agent): AgentTool[] {
 
 const lentCache = new Map<Agent, AgentTool>();
 
-function lendingTool(agent: Agent): AgentTool {
-  const cached = lentCache.get(agent);
+function lendingTool(agent: Agent, readOnly = false): AgentTool {
+  const cached = readOnly ? undefined : lentCache.get(agent);
   if (cached) return cached;
-  const tools = lentTools(agent);
+  const tools = lentTools(agent).filter((tool) => !readOnly || tool.risk === "read");
   const line = (tool: AgentTool) => {
     const args = Object.entries(tool.input.properties).map(([key, field]) => `${key}${field.optional ? "?" : ""}`);
     const label = tool.agent === "any" ? "" : `${AGENT_PROFILES[tool.agent].name}: `;
@@ -135,7 +139,7 @@ function lendingTool(agent: Agent): AgentTool {
     // Never run itself: the gate runs the tool it names (runtime/gate.ts lentCall).
     execute: async () => ({ ok: false, why: "Call the tool through use_agent_tool." }),
   };
-  lentCache.set(agent, tool);
+  if (!readOnly) lentCache.set(agent, tool);
   return tool;
 }
 
@@ -158,6 +162,17 @@ export function lentCall(agent: Agent, input: unknown): { ok: true; tool: AgentT
 
 export function toolsFor(agent: Agent): AgentTool[] {
   return [...ownTools(agent), lendingTool(agent)];
+}
+
+/**
+ * What this run's model is shown. The tools for working together only while that is on for the company; asking an agent
+ * one way, as before, while it is off. A run answering another agent's question sees look-ups and the ways to reply: the
+ * gate refuses the rest anyway (collab/restrictions.ts), and not offering them saves it trying.
+ */
+export function offeredTools(agent: Agent, options: { together: boolean; readOnly?: boolean }): AgentTool[] {
+  const own = ownTools(agent).flatMap((tool) => (options.together || !tool.together ? [!options.together && tool.name === "ask_agent" ? ONE_WAY_ASK(tool) : tool] : []));
+  if (!options.readOnly) return [...own, lendingTool(agent)];
+  return [...own.filter((tool) => tool.risk === "read" || REPLY_TOOLS.has(tool.name)), lendingTool(agent, true)];
 }
 
 export function toolFor(agent: Agent, name: string): AgentTool | undefined {

@@ -11,6 +11,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
 import { isActive, SYSTEM } from "./applications";
+import { redactAbout } from "../../agents/collab/erase";
 import { removeBriefRecords } from "./briefRecords";
 import { applicationLinks, revokeApplicantLink } from "./links";
 import { applicationMessages } from "./outbox";
@@ -36,6 +37,7 @@ export async function redactApplication(ctx: MutationCtx, application: Doc<"appl
   for (const row of await ctx.db.query("interviews").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(50)) {
     if (row.feedback) await ctx.db.patch(row._id, { feedback: { ...row.feedback, notes: "[removed]" } });
   }
+  await redactAbout(ctx, application.companyId, `applications:${application._id}`);
   for (const link of await applicationLinks(ctx, application)) await revokeApplicantLink(ctx, link, "The applicant's details were removed.", actor);
   await ctx.db.patch(application._id, { contact: { status: "missing", evidence: [] }, facts: [], roleSeen: undefined, sourceApplicationId: undefined, nextAction: undefined, redactedAt: Date.now(), retainUntil: undefined });
   await recordEvent(ctx, { companyId: application.companyId, type: "application.details_removed", actor, subject: { table: "applications", id: application._id } });

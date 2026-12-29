@@ -5,6 +5,8 @@
  *
  * Every step is written to a deletion record with what it did, and what was kept and why.
  */
+import { redactAbout, scrubShared } from "../../agents/collab/erase";
+import { endWatchesOn } from "../../agents/collab/subscriptions";
 import { eraseFromKnowledge } from "../knowledge/erase";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -106,7 +108,8 @@ export async function scrubName(ctx: Ctx, name: string, replacement: string): Pr
       changed += 1;
     }
   }
-  return changed;
+  // A schedule check names who was free, whichever customer it was for.
+  return changed + (await scrubShared(ctx, ctx.companyId, (text) => replaceName(text, full, replacement)!));
 }
 
 /**
@@ -459,6 +462,8 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   }
   steps.push({ step: "Visit instructions", state: "done", detail: `Instructions removed from ${cleared} visit${cleared === 1 ? "" : "s"}.` });
 
+  const shared = await redactAbout(ctx, ctx.companyId, `customers:${customer._id}`);
+  steps.push({ step: "Agents' shared work", state: "done", detail: `The words were removed from ${shared} conversation${shared === 1 ? "" : "s"} between agents about them.` });
   const scrubbed = await scrubName(ctx, name, ERASED_CUSTOMER);
   steps.push({ step: "Name in tasks and approvals", state: "done", detail: `The name was replaced in ${scrubbed} task${scrubbed === 1 ? "" : "s"}, approval${scrubbed === 1 ? "" : "s"} or coverage note${scrubbed === 1 ? "" : "s"}.` });
 
@@ -783,6 +788,9 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
 
   await eraseFromKnowledge(ctx, { companyId: ctx.companyId, name, replacement: ERASED_CLEANER, records: [cleaner._id], ownWords: false });
   steps.push({ step: "Company Knowledge", state: "done", detail: "The name is being replaced in knowledge records, a few hundred at a time. Instructions the cleaner suggested stay, as the company's." });
+  const shared = await redactAbout(ctx, ctx.companyId, `cleaners:${cleaner._id}`);
+  await endWatchesOn(ctx, ctx.companyId, `cleaners:${cleaner._id}`, "The cleaner's details were erased.");
+  steps.push({ step: "Agents' shared work", state: "done", detail: `The words were removed from ${shared} conversation${shared === 1 ? "" : "s"} between agents about them.` });
   const scrubbed = await scrubName(ctx, name, ERASED_CLEANER);
   steps.push({ step: "Name in tasks and approvals", state: "done", detail: `The name was replaced in ${scrubbed} task${scrubbed === 1 ? "" : "s"}, approval${scrubbed === 1 ? "" : "s"} or coverage note${scrubbed === 1 ? "" : "s"}.` });
 

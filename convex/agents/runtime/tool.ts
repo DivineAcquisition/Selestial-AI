@@ -80,7 +80,9 @@ export type Display =
     }
   | { kind: "images"; title?: string; storageIds: Id<"_storage">[] }
   /** A configuration plan (lib/plans): the card opens the plan panel, where the person reviews and approves it. */
-  | { kind: "plan"; planId: Id<"configurationPlans"> };
+  | { kind: "plan"; planId: Id<"configurationPlans"> }
+  /** Shared work with other agents (agents/collab): the card reads it live, for whoever may see it. */
+  | { kind: "collab"; conversationId: Id<"agentConversations"> };
 
 /** The most pictures one tool result shows the model. */
 export const MAX_TOOL_IMAGES = 10;
@@ -112,6 +114,8 @@ export type AgentTool = {
    */
   actions?: readonly string[];
   integration?: IntegrationId;
+  /** Offered, and usable, only while agents may work together for the company (agents/collab/settings.ts). */
+  together?: true;
   /** Hidden from the model unless this returns true (an integration not connected, a feature off). */
   available?: (ctx: MutationCtx, company: Doc<"companies">) => Promise<boolean>;
   review?: (ctx: ToolCtx, input: Record<string, unknown>) => Promise<Review>;
