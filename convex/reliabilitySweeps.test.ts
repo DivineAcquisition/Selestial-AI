@@ -241,6 +241,18 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     expect(await t.run((ctx) => ctx.db.get(testId!))).toMatchObject({ status: "ended", endReason: "full_length" });
   });
 
+  it("reads a customer's message to Care that waits right behind a thousand of a company that paused it", async () => {
+    const t = start();
+    const [paused, other] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    await t.run((ctx) => ctx.db.patch(paused.companyId, { pausedAgents: ["customer-care"] }));
+    const run = { kind: "read" as const, status: "queued" as const, attempts: 0 };
+    await rows(t, "careRuns", 1000, (i) => ({ ...run, companyId: paused.companyId, key: `paused-${i}`, queuedAt: NOW - DAY + i }));
+    const [runId] = await rows(t, "careRuns", 1, () => ({ ...run, companyId: other.companyId, key: "waiting", queuedAt: NOW - HOUR }));
+    await t.mutation(internal.clientCareWork.sweep, {});
+    await runSteps(t, { "clientCareWork:sweepFrom": internal.clientCareWork.sweepFrom });
+    expect(await asked(t, "clientCareWork:read")).toEqual([{ runId }]);
+  });
+
   it("reads every custom email domain, past ones the email service never answers for", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
