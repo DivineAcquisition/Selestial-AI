@@ -56,6 +56,21 @@ Raw output: the script writes JSON when `CAPACITY_REPORT` is set.
    (`convex/lib/dispatch/reschedule.ts`), so an assignment's kept start follows its visit; the read takes a day
    either side and checks each visit itself, as the per-cleaner read already did.
 
+## Live Jobs and readiness at the 200-visit cap (December 29, 2026)
+
+Counted in the test harness, which counts lookups as Convex does (4,096 a call), not on a running backend. A visit used
+to cost Live Jobs 21 to 29 lookups, so a day failed at about 195 visits with one cleaner each, 160 with two and 140 with
+three. Dispatch › Operations failed at about 155 visits in the next 14 days with crews of three. Now, at 200 visits with
+crews of three:
+
+| Read | Before | Now |
+|---|---|---|
+| Live Jobs, the day (`fieldOps:day`) | 5,805, failed | 3,555; 3,999 with one cleaner in four late |
+| Ready for the next two weeks (`dispatchReadiness:upcoming`) | 5,257, failed | 2,160 |
+
+`convex/dispatchScale.test.ts` holds both under Convex's limits. The day has little room left at that size: anything
+more it reads for each visit has to be read for the day at once, or the day loaded in parts.
+
 ## Known limits (not fixed)
 
 1. **The cleaners directory is at the edge at the large size.** 974 ms cold at the client, of which about

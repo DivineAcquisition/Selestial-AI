@@ -78,12 +78,17 @@ export function whenWords(at: number, timezone: string): string {
 
 const WITH_YOU = "You are handling this visit yourself and it has no cleaner yet. Offer it to a cleaner, or hand it back to Dispatch.";
 
-/** Every approval Dispatch has raised for this job, across the cover tasks it has had. */
-export async function jobApprovals(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">): Promise<Doc<"approvals">[]> {
-  const tasks = await ctx.db
+/** Every time Dispatch set out to cover a visit, oldest first. */
+export async function coverTasks(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">): Promise<Doc<"tasks">[]> {
+  return ctx.db
     .query("tasks")
     .withIndex("by_company_key", (q) => q.eq("companyId", job.companyId).eq("key", coverKey(job._id)))
     .take(20);
+}
+
+/** Every approval Dispatch has raised for this job, across the cover tasks it has had. */
+export async function jobApprovals(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">, known?: Doc<"tasks">[]): Promise<Doc<"approvals">[]> {
+  const tasks = known ?? (await coverTasks(ctx, job));
   const out: Doc<"approvals">[] = [];
   for (const task of tasks) {
     out.push(
