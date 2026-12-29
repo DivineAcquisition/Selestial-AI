@@ -214,3 +214,18 @@ describe("automatic top-ups when the month turns", () => {
     expect(await automatic(s.t)).toHaveLength(1);
   });
 });
+
+describe("coming back from a page outside Selestial", () => {
+  it("looking at Stripe's billing portal, or adding a card, never reads as a payment confirmed", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    billing.seed(companyId, { plan: "operate", pastDue: true });
+    await sync(t, companyId);
+    for (const purpose of ["portal", "payment_method"] as const) {
+      const intentId = await as.mutation(api.billing.openBillingPortal, { companyId, purpose });
+      await settle(t);
+      expect(await as.query(api.billing.intent, { companyId, intentId })).toMatchObject({ stage: "done", url: expect.stringContaining("https://") });
+      expect(await as.query(api.billing.returning, { companyId, purchase: intentId })).toBeNull();
+    }
+  });
+});

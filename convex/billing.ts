@@ -1767,8 +1767,8 @@ export const openPurchases = ownerQuery({
 /**
  * The purchase an Owner just came back from a payment page for (?purchase=<id>), and whether billing has
  * confirmed it. Returning from the payment page proves nothing: this answers "confirmed" only once Autumn's own
- * record closed the purchase (the plan is active, or its paid invoice is there). An id from another company, or
- * one that isn't an id at all, answers null.
+ * record closed the purchase (the plan is active, or its paid invoice is there). An id from another company, one that
+ * isn't an id at all, and a visit where nothing was bought (Stripe's billing portal, the page that adds a card) answer null.
  */
 export const returning = ownerQuery({
   whileLocked: true,
@@ -1777,6 +1777,8 @@ export const returning = ownerQuery({
     const id = ctx.db.normalizeId("billingIntents", args.purchase.slice(0, 64));
     const row = id ? await ctx.db.get(id) : null;
     if (!row || row.companyId !== ctx.companyId) return null;
+    // The portal and the card page return here too. They finish without a payment, so there is none to call confirmed.
+    if (row.kind !== "plan_change" && row.kind !== "top_up" && row.kind !== "messaging_top_up") return null;
     const plan = verifiedPlan(ctx.company);
     const now = Date.now();
     const hostedView = row.hosted ? await checkoutView(ctx, row, await accountFor(ctx, ctx.companyId, row.env), false, now) : null;
