@@ -1,18 +1,20 @@
 /**
- * The Pay run browser checks' page: the real Finance › Team Pay › Pay run screen, mounted over the answers
- * convex/teamPayScreens.test.ts wrote through the real backend, with "convex/react" and "next/*" replaced by the
- * interaction harness's stand-ins (tests/interaction/mocks). Every change is recorded, never sent.
+ * The pay checks' page: the real Finance screen on its Team Pay section, or a contractor's own page, mounted over the answers
+ * convex/teamPayScreens.test.ts and convex/teamPayConnectScreens.test.ts wrote through the real backend, with "convex/react"
+ * and "next/*" replaced by the interaction harness's stand-ins (tests/interaction/mocks). Every change is recorded, never sent.
  */
-import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { CompanyProvider } from "@/components/app/company";
-import { PayRelease } from "@/components/app/finance/pay-release";
+import { FinanceScreen } from "@/components/app/finance/finance-screen";
+import { PortalPage } from "@/components/cleaner/portal-page";
 
-type Answers = Record<string, unknown> & { period: { from: string; to: string }; previews: Record<string, unknown>; reviews?: { ok: unknown; empty: unknown } };
-type HarnessWindow = Window & { __sets?: Record<string, Answers>; __answers?: Record<string, unknown> };
+type By = Record<string, unknown>;
+type Answers = By & { previews: By; overviews: By; earnings: By; people: By; payments: By; texts: By; reviews?: { ok: unknown; empty: unknown } };
+type HarnessWindow = Window & { __sets?: Record<string, Answers>; __answers?: By; __asked?: Record<string, unknown[]> };
 const w = window as HarnessWindow;
-const chosen = w.__sets![new URLSearchParams(location.search).get("answers") ?? "ready"];
+const asked = new URLSearchParams(location.search);
+const chosen = w.__sets![asked.get("answers") ?? "ready"];
 
 // Autopay's review answers as the backend did for these choices: complete, or with nobody and no limit chosen. The same
 // choices give the same answer object, as a real query does.
@@ -26,26 +28,30 @@ function reviewFor(args: { contractors: { capCents: number }[]; runLimitCents: n
 
 // What a review was last asked for, so a check can read who is in it. The recorded answers don't change with who is chosen.
 function note(name: string, args: unknown) {
-  const asked = ((w as HarnessWindow & { __asked?: Record<string, unknown[]> }).__asked ??= {});
-  (asked[name] ??= []).push(args);
+  ((w.__asked ??= {})[name] ??= []).push(args);
 }
 
-// A review answers for what was asked: now, a scheduled time, or paying them yourself.
 w.__answers = {
   // Bank transfers over Stripe Connect are open only to the companies in the connect sets.
   "connectPay:setup": { open: false, words: { words: "", next: "" } },
   ...chosen,
+  // A review answers for what was asked: now, a scheduled time, or paying them yourself.
   "payRelease:preview": (args: { route: string; scheduledLocal?: unknown }) => (note("payRelease:preview", args), args.route !== "live_provider" && args.route !== "connect" ? chosen.previews.outside : args.scheduledLocal ? chosen.previews.later : chosen.previews.now),
   "payAutopay:review": reviewFor,
+  "teamPay:overview": (args: { filter: string }) => chosen.overviews[args.filter],
+  "teamPay:earning": (args: { earningId: string }) => chosen.earnings[args.earningId],
+  "teamPay:cleaner": (args: { cleanerId: string }) => chosen.people[args.cleanerId] ?? null,
+  "teamPay:paymentPreview": (args: { cleanerId: string }) => chosen.payments[args.cleanerId],
+  "payTexts:preview": (args: { about: { kind: string; cleanerId?: string; paymentId?: string }; channel: string }) => chosen.texts[`${args.about.kind}:${args.about.cleanerId ?? args.about.paymentId}:${args.channel}`],
   "members:list": [{ id: "m1", name: "Owner", role: "owner", status: "active" }],
 };
 
-function Screen() {
-  const [period, setPeriod] = useState(chosen.period);
-  return <PayRelease period={period} onPeriod={setPeriod} />;
-}
 createRoot(document.getElementById("root")!).render(
-  <CompanyProvider company={{ companyId: "c" as never, name: "Harbor Cleaning", timezone: "America/Chicago", role: "owner" }}>
-    <Screen />
-  </CompanyProvider>,
+  asked.has("portal") ? (
+    <PortalPage token="t" />
+  ) : (
+    <CompanyProvider company={{ companyId: "c" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role: "owner" }}>
+      <FinanceScreen />
+    </CompanyProvider>
+  ),
 );

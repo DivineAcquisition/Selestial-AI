@@ -315,7 +315,7 @@ function selection(f: Facts, cleanerIds: Id<"cleaners">[]) {
   const recipients = chosen.filter((w) => w.eligible && w.readyCents > 0).map((w) => ({ worker: w, items: w.items.filter((i) => i.state === "ready" && i.owedCents > 0) }));
   const excluded = [
     ...chosen.filter((w) => !w.eligible || w.readyCents === 0).map((w) => ({ cleanerId: w.cleanerId, name: w.name, words: w.reasons[0]?.words ?? "Nothing ready to pay in this period.", resolve: w.reasons[0]?.resolve ?? null })),
-    ...chosen.flatMap((w) => w.items.filter((i) => i.state === "held" || (i.state === "review" && w.eligible)).map((i) => ({ cleanerId: w.cleanerId, name: `${w.name}, ${i.service} on ${i.date}`, words: i.why ?? "Not ready.", resolve: i.state === "review" ? "Approve it in Team Pay." : "Resume the pause to include it." }))),
+    ...chosen.flatMap((w) => w.items.filter((i) => i.state === "held" || (i.state === "review" && w.eligible)).map((i) => ({ cleanerId: w.cleanerId, name: `${w.name}, ${i.service} on ${dayWords(i.date)}`, words: i.why ?? "Not ready.", resolve: i.state === "review" ? null : "Resume the pause to include it." }))),
   ];
   const unknown = cleanerIds.filter((id) => !f.workers.some((w) => w.cleanerId === id));
   return { recipients, excluded, unknown };

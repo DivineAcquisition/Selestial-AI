@@ -50,7 +50,8 @@ export function trunkRibbons(panel: Box, items: readonly FlowItem[], gutter: num
   const room = gutter - 24;
   const thin = Math.min(1.5, room / Math.max(1, items.length));
   const raw = items.map((i) => Math.max(thin, (i.cents / total) * room));
-  const fit = Math.min(1, room / raw.reduce((s, r) => s + r, 0));
+  // One or two people would make it a slab: everyone is drawn thinner together, so they still compare.
+  const fit = Math.min(1, room / raw.reduce((s, r) => s + r, 0), (room * 0.55) / Math.max(...raw, 1));
   let right = panel.x + 8 + room;
   return items.map((item, i) => {
     const size = raw[i] * fit, x = right - size / 2;

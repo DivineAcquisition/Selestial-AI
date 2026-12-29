@@ -177,6 +177,8 @@ export const overview = ownerQuery({
         approvedUnpaidCents: sum(approved, (e) => e.totalCents ?? 0) + lateTips,
         startedCents: started.reduce((s, e) => s + (e.approved?.totalCents ?? e.totalCents ?? 0), 0),
         paidThisMonthCents: paidThisMonth.filter((p) => (p.paidAt ?? p.createdAt) >= monthStart).reduce((s, p) => s + p.amountCents, 0),
+        /** How many people those payments went to. */
+        paidThisMonthPeople: new Set(paidThisMonth.filter((p) => (p.paidAt ?? p.createdAt) >= monthStart).map((p) => p.cleanerId)).size,
       },
       owed: [...owedBy.values()].sort((a, b) => b.cents - a.cents),
       // Workers supplied by a subcontractor company carry no pay terms of their own, so they aren't "missing" pay.
@@ -213,8 +215,10 @@ export const earning = ownerQuery({
       .order("desc")
       .take(30);
     const row = await earningRow(ctx, earning, tz, new Map());
+    const crew = (await ctx.db.query("earnings").withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id)).take(50)).filter((e) => e.status !== "void");
     return {
       ...row,
+      split: await splitOf(ctx, job, crew),
       engagement: cleaner?.engagement ?? "contractor",
       currentPay: payMethodWords(cleaner?.pay, ctx.company.payTiers),
       payUsedDiffers: earning.payUsed !== undefined && cleaner !== null && !samePay(earning.payUsed, payUsedFor(cleaner, ctx.company.payTiers ?? [])),
@@ -230,6 +234,22 @@ export const earning = ownerQuery({
     };
   },
 });
+
+/**
+ * Where a job's own money goes: its price and any tip, each cleaner's pay, and what is left for the company before its other
+ * costs. Null when the job has no price or someone's pay isn't worked out yet: nothing here is guessed.
+ */
+async function splitOf(ctx: QueryCtx, job: Doc<"jobs">, crew: Doc<"earnings">[]) {
+  if (job.priceCents === undefined || crew.length === 0 || crew.some((e) => e.totalCents === null)) return null;
+  const tipCents = crew.reduce((s, e) => s + e.tipCents, 0);
+  const paid = crew.reduce((s, e) => s + e.totalCents!, 0);
+  return {
+    priceCents: job.priceCents,
+    tipCents,
+    crew: await Promise.all(crew.map(async (e) => ({ earningId: e._id, name: (await ctx.db.get(e.cleanerId))?.name ?? "Cleaner", cents: e.totalCents! }))),
+    keepCents: job.priceCents + tipCents - paid,
+  };
+}
 
 /** One cleaner: their pay method, what they are owed, their recent earnings and payments, and their statement link. */
 export const cleaner = ownerQuery({
@@ -257,8 +277,14 @@ export const cleaner = ownerQuery({
     for (const e of earnings) if (e.status !== "void") rows.push(await earningRow(ctx, e, tz, cache));
     const link = await liveStatementLink(ctx, ctx.companyId, cleaner._id);
     const token = link ? await statementToken(link) : null;
+    const today = localDateKey(Date.now(), tz);
+    const yearStart = startOfLocalDate(`${today.slice(0, 4)}-01-01`, tz);
+    const thisYear = all.filter((e) => e.jobStartsAt >= yearStart && (e.status === "approved" || e.status === "payment_started" || e.status === "paid"));
     return {
       id: cleaner._id,
+      today,
+      /** Approved pay for this year's jobs. Null when there are more jobs than one look holds, instead of a figure that leaves some out. */
+      yearCents: all.length === 1500 && all.at(-1)!.jobStartsAt >= yearStart ? null : thisYear.reduce((s, e) => s + (e.totalCents ?? 0), 0),
       name: cleaner.name,
       engagement: cleaner.engagement,
       pay: cleaner.pay ?? null,
@@ -266,7 +292,7 @@ export const cleaner = ownerQuery({
       tiers: (ctx.company.payTiers ?? []).filter((t) => !t.archived),
       owedCents: rows.reduce((s, r) => s + r.owedCents, 0),
       rows,
-      payments: payments.map((p) => ({ id: p._id, status: p.status, method: METHOD_WORDS[p.method], amountCents: p.amountCents, paidOn: p.paidOn ?? null, startedAt: p.startedAt, reference: p.reference ?? null, jobs: p.parts.length, canceled: p.canceled ? p.canceled.reason : null })),
+      payments: payments.map((p) => ({ id: p._id, status: p.status, method: METHOD_WORDS[p.method], amountCents: p.amountCents, paidOn: p.paidOn ?? null, startedAt: p.startedAt, reference: p.reference ?? null, jobs: p.parts.length, canceled: p.canceled ? p.canceled.reason : null, /** The run it was paid in, and whether it was sent from here instead of by hand. */ batchId: p.batchId ?? null, sent: p.provider !== undefined })),
       statement: { configured: statementLinksConfigured(), url: token ? statementUrl(token) : null, expiresAt: link?.expiresAt ?? null, issuedAt: link?.issuedAt ?? null },
       channels: { sms: await canSendTo(ctx, ctx.companyId, cleaner, "sms"), email: await canSendTo(ctx, ctx.companyId, cleaner, "email") },
     };

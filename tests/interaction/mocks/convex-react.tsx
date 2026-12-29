@@ -95,6 +95,8 @@ export function useConvex() {
 export function useConvexAuth() {
   return { isLoading: false, isAuthenticated: true };
 }
+/** The cleaner pages make their own client. Nothing here connects anywhere. */
+export class ConvexReactClient {}
 export function ConvexProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }

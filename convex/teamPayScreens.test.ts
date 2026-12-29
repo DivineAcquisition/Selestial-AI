@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { achCompany, AFTER, approveAll, directDeposit, HOUR, later, MIN, PERIOD, runDue, worked, type AchCompany } from "../tests/achHarness";
 import { company, dispatchCleaner, start } from "../tests/harness";
+import { payPages, withoutLinks } from "../tests/payPagesHarness";
 import type { Id } from "./_generated/dataModel";
 import { api, internal } from "./_generated/api";
 import { localMoment } from "./lib/finance/release";
@@ -17,6 +18,8 @@ import { localMoment } from "./lib/finance/release";
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(AFTER);
+  vi.stubEnv("ACTION_LINK_SECRET", "test-link-secret-that-is-long-enough-to-use");
+  vi.stubEnv("LINK_ORIGIN", "https://link.selestial.test");
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -46,6 +49,7 @@ async function answers(s: AchCompany, who?: Id<"cleaners">[]) {
     "payAch:setup": await s.as.query(api.payAch.setup, { companyId: s.companyId, asOf: Date.now() }),
     "payRelease:batches": await s.runs(),
     "payAutopay:panel": await s.as.query(api.payAutopay.panel, { companyId: s.companyId, asOf: Date.now() }),
+    ...(await payPages(s.t, s.as, s.companyId)),
     previews: {
       now: await s.as.query(api.payRelease.preview, args),
       later: await s.as.query(api.payRelease.preview, { ...args, scheduledLocal: local }),
@@ -60,7 +64,7 @@ describe("Pay run screens", () => {
 
     const t = start();
     const { as, companyId } = await company(t, "owner-new", "Harbor Cleaning");
-    out.unconnected = { now: Date.now(), period: PERIOD, "payRelease:view": await as.query(api.payRelease.view, { companyId, ...PERIOD, asOf: Date.now() }), "payAch:setup": await as.query(api.payAch.setup, { companyId, asOf: Date.now() }), "payRelease:batches": [], "payAutopay:panel": await as.query(api.payAutopay.panel, { companyId, asOf: Date.now() }), previews: {} };
+    out.unconnected = { now: Date.now(), period: PERIOD, "payRelease:view": await as.query(api.payRelease.view, { companyId, ...PERIOD, asOf: Date.now() }), "payAch:setup": await as.query(api.payAch.setup, { companyId, asOf: Date.now() }), "payRelease:batches": [], "payAutopay:panel": await as.query(api.payAutopay.panel, { companyId, asOf: Date.now() }), ...(await payPages(t, as, companyId)), previews: {} };
 
     // $584.00 cleared, two contractors ready.
     const ready = await achCompany({ availableCents: 58400 });
@@ -209,6 +213,6 @@ describe("Pay run screens", () => {
     const text = JSON.stringify(out);
     expect(text).not.toMatch(/rk_test|110000000|acct_|usba_|poi_test_|fa_test_alpha/);
     const file = process.env.TEAM_PAY_SCREENS_OUT;
-    if (file) writeFileSync(file, `${JSON.stringify(out, null, 1)}\n`);
+    if (file) writeFileSync(file, withoutLinks(`${JSON.stringify(out, null, 1)}\n`));
   });
 });
