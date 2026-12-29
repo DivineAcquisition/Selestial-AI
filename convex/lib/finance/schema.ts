@@ -193,7 +193,8 @@ export const payoutStateValidator = v.union(...PAYOUT_STATES.map((s) => v.litera
  */
 export const COLLECTION_STATES = ["ready", "asked", "processing", "held", "paying", "returning", "done", "failed"] as const;
 export const connectCollectionValidator = v.object({
-  mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), customer: v.string(), bank: v.string(), mandate: v.string(), last4: v.string(), bankName: v.string(),
+  /** Where this run was approved, and the Stripe account its money is in. With any other set up, it waits. */
+  mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), stripeAccount: v.string(), customer: v.string(), bank: v.string(), mandate: v.string(), last4: v.string(), bankName: v.string(),
   /** What the bank is charged: the contractors' pay and `fee`. */
   cents: v.number(),
   /** On top of the pay (connectFees.ts): the transfer fee, what Stripe charges to pay these contractors, and what earlier runs left. Selestial's, once the charge clears. */

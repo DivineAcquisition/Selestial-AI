@@ -4,6 +4,7 @@ import { api, internal } from "./_generated/api";
 import { AFTER, approveAll, DAY, directDeposit, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
 import { connectCompany, paidOut, PAY_KEY, type ConnectCompany } from "../tests/connectPayHarness";
 import type { Behavior } from "../tests/fakeStripeConnect";
+import { fakeStripeConnect } from "../tests/fakeStripeConnect";
 import { dispatchCleaner } from "../tests/harness";
 import type { Id } from "./_generated/dataModel";
 
@@ -73,6 +74,7 @@ describe("off until it is opened, and never on the wrong key", () => {
     ["a live key outside production", () => vi.stubEnv("CONNECT_PAY_KEY", PAY_KEY.replace("test", "live"))],
     ["test money on the live deployment", () => vi.stubEnv("CONNECT_PAY_LIVE_URL", process.env.CONVEX_CLOUD_URL!)],
     ["something that isn't a key", () => vi.stubEnv("CONNECT_PAY_KEY", "whsec_nope")],
+    ["a key that doesn't say whose account it is", () => vi.stubEnv("CONNECT_PAY_KEY", "sk_test_an_older_key")],
   ];
   it.each(cases)("%s: nothing can be approved and Stripe is never called", async (_, change) => {
     const s = await connectCompany();
@@ -756,6 +758,92 @@ describe("a run is never left standing with the company's money in it", () => {
     vi.stubEnv("CONNECT_PAY_SEND", "test");
     await s.finish(batchId);
     expect(await s.incidents()).toEqual([]);
+  });
+});
+
+describe("a run is only followed up in the Stripe account it was charged in", () => {
+  /** Another real account, with the key to it. Asked about this company's run, it truthfully knows nothing. */
+  const elsewhere = () => {
+    const other = fakeStripeConnect();
+    return { other, swap: () => { vi.stubEnv("CONNECT_PAY_KEY", PAY_KEY.replace("51ContractorPay00", "51SomebodyElses00")); vi.stubGlobal("fetch", other.request); } };
+  };
+  const back = (s: ConnectCompany) => { vi.stubEnv("CONNECT_PAY_KEY", PAY_KEY); vi.stubGlobal("fetch", s.stripe.request); };
+
+  it.each([["another account's", (swap: () => void) => swap()], ["one that can't be read", (swap: () => void) => { swap(); vi.stubEnv("CONNECT_PAY_KEY", "sk_test_an_older_key"); }]] as const)("the key becomes %s while the charge has no answer: it is never taken for a charge that wasn't made", async (_, change) => {
+    const s = await connectCompany();
+    s.stripe.world.next.set("payment_intents", ["lost"]);
+    const { other, swap } = elsewhere();
+    s.stripe.world.before = ({ method, path }) => { if (method === "GET" && path === "payment_intents") throw new TypeError("fetch failed"); };
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    expect((await collection(s, batchId)).state).toBe("asked");
+    expect(s.stripe.world.charges.size).toBe(1);
+    change(swap);
+    await later(s.t, 2 * DAY, HOUR);
+    expect((await collection(s, batchId)).state).toBe("asked");
+    expect(other.world.calls).toEqual([]);
+    expect(await s.ready(s.ana), "still set aside: the bank was charged").toBe(0);
+    expect(await s.incidents()).toContain("contractor_pay_stuck");
+    // The right key again: the charge is found, and everything carries on.
+    s.stripe.world.before = null;
+    back(s);
+    await later(s.t, 2 * HOUR, 30 * MIN);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(s.stripe.world.charges.size).toBe(1);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
+  });
+
+  it("the key changes in the middle of a question: the other account's answer is thrown away", async () => {
+    const s = await connectCompany();
+    const { other, swap } = elsewhere();
+    s.stripe.world.next.set("payment_intents", ["lost"]);
+    let hidden = true;
+    s.stripe.world.before = ({ method, path }) => { if (hidden && method === "GET" && path === "payment_intents") throw new TypeError("fetch failed"); };
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    hidden = false;
+    // The next request is made after the run was taken with the right key, and lands in the other account.
+    other.world.next.set("payment_intents", ["refuse", "refuse"]);
+    vi.stubGlobal("fetch", (...args: Parameters<typeof fetch>) => { swap(); return other.request(...args); });
+    await later(s.t, 10 * MIN, MIN);
+    expect(other.world.calls.length).toBeGreaterThan(0);
+    expect((await collection(s, batchId)).state).toBe("asked");
+    expect(await s.ready(s.ana)).toBe(0);
+    back(s);
+    await later(s.t, 2 * HOUR, 30 * MIN);
+    expect((await collection(s, batchId)).state).toBe("processing");
+    expect(s.stripe.world.charges.size).toBe(1);
+  });
+
+  it.each(["ready", "processing", "held", "paying", "returning", "done"] as const)("while it is %s, nothing is asked of the other account", async (state) => {
+    const s = await connectCompany();
+    const { other, swap } = elsewhere();
+    const { batchId } = await s.approve(state === "ready" ? { at: AFTER + HOUR } : {});
+    await runDue(s.t);
+    if (state === "returning") await s.cancel(batchId);
+    if (["held", "paying", "returning", "done"].includes(state)) {
+      const payFrom = await s.clearAndWait(batchId);
+      if (state !== "held") {
+        // Stopped just before it moves on, so the change of key is met in exactly this state.
+        if (state !== "done") vi.stubEnv("CONNECT_PAY_SEND", "");
+        await s.at(payFrom + MIN);
+        if (state === "done") await s.finish(batchId);
+      }
+    }
+    expect((await collection(s, batchId)).state).toBe(state);
+    swap();
+    vi.stubEnv("CONNECT_PAY_SEND", "test");
+    const asked = s.stripe.world.calls.length;
+    await later(s.t, 2 * DAY, 3 * HOUR);
+    expect([other.world.calls.length, s.stripe.world.calls.length - asked]).toEqual([0, 0]);
+    if (state === "ready") return expect((await s.runs())[0].run).toMatchObject({ stage: "failed", words: expect.stringContaining("setup changed after you approved") });
+    expect((await collection(s, batchId)).state).toBe(state);
+    back(s);
+    await later(s.t, 2 * HOUR, 30 * MIN);
+    if (state === "processing") await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual(state === "returning" ? [] : [35000, 23000]);
   });
 });
 

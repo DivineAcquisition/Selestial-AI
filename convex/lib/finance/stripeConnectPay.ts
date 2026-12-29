@@ -17,7 +17,7 @@ export const CONNECT_STRIPE_VERSION = "2026-12-16.endive";
 const BASE = "https://api.stripe.com/v1/";
 
 export type Mode = "test" | "live";
-export type Platform = { mode: Mode; deployment: string; maxRunCents: number };
+export type Platform = { mode: Mode; /** Which Stripe account the key belongs to, without "acct_". */ account: string; deployment: string; maxRunCents: number };
 
 export const PLATFORM_PROBLEMS = ["not_open", "not_configured", "bad_key", "shared_key", "wrong_deployment", "sending_off"] as const;
 export type PlatformProblem = (typeof PLATFORM_PROBLEMS)[number];
@@ -38,17 +38,20 @@ export function connectPlatform(): { ok: true; platform: Platform } | { ok: fals
   const found = platformKey();
   if (!found || (found.mode === "live" && isNonProduction())) return no("bad_key");
   const billing = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
+  const account = accountInStripeKey(found.key);
   if (found.mode === "live") {
     // Real contractor pay never shares a Stripe balance with plans, bookings or partner payouts. Can't tell counts as shared.
-    const [own, other] = [accountInStripeKey(found.key), accountInStripeKey(billing)];
-    if (!own || (billing && (!other || other === own))) return no("shared_key");
+    const other = accountInStripeKey(billing);
+    if (!account || (billing && (!other || other === account))) return no("shared_key");
   }
+  // A run is only ever followed up in the account it was charged in, so a key has to say which one that is.
+  if (!account) return no("bad_key");
   // Test money never touches the backend that holds real pay records: a job "paid" with it could never be owed again.
   if (found.mode === "test" && environment() === "production") return no("wrong_deployment");
   // One deployment is named as the live one. Test money is refused there, and real money everywhere else.
   if ((found.mode === "live") !== (process.env.CONNECT_PAY_LIVE_URL === deployment)) return no("wrong_deployment");
   const limit = Number(process.env.CONNECT_PAY_MAX_RUN_CENTS ?? DEFAULT_MAX_RUN_CENTS);
-  return { ok: true, platform: { mode: found.mode, deployment, maxRunCents: Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_RUN_CENTS } };
+  return { ok: true, platform: { mode: found.mode, account, deployment, maxRunCents: Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_RUN_CENTS } };
 }
 
 /** Whether this company may use it. Opened company by company: CONNECT_PAY_COMPANIES names them, and unset means nobody. */

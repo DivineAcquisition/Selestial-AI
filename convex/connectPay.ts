@@ -25,7 +25,7 @@ import { achAlert, refuseImpersonation } from "./lib/finance/achRuns";
 import { stopWords } from "./lib/finance/achWords";
 import { requireFinance } from "./lib/finance/authority";
 import { bankDaysAfter } from "./lib/finance/bankDays";
-import { addFeesDue, bankRow, countMonth, expectedDates, feesOf, HOLD_BANK_DAYS, monthCovered, payeeRow, payoutMonth, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
+import { addFeesDue, bankRow, countMonth, expectedDates, feesOf, HOLD_BANK_DAYS, monthCovered, payeeRow, payoutMonth, sameSetup, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
 import { REFUSED_CENTS, TAKEN_BACK_CENTS } from "./lib/finance/connectFees";
 import { bankIsStopped, bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./lib/finance/connectWords";
 import { AchError } from "./lib/finance/stripeAch";
@@ -360,7 +360,7 @@ const outCents = (rows: readonly Payment[]) => rows.filter((p) => wentOut(p) && 
 async function startProblem(ctx: MutationCtx, batch: Batch, c: Collection): Promise<string | null> {
   const ready = stripe.connectReady(batch.companyId);
   if (!ready.ok) return ready.problem === "sending_off" ? "sending_off" : "setup_changed";
-  if (ready.platform.mode !== c.mode || ready.platform.deployment !== c.deployment) return "setup_changed";
+  if (!sameSetup(c)) return "setup_changed";
   if (c.cents !== batch.totalCents + feesOf(c) || c.cents > ready.platform.maxRunCents) return "over_limit";
   const problem = await approvalProblem(ctx, batch);
   if (problem) return problem;
@@ -411,9 +411,8 @@ export const claim = internalMutation({
       return take({ do: "start", payees: (await paymentsOf(ctx, batch)).map((p) => ({ cleanerId: p.cleanerId, account: p.provider!.connect!.account })) });
     }
     if (c.state === "failed") return null;
-    const found = stripe.connectPlatform();
     // The account this run's money is in can't be reached with what is set up now. Nothing is guessed; it waits.
-    if (!found.ok || found.platform.mode !== c.mode || found.platform.deployment !== c.deployment) return wait(HOUR);
+    if (!sameSetup(c)) return wait(HOUR);
     const sending = stripe.connectSending(c.mode);
     const since = (at: number) => ({ ask: sending, giveUp: now - at > ASK_FOR });
     if (c.state === "asked") {
@@ -502,7 +501,7 @@ export const authorizePay = internalMutation({
   handler: async (ctx, args): Promise<boolean> => {
     const batch = await ctx.db.get(args.batchId);
     const p = await ctx.db.get(args.paymentId);
-    if (!holding(batch, args.token) || batch.collection.state !== "paying" || batch.collection.bounced || !stripe.connectSending(batch.collection.mode)) return false;
+    if (!holding(batch, args.token) || batch.collection.state !== "paying" || batch.collection.bounced || !sameSetup(batch.collection) || !stripe.connectSending(batch.collection.mode)) return false;
     if (batch.undo || p?.status !== "started" || p.provider?.adapter !== "stripe_connect" || p.provider.state !== "reserved") return false;
     const now = Date.now();
     await ctx.db.patch(p._id, { provider: withState(p, "uncertain", { submittedAt: now, achStatus: "Asked Stripe to pay it. Waiting for the answer." }), updatedAt: now });
@@ -600,10 +599,12 @@ export const step = internalAction({
 /** Writes down what Stripe said, once, and says when to look again. */
 export const record = internalMutation({
   args: { batchId: v.id("payReleaseBatches"), token: v.number(), answer: answerValidator },
-  handler: async (ctx, { batchId, token, answer }): Promise<void> => {
+  handler: async (ctx, { batchId, token, answer: said }): Promise<void> => {
     const batch = await ctx.db.get(batchId);
     if (!batch?.collection || batch.collection.token !== token) return;
     const c = batch.collection;
+    // The key was changed while Stripe was being asked: whichever account answered, it is asked again in the right one.
+    const answer: Answer = sameSetup(c) ? said : UNKNOWN;
     const now = Date.now();
     const go = async (ms: number, change: Partial<Collection> = {}) => {
       const latest = (await ctx.db.get(batchId))!.collection!;
