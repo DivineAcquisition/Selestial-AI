@@ -25,6 +25,8 @@ import { eyebrow } from "./kit";
 
 export type AchSetupView = FunctionReturnType<typeof api.payAch.setup>;
 type Step = AchSetupView["steps"][number];
+/** What the Pay run needs to know about one contractor's bank, whichever way the company pays by bank transfer. */
+export type ContractorBank = Pick<AchSetupView["contractors"][number], "ready" | "bank" | "words" | "next">;
 
 /** Asks Stripe again, and says why not when it wasn't asked. */
 export function useAchRefresh() {

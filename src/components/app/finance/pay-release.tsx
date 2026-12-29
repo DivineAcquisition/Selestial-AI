@@ -31,7 +31,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PayNote, Sandbox, STAGE_LOOK } from "./ach-parts";
 import { connectNote, ConnectSetup, useBackFromBank, useConnectSetup, type ConnectView } from "./connect-setup";
-import { AchSetup, stepsLeft, useAchRefresh, useAchSetup, type AchSetupView } from "./ach-setup";
+import { AchSetup, stepsLeft, useAchRefresh, useAchSetup, type AchSetupView, type ContractorBank as Bank } from "./ach-setup";
 import { Autopay } from "./autopay";
 import { PayPerson } from "./pay-person";
 import { NARROW, Ribbons, useCardBoxes, type RibbonFor } from "./pay-ribbons";
@@ -40,7 +40,6 @@ import { Ask, PayRuns, type Asking, type Batch } from "./pay-runs";
 import { addDays, jobs, PayFace, PaySheet, periodWords, quiet, type PayView, type Period, type Worker } from "./pay-shared";
 
 type Part = "autopay" | "runs" | "numbers" | "setup";
-type Bank = Pick<AchSetupView["contractors"][number], "ready" | "bank" | "words" | "next">;
 
 /** Whole dollars in a headline or a button, cents only when there are any. The exact amount is on the card and in the review. */
 const brief = (cents: number) => (cents % 100 ? usd(cents) : usd(cents).replace(/\.00$/, ""));
