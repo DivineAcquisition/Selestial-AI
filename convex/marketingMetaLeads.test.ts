@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
 import { APP_ID, connectMeta, CONSENT, fakeMeta, LEAD_SCOPES, META_ENV, metaCompany, notice, person, post, settle, signed, signedRequest, SIM, soon, VERIFY_TOKEN, withForm, type FakeMeta, type M } from "../tests/metaHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -416,6 +416,25 @@ describe("when something goes wrong", () => {
     expect(await inquiries(s)).toHaveLength(1);
     expect(await t.run((ctx) => ctx.db.query("salesRuns").collect())).toEqual([]);
     expect(await t.mutation(internal.marketingLeadDelivery.reconcileSweep, {})).toMatchObject({ released: 0 });
+  });
+
+  it("lets them go on however many leads other companies still have held", async () => {
+    const s = await metaCompany(t);
+    await withForm(s, meta);
+    vi.stubEnv("META_LEAD_CAPTURE", "off");
+    await arrive("444444444444086");
+    vi.stubEnv("META_LEAD_CAPTURE", "on");
+    // 500 leads of a company whose Page is disconnected, held before this one.
+    const other = await company(t, "owner-other", "Other Cleaning");
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...held } = (await ctx.db.query("marketingLeadDeliveries").first())!;
+      await ctx.db.delete(_id);
+      for (let i = 0; i < 500; i += 1) await ctx.db.insert("marketingLeadDeliveries", { ...held, companyId: other.companyId, leadId: `other-${i}`, pageId: "999" });
+      await ctx.db.insert("marketingLeadDeliveries", held);
+    });
+    await t.mutation(internal.marketingLeadDelivery.reconcileSweep, {});
+    await settle(t);
+    expect(await inquiries(s)).toHaveLength(1);
   });
 
   it("stops at once when the Owner disconnects, with history kept and no lead read afterwards", async () => {
