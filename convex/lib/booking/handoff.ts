@@ -38,7 +38,7 @@ import { wantsOf } from "./holding";
 import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
-import { moneyMoving } from "./checkout";
+import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
 import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
@@ -313,9 +313,30 @@ async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L:
   return (await ctx.db.get(jobId))!;
 }
 
+/**
+ * The booking's invoice is the one that holds its money. Paid in the moment the customer changed something, its checkout was
+ * closed as unpaid (closeUnpaidCheckout) and Stripe then said the money had gone through: that invoice is a live one again and
+ * the rest can be asked for. A checkout they opened since, for the same price, closes, or it would ask for the same deposit again.
+ */
+async function onPaidInvoice(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<Doc<"bookingSessions">> {
+  const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
+  const paid = payment?.status === "succeeded" ? await ctx.db.get(payment.invoiceId) : null;
+  if (!paid || paid.bookingSessionId !== session._id || paid.status !== "void" || paid.voided?.by || paid.totals.paidCents - paid.totals.refundedCents <= 0) return session;
+  if (session.invoiceId && session.invoiceId !== paid._id) {
+    await closeUnpaidCheckout(ctx, session, `The customer had already paid for this booking on ${paid.number ?? "another invoice"}.`);
+    // One with money of its own stays: two payments for one booking are a person's to settle (payments.ts paidTwice).
+    if ((await ctx.db.get(session.invoiceId))?.status !== "void") return session;
+  }
+  await ctx.db.patch(paid._id, { status: "open", voided: undefined, updatedAt: Date.now() });
+  await recompute(ctx, paid._id);
+  await ctx.db.patch(session._id, { invoiceId: paid._id });
+  return (await ctx.db.get(session._id))!;
+}
+
 /** The visit or the two visits, their records and one confirmation, for a session whose times are settled. */
 async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, paid: boolean): Promise<Id<"jobs">> {
   const sessionId = session._id;
+  session = await onPaidInvoice(ctx, session);
   const quote = session.quote!;
   const kind = KIND[L.experience.kind];
   const customerId = await ensureCustomer(ctx, session, kind);
@@ -329,13 +350,7 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   const now = Date.now();
   // Credit is used on an invoice, so one is made even when nothing is due today.
   const credit = quote.creditCents ?? 0;
-  let invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
-  // Paid in the moment the customer changed something: the checkout was closed as unpaid (closeUnpaidCheckout) and Stripe
-  // then said the money had gone through. The visit is made for it, so its invoice is a live one again and the rest can be asked for.
-  if (invoice?.status === "void" && !invoice.voided?.by && invoice.totals.paidCents - invoice.totals.refundedCents > 0) {
-    await ctx.db.patch(invoice._id, { status: "open", voided: undefined, updatedAt: Date.now() });
-    invoice = await recompute(ctx, invoice._id);
-  }
+  const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
   if (invoice && credit > 0) await applyCreditUses(ctx, session, invoice._id, credit);
   await countReferral(ctx, L.settings, L.referral?.code ?? null, session, { customerId, jobId });
   // One invoice for the purchase. Which line bills which visit is kept, so neither is ever invoiced again on its own and
@@ -399,6 +414,7 @@ export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSes
   if (!Number.isFinite(startsAt) || startsAt <= Date.now()) throw userError("Choose a time that hasn't passed.");
   const pair = session.quote.pair;
   if (pair && (followUpAt === undefined || !Number.isFinite(followUpAt) || followUpAt <= startsAt)) throw userError("Choose a time for the second visit too, after the first.");
+  session = await onPaidInvoice(ctx, session);
   const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   if (!invoice || invoice.status === "void" || !payment || payment.status !== "succeeded" || payment.refundedCents >= payment.amountCents) throw userError("This booking's payment was refunded or its invoice was closed, so no visit was made. Agree a new booking with the customer.");

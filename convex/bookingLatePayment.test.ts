@@ -11,6 +11,7 @@ import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, start } from "../tests/harness";
 import { chooseOn, DEEP, HALF, offerToo, openDay, shopWith, STANDARD, toCalendar } from "../tests/offerHarness";
 import { api, internal } from "./_generated/api";
+import { payToken } from "./lib/finance/payLinks";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
 beforeEach(() => {
@@ -53,6 +54,41 @@ it("keeps the invoice of a deposit that arrives just after the time was changed"
   const { jobs, invoices } = await records(t, c.companyId);
   expect(jobs).toMatchObject([{ startsAt: other.startsAt }]);
   expect(invoices).toMatchObject([{ status: "open", jobId: jobs[0]!._id, totals: { totalCents: 14000, paidCents: 7000, balanceCents: 7000 } }]);
+  await c.as.mutation(api.finance.requestBalance, { companyId: c.companyId, invoiceId: invoices[0]!._id, dueDate: null });
+});
+
+// Found by bookingJourneyFuzz seed 5080: the booking was confirmed on the first payment, and the second invoice went on asking for
+// the same deposit. The customer paid it again, and nobody was told.
+it("keeps a deposit the bank finished on the first checkout after another was opened, and closes the second", async () => {
+  const { t, c, token, stripe, soon, intent } = await atTheCard();
+  const first = (await records(t, c.companyId)).payments[0]!;
+  // A bank payment is under way at Stripe, and its notice hasn't come: they change the time and open the card form again.
+  stripe.settle(intent, "processing");
+  const { schedule } = await see(t, token);
+  const other = (await t.query(api.bookingSessions.slots, { token, date: schedule!.date }))!.find((s) => s.available && s.startsAt !== schedule!.startsAt)!;
+  await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: other.startsAt });
+  await accept(t, token);
+  await t.mutation(api.bookingSessions.startPayment, { token, clientKey: "late-notice-key-0002" });
+  await soon();
+  const opened = await records(t, c.companyId);
+  expect(opened.invoices.map((row) => row.status)).toEqual(["void", "open"]);
+  const again = await t.run(async (ctx) => payToken((await ctx.db.get(opened.invoices[1]!._id))!));
+  stripe.settle(intent, "succeeded");
+  await t.action(internal.financeStripe.syncPayment, { paymentId: first._id });
+  await soon();
+
+  expect((await see(t, token)).status).toBe("confirmed");
+  const { jobs, invoices, payments } = await records(t, c.companyId);
+  expect(jobs).toMatchObject([{ startsAt: other.startsAt }]);
+  expect(invoices).toMatchObject([
+    { status: "open", jobId: jobs[0]!._id, totals: { totalCents: 14000, paidCents: 7000, balanceCents: 7000 } },
+    { status: "void", totals: { paidCents: 0 } },
+  ]);
+  // Nothing of the second checkout can still be paid: not its card form, not its link.
+  expect(payments.map((row) => row.status)).toEqual(["succeeded", "canceled"]);
+  expect([...stripe.state.intents.values()].map((row) => row.status)).toEqual(["succeeded", "canceled"]);
+  await expect(t.mutation(api.pay.start, { token: again!, amountCents: 7000, clientKey: "late-notice-key-0003" })).rejects.toThrow();
+  // What is left is asked for once, on the invoice that holds the money.
   await c.as.mutation(api.finance.requestBalance, { companyId: c.companyId, invoiceId: invoices[0]!._id, dueDate: null });
 });
 
