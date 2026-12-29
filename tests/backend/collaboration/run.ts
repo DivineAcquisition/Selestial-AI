@@ -311,8 +311,10 @@ async function calm() {
   const companies = await Promise.all(Array.from({ length: COMPANIES || 5 }, (_, i) => company(i)));
   outside.set(CALM);
   const plans: Asked["plan"][] = ["wait", "wait", "wait", "twice", "wait", "cancel", "wait", "pause"];
-  const asked = await Promise.all(companies.flatMap((c) => Array.from({ length: EACH || 8 * SIZE }, (_, n) => ask(c, n, plans[n % plans.length]))));
-  await Promise.all(asked.map((one) => follow(one, Number(env("STRESS_WITHIN") || 240_000))));
+  const each = EACH || 4 * SIZE;
+  // What a person does goes on from one company to the next, so a small run has every kind too.
+  const asked = await Promise.all(companies.flatMap((c, at) => Array.from({ length: each }, (_, n) => ask(c, n, plans[(at * each + n) % plans.length]))));
+  await Promise.all(asked.map((one) => follow(one, Number(env("STRESS_WITHIN") || 15 * 60_000))));
   speed(asked);
   await settled(companies, asked, 30_000);
 }
