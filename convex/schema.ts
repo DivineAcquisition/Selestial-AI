@@ -1238,6 +1238,8 @@ export default defineSchema({
       v.literal("booking_confirmation"),
       v.literal("booking_request_received"),
       v.literal("booking_recovery"),
+      /** The code a customer asked for to use their credit on a booking (convex/lib/booking/credit.ts). */
+      v.literal("booking_code"),
       // Sales, to customers: booking requests and confirmations, proposals, signing and assessments (convex/lib/sales/outbox.ts).
       v.literal("booking_request"),
       v.literal("booking_confirmed"),

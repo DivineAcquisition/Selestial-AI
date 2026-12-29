@@ -52,6 +52,16 @@ export const bookingAgreementValidator = v.object({
 });
 export type BookingAgreementRule = typeof bookingAgreementValidator.type;
 
+export const referralRuleValidator = v.object({
+  /** Credit for the person who referred them, once their first visit is finished and reviewed. 0: none. */
+  rewardCents: v.number(),
+  /** Days that credit can be used. Absent: it doesn't expire. */
+  rewardDays: v.optional(v.number()),
+  /** A promotion from Services the new customer gets. It is applied only where and while it is approved there. */
+  friendPromotionId: v.optional(v.string()),
+});
+export type ReferralRule = typeof referralRuleValidator.type;
+
 export const SCHEDULING_MODES = ["capacity", "request"] as const;
 
 /** Visits booked for the same day (sameDay.ts). Absent: today follows the ordinary notice. */
@@ -107,6 +117,8 @@ export const bookingSettingsFields = {
   agreements: v.array(bookingAgreementValidator),
   /** What the company sells beyond one visit. Absent: nothing, as before any of it existed. */
   capabilities: v.optional(capabilitiesValidator),
+  /** What somebody new gets with a referral code, an approved promotion by id, and what the person who sent them earns. */
+  referrals: v.optional(referralRuleValidator),
   revision: v.number(),
   updatedBy: v.optional(v.id("members")),
   updatedAt: v.number(),
@@ -151,6 +163,8 @@ export const sessionQuoteValidator = v.object({
   grandTotalCents: v.union(v.number(), v.null()),
   dueNowCents: v.number(),
   balanceCents: v.number(),
+  /** The customer's own credit taken off what they pay. The price above doesn't change with it (credit.ts). */
+  creditCents: v.optional(v.number()),
   policy: v.union(v.null(), v.object({ id: v.string(), label: v.string(), kind: literals(PAYMENT_POLICY_KINDS), percent: v.optional(v.number()), cents: v.optional(v.number()), balanceTerms: v.string() })),
   elapsedMinutes: v.number(),
   crew: v.number(),
@@ -295,6 +309,10 @@ export const bookingTables = {
     policiesAccepted: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), at: v.number() }))),
     /** They ticked the box to have the rest charged to today's card: the hash of the exact words, and when (lib/finance/autopay.ts). */
     autopay: v.optional(v.object({ hash: v.string(), at: v.number() })),
+    /** They typed back the code sent to the email on this customer's record, so its credit may be shown and used here. */
+    verified: v.optional(v.object({ customerId: v.id("customers"), at: v.number(), /** They asked for the credit to be used on this booking. */ use: v.boolean() })),
+    /** Who sent them, apart from any campaign (referral.ts). */
+    referral: v.optional(v.object({ codeId: v.id("referralCodes"), at: v.number() })),
     /** The plan this booking started (lib/booking/enroll.ts). */
     planId: v.optional(v.id("servicePlans")),
     /** What they wrote when asking for a custom quote. For the office, never for analytics. */
@@ -424,6 +442,50 @@ export const bookingTables = {
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_postal_email", ["companyId", "postalCode", "email"]),
 
+  /** A code sent to the email on a customer's record, for one booking. Only its hash is kept. */
+  bookingCodes: defineTable({
+    companyId: v.id("companies"),
+    sessionId: v.id("bookingSessions"),
+    customerId: v.id("customers"),
+    codeHash: v.string(),
+    tries: v.number(),
+    usedAt: v.optional(v.number()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  }).index("by_company_session", ["companyId", "sessionId", "createdAt"]),
+
+  /** One customer's referral code. Random, and says nothing about them. */
+  referralCodes: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    code: v.string(),
+    stoppedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_company_code", ["companyId", "code"])
+    .index("by_company_customer", ["companyId", "customerId"]),
+
+  /** One new customer who came through somebody's code: counted once for them, and rewarded once. */
+  referrals: defineTable({
+    companyId: v.id("companies"),
+    codeId: v.id("referralCodes"),
+    referrerId: v.id("customers"),
+    referredId: v.id("customers"),
+    sessionId: v.id("bookingSessions"),
+    jobId: v.id("jobs"),
+    status: literals(["pending", "earned", "void"] as const),
+    /** As it was promised when they booked. */
+    rewardCents: v.number(),
+    rewardDays: v.optional(v.number()),
+    creditId: v.optional(v.id("customerCredits")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_referred", ["companyId", "referredId"])
+    .index("by_company_referrer", ["companyId", "referrerId"])
+    .index("by_company_job", ["companyId", "jobId"])
+    .index("by_status", ["status", "updatedAt"]),
+
   /** The booking funnel, step by step. Holds no personal information. Test sessions are marked and counted apart. */
   bookingEvents: defineTable({
     companyId: v.id("companies"),
@@ -436,6 +498,10 @@ export const bookingTables = {
     source: v.optional(v.string()),
     campaign: v.optional(v.string()),
     amountCents: v.optional(v.number()),
+    /** What kind, in one of our own words: which kind of offer, or why it was a request. Never something a person typed. */
+    detail: v.optional(v.string()),
+    /** Visits a confirmed booking made, so purchases and visits are counted apart. */
+    visits: v.optional(v.number()),
     at: v.number(),
   })
     .index("by_company_experience_at", ["companyId", "experienceId", "at"])

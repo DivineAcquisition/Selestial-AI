@@ -18,7 +18,9 @@ import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../f
 import { onlinePaymentState } from "../finance/provider";
 import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
-import { balanceWords, savedCardAccount, type AutopayOffer } from "../finance/autopay";
+import { authorizationFor, balanceWords, savedCardAccount, type AutopayOffer } from "../finance/autopay";
+import { amountRequested } from "../finance/invoiceState";
+import { payToken, payUrl } from "../finance/payLinks";
 import { businessSettingsOf, type BusinessSettings } from "../settings/business";
 import { ENGINE_VERSION, scheduleFacts, type QuoteInput } from "../services/engine";
 import { dayFullness } from "../services/operations";
@@ -34,10 +36,13 @@ import { prepareAgreement, type BookingFacts, type Prepared } from "./agreement"
 import { anyoneWorks, holdLive, releaseHolds } from "./capacity";
 import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { capabilityOn } from "./capabilities";
+import { heldCredit, keepCredit, settleCredit, usableCredits, withCredit } from "./credit";
 import { settleTime } from "./holding";
+import { canEmail } from "./mailbox";
 import { describeOutcome, REQUEST_WORDS, whatChanged, type Outcome, type RequestReason } from "./outcome";
 import { joinQuotes } from "./pairQuote";
 import { daysWords, discountWords as discountWordsOf, pairBlocker, pairCadence, type PairOffer, type VisitDiscount } from "./pairs";
+import { referralFor } from "./referral";
 import { firstRenewal, laterWords, longDate, planTerms, type PlanQuote, type RepeatRule } from "./repeat";
 import { termsAccepted } from "./sameDay";
 import { bookingSummary, type BookingSummary } from "./summary";
@@ -68,6 +73,8 @@ export type Loaded = {
   firsts: OfferedRow[];
   /** What starting a plan online needs beyond the choice: a card can be saved and charged, and the form's agreement can say a plan. */
   canEnroll: { card: boolean; agreement: boolean };
+  /** Somebody's referral code this booking came with, while it still counts for whoever is booking, and the promotion it brings. */
+  referral: { code: Doc<"referralCodes">; promotionId: string | null } | null;
   plan: SizePlan;
   finance: { taxRateBps: number; taxLabel: string; taxable: Set<string> };
   /** What a service asks for when booking: its own policy or the form's. `missing`: it names one the rules no longer have. */
@@ -210,6 +217,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const plansOn = capabilityOn(settings, "plans") && offered.some((row) => row.offered.repeat);
   const firsts = plansOn ? await firstRows(ctx, company._id, def, offered) : [];
   const canEnroll = { card: plansOn && (await savedCardAccount(ctx, company._id)) !== null, agreement: plansOn && (await agreementFitsPlans(ctx, def, settings)) };
+  const code = await referralFor(ctx, settings, session);
   const fin = financeSettingsOf(await financeRow(ctx, company._id));
   const policyFor: Loaded["policyFor"] = (choice) => {
     const pair = typeof choice === "string" ? null : pairOf({ pairs }, choice);
@@ -238,6 +246,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     pairs,
     firsts,
     canEnroll,
+    referral: code ? { code, promotionId: settings.referrals?.friendPromotionId ?? null } : null,
     plan: sizePlan(
       // A service sold only as one of two visits still needs its size asked.
       [...new Map([...offered, ...pairs.flatMap((p) => [p.first, p.second]), ...firsts].map((r) => [r.service.key, r.spec])).values()],
@@ -408,14 +417,18 @@ async function quoteService(ctx: Ctx, L: Loaded, row: OfferedRow, facts: QuoteFa
   void ctx;
   const spec = row.spec;
   const date = facts.startsAt !== undefined ? localParts(facts.startsAt, L.company.timezone).day : undefined;
-  const promotionId = !facts.part && promotionUsable(spec, L.def.behavior.promotionId, date).ok ? L.def.behavior.promotionId : null;
-  const input = quoteInputFor(spec, { home: facts.home, selection: facts.selection ?? { serviceKey: row.service.key, addOns: [], answers: {} }, postalCode: facts.postalCode, date, sameDay: facts.sameDay && L.settings.scheduling.sameDay?.serviceKeys.includes(row.service.key), promotionId, ...(facts.part ? { offer: facts.part.offer, again: facts.part.again } : {}) });
-  if (facts.startsAt !== undefined && spec.modifiers.demand.enabled && spec.modifiers.demand.busyDay.enabled) {
-    const fullness = await L.fullness(facts.startsAt);
-    if (fullness !== undefined) input.dayFullnessPercent = fullness;
-  }
+  // One promotion at most: the form's, or the one a referral brings, whichever takes more off. Each is approved in Services
+  // and inside its dates, or it isn't there.
+  const offered = facts.part ? [] : [L.def.behavior.promotionId, L.referral?.promotionId ?? null].filter((id): id is string => id !== null && spec.modifiers.promotions.some((p) => p.id === id) && promotionUsable(spec, id, date).ok);
+  const inputWith = (promotionId: string | null) => quoteInputFor(spec, { home: facts.home, selection: facts.selection ?? { serviceKey: row.service.key, addOns: [], answers: {} }, postalCode: facts.postalCode, date, sameDay: facts.sameDay && L.settings.scheduling.sameDay?.serviceKeys.includes(row.service.key), promotionId, ...(facts.part ? { offer: facts.part.offer, again: facts.part.again } : {}) });
+  const fullness = facts.startsAt !== undefined && spec.modifiers.demand.enabled && spec.modifiers.demand.busyDay.enabled ? await L.fullness(facts.startsAt) : undefined;
   const policy = facts.part ? null : L.policyFor(row.service.key).policy;
-  const priced = price(spec, input, { taxRateBps: L.finance.taxRateBps, taxable: L.finance.taxable.has(row.service.key), policy });
+  const { input, priced } = (offered.length ? offered : [null])
+    .map((promotionId) => {
+      const input = { ...inputWith(promotionId), ...(fullness !== undefined ? { dayFullnessPercent: fullness } : {}) };
+      return { input, priced: price(spec, input, { taxRateBps: L.finance.taxRateBps, taxable: L.finance.taxable.has(row.service.key), policy }) };
+    })
+    .reduce((best, next) => ((next.priced.grandTotalCents ?? Infinity) < (best.priced.grandTotalCents ?? Infinity) ? next : best));
   const q = priced.quote;
   const schedule = facts.selection?.schedule;
   const quote: SessionQuote = {
@@ -596,7 +609,7 @@ export function agreementFacts(session: Doc<"bookingSessions">, L: Loaded, quote
     address: addressLine(session.address) || undefined,
     spec: row?.spec,
     priceCents: quote?.grandTotalCents ?? undefined,
-    depositCents: quote && quote.dueNowCents && quote.dueNowCents < (quote.grandTotalCents ?? 0) ? quote.dueNowCents : undefined,
+    depositCents: quote && quote.dueNowCents && quote.balanceCents > 0 ? quote.dueNowCents : undefined,
     startsAt: session.schedule?.startsAt,
     windowMinutes: session.schedule?.windowMinutes,
     elapsedMinutes: quote?.elapsedMinutes,
@@ -657,7 +670,12 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
   let worked = settled || (area === false && !paidFor) ? null : await choiceQuote(ctx, session, L);
   // The time follows the choice: let go for a request, taken again for another length, crew or service.
   if (worked && session.schedule && !paidFor && (await settleTime(ctx, session, L, worked, requestReason(session, L, worked)))) worked = await choiceQuote(ctx, session, L);
-  const quote = settled ?? asFinished(session, L, worked);
+  const finished = settled ?? asFinished(session, L, worked);
+  // A request pays nothing, so it keeps none of the customer's credit from another booking.
+  const asks = !settled && finishReason(session, L, finished) !== null;
+  if (paidFor) await keepCredit(ctx, session);
+  const credit = settled ? 0 : paidFor ? await heldCredit(ctx, session) : await settleCredit(ctx, session, asks || finished?.outcome !== "firm" || !capabilityOn(L.settings, "credits") ? 0 : (finished.grandTotalCents ?? 0));
+  const quote = settled || !finished || asks ? finished : withCredit(finished, credit, L.minCents);
   const reason = finishReason(session, L, quote);
   const request = reason !== null;
   const stateOf = async (time: ChosenTime | undefined): Promise<Doc<"bookingSessions">["capacityState"]> => {
@@ -829,7 +847,7 @@ async function offerOutcome(session: Doc<"bookingSessions">, L: Loaded, row: Off
     unavailable: reason === null && L.policyFor(choice).missing,
     reason: reason ?? (held || quote.outcome === "incomplete" ? null : "preferred_time"),
     why: whyWords(L, reason, quote),
-    quote: { outcome: quote.outcome, grandTotalCents: quote.grandTotalCents, dueNowCents: about, balanceCents: (quote.grandTotalCents ?? 0) - about, balanceTerms: quote.policy?.balanceTerms ?? "" },
+    quote: { outcome: quote.outcome, grandTotalCents: quote.grandTotalCents, dueNowCents: about, balanceCents: (quote.grandTotalCents ?? 0) - (quote.creditCents ?? 0) - about, balanceTerms: quote.policy?.balanceTerms ?? "" },
     pendingDate,
     reserves: Boolean(own && time && !time.preferredOnly && (session.capacityState === "held" || session.capacityState === "committed")),
   });
@@ -850,7 +868,7 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
     const rule = two ? null : enrolls(L, row, facts.selection);
     const quote = own && session.quote && quotedKey(session.quote) === row.service.key && session.quote.pair?.id === pairId ? session.quote : rule ? await quotePlan(ctx, L, row, rule, facts) : two ? await quotePair(ctx, L, two, { ...facts, followUpAt: own ? session.followUp?.startsAt : undefined }) : await quoteService(ctx, L, row, facts);
     const dated = session.schedule && (!two || (own && session.followUp));
-    const pendingDate = quote.grandTotalCents !== null && !dated && (quote.awaitingDate === true || (quote.outcome === "firm" && (two ? [two.first, two.second].some((r) => priceNeedsDate(r.spec, null)) : priceNeedsDate(spec, L.def.behavior.promotionId))));
+    const pendingDate = quote.grandTotalCents !== null && !dated && (quote.awaitingDate === true || (quote.outcome === "firm" && (two ? [two.first, two.second].some((r) => priceNeedsDate(r.spec, null)) : priceNeedsDate(spec, L.def.behavior.promotionId) || priceNeedsDate(spec, L.referral?.promotionId ?? null))));
     const outcome = await offerOutcome(session, L, row, quote, pendingDate, pairId);
     const request = outcome.kind === "request";
     const repeats = !two && spec.modifiers.recurring.enabled && spec.pricing.method !== "recurring_package";
@@ -923,7 +941,13 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const job = session.jobId ? await ctx.db.get(session.jobId) : null;
   // A test shows Stripe's own form as customers get it: opened with the public key and the company's account, and no payment.
   const testForm = session.test && L.provider === "stripe" && L.canPayByCard ? { publishableKey: stripeConfig()!.publishableKey!, accountId: (await currentStripeAccount(ctx, company._id))!.accountId! } : null;
+  const secondJob = session.followUpJobId ? await ctx.db.get(session.followUpJobId) : null;
   const tz = company.timezone;
+  // Once booked, the visit itself says when it is: the office may have moved it since.
+  const timeOf = (time: ChosenTime, visit: Doc<"jobs"> | null) => timeView(visit && visit.status !== "cancelled" && visit.startsAt !== time.startsAt ? { ...time, date: localParts(visit.startsAt, tz).day, startsAt: visit.startsAt } : time, tz);
+  const invoice = session.invoiceId && session.status !== "active" ? await ctx.db.get(session.invoiceId) : null;
+  const saved = invoice ? await authorizationFor(ctx, invoice) : null;
+  const token = invoice && session.status === "confirmed" && !saved && amountRequested(invoice) > 0 ? await payToken(invoice) : null;
   // Prices are for places the company serves. Outside them there is nothing to choose from.
   const offers = stopped ? [] : await offersFor(ctx, session, L);
   const chosen = session.selection ? offers.find((o) => o.serviceKey === session.selection!.serviceKey && (o.pair?.id ?? undefined) === session.selection!.pairId) : undefined;
@@ -992,6 +1016,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
           grandTotalCents: shown.grandTotalCents,
           dueNowCents: shown.dueNowCents,
           balanceCents: shown.balanceCents,
+          creditCents: shown.creditCents ?? 0,
           policyWords: policyWords(shown.policy),
           balanceTerms: shown.policy?.balanceTerms ?? "",
           per: shown.per,
@@ -1007,9 +1032,9 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     /** What moved since it was accepted, when something did. */
     changed: quote && session.accepted && session.quoteState === "changed" ? whatChanged(session.accepted, { serviceKey: quote.serviceKey, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, startsAt: session.schedule?.startsAt, followUpStartsAt: session.followUp?.startsAt }) : null,
     scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays },
-    schedule: session.schedule ? timeView(session.schedule, tz) : null,
+    schedule: session.schedule ? timeOf(session.schedule, job) : null,
     /** The second visit's time, for two visits sold together. */
-    followUp: session.followUp && quote?.pair ? timeView(session.followUp, tz) : null,
+    followUp: session.followUp && quote?.pair ? timeOf(session.followUp, secondJob) : null,
     /** The company's own policies, with which of the ones that need it were acknowledged. */
     policies: (L.def.content.policies ?? []).map((policy) => ({ ...policy, accepted: Boolean(session.policiesAccepted?.some((row) => row.id === policy.id && row.url === policy.url)) })),
     /** Outside the area: whether an email can be left to hear when that changes. */
@@ -1053,6 +1078,18 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     },
     /** The box to have the rest charged to today's card. Null when it isn't offered. Unticked, the rest is paid by link. */
     autopay: autopay ? { words: autopay.words, hash: autopay.hash, accepted: session.autopay?.hash === autopay.hash, required: autopay.required === true } : null,
+    /** Credit with the company: whether a code can be asked for, and only once it was typed back, what there is and what is used. */
+    credit:
+      capabilityOn(L.settings, "credits") && session.status === "active" && !request && !paidFor && quote?.outcome === "firm" && (await canEmail(ctx, company._id))
+        ? {
+            verified: session.verified !== undefined,
+            use: session.verified?.use === true,
+            availableCents: session.verified ? (await usableCredits(ctx, company._id, session.verified.customerId, session._id)).reduce((sum, row) => sum + row.leftCents, 0) : null,
+            usedCents: quote.creditCents ?? 0,
+          }
+        : null,
+    /** A referral code: whether one can be typed, and whether the one this booking has still counts. Never whose it is. */
+    referral: capabilityOn(L.settings, "referrals") ? { given: session.referral !== undefined, code: L.referral?.code.code ?? null, open: session.status === "active" && !paidFor && !session.referral } : null,
     /** Starting a plan: how later amounts are paid, the next one that isn't for a visit, and how it ends. */
     plan: quote?.plan
       ? {
@@ -1081,9 +1118,31 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       reference: sha256(`booking-reference:${session._id}`).slice(0, 8).toUpperCase(),
       // Whether a cleaner has accepted is Dispatch's and is never claimed here.
       visitScheduled: Boolean(job && job.status === "scheduled"),
+      /** The visits still on the calendar, for the customer's own. A request, a payment on its way and a cancelled visit have none. */
+      visits: session.status === "confirmed" ? [job, secondJob].flatMap((visit, i) => (visit?.status === "scheduled" ? [{ visit: i + 1, of: secondJob ? 2 : 1, startsAt: visit.startsAt, endsAt: visit.endsAt + (visit.arrivalWindowMinutes ?? 0) * MINUTE }] : [])) : [],
+      /** What the invoice says now, not what the page worked out before. */
+      money: invoice && invoice.status !== "void"
+        ? { totalCents: invoice.totals.totalCents, creditCents: invoice.totals.creditedCents, paidCents: invoice.totals.paidCents, processingCents: invoice.totals.processingCents, refundedCents: invoice.totals.refundedCents, leftCents: Math.max(0, invoice.totals.balanceCents - invoice.totals.processingCents), /** What the company is asking for now, and where to pay it. After a deposit that is nothing until the visit is done. */ askedCents: token ? amountRequested(invoice) : 0, payUrl: token ? payUrl(token) : null }
+        : null,
+      /** The agreement as it was signed: the exact words, by whom and when. */
+      signed: acceptance && (session.status !== "active" || session.agreementState === "accepted") ? { title: acceptance.title, markdown: acceptance.markdown, signerName: acceptance.signerName, at: acceptance.acceptedAt } : null,
+      /** The card they agreed to have charged later, which they can take back here. */
+      savedCard: saved ? { words: saved.words, method: saved.stripe.methodLabel ?? "The card you paid with" } : null,
+      /** A public link to share: the booking page and nothing about them. What it gives is said only where it is really given. */
+      share:
+        session.status === "confirmed" && !session.test && capabilityOn(L.settings, "referrals") && L.settings.handle && L.experience.status === "published"
+          ? { path: `/b/${L.settings.handle}/${L.experience.slug}`, rewardCents: L.settings.referrals?.rewardCents ?? 0, rewardDays: L.settings.referrals?.rewardDays ?? null, friend: friendWords(L, tz) }
+          : null,
     },
     versionNotice: session.versionNotice ?? null,
   };
+}
+
+/** The approved discount somebody new gets with a referral, as Services words it, while it can be used today. */
+function friendWords(L: Loaded, tz: string): string | null {
+  const id = L.settings.referrals?.friendPromotionId;
+  const today = localParts(Date.now(), tz).day;
+  return id ? (L.offered.flatMap((row) => (promotionUsable(row.spec, id, today).ok ? row.spec.modifiers.promotions.filter((p) => p.id === id) : []))[0]?.label ?? null) : null;
 }
 
 function timeView(time: ChosenTime, tz: string) {

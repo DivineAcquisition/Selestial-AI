@@ -284,7 +284,9 @@ function bookingView(step: BookingStep): SessionView {
     eligible: { ok: true },
     summary: chosen ? bookingSummary(spec, { home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }) : null,
     payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null, belowMinimum: false, paidCents: 0 },
-    confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked },
+    confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked, visits: booked ? [{ visit: 1, of: 1, startsAt: BOOKING.when.startsAt, endsAt: BOOKING.when.startsAt + 2 * HOUR }] : [], money: null, signed: null, savedCard: null, share: null },
+    credit: null,
+    referral: null,
     versionNotice: null,
   } as unknown as SessionView;
 }

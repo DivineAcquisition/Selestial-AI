@@ -24,6 +24,21 @@ export const REQUEST_WORDS: Record<string, string> = {
   area_check: "We're confirming that we serve your address. The team will reply to confirm your booking.",
 };
 
+/** The same reasons, short, for the company's own results. */
+export const REASON_WORDS: Record<string, string> = {
+  out_of_area: "Outside the service area",
+  area_check: "Address still being checked",
+  estimate: "The form asks for estimates",
+  walkthrough: "The form asks for walkthroughs",
+  agreement: "Terms to agree with the team",
+  size: "Larger than priced online",
+  service: "Service priced after a walkthrough",
+  recurring: "Repeating visits set up by the team",
+  estimated_price: "Price is an estimate",
+  needs_walkthrough: "Property needs a walkthrough",
+  preferred_time: "Time to be confirmed",
+};
+
 const REQUEST_BADGES: Record<RequestReason, string> = {
   out_of_area: "Ask about service",
   area_check: "Request to book",

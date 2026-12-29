@@ -62,6 +62,12 @@ export function resumeStep(view: SessionView | null, steps: StepId[]): StepId {
   return "checkout";
 }
 
+/** An answer the server gave in words rather than refused: whether it worked, and why not. */
+function answered(value: unknown): Result & { words?: string } {
+  const v = value as { ok?: boolean; why?: string; words?: string };
+  return v.ok === false ? { ok: false, why: v.why ?? "That didn't work. Please try again." } : { ok: true, ...(v.words ? { words: v.words } : {}) };
+}
+
 /** Mutations for a session, worded for the customer. `start` and `sign` go through Selestial's server. */
 export function useSessionActions(token: string | null, server: { start: (postalCode: string) => Promise<Result & { token?: string }>; sign: (args: { token: string; signerName: string; drawn?: string; contentHash: string }) => Promise<Result>; failed?: (token: string, kind: FailureKind) => void }): BookingActions {
   const setLocation = useMutation(api.bookingSessions.setLocation);
@@ -83,6 +89,12 @@ export function useSessionActions(token: string | null, server: { start: (postal
   const simulatePayment = useMutation(api.bookingSessions.simulatePayment);
   const updateAccess = useMutation(api.bookingSessions.updateAccess);
   const requestChange = useMutation(api.bookingSessions.requestChange);
+  const askCreditCode = useMutation(api.bookingSessions.askCreditCode);
+  const enterCreditCode = useMutation(api.bookingSessions.enterCreditCode);
+  const applyCredit = useMutation(api.bookingSessions.useCredit);
+  const enterReferral = useMutation(api.bookingSessions.enterReferral);
+  const shareCode = useMutation(api.bookingSessions.shareCode);
+  const stopCard = useMutation(api.bookingSessions.stopCard);
   const clientKey = useRef<string | null>(null);
   return useMemo<BookingActions>(() => {
     const t = token ?? "";
@@ -167,9 +179,27 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return v.blockers?.length ? { ok: false, why: v.blockers.join(" ") } : { ok: true };
       },
       updateAccess: async (notes) => ok(await attempt(() => updateAccess({ token: t, notes }))),
+      askCreditCode: async () => {
+        const r = await attempt(() => askCreditCode({ token: t }));
+        return r.ok ? answered(r.value) : r;
+      },
+      enterCreditCode: async (code) => {
+        const r = await attempt(() => enterCreditCode({ token: t, code }));
+        return r.ok ? answered(r.value) : r;
+      },
+      useCredit: async (use) => ok(await attempt(() => applyCredit({ token: t, use }))),
+      enterReferral: async (code) => {
+        const r = await attempt(() => enterReferral({ token: t, code }));
+        return r.ok ? answered(r.value) : r;
+      },
+      shareCode: async () => {
+        const r = await attempt(() => shareCode({ token: t }));
+        return r.ok ? { ok: true, code: (r.value as { code?: string | null }).code ?? null } : r;
+      },
+      stopCard: async () => ok(await attempt(() => stopCard({ token: t }))),
       requestChange: async (kind, message) => ok(await attempt(() => requestChange({ token: t, kind, message }))),
     };
-  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange]);
+  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange, askCreditCode, enterCreditCode, applyCredit, enterReferral, shareCode, stopCard]);
 }
 
 export type SurfaceProps = {

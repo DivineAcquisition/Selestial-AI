@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 import type { CustomQuestion } from "../../../convex/lib/booking/definition";
 import { copyOf, sectionOn, useBooking } from "./context";
+import { AgreementText, CalendarLinks, CreditBox, MoneyBox, ReferralBox, ShareBox, SignedAgreement } from "./extras";
 import { BottomBar, Editable, Field, focusField, Notice, Pill, StepHeading } from "./parts";
 import { Payment } from "./payment";
 import { dueWords, Faqs } from "./step-service";
@@ -123,21 +124,7 @@ function Agreement() {
       ) : agreement.markdown ? (
         <>
           <div tabIndex={0} aria-label={agreement.title} className="max-h-64 overflow-y-auto rounded-lg border border-[color:var(--bk-hairline)] bg-[var(--bk-muted)] p-4 text-[13px] leading-relaxed">
-            {agreement.markdown.split("\n").map((line, i) =>
-              line.startsWith("# ") ? (
-                <p key={i} className="mb-2 text-base font-semibold">
-                  {line.slice(2)}
-                </p>
-              ) : line.startsWith("## ") ? (
-                <p key={i} className="mt-3 font-semibold">
-                  {line.slice(3)}
-                </p>
-              ) : line ? (
-                <p key={i} className="mt-1">
-                  {line}
-                </p>
-              ) : null,
-            )}
+            <AgreementText markdown={agreement.markdown} />
           </div>
           <Field id="bk-sign-name" label="Type your full name to sign" required>
             <input id="bk-sign-name" className="bk-input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -624,13 +611,25 @@ export function CheckoutStep() {
               <span className="font-semibold">{request ? (quote.outcome === "firm" ? "Price" : "Estimate") : "Total"}{summary && summary.cadence?.kind !== "one_time" && summary.cadence ? <span className="font-normal text-[color:var(--bk-muted-text)]"> {summary.cadence.price}</span> : null}</span>
               <span className="font-semibold tabular-nums">{moneyExact(quote.grandTotalCents)}</span>
             </div>
+            {quote.creditCents > 0 ? (
+              <>
+                <div className="flex items-baseline justify-between">
+                  <span>Your credit</span>
+                  <span className="font-medium tabular-nums">−{moneyExact(quote.creditCents)}</span>
+                </div>
+                <div className="flex items-baseline justify-between">
+                  <span className="font-semibold">Left to pay</span>
+                  <span className="font-semibold tabular-nums">{moneyExact(quote.grandTotalCents - quote.creditCents)}</span>
+                </div>
+              </>
+            ) : null}
           </div>
           {pays ? (
             <>
               <div className="flex items-baseline justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Pill tone="solid">{quote.dueNowCents < quote.grandTotalCents ? "Deposit" : "Full payment"}</Pill>
+                    <Pill tone="solid">{quote.balanceCents > 0 ? "Deposit" : quote.creditCents > 0 ? "The rest" : "Full payment"}</Pill>
                     <span className="text-base font-bold">Pay now</span>
                   </div>
                   <p className="mt-0.5 text-xs text-[color:var(--bk-muted-text)]">Charged when you pay</p>
@@ -648,10 +647,13 @@ export function CheckoutStep() {
               ) : null}
             </>
           ) : !request ? (
-            <p className="text-xs text-[color:var(--bk-muted-text)]">Nothing is due today. {view.outcome?.laterWords || quote.balanceTerms || "You'll get an invoice after the visit."}</p>
+            <p className="text-xs text-[color:var(--bk-muted-text)]">Nothing is due today. {quote.creditCents > 0 && quote.balanceCents === 0 ? "Your credit pays for all of it." : view.outcome?.laterWords || quote.balanceTerms || "You'll get an invoice after the visit."}</p>
           ) : null}
         </div>
       ) : null}
+
+      {!request ? <CreditBox /> : null}
+      <ReferralBox />
 
       {summary && (summary.property.length || summary.extras.length || (sectionOn(def, "checkout", "included") && (summary.itemCount || summary.excluded.length))) ? (
         <Editable id="section:included" label="what's included" className="bk-card p-5 text-left">
@@ -752,22 +754,6 @@ function useHoldLeft(expiresAt: number | null): string | null {
 
 // ── Confirmation ─────────────────────────────────────────────────────────────────────────────────
 
-function ics(view: NonNullable<ReturnType<typeof useBooking>["view"]>, company: string): string {
-  // Each visit is its own event: moving one in a calendar never moves the other.
-  const visits = [{ time: view.schedule!, minutes: view.quote?.elapsedMinutes ?? 120 }, ...(view.pair && view.followUp ? [{ time: view.followUp, minutes: view.pair.elapsedMinutes }] : [])];
-  const fmt = (t: number) => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const event = ({ time, minutes }: (typeof visits)[number], i: number) => [
-    "BEGIN:VEVENT",
-    `UID:${view.confirmation.reference}${i ? `-${i + 1}` : ""}@selestial`,
-    `DTSTAMP:${fmt(Date.now())}`,
-    `DTSTART:${fmt(time.startsAt)}`,
-    `DTEND:${fmt(time.startsAt + (minutes + (time.windowMinutes ?? 0)) * 60_000)}`,
-    `SUMMARY:${company} cleaning${visits.length > 1 ? ` (visit ${i + 1} of ${visits.length})` : ""}`,
-    "END:VEVENT",
-  ];
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Selestial//Booking//EN", ...visits.flatMap(event), "END:VCALENDAR"].join("\r\n");
-}
-
 export function ConfirmationStep() {
   const { def, view, company, actions, startOver } = useBooking();
   const copy = copyOf(def, "confirmation").copy;
@@ -790,6 +776,8 @@ export function ConfirmationStep() {
   const summary = view.summary;
   const paidCents = view.test ? (view.payment.state === "simulated" ? (view.quote?.dueNowCents ?? 0) : 0) : view.payment.paidCents;
   const total = view.quote?.grandTotalCents ?? null;
+  // Once there is an invoice, it says what was paid and what is left.
+  const money = refunded || requested ? null : view.confirmation.money;
   const tone = confirmed
     ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Booking confirmed" }
     : refunded
@@ -850,17 +838,16 @@ export function ConfirmationStep() {
                 {summary && view.quote && !view.pair && !inquiry ? <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="About" value={lengthWords(view.quote.elapsedMinutes)} /> : null}
                 {inquiry ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="ZIP code" value={view.postalCode ?? "—"} /> : null}
                 {view.address ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="Location" value={`${view.address.line1}, ${view.address.city}, ${view.address.region}`} /> : null}
-                {total !== null && !inquiry ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested ? (view.quote?.outcome === "firm" ? "Price" : "Estimate") : "Total"} value={moneyExact(total)} /> : null}
-                {paidCents > 0 ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : refunded ? "Refunded" : "Paid"} value={moneyExact(paidCents)} /> : null}
-                {total !== null && !requested && !refunded && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
+                {total !== null && !inquiry && !money ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested ? (view.quote?.outcome === "firm" ? "Price" : "Estimate") : "Total"} value={moneyExact(total)} /> : null}
+                {paidCents > 0 && !money ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : refunded ? "Refunded" : "Paid"} value={moneyExact(paidCents)} /> : null}
+                {total !== null && !requested && !refunded && !money && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
                 <Row icon={<Envelope className="h-4 w-4" aria-hidden />} label="Reference" value={view.confirmation.reference} />
               </div>
-              {confirmed && view.schedule && !view.test ? (
-                <a href={`data:text/calendar;charset=utf-8,${encodeURIComponent(ics(view, company.name))}`} download="booking.ics" className="bk-btn-outline mt-4 h-11 w-full text-sm">
-                  <CalendarBlank className="h-4 w-4" aria-hidden /> Add to calendar
-                </a>
-              ) : null}
+              {confirmed && !view.test ? <CalendarLinks /> : null}
             </div>
+            {!inquiry && !requested ? <MoneyBox /> : null}
+            {confirmed && !view.test ? <ShareBox /> : null}
+            {!inquiry ? <SignedAgreement /> : null}
             {view.plan && !inquiry && !refunded && !requested ? <PlanTerms /> : null}
             {summary && !inquiry ? (
               <div className="bk-card p-5">

@@ -154,12 +154,12 @@ function clickKind(params: URLSearchParams): Attribution["clickKind"] | null {
   return null;
 }
 
-/** The service, size or schedule a link names. Anything else in an address (a price, a code, a name) is never read. */
+/** The service, size or schedule a link names, and a referral code. Anything else in an address (a price, a name) is never read. */
 export function wantedNow(search = window.location.search): Wanted | null {
   const params = new URLSearchParams(search);
   const read = (name: string) => (/^[\w-]{1,80}$/.test(params.get(name) ?? "") ? params.get(name)! : undefined);
-  const wanted = { service: read("service"), size: read("size"), every: read("every") };
-  return wanted.service || wanted.size ? wanted : null;
+  const wanted = { service: read("service"), size: read("size"), every: read("every"), ref: read("ref") };
+  return wanted.service || wanted.size || wanted.ref ? wanted : null;
 }
 
 export function LiveBooking({ handle, slug }: { handle: string; slug: string }) {

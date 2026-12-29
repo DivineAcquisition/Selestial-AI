@@ -108,6 +108,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
     profile: { displayName: rules.profile.displayName, phone: rules.profile.phone ?? "", email: rules.profile.email ?? "", website: rules.profile.website ?? "", logo: rules.profile.logo as Id<"_storage"> | undefined, brandColor: rules.profile.brandColor, accentColor: rules.profile.accentColor, mailingAddress: rules.profile.mailingAddress ?? "" },
     scheduling: rules.scheduling,
     capabilities: rules.capabilities,
+    referrals: rules.referrals as RulesData["referrals"],
     policies: rules.paymentPolicies as Policy[],
     agreements: rules.agreements as Agreement[],
     revision: rules.revision,
@@ -351,6 +352,45 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
           />
           {(state.capabilities.auto_balance || state.capabilities.plans) && !rules.savedCards.ready ? <Notice tone="warning" title="Cards can't be saved yet">{rules.savedCards.why}</Notice> : null}
 
+          <h3 className="pt-2 font-medium text-strong">Credit and referrals</h3>
+          <CheckboxRow
+            checked={state.capabilities.credits === true}
+            onCheckedChange={(credits) => set({ capabilities: { ...state.capabilities, credits } })}
+            title="Customers can use their credit"
+            description="Credit you give on a client's Billing tab, or a referral earned. They type back a code sent to the email on their record before they see or use any of it."
+            bordered
+          />
+          {state.capabilities.credits && !rules.canEmail ? <Notice tone="warning" title="Email isn't connected">Codes can&apos;t be sent, so credit isn&apos;t offered on your pages yet.</Notice> : null}
+          <CheckboxRow
+            checked={state.capabilities.referrals === true}
+            onCheckedChange={(referrals) => set({ capabilities: { ...state.capabilities, referrals } })}
+            title="Referrals"
+            description="Customers get a public link to share after they book. It counts once for each new customer, never for themselves. It is apart from your campaigns and says nothing about who shared it."
+            bordered
+          />
+          {state.capabilities.referrals ? (
+            <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3">
+              <Field label="Credit for whoever referred them" hint="Given once, after the new customer's first visit is finished and you have reviewed it. $0 gives none.">
+                <CentsField cents={state.referrals.rewardCents} onCents={(cents) => set({ referrals: { ...state.referrals, rewardCents: cents ?? 0 } })} />
+              </Field>
+              {state.referrals.rewardCents > 0 ? (
+                <Field label="Days they have to use it" hint="0 means it doesn't end.">
+                  <StoredNumberField number={state.referrals.rewardDays ?? 0} onNumber={(days) => set({ referrals: { ...state.referrals, rewardDays: days || undefined } })} suffix="days" />
+                </Field>
+              ) : null}
+              {state.referrals.rewardCents > 0 && !state.capabilities.credits ? <Notice tone="warning" title="Rewards can't be used online yet">Turn on “Customers can use their credit” so they can spend what they earn.</Notice> : null}
+              <Field label="Discount for the new customer" hint="An approved promotion from Services. It follows its own dates and limits there, and isn't added to another promotion: the larger one counts.">
+                <Select
+                  value={state.referrals.friendPromotionId ?? ""}
+                  onValueChange={(id) => set({ referrals: { ...state.referrals, friendPromotionId: id || undefined } })}
+                  options={rules.promotions.map((p) => ({ value: p.id, label: p.label }))}
+                  emptyLabel="None"
+                  placeholder="None"
+                />
+              </Field>
+            </div>
+          ) : null}
+
           <h3 className="pt-2 font-medium text-strong">Booking agreements</h3>
           {rules.templates.length === 0 ? <Notice tone="info" title="No approved customer templates">Approve a customer agreement template in Company Agreements first.</Notice> : null}
           {state.agreements.map((a, i) => (
@@ -379,6 +419,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                   profile: { displayName: state.profile.displayName, phone: state.profile.phone || undefined, email: state.profile.email || undefined, website: state.profile.website || undefined, logo: state.profile.logo, brandColor: state.profile.brandColor, accentColor: state.profile.accentColor, mailingAddress: state.profile.mailingAddress || undefined },
                   scheduling: state.scheduling,
                   capabilities: state.capabilities,
+                  referrals: state.referrals,
                   paymentPolicies: state.policies,
                   agreements: state.agreements,
                 });

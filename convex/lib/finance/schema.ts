@@ -506,6 +506,40 @@ export const financeTables = {
     .index("by_company_dispute", ["companyId", "dispute.status"]),
 
   /**
+   * Credit a company owes a customer, to use on a booking (lib/booking/credit.ts). What is left is its amount less its uses;
+   * no total is stored, so none can drift.
+   */
+  customerCredits: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    cents: v.number(),
+    reason: v.string(),
+    source: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("referral"), referralId: v.id("referrals") })),
+    expiresAt: v.optional(v.number()),
+    /** Taken back by the Owner. What was already used stays used. */
+    withdrawn: v.optional(v.object({ at: v.number(), by: v.id("members") })),
+    createdAt: v.number(),
+  }).index("by_company_customer", ["companyId", "customerId"]),
+
+  /** Some of one credit, kept for one booking, then applied to its invoice or given back. */
+  creditUses: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    creditId: v.id("customerCredits"),
+    sessionId: v.id("bookingSessions"),
+    invoiceId: v.optional(v.id("invoices")),
+    cents: v.number(),
+    status: v.union(v.literal("reserved"), v.literal("applied"), v.literal("released")),
+    reservedUntil: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_session", ["companyId", "sessionId"])
+    .index("by_company_invoice", ["companyId", "invoiceId"])
+    .index("by_status_until", ["status", "reservedUntil"]),
+
+  /**
    * A customer's permission to charge the card they paid with again, for one booking's balance or one plan
    * (autopay.ts). Paying a deposit is never this by itself: it is its own box, ticked beside these exact words. Holds
    * Stripe's ids for the customer and the card on the company's own account, never a card number.
@@ -1006,7 +1040,9 @@ export const financeTables = {
     reason: v.string(),
     /** The refund this credit came with, when it did. */
     refundId: v.optional(v.id("refunds")),
-    by: v.id("members"),
+    /** The customer's own credit, used on an online booking. No member added it. */
+    customerCredit: v.optional(v.boolean()),
+    by: v.optional(v.id("members")),
     at: v.number(),
     reversed: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string() })),
   })

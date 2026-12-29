@@ -476,7 +476,7 @@ tried again by itself.
 
 **Real money is off until it is checked.** On a live Stripe account nothing is saved or charged unless the deployment sets
 `BOOKING_AUTOMATIC_CHARGES=live`. Until then live companies' customers see no box and pay by link; test accounts work.
-`BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`) stops any of these for every company at once. Turning one off never
+`BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`, `credits`, `referrals`) stops any of these for every company at once. Turning one off never
 touches a visit, an invoice or a payment that already exists: a balance is then paid by link.
 
 **Verified by** `convex/bookingBalance.test.ts`, against a stand-in for Stripe. Not verified against Stripe itself.
@@ -516,3 +516,44 @@ month is drafted for the Owner on the plan's date. A package plan made before th
 hand in Clients.
 
 **Verified by** `convex/bookingPlans.test.ts` and in a browser `tests/booking/plans.e2e.ts`, against a stand-in for Stripe.
+
+## 15. Credit, referrals and the finished booking
+
+**Four things that are never each other.** A campaign says which link or ad brought somebody (`attribution`). A referral says who
+sent them (`bookingSessions.referral`). A discount is an approved promotion in Services, with its dates and limits, and the engine
+decides whether it takes anything off. Credit is money the company owes a customer (`customerCredits`). A code alone saves nothing:
+a saving is shown only as a line of the price the server worked out.
+
+**Credit** (`capabilities.credits`, `lib/booking/credit.ts`). The Owner gives it on a client's Billing tab, or a referral earns it.
+Typing an email address never shows a balance. The page asks for a code, the answer is the same whether or not there is any credit,
+and a code goes only to the address on the customer's own record. It works for ten minutes, for that booking, for five tries; only
+its hash is kept, and the code is never in the stored message. Changing the email lets the credit go. Without a way to send email
+credit isn't offered.
+
+Credit comes off what is paid, not off the price: the price, its tax, the crew's pay and the revenue stay what they were. The
+payment policy is worked out on what is left, and never leaves an amount the provider would refuse. A booking *reserves* what it
+uses in the transaction that prices it, for two hours at a time and for as long as a payment is on its way, so two bookings can't
+use the same dollar. It is *applied* once, as a credit on the booking's invoice (`invoiceCredits.customerCredit`), when the booking is
+made, and *released* when the booking is left, becomes a request, or its invoice is voided or its credit reversed. Refunding a card
+payment doesn't give credit back by itself: reverse the credit on the invoice for that. No total is stored; what is left is
+always worked out from the credits and their uses.
+
+**Referrals** (`capabilities.referrals`, `bookingSettings.referrals`, `lib/booking/referral.ts`). After a confirmed booking a customer can get a
+public link: the booking page with `?ref=` and a random code that says nothing about them. It counts for somebody who has never had a
+visit, not for the person it belongs to (by email, phone or home), and once for each new customer. The new customer's discount is a
+promotion chosen by the Owner; with the form's own promotion, the larger one counts, never both. Whoever referred them earns
+credit once their first visit is finished and reviewed, with nothing in dispute and not wholly refunded; a daily job settles what
+had to wait. The reward is what was promised when the new customer booked. Because a discount for new customers is, by its nature,
+absent for existing ones, starts and code tries are limited per visitor.
+
+**The finished booking.** Confirmed, requested, payment on its way, details still needed and with the staff stay separate states. A
+confirmed one shows its visits from the calendar itself, so a visit the office moved or cancelled is right here too; Google and
+Outlook links and the `.ics` file, one event per visit, with only a title and the time; the invoice's own figures, with a pay link once the company asks for the rest;
+the card kept for later and the way to stop it; and the agreement exactly as signed. Nothing but a confirmed visit gets a calendar
+action. No second receipt is sent.
+
+**Results** count requests, confirmed bookings and the visits in them apart, with two-visit offers and plans beside them, which kind of
+offer was chosen, why a request was one, and times really held. Rows hold our own words and amounts, never a customer's details,
+access notes, a code or a token, and tests are left out.
+
+**Verified by** `convex/bookingCredit.test.ts` and in a browser `tests/booking/after.e2e.ts`.

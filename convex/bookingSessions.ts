@@ -21,13 +21,21 @@ import { daysWords } from "./lib/booking/pairs";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { checkAnswer, plain } from "./lib/booking/definition";
 import { closeUnpaidCheckout, moneyMoving } from "./lib/booking/checkout";
-import { funnel } from "./lib/booking/funnel";
+import { CODE_LIFE, CODE_SENT_WORDS, CODE_TRIES, creditCodeHash, usableCredits } from "./lib/booking/credit";
+import { funnel, offerKind } from "./lib/booking/funnel";
 import { commitBooking, submitRequest } from "./lib/booking/handoff";
 import { bathroomsOk, choicesNeeded, ROOM_LIMITS, sizeNeedsRequest, waitlistWords } from "./lib/booking/logic";
 import { earliestOn, sameDayOpen, termsAccepted } from "./lib/booking/sameDay";
 import { spacesOf } from "./lib/services/spaces";
 import { checkBookingPayment, startBookingPayment } from "./lib/booking/payments";
 import { autopayOffer, choiceQuote, currentArea, finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
+import { capabilityOn } from "./lib/booking/capabilities";
+import { canEmail } from "./lib/booking/mailbox";
+import { queueCreditCode } from "./lib/booking/messages";
+import { codeFor, ownCode, tidyCode } from "./lib/booking/referral";
+import { newCode } from "./lib/cleaners/portal";
+import { sha256 } from "./lib/agreements/hash";
+import { authorizationFor, stop } from "./lib/finance/autopay";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
@@ -259,7 +267,10 @@ export const setContact = bookingMutation({
       textOk: args.textOk,
       ...(textVersion !== undefined ? { textVersion } : {}),
     };
-    await ctx.db.patch(ctx.session._id, { contact });
+    // Another email isn't the one the code went to: the credit it opened is let go.
+    const other = ctx.session.verified && ctx.session.contact?.email.trim().toLowerCase() !== contact.email.trim().toLowerCase();
+    if (other) await beforeChanging(ctx);
+    await ctx.db.patch(ctx.session._id, { contact, ...(other ? { verified: undefined, customerId: undefined, propertyId: undefined } : {}) });
     await reached(ctx, ctx.session, "size", "location");
     await recalc(ctx, ctx.session._id);
     return { ok: true };
@@ -364,6 +375,7 @@ export const selectService = bookingMutation({
     });
     const after = await recalc(ctx, ctx.session._id);
     if (after.quote) await funnel(ctx, after, "quote_calculated", { amountCents: after.quote.grandTotalCents ?? undefined });
+    if (ctx.session.selection?.serviceKey !== args.serviceKey || ctx.session.selection?.pairId !== args.pairId || ctx.session.selection?.schedule !== args.schedule) await funnel(ctx, after, "offer_selected", { detail: offerKind(after.quote) });
     // What the card should bring into view next, before the calendar.
     return { outcome: after.quote?.outcome ?? null, grandTotalCents: after.quote?.grandTotalCents ?? null, needs: choicesNeeded(spec, after.selection ?? null) };
   },
@@ -406,6 +418,7 @@ export const chooseTime = bookingMutation({
     }
     const after = await recalc(ctx, ctx.session._id);
     await funnel(ctx, after, "schedule_selected");
+    if (after.capacityState === "held") await funnel(ctx, after, "time_held");
     return { ok: true, preferredOnly: !counting };
   },
 });
@@ -444,6 +457,7 @@ async function chooseSecond(ctx: MutationCtx & { session: Doc<"bookingSessions">
   }
   const after = await recalc(ctx, ctx.session._id);
   await funnel(ctx, after, "schedule_selected");
+  if (after.capacityState === "held") await funnel(ctx, after, "time_held");
   return { ok: true, preferredOnly: after.followUp?.preferredOnly === true };
 }
 
@@ -545,7 +559,7 @@ export const setDetails = bookingMutation({
 /** How a test ends: confirmed, without a visit, a message or money. */
 async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
   await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
-  await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined });
+  await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined, visits: session.quote?.pair ? 2 : 1, detail: offerKind(session.quote) });
 }
 
 /** Sends a request (estimate, walkthrough, recurring set-up, a size past online pricing, or out of area). */
@@ -566,10 +580,10 @@ export const sendRequest = bookingMutation({
     if (reason !== "out_of_area" && session.answersState !== "complete") throw userError("Please finish the details first.");
     if (session.test) {
       await ctx.db.patch(session._id, { status: "requested", confirmationState: "requested", requestedAt: Date.now() });
-      await funnel(ctx, session, "request_sent");
+      await funnel(ctx, session, "request_sent", { detail: reason });
       return { ok: true, test: true };
     }
-    await submitRequest(ctx, session._id, reason === "out_of_area" ? `Outside the service area (${session.postalCode}).` : (REQUEST_WORDS[reason] ?? "Asked for a quote."));
+    await submitRequest(ctx, session._id, reason === "out_of_area" ? `Outside the service area (${session.postalCode}).` : (REQUEST_WORDS[reason] ?? "Asked for a quote."), reason);
     return { ok: true, test: false };
   },
 });
@@ -594,11 +608,11 @@ export const askForQuote = bookingMutation({
     const session = await recalc(ctx, ctx.session._id);
     if (session.test) {
       await ctx.db.patch(session._id, { status: "requested", confirmationState: "requested", requestedAt: Date.now() });
-      await funnel(ctx, session, "request_sent");
+      await funnel(ctx, session, "request_sent", { detail: "size" });
       return { ok: true };
     }
     const unit = L.plan.area?.unit === "sq_m" ? "m²" : "sq ft";
-    await submitRequest(ctx, session._id, `Asked for a custom quote${home.area ? ` for about ${home.area.toLocaleString("en-US")} ${unit}` : ""}.${notes ? ` They wrote: "${notes}"` : ""}`);
+    await submitRequest(ctx, session._id, `Asked for a custom quote${home.area ? ` for about ${home.area.toLocaleString("en-US")} ${unit}` : ""}.${notes ? ` They wrote: "${notes}"` : ""}`, "size");
     return { ok: true };
   },
 });
@@ -632,6 +646,117 @@ export const allowAutopay = bookingMutation({
     await beforeChanging(ctx);
     await ctx.db.patch(ctx.session._id, { autopay: args.allow ? { hash: args.hash, at: Date.now() } : undefined, updatedAt: Date.now() });
     await recalc(ctx, ctx.session._id);
+    return { ok: true };
+  },
+});
+
+// ── Credit and referrals ───────────────────────────────────────────────────────────
+
+/**
+ * Sends a code to the email this booking gave, if a customer of this company has credit under it. The answer is the same
+ * either way, so nobody learns whose email is known here or that there is anything to use.
+ */
+export const askCreditCode = bookingMutation({
+  args: {},
+  handler: async (ctx) => {
+    const settings = await settingsRow(ctx, ctx.companyId);
+    if (!capabilityOn(settings, "credits") || !(await canEmail(ctx, ctx.companyId))) throw userError("Credit can't be used online with this company.");
+    const email = ctx.session.contact?.email.trim().toLowerCase();
+    if (!email) throw userError("Enter your email first.");
+    if (ctx.session.test) return { ok: true, words: `${CODE_SENT_WORDS} In a test, none is sent.` };
+    if (!(await allow(ctx, `credit-code:${ctx.session._id}`, 3, 15 * MINUTE))) return { ok: false, why: "A few codes were asked for just now. Please wait 15 minutes and try again." };
+    const answer = { ok: true as const, words: CODE_SENT_WORDS };
+    // However many bookings ask, one inbox gets a few an hour. Not said: that would tell them something.
+    if (!(await allow(ctx, `credit-code:${sha256(`${ctx.companyId}:${email}`)}`, 5, 60 * MINUTE))) return answer;
+    const matches = await ctx.db
+      .query("customers")
+      .withIndex("by_company_email", (q) => q.eq("companyId", ctx.companyId).eq("email", email))
+      .take(5);
+    for (const customer of matches) {
+      if (customer.status !== "active" || !(await usableCredits(ctx, ctx.companyId, customer._id, ctx.session._id)).length) continue;
+      const code = newCode();
+      const now = Date.now();
+      const codeId = await ctx.db.insert("bookingCodes", { companyId: ctx.companyId, sessionId: ctx.session._id, customerId: customer._id, codeHash: creditCodeHash(ctx.session._id, code), tries: 0, expiresAt: now + CODE_LIFE, createdAt: now });
+      await queueCreditCode(ctx, { session: ctx.session, company: ctx.company, customer, codeId, code });
+      break;
+    }
+    return answer;
+  },
+});
+
+/** The code typed back: this booking may now see and use that customer's credit, and is theirs. */
+export const enterCreditCode = bookingMutation({
+  args: { code: v.string() },
+  handler: async (ctx, args) => {
+    // Answered, never thrown: a wrong try has to be counted.
+    const no = { ok: false as const, why: "That code didn't work. Check it, or ask for a new one." };
+    const now = Date.now();
+    const latest = await ctx.db
+      .query("bookingCodes")
+      .withIndex("by_company_session", (q) => q.eq("companyId", ctx.companyId).eq("sessionId", ctx.session._id))
+      .order("desc")
+      .first();
+    if (!latest || latest.usedAt || latest.expiresAt <= now || latest.tries >= CODE_TRIES) return no;
+    if (creditCodeHash(ctx.session._id, args.code.replace(/\D/g, "").slice(0, 6)) !== latest.codeHash) {
+      await ctx.db.patch(latest._id, { tries: latest.tries + 1 });
+      return no;
+    }
+    const customer = await ctx.db.get(latest.customerId);
+    if (!customer || customer.status !== "active" || customer.email?.trim().toLowerCase() !== ctx.session.contact?.email.trim().toLowerCase()) return no;
+    await beforeChanging(ctx);
+    await ctx.db.patch(latest._id, { usedAt: now });
+    await ctx.db.patch(ctx.session._id, { verified: { customerId: customer._id, at: now, use: true }, ...(ctx.session.customerId !== customer._id ? { customerId: customer._id, propertyId: undefined } : {}), updatedAt: now });
+    await recalc(ctx, ctx.session._id);
+    return { ok: true as const };
+  },
+});
+
+/** Uses the credit on this booking, or keeps it for another time. */
+export const useCredit = bookingMutation({
+  args: { use: v.boolean() },
+  handler: async (ctx, args) => {
+    if (!ctx.session.verified) throw userError("Type the code from your email first.");
+    await beforeChanging(ctx);
+    await ctx.db.patch(ctx.session._id, { verified: { ...ctx.session.verified, use: args.use }, updatedAt: Date.now() });
+    await recalc(ctx, ctx.session._id);
+    return { ok: true };
+  },
+});
+
+/** A referral code typed on the page. The first one a booking has stays: nobody is referred twice. */
+export const enterReferral = bookingMutation({
+  args: { code: v.string() },
+  handler: async (ctx, args) => {
+    if (!capabilityOn(await settingsRow(ctx, ctx.companyId), "referrals")) throw userError("This company doesn't take referral codes.");
+    if (ctx.session.referral) return { ok: false, why: "This booking already has a referral code." };
+    if (!(await allow(ctx, `referral-code:${ctx.session._id}`, 10, 60 * MINUTE))) return { ok: false, why: "Too many tries. Please wait a while and try again." };
+    const code = await codeFor(ctx, ctx.companyId, tidyCode(args.code));
+    if (!code) return { ok: false, why: "That code didn't work. Check it with whoever gave it to you." };
+    await beforeChanging(ctx);
+    await ctx.db.patch(ctx.session._id, { referral: { codeId: code._id, at: Date.now() }, updatedAt: Date.now() });
+    await recalc(ctx, ctx.session._id);
+    return { ok: true };
+  },
+});
+
+/** The confirmed customer's own code, for the public link they share. The page builds the link; nothing private is in it. */
+export const shareCode = bookingMutation({
+  args: {},
+  afterConfirmation: true,
+  handler: async (ctx) => {
+    if (ctx.session.test || ctx.session.status !== "confirmed" || !ctx.session.customerId || !capabilityOn(await settingsRow(ctx, ctx.companyId), "referrals")) return { code: null };
+    return { code: await ownCode(ctx, ctx.companyId, ctx.session.customerId) };
+  },
+});
+
+/** The customer takes back their permission to charge the saved card. What is still owed is asked for by link. */
+export const stopCard = bookingMutation({
+  args: {},
+  afterConfirmation: true,
+  handler: async (ctx) => {
+    const invoice = ctx.session.invoiceId ? await ctx.db.get(ctx.session.invoiceId) : null;
+    const authorization = invoice ? await authorizationFor(ctx, invoice) : null;
+    if (authorization) await stop(ctx, authorization, "customer");
     return { ok: true };
   },
 });

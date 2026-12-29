@@ -176,6 +176,7 @@ crons.daily("renew gmail push watches", { hourUTC: 9, minuteUTC: 41 }, internal.
 crons.interval("cleaners follow-ups", { minutes: 30 }, internal.cleanerFollowUps.sweep, {});
 crons.interval("cleaners requirements that expire", { minutes: 60 }, internal.requirements.expireDue, {});
 // Booking Experiences: holds that ended, and sessions customers walked away from.
+crons.daily("referrals: thank whoever sent a customer whose visit is settled", { hourUTC: 14, minuteUTC: 11 }, internal.bookingOps.settleReferrals, {});
 crons.interval("bookings let go of ended holds", { minutes: 5 }, internal.bookingOps.sweep, {});
 
 // A migration import whose background step stopped picks up from its last checkpoint (convex/migration.ts).

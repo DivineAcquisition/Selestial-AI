@@ -19,6 +19,7 @@ import { emailProvider } from "../messaging/email";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { checkSend, type PolicyCode } from "../messaging/policy";
 import { readProfile } from "../compliance/profile";
+import { ownMailbox } from "./mailbox";
 import { bookingSettingsOf } from "./settings";
 import { DEFAULT_BALANCE_TERMS } from "./outcome";
 import { customerName, load, summaryOf } from "./session";
@@ -26,7 +27,7 @@ import { cadenceWords } from "./summary";
 import { newToken, tokenHash } from "./tokens";
 import { startingState } from "../messaging/planning";
 
-type Purpose = "booking_confirmation" | "booking_request_received" | "booking_recovery";
+type Purpose = "booking_confirmation" | "booking_request_received" | "booking_recovery" | "booking_code";
 
 /**
  * A confirmation or a "request received" note is about the customer's own booking: operational. A
@@ -35,15 +36,6 @@ type Purpose = "booking_confirmation" | "booking_request_received" | "booking_re
  */
 export function bookingIntent(customerId: Id<"customers">, purpose: Purpose): SendIntent {
   return { category: purpose === "booking_recovery" ? "marketing" : "operational", origin: "manual", recipient: { kind: "customer", id: customerId } };
-}
-
-async function ownMailbox(ctx: MutationCtx, companyId: Id<"companies">) {
-  return (
-    await ctx.db
-      .query("mailboxConnections")
-      .withIndex("by_company", (q) => q.eq("companyId", companyId))
-      .take(20)
-  ).find((row) => row.provider === "gmail" && row.canSend && row.status === "connected");
 }
 
 /** How often and what the price is for, for anything but one visit. The same words as the customer's page. */
@@ -60,10 +52,12 @@ function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: str
   const when = times.length
     ? times.map((time) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(time.startsAt))).join(", and for ")
     : null;
+  const credit = session.quote?.creditCents ?? 0;
+  const after = (session.quote?.grandTotalCents ?? 0) - credit;
   if (purpose === "booking_confirmation") {
     return {
       subject: `Your booking with ${company} is confirmed`,
-      body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, cadence, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${session.quote?.grandTotalCents && session.quote.grandTotalCents > paidCents ? ` Due later: $${((session.quote.grandTotalCents - paidCents) / 100).toFixed(2)}.` : ""}` : session.quote?.grandTotalCents ? `Nothing was due when you booked. ${session.quote.policy?.balanceTerms || DEFAULT_BALANCE_TERMS}` : "", "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
+      body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, cadence, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", credit > 0 ? `Your credit: $${(credit / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${after > paidCents ? ` Due later: $${((after - paidCents) / 100).toFixed(2)}.` : ""}` : credit > 0 && after <= 0 ? "Your credit paid for all of it." : session.quote?.grandTotalCents ? `Nothing was due when you booked. ${session.quote.policy?.balanceTerms || DEFAULT_BALANCE_TERMS}` : "", "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
     };
   }
   if (purpose === "booking_request_received") {
@@ -85,6 +79,29 @@ export async function queueBookingMessage(ctx: MutationCtx, input: { sessionId: 
   // What was received, read from the payment itself.
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   const { subject, body } = compose(input.purpose, session, name, company.timezone, payment?.status === "succeeded" ? payment.amountCents : 0, input.purpose === "booking_recovery" ? "" : await cadenceLine(ctx, session, company));
+  return plan(ctx, { company, customer, session, purpose: input.purpose, subject, body, dedupeKey: input.dedupeKey, replyTo: settings.profile.email ?? undefined, actor: input.actor });
+}
+
+/** The code a customer asked for to use their credit, to the email on their own record. The code itself is never stored. */
+export async function queueCreditCode(ctx: MutationCtx, input: { session: Doc<"bookingSessions">; company: Doc<"companies">; customer: Doc<"customers">; codeId: Id<"bookingCodes">; code: string }): Promise<void> {
+  const settings = await bookingSettingsOf(ctx, input.company);
+  const name = settings.profile.displayName || input.company.name;
+  await plan(ctx, {
+    ...input,
+    purpose: "booking_code",
+    subject: `Your ${name} code`,
+    body: `Your code is {code}.\n\nType it on ${name}'s booking page to use your credit. It works for 10 minutes. If you didn't ask for it, you can ignore this email: nothing was changed or used.`,
+    dedupeKey: `booking-code:${input.codeId}`,
+    replyTo: settings.profile.email ?? undefined,
+  });
+}
+
+/** Asks the sending policy, writes the message with its intent, and hands it to the sender. */
+async function plan(
+  ctx: MutationCtx,
+  input: { company: Doc<"companies">; customer: Doc<"customers">; session: Doc<"bookingSessions">; purpose: Purpose; subject: string; body: string; dedupeKey: string; replyTo?: string; actor?: Actor; code?: string },
+): Promise<Doc<"messages">> {
+  const { company, customer, session, subject, body, replyTo } = input;
   const to = normalAddress("email", customer.email);
   const provider = (await ownMailbox(ctx, company._id)) ? { name: "gmail" } : emailProvider();
   const intent = bookingIntent(customer._id, input.purpose);
@@ -95,7 +112,7 @@ export async function queueBookingMessage(ctx: MutationCtx, input: { sessionId: 
   if (!to) problem = "There is no valid email address for this customer.";
   else if (!provider) problem = "Email isn't connected for Selestial yet.";
   else {
-    const answer = await checkSend(ctx, { companyId: company._id, channel: "email", to, now, ...intent });
+    const answer = await checkSend(ctx, { companyId: company._id, channel: "email", to, now, ...intent, ...(input.code ? { requestedCode: true } : {}) });
     if (!answer.ok) {
       problem = answer.words;
       code = answer.code;
@@ -104,7 +121,6 @@ export async function queueBookingMessage(ctx: MutationCtx, input: { sessionId: 
   }
   const start = startingState({ problem, code: code, retryAt, now });
   const status = start.status;
-  const replyTo = settings.profile.email ?? undefined;
   const messageId = await ctx.db.insert("messages", {
     companyId: company._id,
     purpose: input.purpose,
@@ -125,7 +141,7 @@ export async function queueBookingMessage(ctx: MutationCtx, input: { sessionId: 
   });
   if (status !== "not_sent" && to) await ctx.db.insert("sendIntents", { companyId: company._id, messageId, channel: "email", address: to, at: now, ...intent });
   await recordEvent(ctx, { companyId: company._id, type: `message.${status}`, actor: input.actor ?? { kind: "system" }, subject: { table: "messages", id: messageId }, data: { purpose: input.purpose, channel: "email", ...(code ? { policy: code } : {}) } });
-  if (status === "queued") await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId });
+  if (status === "queued") await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId, ...(input.code ? { code: input.code } : {}) });
   if (status === "held") await ctx.scheduler.runAt(retryAt!, internal.messaging.deliver, { messageId });
   return (await ctx.db.get(messageId))!;
 }

@@ -19,26 +19,20 @@ import { extendHolds } from "./capacity";
 import { closeUnpaidCheckout } from "./checkout";
 import { userError } from "../errors";
 import { recordEvent } from "../events";
-import { amountRequested } from "../finance/invoiceState";
-import { recompute } from "../finance/ledger";
-import { emptyTotals } from "../finance/ledger";
-import { cleanLines } from "../finance/money";
-import { newPublicId } from "../finance/payLinks";
-import { invoiceNumber, settingsOf, settingsRow } from "../finance/settings";
 import { startSquareAttempt } from "../../financeSquarePay";
 import { onlinePaymentState } from "../finance/provider";
 import { linkOrigin } from "../dispatch/links";
 import { returnOrigin } from "../invitations";
 import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
-import type { InvoiceLine } from "../finance/schema";
 import { allow } from "../rateLimit";
 import { ensureCustomer, ensureProperty } from "./handoff";
+import { bookingInvoice } from "./invoice";
 import { funnel } from "./funnel";
 import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { termsAccepted } from "./sameDay";
 import { grant } from "../finance/autopay";
-import { autopayOffer, customerName, finishReason, load, policiesPending, quotedRow, type Loaded } from "./session";
+import { autopayOffer, customerName, finishReason, load, policiesPending, type Loaded } from "./session";
 import { liveTaskByKey, openTask } from "../taskState";
 
 const MINUTE = 60_000;
@@ -48,28 +42,6 @@ const PAID_HOLD = 24 * 60 * MINUTE;
 const DETAILS_CHASE = 30 * MINUTE;
 
 const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> = { residential: "home", recurring: "home", campaign: "home", commercial: "commercial", short_term_rental: "short_term_rental" };
-
-/**
- * The engine's lines as invoice lines. A line that takes money off is a discount line, as Finance requires. Two visits are
- * billed on one invoice, each line saying which visit it is for and taxed as that visit's service is.
- */
-export function invoiceLines(quote: NonNullable<Doc<"bookingSessions">["quote"]>, first: { name: string; taxable: boolean }, second?: { name: string; taxable: boolean }): InvoiceLine[] {
-  const lines: InvoiceLine[] = [];
-  let i = 0;
-  for (const line of quote.lines) {
-    if (line.kind === "billed_later" || line.amountCents === 0) continue;
-    i += 1;
-    const other = line.visit === 2 && second ? second : null;
-    const { name: serviceName, taxable } = other ?? first;
-    const which = second ? `${other ? "Second" : "First"} visit: ` : "";
-    const discount = line.amountCents < 0;
-    // More than one of an extra says how many on the invoice too ("2 × $25.00 per oven"), as the customer's review does.
-    const many = line.kind === "add_on" && line.detail && !line.detail.startsWith("1 × ") ? ` (${line.detail})` : "";
-    const label = which + (line.key.startsWith("space:") ? `${serviceName}: ${line.label} (${line.detail})` : line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : `${line.label}${many}`);
-    lines.push({ id: other ? `bk2-${i}` : `bk${i}`, kind: discount ? "discount" : line.kind === "add_on" ? "item" : "service", description: label.slice(0, 190), quantity: 1, unitCents: line.amountCents, amountCents: line.amountCents, taxable, ...(line.kind === "base" ? { serviceId: other ? quote.pair!.second.serviceKey : quote.serviceKey } : {}) });
-  }
-  return cleanLines(lines);
-}
 
 /**
  * Why a visit booked for today can't be paid for any more, or null. The cutoff was checked when the time was chosen and
@@ -144,52 +116,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const fresh = (await ctx.db.get(session._id))!;
   const now = Date.now();
 
-  // The invoice: reused while it still says exactly this; otherwise a new one (the old one voided with a reason).
-  let invoice = fresh.invoiceId ? await ctx.db.get(fresh.invoiceId) : null;
-  const deposit = quote.dueNowCents < quote.grandTotalCents ? quote.dueNowCents : undefined;
-  if (invoice && (invoice.status !== "open" || invoice.propertyId !== (propertyId ?? undefined) || invoice.totals.totalCents !== quote.grandTotalCents || invoice.depositCents !== deposit)) {
-    await closeUnpaidCheckout(ctx, fresh, "The booking's price changed before payment.");
-    invoice = null;
-  }
-  if (!invoice) {
-    const fin = settingsOf(await settingsRow(ctx, company._id));
-    const billed = async (part: Pick<typeof quote, "serviceKey" | "versionId" | "serviceId">) => ({ name: (await quotedRow(ctx, L, part))!.spec.name, taxable: fin.taxableServiceIds.includes(part.serviceKey) && (fin.taxRateBps ?? 0) > 0 });
-    const lines = invoiceLines(quote, await billed(quote), quote.pair ? await billed(quote.pair.second) : undefined);
-    const taxable = lines.some((line) => line.taxable);
-    const finRow = await settingsRow(ctx, company._id);
-    const number = invoiceNumber(fin);
-    if (finRow) await ctx.db.patch(finRow._id, { nextInvoiceNumber: fin.nextInvoiceNumber + 1 });
-    else await ctx.db.insert("financeSettings", { companyId: company._id, taxableServiceIds: [], paymentTermsDays: fin.paymentTermsDays, allowPartialPayments: fin.allowPartialPayments, nextInvoiceNumber: fin.nextInvoiceNumber + 1, invoicePrefix: fin.invoicePrefix, revision: 0, updatedAt: now });
-    const invoiceId = await ctx.db.insert("invoices", {
-      companyId: company._id,
-      customerId,
-      ...(propertyId ? { propertyId } : {}),
-      number,
-      status: "open",
-      lines,
-      taxRateBps: taxable ? (fin.taxRateBps ?? 0) : 0,
-      ...(taxable ? { taxLabel: fin.taxLabel } : {}),
-      totals: emptyTotals(),
-      ...(deposit !== undefined ? { depositCents: deposit } : {}),
-      // The rest of one purchase falls due once, with its last visit.
-      dueAt: (quote.pair ? fresh.followUp?.startsAt : undefined) ?? fresh.schedule?.startsAt ?? now,
-      memo: `Online booking${fresh.schedule ? ` for ${[fresh.schedule, ...(quote.pair && fresh.followUp ? [fresh.followUp] : [])].map((time) => new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(time.startsAt))).join(" and ")}` : ""}.${quote.policy?.balanceTerms && deposit !== undefined ? ` ${quote.policy.balanceTerms}` : ""}`.slice(0, 500),
-      revision: 1,
-      publicId: newPublicId(),
-      issuedAt: now,
-      bookingSessionId: session._id,
-      createdAt: now,
-      updatedAt: now,
-    });
-    invoice = await recompute(ctx, invoiceId);
-    // Never charge a different amount than the customer accepted.
-    if (invoice.totals.totalCents !== quote.grandTotalCents || amountRequested(invoice) !== quote.dueNowCents) {
-      await ctx.db.patch(invoiceId, { status: "void", voided: { at: now, reason: "The invoice didn't match the booking's accepted price." }, updatedAt: now });
-      throw userError("The price couldn't be confirmed. Nothing was charged. Please reload and try again.");
-    }
-    await recordEvent(ctx, { companyId: company._id, type: "invoice.issued", actor: { kind: "system" }, subject: { table: "invoices", id: invoiceId }, data: { amountCents: invoice.totals.totalCents, number, depositCents: deposit ?? null, source: "booking" } });
-    await ctx.db.patch(session._id, { invoiceId });
-  }
+  const invoice = await bookingInvoice(ctx, fresh, L, quote, { customerId, propertyId });
 
   // Ticked, for exactly these words: the card is saved with this payment for the rest of this booking and nothing else.
   const offer = fresh.autopay && online.provider === "stripe" ? await autopayOffer(ctx, L, quote, fresh.schedule?.date) : null;

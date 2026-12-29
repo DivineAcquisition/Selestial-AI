@@ -16,6 +16,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { capabilityOn } from "../booking/capabilities";
 import { afterCancelling } from "../booking/purchase";
+import { referralOfVisit, settleReferral } from "../booking/referral";
 import { bookingSettingsOf } from "../booking/settings";
 import { recordEvent, type Actor } from "../events";
 import { sha256 } from "../agreements/hash";
@@ -286,6 +287,9 @@ export async function collectSoon(ctx: MutationCtx, invoiceId: Id<"invoices">): 
 
 /** A visit was finished and reviewed: what its invoice still asks for is looked at. A plan's visit gets its invoice first. */
 export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  // Whoever sent this customer is thanked once their first visit was finished and looked at.
+  const referral = await referralOfVisit(ctx, job);
+  if (referral) await settleReferral(ctx, referral);
   const planned = await invoiceForVisit(ctx, job);
   if (planned) return collectSoon(ctx, planned);
   const session = job.purchase

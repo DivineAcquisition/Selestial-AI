@@ -17,6 +17,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { allow } from "../rateLimit";
+import { isCode } from "./codes";
 import type { SendIntent } from "./outbox";
 
 export type Lane = "urgent" | "standard" | "bulk";
@@ -29,7 +30,7 @@ function setting(name: string, fallback: number): number {
 }
 
 export function laneOf(message: Pick<Doc<"messages">, "purpose">, intent: Pick<SendIntent, "reply" | "origin" | "category">): Lane {
-  if (intent.reply || message.purpose === "verification_code" || message.purpose === "compliance_reply") return "urgent";
+  if (intent.reply || isCode(message) || message.purpose === "compliance_reply") return "urgent";
   if (intent.origin === "bulk" || intent.category === "marketing") return "bulk";
   return "standard";
 }

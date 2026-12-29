@@ -6,23 +6,25 @@
  *  pairs          two visits sold as one purchase (pairs.ts)
  *  plans          recurring visits and monthly memberships that start from the booking page (enroll.ts)
  *  auto_balance   the rest of a booking collected from the customer's saved card, with their consent (lib/finance/autopay.ts)
+ *  credits        customers use credit the company gave them, after proving the email on file is theirs (credit.ts)
+ *  referrals      customers share a code that names them, and earn credit when somebody new books with it (referral.ts)
  *
  * `BOOKING_CAPABILITIES_OFF` (comma separated) is Selestial's own stop for every company at once.
  */
 import { v } from "convex/values";
 
-export const CAPABILITIES = ["pairs", "plans", "auto_balance"] as const;
+export const CAPABILITIES = ["pairs", "plans", "auto_balance", "credits", "referrals"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-export const capabilitiesValidator = v.object({ pairs: v.optional(v.boolean()), plans: v.optional(v.boolean()), auto_balance: v.optional(v.boolean()) });
+export const capabilitiesValidator = v.object({ pairs: v.optional(v.boolean()), plans: v.optional(v.boolean()), auto_balance: v.optional(v.boolean()), credits: v.optional(v.boolean()), referrals: v.optional(v.boolean()) });
 export type Capabilities = typeof capabilitiesValidator.type;
 
 function stopped(name: Capability): boolean {
   return (process.env.BOOKING_CAPABILITIES_OFF ?? "").split(",").some((part) => part.trim() === name);
 }
 
-export function capabilityOn(settings: { capabilities?: Capabilities }, name: Capability): boolean {
-  return settings.capabilities?.[name] === true && !stopped(name);
+export function capabilityOn(settings: { capabilities?: Capabilities } | null, name: Capability): boolean {
+  return settings?.capabilities?.[name] === true && !stopped(name);
 }
 
 /** Only what is on is kept, so a company that never used any of it has nothing stored. */

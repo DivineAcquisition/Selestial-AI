@@ -546,6 +546,39 @@ function Share({ url, handle, status, brandColor }: { url: string | null; handle
   );
 }
 
+const OFFER_WORDS: Record<string, string> = { service: "One visit", two_visits: "Two visits", plan_visits: "Plan paid by the visit", plan_month: "Plan paid by the month" };
+
+/** A small table: what in the first column, counts after it. */
+function Counts({ title, heads, rows }: { title: string; heads: string[]; rows: (string | number)[][] }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium text-strong">{title}</p>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted-foreground">
+            {heads.map((head, i) => (
+              <th key={head} className={cn("py-1 font-medium", i > 0 && "text-right")}>
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row[0]} className="border-t border-border">
+              {row.map((cell, i) => (
+                <td key={i} className={i > 0 ? "py-1.5 text-right tabular-nums" : "py-1.5 text-strong"}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Results({ experienceId }: { experienceId: Id<"bookingExperiences"> }) {
   const { companyId } = useCompany();
   const [days, setDays] = useState(30);
@@ -589,35 +622,27 @@ function Results({ experienceId }: { experienceId: Id<"bookingExperiences"> }) {
             })}
           </ol>
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            {[["Requests", data.requests], ["Signed", data.signed], ["Recovered", data.recovered], ["Booked value", `$${(data.revenueCents / 100).toLocaleString()}`]].map(([k, val]) => (
+            {[
+              ["Requests", data.requests],
+              ["Bookings confirmed", data.confirmed],
+              ["Visits in them", data.visits],
+              ["Times held", data.held],
+              ...(data.bundles ? [["Two-visit offers", data.bundles]] : []),
+              ...(data.plans ? [["Plans started", data.plans]] : []),
+              ["Signed", data.signed],
+              ["Recovered", data.recovered],
+              ["Booked value", `$${(data.revenueCents / 100).toLocaleString()}`],
+            ].map(([k, val]) => (
               <div key={String(k)} className="rounded-lg border border-border p-2.5">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
                 <dd className="font-medium tabular-nums text-strong">{val}</dd>
               </div>
             ))}
           </dl>
+          {data.offers.length > 1 ? <Counts title="What they chose" heads={["Offer", "Chosen", "Booked"]} rows={data.offers.map((o) => [OFFER_WORDS[o.kind], o.chosen, o.confirmed])} /> : null}
+          {data.reasons.length ? <Counts title="Why it was a request" heads={["Reason", "Requests"]} rows={data.reasons.map((r) => [r.words, r.count])} /> : null}
           {data.sources.length ? (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-strong">Where they came from</p>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
-                    <th className="py-1 font-medium">Source</th>
-                    <th className="py-1 text-right font-medium">Started</th>
-                    <th className="py-1 text-right font-medium">Booked</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.sources.map((s) => (
-                    <tr key={s.source} className="border-t border-border">
-                      <td className="py-1.5 text-strong">{s.source}</td>
-                      <td className="py-1.5 text-right tabular-nums">{s.started}</td>
-                      <td className="py-1.5 text-right tabular-nums">{s.confirmed}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Counts title="Where they came from" heads={["Source", "Started", "Booked"]} rows={data.sources.map((s) => [s.source, s.started, s.confirmed])} />
           ) : null}
         </>
       )}

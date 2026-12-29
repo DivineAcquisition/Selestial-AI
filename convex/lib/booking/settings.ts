@@ -10,7 +10,7 @@ import { userError } from "../errors";
 import { isEmail } from "../text";
 import { normalizeCapabilities, type Capabilities } from "./capabilities";
 import { plain } from "./definition";
-import type { BookingAgreementRule, PaymentPolicy } from "./schema";
+import type { BookingAgreementRule, PaymentPolicy, ReferralRule } from "./schema";
 
 export type BookingSettings = Omit<Doc<"bookingSettings">, "_id" | "_creationTime">;
 
@@ -170,7 +170,16 @@ export type SettingsInput = {
   agreements: BookingAgreementRule[];
   /** Absent: left as they are, for a page from before there were any. */
   capabilities?: Capabilities;
+  referrals?: ReferralRule;
 };
+
+/** What a referral gives, tidied. Nothing set is nothing given. */
+function referralRule(input: ReferralRule | undefined): ReferralRule | undefined {
+  if (!input) return undefined;
+  if (!Number.isSafeInteger(input.rewardCents) || input.rewardCents < 0 || input.rewardCents > 1_000_00) throw userError("A referral reward is from $0 to $1,000.");
+  const friendPromotionId = input.friendPromotionId ? plain(input.friendPromotionId, "The new customer's promotion", 80) : "";
+  return { rewardCents: input.rewardCents, ...(input.rewardDays === undefined ? {} : { rewardDays: bounded(input.rewardDays, "How long a reward can be used", { min: 1, max: 1095 }) }), ...(friendPromotionId ? { friendPromotionId } : {}) };
+}
 
 /** The same-day rule, tidied. New words get a new version, so an acceptance always names the words it was for. */
 function sameDay(input: NonNullable<BookingSettings["scheduling"]["sameDay"]>, before: BookingSettings["scheduling"]["sameDay"]): NonNullable<BookingSettings["scheduling"]["sameDay"]> {
@@ -189,7 +198,7 @@ function sameDay(input: NonNullable<BookingSettings["scheduling"]["sameDay"]>, b
 }
 
 /** Checks and tidies the whole rules draft. Nothing is written until every part is valid. */
-export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling" | "capabilities">): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
+export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling" | "capabilities" | "referrals">): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
   const policies = input.paymentPolicies.map(normalizePolicy);
   if (policies.length > 8) throw userError("At most 8 payment policies.");
   if (new Set(policies.map((p) => p.id)).size !== policies.length) throw userError("Two payment policies share an id.");
@@ -224,6 +233,7 @@ export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSet
     paymentPolicies: policies,
     agreements,
     capabilities: normalizeCapabilities(input.capabilities ?? before?.capabilities),
+    referrals: referralRule(input.referrals ?? before?.referrals),
   };
 }
 

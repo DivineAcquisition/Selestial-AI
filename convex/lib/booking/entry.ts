@@ -1,6 +1,7 @@
 /**
  * The ways into a booking that name something in advance: a link to one service, size or schedule. The link only points at
- * choices the published page already offers; a price, a discount, a promise or who somebody is can't be put in one. What it
+ * choices the published page already offers; a price, a discount, a promise or who somebody is can't be put in one. A referral
+ * code may ride along: it says somebody sent them, never what anything costs. What it
  * names is checked against this company's own published version when the visitor's ZIP code is, and anything that isn't
  * there is left out without a word, so an old link still opens the page.
  */
@@ -10,7 +11,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Loaded } from "./session";
 
-export const wantedValidator = v.object({ service: v.optional(v.string()), size: v.optional(v.string()), every: v.optional(v.string()) });
+export const wantedValidator = v.object({ service: v.optional(v.string()), size: v.optional(v.string()), every: v.optional(v.string()), /** A referral code, matched apart from everything else (referral.ts). */ ref: v.optional(v.string()) });
 export type Wanted = typeof wantedValidator.type;
 
 /** The parts of a link that are really offered here. */

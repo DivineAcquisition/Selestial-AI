@@ -21,13 +21,15 @@ import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from 
 import { DOC_TYPE_BY_KEY } from "./lib/agreements/catalog";
 import { approvedKit, bookingTerms } from "./lib/booking/agreement";
 import { defaultDefinition, definitionValidator, experienceKindValidator, KIND_LABELS, normalizeDefinition, type Definition, type ExperienceKind } from "./lib/booking/definition";
-import { funnel } from "./lib/booking/funnel";
+import { funnel, OFFER_KINDS } from "./lib/booking/funnel";
+import { REASON_WORDS } from "./lib/booking/outcome";
 import { VARIABLE_BY_KEY } from "./lib/agreements/variables";
 import { allow } from "./lib/rateLimit";
+import { canEmail } from "./lib/booking/mailbox";
 import { queueBookingMessage } from "./lib/booking/messages";
 import { blockersOf, catalogOf, FIX_LINKS, readiness, offerNotes } from "./lib/booking/readiness";
 import { capabilitiesValidator } from "./lib/booking/capabilities";
-import { bookingAgreementValidator, paymentPolicyValidator, sameDayValidator } from "./lib/booking/schema";
+import { bookingAgreementValidator, paymentPolicyValidator, referralRuleValidator, sameDayValidator } from "./lib/booking/schema";
 import { policiesUsed } from "./lib/booking/logic";
 import { bookingSettingsOf, normalizeSettings, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS } from "./lib/booking/settings";
 import { unsubscribeLinksConfigured } from "./lib/booking/unsubscribe";
@@ -330,6 +332,11 @@ export const rules = companyQuery({
       handle: settings.handle ?? null,
       profile: { ...settings.profile, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
       capabilities: settings.capabilities ?? {},
+      referrals: settings.referrals ?? { rewardCents: 0 },
+      /** Whether a code can be emailed, which credit needs. */
+      canEmail: await canEmail(ctx, ctx.companyId),
+      /** Approved promotions in Services, for what a referral can give somebody new. */
+      promotions: [...new Map((await publishedCatalog(ctx, ctx.companyId)).filter((row) => row.service.status === "active").flatMap((row) => row.version.spec.modifiers.promotions.filter((p) => p.approved).map((p) => [p.id, { id: p.id, label: p.label }] as const))).values()],
       scheduling: settings.scheduling,
       paymentPolicies: settings.paymentPolicies,
       agreements: settings.agreements,
@@ -487,6 +494,13 @@ export const analytics = companyQuery({
       paid: sessionsWith((e) => e.type === "payment_verified"),
       confirmed: sessionsWith((e) => e.type === "booking_confirmed"),
       requests: sessionsWith((e) => e.type === "request_sent"),
+      held: sessionsWith((e) => e.type === "time_held"),
+      // One purchase can be two visits, and one plan's first visit is one purchase. Each is counted as what it is.
+      visits: events.filter((e) => e.type === "booking_confirmed").reduce((sum, e) => sum + (e.visits ?? 1), 0),
+      bundles: sessionsWith((e) => e.type === "bundle_confirmed"),
+      plans: sessionsWith((e) => e.type === "plan_activated"),
+      offers: OFFER_KINDS.map((kind) => ({ kind, chosen: sessionsWith((e) => e.type === "offer_selected" && e.detail === kind), confirmed: sessionsWith((e) => e.type === "booking_confirmed" && (e.detail ?? "service") === kind) })).filter((row) => row.chosen || row.confirmed),
+      reasons: [...new Set(events.filter((e) => e.type === "request_sent").map((e) => e.detail ?? "other"))].map((reason) => ({ reason, words: REASON_WORDS[reason] ?? "Something else", count: sessionsWith((e) => e.type === "request_sent" && (e.detail ?? "other") === reason) })).sort((a, b) => b.count - a.count),
       recovered: sessionsWith((e) => e.type === "recovery_completed"),
       revenueCents: events.filter((e) => e.type === "booking_confirmed").reduce((sum, e) => sum + (e.amountCents ?? 0), 0),
       sources: [...sources.entries()].map(([source, row]) => ({ source, ...row })).sort((a, b) => b.started - a.started).slice(0, 10),
@@ -711,6 +725,7 @@ export const saveRules = ownerMutation({
     agreements: v.array(bookingAgreementValidator),
     /** Absent from a page opened before these existed: what is on stays on. */
     capabilities: v.optional(capabilitiesValidator),
+    referrals: v.optional(referralRuleValidator),
   },
   handler: async (ctx, args) => {
     const row = await settingsRow(ctx, ctx.companyId);

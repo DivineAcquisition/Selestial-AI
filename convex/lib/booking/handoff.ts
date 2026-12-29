@@ -28,8 +28,11 @@ import { saveQuote } from "../services/operations";
 import { normalizePostalCode } from "../settings/business";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { acquireHolds, holdLive, releaseHolds, type Want } from "./capacity";
+import { applyCreditUses } from "./credit";
 import { startPlan } from "./enroll";
-import { funnel } from "./funnel";
+import { funnel, offerKind } from "./funnel";
+import { bookingInvoice } from "./invoice";
+import { countReferral } from "./referral";
 import { wantsOf } from "./holding";
 import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
@@ -56,6 +59,11 @@ const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> 
 /** The customer this booking is for: the company's own record with the same email, or a new one. */
 export async function ensureCustomer(ctx: MutationCtx, session: Doc<"bookingSessions">, kind: Doc<"customers">["kind"]): Promise<Id<"customers">> {
   if (session.customerId) return session.customerId;
+  // Proven by a code sent to the email on this record: theirs, whichever of several records has the same address.
+  if (session.verified) {
+    await ctx.db.patch(session._id, { customerId: session.verified.customerId });
+    return session.verified.customerId;
+  }
   const contact = session.contact!;
   const email = contact.email.trim().toLowerCase();
   const matches = await ctx.db
@@ -305,7 +313,11 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   const second = quote.pair ? await insertVisit(ctx, session, L, 2, { customerId, propertyId }) : null;
   const jobId = first._id;
   const now = Date.now();
-  const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
+  // Credit is used on an invoice, so one is made even when nothing is due today.
+  const credit = quote.creditCents ?? 0;
+  const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
+  if (invoice && credit > 0) await applyCreditUses(ctx, session, invoice._id, credit);
+  await countReferral(ctx, L.settings, L.referral?.code ?? null, session, { customerId, jobId });
   // One invoice for the purchase. Which line bills which visit is kept, so neither is ever invoiced again on its own and
   // each one's share is known when a visit changes, is cancelled or is refunded (purchase.ts).
   if (invoice) await ctx.db.patch(invoice._id, { jobId, propertyId, ...(second ? { coveredJobIds: [jobId, second._id], coveredLines: invoice.lines.map((line) => ({ lineId: line.id, jobId: lineVisit(line.id) === 2 ? second._id : jobId })) } : {}), updatedAt: now });
@@ -321,7 +333,8 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
     updatedAt: now,
   });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.confirmed", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { jobId, ...(second ? { secondJobId: second._id } : {}), amountCents: quote.grandTotalCents ?? 0, paid } });
-  await funnel(ctx, (await ctx.db.get(sessionId))!, "booking_confirmed", { amountCents: quote.grandTotalCents ?? undefined });
+  await funnel(ctx, (await ctx.db.get(sessionId))!, "booking_confirmed", { amountCents: quote.grandTotalCents ?? undefined, visits: second ? 2 : 1, detail: offerKind(quote) });
+  if (second) await funnel(ctx, (await ctx.db.get(sessionId))!, "bundle_confirmed", { amountCents: quote.grandTotalCents ?? undefined, visits: 2 });
   if (session.recoveryOfferedAt) await funnel(ctx, (await ctx.db.get(sessionId))!, "recovery_completed");
   // A task opened while the paid booking waited for its details has nothing left to do.
   const waiting = await liveTaskByKey(ctx, session.companyId, `booking-details:${sessionId}`);
@@ -367,7 +380,7 @@ export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSes
 }
 
 /** Sends a request: a Sales task with what the customer asked for. No visit, no payment, no reserved crew. */
-export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSessions">, words: string): Promise<void> {
+export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSessions">, words: string, reason: string): Promise<void> {
   const session = (await ctx.db.get(sessionId))!;
   if (session.status !== "active" || session.test) return;
   const company = (await ctx.db.get(session.companyId))!;
@@ -400,7 +413,7 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
   const now = Date.now();
   await ctx.db.patch(sessionId, { status: "requested", confirmationState: "requested", requestedAt: now, taskId, blockers: [], updatedAt: now });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.requested", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { outOfArea: fresh.inArea === false } });
-  await funnel(ctx, (await ctx.db.get(sessionId))!, "request_sent");
+  await funnel(ctx, (await ctx.db.get(sessionId))!, "request_sent", { detail: reason });
   if (customerId && L.def.behavior.notifyOfficeOnRequest) await queueBookingMessage(ctx, { sessionId, purpose: "booking_request_received", dedupeKey: `booking:${sessionId}:request` });
 }
 

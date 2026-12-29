@@ -54,8 +54,8 @@ function why(error: unknown): string {
 
 export type Attribution = { source: string; medium: string; campaign: string; referrer: string; landing: string; content?: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid"; platformId?: string };
 
-/** What a link to the page named. Only these three words are ever read from an address, and the server checks each one. */
-export type Wanted = { service?: string; size?: string; every?: string };
+/** What a link to the page named. Only these words are ever read from an address, and the server checks each one. */
+export type Wanted = { service?: string; size?: string; every?: string; ref?: string };
 
 export async function startBooking(input: { handle: string; slug: string; postalCode: string; attribution: Attribution; wanted?: Wanted }): Promise<{ ok: true; token: string } | { ok: false; why: string }> {
   const c = client();

@@ -19,6 +19,7 @@ import { requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
 import { savedCardView } from "./lib/finance/autopay";
 import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
@@ -1057,6 +1058,7 @@ export const voidInvoice = ownerMutation({
     if (reason.length > LIMITS.reason) throw userError("Keep the reason under 500 characters.");
     await ctx.db.patch(invoice._id, { status: "void", voided: { at: Date.now(), by: ctx.member._id, reason }, updatedAt: Date.now() });
     await cancelStartedPayments(ctx, invoice._id);
+    await releaseForInvoice(ctx, ctx.companyId, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: invoice.status === "draft" ? "invoice.discarded" : "invoice.voided", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.totalCents } });
     return { already: false };
   },
@@ -1288,6 +1290,7 @@ export const reverseCredit = ownerMutation({
     const reason = args.reason.trim();
     if (!reason) throw userError("Say why, so the history makes sense later.");
     await ctx.db.patch(credit._id, { reversed: { at: Date.now(), by: ctx.member._id, reason: reason.slice(0, LIMITS.reason) } });
+    if (credit.customerCredit) await releaseForInvoice(ctx, ctx.companyId, invoice._id);
     await recompute(ctx, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "credit.reversed", actor: byMember(ctx), subject: { table: "invoiceCredits", id: credit._id }, data: { amountCents: credit.amountCents } });
     return { already: false };

@@ -41,6 +41,14 @@ export type BookingActions = {
   paymentReturned: (paymentId: string) => Promise<{ ok: boolean }>;
   simulatePayment: () => Promise<Result>;
   updateAccess: (notes: string) => Promise<Result>;
+  /** Asks for a code by email. The words are the same whether or not there is credit under that email. */
+  askCreditCode: () => Promise<Result & { words?: string }>;
+  enterCreditCode: (code: string) => Promise<Result>;
+  useCredit: (use: boolean) => Promise<Result>;
+  enterReferral: (code: string) => Promise<Result>;
+  /** This customer's own code for the public link, or null where the company has no referrals. */
+  shareCode: () => Promise<Result & { code?: string | null }>;
+  stopCard: () => Promise<Result>;
   requestChange: (kind: "reschedule" | "cancel" | "other", message: string) => Promise<Result>;
 };
 
