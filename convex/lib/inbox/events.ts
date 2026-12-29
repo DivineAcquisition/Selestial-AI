@@ -12,21 +12,33 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { notifyMembers } from "../notify/route";
 import { agentsOf, PURPOSE_INFO, purposesOf, WAITING_FOR_INBOX } from "./mailboxes";
 
+/** How far back a message still waiting is looked for. Past three days it only closes, with the reason (lib/messaging/heldAge.ts). */
+export const WAITING_BACK_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Messages of this company held for `refusal`, newest first. Read through everything it wrote in that time, not only its
+ * newest messages: a busy company's waiting ones were otherwise never handed back.
+ */
+export async function waitingOn(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, refusal: string): Promise<Doc<"messages">[]> {
+  return ctx.db
+    .query("messages")
+    .withIndex("by_company_queued", (q) => q.eq("companyId", companyId).gte("queuedAt", Date.now() - WAITING_BACK_MS))
+    .order("desc")
+    .filter((q) => q.and(q.eq(q.field("status"), "held"), q.eq(q.field("refusal"), refusal)))
+    .take(500);
+}
+
 /** Messages waiting for one of this company's inboxes, newest first. */
 export async function waitingMessages(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Doc<"messages">[]> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_company_queued", (q) => q.eq("companyId", companyId))
-    .order("desc")
-    .take(500);
-  return recent.filter((m) => m.status === "held" && m.refusal === WAITING_FOR_INBOX);
+  return waitingOn(ctx, companyId, WAITING_FOR_INBOX);
 }
 
 /** Hands every waiting message back to the sender. Each is routed again as things stand now. */
 export async function resumeWaiting(ctx: MutationCtx, companyId: Id<"companies">): Promise<number> {
   const waiting = await waitingMessages(ctx, companyId);
   for (const [i, message] of waiting.entries()) {
-    await ctx.db.patch(message._id, { status: "queued", refusal: undefined, problem: undefined });
+    // Still held until the sender takes it, so one that waited too long to be true closes there (lib/messaging/heldAge.ts).
+    await ctx.db.patch(message._id, { refusal: undefined, problem: undefined });
     // A little apart, so a long queue doesn't arrive at Gmail all at once.
     await ctx.scheduler.runAfter(i * 2000, internal.messaging.deliver, { messageId: message._id });
   }
