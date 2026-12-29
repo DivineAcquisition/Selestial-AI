@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { refusal } from "../tests/harness";
 import { DAY, emailsTo, HOUR } from "../tests/recruiterHarness";
-import { accept, approvePath, approveScreening, ASKED, clarifyToken, hiring, offerToken, onPath, routeState, screened, screeningTestEnv, selfServeOnboarding, sweep, type Hiring } from "../tests/screeningHarness";
+import { accept, approvePath, approveScreening, ASKED, clarifyToken, hiring, offerToken, onPath, routeState, screened, screeningTestEnv, selfServeOnboarding, sweep, WEEKEND, type Hiring } from "../tests/screeningHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
@@ -195,6 +195,28 @@ describe("from application to active cleaner", () => {
     const later = await s.apply("after@example.test", {}, { name: "Nia Cole" });
     await s.settle();
     expect(await routeState(s, later.applicationId)).toMatchObject({ state: "awaiting_acceptance", policyVersion: 2 });
+  });
+
+  it("offers nothing to someone none of the requirements applied to: nothing was checked, so a person looks", async () => {
+    const s = await hiring();
+    await selfServeOnboarding(s);
+    await s.as.mutation(api.screeningRules.setCompany, { companyId: s.companyId, on: true });
+    await s.as.mutation(api.screeningRules.start, { companyId: s.companyId, needId: s.needId, template: "turnover", shift: WEEKEND, equipment: "company" });
+    const draft = (await s.t.run((ctx) => ctx.db.query("screeningRubrics").first()))!;
+    // Everything the role requires counts only for someone willing to train.
+    const rules = draft.draft.rules.map((rule) => (rule.use === "required" ? { ...rule, onlyIf: { field: "f.turnover_training", equals: "Yes" } } : rule));
+    expect(await s.as.mutation(api.screeningRules.save, { companyId: s.companyId, needId: s.needId, rubric: { ...draft.draft, rules }, expectedRevision: draft.draftRevision })).toMatchObject({ ok: true, problems: [] });
+    await approveScreening(s);
+    await onPath(s, "skip_interview_auto", { seats: 2 });
+    const { applicationId } = await s.apply("nothing@example.test", { "f.turnover_training": false });
+    await s.settle();
+    expect(await offers(s)).toEqual([]);
+    expect(await routeState(s, applicationId)).toMatchObject({ state: "exception", code: "nothing_applied", who: "office" });
+    expect((await openTasks(s)).map((row) => row.openQuestion).join(" ")).toContain("None of the role's requirements applied to them");
+    // Someone they do apply to, and who meets them, is offered the work.
+    const trains = await s.apply("trains@example.test", { "f.turnover_training": true }, { name: "Nia Cole" });
+    await s.settle();
+    expect(await routeState(s, trains.applicationId)).toMatchObject({ state: "awaiting_acceptance" });
   });
 
   it("asks once for a missing answer, then offers when it arrives", async () => {

@@ -40,6 +40,7 @@ import { sendStanding, standingFor } from "./agreement";
 import { openingsOf } from "./capacity";
 import { askMissing } from "./clarify";
 import { ACTIVATE, coveredBy, officeWords, policyFor, policyProblem, STANDING_OFFER, type PolicyProblem } from "./policy";
+import { nothingApplied } from "./evaluate";
 import { LIVE_ROUTE, type RouteState } from "./schema";
 import { syncSearch } from "./search";
 import { basisFor, isStale, latestEvaluation, matchOf, screenByRules } from "./store";
@@ -262,6 +263,7 @@ async function decide(ctx: MutationCtx, x: Loaded): Promise<RouteState> {
   if (own.contradictions.length && !cleared("contradiction")) return review("contradiction", own.contradictions.join(" "));
   if (match.requirement === "none") return review("no_requirements", "The role requires nothing, so there is nothing to offer on.");
   if (match.notAsked.length) return review("not_asked", "The application didn't ask everything the role requires.");
+  if (nothingApplied(match)) return review("nothing_applied", "Nothing the role requires could be checked.");
   if (match.requirement === "review") return review("person_check", "The role leaves something to a person.");
   if (match.requirement === "unknown") return missing(ctx, { ...x, route }, evaluation);
   if (match.requirement !== "met") return review("unclear", "The result isn't clear.");

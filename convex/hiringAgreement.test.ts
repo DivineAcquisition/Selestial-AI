@@ -24,7 +24,7 @@ let undo: () => void;
 beforeEach(() => { undo = screeningTestEnv(); });
 afterEach(() => undo());
 
-const all = <T extends "agreements" | "agreementSignatureRequests" | "agreementSigningLinks" | "standingAgreements" | "onboardingHandoffs" | "cleaners" | "agreementVersions" | "events">(s: Hiring, table: T): Promise<Doc<T>[]> => s.t.run((ctx) => ctx.db.query(table).collect() as Promise<Doc<T>[]>);
+const all = <T extends "agreements" | "agreementSignatureRequests" | "agreementSigningLinks" | "standingAgreements" | "onboardingHandoffs" | "cleaners" | "agreementVersions" | "events" | "tasks" | "applications" | "portalLinks">(s: Hiring, table: T): Promise<Doc<T>[]> => s.t.run((ctx) => ctx.db.query(table).collect() as Promise<Doc<T>[]>);
 const target = (s: Hiring) => ({ companyId: s.companyId, needId: s.needId });
 const signatures = async (s: Hiring) => Object.fromEntries((await all(s, "agreementSigningLinks")).map((row) => [row.signerEmail, row.signature ?? null]));
 const forWorker = async (s: Hiring) => s.as.query(api.onboardingSetup.forCleaner, { companyId: s.companyId, cleanerId: (await all(s, "cleaners"))[0]._id, asOf: Date.now() });
@@ -334,7 +334,12 @@ describe("someone who is no longer being hired", () => {
     const { applicationId, email } = await hired(s, "closed@example.test");
     await s.as.mutation(api.applications.close, { companyId: s.companyId, applicationId, reason: "no_response" });
     await s.settle();
-    await signByLink(s, email).catch(() => undefined);
+    // Their onboarding stops with it: the hand-off, their page, and the agreement waiting for them.
+    expect((await all(s, "onboardingHandoffs"))[0].status).toBe("cancelled");
+    expect((await all(s, "portalLinks")).every((row) => row.revokedAt !== undefined)).toBe(true);
+    expect((await all(s, "agreementSignatureRequests"))[0].status).toBe("withdrawn");
+    expect((await all(s, "tasks")).map((row) => row.title)).toContain("Dana Reyes's application was closed after they accepted");
+    await expect(signByLink(s, email)).rejects.toThrow();
     expect((await signatures(s))[OWNER]).toBeNull();
 
     // Where the agreement doesn't hold work, someone can be active before they sign it. They are hired: it is signed for the company.
@@ -346,6 +351,9 @@ describe("someone who is no longer being hired", () => {
     const active = await hired(t, "active@example.test");
     await rest(t, active.token);
     expect((await all(t, "cleaners"))[0].status).toBe("ready");
+    expect((await all(t, "onboardingHandoffs"))[0].status).toBe("complete");
+    expect((await all(t, "applications"))[0].closure).toMatchObject({ reason: "hired" });
+    expect((await all(t, "tasks")).map((row) => row.title).join()).not.toContain("after they accepted");
     await signByLink(t, active.email);
     expect((await signatures(t))[OWNER]).toMatchObject({ standing: { version: 1 } });
     expect((await all(t, "agreements"))[0].workflow).toBe("signed");
