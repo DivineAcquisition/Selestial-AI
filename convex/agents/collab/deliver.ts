@@ -43,6 +43,7 @@ import { DEFAULT_LIMITS, enqueueAgentRun, PERSON_LIMITS } from "../runtime/runs"
 import { ACTIVE_RUN_STATUSES } from "../runtime/schema";
 import { runtimeEnabled, stopReason } from "../runtime/settings";
 import { withdrawRunProposals } from "../runtime/withdraw";
+import { AGAIN_MS } from "./again";
 import { actionsOf, checkChanged, checksFor, disagreements, doneBefore, evidenceOf, runSteps } from "./evidence";
 import { joinRestrictions } from "./restrictions";
 import { OPEN_CONVERSATIONS, type Finding, type Ref, type RunCollab, type Speaker } from "./schema";
@@ -229,7 +230,7 @@ export async function needDetail(ctx: MutationCtx, request: Request, run: Doc<"a
     createdAt: now,
     updatedAt: now,
   });
-  await ctx.scheduler.runAfter(0, internal.agents.collab.deliver.deliver, { continuationId: id, revision: 1 });
+  await bring(ctx, id, 1);
   await refresh(ctx, request.conversationId);
 }
 
@@ -295,10 +296,16 @@ export async function settled(ctx: MutationCtx, request: Request): Promise<void>
   await refresh(ctx, request.conversationId);
 }
 
+/** Schedules a delivery, and a second look in case it is turned away (again.ts). Delivered twice is delivered once: `deliver` checks. */
+async function bring(ctx: MutationCtx, continuationId: Id<"agentContinuations">, revision: number, delayMs = 0): Promise<void> {
+  await ctx.scheduler.runAfter(delayMs, internal.agents.collab.deliver.deliver, { continuationId, revision });
+  await ctx.scheduler.runAfter(delayMs + AGAIN_MS, internal.agents.collab.again.look, { continuationId, revision });
+}
+
 async function makeReady(ctx: MutationCtx, continuation: Continuation, delayMs = 0): Promise<void> {
   const now = Date.now();
   await ctx.db.patch(continuation._id, { state: "ready", nextTryAt: now + delayMs, updatedAt: now });
-  await ctx.scheduler.runAfter(delayMs, internal.agents.collab.deliver.deliver, { continuationId: continuation._id, revision: continuation.revision });
+  await bring(ctx, continuation._id, continuation.revision, delayMs);
 }
 
 /**
@@ -422,7 +429,7 @@ export async function afterRun(ctx: MutationCtx, run: Doc<"agentRuns">, status: 
     .query("agentContinuations")
     .withIndex("by_company_entity_state", (q) => q.eq("companyId", run.companyId).eq("agent", run.agent).eq("entityKey", run.entityKey).eq("state", "ready"))
     .first();
-  if (next) await ctx.scheduler.runAfter(0, internal.agents.collab.deliver.deliver, { continuationId: next._id, revision: next.revision });
+  if (next) await bring(ctx, next._id, next.revision);
 }
 
 /** The run that should have answered ended. Its own log says what it found; a failure is tried again a bounded number of times. */
@@ -617,7 +624,7 @@ export const deliver = internalMutation({
       if (over || continuation.attempts + 1 >= MAX_DELIVERIES) return undeliverable(ctx, continuation, conversation, requests, why ?? "It couldn't be started.");
       const wait = RETRY_MS[Math.min(continuation.attempts, RETRY_MS.length - 1)];
       await ctx.db.patch(continuation._id, { attempts: continuation.attempts + 1, nextTryAt: now + wait, why: why ?? undefined, updatedAt: now });
-      await ctx.scheduler.runAfter(wait, internal.agents.collab.deliver.deliver, { continuationId: continuation._id, revision: continuation.revision });
+      await bring(ctx, continuation._id, continuation.revision, wait);
       return "waiting";
     }
     await ctx.db.patch(continuation._id, { state: "scheduled", runId: started.runId, attempts: continuation.attempts + 1, nextTryAt: undefined, why: undefined, updatedAt: now });

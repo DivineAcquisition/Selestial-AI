@@ -440,6 +440,36 @@ describe("work handed over", () => {
   }, LONG);
 });
 
+describe("a delivery the backend turned away", () => {
+  // Seen on a real backend with forty requests at once: the step ran out of time, and people waited for the five-minute sweep.
+  it("is brought again within half a minute, without the sweep, and said once", async () => {
+    const s = await world();
+    await team(s);
+    capacityScene(s);
+    const { threadId } = await s.chat(OWNER_ASKS);
+    await soon(s.t);
+    await s.chat(OWNER_ANSWERS, "sales", threadId);
+    const ready = async () => (await s.continuations()).find((row) => row.purpose === "answer" && row.state === "ready");
+    // Its step is lost the moment it is scheduled.
+    let lost = 0;
+    await until(s.t, async () => {
+      if (!(await ready())) return false;
+      lost = await s.t.run(async (ctx) => {
+        const due = (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.state.kind === "pending" && row.name.includes("deliver") && row.name.endsWith(":deliver"));
+        for (const row of due) await ctx.scheduler.cancel(row._id);
+        return due.length;
+      });
+      return true;
+    });
+    expect(lost).toBeGreaterThan(0);
+    const from = Date.now();
+    await soon(s.t, 30_000);
+    expect(Date.now() - from).toBeLessThan(31_000);
+    expect((await s.answers(threadId)).filter((text) => text.includes("stronger option"))).toHaveLength(1);
+    expect((await s.conversations()).map((row) => row.status)).toEqual(["resolved"]);
+  }, LONG);
+});
+
 describe("an answer that comes while the agent is still talking", () => {
   // Seen on a real backend with a real model: the person was asked, answered within seconds, and Sales, which had their words
   // in front of it, was told they had not answered. The question then waited for good.

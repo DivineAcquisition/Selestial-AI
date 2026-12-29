@@ -93,7 +93,7 @@ try {
   for (const phase of phases) {
     console.log(`\n${phase}`);
     const report = process.env.STRESS_REPORTS ? path.join(process.env.STRESS_REPORTS, `${phase}.json`) : "";
-    const ran = spawnSync("node", [out], { stdio: "inherit", env: { ...env, STRESS_PHASE: phase, STRESS_CONTAINER: NAME, STRESS_TLS_KEY: tls.key, STRESS_TLS_CERT: tls.cert, STRESS_REPORT: report } });
+    const ran = spawnSync("node", [out], { stdio: "inherit", env: { ...bare, ...Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith("CONVEX_SELF_HOSTED"))), STRESS_PHASE: phase, STRESS_CONTAINER: NAME, STRESS_TLS_KEY: tls.key, STRESS_TLS_CERT: tls.cert, STRESS_REPORT: report } });
     if (ran.status !== 0) code = 1;
   }
 } catch (error) {

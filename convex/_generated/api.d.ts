@@ -27,6 +27,7 @@ import type * as agentUsage from "../agentUsage.js";
 import type * as agents_chat_feed from "../agents/chat/feed.js";
 import type * as agents_chat_start from "../agents/chat/start.js";
 import type * as agents_collab_access from "../agents/collab/access.js";
+import type * as agents_collab_again from "../agents/collab/again.js";
 import type * as agents_collab_ask from "../agents/collab/ask.js";
 import type * as agents_collab_context from "../agents/collab/context.js";
 import type * as agents_collab_deliver from "../agents/collab/deliver.js";
@@ -1654,6 +1655,7 @@ declare const fullApi: ApiFromModules<{
   "agents/chat/feed": typeof agents_chat_feed;
   "agents/chat/start": typeof agents_chat_start;
   "agents/collab/access": typeof agents_collab_access;
+  "agents/collab/again": typeof agents_collab_again;
   "agents/collab/ask": typeof agents_collab_ask;
   "agents/collab/context": typeof agents_collab_context;
   "agents/collab/deliver": typeof agents_collab_deliver;

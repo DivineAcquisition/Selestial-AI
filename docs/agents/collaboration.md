@@ -241,19 +241,64 @@ Done, from commit `2ae636762506a133f911bd8ea7077c6b744087e0`:
 - [x] The page, cards, record sections, settings, staff rollout
 - [x] Tests: flows, safety, recovery and charging, journeys, screens, a real browser on desktop and phone
 
-Still to verify on a deployment, before a customer has it:
+- [x] A company's own workflow: the step "Ask an agent to work on it" can wait until the agent has finished (below)
+- [x] One recovery case and one conversation when a customer writes before the visit is closed (`lib/retention/early.ts`)
+- [x] A real Convex backend: the schema, every index and function deployed, the scheduled jobs running, many requests at once,
+      the backend killed in the middle ("On a real backend", below). `convex/_generated/api.d.ts` is Convex's own output
+- [x] A real model in every seat (Claude Sonnet 5.5, December 29, 2026), on synthetic companies: see "What a real model does"
 
-- [ ] A real model choosing these tools well. Every test here scripts the model; the prompts have never been read by a real one
-- [ ] Generated types: `convex/_generated/api.d.ts` was extended by hand, because `npx convex codegen` talks to a deployment and this work was
-      kept off every one. A deploy writes it again
-- [ ] The three crons and the indexes on real data volumes
+Still to verify, before a customer has it:
+
+- [ ] After the last fix a real model showed the need for (an answer that comes while the agent is still talking), the same run with a real
+      model again. The fix has a test that fails without it; the paid run stopped when the OpenRouter account's credit ran low
+- [ ] The scheduled jobs and reading times on Convex's own hardware. The numbers below are from four shared processors
 - [ ] One internal company for a week, watching the staff numbers above, then a few customers
 
 Not done, on purpose or not yet:
 
-- A custom workflow's own "Ask an agent" step still finishes when the agent takes the work, as before. The agent it starts can ask
-  others and go on by itself, but the workflow's next step doesn't wait for that.
 - A conversation started by an event has no chat to answer in, so its question goes to a person's task list and the page.
 - Search covers what was asked, not the words of the answers.
-- A complaint that arrives before the visit is closed isn't tied to that visit. If Quality then proposes a correction, the existing code opens a second
-  recovery case, so there are two conversations. The customer still has one thread. Once the visit is closed, it is one case and one conversation.
+- An early report that could be about two visits, or two early reports open at once, stay as they are for a person to sort out.
+
+## A workflow that waits for an agent
+
+The step "Ask an agent to work on it" has a setting, "Before the next step": wait until the agent has finished (what a new step
+starts with), or go on straight away (what every step published before it does, and keeps doing). `lib/workflows/custom/agentStep.ts`.
+
+- Finished means the whole piece of work: what the agent asks other agents, a person's answer and an approval included. The workflow
+  run says which of these it is waiting for, and links to what the agents asked each other.
+- The next agent the workflow asks is given what the earlier one found, as material to check and never as instructions.
+- If the agent can't take the work, can't finish it, or hasn't after 3 days, the step has failed, and its own rule for that decides
+  (ask a person, go on, or stop). "Try that step again" asks anew.
+- When the record leaves the workflow meanwhile, the work the step started is stopped, with every question it had open. Work the step only
+  joined belongs to someone else and goes on.
+- The setting is the step's own, not part of the rollout switch: a step waits for its agent whether or not agents may ask each other.
+
+## On a real backend
+
+```bash
+node tests/backend/collaboration.mjs                  # Docker; every phase, up to an hour
+node tests/backend/collaboration.mjs calm steps       # only these
+STRESS_DOLLARS=2 node tests/backend/collaboration.mjs live   # a real model through OpenRouter: costs money, stops at that
+```
+
+A throwaway Convex backend in a container, with this checkout deployed to it and nowhere else. The model and billing are stood in for under their
+own names over HTTPS, so the product's own adapters, timeouts and retries run. Every request is checked against its own company's schedule.
+
+RESULTS_TABLE
+
+## What a real model does
+
+Claude Sonnet 5.5 in every seat, on the acceptance request, with synthetic companies.
+
+- Asked as the Owner writes it, Sales usually looks at the schedule itself with Dispatch's own check and answers for one cleaner and for two. That
+  is the cheaper way to the same evidence ("Prefer deterministic lookups"), so it is left to do so. Told to ask Dispatch, it asks.
+- It supposed a crew size nobody had given, and Fridays two cleaners can't cover came back as covered. `check_recurring_coverage` now wants to
+  know where the size comes from, and won't answer another agent on a supposed one: the person is asked, once.
+- It answered while the person was answering. Their words had joined the run that was still talking, and it was told they had not
+  answered. They count now, whichever run they joined.
+- It names figures in its own words. They are held to Selestial's own check all the same, and a wrong one is refused.
+- It doesn't always repeat which client a question is about. The records the person attached are linked by Selestial.
+- Each turn of Sales reads about 48,000 tokens, nearly all of it the agents' tools: 94 of every 100 are there with this feature off too. A whole
+  exchange with a question to the person took about 18 turns and 620,000 tokens: about $1.30 through OpenRouter as it was, and about $0.80
+  with its prompt cache, which this work switched on. The shared budget is $3.00.

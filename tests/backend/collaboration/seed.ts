@@ -27,7 +27,10 @@ export const prepare = internalMutation({
     else await ctx.db.insert("complianceProfiles", { companyId, identity: {}, messaging, updatedAt: now });
     await ctx.db.insert("collaborationSettings", { companyId, enabled: true, stopped: false, onSince: now, updatedAt: now });
     for (const agent of args.agents) await ctx.db.insert("agentRuntimeSettings", { companyId, agent, enabled: true, updatedAt: now });
-    if (args.workflows) await ctx.db.patch(companyId, { workflows: { enabled: true, changedAt: now } });
+    if (args.workflows) {
+      const staffId = await ctx.db.insert("staff", { email: "stress-staff@example.com", name: "Stress staff", role: "admin", status: "active", addedAt: now, addedBy: "console" });
+      await ctx.db.patch(companyId, { workflows: { enabled: true, changedAt: now, changedBy: staffId } });
+    }
     return null;
   },
 });

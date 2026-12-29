@@ -223,7 +223,7 @@ async function settled(companies: Company[], asked: Asked[], within: number): Pr
     else if (!said.length && row && ["needs_you", "resolved"].includes(String(row.status))) reasons.push(`${row.status}: ${String(row.outcome ?? "a person is told")}`.slice(0, 160));
     else wrong.push(`${said.length} answers, ${row?.status}: ${said[0]?.slice(0, 120) ?? ""} (wanted ${one.company.answer})`);
   }
-  check("every request has one right answer, a cancellation, or a named reason", wrong.length === 0, `${right} of ${asked.length} right${reasons.length ? `, ${reasons.length} with a reason (${[...new Set(reasons)].slice(0, 3).join(" | ")})` : ""}${wrong.length ? `; ${wrong.slice(0, 4).join(" | ")}` : ""}`);
+  if (asked.length) check("every request has one right answer, a cancellation, or a named reason", wrong.length === 0, `${right} of ${asked.length} right${reasons.length ? `, ${reasons.length} with a reason (${[...new Set(reasons)].slice(0, 3).join(" | ")})` : ""}${wrong.length ? `; ${wrong.slice(0, 4).join(" | ")}` : ""}`);
 
   const over = conversations.filter((row) => { const used = row.used as Record<string, number>, limits = row.limits as Record<string, number>; return used.runs > limits.runs || used.requests > limits.requests || used.costMicros > limits.costMicros; });
   check("no shared work went over its budget", over.length === 0, `most runs under one question: ${Math.max(0, ...conversations.map((row) => (row.used as { runs: number }).runs))}`);
