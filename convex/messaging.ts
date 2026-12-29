@@ -6,11 +6,10 @@
  * again by itself, because nobody knows whether the first one went.
  */
 import { mediaUrlsFor } from "./lib/inbox/media";
-import type { FilterBuilder, NamedTableInfo } from "convex/server";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { DataModel, Doc, Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { marketingControls } from "./lib/booking/unsubscribe";
 import { internalAction, internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { conversationAt, ensureConversation, highlevelEmailRoute, smsRouteFor } from "./lib/quo/route";
@@ -1224,22 +1223,46 @@ const NEVER_WENT = "It was never sent: the job that was to send it was lost, and
 
 const dueAt = (message: Doc<"messages">) => Math.max(message.queuedAt, message.scheduledFor ?? 0, message.nextTryAt ?? 0, message.attemptedAt ?? 0);
 
+/** How many it handles, and how many waiting rows it reads, before it goes on in a step of its own. */
+const SWEEP_TAKES = 100;
+const SWEEP_READS = 1_000;
+
 /**
  * Run on a schedule: a message still waiting well past its time is given another try, with every check asked afresh as it
  * goes. Its job can end without a trace (another change got in its way each time it asked, or the backend stopped it), and
  * before this nothing looked for the message again: an offer could read "sent" while its email waited for good.
+ *
+ * It does nothing while a restore is being settled (restoration.ts lockDown), and leaves what was due before one ended to a
+ * person: a restored row can say "queued" for something that went after the backup was taken, and nobody here can tell.
  */
 export const sweepWaiting = internalMutation({
-  args: {},
-  handler: async (ctx): Promise<number> => {
+  args: { after: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const lockdowns = await ctx.db.query("lockdowns").withIndex("by_started").order("desc").take(5);
+    if (lockdowns.some((row) => row.releasedAt === undefined)) return 0;
+    const since = Math.max(0, ...lockdowns.map((row) => row.releasedAt!));
     const cut = Date.now() - LOST_AFTER;
-    const past = (q: FilterBuilder<NamedTableInfo<DataModel, "messages">>, name: "scheduledFor" | "nextTryAt" | "attemptedAt") => q.or(q.eq(q.field(name), undefined), q.lt(q.field(name), cut));
-    const waiting = await ctx.db
-      .query("messages")
-      .withIndex("by_status_attempted", (q) => q.eq("status", "queued"))
-      .filter((q) => q.and(q.lt(q.field("queuedAt"), cut), past(q, "scheduledFor"), past(q, "nextTryAt"), past(q, "attemptedAt")))
-      .take(100);
-    for (const { _id: messageId } of waiting) {
+    const lost = (row: Doc<"messages">) => dueAt(row) < cut && dueAt(row) >= since;
+    const waiting: Id<"messages">[] = [];
+    // Tried once and put back: the index keeps these by when they were tried.
+    if (args.after === undefined) {
+      const tried = await ctx.db.query("messages").withIndex("by_status_attempted", (q) => q.eq("status", "queued").gt("attemptedAt", 0).lt("attemptedAt", cut)).take(SWEEP_TAKES * 2);
+      waiting.push(...tried.filter(lost).map((row) => row._id));
+    }
+    // Never tried, oldest first. Many can be planned for later, so it goes on past them instead of stopping at them.
+    let read = 0;
+    let last = args.after ?? 0;
+    let more = false;
+    for await (const row of ctx.db.query("messages").withIndex("by_status_attempted", (q) => q.eq("status", "queued").eq("attemptedAt", undefined).gt("_creationTime", args.after ?? 0).lt("_creationTime", cut))) {
+      read += 1;
+      last = row._creationTime;
+      if (lost(row)) waiting.push(row._id);
+      if (read >= SWEEP_READS || waiting.length >= SWEEP_TAKES * 2) {
+        more = true;
+        break;
+      }
+    }
+    for (const messageId of waiting) {
       try {
         await ctx.runMutation(internal.messaging.settleWaiting, { messageId });
       } catch {
@@ -1247,6 +1270,7 @@ export const sweepWaiting = internalMutation({
         await ctx.scheduler.runAfter(0, internal.messaging.settleWaiting, { messageId });
       }
     }
+    if (more) await ctx.scheduler.runAfter(0, internal.messaging.sweepWaiting, { after: last });
     return waiting.length;
   },
 });
@@ -1272,6 +1296,11 @@ export const settleWaiting = internalMutation({
         await ctx.db.patch(message._id, { nextTryAt: dueAt(message) });
         return "left";
       }
+    }
+    // Being checked with the provider: its first try may well have gone. Still not known, so it says that, never "not sent".
+    if (message.reconcile) {
+      await backToUnconfirmed(ctx, message, "The check with the provider was never finished. Whether this went still isn't known.");
+      return "left";
     }
     await ctx.db.patch(message._id, { status: "not_sent", problem: NEVER_WENT });
     await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "lost" } });

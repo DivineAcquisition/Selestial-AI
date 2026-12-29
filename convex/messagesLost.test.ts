@@ -5,11 +5,11 @@
  * an offer email lost a write race each time it asked, ended, and the email read "queued" for good while its offer read "sent".
  * It is given another try within the hour. Later than that it never goes, and what was waiting on it is told.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DAY, emailsTo, HOUR } from "../tests/recruiterHarness";
 import { accept, hiring, onPath, routeState, screened, screeningTestEnv, selfServeOnboarding, type Hiring } from "../tests/screeningHarness";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { mockEmails } from "./lib/messaging/email";
 
@@ -21,8 +21,8 @@ afterEach(() => undo());
 const messages = (s: Hiring) => s.t.run((ctx) => ctx.db.query("messages").collect());
 const sweep = async (s: Hiring) => { const seen = await s.t.mutation(internal.messaging.sweepWaiting, {}); await s.settle(); return seen; };
 
-/** Someone was offered work, and the job that was to send the email never did: it waits, `minutes` past its time. */
-async function lost(minutes: number, more: Partial<Doc<"messages">> = {}) {
+/** Someone was offered work, and the job that was to send the email never did: it waits, and `minutes` go by. */
+async function lost(minutes: number, more: (now: number) => Partial<Doc<"messages">> = () => ({})) {
   const s = await hiring();
   await selfServeOnboarding(s);
   await screened(s);
@@ -30,8 +30,10 @@ async function lost(minutes: number, more: Partial<Doc<"messages">> = {}) {
   const { applicationId, email } = await s.apply("lost@example.test");
   await s.settle();
   const offer = (await messages(s)).find((row) => row.purpose === "hiring_offer")!;
-  const at = Date.now() - minutes * MINUTE;
-  await s.t.run((ctx) => ctx.db.patch(offer._id, { status: "queued", queuedAt: at, attempts: 0, scheduledFor: undefined, attemptedAt: undefined, firstAttemptedAt: undefined, sentAt: undefined, deliveredAt: undefined, providerMessageId: undefined, ...more }));
+  await s.t.run((ctx) => ctx.db.patch(offer._id, { status: "queued", queuedAt: Date.now(), attempts: 0, scheduledFor: undefined, attemptedAt: undefined, firstAttemptedAt: undefined, sentAt: undefined, deliveredAt: undefined, providerMessageId: undefined }));
+  // The clock alone: nothing that was planned for the time between runs.
+  vi.setSystemTime(Date.now() + minutes * MINUTE);
+  await s.t.run((ctx) => ctx.db.patch(offer._id, more(Date.now())));
   mockEmails.length = 0;
   return { s, applicationId, email, messageId: offer._id, read: () => s.t.run((ctx) => ctx.db.get(offer._id)) };
 }
@@ -48,9 +50,9 @@ describe("a message nobody is sending", () => {
   });
 
   it("is left alone while its time is still to come, or has only just come", async () => {
-    for (const waiting of [{ minutes: 5 }, { minutes: 600, more: { scheduledFor: Date.now() + 3 * HOUR } }, { minutes: 180, more: { nextTryAt: Date.now() - MINUTE } }]) {
+    for (const waiting of [{ minutes: 5 }, { minutes: 600, more: (now: number) => ({ scheduledFor: now + 3 * HOUR }) }, { minutes: 180, more: (now: number) => ({ nextTryAt: now - MINUTE }) }]) {
       const { s, email, read } = await lost(waiting.minutes, waiting.more);
-      expect(await sweep(s), JSON.stringify(waiting)).toBe(0);
+      expect(await sweep(s), `${waiting.minutes} minutes`).toBe(0);
       expect(emailsTo(email)).toEqual([]);
       expect((await read())!.status).toBe("queued");
     }
@@ -69,7 +71,7 @@ describe("a message nobody is sending", () => {
   });
 
   it("is given up an hour after it was first picked up, however often its job is lost again", async () => {
-    const { s, messageId, email, read } = await lost(15, { pickedUpAt: Date.now() - 61 * MINUTE, nextTryAt: Date.now() - 11 * MINUTE });
+    const { s, messageId, email, read } = await lost(80, (now) => ({ pickedUpAt: now - 61 * MINUTE, nextTryAt: now - 11 * MINUTE }));
     expect(await s.t.mutation(internal.messaging.settleWaiting, { messageId })).toBe("not_sent");
     await s.settle();
     expect((await read())!.status).toBe("not_sent");
@@ -77,16 +79,75 @@ describe("a message nobody is sending", () => {
   });
 
   it("is never a code sent late, and one from last week only reads not sent, with nobody asked about it", async () => {
-    const code = await lost(15, { purpose: "verification_code" });
+    const code = await lost(15, () => ({ purpose: "verification_code" }));
     await sweep(code.s);
     expect((await code.read())!.status).toBe("not_sent");
     expect(mockEmails).toEqual([]);
 
-    const old = await lost((8 * DAY) / MINUTE, { nextTryAt: Date.now() - 8 * DAY });
+    const old = await lost((8 * DAY) / MINUTE, (now) => ({ nextTryAt: now - 8 * DAY }));
     const before = (await old.s.t.run((ctx) => ctx.db.query("tasks").collect())).length;
     await sweep(old.s);
     expect((await old.read())!.status).toBe("not_sent");
     expect((await old.s.t.run((ctx) => ctx.db.query("tasks").collect())).length).toBe(before);
     expect(mockEmails).toEqual([]);
+  });
+
+  it("still goes when it was let go from a hold a moment ago, however long it was held and however often it was tried before", async () => {
+    const { s, messageId, email, read } = await lost(180, (now) => ({ status: "held", holdReason: "messaging_paused", heldAt: now - 3 * HOUR, nextTryAt: now - 3 * HOUR, pickedUpAt: now - 3 * HOUR }));
+    await s.t.run(async (ctx) => { const owner = (await ctx.db.query("members").first())!; await ctx.db.patch(s.companyId, { messagingPause: { at: Date.now() - 3 * HOUR, by: owner._id } }); });
+    expect(await s.as.mutation(api.companies.resumeMessaging, { companyId: s.companyId })).toMatchObject({ released: 1 });
+    // The sweep comes by before the job that is to send it.
+    expect(await s.t.mutation(internal.messaging.settleWaiting, { messageId })).toBe("left");
+    expect(await s.t.mutation(internal.messaging.sweepWaiting, {})).toBe(0);
+    expect((await read())!.status).toBe("queued");
+    await s.settle();
+    expect(emailsTo(email)).toHaveLength(1);
+    expect(["sent", "delivered"]).toContain((await read())!.status);
+  });
+
+  it("is never called unsent while it was being checked with the provider: its first try may have gone", async () => {
+    const { s, email, read } = await lost(3 * 60, (now) => ({ reconcile: { requestedAt: now - 3 * HOUR, deadline: now + 20 * HOUR, by: "system" }, nextTryAt: now - 3 * HOUR, attemptedAt: now - 4 * HOUR, firstAttemptedAt: now - 4 * HOUR, attempts: 1 }));
+    const before = (await s.t.run((ctx) => ctx.db.query("tasks").collect())).length;
+    await sweep(s);
+    expect(await read()).toMatchObject({ status: "unconfirmed", problem: expect.stringContaining("still isn't known") });
+    expect((await read())!.reconcile).toBeUndefined();
+    expect(emailsTo(email)).toEqual([]);
+    expect((await s.t.run((ctx) => ctx.db.query("tasks").collect())).length).toBe(before);
+  });
+
+  it("stays for a person after a restore: nothing goes or closes while one is being settled, nor what was due before it ended", async () => {
+    const { s, messageId, email, read } = await lost(15);
+    const lockdownId = await s.t.run((ctx) => ctx.db.insert("lockdowns", { reason: "Restored from the 03:00 backup", startedAt: Date.now() }));
+    expect(await sweep(s)).toBe(0);
+    await s.t.run((ctx) => ctx.db.patch(lockdownId, { releasedAt: Date.now() }));
+    vi.setSystemTime(Date.now() + 26 * HOUR);
+    expect(await sweep(s)).toBe(0);
+    expect((await read())!.status).toBe("queued");
+    expect(emailsTo(email)).toEqual([]);
+    // One planned since is looked after again.
+    await s.t.run((ctx) => ctx.db.patch(messageId, { queuedAt: Date.now() - 15 * MINUTE }));
+    expect(await sweep(s)).toBe(1);
+    expect(emailsTo(email)).toHaveLength(1);
+  });
+
+  it("is found behind any number of messages planned for later", async () => {
+    const { s, messageId, read } = await lost(15);
+    // More than it reads at once, all planned before the lost one.
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(messageId))!;
+      for (let n = 0; n < 1_200; n += 1) await ctx.db.insert("messages", { ...row, dedupeKey: `later:${n}`, scheduledFor: Date.now() + DAY });
+      await ctx.db.delete(_id);
+      void _creationTime;
+    });
+    const last = await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("messages").order("desc").first())!;
+      void [_id, _creationTime];
+      return ctx.db.insert("messages", { ...row, dedupeKey: "lost", scheduledFor: undefined });
+    });
+    vi.setSystemTime(Date.now() + 15 * MINUTE);
+    await sweep(s);
+    expect((await s.t.run((ctx) => ctx.db.get(last)))!.status).not.toBe("queued");
+    expect((await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.dedupeKey.startsWith("later:") && row.status === "queued")).toHaveLength(1_200);
+    expect(await read()).toBeNull();
   });
 });
