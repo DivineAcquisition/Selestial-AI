@@ -244,8 +244,8 @@ Done, from commit `2ae636762506a133f911bd8ea7077c6b744087e0`:
 Still to verify on a deployment, before a customer has it:
 
 - [ ] A real model choosing these tools well. Every test here scripts the model; the prompts have never been read by a real one
-- [ ] Generated types: `convex/_generated/api.d.ts` was extended by hand here, as this checkout can't reach a deployment. `npx convex codegen`
-      or a deploy writes it
+- [ ] Generated types: `convex/_generated/api.d.ts` was extended by hand, because `npx convex codegen` talks to a deployment and this work was
+      kept off every one. A deploy writes it again
 - [ ] The three crons and the indexes on real data volumes
 - [ ] One internal company for a week, watching the staff numbers above, then a few customers
 
