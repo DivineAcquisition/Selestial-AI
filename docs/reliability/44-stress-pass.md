@@ -6,7 +6,8 @@ kept as they were and are linked where they still hold: `00-tracker.md`, `41-end
 
 - **Starting point:** commit `e770275` (the brief's `a1d49f8` is an ancestor). Work: branch `claude/sleepy-meitner-mnrtzz`, pull request #569.
 - **After the pass:** `main` had moved on by 32 commits (to `5ddc38f`), some repairing the same things. They were merged by hand, and
-  section 1 says what was run again on the result.
+  section 1 says what was run again on the result. Then `main` gained #568 (Team Pay limits) and #570 (Pipeline). #568 covers more
+  than this pass did in the same two Team Pay files, so its version was kept; the tests around both were run again.
 - **Where it ran:** one container, 4 cores, 15 GB, Node 22, Vitest 4 with `convex-test` (Convex's functions in memory), Chromium.
   Every run had an empty environment, no keys, no proxy and a network namespace with loopback only.
 - **What was touched outside:** nothing was changed. No provider, Convex deployment or live setting was contacted, and nothing was

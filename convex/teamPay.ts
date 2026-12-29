@@ -238,11 +238,15 @@ export const cleaner = ownerQuery({
     requireFinance(ctx, "read");
     const cleaner = await owned(ctx, args.cleanerId);
     const tz = ctx.company.timezone;
-    const earnings = await ctx.db
+    const all = await ctx.db
       .query("earnings")
-      .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).gte("jobStartsAt", Date.now() - 120 * DAY))
+      .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
       .order("desc")
-      .take(200);
+      .take(1500);
+    // Anything still owed or still to settle is here however old it is; what was paid, for the last 120 days.
+    const settled = (e: Doc<"earnings">) => (e.status === "paid" || e.status === "void") && owedOn(e).lateTipCents === 0;
+    const recent = all.filter((e) => settled(e) && e.jobStartsAt >= Date.now() - 120 * DAY).slice(0, 200);
+    const earnings = [...all.filter((e) => !settled(e)), ...recent].sort((a, b) => b.jobStartsAt - a.jobStartsAt);
     const payments = await ctx.db
       .query("teamPayments")
       .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
