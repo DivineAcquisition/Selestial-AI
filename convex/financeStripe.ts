@@ -683,8 +683,10 @@ async function applyRefund(ctx: MutationCtx, refund: Doc<"refunds">, stripeRefun
     if (refund.stripeRefundId && refund.stripeRefundId !== args.stripeRefundId) return;
     const now = Date.now();
     const wasDone = refund.status === "succeeded";
-    // A refund that went through is only changed by Stripe reporting it failed afterwards (rare, bank-side).
+    // A refund that went through is only changed by Stripe reporting it failed afterwards (rare, bank-side). "Pending" is
+    // an answer Stripe gave before it was done, read last.
     const status = args.facts.status;
+    if (wasDone && status === "pending") return;
     await ctx.db.patch(refund._id, { stripeRefundId: args.stripeRefundId, status, problem: args.facts.problem, settledAt: status === "succeeded" ? (refund.settledAt ?? now) : refund.settledAt, updatedAt: now });
     const payment = (await ctx.db.get(refund.paymentId))!;
     if (!wasDone && status === "succeeded") {

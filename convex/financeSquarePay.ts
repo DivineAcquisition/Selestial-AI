@@ -448,6 +448,8 @@ async function applySquareRefund(ctx: MutationCtx, refund: Doc<"refunds">, squar
   const now = Date.now();
   const wasDone = refund.status === "succeeded";
   const status = facts.status;
+  // An answer Square gave before the refund was done, read last, never takes it back.
+  if (wasDone && status === "pending") return;
   await ctx.db.patch(refund._id, { squareRefundId, status, problem: facts.problem ?? undefined, settledAt: status === "succeeded" ? (refund.settledAt ?? now) : refund.settledAt, updatedAt: now });
   const payment = (await ctx.db.get(refund.paymentId))!;
   if (!wasDone && status === "succeeded") {

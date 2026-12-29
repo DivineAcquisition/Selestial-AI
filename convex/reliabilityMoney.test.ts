@@ -96,6 +96,46 @@ describe("Stripe's notices out of order", () => {
     expect(got.invoice).toMatchObject({ status: "open", totals: { paidCents: 24000, refundedCents: 9000, balanceCents: 9000 } });
   });
 
+  it("keeps a finished refund finished when an older answer from Stripe is read last", async () => {
+    const s = await connected(start());
+    const invoiceId = await issued(s);
+    const { paymentId, intentId } = await opened(s, invoiceId);
+    stripe.settle(intentId, "succeeded");
+    await notice(s, "payment_intent.succeeded", { id: intentId, object: "payment_intent" });
+    await soon(s.t);
+    stripe.state.refundStatus = "pending";
+    const plan = await s.as.query(api.finance.refundPreview, { companyId: s.companyId, paymentId, amountCents: 9000, alsoCredit: false });
+    await s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 9000, reason: "Missed the oven.", alsoCredit: false, bindsTo: plan.bindsTo, clientKey: "refund-key-0001" });
+    await soon(s.t);
+    const [refund] = [...stripe.state.refunds.values()];
+    // Two notices are handled at once. The first asks Stripe while the refund is still pending, and its answer is slow.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    setStripeTransportForTests(async (input, init) => {
+      const answer = await stripe.fetch(input, init);
+      if (String(input).includes("/v1/refunds/") && (asked += 1) === 1) await held;
+      return answer;
+    });
+    const until = async (done: () => boolean | Promise<boolean>) => {
+      for (let i = 0; i < 5000 && !(await done()); i += 1) await Promise.resolve();
+      expect(await done()).toBe(true);
+    };
+    await notice(s, "refund.updated", { id: refund!.id, object: "refund", payment_intent: intentId });
+    vi.advanceTimersByTime(5);
+    await until(() => asked === 1);
+    refund!.status = "succeeded";
+    await notice(s, "refund.updated", { id: refund!.id, object: "refund", payment_intent: intentId });
+    vi.advanceTimersByTime(5);
+    await until(async () => (await money(s, invoiceId)).refunds[0]!.status === "succeeded");
+    release();
+    await soon(s.t);
+    const got = await money(s, invoiceId);
+    expect(got.refunds).toMatchObject([{ status: "succeeded" }]);
+    expect(got.payments).toMatchObject([{ refundedCents: 9000 }]);
+    expect(got.events).not.toContain("refund.failed");
+  });
+
   it("never calls a refund refused while Stripe is still working on it, so it isn't sent a second time", async () => {
     const s = await connected(start());
     const invoiceId = await issued(s);
