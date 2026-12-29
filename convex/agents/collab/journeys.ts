@@ -212,7 +212,23 @@ export async function trackShared(ctx: MutationCtx, event: Happened): Promise<vo
     default:
       break;
   }
-  await holdFor(ctx, conversation, (await ctx.db.get(row._id))!);
+  const now = (await ctx.db.get(row._id))!;
+  await qualityBefore(ctx, conversation, now);
+  await holdFor(ctx, conversation, now);
+}
+
+/** What Quality found before anyone complained: its case is joined to this one with no event of its own. */
+async function qualityBefore(ctx: MutationCtx, conversation: Conversation, row: Doc<"retentionCases">): Promise<void> {
+  const own = await ctx.db
+    .query("qualityCases")
+    .withIndex("by_company_retention", (q) => q.eq("companyId", row.companyId).eq("retentionCaseId", row._id))
+    .first();
+  if (!own) return;
+  const said = await ctx.db
+    .query("agentConversationMessages")
+    .withIndex("by_conversation_key", (q) => q.eq("conversationId", conversation._id).eq("key", `quality:${own._id}`))
+    .first();
+  if (!said) await fromQuality(ctx, conversation, row, own._id);
 }
 
 async function caseOf(ctx: MutationCtx, event: Happened): Promise<{ row: Doc<"retentionCases"> } | null> {
@@ -248,7 +264,7 @@ async function openRecovery(ctx: MutationCtx, row: Doc<"retentionCases">): Promi
   return (await ctx.db.get(conversation._id))!;
 }
 
-/** What Care was told, as a report, and what it promised, with its time. Never the customer's message itself. */
+/** What Care was told, as a report in Care's own summary of it, and what it promised, with its time. */
 async function fromCare(ctx: MutationCtx, conversation: Conversation, row: Doc<"retentionCases">): Promise<void> {
   const request = await ctx.db
     .query("careRequests")
@@ -262,7 +278,7 @@ async function fromCare(ctx: MutationCtx, conversation: Conversation, row: Doc<"
     kind: "update",
     from: agentSpeaker("customer-care"),
     to: agentSpeaker("retention"),
-    text: `The customer reported: ${request.summary}${promised ? ` Care told them they would hear back by ${dayName(promised.by, company.timezone)} at ${clock(promised.by, company.timezone)}.` : " Nothing has been promised to them yet."}`,
+    text: `${/^Reported\b/.test(request.summary) ? `The customer r${request.summary.slice(1)}` : `From the customer: ${request.summary}`}${promised ? ` Care told them they would hear back by ${dayName(promised.by, company.timezone)} at ${clock(promised.by, company.timezone)}.` : " Nothing has been promised to them yet."}`,
     evidence: [
       { kind: "reported", label: "What the customer wrote to Care", ref: { table: "careRequests", id: request._id }, asOf: request.lastCustomerAt },
       ...(promised ? [{ kind: "verified" as const, label: "Care's promise, as recorded", ref: { table: "careRequests", id: request._id }, asOf: promised.madeAt }] : []),
@@ -385,10 +401,20 @@ export async function milestonesOf(ctx: Ctx, conversation: Conversation): Promis
         .first()
     : null;
   const reviewed = correction?.verification ?? null;
+  // A correction Retention arranged itself has no acceptance record of Quality's: its ordinary review of the visit stands in.
+  const review =
+    visit && !correction
+      ? await ctx.db
+          .query("qualityReviews")
+          .withIndex("by_company_job", (q) => q.eq("companyId", row.companyId).eq("jobId", visit._id))
+          .order("desc")
+          .first()
+      : null;
+  const approved = review?.status === "approved" || review?.decision?.outcome === "approved";
   const answer = row.verification?.customerAnswer ?? null;
   return [
     { key: "visit", label: "Corrective visit completed", state: reported ? "done" : visit || row.status !== "closed" ? "waiting" : "not_needed", detail: reported ? "The crew reported it done." : visit ? "On the schedule." : "None is booked.", at: reported },
-    { key: "evidence", label: "Evidence reviewed", state: reviewed?.outcome === "verified" ? "done" : reported || visit ? "waiting" : row.status === "closed" ? "not_needed" : "waiting", detail: reviewed ? reviewed.detail : "Quality has not reviewed the correction yet.", at: reviewed?.at ?? null },
+    { key: "evidence", label: "Evidence reviewed", state: reviewed?.outcome === "verified" || approved ? "done" : reported || visit ? "waiting" : row.status === "closed" ? "not_needed" : "waiting", detail: reviewed ? reviewed.detail : approved ? "The correction visit's record was reviewed and approved." : review?.recommendation ? "Quality looked at it, and a person decides." : "Quality has not reviewed the correction yet.", at: reviewed?.at ?? (approved ? (review?.decision?.at ?? review!.updatedAt) : null) },
     { key: "customer", label: "Customer confirmed", state: answer?.answer === "resolved" ? "done" : "waiting", detail: answer ? (answer.answer === "resolved" ? "They said it is put right." : "They said it is not put right.") : "They have not said yet.", at: answer?.at ?? null },
   ];
 }
