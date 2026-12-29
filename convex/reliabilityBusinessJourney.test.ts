@@ -227,15 +227,38 @@ describe("one company from sign-up to its reports", () => {
 
     // ── The cleaner is owed what the visit came to, and paid once ───────────────────────────────
     await as.mutation(api.teamPay.refresh, { companyId });
-    const owed = (await as.query(api.teamPay.overview, { companyId, filter: "all" } as never)) as { rows: { id: Id<"earnings">; cleaner: string; totalCents: number; status: string; bindsTo: string | null }[] };
-    const earning = owed.rows.filter((row) => row.cleaner === "Lena Ortiz");
-    expect(earning, JSON.stringify(owed).slice(0, 800)).toHaveLength(1);
+    const pay = async () => (await as.query(api.teamPay.overview, { companyId, filter: "all" })).rows.filter((row) => row.cleaner === "Lena Ortiz");
+    let [earning] = await pay();
+    // $20.00 an hour from 11:02 to 1:00, to the minute she worked, and never the 4 h 40 min that was scheduled.
+    expect(earning).toMatchObject({ jobId: job._id, minutes: 118, totalCents: 3933, status: "needs_review" });
+    expect(await as.mutation(api.teamPay.approve, { companyId, earningId: earning!.id, bindsTo: "an-older-screen" })).toMatchObject({ ok: false });
+    expect(await as.mutation(api.teamPay.approve, { companyId, earningId: earning!.id, bindsTo: earning!.bindsTo! })).toMatchObject({ ok: true });
+    expect((await pay())[0], "approved is not paid").toMatchObject({ status: "approved", owedCents: 3933 });
+    const sending = await as.query(api.teamPay.paymentPreview, { companyId, cleanerId: lena, earningIds: [earning!.id] });
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(Date.now());
+    for (let i = 0; i < 2; i += 1) await as.mutation(api.teamPay.recordPayment, { companyId, cleanerId: lena, earningIds: [earning!.id], method: "check", stage: "paid", paidOn: today, reference: "#101", note: null, confirmedPaid: true, bindsTo: sending.bindsTo, clientKey: "lena-pay-key-0001" });
+    [earning] = await pay();
+    expect(earning).toMatchObject({ status: "paid", owedCents: 0 });
+    expect(await rows("teamPayments", companyId)).toHaveLength(1);
 
     // ── The reports ──────────────────────────────────────────────────────────────────────────────
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: (await t.run((ctx) => ctx.db.get(companyId)))!.timezone }).format(job.startsAt);
     const period = { companyId, asOf: Date.now(), preset: "custom" as const, from: day, to: day, comparison: "previous_period" as const, filters: {} };
     const revenue = await as.query(api.performance.revenue, period);
     expect(revenue.metrics.completed_revenue).toMatchObject({ value: total, extras: { completedVisits: 1, pricedVisits: 1 } });
+    // Finance, Performance and the customer's own page say the same cents about the same visit.
+    const finance = await as.query(api.finance.overview, { companyId, period: "this_month" });
+    expect(finance.metrics).toMatchObject({ collected: { cents: total, count: 2 }, invoiced: { cents: total, count: 1 }, outstanding: { cents: 0, count: 0 }, overdue: { cents: 0 } });
+    // The deposit came the day before the visit, and the rest on the day.
+    expect((await as.query(api.performance.cash, period)).metrics.net_collections).toMatchObject({ value: total - deposit });
+    const eve = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(job.startsAt - 24 * HOUR);
+    expect((await as.query(api.performance.cash, { ...period, from: eve })).metrics.net_collections).toMatchObject({ value: total });
+    expect(await t.query(api.pay.view, { token: link })).toMatchObject({ state: "paid", requestedCents: 0 });
+    const client = { companyId, customerId: customers[0]!._id };
+    expect((await as.query(api.clients.year, { ...client, asOf: Date.now() })).visits).toEqual([job.startsAt]);
+    expect((await as.query(api.clientBilling.summary, client)).invoices).toMatchObject([{ state: "paid", totalCents: total, balanceCents: 0 }]);
+    // Nobody is asked about a visit that is closed: what is left is Retention's own question about a first service.
+    expect((await rows("approvals", companyId)).filter((row) => row.status === "pending").map((row) => row.action)).toEqual(["retention.request_feedback"]);
     const history = (await as.query(api.details.get, { companyId, ref: { kind: "job", id: job._id }, asOf: Date.now() })).history.map((row) => row.text).join("\n");
     expect(history).toMatch(/accepted/i);
 
