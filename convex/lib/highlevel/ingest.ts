@@ -287,7 +287,7 @@ async function honourKeyword(ctx: MutationCtx, connection: Connection, row: Doc<
   }
   // Open Sales conversations by text close, as for a STOP that reaches the router. History leaves today's deals alone:
   // its suppression already stops their texts.
-  if (!row.historical) await salesOptedOut(ctx, companyId, people);
+  if (!row.historical) await salesOptedOut(ctx, companyId, people, kind === "stop" ? undefined : row.body);
 }
 
 /**

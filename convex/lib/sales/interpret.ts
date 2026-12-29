@@ -36,16 +36,43 @@ const WORD_NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4
 const NUMBER = "(\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)";
 const toNumber = (raw: string): number => WORD_NUMBERS[raw.toLowerCase()] ?? Number(raw.replace(/,/g, ""));
 
-const DECLINE = /\b(no thanks?|not interested|no longer (need|interested)|too (expensive|much|pricey)|out of (my|our) budget|found (someone|somebody|another|a different)|went with (someone|another)|going with (someone|another)|we('| a)re all set|please cancel|never ?mind|i('ll| will) pass)\b/i;
+const DECLINE = /\b(no thanks?|not interested|no longer (need|interested)|too (expensive|pricey)|too much(?=\s*(?:$|[.,!?]|for\b|money\b|right now\b|at the moment\b))|out of (my|our) budget|found (someone|somebody|another|a different)\b(?!'s)|went with (someone|another)|going with (someone|another)|we('| a)re all set|please cancel|never ?mind|i('ll| will) pass)\b/i;
 const DEFER = /\b(not (right )?now|not yet|maybe later|get back to you|think (about|it over)|in a (few|couple of) (weeks|months)|after (the|my|our) (move|holidays?|renovation|remodel|trip)|circle back|check back)\b/i;
 /** "Next week" is time asked for only when it isn't when they want someone to come: "can you come by next week?" is a request. */
 const LATER = /\bnext (week|month|year|spring|summer|fall|winter)\b/i;
 const WANTS_A_VISIT = /\b(come (by|over|out|in)?|stop by|swing by|visit|walk-?\s?through|look at|see the (space|place|office|house|home)|start|begin|schedule|book|set up|available|availability|free|works? for (me|us))\b/i;
 const ACCEPT = /\b(yes|yep|yeah|sounds good|looks good|let'?s (do it|book|go ahead)|go ahead|book (it|me)|i('d| would) like to (book|schedule|go ahead)|i accept|we accept|that works|works for (me|us))\b/i;
 const QUESTION = /\?|^\s*(what|how|do you|does|can you|could you|are you|is there|is it|will you|when|where|which|who)\b/i;
-const OPT_OUT_WORDS = /\b(stop (texting|messaging|contacting|emailing)|(don'?t|do not) (text|message|contact|email)|remove (me|us)|unsubscribe|take (me|us) off|(don'?t|do not) send (me|us) any ?more|no (more|further) (quotes|e-?mails?|messages|texts))\b/i;
+const OPT_OUT_WORDS = /\b(stop (texting|messaging|contacting|emailing)|(don'?t|do not) (text|message|contact|email)|(remove (me|us)|take (me|us) off)(?= *(?:$|[.,!?]|please\b|(?:from )?(?:of )?(?:(?:your|this|the|any|all) )?(?:\w+ )?(?:list|lists|texts?|messages?|mailings?|e-?mails?|system|database)\b))|unsubscribe|(don'?t|do not) send (me|us) any ?more|no (more|further) (quotes|e-?mails?|messages|texts))\b/i;
 /** The words read with curly apostrophes made plain, so "don’t text me" from a phone counts as "don't text me". */
-const OPT_OUT = { test: (text: string) => OPT_OUT_WORDS.test(text.replace(/[\u2018\u2019\u02bc]/g, "'")) };
+const plainQuotes = (text: string) => text.replace(/[\u2018\u2019\u02bc]/g, "'");
+const OPT_OUT = { test: (text: string) => OPT_OUT_WORDS.test(plainQuotes(text)) && !asksAnotherWay(text) };
+
+/** "It's not too expensive", "I haven't found someone": the words of a no, said to mean the opposite. */
+const NOT_A_NO = /\b(?:not|isn't|never|haven't|hasn't|aren't|wasn't)\s+(?:(?:at|all|really|that|even|yet)\s+){0,2}(?:too (?:expensive|much|pricey)|found|going with)\b[^.?!,]*/gi;
+/** A no to one thing ("not interested in the deep clean", "never mind the garage"), not to the company. */
+const NO_TO_A_PART = /\b(?:interested in|no longer need|never ?mind|pass on|please cancel)\s+(?:about )?(?:the|an?|your|my|that|this|those|these)\s+(?!(?:\w+ )?(?:quotes?|offers?|services?|cleanings?|cleaners?|estimates?|company|appointment|booking|help|proposal|request)\b)\w+/i;
+/** They still want something: "just the standard one", "let's book it", "but do the rest". */
+const STILL_WANTS = /\b(?:just|only) (?:the|do|clean|want|need|send)\b|\blet's\b|\bgo ahead\b|\bstill (?:interested|want|need|do)\b|\bbut (?!thank|good luck|appreciate)\w+/i;
+
+/** A plain no to the whole thing, which closes the opportunity. A no with a question or a want in it is for a person to read. */
+function declines(text: string): boolean {
+  const words = plainQuotes(text).replace(NOT_A_NO, " ");
+  return DECLINE.test(words) && !NO_TO_A_PART.test(words) && !STILL_WANTS.test(words) && !words.includes("?");
+}
+
+/** A yes with nothing attached. "Yes, but not the windows" and "can you do $100" are answers a person has to read. */
+function accepts(text: string): boolean {
+  const words = plainQuotes(text).replace(/\b(?:not|don't|can't|won't)\s+(?:\w+\s+){0,3}(?:go ahead|book|schedule)\b/gi, " ");
+  return ACCEPT.test(words) && !/\b(?:but|only if|if you|as long as|except|without)\b|\$\s?\d/i.test(words);
+}
+
+/** "Don't text me, call me instead", "don't message me after 9pm", "don't contact my husband": about how or whom, not whether. */
+export function asksAnotherWay(text: string): boolean {
+  const words = plainQuotes(text);
+  if (!OPT_OUT_WORDS.test(words) || /\b(?:again|ever|any ?more|at all)\b/i.test(words)) return false;
+  return /\b(?:call|phone|e-?mail|text)(?:ing)? (?:me |us )?(?:instead|is (?:better|easier|fine)|works)\b|\b(?:can you|could you|please|just) (?:call|phone|e-?mail|text)\b|\b(?:after|before|during|past|until|while)\b|\bat night\b|\bmy (?:husband|wife|partner|spouse|mother|mom|father|dad|son|daughter|roommate|tenants?|boss|assistant)\b|\bi (?:don't|do not) (?:text|e-?mail)\b/i.test(words);
+}
 
 const SCHEDULE_WORDS: { pattern: RegExp; value: string }[] = [
   { pattern: /\b(bi-?weekly|every (two|2|other) weeks?|every other week|fortnightly|every 14 days)\b/i, value: "every_14_days" },
@@ -153,9 +180,9 @@ export function readByRule(input: ReadInput): Reading {
   let intent: Reading["intent"] = facts.length > 0 ? "provide_info" : "other";
   if (ALWAYS_ESCALATE.test(text)) intent = "complaint";
   else if (OPT_OUT.test(text)) intent = "opt_out";
-  else if (DECLINE.test(text)) intent = "decline";
-  else if (DEFER.test(text) || (LATER.test(text) && !WANTS_A_VISIT.test(text))) intent = "defer";
-  else if (input.quoteOut && ACCEPT.test(text) && questions.length === 0) intent = "accept";
+  else if (declines(text)) intent = "decline";
+  else if ((DEFER.test(text) && !/\bstill (?:reading|looking|reviewing|going over)\b|\bsend (?:me|us)\b/i.test(text)) || (LATER.test(text) && !WANTS_A_VISIT.test(text))) intent = "defer";
+  else if (input.quoteOut && accepts(text) && questions.length === 0) intent = "accept";
   else if (questions.length > 0 || QUESTION.test(text)) intent = facts.length > 0 ? "provide_info" : "question";
 
   return { intent, facts, questions, reader: "rules" };

@@ -18,7 +18,8 @@ import type { RecipientRecord } from "../compliance/recipients";
 import { AGENT_PROFILES } from "../departments";
 import { allow } from "../rateLimit";
 import { quiet } from "./quiet";
-import { agentStage, load, setStage, SYSTEM, type Opp } from "./agentOpportunity";
+import { agentStage, load, setNext, setStage, SYSTEM, type Opp } from "./agentOpportunity";
+import { asksAnotherWay } from "./interpret";
 import { fileInquiry, hasServiceHistory, openOpportunityFor, recordInbound } from "./intake";
 import { OPEN_STAGES } from "./agentSchema";
 import { enqueueRun } from "./runs";
@@ -102,8 +103,12 @@ export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"
   return true;
 }
 
-/** The customer opted out (STOP, or asked in their own words). Sales stops and closes what it had open with them. */
-export async function salesOptedOut(ctx: MutationCtx, companyId: Id<"companies">, known: RecipientRecord[]): Promise<void> {
+/**
+ * The customer opted out (STOP, or asked in their own words). Sales stops and closes what it had open with them. `words`:
+ * what they wrote, when it wasn't a keyword. "Don't text me, call me instead" ends the texts, not their interest: the lead
+ * stays open for a person.
+ */
+export async function salesOptedOut(ctx: MutationCtx, companyId: Id<"companies">, known: RecipientRecord[], words?: string): Promise<void> {
   for (const person of known) {
     if (person.kind !== "customer") continue;
     const rows = await ctx.db
@@ -114,6 +119,10 @@ export async function salesOptedOut(ctx: MutationCtx, companyId: Id<"companies">
       const stage = agentStage(row);
       if (!row.intake || stage === "won" || stage === "closed_lost" || (row.channel ?? "sms") !== "sms") continue;
       await quiet(ctx, row, "The customer asked not to be texted.", SYSTEM);
+      if (words && asksAnotherWay(words)) {
+        await setNext(ctx, await load(ctx, row._id), { what: `${person.name} asked to be reached another way, so texts to them have stopped. Reply the way they asked: "${words.trim().replace(/\s+/g, " ").slice(0, 160)}"`, by: "owner", dueAt: Date.now() }, SYSTEM);
+        continue;
+      }
       // A booking already in progress is a person's to sort out; anything earlier is closed.
       if (stage !== "booking_pending") await setStage(ctx, await load(ctx, row._id), "closed_lost", SYSTEM, { reason: "opted_out", note: "Replied STOP." });
     }
