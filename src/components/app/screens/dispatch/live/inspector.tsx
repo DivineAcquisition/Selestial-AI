@@ -31,6 +31,7 @@ import { askedWords, CrewMember } from "./crew";
 import { ProgressTab, QualityTab, VisitTab } from "./drawer";
 import { exceptionOf, firstName, nextOf, onSite, presence, primaryOf, stateOf, tasksWords, timeOf, type Member, type Presence, type Primary, type Row, type State, type Tab, type VisitData } from "./glance";
 import { ActivityTab } from "./timeline";
+import { ClientKnows } from "./told";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "visit", label: "Visit" },
@@ -323,6 +324,7 @@ function Body({ row, data, now, tab, onTab }: { row: Row; data: VisitData | unde
       </p>
 
       <NextAction row={row} data={data} now={now} onSection={show} onMember={showMember} />
+      {data?.notices ? <ClientKnows notices={data.notices} now={now} timezone={timezone} /> : null}
 
       <section className="grid gap-1 px-4 pt-4 pb-3">
         <div className="flex items-baseline justify-between gap-3">
@@ -373,6 +375,8 @@ function NextAction({ row, data, now, onSection, onMember }: { row: Row; data: V
   const next = nextOf(row, data?.hold ?? null);
   const exception = exceptionOf(row, now, timezone);
   const action = primaryOf(row, manager, now);
+  // The to-do behind what the client still has to be told is shown with that, below, and once.
+  const waiting = data?.waiting.filter((task) => task.taskId !== data.notices?.responsible?.taskId) ?? [];
   const others = row.field.attention.filter((a) => !exception?.covers.includes(a.code));
   const when = next?.when ? `${next.when.as === "at" ? "" : `${next.when.as} `}${timeOf(next.when.at, now, timezone)}` : null;
   return (
@@ -411,11 +415,11 @@ function NextAction({ row, data, now, onSection, onMember }: { row: Row; data: V
         </div>
         {!manager && row.crew.some((m) => m.checkedInAt === null && m.arrival !== "not_due" && m.arrival !== "due") ? <p className="text-xs text-muted-foreground">An Owner or Manager can text or call them.</p> : null}
       </div>
-      {data?.waiting.length ? (
+      {waiting.length ? (
         <div className="mt-3 grid gap-1.5">
           <h3 className="text-xs font-semibold text-muted-foreground">Waiting on a person</h3>
           <ul className="grid gap-1.5">
-            {data.waiting.map((task) => (
+            {waiting.map((task) => (
               <li key={task.taskId}>
                 <button type="button" onClick={() => open({ kind: "task", id: task.taskId })} className="grid w-full gap-0.5 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
                   <span className="font-medium text-strong">{task.title}</span>

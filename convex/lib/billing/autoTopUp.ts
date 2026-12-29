@@ -28,6 +28,14 @@ export function monthStart(at: number): number {
 
 /** After an automatic top-up is accepted, this long is left for the balance to show it. */
 const SETTLING_MS = 15 * 60_000;
+/** How long after an old invoice was seen paid its credits may still not show. */
+const LATE_CREDITS_MS = 60 * 60_000;
+/** A charge billing refused outright is tried again the same day once, for a passing trouble, and no more: never a card in a loop. */
+const REFUSED_A_DAY = 2;
+const DAY = 24 * 60 * 60_000;
+
+/** Whether billing refused as many automatic top-ups in the last day as are tried in one. Nothing was charged for any of them. */
+export const refusedEnough = (rows: readonly EarlierTopUp[], now: number): boolean => rows.filter((row) => row.stage === "failed" && !row.unconfirmed && now - row.updatedAt < DAY).length >= REFUSED_A_DAY;
 
 /** An automatic top-up, as far as the next one is concerned. `stripeInvoiceId`: the invoice Autumn named for it. */
 export type EarlierTopUp = { stage: string; unconfirmed?: boolean; fulfilledAt?: number; settledAt?: number; createdAt: number; updatedAt: number; stripeInvoiceId?: string };
@@ -41,13 +49,13 @@ export type EarlierTopUp = { stage: string; unconfirmed?: boolean; fulfilledAt?:
  *   owed   it couldn't be charged. It waits until its invoice is settled, paid or voided, so an old invoice paid late never
  *          comes on top of a new pack. One with no invoice to follow waits for the next month, at least `window`.
  *
- * Settled isn't free at once: a paid one's credits may show a little after its invoice, so it is "busy" that much longer, and
+ * Settled isn't free at once: a paid one's credits may show some time after its invoice, so it is "busy" for an hour, and
  * a voided one waits out `window`, so a card that fails is never tried in a loop. Then it is free for good. `settledAt` is
  * kept on the purchase, since billing keeps only the newest invoices.
  */
 export function holdsBackNext(row: EarlierTopUp, input: { now: number; window: number; month: number }): "busy" | "owed" | null {
   if (row.stage === "payment_needed") {
-    if (row.settledAt !== undefined) return input.now >= Math.max(row.createdAt + input.window, row.settledAt + SETTLING_MS) ? null : "busy";
+    if (row.settledAt !== undefined) return input.now >= Math.max(row.createdAt + input.window, row.settledAt + LATE_CREDITS_MS) ? null : "busy";
     if (row.stripeInvoiceId !== undefined) return "owed";
     return row.createdAt < input.month && input.now - row.createdAt >= input.window ? null : "owed";
   }

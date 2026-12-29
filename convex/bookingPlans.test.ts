@@ -399,6 +399,53 @@ describe("a month's fee", () => {
     expect((await plans(t))[0]!.billing!.nextOn).toBe(nextMonth(plan.billing!.nextOn!, plan.billing!.anchorDay!));
   });
 
+  // Malik's decision, December 29, 2026. Before: a company restored after 65 days had a saved card charged three months' fees on
+  // three days running, for months with no visits.
+  it.each([
+    ["is a draft for each month missed, and a charge only for the one just begun", 3, 2, [40000]],
+    ["is a draft for every month that had gone by too far", 15, 3, []],
+  ] as const)("after a company was suspended for months, %s", async (_how, daysIn, drafted, charged) => {
+    const { t, c, plan } = await enrolled(weekly(), {}, undefined, { ...HALF, percent: 25 });
+    const [first, anchor] = [plan.billing!.nextOn!, plan.billing!.anchorDay!];
+    const third = nextMonth(nextMonth(first, anchor), anchor);
+    const before = taken();
+    const sweep = async () => {
+      await t.mutation(internal.servicePlans.billMonths, {});
+      await soon(t);
+    };
+    await t.run((ctx) => ctx.db.patch(c.companyId, { suspendedAt: Date.now() }));
+    vi.setSystemTime(Date.parse(`${third}T18:00:00Z`) + (daysIn - 1) * DAY);
+    await sweep();
+    expect((await records(t, c.companyId)).invoices.filter((i) => i.servicePlan?.month)).toEqual([]);
+
+    await t.run((ctx) => ctx.db.patch(c.companyId, { suspendedAt: undefined }));
+    for (let day = 0; day < 5; day += 1) {
+      vi.setSystemTime(Date.now() + DAY);
+      await sweep();
+    }
+    const months = (await records(t, c.companyId)).invoices.filter((i) => i.servicePlan?.month);
+    expect(months.map((i) => i.servicePlan!.month!.from)).toEqual([first, nextMonth(first, anchor), third]);
+    expect(months.map((i) => i.status)).toEqual([...Array<string>(drafted).fill("draft"), ...charged.map(() => "paid")]);
+    expect(taken()).toEqual([...before, ...charged]);
+    expect((await plans(t))[0]!.billing!.nextOn).toBe(nextMonth(third, anchor));
+    // The Owner is told once, and decides: nothing reaches the customer until a draft is issued.
+    const tasks = (await records(t, c.companyId)).tasks.filter((x) => x.key?.startsWith("missed-months:"));
+    expect(tasks).toMatchObject([{ title: expect.stringContaining("weren't billed"), nextAction: expect.stringContaining("Nothing was charged") }]);
+    // The month after is an ordinary one.
+    vi.setSystemTime(Date.parse(`${nextMonth(third, anchor)}T18:00:00Z`));
+    await sweep();
+    expect(taken()).toEqual([...before, ...charged, 40000]);
+  });
+
+  it("is still charged when its day was missed by a few days only", async () => {
+    const { t, plan } = await enrolled(weekly(), {}, undefined, { ...HALF, percent: 25 });
+    const before = taken();
+    vi.setSystemTime(Date.parse(`${plan.billing!.nextOn}T18:00:00Z`) + 6 * DAY);
+    await t.mutation(internal.servicePlans.billMonths, {});
+    await soon(t);
+    expect(taken()).toEqual([...before, 40000]);
+  });
+
   it("isn't charged for a month that begins in a pause or after the end", async () => {
     const paused = await enrolled(weekly());
     const on = paused.plan.billing!.nextOn!;

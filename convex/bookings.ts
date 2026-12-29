@@ -37,6 +37,10 @@ import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence"
 import { checkCapacity, expireHolds, holdCapacity, keepHold, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
 import type { DraftBody } from "./lib/sales/draft";
 import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
+import { publicName } from "./lib/messaging/identity";
+import { aboutHold, holdsEnding, textConfirmed } from "./lib/notices/booking";
+import { longDay, windowWords } from "./lib/notices/facts";
+import { noticesReleased } from "./lib/notices/settings";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
 import { createPlanFromBooking } from "./lib/sales/plans";
 import { bookingDetails, detailsCheck, priceBooking, type PricedVisit } from "./lib/sales/pricing";
@@ -450,10 +454,15 @@ export const handoff = internalMutation({
       await ctx.db.patch(booking._id, { handoff: { state: "done", attempts }, updatedAt: Date.now() });
       await setMilestoneSystem(ctx, booking, "service_activated");
       const customer = (await ctx.db.get(booking.customerId))!;
-      const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
+      // The window they were promised, never one time where there is a window.
+      const when = `${longDay(booking.slot.startsAt, company.timezone)}, ${windowWords({ startsAt: booking.slot.startsAt, arrivalWindowMinutes: booking.slot.arrivalWindowMinutes }, company.timezone)}`;
       await bookedAnotherWay(ctx, { companyId: company._id, customerIds: [customer._id], words: `The office booked a visit for ${customer.name} on ${when}`, except: booking.opportunityId, actor: { kind: "system" } });
       const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
-      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${await customerFacingName(ctx, company)} for ${when}. Anything we should know about pets, parking or getting in? If your plans change, just reply.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
+      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${await publicName(ctx, company)} for ${when}. Anything we should know about pets, parking or getting in? If your plans change, just reply.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
+      const done = (await ctx.db.get(booking._id))!;
+      const firstVisit = done.jobId ?? (done.planId ? (await ctx.db.query("planVisits").withIndex("by_plan_date", (q) => q.eq("planId", done.planId!)).first())?.jobId : undefined);
+      const bill = done.invoiceId ? await ctx.db.get(done.invoiceId) : null;
+      if (firstVisit) await textConfirmed(ctx, company, { customerId: customer._id, jobIds: [firstVisit], bookingId: done._id, paidCents: bill ? bill.totals.paidCents - bill.totals.refundedCents : 0, totalCents: bill?.totals.totalCents ?? null, alreadyTexted: (opportunity?.channel ?? channelFor(customer)) === "sms" });
     } catch (caught) {
       const problem = caught instanceof Error ? caught.message.slice(0, 300) : "The handoff failed.";
       await ctx.db.patch(booking._id, { handoff: { state: "failed", attempts, problem }, updatedAt: Date.now() });
@@ -697,7 +706,14 @@ export const sweep = internalMutation({
   handler: async (ctx, args): Promise<null> => {
     const now = args.asOf ?? Date.now();
     const state = args.state ?? "pending";
-    if (args.state === undefined) await expireHolds(ctx, now);
+    if (args.state === undefined) {
+      const ended = await expireHolds(ctx, now);
+      // Word to the customer about their held time, for the companies that turned it on (lib/notices/booking.ts).
+      if (noticesReleased()) {
+        for (const hold of ended) await aboutHold(ctx, hold, "hold_released");
+        await holdsEnding(ctx, now);
+      }
+    }
     const page = await ctx.db
       .query("bookings")
       .withIndex("by_handoff", (q) => q.eq("handoff.state", state).lt("updatedAt", now - 60_000))

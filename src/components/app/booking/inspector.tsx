@@ -34,6 +34,7 @@ import {
   type ExperienceKind,
   type SectionId,
   type StepId,
+  acknowledges,
 } from "../../../../convex/lib/booking/definition";
 import { paymentFor, policyWords } from "../../../../convex/lib/booking/settings";
 import { contrast } from "@/components/booking/theme";
@@ -710,6 +711,7 @@ function QuestionEditor({ q, index, count, earlier, change }: { q: CustomQuestio
 function moreWords(b: Props["def"]["behavior"], def: Props["def"]): string {
   return [
     `Office told of requests: ${b.notifyOfficeOnRequest ? "on" : "off"}`,
+    `requests acknowledged: ${acknowledges(b) ? "on" : "off"}`,
     `recovery reminders: ${b.offerRecovery ? "on" : "off"}`,
     def.attribution.source || def.attribution.campaign ? `campaign: ${[def.attribution.source, def.attribution.campaign].filter(Boolean).join(" / ")}` : "no campaign",
     def.content.footerNote ? "footer note set" : "no footer note",
@@ -808,8 +810,20 @@ function BehaviorPanel({ def, change, data }: Props) {
       </Inherited>
       <Disclosure title="More options" summary={moreWords(b, def)}>
         <div className="grid gap-4">
-          <Toggle label="Tell the office about each request" checked={b.notifyOfficeOnRequest} onChange={(v) => change((d) => void (d.behavior.notifyOfficeOnRequest = v))} />
-          <Toggle label="Allow recovery reminders" description="A person can send a customer who stopped part-way a link to finish. Nothing is sent automatically." checked={b.offerRecovery} onChange={(v) => change((d) => void (d.behavior.offerRecovery = v))} />
+          <Toggle
+            label="Tell the office about each request"
+            description="By email, to people whose notification settings include new booking requests. A to-do is made in Sales either way."
+            checked={b.notifyOfficeOnRequest}
+            onChange={(v) =>
+              change((d) => {
+                // One switch used to do both. A form that never chose keeps what its customers get today when the office's changes.
+                d.behavior.acknowledgeCustomer ??= acknowledges(d.behavior);
+                d.behavior.notifyOfficeOnRequest = v;
+              })
+            }
+          />
+          <Toggle label="Acknowledge each request to the customer" description="An email that says you have their request, with a private link to it. It never says the visit is booked." checked={acknowledges(b)} onChange={(v) => change((d) => void (d.behavior.acknowledgeCustomer = v))} />
+          <Toggle label="Allow recovery reminders" description="A person can send a customer who stopped part-way a link to finish. It goes by itself only when an Owner turns on Unfinished booking in Settings › Notifications." checked={b.offerRecovery} onChange={(v) => change((d) => void (d.behavior.offerRecovery = v))} />
           <Field label="Campaign source" hint="Added to every booking this page starts, for attribution. No personal information.">
             <TextInput value={def.attribution.source} maxLength={60} onChange={(e) => change((d) => void (d.attribution.source = e.target.value))} />
           </Field>

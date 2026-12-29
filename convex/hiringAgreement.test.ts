@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, refusal } from "../tests/harness";
 import { DAY, emailsTo, HOUR } from "../tests/recruiterHarness";
-import { accept, AGREEMENT_ANSWERS, approvePath, ASKED, hiring, offerToken, onPath, routeState, screened, screeningTestEnv, signAhead, signAsWorker, sweep, type Hiring } from "../tests/screeningHarness";
+import { accept, AGREEMENT_ANSWERS, approvePath, ASKED, hiring, offerToken, onPath, routeState, screened, screeningTestEnv, selfServeOnboarding, signAhead, signAsWorker, sweep, type Hiring } from "../tests/screeningHarness";
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
@@ -24,7 +24,7 @@ let undo: () => void;
 beforeEach(() => { undo = screeningTestEnv(); });
 afterEach(() => undo());
 
-const all = <T extends "agreements" | "agreementSignatureRequests" | "agreementSigningLinks" | "standingAgreements" | "onboardingHandoffs" | "cleaners" | "agreementVersions" | "events">(s: Hiring, table: T): Promise<Doc<T>[]> => s.t.run((ctx) => ctx.db.query(table).collect() as Promise<Doc<T>[]>);
+const all = <T extends "agreements" | "agreementSignatureRequests" | "agreementSigningLinks" | "standingAgreements" | "onboardingHandoffs" | "cleaners" | "agreementVersions" | "events" | "tasks" | "applications" | "portalLinks">(s: Hiring, table: T): Promise<Doc<T>[]> => s.t.run((ctx) => ctx.db.query(table).collect() as Promise<Doc<T>[]>);
 const target = (s: Hiring) => ({ companyId: s.companyId, needId: s.needId });
 const signatures = async (s: Hiring) => Object.fromEntries((await all(s, "agreementSigningLinks")).map((row) => [row.signerEmail, row.signature ?? null]));
 const forWorker = async (s: Hiring) => s.as.query(api.onboardingSetup.forCleaner, { companyId: s.companyId, cleanerId: (await all(s, "cleaners"))[0]._id, asOf: Date.now() });
@@ -252,8 +252,12 @@ describe("what the approval doesn't cover", () => {
   it("adds no signature once it is stopped: the worker's stands, and the Owner signs that one by hand", async () => {
     const s = await automatic();
     const { applicationId, email, token } = await hired(s, "midway@example.test");
+    const page = async () => s.as.query(api.companyAgreements.get, { companyId: s.companyId, agreementId: (await all(s, "agreements"))[0]._id });
+    // On the agreement's own page it is with the worker, and nobody is asked for the signature given ahead.
+    expect(await page()).toMatchObject({ signedAhead: true, standing: { kind: "with_signer", who: "Dana Reyes" } });
     await s.as.mutation(api.hiringAgreement.stop, target(s));
     expect(await signAsWorker(s, token)).toEqual({ complete: false });
+    expect(await page()).toMatchObject({ signedAhead: true, standing: { kind: "your_signature" } });
     expect((await signatures(s))[OWNER]).toBeNull();
     expect((await signatures(s))[email]).toMatchObject({ typedName: "Dana Reyes" });
     await s.t.mutation(internal.hiringPath.check, { applicationId });
@@ -301,6 +305,85 @@ describe("what the approval doesn't cover", () => {
     await sweep(s);
     expect(await routeState(s, other.applicationId)).toMatchObject({ state: "needs_verification", who: "office" });
     expect(await all(s, "agreements")).toHaveLength(2);
+  });
+});
+
+describe("someone who is no longer being hired", () => {
+  const link = async (s: Hiring, email: string) => (await linkToken("sign", (await all(s, "agreementSigningLinks")).find((row) => row.signerEmail === email)!.publicId))!;
+  const signByLink = async (s: Hiring, email: string) => {
+    const token = await link(s, email);
+    const { hash } = (await s.t.query(api.sign.view, { token })) as { hash: string };
+    await s.t.mutation(api.sign.signNow, { token, typedName: "Dana Reyes", hash, agreed: true });
+    await s.settle();
+  };
+
+  it("closes the agreement that was waiting for them when they withdraw, so nobody can sign it", async () => {
+    const s = await automatic();
+    const { applicationId, email } = await hired(s, "gone@example.test");
+    await s.as.mutation(api.applications.recordWithdrawal, { companyId: s.companyId, applicationId });
+    await s.settle();
+    expect((await all(s, "onboardingHandoffs"))[0].status).toBe("cancelled");
+    expect((await all(s, "agreementSignatureRequests"))[0].status).toBe("withdrawn");
+    expect((await all(s, "agreements"))[0].workflow).toBe("withdrawn");
+    await expect(signByLink(s, email)).rejects.toThrow();
+    expect(await signatures(s)).toEqual({ [email]: null, [OWNER]: null });
+    // And no new one is made for them.
+    await s.t.mutation(internal.hiringAgreement.sweep, {});
+    await s.settle();
+    expect(await all(s, "agreements")).toHaveLength(1);
+  });
+
+  it("adds none once a person closed their application, and still adds it for someone already working", async () => {
+    const s = await automatic();
+    const { applicationId, email } = await hired(s, "closed@example.test");
+    await s.as.mutation(api.applications.close, { companyId: s.companyId, applicationId, reason: "no_response" });
+    await s.settle();
+    // Their onboarding stops with it: the hand-off, their page, and the agreement waiting for them.
+    expect((await all(s, "onboardingHandoffs"))[0].status).toBe("cancelled");
+    expect((await all(s, "portalLinks")).every((row) => row.revokedAt !== undefined)).toBe(true);
+    expect((await all(s, "agreementSignatureRequests"))[0].status).toBe("withdrawn");
+    expect((await all(s, "tasks")).map((row) => row.title)).toContain("Dana Reyes's application was closed after they accepted");
+    await expect(signByLink(s, email)).rejects.toThrow();
+    expect((await signatures(s))[OWNER]).toBeNull();
+
+    // Where the agreement doesn't hold work, someone can be active before they sign it. They are hired: it is signed for the company.
+    const t = await hiring();
+    await selfServeOnboarding(t);
+    await screened(t);
+    await signAhead(t);
+    await onPath(t, "skip_interview_auto");
+    const active = await hired(t, "active@example.test");
+    await rest(t, active.token);
+    expect((await all(t, "cleaners"))[0].status).toBe("ready");
+    expect((await all(t, "onboardingHandoffs"))[0].status).toBe("complete");
+    expect((await all(t, "applications"))[0].closure).toMatchObject({ reason: "hired" });
+    expect((await all(t, "tasks")).map((row) => row.title).join()).not.toContain("after they accepted");
+    await signByLink(t, active.email);
+    expect((await signatures(t))[OWNER]).toMatchObject({ standing: { version: 1 } });
+    expect((await all(t, "agreements"))[0].workflow).toBe("signed");
+  });
+
+  it("adds no company signature for someone suspended, restricted, or whose onboarding ended, however they sign", async () => {
+    for (const stopped of ["suspended", "restricted", "cancelled"] as const) {
+      const s = await automatic();
+      const { email } = await hired(s, `${stopped}@example.test`);
+      const [cleaner] = await all(s, "cleaners");
+      const [handoff] = await all(s, "onboardingHandoffs");
+      await s.t.run(async (ctx) => {
+        if (stopped === "suspended") await ctx.db.patch(cleaner._id, { status: "suspended" });
+        if (stopped === "cancelled") await ctx.db.patch(handoff._id, { status: "cancelled" });
+        if (stopped === "restricted") {
+          const owner = (await ctx.db.query("members").collect()).find((row) => row.role === "owner")!;
+          const requestId = await ctx.db.insert("personnelRequests", { companyId: s.companyId, cleanerId: cleaner._id, kind: "rehire_restriction", details: {}, reason: "Test", status: "approved", requestedBy: owner._id, requestedAt: Date.now() });
+          await ctx.db.patch(cleaner._id, { rehireRestriction: { requestId } });
+        }
+      });
+      await signByLink(s, email);
+      const signed = await signatures(s);
+      expect(signed[email], stopped).toMatchObject({ typedName: "Dana Reyes" });
+      expect(signed[OWNER], stopped).toBeNull();
+      expect((await all(s, "agreements"))[0].workflow, stopped).toBe("partially_signed");
+    }
   });
 });
 

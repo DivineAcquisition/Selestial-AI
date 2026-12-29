@@ -5,16 +5,6 @@
  */
 export const AGREEMENTS_ROOT = "/app/agreements";
 
-/** The workspace's navigation, in order. The overview is the item's own page. */
-export const AGREEMENT_TABS = [
-  { id: "overview", label: "Overview", href: AGREEMENTS_ROOT },
-  { id: "all", label: "All Agreements", href: `${AGREEMENTS_ROOT}/all` },
-  { id: "templates", label: "Templates", href: `${AGREEMENTS_ROOT}/templates` },
-  { id: "awaiting-signatures", label: "Awaiting Signatures", href: `${AGREEMENTS_ROOT}/awaiting-signatures` },
-  { id: "renewals", label: "Renewals & Changes", href: `${AGREEMENTS_ROOT}/renewals` },
-  { id: "archive", label: "Archive", href: `${AGREEMENTS_ROOT}/archive` },
-] as const;
-
 export const agreementPath = (id: string) => `${AGREEMENTS_ROOT}/${id}`;
 export const templatePath = (id: string) => `${AGREEMENTS_ROOT}/templates/${id}`;
 
@@ -65,29 +55,38 @@ export const SIGNER: Record<string, { label: string; tone: Tone }> = {
   viewed: { label: "Opened", tone: "info" },
   signed: { label: "Signed", tone: "success" },
   declined: { label: "Declined", tone: "error" },
-  bounced: { label: "Email bounced", tone: "error" },
+  bounced: { label: "Never arrived", tone: "error" },
 };
 
 export const REQUEST: Record<string, string> = { queued: "Being handed to the signing service", sent: "With the signing service", partially_signed: "Partly signed", completed: "Completed", declined: "Declined", withdrawn: "Withdrawn", expired: "Expired", failed: "Could not be sent" };
 
-export const WORKFLOW_ORDER = ["draft", "needs_review", "approved", "sent", "partially_signed", "signed"] as const;
+/** The finer ways to narrow the list, beside whose turn it is. */
+export const VIEW_LABEL: Record<string, string> = {
+  drafts: "Being written",
+  review: "Ready to read",
+  signatures: "Out to sign",
+  failed: "Never arrived",
+  upcoming: "Starting soon",
+  renewals: "Ending or renewing",
+  missing: "Answers missing",
+};
 
 export const VIEW_HINT: Record<string, string> = {
   drafts: "Still being written.",
   review: "Ready for a person to read and approve.",
-  signatures: "Out with the signing service.",
-  failed: "A request or email did not go through.",
+  signatures: "Sent, and not signed by everyone yet.",
+  failed: "The request or a signer's email did not go through.",
   upcoming: "Signed, and starting in the next 30 days.",
   renewals: "Ending or due for a renewal decision in the next 60 days.",
   missing: "Drafts still waiting on required answers.",
 };
 
 export const SORTS = [
-  { id: "updated", label: "Recently changed" },
+  { id: "updated", label: "Changed most recently" },
   { id: "created", label: "Newest" },
   { id: "title", label: "Title" },
-  { id: "renewal", label: "Renewal date" },
-  { id: "effective", label: "Effective date" },
+  { id: "renewal", label: "Ending soonest" },
+  { id: "effective", label: "Start date" },
 ] as const;
 
 export const when = (at: number | null | undefined, timezone: string) => (at ? new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric" }).format(new Date(at)) : "—");

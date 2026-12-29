@@ -19,7 +19,7 @@ import { localParts } from "../availability";
 import { dayName } from "../time";
 import { recordEvent, type Actor } from "../events";
 import { offerRecurring } from "./growth";
-import { firstFeedbackMessage } from "./messages";
+import { firstFeedbackMessage, laterFeedbackMessage } from "./messages";
 import { ACTION_WORDS, actionsOf, careChannel, correctionCost, correctionSlots, prepareAction, submitAction, whenWords } from "./actions";
 import { agentConsult, workContext } from "../knowledge/use";
 import { addEntry, areasIn, caseByKey, cleanAreas, closeCase, DAY, entriesOf, HOUR, moveCase, openCase, propertyName, RETENTION, seriousReason, sharedAreas, SYSTEM } from "./cases";
@@ -29,6 +29,8 @@ import { gatherEvidence, statements, type Evidence } from "./evidence";
 import { enqueueRun } from "./runs";
 import { enqueueQualityRun } from "../quality/runs";
 import { raiseSignal, attachSignal } from "./signals";
+import { openConcernsFor } from "./concerns";
+import { noticesReleased } from "../notices/settings";
 import { followUpFor, followUpWords } from "./returnOfferRule";
 import { workflowHeld, workflowsOn } from "../dispatch/coverRule";
 import { retentionSettings } from "./settings";
@@ -603,17 +605,75 @@ async function isFirstVerifiedService(ctx: MutationCtx, job: Doc<"jobs">): Promi
   return !all.some((other) => other._id !== job._id && other.status === "completed" && !other.recovery);
 }
 
+/** Asked this many times in a row with no answer, a customer isn't asked again by itself. Whether they opened one is never recorded, so it isn't guessed at. */
+const UNANSWERED_LIMIT = 3;
+
+/** Whether a later visit is one the company's rule asks about. A plain sentence, for the case, or null. */
+async function askAboutLater(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">): Promise<string | null> {
+  const settings = retentionSettings(company);
+  if (settings.feedbackLater === "none" || !noticesReleased()) return null;
+  if (job.status !== "completed" || job.completionReview?.decision !== "closed" || job.recovery) return null;
+  const asked = (
+    await ctx.db
+      .query("retentionCases")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", job.customerId))
+      .order("desc")
+      .take(60)
+  ).filter((row) => row.kind === "follow_through");
+  // One request at a time: an open one is still theirs to answer.
+  if (asked.some((row) => row.status !== "closed")) return null;
+  const recent = asked.slice(0, UNANSWERED_LIMIT);
+  if (recent.length === UNANSWERED_LIMIT && recent.every((row) => row.outcome?.code === "no_response")) return null;
+  if (settings.feedbackLater === "every") return "Your rule asks after every visit.";
+  if (settings.feedbackLater === "periodic") return !asked.length || Date.now() - asked[0].createdAt >= settings.feedbackEveryDays * DAY ? `Your rule asks at most once in ${settings.feedbackEveryDays} days.` : null;
+  const before = (
+    await ctx.db
+      .query("jobs")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", job.customerId))
+      .take(200)
+  )
+    .filter((other) => other._id !== job._id && other.status === "completed" && !other.recovery && other.startsAt < job.startsAt)
+    .sort((a, b) => b.startsAt - a.startsAt)[0];
+  const named = (one: Doc<"jobs">) => one.serviceSnapshot?.name ?? one.serviceType;
+  return before && named(before) !== named(job) ? `The service changed from ${named(before)} to ${named(job)}.` : null;
+}
+
+/** Asks how a later visit went, when the company's own rule says to. The same request, permission and link as the first one. */
+async function askLater(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, customer: Doc<"customers">, why: string): Promise<Case | null> {
+  const channel = await careChannel(ctx, customer);
+  if (!channel) return null;
+  const service = job.serviceSnapshot?.name ?? job.serviceType;
+  const day = dayName(job.startsAt, company.timezone);
+  // The same key as a person's own request about this visit, so it is asked about once however it starts.
+  const opened = await openCase(ctx, { companyId: company._id, kind: "follow_through", key: `feedback:${job._id}`, status: "action_underway", customer, property: await ctx.db.get(job.propertyId), jobId: job._id, title: `${customer.name}: feedback on ${day}`, happened: `The ${service} for ${customer.name} was completed and reviewed on ${day}. ${why}`, doing: "Asking how the service went.", origin: "service_completed", dueAt: Date.now() + retentionSettings(company).linkDays * DAY, actor: RETENTION });
+  if (!opened.created) return opened.row;
+  const action = await prepareAction(ctx, opened.row, { kind: "request_feedback", key: "feedback-1", summary: `Ask ${customer.name} how the service went`, reason: why, permission: "retention.request_feedback", message: { channel, subject: channel === "email" ? "How did we do?" : undefined, body: laterFeedbackMessage({ customerName: customer.name, companyName: await customerFacingName(ctx, company), service }), linkPurpose: "feedback" }, actor: RETENTION });
+  const routed = await submitAction(ctx, company, action._id, RETENTION);
+  const row = (await ctx.db.get(opened.row._id))!;
+  if (row.status === "closed" || row.status === "waiting_on_customer") return row;
+  if (routed.status === "awaiting_approval") return moveCase(ctx, row, { status: "needs_attention", needs: "Approve the feedback request.", doing: "A feedback request is drafted and waiting for approval." }, RETENTION);
+  if (routed.status === "blocked") return moveCase(ctx, row, { status: "needs_attention", needs: `The feedback request was not sent: ${plain(routed.detail)}` }, RETENTION);
+  return row;
+}
+
 /**
  * New-customer follow-through, once per customer: check that what was agreed and what matters to them is
  * on record, ask for feedback once, and confirm the next service where a recurring plan exists. Later
- * visits are not surveyed unless a person asks.
+ * visits are not surveyed unless a person asks, or the company's own rule says to (`askAboutLater`).
+ *
+ * Nobody is asked how it went while a concern of theirs is open: the person handling it already knows, and asks when it is
+ * resolved.
  */
 export async function followThrough(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">): Promise<Case | null> {
   const settings = retentionSettings(company);
-  if (!settings.feedbackAfterFirstService || !(await isFirstVerifiedService(ctx, job))) return null;
   const customer = await ctx.db.get(job.customerId);
   const property = await ctx.db.get(job.propertyId);
-  if (!customer || customer.status !== "active") return null;
+  if (!customer || customer.status !== "active" || (await openConcernsFor(ctx, company._id, customer._id)).count > 0) return null;
+  if (!(await isFirstVerifiedService(ctx, job))) {
+    const why = await askAboutLater(ctx, company, job);
+    return why ? askLater(ctx, company, job, customer, why) : null;
+  }
+  if (!settings.feedbackAfterFirstService) return null;
   const tz = company.timezone;
   const opened = await openCase(ctx, {
     companyId: company._id,

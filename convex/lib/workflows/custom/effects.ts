@@ -260,6 +260,8 @@ export async function carryOut(ctx: MutationCtx, d: Doer, step: StepOf<"action">
       if (loaded.customer.conversationHeld) return { kind: "failed", words: "A person is handling this client's conversation, so nothing was sent." };
       const channel = step.inputs?.channel;
       const job = loaded.job;
+      // Words that name an upcoming visit's day or time stop being true if it moves while they wait for morning.
+      const named = job && job.status === "scheduled" && job.startsAt > now && [dayName(job.startsAt, company.timezone), clock(job.startsAt, company.timezone)].some((part) => words.body.includes(part));
       return {
         kind: "message",
         message: await queueClientUpdate(ctx, {
@@ -270,6 +272,7 @@ export async function carryOut(ctx: MutationCtx, d: Doer, step: StepOf<"action">
           subject: words.subject ?? "",
           body: words.body,
           ...(job ? { jobId: job._id, about: { table: "jobs", id: job._id, label: `${job.serviceType}, ${dayName(job.startsAt, company.timezone)}` } } : {}),
+          ...(named ? { visitAt: job.startsAt } : {}),
           dedupeKey,
           workflowRunId: run._id,
           marketing: action.key === "retention.check_in" && (await ctx.db.get(run.workflowId))?.templateKey === WIN_BACK,

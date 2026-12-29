@@ -6,8 +6,10 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { addDays } from "../agreements/store";
 import { dayBefore, longDate, nextMonth } from "../booking/repeat";
 import { recordEvent } from "../events";
+import { liveTaskByKey, openTask } from "../taskState";
 import { emptyTotals, liveInvoiceForJob, paidByFee, recompute } from "./ledger";
 import { cleanLines } from "./money";
 import { newPublicId } from "./payLinks";
@@ -15,6 +17,9 @@ import type { InvoiceLine } from "./schema";
 import { dueAfterDays, invoiceNumber, settingsOf, settingsRow } from "./settings";
 
 const SYSTEM = { kind: "system" } as const;
+
+/** A month that began longer ago than this was missed (its company was suspended, say): the Owner decides whether it is charged. */
+const MISSED_AFTER_DAYS = 7;
 
 type Bill = { plan: Doc<"servicePlans">; line: Omit<InvoiceLine, "id" | "quantity" | "amountCents" | "taxable" | "kind">; job?: Doc<"jobs">; month?: { from: string; through: string }; draft?: boolean };
 
@@ -68,6 +73,7 @@ export async function invoiceForVisit(ctx: MutationCtx, job: Doc<"jobs">): Promi
 /**
  * Bills the month that begins on the plan's own date, once, and moves the date on in the same step. A month whose date
  * falls in a pause isn't billed, and an ended plan has no more. How many visits the month has changes nothing.
+ * A month that was missed is a draft: the customer agreed to a charge on its date, not to several at once months later.
  */
 export async function billMonth(ctx: MutationCtx, planId: Id<"servicePlans">, today: string): Promise<Id<"invoices"> | null> {
   const plan = await ctx.db.get(planId);
@@ -81,5 +87,24 @@ export async function billMonth(ctx: MutationCtx, planId: Id<"servicePlans">, to
   if (over || paused || plan.state === "setup" || plan.migration?.held) return null;
   const service = await ctx.db.get(plan.serviceId);
   const through = dayBefore(next);
-  return makeInvoice(ctx, { plan, month: { from, through }, draft: billing.collect === "draft", line: { description: `${service?.name ?? "Monthly plan"} · ${longDate(from)} to ${longDate(through)}`, unitCents: billing.cents, ...(service ? { serviceId: service.key } : {}) } });
+  const missed = from < addDays(today, -MISSED_AFTER_DAYS);
+  // A plan a manager set up is always drafted, so only one that would have been charged is news.
+  if (missed && billing.collect !== "draft") await sayMissed(ctx, plan.companyId);
+  return makeInvoice(ctx, { plan, month: { from, through }, draft: missed || billing.collect === "draft", line: { description: `${service?.name ?? "Monthly plan"} · ${longDate(from)} to ${longDate(through)}`, unitCents: billing.cents, ...(service ? { serviceId: service.key } : {}) } });
+}
+
+/** One task for the company, however many plans and months it is about: each month is a draft of its own. */
+async function sayMissed(ctx: MutationCtx, companyId: Id<"companies">): Promise<void> {
+  const key = `missed-months:${companyId}`;
+  if (await liveTaskByKey(ctx, companyId, key)) return;
+  await openTask(ctx, {
+    companyId,
+    agent: "sales",
+    title: "Monthly plans have months that weren't billed",
+    nextAction: "Selestial made a draft invoice for each month that was missed. In Revenue, issue the ones you want the customer to pay and discard the rest. Nothing was charged, and no customer was told.",
+    dueAt: Date.now() + 24 * 60 * 60_000,
+    completionCondition: "Every draft for a missed month was issued or discarded.",
+    key,
+    actor: SYSTEM,
+  });
 }

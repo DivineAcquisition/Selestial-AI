@@ -16,7 +16,6 @@ import { conversationAt, ensureConversation, highlevelEmailRoute, smsRouteFor } 
 import { sendThroughHighLevel } from "./lib/highlevel/send";
 import { sendThroughQuo } from "./lib/quo/send";
 import { readProfile } from "./lib/compliance/profile";
-import { noticeOvertaken } from "./lib/calendar/customerNotice";
 import { overtaken } from "./lib/dispatch/atSend";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
 import { afterPromptSent } from "./lib/dispatch/prompts";
@@ -33,12 +32,15 @@ import { bookingClaim } from "./lib/booking/messages";
 import { statementClaim } from "./lib/finance/cleanerOutbox";
 import { linkOrigin, linkPath, linkState, NO_LINK_ADDRESS, tokenFor } from "./lib/dispatch/links";
 import { recordEvent } from "./lib/events";
+import { afterSigningEmail } from "./lib/agreements/signingStore";
 import type { SendIntent } from "./lib/messaging/outbox";
 import { checkSend } from "./lib/messaging/policy";
 import { emailProvider, noticeEmailProvider } from "./lib/messaging/email";
 import { continuesManaged, countSend, resolveManagedFrom, type ManagedFrom } from "./lib/email/managed";
 import { MANAGED_TAKEN_OVER, MANAGED_WAITING, recordManagedOutcome, threadHeaders } from "./lib/email/managedSend";
-import { companyEmail, withMarketingFooter } from "./lib/messaging/companyMail";
+import { companyEmail, withAttribution, withMarketingFooter } from "./lib/messaging/companyMail";
+import { audienceOf, isCustomerNotification, publicName } from "./lib/messaging/identity";
+import { careAnswered, noticeClaim, noticeMoved, NOTICES_PAUSED } from "./lib/notices/engine";
 import { composeNotice } from "./lib/notify/compose";
 import { onNotice, publishTurn } from "./lib/support/emailCase";
 import { suppressAfterProblem } from "./lib/notify/delivery";
@@ -126,6 +128,10 @@ export const admitSend = internalMutation({
 async function logStep(ctx: MutationCtx, message: Doc<"messages">, event: Omit<Parameters<typeof recordEvent>[1], "companyId" | "subject" | "actor"> & { actor?: Parameters<typeof recordEvent>[1]["actor"] }) {
   if (message.purpose === "member_notice") return;
   await recordEvent(ctx, { companyId: message.companyId, actor: event.actor ?? { kind: "system" }, subject: { table: "messages", id: message._id }, type: event.type, data: event.data });
+  // What this message was owed for hears every change here, so none is missed (lib/notices/engine.ts).
+  if (message.obligationId) await noticeMoved(ctx, message._id);
+  // Care's answer about a change it made is that client's notice of it: if the answer doesn't go, the notice is still owed.
+  else if (message.careRequestId && message.jobId) await careAnswered(ctx, message._id);
 }
 const ROUTINE_CLEANER: readonly Doc<"messages">["purpose"][] = ["portal_invitation", "onboarding_reminder", "availability_check", "idle_check_in", "verification_code"];
 const STUCK_AFTER = 5 * 60 * 1000;
@@ -159,7 +165,7 @@ export const claim = internalMutation({
       return null;
     }
     // Back from waiting for a paused provider: that wait is over, whatever is decided now.
-    if (message.holdReason === "provider_paused") await ctx.db.patch(message._id, { holdReason: undefined });
+    if (message.holdReason === "provider_paused" || message.holdReason === NOTICES_PAUSED) await ctx.db.patch(message._id, { holdReason: undefined });
     // A check with the provider (convex/lib/operations/reconcile.ts) goes only inside the provider's replay
     // window from the first attempt; past it, the same key could send a second copy.
     if (message.reconcile) {
@@ -184,12 +190,30 @@ export const claim = internalMutation({
       }
     }
     // A text to a cleaner about a visit is asked whether it is still true: they may have checked in, or sent a new ETA.
-    // So is a client's notice that their visit moved: it may have moved again.
-    const stale = message.reconcile ? null : ((await overtaken(ctx, message)) ?? (await noticeOvertaken(ctx, message)));
+    // So is a client's message that names their visit's time: it may have moved again.
+    const stale = message.reconcile ? null : await overtaken(ctx, message);
     if (stale) {
       await ctx.db.patch(message._id, { status: "not_sent", problem: stale, refusal: "overtaken", holdReason: undefined });
       await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "overtaken" } });
       return null;
+    }
+    // A notice about a visit, a booking or a plan is asked whether it is still wanted and still true, and gets its link now.
+    let noticeBody: string | null = null;
+    if (message.obligationId) {
+      const notice = await noticeClaim(ctx, message);
+      if (!notice.ok) {
+        if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${notice.problem}`);
+        if (notice.retryAt !== undefined) {
+          await ctx.db.patch(message._id, { status: "held", problem: notice.problem, refusal: notice.code, heldAt: message.heldAt ?? Date.now(), ...(notice.code === NOTICES_PAUSED ? { holdReason: NOTICES_PAUSED } : {}) });
+          await ctx.scheduler.runAt(notice.retryAt, internal.messaging.deliver, { messageId: message._id });
+          await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: notice.code, retryAt: notice.retryAt } });
+          return null;
+        }
+        await ctx.db.patch(message._id, { status: "not_sent", problem: notice.problem, refusal: notice.code, holdReason: undefined });
+        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: notice.code } });
+        return null;
+      }
+      noticeBody = notice.body;
     }
     // Prepared under a built-in workflow the company put on hold: it waits, with its words kept, until that is resumed.
     const onHold = await heldFor(ctx, message);
@@ -257,7 +281,7 @@ export const claim = internalMutation({
         return null;
       }
     }
-    let body = message.body;
+    let body = noticeBody ?? message.body;
     if (message.linkId) {
       const link = await ctx.db.get(message.linkId);
       const token = link ? await tokenFor(link) : null;
@@ -550,6 +574,14 @@ export const claim = internalMutation({
       // From the company's own Gmail or HighLevel there is no frame, so the footer follows the words.
       if (via || hlEmail) body = await withMarketingFooter(ctx, message, body, optOut.pageUrl);
     }
+    // A customer sees one name for the business, whichever door an email leaves by (lib/messaging/identity.ts).
+    if (channel === "email" && audienceOf(message) === "customer") {
+      const company = await ctx.db.get(message.companyId);
+      if (company) fromName = await publicName(ctx, company);
+    }
+    // From the company's own Gmail or HighLevel a notification ends with the same attribution the frame carries, once, on
+    // its own line. A person's reply, or an answer in a conversation, is left as it was written.
+    if ((via || hlEmail) && isCustomerNotification(message, sendIntent.conversation)) body = withAttribution(message, body);
     // Email through Selestial's shared sender goes as "{Company} via Selestial", in the company's frame.
     let email: { from: string; html: string; text: string; headers: Record<string, string>; verifiedCustomDomain?: string } | null = null;
     if (channel === "email" && !via && !hlEmail) {
@@ -753,11 +785,14 @@ export const settle = internalMutation({
     if (charge) await releaseCharge(ctx, charge._id, "The provider did not take the message, so nothing was charged.");
     await logStep(ctx, message, { type: result.bounced ? "message.bounced" : "message.failed", data: { purpose: message.purpose, attempts: message.attempts } });
     if (result.bounced) await suppressAfterProblem(ctx, message, "bounce", now);
+    await afterSigningEmail(ctx, message, "lost", result.problem);
     if (message.purpose === "member_notice") return void (await onNotice(ctx, message._id));
     if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
     else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "failed", problem: result.problem });
     else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "failed", problem: result.problem });
     else if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "failed", problem: result.problem });
+    // A notice's own obligation was told above, and asks a person where it matters.
+    else if (message.obligationId) return null;
     else if (!message.invoiceId && !message.bookingSessionId && !message.salesLinks && message.purpose !== "earnings_statement") await afterMessageFailed(ctx, { ...message, status: "failed", problem: result.problem });
     else if (message.opportunityId) await afterSalesMessage(ctx, { ...message, status: "failed", problem: result.problem });
     return null;
@@ -1054,6 +1089,7 @@ export async function fateKnown(ctx: MutationCtx, messageId: Id<"messages">): Pr
 }
 
 async function afterNotSent(ctx: MutationCtx, message: Doc<"messages">, problem: string) {
+  await afterSigningEmail(ctx, message, "lost", problem);
   if (message.assignmentId && (message.purpose === "offer" || message.purpose === "backup_offer")) {
     const intent = await intentOf(ctx, message);
     await ctx.scheduler.runAfter(0, internal.dispatchOps.offerTextRefused, { messageId: message._id, byAgent: intent.agent !== undefined });
@@ -1103,6 +1139,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       if (message.status === "unconfirmed") await fateKnown(ctx, message._id);
       // Care keeps accepted and delivered apart on its step.
       else if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      await afterSigningEmail(ctx, message, "delivered");
       await onNotice(ctx, message._id);
       return "delivered" as const;
     }
@@ -1120,6 +1157,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
     await ctx.db.patch(message._id, { status: "failed", failedAt: now, problem, ...(bounced ? { bouncedAt: now } : {}) });
     await logStep(ctx, message, { type: bounced ? "message.bounced" : suppressed ? "message.suppressed" : "message.failed", data: { purpose: message.purpose, attempts: message.attempts } });
     if (bounced || suppressed) await suppressAfterProblem(ctx, message, bounced ? "bounce" : "provider", now);
+    await afterSigningEmail(ctx, message, "lost", problem);
     if (errorCode === "40300" && (message.channel ?? "sms") === "sms") await suppressProviderBlock(ctx, message, now);
     if (message.purpose === "member_notice") await onNotice(ctx, message._id);
     if (message.purpose === "member_notice") return bounced ? ("bounced" as const) : ("failed" as const);
@@ -1127,6 +1165,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
     else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "failed", problem });
     else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "failed", problem });
     else if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "failed", problem });
+    else if (message.obligationId) return bounced ? ("bounced" as const) : ("failed" as const);
     else if (!message.invoiceId && !message.bookingSessionId && !message.salesLinks && message.purpose !== "earnings_statement") await afterMessageFailed(ctx, { ...message, status: "failed", problem });
     else if (message.opportunityId) await afterSalesMessage(ctx, { ...message, status: "failed", problem });
     return bounced ? ("bounced" as const) : ("failed" as const);
@@ -1188,6 +1227,8 @@ export const settleStuck = internalMutation({
     else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "unconfirmed", problem });
     else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "unconfirmed", problem });
     else if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "unconfirmed", problem });
+    // A notice heard of it through logStep, and asked somebody itself.
+    else if (message.obligationId) return;
     else if (!message.invoiceId && !message.bookingSessionId && !message.salesLinks && message.purpose !== "earnings_statement") await afterMessageFailed(ctx, { ...message, status: "unconfirmed", problem });
     else if (message.opportunityId) await afterSalesMessage(ctx, { ...message, status: "unconfirmed", problem });
   },

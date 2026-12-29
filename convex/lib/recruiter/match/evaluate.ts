@@ -152,7 +152,8 @@ export function evaluateMatch(rubric: Rubric, fields: Field[], known: Known): Ma
 
   const needed = results.filter((row) => row.use !== "preferred");
   const has = (state: RuleState) => needed.some((row) => row.state === state);
-  const requirement: Requirement = needed.every((row) => row.state === "not_applicable") ? (needed.length ? "met" : "none") : has("unmet") ? "unmet" : has("conflicting") ? "conflicting" : has("unknown") ? "unknown" : has("review") ? "review" : "met";
+  // Requirements that all dropped out checked nothing about this person: that is for a person to look at, never "met".
+  const requirement: Requirement = needed.every((row) => row.state === "not_applicable") ? (needed.length ? "review" : "none") : has("unmet") ? "unmet" : has("conflicting") ? "conflicting" : has("unknown") ? "unknown" : has("review") ? "review" : "met";
 
   const preferred = results.filter((row) => row.use === "preferred" && row.state !== "not_applicable");
   const sum = (rows: RuleResult[], pick: (row: RuleResult) => number) => rows.reduce((total, row) => total + pick(row), 0);
@@ -190,6 +191,13 @@ export function standingOf(match: Pick<Match, "requirement" | "complete" | "resu
   return "ready";
 }
 
+export const NOTHING_APPLIED = "None of the role's requirements applied to them, so nothing was checked. Look at their answers and decide.";
+/** Whether the role requires something, and none of it applied to this person. */
+export function nothingApplied(match: Pick<Match, "results">): boolean {
+  const needed = match.results.filter((row) => row.use !== "preferred");
+  return needed.length > 0 && needed.every((row) => row.state === "not_applicable");
+}
+
 /** The next useful step for a person, and what could change the result. Never "decline". */
 export function nextStepWords(match: Match): string {
   const names = (states: RuleState[], uses: Rule["use"][] = ["required", "preferred", "manual"]) => match.results.filter((row) => states.includes(row.state) && uses.includes(row.use)).map((row) => row.label);
@@ -200,6 +208,7 @@ export function nextStepWords(match: Match): string {
   if (match.notAsked.length) return "This application didn't ask everything the role screens on. Check those with them, or leave them to a person.";
   const unknown = names(["unknown"]);
   if (unknown.length) return `Ask about: ${unknown.join("; ")}.`;
+  if (nothingApplied(match)) return NOTHING_APPLIED;
   const review = names(["review"]);
   if (review.length) return `A person needs to look at: ${review.join("; ")}.`;
   return "Everything the role asks for is met. Decide the next step.";

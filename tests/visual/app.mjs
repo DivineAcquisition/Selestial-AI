@@ -309,6 +309,58 @@ const SCREENS = [
   ["commercial-agreed", "/app/clients/visual/properties/visual", "commercial-building", "part=contract"],
   ["commercial-details", "/app/clients/visual/properties/visual", "commercial-building", "part=details"],
   ["commercial-building-launch", "/app/clients/visual/properties/visual", "commercial-building-launch"],
+  // Agreements: the front page, one agreement in every place it can be, and everything around it (tests/fixtures/agreementScreens.json).
+  ["agreements", "/app/agreements", "agreements"],
+  ["agreements-office", "/app/agreements", "agreements", "role=office"],
+  ["agreements-clear", "/app/agreements", "agreements", "agreements=clear"],
+  ["agreements-none", "/app/agreements", "agreements", "agreements=none"],
+  ["agreements-list", "/app/agreements/all", "agreements-list"],
+  ["agreements-list-narrow", "/app/agreements/all", "agreements-list", "act=agreement-narrow"],
+  ["agreements-archive", "/app/agreements/archive", "agreements-list", "preset=archive"],
+  ["agreements-new", "/app/agreements/new", "agreements-new"],
+  ["agreements-new-kind", "/app/agreements/new", "agreements-new", "act=agreement-kind"],
+  ["agreements-new-kinds", "/app/agreements/new", "agreements-new", "act=agreement-kinds"],
+  ["agreements-upload", "/app/agreements/new", "agreements-new", "mode=upload"],
+  ["agreements-upload-filed", "/app/agreements/new", "agreements-new", "mode=upload&file=ready&act=agreement-file"],
+  ["agreement-priya", "/app/agreements/visual", "agreements-one", "who=priya"],
+  ["agreement-lakeview", "/app/agreements/visual", "agreements-one", "who=lakeview"],
+  ["agreement-approved", "/app/agreements/visual", "agreements-one", "who=approved"],
+  ["agreement-hannah", "/app/agreements/visual", "agreements-one", "who=hannah"],
+  ["agreement-theo", "/app/agreements/visual", "agreements-one", "who=theo"],
+  ["agreement-marcus", "/app/agreements/visual", "agreements-one", "who=marcus"],
+  ["agreement-grace", "/app/agreements/visual", "agreements-one", "who=grace"],
+  ["agreement-jo", "/app/agreements/visual", "agreements-one", "who=jo"],
+  ["agreement-acme", "/app/agreements/visual", "agreements-one", "who=acme"],
+  ["agreement-yourturn", "/app/agreements/visual", "agreements-one", "who=yourTurn"],
+  ["agreement-takenback", "/app/agreements/visual", "agreements-one", "who=takenBack"],
+  ["agreement-declined", "/app/agreements/visual", "agreements-one", "who=declined"],
+  ["agreement-expired", "/app/agreements/visual", "agreements-one", "who=expired"],
+  ["agreement-ended", "/app/agreements/visual", "agreements-one", "who=ended"],
+  ["agreement-endssoon", "/app/agreements/visual", "agreements-one", "who=endsSoon"],
+  ["agreement-office-theo", "/app/agreements/visual", "agreements-one", "who=theo&role=office"],
+  ["agreement-office-lakeview", "/app/agreements/visual", "agreements-one", "who=lakeview&role=office"],
+  ["agreement-side-answers", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-answers"],
+  ["agreement-side-records", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-records"],
+  ["agreement-side-look", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-look"],
+  ["agreement-side-who", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-who"],
+  ["agreement-side-dates", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-dates"],
+  ["agreement-side-notes", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-notes"],
+  ["agreement-side-more", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-more"],
+  ["agreement-side-words", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-words"],
+  ["agreement-side-copy", "/app/agreements/visual", "agreements-one", "who=marcus&act=agreement-copy"],
+  ["agreement-side-end", "/app/agreements/visual", "agreements-one", "who=grace&act=agreement-end"],
+  ["agreement-side-back", "/app/agreements/visual", "agreements-one", "who=hannah&act=agreement-back"],
+  ["agreement-history", "/app/agreements/visual", "agreements-one", "who=hannah&view=history"],
+  ["agreement-earlier", "/app/agreements/visual", "agreements-one", "who=hannah&version=1"],
+  ["agreements-templates", "/app/agreements/templates", "agreements-templates"],
+  ["agreements-templates-shelf", "/app/agreements/templates", "agreements-templates", "act=agreement-shelf"],
+  ["agreements-template", "/app/agreements/templates/visual", "agreements-template"],
+  ["agreements-template-draft", "/app/agreements/templates/visual", "agreements-template", "which=evenings"],
+  ["agreements-template-edit", "/app/agreements/templates/visual", "agreements-template", "act=agreement-part"],
+  ["agreements-client", "/app/clients/visual", "agreements-client"],
+  ["agreement-sign", "/c/sign/visual", "agreement-sign"],
+  ["agreement-sign-signed", "/c/sign/visual", "agreement-sign", "sign=signed"],
+  ["agreement-sign-expired", "/c/sign/visual", "agreement-sign", "sign=expired"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
 // tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
@@ -367,7 +419,42 @@ const step = (id) => async (page) => {
   await page.locator(`section#${id}:not([hidden])`).waitFor();
   await page.waitForTimeout(300);
 };
+/** Presses what opens at the side, and waits past its opening. */
+const pressed = async (page, name) => {
+  await page.getByRole("button", { name, exact: typeof name === "string" }).first().click();
+  await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(500);
+};
 const ACTS = {
+  "agreement-narrow": async (page) => pressed(page, "Narrow it"),
+  "agreement-kind": async (page) => page.getByRole("button", { name: /^Priya Shah/ }).click(),
+  "agreement-kinds": async (page) => {
+    await page.getByRole("button", { name: /^Priya Shah/ }).click();
+    await pressed(page, /^Something else/);
+  },
+  // A file chosen from the computer; what the server says about it comes from the fixture.
+  "agreement-file": async (page) => {
+    await page.route("**/upload-here", (route) => route.fulfill({ json: { storageId: "kg0000visual" } }));
+    await page.getByLabel("Choose a file").setInputFiles({ name: "signed-agreement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    await page.getByRole("heading", { name: "What is this?" }).waitFor();
+  },
+  "agreement-answers": async (page) => pressed(page, /^Answers/),
+  "agreement-records": async (page) => pressed(page, /from your records$/),
+  "agreement-look": async (page) => pressed(page, /worth a second look$/),
+  "agreement-who": async (page) => pressed(page, "Who signs"),
+  "agreement-dates": async (page) => pressed(page, "Dates"),
+  "agreement-notes": async (page) => pressed(page, /^Notes/),
+  "agreement-more": async (page) => pressed(page, "More"),
+  "agreement-words": async (page) => page.getByText("Every word", { exact: true }).first().click(),
+  "agreement-copy": async (page) => pressed(page, /^Get the signed copy/),
+  "agreement-end": async (page) => pressed(page, /^End it/),
+  "agreement-back": async (page) => pressed(page, "Take it back"),
+  "agreement-shelf": async (page) => pressed(page, /^Homes/),
+  "agreement-part": async (page) => {
+    if (await page.getByRole("button", { name: /^4\s*Schedule/ }).isVisible()) await page.getByRole("button", { name: /^4\s*Schedule/ }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Its heading").fill("When we come");
+  },
   "booking-remove": async (page) => {
     await page.getByRole("button", { name: "More for Offices" }).click();
     await page.getByRole("menuitem", { name: "Remove draft" }).click();

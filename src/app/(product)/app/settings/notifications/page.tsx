@@ -1,25 +1,22 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Suspense } from "react";
 
 import { IssueCards } from "@/components/app/issues/issue-cards";
-import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
+import { NotificationSettings } from "@/components/app/settings/notifications";
 import { SectionPage } from "@/components/app/settings/section-page";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export const metadata: Metadata = { title: "My notifications" };
+export const metadata: Metadata = { title: "Notifications" };
 
 export default function Page() {
   return (
     <SectionPage id="notifications">
       <div className="grid gap-6">
         <IssueCards place="notifications" />
-        <NotificationPreferences />
-        <p className="text-sm text-muted-foreground">
-          Looking for the emails Selestial sends your customers, applicants and cleaners? They are in{" "}
-          <Link href="/app/settings/company-messages" className="font-medium text-brand-600 underline-offset-2 hover:underline">
-            Company messages &amp; previews
-          </Link>
-          .
-        </p>
+        {/* The open tab is read from the address, which is only known in the browser. */}
+        <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+          <NotificationSettings />
+        </Suspense>
       </div>
     </SectionPage>
   );

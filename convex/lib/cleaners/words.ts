@@ -168,4 +168,5 @@ export const PURPOSE_WORDS: Partial<Record<Doc<"messages">["purpose"], string>> 
   availability_check: "Availability check",
   idle_check_in: "Check-in",
   verification_code: "Sign-in code",
+  crew_notice: "Notice",
 };

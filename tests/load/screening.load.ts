@@ -10,12 +10,12 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ACTIVE_STAGES, type Answers } from "../../convex/lib/recruiter/schema";
 import type { ApplicantFilter } from "../../convex/lib/recruiter/match/schema";
-import { buildSearch, FITS, hiring, hiringCompany, onPath, screened, screeningTestEnv, seed, type Hiring } from "../screeningHarness";
+import { accept, buildSearch, FITS, hiring, hiringCompany, onPath, screened, screeningTestEnv, seed, signAhead, signAsWorker, type Hiring } from "../screeningHarness";
 
 const COUNT = Number(process.env.STRESS_APPLICATIONS ?? 10_000);
 const MINUTES = Number(process.env.STRESS_MINUTES ?? 10);
 const RAMP = [10, 50, 100] as const;
-const OPENINGS = 25;
+const OPENINGS = 90;
 /** How long a person takes before their next click, on average. 0 has everyone click without stopping. */
 const PAUSE = Number(process.env.STRESS_PAUSE ?? 2000);
 /** The public page takes 300 new applicants a role an hour (convex/applyPublic.ts), and refuses more in words. Kept under it, a third for each step of the ramp. */
@@ -117,7 +117,11 @@ describe("at volume", () => {
 
   it(`stays right for ${MINUTES} minutes as the number of people working goes from 10 to 50 to 100`, async () => {
     await s.as.mutation(api.hiringPath.setCompany, { companyId: s.companyId, on: true });
+    await signAhead(s);
     await onPath(s, "skip_interview_auto", { seats: OPENINGS });
+    /** People with an offer in their inbox, and those who took it: they accept it, then read and sign their agreement. */
+    const offered: { email: string; name: string }[] = [];
+    const joined: { email: string; name: string }[] = [];
     const manager = await s.manager();
     const people = [s.as, manager];
     const samples: Record<number, Sample[]> = {};
@@ -182,6 +186,17 @@ describe("at volume", () => {
               await time("hold or release", async () => ((await s.t.run((ctx) => ctx.db.get(id)))?.hold ? as.mutation(api.applications.releaseHold, { companyId: s.companyId, applicationId: id }) : as.mutation(api.applications.decide, { companyId: s.companyId, applicationId: id, decision: "hold", reason: "Load" })));
               break;
             }
+            case 8: {
+              const next = offered.shift();
+              if (next) {
+                const token = await time("accept an offer", () => accept(s, next.email));
+                const done = token ? await time("sign the agreement", () => signAsWorker(s, token, next.name)) : undefined;
+                if (done?.complete) joined.push(next);
+                else failures.push(`accept and sign: ${next.email} didn't finish`);
+                break;
+              }
+            }
+            // Nobody has an offer to answer yet: someone new applies instead
             default: {
               if (serial >= (PAGE_TAKES / RAMP.length) * (RAMP.indexOf(clients) + 1)) {
                 await time("filtered first page", () => as.query(api.applicantSearch.page, { companyId: s.companyId, filter: { ...WEEKEND, needId: s.needId }, sort: "newest" }));
@@ -194,6 +209,9 @@ describe("at volume", () => {
               if (sent) {
                 const row = await s.t.run((ctx) => ctx.db.query("applicationSearch").withIndex("by_application", (q) => q.eq("applicationId", sent.applicationId)).first());
                 submitted.push({ id: sent.applicationId, at: from, visible: row?.evaluationId ? performance.now() - from : Infinity });
+                await s.settle();
+                const route = await s.t.run((ctx) => ctx.db.query("hiringRoutes").withIndex("by_application", (q) => q.eq("applicationId", sent.applicationId)).first());
+                if (route?.offerId) offered.push({ email: sent.email, name: `Load Person ${n}` });
               }
             }
           }
@@ -216,8 +234,18 @@ describe("at volume", () => {
     report.mixed = Object.fromEntries(Object.entries(samples).map(([clients, rows]) => [`${clients} people`, { minutes: Math.round((MINUTES / RAMP.length) * 10) / 10, calls: rows.length, ...summary(rows) }]));
     report.sentIn = { count: submitted.length, untilInTheList: { p50: Math.round(at(visible, 0.5)), p95: Math.round(at(visible, 0.95)), max: Math.round(visible[visible.length - 1] ?? 0) } };
     report.failures = { count: failures.length, first: failures.slice(0, 5) };
+    // Every agreement: one for each person who joined, signed by them first and for the company after, under the one approval.
+    const papers = await s.t.run(async (ctx) => ({ agreements: await ctx.db.query("agreements").collect(), links: await ctx.db.query("agreementSigningLinks").collect(), handoffs: await ctx.db.query("onboardingHandoffs").collect() }));
+    report.agreements = { joined: joined.length, handoffs: papers.handoffs.length, agreements: papers.agreements.length, signed: papers.agreements.filter((row) => row.workflow === "signed").length };
     expect(leaked).toEqual([]);
     expect(failures).toEqual([]);
+    expect(joined.length).toBeGreaterThan(0);
+    expect(papers.agreements).toHaveLength(papers.handoffs.length);
+    expect(papers.agreements.filter((row) => row.workflow === "signed")).toHaveLength(joined.length);
+    for (const agreement of papers.agreements) {
+      const [worker, company] = ["worker", "company"].map((role) => papers.links.find((link) => link.agreementId === agreement._id && link.signerEmail === agreement.parties.find((party) => party.role === role)!.email)?.signature);
+      if (company) expect(worker && worker.at <= company.at && company.standing?.version === 1, agreement.title).toBe(true);
+    }
     expect(visible.every(Number.isFinite)).toBe(true);
 
     // Openings: never one too many, however many arrived at once, and nobody was turned down.

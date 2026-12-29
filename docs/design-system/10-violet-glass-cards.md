@@ -15,3 +15,11 @@ A badge about an agent is that agent's own color, from its portrait (`agentTint`
 collapsed, on the agent and on its tabs, and the deadline on an agent's decision on Home. It is stronger when it waits on a person. What belongs to no
 one agent is violet: "3 to decide", Home's "3 things need you" and a step waiting on you. So is the dot on a portrait that means "needs your
 decision": in the agent's color, Recruiter's would look like the green dot for open work. An urgent badge is red whoever it is about.
+
+## Plain white glass
+
+The owner's correction, December 29, 2026, for Agreements: the violet light in the corner of every box was too much. There, every box is plain white glass
+with no tint and no glow, and **one box on a screen, two at most, wears a thin violet outline**: the one to press next. The paper is plain white too. The headline is
+26px on a phone and 32px on a computer. The pieces are in `src/components/app/agreements/look.tsx` (`WHITE`, `TRACE`, `Choice`, `Line`, `Side`, `Parts`) and
+`paper.tsx`. Violet is for the figure, the main button and what needs a person; red for what never arrived, was refused or ran out. Approvals, Sales and the Pipeline
+keep clear glass.

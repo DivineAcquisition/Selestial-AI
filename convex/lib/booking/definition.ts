@@ -274,6 +274,11 @@ export const definitionValidator = v.object({
     questions: v.array(customQuestionValidator),
     /** Notices and recovery. Recovery messages are never sent without a person (Sales is not released). */
     notifyOfficeOnRequest: v.boolean(),
+    /**
+     * Whether someone who sends a request is told it arrived. Apart from telling the office. Absent on a form saved before
+     * the two were separate: it then goes on doing what it did, which followed the office switch (`acknowledges`).
+     */
+    acknowledgeCustomer: v.optional(v.boolean()),
     offerRecovery: v.boolean(),
   }),
   /** Campaign attribution the experience adds to every session it starts. No personal information. */
@@ -396,6 +401,7 @@ export function defaultDefinition(kind: ExperienceKind): Definition {
       promotionId: null,
       questions: questionsFor(kind),
       notifyOfficeOnRequest: true,
+      acknowledgeCustomer: true,
       offerRecovery: true,
     },
     attribution: { source: kind === "campaign" ? "campaign" : "", campaign: "" },
@@ -407,6 +413,13 @@ export function upgradeDefinition(stored: Definition): Definition {
   if (stored.version === DEFINITION_VERSION) return stored;
   return { ...stored, version: DEFINITION_VERSION };
 }
+
+/**
+ * Whether a request is acknowledged to the person who sent it. Until December 2026 the office switch decided this, so a form
+ * that has never said otherwise keeps exactly that, published versions included: nobody who was told stops being told, and
+ * nobody who wasn't starts.
+ */
+export const acknowledges = (behavior: Pick<Definition["behavior"], "acknowledgeCustomer" | "notifyOfficeOnRequest">): boolean => behavior.acknowledgeCustomer ?? behavior.notifyOfficeOnRequest;
 
 // ── Checking ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -642,6 +655,7 @@ export function normalizeDefinition(input: Definition): Definition {
       promotionId: def.behavior.promotionId ? plain(def.behavior.promotionId, "The promotion", 80) || null : null,
       questions,
       notifyOfficeOnRequest: def.behavior.notifyOfficeOnRequest,
+      ...(def.behavior.acknowledgeCustomer === undefined ? {} : { acknowledgeCustomer: def.behavior.acknowledgeCustomer }),
       offerRecovery: def.behavior.offerRecovery,
     },
     attribution: { source: plain(def.attribution.source, "The source", 60), campaign: plain(def.attribution.campaign, "The campaign", 80) },

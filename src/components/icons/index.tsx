@@ -200,6 +200,15 @@ import {
   PushPin as PhNPushPin,
   PushPinSlash as PhNPushPinSlash,
   Archive as PhNArchive,
+  Signature as PhNSignature,
+  PenNib as PhNPenNib,
+  Files as PhNFiles,
+  CalendarX as PhNCalendarX,
+  EnvelopeOpen as PhNEnvelopeOpen,
+  Repeat as PhNRepeat,
+  CreditCard as PhNCreditCard,
+  HouseLine as PhNHouseLine,
+  HardHat as PhNHardHat,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Icon, IconProps } from "@phosphor-icons/react";
 
@@ -451,3 +460,13 @@ export const RedoIcon = wrap(PhNArrowUUpRight, "RedoIcon", false);
 export const PinIcon = wrap(PhNPushPin, "PinIcon", true);
 export const UnpinIcon = wrap(PhNPushPinSlash, "UnpinIcon", true);
 export const ArchiveIcon = wrap(PhNArchive, "ArchiveIcon", true);
+/** Agreements: who signs, what is signed, and when a term ends (src/components/app/agreements). */
+export const SignatureIcon = wrap(PhNSignature, "SignatureIcon", true);
+export const PenIcon = wrap(PhNPenNib, "PenIcon", true);
+export const FilesIcon = wrap(PhNFiles, "FilesIcon", true);
+export const CalendarEndIcon = wrap(PhNCalendarX, "CalendarEndIcon", true);
+export const OpenedMailIcon = wrap(PhNEnvelopeOpen, "OpenedMailIcon", true);
+export const RepeatIcon = wrap(PhNRepeat, "RepeatIcon", true);
+export const PaymentCardIcon = wrap(PhNCreditCard, "PaymentCardIcon", true);
+export const HomeLineIcon = wrap(PhNHouseLine, "HomeLineIcon", true);
+export const HardHatIcon = wrap(PhNHardHat, "HardHatIcon", true);

@@ -46,7 +46,7 @@ export function inboxPurposeOf(message: Pick<Doc<"messages">, "purpose" | "appli
   if ((message.channel ?? "sms") !== "email") return null;
   if (message.applicationId) return "hiring";
   if (message.salesLinks || message.opportunityId) return "sales";
-  if (message.invoiceId || message.bookingSessionId || message.careRequestId) return "care";
+  if (message.invoiceId || message.bookingSessionId || message.careRequestId || message.purpose === "visit_notice") return "care";
   return null;
 }
 

@@ -44,7 +44,7 @@ def("serviceStandard", "Service standard", "longtext", "scope", "How is a finish
 def("areasIncluded", "Rooms or areas", "list", "scope", "Which rooms or areas are covered?");
 
 // ── Schedule and term ────────────────────────────────────────────────────────────────────────────
-def("frequency", "Frequency", "choice", "schedule", "How often is the service?", { choices: ["one time", "weekly", "every two weeks", "every four weeks", "monthly", "as needed"] });
+def("frequency", "Frequency", "choice", "schedule", "How often is the service?", { choices: ["one time", "five days a week", "three times a week", "twice a week", "weekly", "every two weeks", "every four weeks", "monthly", "as needed"] });
 def("serviceWindow", "Service window", "text", "schedule", "What days and times may the crew arrive?");
 def("visitDurationHours", "Expected visit length (hours)", "int", "schedule", "About how long is each visit, in hours?");
 def("startDate", "Start date", "date", "term", "When does the service start?");

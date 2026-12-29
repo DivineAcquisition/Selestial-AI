@@ -114,7 +114,7 @@ describe("telling a client their visit moved", () => {
     const told = sentTo(DANA);
     expect(told).toHaveLength(3);
     // The last thing they were told is where the visit is.
-    expect(told[2]).toContain("has moved to Tue, Mar 2 at 12:00 PM");
+    expect(told[2]).toContain("has moved from Tuesday, March 2, at 10 AM to Tuesday, March 2, at 12 PM.");
   });
 
   it("does not tell them an old time once the visit has moved again or was cancelled", async () => {
@@ -122,7 +122,7 @@ describe("telling a client their visit moved", () => {
     const { move } = await booked(s);
     // The notice waits (here, for messaging funds) while the office moves the visit again.
     await move(JOB_START + 2 * HOUR);
-    const waiting = (await s.t.run((ctx) => ctx.db.query("messages").collect())).find((row) => row.purpose === "customer_message")!;
+    const waiting = (await s.t.run((ctx) => ctx.db.query("messages").collect())).find((row) => row.obligationId !== undefined)!;
     await s.t.run((ctx) => ctx.db.patch(waiting._id, { status: "failed" }));
     await flush(s.t);
     await s.t.run((ctx) => ctx.db.patch(waiting._id, { status: "held", holdReason: "messaging_balance", heldAt: Date.now() }));
@@ -131,7 +131,8 @@ describe("telling a client their visit moved", () => {
     await s.t.mutation(internal.messagingBilling.releaseHeld, { companyId: s.companyId });
     await flush(s.t);
     expect(sentTo(DANA)).toHaveLength(1);
-    expect(sentTo(DANA)[0]).toContain("has moved to Tue, Mar 2 at 2:00 PM");
+    // They never heard of 12 PM, so the one they do get speaks of the time they know.
+    expect(sentTo(DANA)[0]).toContain("has moved from Tuesday, March 2, at 10 AM to Tuesday, March 2, at 2 PM.");
     expect(await message(s, waiting._id)).toMatchObject({ status: "not_sent", refusal: "overtaken" });
   });
 });
