@@ -243,7 +243,14 @@ describe("proposals", () => {
       expect(job?.priceCents).toBe(9500);
       expect(job?.hardDeadlineAt).toBeDefined();
       // The one-time charge the host agreed to is drafted when service starts, and never again.
-      await as.mutation(api.proposals.scheduleTurnover, { companyId, setupId, siteKey: "h1", date: "2027-03-09", startMinute: 11 * 60 });
+      const next = { companyId, setupId, siteKey: "h1", date: "2027-03-09", startMinute: 11 * 60 };
+      const booked = await as.mutation(api.proposals.scheduleTurnover, next);
+      // Pressed twice, or sent again after a lost answer: the same clean, not a second crew and a second charge.
+      expect(await as.mutation(api.proposals.scheduleTurnover, next)).toBe(booked);
+      expect(await t.run((ctx) => ctx.db.query("jobs").collect())).toHaveLength(2);
+      // Cancelled since, it can be booked again.
+      await t.run((ctx) => ctx.db.patch(booked, { status: "cancelled" }));
+      expect(await as.mutation(api.proposals.scheduleTurnover, next)).not.toBe(booked);
       const drafts = await t.run((ctx) => ctx.db.query("invoices").collect());
       expect(drafts.map((invoice) => [invoice.status, invoice.lines[0]!.description, invoice.totals.totalCents])).toEqual([["draft", "Initial deep clean and setup · Lake house", 25_000]]);
     });

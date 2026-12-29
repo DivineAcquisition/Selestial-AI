@@ -683,6 +683,13 @@ export const scheduleTurnover = companyMutation({
     const minutes = accepted.durationMinutes ?? 120;
     const endsAt = startsAt + minutes * 60_000;
     if (args.deadlineMinute !== undefined && endsAt > localInstant(args.date, args.deadlineMinute, ctx.company.timezone)) throw userError("The turnover can't finish before check-in at that start time.");
+    // Already booked for this property at this time: a second press, or a retry after a lost answer. One stay is one clean.
+    const there = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_property_start", (q) => q.eq("companyId", ctx.companyId).eq("propertyId", site.propertyId).eq("startsAt", startsAt))
+      .take(20);
+    const booked = there.find((job) => job.status !== "cancelled" && job.customerId === row.customerId && job.serviceSnapshot?.serviceId === accepted.serviceKey);
+    if (booked) return booked._id;
     const crew = accepted.crew ?? 1;
     const capacity = await checkCapacity(ctx, ctx.company, { startsAt, endsAt }, crew);
     if (capacity.state !== "fits" && capacity.state !== "tight") throw userError(capacity.why);
