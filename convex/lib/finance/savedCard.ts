@@ -137,6 +137,9 @@ export async function savedCardView(ctx: Ctx, invoice: Doc<"invoices">, payments
   return { words: row.words, method: row.stripe.methodLabel ?? "The card they paid with", maxCents: row.maxCents, grantedAt: row.grantedAt, tried: tried ? { status: tried.status, problem: tried.problem ?? null } : null };
 }
 
+/** The booking rule a saved card is charged under: a plan's own, or the one for the rest of a booking. */
+const chargedUnder = (authorization: Pick<Doc<"paymentAuthorizations">, "scope">) => (authorization.scope.kind === "plan" ? "plans" : "auto_balance");
+
 export type Collected = { state: "charging"; paymentId: Id<"payments"> } | { state: "settled" | "waiting" | "person" | "off"; why: string };
 
 /** Open work on the visit that says something was wrong with it. A person settles that before money is taken for it. */
@@ -182,7 +185,7 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
   if (invoice.status !== "open") return done({ state: "settled", why: invoice.status === "paid" ? "It is already paid." : "It isn't open." });
   const company = (await ctx.db.get(invoice.companyId))!;
   const settings = await bookingSettingsOf(ctx, company);
-  if (company.suspendedAt || !capabilityOn(settings, authorization.scope.kind === "plan" ? "plans" : "auto_balance")) return done({ state: "off", why: "Automatic collection is switched off in the booking rules, so the customer pays by link." });
+  if (company.suspendedAt || !capabilityOn(settings, chargedUnder(authorization))) return done({ state: "off", why: "Automatic collection is switched off in the booking rules, so the customer pays by link." });
   const account = await savedCardAccount(ctx, invoice.companyId);
   if (!account || account.accountId !== authorization.stripe.accountId || account.livemode !== authorization.stripe.livemode) return done(await ask(ctx, invoice, "The saved card is on a Stripe account that isn't connected any more."));
 
@@ -329,7 +332,8 @@ export async function askForRest(ctx: MutationCtx, jobId: Id<"jobs">): Promise<v
   const invoice = own.find((row) => row.status === "open") ?? (bought ? await ctx.db.get(bought) : null);
   if (!invoice || invoice.companyId !== company._id || invoice.status !== "open" || !inDepositStage(invoice)) return;
   if (invoice.totals.balanceCents - invoice.totals.processingCents <= 0) return;
-  if ((await authorizationFor(ctx, invoice)) && capabilityOn(await bookingSettingsOf(ctx, company), "auto_balance")) return;
+  const card = await authorizationFor(ctx, invoice);
+  if (card && capabilityOn(await bookingSettingsOf(ctx, company), chargedUnder(card))) return;
   const visits = await visitsOf(ctx, invoice);
   for (const visit of visits) {
     if (visit.status === "cancelled" ? (afterCancelling(invoice, visit._id)?.creditCents ?? 0) > 0 : visit.status !== "completed" || (await disputedVisit(ctx, visit))) return;
@@ -342,7 +346,7 @@ export async function askForRest(ctx: MutationCtx, jobId: Id<"jobs">): Promise<v
   const now = Date.now();
   await ctx.db.patch(invoice._id, { balanceRequestedAt: now, dueAt: dueAfterDays(now, settings.paymentTermsDays, company.timezone), updatedAt: now });
   await recordEvent(ctx, { companyId: company._id, type: "invoice.balance_requested", actor: SYSTEM, subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.balanceCents, automatic: true } });
-  if (settings.remindersOn) await prepareDraft(ctx, { invoice: (await ctx.db.get(invoice._id))!, stage: "invoice", preparedBy: { kind: "selestial" }, actor: SYSTEM });
+  await prepareDraft(ctx, { invoice: (await ctx.db.get(invoice._id))!, stage: "invoice", preparedBy: { kind: "selestial" }, actor: SYSTEM });
 }
 
 /** The customer, or the company for them, takes the permission back. A charge already with Stripe is not undone by it. */

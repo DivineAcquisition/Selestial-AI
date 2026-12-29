@@ -532,6 +532,15 @@ describe("the rest of a deposit, once the visit is closed", () => {
     expect(await state(s, invoiceId)).toMatchObject({ asks: 16000 });
   });
 
+  it("prepares the message with it when scheduled reminders are off: this has a switch of its own", async () => {
+    const s = await connected(start());
+    await s.as.mutation(api.financeMessages.saveReminders, { companyId: s.companyId, remindersOn: false, replyTo: null });
+    const { jobId, invoiceId } = await underway(s);
+    await close(s, jobId);
+    expect(await state(s, invoiceId)).toMatchObject({ asks: 16000 });
+    expect(await drafts(s)).toMatchObject([{ stage: "invoice", status: "draft" }]);
+  });
+
   it("isn't asked for while there is an open concern about the visit", async () => {
     const s = await connected(start());
     const { jobId, invoiceId } = await underway(s);

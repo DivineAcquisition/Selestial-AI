@@ -249,7 +249,7 @@ function Reminders({ data }: { data: Settings }) {
           <Checkbox checked={balance} onCheckedChange={(checked) => setBalance(checked)} className="mt-0.5" />
           <span>
             Ask for the rest when a visit is closed
-            <span className="block text-xs text-muted-foreground">After a deposit, the pay link asks for the balance as soon as the visit is closed. You still approve the message. It waits for you when there is an open concern or a dispute, and isn&apos;t used when a saved card is charged instead.</span>
+            <span className="block text-xs text-muted-foreground">After a deposit, the pay link asks for the balance as soon as the visit is closed. Selestial prepares the message and you approve it. An open concern or a dispute leaves it to you, and a saved card is charged instead when the customer agreed to that.</span>
           </span>
         </label>
         <Field label="Replies go to" hint="Leave empty to use your own email. Emails go out under your company's name.">

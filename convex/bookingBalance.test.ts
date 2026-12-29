@@ -341,6 +341,46 @@ describe("collecting it", () => {
     expect((await money(unreviewed.t, unreviewed.c)).invoice.status).toBe("paid");
   });
 
+  it("asks for two visits' rest by link once both are closed, when no card may be charged for it", async () => {
+    bank();
+    const { t, c } = await pairShop();
+    await connectStripe(c, stripe, () => settle(t));
+    await choosePolicy(c, OFFER);
+    await saveRules(c, { capabilities: { pairs: true, auto_balance: true } });
+    const token = await toPair(t, c);
+    await chooseOn(t, token, await openDay(t, token, 1));
+    await chooseSecond(t, token, (await secondDaysOpen(t, token))[2]!);
+    await acceptPair(t, token);
+    await giveDetails(t, token);
+    await pay(t, (await checkout(t, c, false, token)).paymentId);
+    const [first, second] = (await money(t, c)).jobs.sort((a, b) => a.startsAt - b.startsAt);
+    const drafts = () => t.run((ctx) => ctx.db.query("financeMessages").collect());
+    await finish(t, c, first!._id);
+    await soon(t);
+    expect(amountRequested((await money(t, c)).invoice)).toBe(0);
+    expect(await drafts()).toEqual([]);
+    await finish(t, c, second!._id);
+    await soon(t);
+    expect(amountRequested((await money(t, c)).invoice)).toBe(16000);
+    expect(await drafts()).toMatchObject([{ stage: "invoice", status: "draft" }]);
+    expect((await money(t, c)).automatic).toEqual([]);
+  });
+
+  it("asks nobody to pay by link what a saved card is about to pay, and does ask when charging it is switched off", async () => {
+    const on = await booked();
+    await finish(on.t, on.c, on.jobId);
+    await soon(on.t);
+    expect((await money(on.t, on.c)).invoice.status).toBe("paid");
+    expect(await on.t.run((ctx) => ctx.db.query("financeMessages").collect())).toEqual([]);
+
+    const off = await booked();
+    await saveRules(off.c, { capabilities: {} });
+    await finish(off.t, off.c, off.jobId);
+    await soon(off.t);
+    expect(amountRequested((await money(off.t, off.c)).invoice)).toBe(10000);
+    expect(await off.t.run((ctx) => ctx.db.query("financeMessages").collect())).toMatchObject([{ stage: "invoice", status: "draft" }]);
+  });
+
   it("collects two visits' balance after both are finished, and waits when one was cancelled until its share is credited", async () => {
     const make = async () => {
       bank();

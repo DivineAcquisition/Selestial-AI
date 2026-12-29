@@ -294,6 +294,14 @@ describe("later visits charged one by one", () => {
     expect(await visits(t, c)).toEqual(before);
   });
 
+  it("asks nobody to pay the first visit's rest by link when the plan's card pays it", async () => {
+    const { t, c } = await enrolled(repeatSpec(), every14);
+    await finish(t, c, (await visits(t, c))[0]!._id);
+    expect(taken()).toEqual([5000, 5000]);
+    expect(await t.run((ctx) => ctx.db.query("financeMessages").collect())).toEqual([]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === "invoice.balance_requested"))).toEqual([]);
+  });
+
   it("stops with a pause and with the end, and charges what was already done", async () => {
     const { t, c, plan } = await enrolled(repeatSpec(), every14);
     const made = await visits(t, c);
