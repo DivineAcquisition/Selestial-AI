@@ -211,7 +211,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
   const tabs = disclosedTabs(agent);
   const expandable = tabs.length > 0;
   // Included but not set up yet (Recruiter before its guided setup is finished): say so, never "active".
-  const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-state-selected-ink">Finish setup</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-2xs leading-none font-medium text-state-selected-ink">Coming soon</span>;
+  const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-state-selected-ink">Finish setup</span> : built ? badge ? <NavBadge badge={badge} agent={agent.id} /> : null : <span className="text-2xs leading-none font-medium text-state-selected-ink">Coming soon</span>;
   const name = (
     <>
       <span className={MARK}>
@@ -250,7 +250,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
                   on={here && active.tab === tab.id}
                   onNavigate={onNavigate}
                   muted={!built}
-                  trailing={href === null ? <NotBuilt quiet={!built} /> : mark ? <span className="flex max-w-[60%] min-w-0 justify-end"><NavBadge badge={mark} /></span> : null}
+                  trailing={href === null ? <NotBuilt quiet={!built} /> : mark ? <span className="flex max-w-[60%] min-w-0 justify-end"><NavBadge badge={mark} agent={agent.id} /></span> : null}
                 />
               </li>
             );

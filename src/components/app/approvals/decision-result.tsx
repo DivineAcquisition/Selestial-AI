@@ -28,9 +28,9 @@ export function refusedResult(decision: { id: string; title: string }, message: 
 }
 
 const LOOK = {
-  done: { Icon: CheckCircle2, tone: "text-success", edge: "border-success/35" },
+  done: { Icon: CheckCircle2, tone: "text-brand-500 dark:text-brand-300", edge: "border-brand-500/30" },
   pending: { Icon: Hourglass, tone: "text-muted-foreground", edge: "border-(--panel-border)" },
-  failed: { Icon: CircleAlertIcon, tone: "text-warning-foreground", edge: "border-warning/45" },
+  failed: { Icon: CircleAlertIcon, tone: "text-destructive-foreground", edge: "border-destructive/35" },
 } as const;
 
 /** The latest results. `shown` are the decisions still in view: a refusal their own card already explains isn't repeated. */

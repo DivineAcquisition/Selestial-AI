@@ -53,6 +53,14 @@ export const MILESTONES = [
 ] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
+/** Where a deal stands on the pipeline people see: finer than a stage, worked out in board.ts, never stored as the truth. */
+export const PLACES = ["new", "details", "walkthrough", "ready", "sent", "changes", "agreement", "startup", "won", "lost"] as const;
+export type Place = (typeof PLACES)[number];
+export const placeValidator = literals(PLACES);
+/** Where a person put a deal nothing on record decides, and how the deal stood then: once it moves on, this no longer counts. */
+export const placedValidator = v.object({ at: placeValidator, milestone: v.optional(literals(MILESTONES)), walkthrough: v.optional(v.union(v.literal("open"), v.literal("done"))) });
+export type Placed = typeof placedValidator.type;
+
 export const DRAFT_MODES = ["booking", "proposal"] as const;
 export type DraftMode = (typeof DRAFT_MODES)[number];
 export const BOOKING_KINDS = ["one_time", "recurring"] as const;
@@ -127,6 +135,7 @@ export const salesTables = {
     customerId: v.optional(v.id("customers")),
     stage: literals(STAGES),
     milestone: v.optional(literals(MILESTONES)),
+    placed: v.optional(placedValidator),
     ownerMemberId: v.optional(v.id("members")),
     nextAction: v.optional(v.string()),
     nextActionAt: v.optional(v.number()),
