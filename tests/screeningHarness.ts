@@ -143,6 +143,29 @@ export async function selfServeOnboarding(s: Hiring) {
   await s.as.mutation(api.requirements.saveDefinition, { companyId: s.companyId, key: "agreement", label: row.label, description: row.description, kind: row.kind, effect: "informational", appliesTo: row.appliesTo, reviewer: row.reviewer, forServices: [], cleanerCompletes: row.cleanerCompletes });
 }
 
+/** What the role and the company's records don't say about the contractor agreement: the Owner's to answer. */
+export const AGREEMENT_ANSWERS = { governingState: "TX", payFrequency: "Weekly", setsOwnSchedule: true, ownEquipment: false, equipmentIssued: ["Checklist binder"], returnDays: 7 };
+
+/** The Owner reads the role's working agreement and signs it ahead, as previewed. */
+export async function signAhead(s: Hiring, typedName = "Olive Owner") {
+  const target = { companyId: s.companyId, needId: s.needId };
+  const { fields } = await s.as.query(api.hiringAgreement.preview, { ...target, answers: {} });
+  const answers = Object.fromEntries(Object.entries(AGREEMENT_ANSWERS).filter(([key]) => fields.some((field) => field.key === key)));
+  const shown = await s.as.query(api.hiringAgreement.preview, { ...target, answers });
+  if (shown.problems.length || !shown.hash) throw new Error(JSON.stringify(shown.problems));
+  const done = await s.as.mutation(api.hiringAgreement.approve, { ...target, answers, hash: shown.hash, typedName, agreed: true });
+  await s.settle();
+  return { ...done, shown, answers };
+}
+
+/** The new worker reads their agreement on their page and signs it as themselves. */
+export async function signAsWorker(s: Hiring, token: string, typedName = "Dana Reyes") {
+  const { agreement } = (await s.t.query(api.cleanerOnboarding.view, { token, asOf: Date.now() }))!;
+  const done = await s.t.mutation(api.cleanerOnboarding.signAgreement, { token, typedName, hash: agreement!.hash!, agreed: true });
+  await s.settle();
+  return done;
+}
+
 export const offerToken = (email: string) => {
   for (const message of [...emailsTo(email)].reverse()) {
     const found = message.text.match(/\/c\/hiring-offer\/([A-Za-z0-9_.-]+)/);

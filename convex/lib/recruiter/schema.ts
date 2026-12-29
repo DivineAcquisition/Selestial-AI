@@ -950,6 +950,8 @@ export const recruiterTables = {
     nextAction: v.string(),
     dueAt: v.number(),
     status: v.union(v.literal("open"), v.literal("complete"), v.literal("cancelled")),
+    /** They matched a worker already on file: who they are is a person's to confirm. */
+    returning: v.optional(v.boolean()),
     taskId: v.optional(v.id("tasks")),
     /** Who found them ready: a person, or the Owner's standing permission for the role. Absent on handoffs from before both. */
     readyBy: v.optional(v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("policy"), policyId: v.id("hiringPolicies"), version: v.number() }))),

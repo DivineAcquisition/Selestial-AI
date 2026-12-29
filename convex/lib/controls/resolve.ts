@@ -107,6 +107,7 @@ export const SERVICE_PATHS: Record<string, readonly string[]> = {
   "recruiter.answer_questions": ["convex/lib/recruiter/act.ts","convex/recruiterAutomation.ts"],
   "recruiter.send_offer": ["convex/lib/approvalReasons.ts","convex/lib/recruiter/offers.ts","convex/recruiterSetup.ts"],
   "recruiter.send_standing_offer": ["convex/lib/recruiter/match/policy.ts"],
+  "recruiter.send_standing_agreement": ["convex/lib/recruiter/match/agreement.ts"],
   "recruiter.activate_worker": ["convex/lib/recruiter/match/policy.ts"],
   "recruiter.onboarding_reminder": ["convex/lib/cleaners/followUps.ts","convex/lib/cleaners/outbox.ts","convex/lib/recruiter/onboardingAccess.ts","convex/migration.ts"],
   "recruiter.urgent_outreach": ["convex/intelligence/situations.ts","convex/lib/recruiter/urgent.ts"],

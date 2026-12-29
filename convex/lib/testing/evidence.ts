@@ -397,6 +397,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "recruiter.send_standing_offer": [
     "convex/hiringPath.test.ts"
   ],
+  "recruiter.send_standing_agreement": [],
   "recruiter.activate_worker": [
     "convex/hiringPath.test.ts"
   ],

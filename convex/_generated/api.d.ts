@@ -241,6 +241,7 @@ import type * as highlevelMigration from "../highlevelMigration.js";
 import type * as highlevelMirror from "../highlevelMirror.js";
 import type * as highlevelSend from "../highlevelSend.js";
 import type * as highlevelSync from "../highlevelSync.js";
+import type * as hiringAgreement from "../hiringAgreement.js";
 import type * as hiringNeeds from "../hiringNeeds.js";
 import type * as hiringOffers from "../hiringOffers.js";
 import type * as hiringPath from "../hiringPath.js";
@@ -1122,6 +1123,7 @@ import type * as lib_recruiter_invitations from "../lib/recruiter/invitations.js
 import type * as lib_recruiter_links from "../lib/recruiter/links.js";
 import type * as lib_recruiter_mail from "../lib/recruiter/mail.js";
 import type * as lib_recruiter_mailbox from "../lib/recruiter/mailbox.js";
+import type * as lib_recruiter_match_agreement from "../lib/recruiter/match/agreement.js";
 import type * as lib_recruiter_match_capacity from "../lib/recruiter/match/capacity.js";
 import type * as lib_recruiter_match_clarify from "../lib/recruiter/match/clarify.js";
 import type * as lib_recruiter_match_evaluate from "../lib/recruiter/match/evaluate.js";
@@ -1840,6 +1842,7 @@ declare const fullApi: ApiFromModules<{
   highlevelMirror: typeof highlevelMirror;
   highlevelSend: typeof highlevelSend;
   highlevelSync: typeof highlevelSync;
+  hiringAgreement: typeof hiringAgreement;
   hiringNeeds: typeof hiringNeeds;
   hiringOffers: typeof hiringOffers;
   hiringPath: typeof hiringPath;
@@ -2721,6 +2724,7 @@ declare const fullApi: ApiFromModules<{
   "lib/recruiter/links": typeof lib_recruiter_links;
   "lib/recruiter/mail": typeof lib_recruiter_mail;
   "lib/recruiter/mailbox": typeof lib_recruiter_mailbox;
+  "lib/recruiter/match/agreement": typeof lib_recruiter_match_agreement;
   "lib/recruiter/match/capacity": typeof lib_recruiter_match_capacity;
   "lib/recruiter/match/clarify": typeof lib_recruiter_match_clarify;
   "lib/recruiter/match/evaluate": typeof lib_recruiter_match_evaluate;

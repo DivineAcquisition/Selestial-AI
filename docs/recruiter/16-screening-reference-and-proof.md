@@ -46,6 +46,7 @@ backend keys and no route off the machine.
 | 201, 501 and 2,501 applicants against answers worked out by hand, steady pages while people apply, bulk actions, rebuild and repair, removed details | `convex/applicantSearch.test.ts` |
 | Calls, holds, waitlist, looking again, the daily note, who sees a caller's words | `convex/phoneScreens.test.ts` |
 | Both no-interview paths end to end, 100 qualified for one opening with a person's offer at the same moment, 20 acceptances, freed openings, every way to turn it off, lost checks, unknown delivery, no email | `convex/hiringPath.test.ts` |
+| An agreement signed ahead: the exact words, one copy each, the company's signature only after theirs, and everything it leaves to the Owner | `convex/hiringAgreement.test.ts` |
 | Each sentence in the brief, through the tools the chats are given | `convex/screeningTools.test.ts` |
 | Set up on a computer, applied to on a phone, found, asked, called and held; phone to active cleaner with no click at the company; hundreds on a phone | `tests/journey/screening.journey.ts` |
 | 10,000 applications, then 10, 50 and 100 people working for ten minutes | `tests/load/screening.load.ts` |

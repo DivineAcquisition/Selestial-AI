@@ -36,6 +36,7 @@ import { USABLE_CONTACT } from "../schema";
 import { evaluate } from "../screening";
 import { DAY, HOUR, recruiterSettings } from "../settings";
 import { offerEmail, partsFor } from "../words";
+import { sendStanding, standingFor } from "./agreement";
 import { openingsOf } from "./capacity";
 import { askMissing } from "./clarify";
 import { ACTIVATE, coveredBy, officeWords, policyFor, policyProblem, STANDING_OFFER, type PolicyProblem } from "./policy";
@@ -429,10 +430,18 @@ async function whoIsNext(ctx: MutationCtx, company: Doc<"companies">, handoff: D
     const def = definitions.find((row) => row.key === view.key);
     const words = (def ? officeWords(def) : null) ?? "Someone in your office checks it.";
     if (view.kind === "agreement") {
-      const agreement = await agreementForWorker(ctx, company, cleaner, onboarding);
+      let agreement = await agreementForWorker(ctx, company, cleaner, onboarding);
+      let why: string | null = null;
+      if (!agreement) {
+        // Signed ahead for the role: Recruiter sends it. Anything the approval doesn't cover is the office's, with the reason.
+        const sent = await sendStanding(ctx, company, handoff);
+        if (sent.state === "sent") agreement = await agreementForWorker(ctx, company, cleaner, onboarding);
+        else if (sent.state === "no" && (await standingFor(ctx, { _id: handoff.needId, companyId: company._id }))) why = sent.words;
+      }
       const waitingOnThem = agreement?.request && agreement.signer && !agreement.signer.signature;
-      if (waitingOnThem) theirs.push(view.label);
-      else office.push({ key: view.key, label: view.label, words: agreement?.signer?.signature ? "They signed. Sign it for the company." : "Prepare their agreement and send it to them to sign." });
+      const onItsWay = agreement?.agreement.standing !== undefined && agreement.agreement.workflow === "sent" && !agreement.signer;
+      if (waitingOnThem || onItsWay) theirs.push(view.label);
+      else office.push({ key: view.key, label: view.label, words: agreement?.signer?.signature ? "They signed. Sign it for the company." : `${why ? `${why} ` : ""}Prepare their agreement and send it to them to sign.` });
     } else if (view.state === "submitted" || view.state === "awaiting_review") office.push({ key: view.key, label: view.label, words });
     else if (view.state !== "needs_changes" && view.kind !== "availability" && view.kind !== "service_areas" && def && !def.cleanerCompletes) office.push({ key: view.key, label: view.label, words });
     else theirs.push(view.label);

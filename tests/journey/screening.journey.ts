@@ -30,7 +30,7 @@ describe("a role screened by rules the Owner approved", () => {
     for (const name of Object.keys(ENV)) { if (kept[name] === undefined) delete process.env[name]; else process.env[name] = kept[name]; }
   });
 
-  async function role() {
+  async function role(agreement: "kept aside" | "required" = "kept aside") {
     const owner = await newOwner(j.t, { plan: "operate", stripe: j.stripe, name: "Alpha Cleaning" });
     await j.t.run(async (ctx) => {
       for (const row of await ctx.db.query("companySetups").collect()) await ctx.db.delete(row._id);
@@ -38,7 +38,7 @@ describe("a role screened by rules the Owner approved", () => {
       await ctx.db.patch(owner.companyId, { recruiter: { sendDays: [] } });
     });
     const s = await hiringCompany(j.t, { owner, name: "Alpha Cleaning" });
-    await selfServeOnboarding(s);
+    if (agreement === "kept aside") await selfServeOnboarding(s);
     return s;
   }
   const settled = async () => { for (let index = 0; index < 6; index += 1) { await j.t.finishInProgressScheduledFunctions(); await new Promise((resolve) => setTimeout(resolve, 60)); } };
@@ -196,10 +196,29 @@ describe("a role screened by rules the Owner approved", () => {
   });
 
   it("skips the interview only after both permissions, then an applicant goes from a phone to active with no click at the company", async () => {
-    const s = await role();
+    const s = await role("required");
     await screened(s);
     const { page } = await j.open("owner-a");
     await page.goto(`/app/agents/recruiter/hiring-setup?role=${s.needId}&section=path#roles`);
+    // The agreement every new worker signs: read once, signed ahead once.
+    const card = page.getByTestId("role-agreement");
+    await card.getByRole("button", { name: "Read and sign ahead" }).click();
+    await card.getByLabel("How often is pay issued?").fill("Weekly");
+    await card.getByLabel("What equipment or uniforms are issued?").fill("Checklist binder");
+    await card.getByLabel("Within how many days must equipment be returned?").fill("7");
+    for (const [label, answer] of [["Which state's law should govern, usually where the work is done?", "TX"], ["Does the worker choose which jobs to accept and when?", "Yes"], ["Does the worker use their own tools and supplies?", "No"]] as const) {
+      await card.getByRole("combobox", { name: label }).click();
+      await page.getByRole("option", { name: answer, exact: true }).click();
+    }
+    await card.getByText("governed by the law of TX").waitFor();
+    const signing = page.getByTestId("sign-ahead");
+    await card.getByLabel("Type your full name").fill("Olive Owner");
+    expect(await signing.isDisabled()).toBe(true);
+    await page.getByTestId("agree-ahead").click();
+    await sound(page, "signing an agreement ahead");
+    await shot(page, "a1-sign-ahead");
+    await signing.click();
+    await card.getByText(/adds owner-a.s signature for the company/).waitFor();
     await page.getByRole("switch").first().click();
     await page.getByRole("radio", { name: /Skip interview, activate automatically/ }).click();
     await page.getByLabel("What you expect").fill("Saturday and Sunday turnovers, 10am to 3pm.");
@@ -237,6 +256,17 @@ describe("a role screened by rules the Owner approved", () => {
     const href = await phone.page.getByTestId("continue-onboarding").getAttribute("href");
     const token = href!.split("/c/portal/")[1];
     await page.getByRole("link", { name: /Onboarding 1/ }).waitFor({ timeout: 15_000 });
+
+    // Their agreement is waiting on their page. They read it and sign it themselves; the Owner's signature follows theirs.
+    await phone.page.goto(`/c/portal/${token}`);
+    await phone.page.getByText("signed ahead. Their signature is added after yours").waitFor({ timeout: 15_000 });
+    expect((await j.t.run((ctx) => ctx.db.query("agreementSigningLinks").collect())).some((row) => row.signature)).toBe(false);
+    await phone.page.getByTestId("sign-name").fill("Dana Reyes");
+    await phone.page.getByRole("checkbox", { name: /I have read this agreement/ }).click();
+    await sound(phone.page, "signing on a phone");
+    await shot(phone.page, "a2-worker-signs-390");
+    await phone.page.getByTestId("sign").click();
+    await until(async () => (await j.t.run((ctx) => ctx.db.query("agreements").first()))?.workflow === "signed", "both signatures");
 
     // Their onboarding steps, through the functions their page calls (tests of the page itself: cleanerOnboardingGuided).
     await j.t.mutation(api.cleanerOnboarding.sendPhoneCode, { token, phone: "(512) 555-0177" });

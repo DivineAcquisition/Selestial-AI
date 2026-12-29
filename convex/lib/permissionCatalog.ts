@@ -178,6 +178,7 @@ export const ACTIONS: readonly ActionDef[] = [
   // one role's exact offer, rules, openings and dates. Off until the Owner turns each on, and never raised by an agent
   // mode. A person's own offer stays on recruiter.send_offer, which nothing here changes.
   action("recruiter.send_standing_offer", "recruiter", "Send the offer you approved for a role to an applicant who meets every requirement, on a role whose hiring path you approved", "execute_and_report", { initial: "off" }),
+  action("recruiter.send_standing_agreement", "recruiter", "Prepare and send the working agreement you approved and signed ahead for a role, and add your signature once the new cleaner has signed", "execute_and_report", { initial: "off" }),
   action("recruiter.activate_worker", "recruiter", "Make a new cleaner active once every check needed for work is done, on a role whose hiring path you approved", "execute_and_report", { initial: "off", outsider: false }),
   action("recruiter.onboarding_reminder", "recruiter", "Send onboarding links and remind new cleaners about unfinished steps", "execute"),
   action("recruiter.urgent_outreach", "recruiter", "Contact existing applicants about an urgent staffing need", "propose"),

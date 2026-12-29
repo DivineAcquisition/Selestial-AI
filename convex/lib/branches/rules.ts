@@ -240,7 +240,7 @@ export const WHOLE = [
 ] as const;
 
 export const HIDDEN_WHOLE = [
-  "apiKeys", "applicantImports", "applicantViews", "applicationForms", "hiringPolicies", "screeningRubricVersions", "screeningRubrics", "clientImportRuns", "dataExports", "googleAdDrafts", "hiringNeeds", "historyImports",
+  "apiKeys", "applicantImports", "applicantViews", "applicationForms", "hiringPolicies", "standingAgreements", "screeningRubricVersions", "screeningRubrics", "clientImportRuns", "dataExports", "googleAdDrafts", "hiringNeeds", "historyImports",
   "integrationConnections", "marketingCampaigns", "marketingContentItems", "marketingCreativePresets", "marketingCreativeSets", "marketingExternalCampaigns", "marketingLaunches", "marketingLeadForms", "marketingMetaGrants", "marketingQuotes", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
   "prospectorImports", "prospectorOrganizations", "standingGrants", "webhookEndpoints",
 ] as const;

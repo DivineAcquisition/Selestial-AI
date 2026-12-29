@@ -184,6 +184,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "matchBackfills", index: "by_company_need" },
   { table: "applicantViews", index: "by_company" },
   { table: "hiringPolicies", index: "by_company_need_version" },
+  { table: "standingAgreements", index: "by_company_need_version" },
   { table: "hiringRoutes", index: "by_company_state" },
   { table: "phoneScreens", index: "by_company_application" },
   { table: "hiringDecisions", index: "by_company_application" },

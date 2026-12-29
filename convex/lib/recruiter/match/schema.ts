@@ -7,6 +7,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { clauseValidator, customVarValidator, termsValidator } from "../../agreements/schema";
 import { literals } from "../../statuses";
 import { answerValidator, CLOSURE_REASONS, offerTermsValidator, SOURCES, STAGES } from "../schema";
 import { EVIDENCE_SOURCES, RULE_STATES, RULE_USES, rubricValidator, STANDINGS } from "./shapes";
@@ -327,6 +328,8 @@ export const matchTables = {
     onboardingVersion: v.number(),
     onboardingHash: v.string(),
     agreementType: v.string(),
+    /** The agreement signed ahead for the role when this was approved, if there was one. */
+    agreement: v.optional(v.object({ standingId: v.id("standingAgreements"), version: v.number() })),
     /** The most people it may bring in. Never above the role's openings. */
     seats: v.number(),
     /** Only applications submitted from here on. */
@@ -345,6 +348,42 @@ export const matchTables = {
   })
     .index("by_company_need_version", ["companyId", "needId", "version"])
     .index("by_company_status", ["companyId", "status"])
+    .index("by_status", ["status"]),
+
+  /**
+   * A role's working agreement, read and signed ahead by the Owner (match/agreement.ts). A change is a new row. Each copy
+   * made from it differs only by the person's name and start date.
+   */
+  standingAgreements: defineTable({
+    companyId: v.id("companies"),
+    needId: v.id("hiringNeeds"),
+    version: v.number(),
+    status: v.union(v.literal("active"), v.literal("replaced"), v.literal("ended")),
+    docType: v.string(),
+    title: v.string(),
+    /** The clauses and answers it is made from, copied, and what the role said then. */
+    kit: v.object({ clauses: v.array(clauseValidator), extra: v.optional(v.array(customVarValidator)) }),
+    terms: termsValidator,
+    roleTerms: termsValidator,
+    sourceTemplate: v.object({ kind: v.union(v.literal("catalog"), v.literal("company")), key: v.string(), templateId: v.optional(v.id("agreementTemplates")), version: v.optional(v.number()) }),
+    engagement: offerTermsValidator.fields.engagement,
+    pay: offerTermsValidator.fields.pay,
+    /** The exact document the Owner read, and its hash. */
+    markdown: v.string(),
+    textHash: v.string(),
+    /** The Owner, as they sign: themselves and nobody else. */
+    signer: v.object({ memberId: v.id("members"), name: v.string(), email: v.string() }),
+    typedName: v.string(),
+    consent: v.string(),
+    hash: v.string(),
+    approvedAt: v.number(),
+    /** People who accepted before this are left to the office. */
+    from: v.number(),
+    endedAt: v.optional(v.number()),
+    endedBy: v.optional(v.id("members")),
+    endReason: v.optional(v.string()),
+  })
+    .index("by_company_need_version", ["companyId", "needId", "version"])
     .index("by_status", ["status"]),
 
   /** One application on the automatic path. One row per application, kept after it ends as what happened. */

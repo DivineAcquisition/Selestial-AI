@@ -8,6 +8,7 @@
  * this handoff never by itself makes anyone assignable. Nothing here says a document was verified or a
  * background check was passed: a requirement is "done" because a named person said so.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
@@ -22,6 +23,7 @@ import type { RequirementView } from "../cleaners/readiness";
 import type { Fact } from "./schema";
 import { DAY } from "./settings";
 import { beginOnboarding } from "./onboardingAccess";
+import { standingFor } from "./match/agreement";
 import { isLive, lookAgain, routeOf } from "./match/route";
 import { setPermission } from "../compliance/permissions";
 import { ONBOARDING_EMAIL_CONSENT } from "./consentWords";
@@ -95,7 +97,7 @@ export async function createHandoff(ctx: MutationCtx, application: Doc<"applicat
   });
   if (taskId) await ctx.db.patch(taskId, { trigger: "The applicant accepted an approved offer.", escalation: "Until a person marks the worker ready, Dispatch offers them no work." });
   if (taskId) await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: `${nextAction} They accepted the offer. They are not ready for work until you say so.`, dueAt, withPersonSince: Date.now() }, actor);
-  const handoffId = await ctx.db.insert("onboardingHandoffs", { companyId: company._id, applicationId: application._id, applicantId: applicant._id, needId: offer.needId, cleanerId, terms: offer.terms, information, requirements, responsibleId: owner._id, nextAction, dueAt, status: "open", ...(taskId ? { taskId } : {}), createdAt: Date.now() });
+  const handoffId = await ctx.db.insert("onboardingHandoffs", { companyId: company._id, applicationId: application._id, applicantId: applicant._id, needId: offer.needId, cleanerId, terms: offer.terms, information, requirements, responsibleId: owner._id, nextAction, dueAt, status: "open", ...(returning ? { returning: true } : {}), ...(taskId ? { taskId } : {}), createdAt: Date.now() });
   await recordEvent(ctx, { companyId: company._id, type: "onboarding.handed_off", actor, subject: { table: "onboardingHandoffs", id: handoffId }, data: { applicationId: application._id, cleanerId } });
   await setStage(ctx, application, "onboarding_handoff", actor, { nextAction: onPath ? { what: "Finish their onboarding steps", by: "applicant", dueAt } : { what: nextAction, by: "owner", dueAt } });
   // A matching returning-worker record needs the office to confirm identity before granting access to
@@ -109,6 +111,8 @@ export async function createHandoff(ctx: MutationCtx, application: Doc<"applicat
       });
     }
     await beginOnboarding(ctx, company, (await ctx.db.get(handoffId))!);
+    // An agreement the Owner signed ahead for the role goes out by itself, whatever path brought them here.
+    if (await standingFor(ctx, { _id: offer.needId, companyId: company._id })) await ctx.scheduler.runAfter(0, internal.hiringAgreement.send, { handoffId });
   }
   return handoffId;
 }

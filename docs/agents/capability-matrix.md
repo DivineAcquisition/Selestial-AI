@@ -11,12 +11,12 @@ reaches one is unverified live until it is run against that provider's sandbox.
 
 ## Counts (recomputed; each measures something different, and none is an execution success rate)
 
-- Catalog actions: 102
-- With an execution path: 92
+- Catalog actions: 103
+- With an execution path: 93
 - Unavailable: 10 (dispatch.close_visit, dispatch.jobber_assign_visit, dispatch.jobber_reschedule_visit, dispatch.override_time_between_jobs, sales.discount_in_band, sales.draft_ad_campaign, sales.discount_out_of_band, retention.recover_payment, care.apply_fee, recruiter.advance_candidate)
 - Person-only decisions (not permissions): 5
 - Actions the agent runtime takes over from the older workflows: 40
-- By execution: direct 77, delegated 8, draft_only 3, approval_every_time 4, unavailable 10, manual_only 5
+- By execution: direct 78, delegated 8, draft_only 3, approval_every_time 4, unavailable 10, manual_only 5
 - Takeover entries no runtime tool carries out: none
 - Runtime tool actions outside the catalog: none
 - Unavailable actions a runtime tool still names: none
@@ -122,6 +122,7 @@ reaches one is unverified live until it is run against that provider's sandbox.
 | `recruiter.answer_questions` | recruiter | Answer an applicant's routine question from the role's approved details and the Hiring FAQ | direct | Older workflow | - | Ask me first | Act | Owner's level; starts at Ask me first. A recipient not on the record waits for a person. | email | /app/agents/recruiter/hiring-setup | Simulated providers only (unverified live) |
 | `recruiter.send_offer` | recruiter | Send a hiring offer on terms the Owner approved | approval_every_time | Older workflow | - | Ask me first | Ask me first | A person approves every one. | email, links | /app/agents/recruiter/hiring-setup | Simulated providers only (unverified live) |
 | `recruiter.send_standing_offer` | recruiter | Send the offer you approved for a role to an applicant who meets every requirement, on a role whose hiring path you approved | direct | Older workflow | - | Off | Act | Owner's level; starts at Off. A recipient not on the record waits for a person. | email, links | /app/agents/recruiter/hiring-setup | Simulated providers only (unverified live) |
+| `recruiter.send_standing_agreement` | recruiter | Prepare and send the working agreement you approved and signed ahead for a role, and add your signature once the new cleaner has signed | direct | Older workflow | - | Off | Act | Owner's level; starts at Off. A recipient not on the record waits for a person. | email, links | /app/agents/recruiter/hiring-setup | Simulated providers only (unverified live) |
 | `recruiter.activate_worker` | recruiter | Make a new cleaner active once every check needed for work is done, on a role whose hiring path you approved | direct | Older workflow | - | Off | Act | Owner's level; starts at Off. | - | /app/agents/recruiter/hiring-setup | Local records only |
 | `recruiter.onboarding_reminder` | recruiter | Send onboarding links and remind new cleaners about unfinished steps | direct | Older workflow | - | Ask me first | Act | Owner's level; starts at Ask me first. A recipient not on the record waits for a person. | outreach | /app/agents/recruiter/hiring-setup | Simulated providers only (unverified live) |
 | `recruiter.urgent_outreach` | recruiter | Contact existing applicants about an urgent staffing need | direct | Older workflow | - | Ask me first | Act | Owner's level; starts at Ask me first. A recipient not on the record waits for a person. | email | /app/agents/recruiter/hiring-setup | Simulated providers only (unverified live) |

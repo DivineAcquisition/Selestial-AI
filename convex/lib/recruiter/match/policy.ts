@@ -26,6 +26,7 @@ import { formForNeed, type FormPin } from "../forms";
 import { payWords } from "../offers";
 import { DECLINE_FIXED } from "../decisions";
 import { DAY, recruiterSettings } from "../settings";
+import { standingFor, standingProblem } from "./agreement";
 import { openingsOf } from "./capacity";
 import type { Path } from "./schema";
 import { matchingAvailable, matchingOn, rubricHash, rubricInForce } from "./store";
@@ -62,7 +63,7 @@ export async function policyFor(ctx: Ctx, need: Pick<Doc<"hiringNeeds">, "_id" |
 
 /** `maySendOffer: false` skips the interview and still leaves each offer for a person to send. */
 export type Asked = { path: Path; startConditions: string; expectations: string; seats: number; days: number; maySendOffer?: boolean };
-export type Binding = Pick<Doc<"hiringPolicies">, "path" | "maySendOffer" | "mayActivate" | "terms" | "rubricVersion" | "rubricHash" | "form" | "onboardingVersion" | "onboardingHash" | "agreementType" | "seats"> & { days: number };
+export type Binding = Pick<Doc<"hiringPolicies">, "path" | "maySendOffer" | "mayActivate" | "terms" | "rubricVersion" | "rubricHash" | "form" | "onboardingVersion" | "onboardingHash" | "agreementType" | "agreement" | "seats"> & { days: number };
 
 /** The parts read from the role and its records as they are now. The same parts are read again before every step. */
 async function currentParts(ctx: Ctx, company: Doc<"companies">, need: Doc<"hiringNeeds">) {
@@ -71,7 +72,7 @@ async function currentParts(ctx: Ctx, company: Doc<"companies">, need: Doc<"hiri
   const onboarding = await companyOnboarding(ctx, company._id);
   // What a new worker of this kind has to finish before work, as the company has it set now.
   const steps = (await companyDefinitions(ctx, company)).filter((row) => row.appliesTo.includes(need.engagement)).map((row) => resolveFor(row, need.engagement)).map((row) => ({ key: row.key, kind: row.kind, effect: row.effect, reviewer: row.reviewer, byWorker: row.cleanerCompletes, officeReview: row.officeReview ?? false, services: row.forServices, days: row.validForDays ?? null }));
-  return { rules, form: pin as FormPin | null, onboardingVersion: onboarding.version, onboardingHash: sha256(canonical(steps)), agreementType: agreementTypeFor({ kind: "agreement" }, need.engagement, onboarding) ?? "*" };
+  return { rules, form: pin as FormPin | null, onboardingVersion: onboarding.version, onboardingHash: sha256(canonical(steps)), agreementType: agreementTypeFor({ kind: "agreement" }, need.engagement, onboarding) ?? "*", standing: await standingFor(ctx, need) };
 }
 
 /** `replaces`: the permission in force when this was shown. Pressing Approve twice is one approval; approving again later is a new one. */
@@ -115,7 +116,9 @@ export async function proposePolicy(ctx: Ctx, company: Doc<"companies">, need: D
     if (left === 0) add("full", "Every opening is already offered or filled. Add openings first.", rolePage);
     if (!Number.isInteger(asked.days) || asked.days < 1 || asked.days > 365) add("days", "Choose how long it lasts, from 1 day to a year.");
   }
-  const office = skips ? await officeSteps(ctx, company, need.engagement) : [];
+  // Signed ahead and still good: Recruiter prepares, sends and signs it, so the office has nothing to do about it.
+  const ahead = parts.standing && !(await standingProblem(ctx, company, need, parts.standing, "prepare", now)) ? parts.standing : null;
+  const office = skips ? (await officeSteps(ctx, company, need.engagement)).filter((step) => step.kind !== "agreement" || !ahead) : [];
   const notes: string[] = [];
   if (skips) {
     if (!asked.startConditions.trim()) notes.push("The offer won't say when they start.");
@@ -136,6 +139,7 @@ export async function proposePolicy(ctx: Ctx, company: Doc<"companies">, need: D
     onboardingVersion: parts.onboardingVersion,
     onboardingHash: parts.onboardingHash,
     agreementType: parts.agreementType,
+    ...(ahead ? { agreement: { standingId: ahead._id, version: ahead.version } } : {}),
     seats: asked.seats,
     days: asked.days,
   };
@@ -152,7 +156,7 @@ async function sendingProblem(ctx: Ctx, company: Doc<"companies">): Promise<stri
   return null;
 }
 
-export type OfficeStep = { key: string; label: string; words: string };
+export type OfficeStep = { key: string; kind: Definition["kind"]; label: string; words: string };
 
 /** The steps every new worker of this kind needs from the office before they can work. Told to the Owner before they approve. */
 export async function officeSteps(ctx: Ctx, company: Doc<"companies">, engagement: "contractor" | "employee"): Promise<OfficeStep[]> {
@@ -160,7 +164,7 @@ export async function officeSteps(ctx: Ctx, company: Doc<"companies">, engagemen
   for (const def of (await companyDefinitions(ctx, company)).filter((row) => row.appliesTo.includes(engagement)).map((row) => resolveFor(row, engagement))) {
     if (def.effect !== "blocks_assignments" || def.forServices.length) continue;
     const words = officeWords(def);
-    if (words) out.push({ key: def.key, label: def.label, words });
+    if (words) out.push({ key: def.key, kind: def.kind, label: def.label, words });
   }
   return out;
 }
@@ -209,6 +213,7 @@ export async function policyProblem(ctx: Ctx, company: Doc<"companies">, need: D
   if (need.title !== policy.terms.role) return stale("role_renamed", "The role was renamed.");
   if (!parts.rules || parts.rules.version !== policy.rubricVersion || rubricHash(parts.rules.rubric) !== policy.rubricHash) return stale("rules_changed", "The role's screening changed.");
   if (parts.form?.formId !== policy.form?.formId || parts.form?.version !== policy.form?.version) return stale("form_changed", "The role's application changed.");
+  if (policy.agreement && parts.standing?._id !== policy.agreement.standingId) return stale("agreement_changed", "The agreement you signed ahead for this role changed or was stopped.");
   if (parts.onboardingVersion !== policy.onboardingVersion || parts.onboardingHash !== policy.onboardingHash || parts.agreementType !== policy.agreementType) return stale("onboarding_changed", "Your onboarding or the agreement new cleaners sign changed.");
   return null;
 }

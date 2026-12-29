@@ -20,9 +20,9 @@ describe("permissions per action", () => {
       // acknowledgments start automatic. Nothing else may start above Ask me first.
       // The Owner's Jobber decision (docs/integrations/jobber/decisions.md): each Jobber action starts off. The Owner's
       // Marketing decision of December 18, 2026: anything that spends on ads starts off too. A role's hiring path does
-      // nothing until its Owner approves that role (docs/recruiter/15-screening-and-hiring-path.md), so sending its offer starts off.
+      // nothing until its Owner approves that role (docs/recruiter/15-screening-and-hiring-path.md), so sending its offer, or an agreement signed ahead for it, starts off.
       if (def.initial === "off") {
-        expect(def.key, def.key).toMatch(/\.jobber_|^marketing\.(activate_paid_campaign|resume_paid_campaign|adjust_budget)$|^recruiter\.send_standing_offer$/);
+        expect(def.key, def.key).toMatch(/\.jobber_|^marketing\.(activate_paid_campaign|resume_paid_campaign|adjust_budget)$|^recruiter\.send_standing_(offer|agreement)$/);
         expect(level, def.key).toBe("off");
         continue;
       }

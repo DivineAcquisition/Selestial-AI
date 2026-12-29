@@ -839,7 +839,7 @@ export function previewView(content: Content, data: Setup, company: string, role
     journey: preview.journey,
     readiness: { state: "onboarding", summary: preview.summary },
     verified: false,
-    agreement: { title: role === "employee" ? "Employment agreement" : "Independent Contractor Agreement", workflow: "sent", role: ROLES.find((r) => r.id === role)!.label, pay: "Your pay terms, from your agreement", markdown: "Sample agreement text for the preview.", version: 1, hash: "", hosted: true, canSign: false, signedAt: null, typedName: null, others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
+    agreement: { title: role === "employee" ? "Employment agreement" : "Independent Contractor Agreement", workflow: "sent", role: ROLES.find((r) => r.id === role)!.label, pay: "Your pay terms, from your agreement", markdown: "Sample agreement text for the preview.", version: 1, hash: "", hosted: true, canSign: false, signedAt: null, typedName: null, signedAhead: false, others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
     contact: { phone: "+1 512 555 0142", email: "maria@example.com", phoneVerifiedAt: null, textsWording: `${company} work texts`, windows: [], areas: [], asksHours: true, asksAreas: true },
     supplies: { key: "equipment", items: content.supplies.items, answers: {}, submittedAt: null, rule: content.supplies.rule },
     guides: [

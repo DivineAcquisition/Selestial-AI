@@ -81,7 +81,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
       { title: "Offers and agreements", detail: "Prepared from your terms, sent only once you approve, and tracked to signature.", mock: "progress" },
       { title: "Onboarding to ready", detail: "Your onboarding checklist for each new cleaner, what's received and what's approved, and a readiness summary for you to approve.", mock: "checklist" },
     ],
-    bringsToYou: ["Every hiring decision", "Every offer, before it is sent", "Every decline made on judgment, before the applicant hears it", "Each new cleaner's readiness, for your approval"],
+    bringsToYou: ["Anyone who doesn't clearly meet what you require", "Every offer, unless you approved it ahead for the role", "Every decline made on judgment, before the applicant hears it", "Each new cleaner's readiness, unless you approved that ahead too"],
     handoffs: [{ agent: "dispatch", what: "Cleaners you approved as ready, to consider for visits" }],
   },
   {

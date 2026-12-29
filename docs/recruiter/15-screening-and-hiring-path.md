@@ -132,16 +132,42 @@ the email leaves) and the next activation. An offer someone already has can stil
 Owner.
 
 It never declines anyone, ranks anyone, waives an onboarding step, sets aside a rehire restriction, brings back someone
-paused, assigns work, or signs an agreement for either side. A working agreement therefore stays an office step: with
-one required before work, the path waits at "Needs verification" for the Owner to send and countersign it.
+paused, assigns work, or accepts or signs anything for an applicant.
+
+### Working agreements
+
+Without this, the Owner prepares, sends and countersigns each new worker's agreement, and the path waits at "Needs
+verification" for it. On the role's Hiring path page the Owner can **sign ahead** (`match/agreement.ts`,
+`convex/hiringAgreement.ts`, `role-agreement.tsx`): they read the exact agreement, answer what the records don't say, tick
+the consent and type their own name. Then, for each person who accepts the role's offer, **on every path, interviews
+included**, Recruiter prepares their copy, puts it on their onboarding page, and adds the Owner's signature after they sign.
+
+- **What is approved is the words.** The copy is made from the kept clauses and answers with the person's name and start
+  date filled in. If it can't be reproduced exactly, nothing goes out.
+- **The record says how.** The agreement carries `standing` (which approval, by whom, when, and the hash). The company's
+  signature keeps the name the Owner typed, their consent, when they gave it and when it was added. Events are Recruiter's,
+  under that approval, never a member's. The worker is told before they sign, and their signed copy says it.
+- **The worker's signature is only ever theirs**, and the company's never comes first.
+- **It leaves to the Owner**: someone who worked here before, an offer that pays something else, someone who accepted before
+  it was signed, a copy a person changed, a declined copy, and everything once it is stopped.
+- **It stops** when the role's pay, title, place or work change, when onboarding asks for another kind of agreement, when
+  that Owner is no longer an Owner or their name or email changes, and with the permission
+  (`recruiter.send_standing_agreement`, Off until an Owner signs ahead), Recruiter's pause, Stop all agents or the
+  deployment's switch. Copies already sent are then the Owner's to countersign by hand.
+- **The text** is the company's approved template for that kind of agreement, or Selestial's starting text, which the page
+  says no lawyer has reviewed. It lists what to ask a lawyer about for the state chosen.
+
+A hiring path approved while an agreement was signed ahead is approved again if that agreement changes or stops.
 
 ### Office actions for each person
 
-| Path | Per person | With a working agreement required before work |
+| Path | Per person | When an agreement is required and not signed ahead |
 | --- | --- | --- |
 | Interview and review | Interview decision, booking or call, offer draft, offer approval, readiness: at least 4 | + prepare, send, countersign |
 | Skip interview, review activation | 1 (readiness) | + the same |
 | Skip interview, activate automatically | 0 | The same steps, and nothing else |
+
+Signed ahead, the agreement adds nothing for each person on any path.
 
 ## Chat
 
@@ -162,6 +188,8 @@ No tool approves a role's rules or path: the Owner does that on the role.
 | Approve rules, screen earlier applications, company switches | yes | no | no |
 | Approve, resume or end a path | yes | no | no |
 | Pause a path or one applicant | yes | yes | no |
+| Read a role's agreement and sign it ahead | yes | no | no |
+| Stop an agreement signed ahead | yes | yes | no |
 | Share a list with the team | yes | yes | no |
 
 Recruiting access applies to all of it (`areaBuilders("recruiting")`). An approved offer's pay is shown to the Owner only,
@@ -170,9 +198,9 @@ as on the offers board. Call notes, and why an answer was recorded or a result s
 ## Data
 
 New tables: `screeningRubrics`, `screeningRubricVersions`, `matchEvaluations`, `matchEvidence`, `matchBackfills`,
-`applicationSearch`, `applicationSearchState`, `applicantViews`, `hiringPolicies`, `hiringRoutes`, `phoneScreens`. New
-optional fields on `companies.recruiter`, `applications`, `formSessions`, `applicantLinks`, `hiringOffers` and
-`onboardingHandoffs`. Nothing existing changed shape or meaning, so older clients keep working. All are in the company
+`applicationSearch`, `applicationSearchState`, `applicantViews`, `hiringPolicies`, `hiringRoutes`, `phoneScreens`,
+`standingAgreements`. New optional fields on `companies.recruiter`, `applications`, `formSessions`, `applicantLinks`,
+`hiringOffers`, `onboardingHandoffs`, `agreements` and `agreementSigningLinks`. Nothing existing changed shape or meaning, so older clients keep working. All are in the company
 export (except the search copy, which is derived) and in company deletion. Removing an applicant's details removes their
 results, evidence, calls and search text.
 
@@ -185,15 +213,18 @@ role.
 (`applicantPages.ts` `readBy`). Tests show the rules do what they say. They don't show a rubric is a valid or lawful
 selection method, and nothing in the product says so.
 
-**Automatic hiring must not be turned on before all of these**, because published words would be untrue:
+**Automatic hiring and signing ahead** (`RECRUITER_AUTO_HIRING`). The published words were changed first, on the owner's
+answer of December 29, 2026 to publish them: Privacy Notice and Security Overview `*-2026-12-29`, and the marketing, setup
+and docs lines that said a person makes every hiring decision or approves every offer. They hold whether the switch is on or
+off. Before it is turned on:
 
-1. Privacy Policy (`src/lib/trust/documents/privacy.ts`): "Agents do not decide who is hired. There is one hiring step the
-   Owner can hand over". Needs a new published version.
-2. Security Overview (`src/lib/trust/documents/security.ts`): the same promise.
-3. Marketing: `src/lib/marketing/{content,agent-pages}.ts`, `src/lib/recruiter-offer/content.ts`, `src/lib/campaign/ai-team.ts`,
-   `src/lib/resources/content.ts`, `src/lib/docs/demos.ts`, `src/components/app/setup/launch/review.tsx`.
-4. Counsel on automated employment decisions where customers hire (notice, audit, a way to ask for a person), and on
-   whether an offer sent this way is a decision under each.
+1. Counsel on the new wording, which no lawyer has reviewed; on automated employment decisions where customers hire (notice,
+   audit, a way to ask for a person); on whether an offer sent this way is a decision under each; and on signatures given
+   ahead.
+2. The Terms still say anything legal always needs a person. That stands as long as a signature given ahead is read as the
+   Owner's own decision, made for exact words. Counsel should confirm it, or the Terms change too, which every company's
+   Owner is then asked to accept.
+3. The load run on a development deployment ([16](16-screening-reference-and-proof.md)).
 
 **Turning back**: set either variable to anything but `on`. New applicants are read as before; results, offers and
 approvals already made stay on record. The new tables can stay; nothing older reads them. Reverting the code needs the

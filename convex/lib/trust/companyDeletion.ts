@@ -416,6 +416,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("applicationSearchState", "How far a company's search copy was built."),
   del("applicantViews", "Applicant lists people saved."),
   del("hiringPolicies", "The Owner's standing permission for each role's hiring path."),
+  del("standingAgreements", "The working agreement an Owner signed ahead for each role."),
   del("hiringRoutes", "Where each application was on its role's hiring path."),
   del("phoneScreens", "Notes from guided phone screens."),
   del("interviewSlots", "Interview times."),

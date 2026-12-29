@@ -40,7 +40,7 @@ describe("the public documents", () => {
       expect(addressed, kind).toBe(renamed.replaceAll(short, full));
       const now = text(`${kind}-2026-12-24`);
       // The Privacy Notice has later versions, for live chat and for leads from Meta (below): this names the operator as before.
-      expect(textFor(kind).versionId, kind).toBe({ privacy: "privacy-2026-12-28b", terms: "terms-2026-12-28" }[kind as string] ?? `${kind}-2026-12-24`);
+      expect(textFor(kind).versionId, kind).toBe({ privacy: "privacy-2026-12-29", terms: "terms-2026-12-28" }[kind as string] ?? `${kind}-2026-12-24`);
       expect(text(textFor(kind).versionId), kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toContain(short);
@@ -164,9 +164,8 @@ describe("the public documents", () => {
     expect(changed).toEqual(["what-we-collect", "connected-accounts", "how-we-use", "ai-and-automated-decisions", "payments", "sharing"]);
   });
   it("says what xAI searches for and what is kept from public X posts, as the code does it, and changes nothing else", () => {
-    const now = textFor("privacy");
+    const now = DOCUMENT_TEXTS["privacy-2026-12-28b"];
     const before = DOCUMENT_TEXTS["privacy-2026-12-28"];
-    expect(now.versionId).toBe("privacy-2026-12-28b");
     expect(inForce(versionById("privacy-2026-12-28b")!, [])).toBe(true);
     const lines = (doc: typeof now, id: string) => doc.sections.find((section) => section.id === id)!.blocks.flatMap((block) => ("list" in block && block.list ? block.list : []));
     const added = (id: string) => lines(now, id).filter((line) => !lines(before, id).includes(line));
@@ -187,6 +186,32 @@ describe("the public documents", () => {
     expect(kept).toContain("https://x.com/i/status/1");
   });
 
+
+  it("lists every hiring step an Owner can hand over in the Privacy Notice and the Security Overview, as the permission catalog has them, and changes nothing else", () => {
+    const [privacy, security] = [textFor("privacy"), textFor("security")];
+    expect([privacy.versionId, security.versionId]).toEqual(["privacy-2026-12-29", "security-2026-12-29"]);
+    for (const id of [privacy.versionId, security.versionId]) {
+      expect(inForce(versionById(id)!, [])).toBe(true);
+      // What the owner said is recorded as said. No review is claimed.
+      expect(versionById(id)!.ownerApproved!.note).toContain("No review by counsel is recorded");
+    }
+    // Each step an agent can take on a hire is off, or asks first, until an Owner hands it over: and each is named.
+    const steps = { "recruiter.decline_fixed_requirement": /declin/, "recruiter.send_standing_offer": /offer/, "recruiter.send_standing_agreement": /sign/, "recruiter.activate_worker": /active/ };
+    for (const [key, word] of Object.entries(steps)) {
+      expect(["off", "propose"], key).toContain(initialLevel(ACTIONS.find((def) => def.key === key)!));
+      for (const doc of [privacy, security]) expect(JSON.stringify(doc.sections), `${doc.versionId} ${key}`).toMatch(word);
+    }
+    const ai = JSON.stringify(privacy.sections.find((section) => section.id === "ai-and-automated-decisions"));
+    expect(ai).toContain("no AI model makes that decision");
+    expect(ai).toContain("ask for a person to look at their application");
+    expect(ai).not.toContain("Agents do not decide who is hired");
+    const changed = (now: typeof privacy, before: string) => now.sections.filter((section, index) => JSON.stringify(section) !== JSON.stringify(DOCUMENT_TEXTS[before].sections[index])).map((section) => section.id);
+    expect(changed(privacy, "privacy-2026-12-28b")).toEqual(["what-we-collect", "ai-and-automated-decisions"]);
+    expect(changed(security, "security-2026-12-26b")).toEqual(["agents"]);
+    // Earlier versions stay as people read them.
+    expect(JSON.stringify(DOCUMENT_TEXTS["privacy-2026-12-28b"].sections)).toContain("Agents do not decide who is hired");
+    expect(JSON.stringify(DOCUMENT_TEXTS["security-2026-12-26b"].sections)).toContain("There is one hiring step the Owner can hand over");
+  });
 
   it("says in the Terms how paying works, and changes nothing else", () => {
     const now = textFor("terms");
@@ -219,8 +244,7 @@ describe("the public documents", () => {
   });
 
   it("says how staff can open a workspace, as support sessions work, and changes nothing else", () => {
-    const now = textFor("security");
-    expect(now.versionId).toBe("security-2026-12-26b");
+    const now = DOCUMENT_TEXTS["security-2026-12-26b"];
     expect(inForce(versionById("security-2026-12-26b")!, [])).toBe(true);
     // The hour in the text is the session's own length.
     expect(SESSION_MS).toBe(60 * 60_000);

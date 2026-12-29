@@ -73,7 +73,7 @@
        "state": "passed"
       }
      ],
-     "startedAt": 1798577500244,
+     "startedAt": 1798579529747,
      "status": "passed"
     },
     "proves": "A booking, delivered twice and then moved, is one prospect with one current call and its first campaign."
@@ -149,7 +149,7 @@
        "state": "not_reached"
       }
      ],
-     "startedAt": 1798577500264,
+     "startedAt": 1798579529768,
      "status": "blocked"
     },
     "proves": "The same event never starts a second run, and a new event about the same record joins the run already working on it."
@@ -224,7 +224,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798577500256,
+     "startedAt": 1798579529761,
      "status": "passed"
     },
     "proves": "While the model fails for run after run, new work stays with the built-in workflow and no run is started."
@@ -300,7 +300,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798577500259,
+     "startedAt": 1798579529763,
      "status": "passed"
     },
     "proves": "The Owner's stop holds the agent and the workflow alike."
@@ -378,7 +378,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798577500260,
+     "startedAt": 1798579529765,
      "status": "passed"
     },
     "proves": "A STOP to one company refuses that company's texts, and says nothing about another company with the same number on file."
@@ -453,7 +453,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798577500262,
+     "startedAt": 1798579529767,
      "status": "passed"
     },
     "proves": "A held text past its time is never sent late."
@@ -462,7 +462,7 @@
   "complete": true,
   "environment": "non_production",
   "modelReady": true,
-  "now": 1798577500265,
+  "now": 1798579529770,
   "rows": [
    {
     "area": "agent",
@@ -2412,6 +2412,23 @@
    },
    {
     "area": "agent",
+    "eligibility": "Plan, credits, not paused, the Owner's level; Resend or a connected inbox; Selestial's signed links",
+    "executedAt": null,
+    "failedAt": null,
+    "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
+    "key": "recruiter.send_standing_agreement",
+    "label": "Prepare and send the working agreement you approved and signed ahead for a role, and add your signature once the new cleaner has signed",
+    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "owner": "recruiter",
+    "planned": null,
+    "provider": "Resend or a connected inbox; Selestial's signed links",
+    "result": "no_activity",
+    "success": "A logged step, then the message's own delivery report",
+    "tests": [],
+    "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
+   },
+   {
+    "area": "agent",
     "eligibility": "Plan, credits, not paused, the Owner's level",
     "executedAt": null,
     "failedAt": null,
@@ -2908,12 +2925,12 @@
     "fix": "Finish or wait for the carrier registration under Texting.",
     "kind": "registration",
     "label": "Texting registration",
-    "oldestAt": 1797627100243,
+    "oldestAt": 1797629129746,
     "tooOld": 1,
     "who": "The Owner, then the carriers"
    }
   ],
-  "now": 1798577500275,
+  "now": 1798579529782,
   "total": 1
  }
 }

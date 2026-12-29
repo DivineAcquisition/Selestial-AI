@@ -109,6 +109,7 @@ export const CAPABILITIES: Record<string, Capability> = {
   "recruiter.answer_questions": ready(["email"], { routine: true, ai: true }),
   "recruiter.send_offer": ready(["email", "links"]),
   "recruiter.send_standing_offer": ready(["email", "links"], { note: "Only on a role whose hiring path you approved, on exactly the pay and terms you approved there, up to the number of people you set. Anything unclear comes to you. Rules on automated hiring decisions differ by state: have counsel review this before you turn it on." }),
+  "recruiter.send_standing_agreement": ready(["email", "links"], { note: "Only for a role whose working agreement you read, approved and signed ahead, and only in those exact words with the person's name and start date filled in. Your signature is added after theirs, never before. Someone who worked for you before, or whose offer says something else, comes to you. Have counsel review the agreement before you sign it ahead." }),
   "recruiter.activate_worker": ready([], { note: "Only on a role whose hiring path you approved, and only when every check needed for work is done. It never waives a check, sets aside a rehire restriction or brings back someone paused or suspended, and it assigns no work." }),
   "recruiter.onboarding_reminder": ready(["outreach"], { routine: true }),
   "recruiter.urgent_outreach": ready(["email"]),

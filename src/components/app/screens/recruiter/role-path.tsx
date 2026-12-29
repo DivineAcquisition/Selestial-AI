@@ -27,6 +27,7 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import { filterHref } from "../../../../../convex/lib/recruiter/match/link";
 import type { Path, RouteState } from "../../../../../convex/lib/recruiter/match/schema";
 import { ROUTE_WORDS } from "./match";
+import { RoleAgreement } from "./role-agreement";
 import { ScreeningSwitch } from "./role-screening";
 
 type View = FunctionReturnType<typeof api.hiringPath.forRole>;
@@ -96,6 +97,7 @@ export function RolePath({ needId }: { needId: Id<"hiringNeeds"> }) {
   const { policy } = view;
   return (
     <div className="grid gap-4">
+      <RoleAgreement needId={needId} timezone={timezone} />
       {!view.companyOn ? <Panel><AutoHiringSwitch available={view.available} on={false} screeningOn={view.screeningOn} /></Panel> : null}
       {policy ? <Standing needId={needId} view={view} policy={policy} now={now} timezone={timezone} onChange={() => setChanging(true)} /> : null}
       {!policy || changing ? <Choose needId={needId} view={view} timezone={timezone} onDone={() => setChanging(false)} onCancel={policy ? () => setChanging(false) : undefined} /> : null}

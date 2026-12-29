@@ -35,7 +35,7 @@ const ALLOW: { key: Authorize; title: string; words: string }[] = [
   { key: "services", title: "Publish my services and prices", words: "Exactly the prices shown above." },
   { key: "agreements", title: "Approve my agreement terms", words: "The words shown above, with your answers in them." },
   { key: "forms", title: "Open my booking pages", words: "Anyone with the link can use them." },
-  { key: "hiring", title: "Open my application pages", words: "Only the roles you turned on above. Selestial never decides who is hired." },
+  { key: "hiring", title: "Open my application pages", words: "Only the roles you turned on above. Opening them hires nobody: you decide what each role requires and what it offers." },
   { key: "workflows", title: "Run the starter workflows and sequences", words: "For things that happen from now on. Nobody already on file is written to." },
   { key: "standards", title: "Publish my cleaning standards", words: "Used for visits from now on." },
   { key: "support", title: "Set up my customer support email", words: "Tested before you see it. No customer gets the test." },

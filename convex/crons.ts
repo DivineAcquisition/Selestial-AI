@@ -69,6 +69,7 @@ crons.interval("recruiter removes applicant details past retention", { hours: 24
 // permissions that ran out. Does nothing where no Owner approved a path. The applicant search copy: built where it isn't
 // whole, and checked against the records a batch at a time.
 crons.interval("recruiter moves approved hiring paths along", { minutes: 5 }, internal.hiringPath.sweep, {});
+crons.interval("recruiter sends agreements an Owner signed ahead", { minutes: 15 }, internal.hiringAgreement.sweep, {});
 crons.daily("recruiter looks over each role's applicants", { hourUTC: 14, minuteUTC: 37 }, internal.screeningRules.watchAll, {});
 crons.interval("recruiter checks the applicant search copy", { hours: 1 }, internal.applicantSearch.sweep, {});
 
