@@ -6,6 +6,7 @@
  * A case is closed only with an outcome. Sending a message, booking a visit or handing work to another
  * agent moves a case; none of them closes it.
  */
+import { harmIn } from "../messaging/harm";
 import { allowanceToday, reserve } from "../controls/allowance";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -87,8 +88,8 @@ const SERIOUS = /\b(damag\w*|broke|broken|shatter\w*|stole|stolen|theft|missing 
 
 export function seriousReason(words: string | undefined): string | null {
   if (!words) return null;
-  const match = SERIOUS.exec(words);
-  return match ? `The customer's words include "${match[0].toLowerCase()}". Safety, damage, theft and staff-conduct concerns are handled by a person.` : null;
+  const found = SERIOUS.exec(words)?.[0].toLowerCase() ?? harmIn(words);
+  return found ? `The customer's words include "${found}". Safety, damage, theft and staff-conduct concerns are handled by a person.` : null;
 }
 
 /** Lowercased task or area names from free text, so the same area at the same property can be recognised across visits. */

@@ -8,6 +8,7 @@
  *
  * The review recommends; it never closes a visit, approves pay or decides anything about a cleaner.
  */
+import { harmIn } from "../messaging/harm";
 import { missingPair, OUTCOME_WORDS } from "../checklist/areas";
 import { areasIn, sharedAreas } from "../retention/cases";
 import type { JobFacts } from "./evidence";
@@ -22,8 +23,8 @@ const SERIOUS = /\b(damag\w*|broke|broken|shatter\w*|stole|stolen|theft|missing 
 /** A safety, damage, theft, injury or conduct signal in someone's words. A person handles these. */
 export function seriousSignal(words: string | undefined | null): string | null {
   if (!words) return null;
-  const match = SERIOUS.exec(words);
-  return match ? `The words include "${match[0].toLowerCase()}". Safety, damage, theft, injury and conduct concerns are handled by a person.` : null;
+  const found = SERIOUS.exec(words)?.[0].toLowerCase() ?? harmIn(words);
+  return found ? `The words include "${found}". Safety, damage, theft, injury and conduct concerns are handled by a person.` : null;
 }
 
 export type ReviewOutput = {
