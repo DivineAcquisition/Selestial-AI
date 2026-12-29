@@ -40,6 +40,9 @@ import { wantsOf } from "./holding";
 import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
+import { acknowledges } from "./definition";
+import { textConfirmed } from "../notices/booking";
+import { tellOfficeOfBooking, tellOfficeOfRequest } from "../notices/office";
 import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, savedForHold, type Loaded, questionsOf } from "./session";
 import { cadenceWords, extraWords, summaryScope } from "./summary";
@@ -134,7 +137,14 @@ export async function ensureCustomer(ctx: MutationCtx, session: Doc<"bookingSess
 
 const sameLine = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
 
-/** The property at this address for this customer, or a new one. Access notes go on the property only when it is new. */
+/** "Apt 4B", "Unit 4b" and "#4B" are one place. */
+export const unitOf = (line2: string | undefined): string => (line2 ?? "").toLowerCase().replace(/^\W*(?:apartment|apt|unit|suite|ste|number|no)?\W*/, "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * The property at this address for this customer, or a new one. Another apartment in the same building is another property: the
+ * crew goes to the one on the visit. Where only one side names an apartment it is taken as the same home, and the visit says
+ * what was given (`instructions`). Access notes go on the property only when it is new.
+ */
 export async function ensureProperty(ctx: MutationCtx, session: Doc<"bookingSessions">, customerId: Id<"customers">, kind: Doc<"customers">["kind"]): Promise<Id<"properties"> | null> {
   if (session.propertyId) return session.propertyId;
   const address = session.address;
@@ -144,7 +154,9 @@ export async function ensureProperty(ctx: MutationCtx, session: Doc<"bookingSess
     .withIndex("by_company_customer", (q) => q.eq("companyId", session.companyId).eq("customerId", customerId))
     .take(50);
   const postal = normalizePostalCode(address.postalCode);
-  const found = owned.find((p) => p.status === "active" && normalizePostalCode(p.address.postalCode) === postal && sameLine(p.address.line1, address.line1));
+  const here = owned.filter((p) => p.status === "active" && normalizePostalCode(p.address.postalCode) === postal && sameLine(p.address.line1, address.line1));
+  const unit = unitOf(address.line2);
+  const found = here.find((p) => unitOf(p.address.line2) === unit) ?? (unit ? here.find((p) => !unitOf(p.address.line2)) : here.length === 1 ? here[0] : undefined);
   const propertyId =
     found?._id ??
     (await ctx.db.insert("properties", {
@@ -166,13 +178,16 @@ export async function ensureProperty(ctx: MutationCtx, session: Doc<"bookingSess
 }
 
 /** What the crew reads on the visit: the customer's own answers and access notes. */
-function instructions(session: Doc<"bookingSessions">, L: Loaded, customer: Doc<"customers"> | null): string {
+function instructions(session: Doc<"bookingSessions">, L: Loaded, customer: Doc<"customers"> | null, property: Doc<"properties"> | null): string {
   const lines: string[] = ["Booked online."];
   // Matched to an existing customer by email: say so when the name or phone given differs from the record.
   const contact = session.contact;
   const digits = (value: string | undefined) => (value ?? "").replace(/\D/g, "").slice(-10);
   if (customer && contact && (customer.name.trim().toLowerCase() !== customerName(session).trim().toLowerCase() || (contact.phone && digits(customer.phone) !== digits(contact.phone)))) {
     lines.push(`Booked as ${customerName(session)}, ${contact.phone} (differs from the customer record: check before calling).`);
+  }
+  if (property && session.address && unitOf(property.address.line2) !== unitOf(session.address.line2)) {
+    lines.push(`They gave the address as ${addressLine(session.address)}. The property on file says ${property.address.line2?.trim() || "no apartment or unit"}: check before the visit.`);
   }
   for (const q of questionsOf(session, L)) {
     const answer = session.answers[q.id];
@@ -302,7 +317,7 @@ async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L:
     status: "scheduled",
     ...(part.crew > 1 ? { requiredCrew: part.crew } : {}),
     ...(part.windowMinutes > 0 ? { arrivalWindowMinutes: part.windowMinutes } : {}),
-    instructions: `${about}${instructions(session, L, await ctx.db.get(made.customerId))}`.slice(0, 4000),
+    instructions: `${about}${instructions(session, L, await ctx.db.get(made.customerId), await ctx.db.get(made.propertyId))}`.slice(0, 4000),
     ...(quote.pair ? { purchase: { sessionId: session._id, ...(session.invoiceId ? { invoiceId: session.invoiceId } : {}), name: quote.pair.name, visit, of: 2 } } : {}),
     ...(made.planId ? { planId: made.planId, planDate: time.date } : {}),
     createdAt: now,
@@ -349,7 +364,7 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   const customerId = await ensureCustomer(ctx, session, kind);
   const propertyId = (await ensureProperty(ctx, session, customerId, kind))!;
   session = (await ctx.db.get(sessionId))!;
-  const planId = quote.plan ? await startPlan(ctx, session, L, { customerId, propertyId, notes: instructions(session, L, await ctx.db.get(customerId)) }) : undefined;
+  const planId = quote.plan ? await startPlan(ctx, session, L, { customerId, propertyId, notes: instructions(session, L, await ctx.db.get(customerId), await ctx.db.get(propertyId)) }) : undefined;
   session = (await ctx.db.get(sessionId))!;
   const first = await insertVisit(ctx, session, L, 1, { customerId, propertyId, ...(planId ? { planId } : {}) });
   const second = quote.pair ? await insertVisit(ctx, session, L, 2, { customerId, propertyId }) : null;
@@ -412,6 +427,10 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   await coverJob(ctx, jobId);
   if (second) await coverJob(ctx, second._id);
   await queueBookingMessage(ctx, { sessionId, purpose: "booking_confirmation", dedupeKey: `booking:${sessionId}:confirmation` });
+  // A text beside the email and word to the office, for a company that turned them on. Each is owed once for the booking.
+  const received = invoice ? ((await ctx.db.get(invoice._id))?.totals ?? invoice.totals) : null;
+  await textConfirmed(ctx, L.company, { customerId, jobIds: second ? [jobId, second._id] : [jobId], sessionId, paidCents: received ? received.paidCents - received.refundedCents : 0, totalCents: quote.grandTotalCents ?? null });
+  await tellOfficeOfBooking(ctx, session);
   return jobId;
 }
 
@@ -484,7 +503,10 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
   await ctx.db.patch(sessionId, { status: "requested", confirmationState: "requested", requestedAt: now, taskId, blockers: [], updatedAt: now });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.requested", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { outOfArea: fresh.inArea === false } });
   await funnel(ctx, (await ctx.db.get(sessionId))!, "request_sent", { detail: reason });
-  if (customerId && L.def.behavior.notifyOfficeOnRequest) await queueBookingMessage(ctx, { sessionId, purpose: "booking_request_received", dedupeKey: `booking:${sessionId}:request` });
+  // Two switches on the form, each with its own message: one tells the person their request arrived, the other tells the
+  // office. The to-do above is made whatever either says.
+  if (customerId && acknowledges(L.def.behavior)) await queueBookingMessage(ctx, { sessionId, purpose: "booking_request_received", dedupeKey: `booking:${sessionId}:request` });
+  if (L.def.behavior.notifyOfficeOnRequest) await tellOfficeOfRequest(ctx, company, (await ctx.db.get(sessionId))!);
 }
 
 /** A paid booking that couldn't be committed: visible to the office as a task, honest to the customer. */

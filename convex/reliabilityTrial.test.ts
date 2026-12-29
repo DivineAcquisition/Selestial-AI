@@ -231,6 +231,7 @@ describe("automatic top-ups when the month turns", () => {
     expect(ask(april + day, { settledAt: april + day })).toBe("busy");
     expect(ask(april + 8 * day, { settledAt: april + day })).toBeNull();
     expect(ask(april + 30 * day + 60_000, { settledAt: april + 30 * day })).toBe("busy");
+    expect(ask(april + 30 * day + 50 * 60_000, { settledAt: april + 30 * day })).toBe("busy");
     expect(ask(april + 30 * day + 3_600_000, { settledAt: april + 30 * day })).toBeNull();
     // No invoice to follow: a week, and never twice in one month.
     expect(ask(april + day, { stripeInvoiceId: undefined })).toBe("owed");
@@ -260,6 +261,29 @@ describe("automatic top-ups when the month turns", () => {
     await sync(s.t, s.companyId);
     await settle(s.t);
     expect(await automatic(s.t)).toHaveLength(2);
+  });
+
+  it("tries a card billing refuses twice a day at most, however often billing is read", async () => {
+    const s = await setUp(Date.UTC(2027, 3, 5, 15, 0));
+    s.customer.usage = 950;
+    for (let hour = 0; hour < 72; hour += 1) {
+      billing.state.refuseOnce = ["/v1/billing.attach"];
+      vi.setSystemTime(Date.now() + 3_600_000);
+      await sync(s.t, s.companyId);
+      await settle(s.t);
+    }
+    const tried = await automatic(s.t);
+    expect(new Set(tried.map((row) => row.stage))).toEqual(new Set(["failed"]));
+    expect(tried.length).toBeGreaterThanOrEqual(3);
+    expect(tried.length).toBeLessThanOrEqual(7);
+    // The card works again: the next day's try buys, once.
+    billing.state.refuseOnce = [];
+    for (let hour = 0; hour < 26; hour += 1) {
+      vi.setSystemTime(Date.now() + 3_600_000);
+      await sync(s.t, s.companyId);
+      await settle(s.t);
+    }
+    expect((await automatic(s.t)).filter((row) => row.stage === "done")).toHaveLength(1);
   });
 
   it("one dip at midnight buys one pack, not one for each month", async () => {

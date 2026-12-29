@@ -62,6 +62,7 @@ const PURPOSE_WORDS: Record<string, string> = {
   signature_request: "Agreement signature request",
   assessment_link: "Assessment link",
   customer_message: "Message to a customer",
+  visit_notice: "Visit notice to a customer",
   conversation_reply: "Reply to a customer",
 };
 

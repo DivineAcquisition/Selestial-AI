@@ -154,10 +154,18 @@ export const verificationValidator = v.object({
   nextService: v.optional(v.object({ jobId: v.id("jobs"), completedAt: v.number(), repeatReported: v.boolean() })),
 });
 
+/** When a customer is asked how a later visit went. */
+export const FEEDBACK_LATER = ["none", "service_change", "periodic", "every"] as const;
+export type FeedbackLater = (typeof FEEDBACK_LATER)[number];
+
 /** What the company told Retention about how it works. Absent values mean "not set": nothing is invented. */
 export const retentionSettingsValidator = v.object({
-  /** Ask for feedback after a customer's first verified service. Other visits are asked only on request. */
+  /** Ask for feedback after a customer's first verified service. Other visits are asked only on request, or as `feedbackLater` says. */
   feedbackAfterFirstService: v.optional(v.boolean()),
+  /** After later visits: never (the default), when the service changed, once in a while, or after every one. */
+  feedbackLater: v.optional(literals(FEEDBACK_LATER)),
+  /** For "once in a while": the fewest days between two requests to one customer. */
+  feedbackEveryDays: v.optional(v.number()),
   /** Days a customer link stays open. */
   linkDays: v.optional(v.number()),
   /** The company's own service guarantee, in its words, and the days after a service it covers. */

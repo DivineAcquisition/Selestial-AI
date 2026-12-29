@@ -27,16 +27,14 @@ import { REASON_WORDS } from "./lib/booking/outcome";
 import { VARIABLE_BY_KEY } from "./lib/agreements/variables";
 import { allow } from "./lib/rateLimit";
 import { canEmail } from "./lib/booking/mailbox";
-import { queueBookingMessage } from "./lib/booking/messages";
-import { messageByKey } from "./lib/messaging/outbox";
+import { knownCustomer, recoveryRefusal, remindToFinish } from "./lib/booking/recovery";
 import { blockersOf, catalogOf, FIX_LINKS, readiness, offerNotes } from "./lib/booking/readiness";
 import { capabilitiesValidator } from "./lib/booking/capabilities";
 import { bookingAgreementValidator, paymentPolicyValidator, referralRuleValidator, sameDayValidator } from "./lib/booking/schema";
 import { policiesUsed } from "./lib/booking/logic";
 import { bookingSettingsOf, normalizeSettings, paymentFor, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS, withDeposit } from "./lib/booking/settings";
-import { unsubscribeLinksConfigured } from "./lib/booking/unsubscribe";
 import { customerName } from "./lib/booking/session";
-import { newToken, OPEN_SESSION_LIFE, tokenHash } from "./lib/booking/tokens";
+import { newToken, OPEN_SESSION_LIFE, revokeBookingLinks, tokenHash } from "./lib/booking/tokens";
 import { canonical } from "./lib/services/store";
 import { sha256 } from "./lib/agreements/hash";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -885,36 +883,14 @@ export const sendRecovery = managerMutation({
   args: { sessionId: v.id("bookingSessions") },
   handler: async (ctx, args) => {
     const session = await owned(ctx, args.sessionId);
-    if (session.test) throw userError("Test bookings never send messages.");
-    if (session.status !== "active") throw userError("This booking is already finished.");
-    if (!session.contact?.email) throw userError("This customer didn't leave an email address.");
-    if (session.recoveryOfferedAt) throw userError("A reminder was already sent for this booking.");
-    const experience = await ctx.db.get(session.experienceId);
-    if (!experience || experience.draft.behavior.offerRecovery === false) throw userError("Reminders are turned off for this experience.");
-    // Marketing email carries the company's postal address and a working unsubscribe link.
-    if (!(await bookingSettingsOf(ctx, ctx.company)).profile.mailingAddress) throw userError("Add the company's mailing address in Booking rules first: reminders are marketing email, which must include it.");
-    if (!unsubscribeLinksConfigured()) throw userError("Unsubscribe links aren't set up on this deployment yet, so reminders can't be sent.");
+    const refused = await recoveryRefusal(ctx, ctx.company, session);
+    if (refused) throw userError(refused.why);
     // A reminder is marketing: it needs recorded permission, which only an existing customer can have. A
     // visitor with no customer record is told no here, and no record is made for an unfinished booking.
-    if (!session.customerId) {
-      const existing = (
-        await ctx.db
-          .query("customers")
-          .withIndex("by_company_email", (q) => q.eq("companyId", ctx.companyId).eq("email", session.contact!.email.trim().toLowerCase()))
-          .take(5)
-      ).find((c) => c.status === "active");
-      if (!existing) return { status: "not_sent" as const, problem: "Reminders to finish a booking count as marketing email, and this person hasn't given permission for it, so nothing was sent." };
-      await ctx.db.patch(session._id, { customerId: existing._id });
-    }
-    // One refused before (no permission yet, say) never went: once that is put right it can be sent, under a key of its own.
-    const key = `booking:${session._id}:recovery`;
-    const refused = (await messageByKey(ctx, ctx.companyId, key))?.status === "not_sent";
-    const message = await queueBookingMessage(ctx, { sessionId: session._id, purpose: "booking_recovery", dedupeKey: refused ? `${key}:${Date.now()}` : key, actor: byMember(ctx) });
-    if (!message || message.status === "not_sent") return { status: "not_sent" as const, problem: message?.problem ?? null };
-    // Counts as a change, so a reminder waiting for quiet hours to end is not dropped by the stale sweep (platform review P2-079).
-    await ctx.db.patch(session._id, { recoveryOfferedAt: Date.now(), updatedAt: Date.now() });
-    await funnel(ctx, (await ctx.db.get(session._id))!, "recovery_offered");
-    return { status: message.status, problem: message.problem ?? null };
+    const customerId = await knownCustomer(ctx, session);
+    if (!customerId) return { status: "not_sent" as const, problem: "Reminders to finish a booking count as marketing email, and this person hasn't given permission for it, so nothing was sent." };
+    const message = await remindToFinish(ctx, session, customerId, byMember(ctx));
+    return { status: message?.status ?? "not_sent", problem: message?.problem ?? null };
   },
 });
 
@@ -943,6 +919,7 @@ export const revokeLink = managerMutation({
   handler: async (ctx, args) => {
     const session = await owned(ctx, args.sessionId);
     await ctx.db.patch(session._id, { revokedAt: Date.now(), linkTokenHash: undefined });
+    await revokeBookingLinks(ctx, session);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "booking.link_revoked", actor: byMember(ctx), subject: { table: "bookingSessions", id: session._id } });
     return { ok: true };
   },

@@ -66,12 +66,16 @@ describe("Calendar: moving a visit", () => {
     const to = { startsAt: JOB_START + 2 * HOUR, endsAt: JOB_START + 4 * HOUR };
     const preview = await s.as.query(api.calendarMoves.previewVisit, { companyId: s.companyId, jobId: a.jobId, ...to });
     // The seeded client has no phone or email: the preview says so before anything is saved.
-    expect(preview.customerNotice).toEqual({ ready: false, words: "Not possible: Dana Whitfield has no phone number or email on file." });
+    expect(preview.customerNotice).toMatchObject({ ready: false, channel: null, words: "Not possible: Dana Whitfield has no phone number or email on file." });
     const result = await s.as.mutation(api.calendarMoves.moveVisit, { companyId: s.companyId, jobId: a.jobId, ...to, version: preview.plan.version, notifyCustomer: true, quiet: [] });
-    expect(result.customerNotice).toEqual({ status: "not_sent", words: "Dana Whitfield has no phone number or email on file." });
+    expect(result.customerNotice).toMatchObject({ status: "not_sent" });
+    // Somebody is asked to reach them, once, before the old time comes.
+    const asked = (await s.t.run(async (ctx) => ctx.db.query("tasks").collect())).filter((row) => row.title === "Tell Dana Whitfield their visit moved");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ status: "needs_decision", handoffTo: "customer_care" });
     expect((await s.job(a.jobId)).job.startsAt).toBe(to.startsAt);
     const events = await s.t.run(async (ctx) => ctx.db.query("events").collect());
-    expect(events.some((row) => row.type === "job.move_notice_not_sent")).toBe(true);
+    expect(events.find((row) => row.type === "notice.blocked")?.data).toMatchObject({ rule: "visit_moved" });
   });
 
   it("refuses a time outside the company's hours before anything is touched", async () => {
@@ -99,23 +103,23 @@ describe("Calendar: moving a visit", () => {
     const to = { startsAt: JOB_START + 2 * HOUR, endsAt: JOB_START + 4 * HOUR };
     // Without the client's permission for service texts, nothing would go, and the preview says why.
     const refused = await s.as.query(api.calendarMoves.previewVisit, { companyId: s.companyId, jobId: a.jobId, ...to });
-    expect(refused.customerNotice).toEqual({ ready: false, words: "Not possible: There is no recorded permission to send service texts to this person." });
+    expect(refused.customerNotice).toMatchObject({ ready: false, words: "Not possible: There is no recorded permission to send service texts to this person." });
     await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the booking form." });
     const preview = await s.as.query(api.calendarMoves.previewVisit, { companyId: s.companyId, jobId: a.jobId, ...to });
     expect(preview.customerNotice.ready).toBe(true);
-    expect(preview.customerNotice.words).toBe("A text to Dana Whitfield: “Alpha Cleaning: your standard visit on Tue, Mar 2 at 10:00 AM has moved to Tue, Mar 2 at 12:00 PM. Reply to this message with any questions.”");
+    expect(preview.customerNotice.words).toBe("A text to Dana Whitfield: “Hi Dana, Alpha Cleaning here. Your standard visit has moved from Tuesday, March 2, at 10 AM to Tuesday, March 2, at 12 PM. If that doesn't work, tell us here: [their private link]”");
     const result = await s.as.mutation(api.calendarMoves.moveVisit, { companyId: s.companyId, jobId: a.jobId, ...to, version: preview.plan.version, notifyCustomer: true, quiet: [] });
     expect(result.customerNotice.status).toBe("queued");
-    const notices = (await s.t.run(async (ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "customer_message");
+    const notices = (await s.t.run(async (ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "visit_notice");
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ customerId: s.place.customerId, jobId: a.jobId, channel: "sms", draftedBy: "person" });
+    expect(notices[0]).toMatchObject({ customerId: s.place.customerId, jobId: a.jobId, channel: "sms", visitAt: to.startsAt });
     // The same notice for the same move is never queued twice, however often it is asked for.
     await s.t.run(async (ctx) => {
-      const { queueMoveNotice } = await import("./lib/calendar/customerNotice");
+      const { tellMoved } = await import("./lib/notices/visitChange");
       const company = (await ctx.db.get(s.companyId))!;
       const member = (await ctx.db.query("members").collect()).find((row) => row.companyId === s.companyId)!;
-      await queueMoveNotice(ctx, { company, customer: (await ctx.db.get(s.place.customerId))!, job: (await ctx.db.get(a.jobId))!, from: JOB_START, to: to.startsAt, member, actor: { kind: "member", memberId: member._id } });
+      await tellMoved(ctx, company, (await ctx.db.get(a.jobId))!, JOB_START, { actor: { kind: "member", memberId: member._id }, member, choice: "notify" });
     });
-    expect((await s.t.run(async (ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "customer_message")).toHaveLength(1);
+    expect((await s.t.run(async (ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "visit_notice")).toHaveLength(1);
   });
 });

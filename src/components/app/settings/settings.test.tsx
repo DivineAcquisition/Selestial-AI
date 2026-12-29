@@ -593,7 +593,7 @@ describe("the overview and navigation", () => {
   it("groups the menu around owners' tasks, with each agent's own rules in its workspace", () => {
     const html = renderToStaticMarkup(<SettingsNavList sections={navResults("", "owner").sections} activeId={undefined} />);
     for (const group of ["Business", "Automation &amp; communication", "Subscription", "Account &amp; security"]) expect(html).toContain(group);
-    for (const label of ["Company profile", "Office team &amp; access", "Agent permissions", "Email &amp; texting", "Connected apps", "Plan &amp; usage", "My account &amp; security", "My notifications", "Privacy &amp; data"]) expect(html).toContain(label);
+    for (const label of ["Company profile", "Office team &amp; access", "Agent permissions", "Email &amp; texting", "Connected apps", "Plan &amp; usage", "My account &amp; security", "Notifications", "Privacy &amp; data"]) expect(html).toContain(label);
     // Reached from the page above them, not listed in the menu.
     for (const id of ["support-access", "activity", "agreements", "company-messages", "ai", "dispatch", "recruiting"]) expect(html).not.toContain(`href="/app/settings/${id}"`);
   });

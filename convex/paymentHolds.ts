@@ -211,7 +211,7 @@ async function notKnown(ctx: MutationCtx, hold: Doc<"paymentHolds">, operation: 
   if (invoice?.status === "open") await ctx.db.patch(invoice._id, { protection: { holdId: hold._id, stage: "settling" } });
   if (hold.state !== "reconciliation_required") await recordEvent(ctx, { companyId: hold.companyId, type: "payment_hold.reconciliation_required", actor: { kind: "system" }, subject: { table: "paymentHolds", id: hold._id }, data: { jobId: hold.jobId, revision: hold.revision, from: hold.state, reasonCategory: "answer_lost", permitted: "check" } });
   await ctx.scheduler.runAfter(wait, internal.paymentHolds.work, { operationId: operation._id, lease });
-  if (operation.tries >= 4) await urgent(ctx, hold, "A card hold's answer from Stripe is still missing", `Selestial asked Stripe to ${operation.kind === "authorize" ? "place" : operation.kind === "capture" ? "collect" : "release"} a hold and hasn't had a clear answer. It keeps asking about that same request and starts nothing new. Look at the payment in Stripe before taking this money any other way.`);
+  if (operation.tries >= 4) await urgent(ctx, hold, `A card hold's answer from ${PROVIDER_NAME[hold.provider]} is still missing`, `Selestial asked ${PROVIDER_NAME[hold.provider]} to ${operation.kind === "authorize" ? "place" : operation.kind === "capture" ? "collect" : "release"} a hold and hasn't had a clear answer. It keeps asking about that same request and starts nothing new. Look at the payment in ${PROVIDER_NAME[hold.provider]} before taking this money any other way.`);
 }
 
 async function urgent(ctx: MutationCtx, hold: Doc<"paymentHolds">, title: string, nextAction: string): Promise<void> {

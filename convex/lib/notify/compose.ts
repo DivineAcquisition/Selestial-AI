@@ -4,6 +4,8 @@
  * thing it's about still true (an approval still undecided, an inbox still disconnected). Otherwise the
  * notice isn't sent, and the row says why.
  */
+import { requestTaskKey } from "../notices/officeKeys";
+import { liveTaskByKey } from "../taskState";
 import { recipientsAt } from "../compliance/recipients";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -833,6 +835,87 @@ async function visitReported(ctx: MutationCtx, company: Doc<"companies">, messag
   });
 }
 
+/**
+ * A request from a booking page. It names who, which service and when they would like it, and nothing they wrote: their own
+ * words are on the request, for the people who may open it. A request somebody finished with meanwhile sends nothing.
+ */
+async function bookingRequest(ctx: MutationCtx, company: Doc<"companies">, message: Doc<"messages">, c: Context): Promise<Built> {
+  const ref = message.notice?.ref;
+  const id = ref ? ctx.db.normalizeId("bookingSessions", ref) : null;
+  const session = id ? await ctx.db.get(id) : null;
+  if (!session || session.companyId !== company._id || session.test) return { problem: "The request no longer exists." };
+  if (session.status !== "requested") return { problem: "The request was already dealt with before this notice went." };
+  const task = await liveTaskByKey(ctx, company._id, requestTaskKey(session._id));
+  if (!task) return { problem: "Someone finished with this request before this notice went." };
+  const urgent = message.notice?.event === "urgent_request";
+  const unclaimed = urgent && message.dedupeKey.includes(":unclaimed:");
+  if (unclaimed && (task.status !== "open" || task.withPersonSince !== undefined)) return { problem: "Someone picked this request up before this notice went." };
+  const who = [session.contact?.firstName, session.contact?.lastName].filter(Boolean).join(" ") || "Someone";
+  const service = task.title.includes(" \u00b7 ") ? task.title.slice(task.title.indexOf(" \u00b7 ") + 3) : null;
+  const facts = [
+    { label: "From", value: who },
+    ...(service ? [{ label: "For", value: service }] : []),
+    ...(session.schedule ? [{ label: "Would like", value: when(session.schedule.startsAt, c.timezone) }] : []),
+    ...(session.inArea === false ? [{ label: "Area", value: "Outside the area you serve" }] : []),
+  ];
+  return alertEmail({
+    ...c,
+    eyebrow: "Sales",
+    subject: unclaimed ? `Nobody has picked up ${who}'s request yet` : urgent ? `Urgent request from ${who}` : `New request from ${who}`,
+    heading: unclaimed ? "An urgent request is still waiting" : urgent ? "Someone wants a visit today or tomorrow" : "A new booking request",
+    body: unclaimed ? "It asks for today or tomorrow and nobody has started on it. No time is reserved." : "It came from your booking page. No time is reserved and nothing was charged.",
+    tone: urgent ? "warning" : "info",
+    facts,
+    button: { label: "Open the request", path: `/app/agents/sales?open=task:${encodeURIComponent(task._id)}` },
+    because: urgent ? "notices about urgent operations are on" : "notices about what your agents and team did are on",
+  });
+}
+
+/** A booking a customer finished online. One email, whatever a payment provider repeats. */
+async function bookingConfirmedOnline(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("bookingSessions", ref) : null;
+  const session = id ? await ctx.db.get(id) : null;
+  const job = session?.jobId ? await ctx.db.get(session.jobId) : null;
+  if (!session || session.companyId !== company._id || session.status !== "confirmed" || !job || job.status === "cancelled") return { problem: "The booking was cancelled before this notice went." };
+  const customer = await ctx.db.get(job.customerId);
+  return alertEmail({
+    ...c,
+    eyebrow: "Sales",
+    subject: `${customer?.name ?? "A customer"} booked online`,
+    heading: "A booking was confirmed online",
+    body: "The visit is on the schedule and Dispatch is finding its crew.",
+    tone: "info",
+    facts: [{ label: "Customer", value: customer?.name ?? null }, { label: "Service", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "When", value: when(job.startsAt, c.timezone) }],
+    button: { label: "Open the visit", path: `/app/schedule?open=job:${encodeURIComponent(job._id)}` },
+    because: "notices about what your agents and team did are on",
+  });
+}
+
+/** A client who may not know: a late cleaner's message waiting for somebody, or a change nobody could tell them of. */
+async function customerNotice(ctx: MutationCtx, company: Doc<"companies">, event: "customer_update_due" | "customer_notice_attention", facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const raw = str(facts, "obligationId");
+  const id = raw ? ctx.db.normalizeId("noticeObligations", raw) : null;
+  const row = id ? await ctx.db.get(id) : null;
+  if (!row || row.companyId !== company._id) return { problem: "What this was about no longer exists." };
+  const waiting = row.state === "awaiting_approval" || row.state === "blocked" || row.state === "failed" || row.state === "unknown";
+  if (!waiting) return { problem: "The client was told before this notice went." };
+  const customer = row.customerId ? await ctx.db.get(row.customerId) : null;
+  const job = row.jobId ? await ctx.db.get(row.jobId) : null;
+  const who = customer?.name ?? "a client";
+  const late = event === "customer_update_due";
+  return alertEmail({
+    ...c,
+    eyebrow: "Dispatch",
+    subject: late ? `${who} hasn't been told their cleaner is late` : `${who} may not know about a change`,
+    heading: late ? "A client is waiting to hear" : "A client may not know",
+    body: late ? "A cleaner said they will arrive after the promised window. The message to the client is still waiting for someone to approve it." : `${row.why ?? "The message to them didn't go."} The change itself stands.`,
+    tone: "warning",
+    facts: [{ label: "Client", value: customer?.name ?? null }, ...(job ? [{ label: "Visit", value: when(job.startsAt, c.timezone) }] : []), ...(row.etaAt !== undefined ? [{ label: "New arrival time", value: when(row.etaAt, c.timezone) }] : [])],
+    button: { label: late ? "Review the message" : "Open the visit", path: job ? `/app/agents/dispatch/live-jobs?visit=${encodeURIComponent(job._id)}` : customer ? `/app/clients/${encodeURIComponent(customer._id)}` : "/app/agents/dispatch/live-jobs" },
+    because: "notices about urgent operations are on",
+  });
+}
+
 /** A Calendar event someone else put you on, moved or cancelled. Read from the event as it is when the email goes. */
 async function calendarEventNotice(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("calendarEvents", ref) : null;
@@ -1171,6 +1254,14 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return workerReady(ctx, company, notice.ref, c);
     case "visit_reported":
       return visitReported(ctx, company, message, c);
+    case "booking_request":
+    case "urgent_request":
+      return bookingRequest(ctx, company, message, c);
+    case "booking_confirmed_online":
+      return bookingConfirmedOnline(ctx, company, notice.ref, c);
+    case "customer_update_due":
+    case "customer_notice_attention":
+      return customerNotice(ctx, company, notice.event, facts, c);
     case "quo_attention":
       return quoAttention(ctx, company, notice.ref, facts, c);
     case "highlevel_attention":

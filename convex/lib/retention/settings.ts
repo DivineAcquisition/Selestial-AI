@@ -7,10 +7,12 @@
 import type { Doc } from "../../_generated/dataModel";
 import { userError } from "../errors";
 import { optionalText } from "../text";
-import { PLAN_CHANGES, type PlanChange, type RetentionSettingsInput } from "./schema";
+import { PLAN_CHANGES, type FeedbackLater, type PlanChange, type RetentionSettingsInput } from "./schema";
 
 export type RetentionSettings = {
   feedbackAfterFirstService: boolean;
+  feedbackLater: FeedbackLater;
+  feedbackEveryDays: number;
   linkDays: number;
   guarantee: { days: number; text: string } | null;
   reviewUrl: string | null;
@@ -26,6 +28,8 @@ export const SELF_SERVICE_DEFAULT: PlanChange[] = ["skip_visit", "reschedule_vis
 
 export const RETENTION_DEFAULTS: RetentionSettings = {
   feedbackAfterFirstService: true,
+  feedbackLater: "none",
+  feedbackEveryDays: 90,
   linkDays: 14,
   guarantee: null,
   reviewUrl: null,
@@ -41,6 +45,8 @@ export function retentionSettings(company: Pick<Doc<"companies">, "retention">):
   const offered = stored.selfService ?? SELF_SERVICE_DEFAULT;
   return {
     feedbackAfterFirstService: stored.feedbackAfterFirstService ?? RETENTION_DEFAULTS.feedbackAfterFirstService,
+    feedbackLater: stored.feedbackLater ?? RETENTION_DEFAULTS.feedbackLater,
+    feedbackEveryDays: stored.feedbackEveryDays ?? RETENTION_DEFAULTS.feedbackEveryDays,
     linkDays: stored.linkDays ?? RETENTION_DEFAULTS.linkDays,
     guarantee: stored.guarantee ?? null,
     reviewUrl: stored.reviewUrl ?? null,
@@ -62,6 +68,8 @@ const whole = (value: number, low: number, high: number, label: string) => {
 export function checkedSettings(input: RetentionSettingsInput): RetentionSettingsInput {
   const out: RetentionSettingsInput = {};
   if (input.feedbackAfterFirstService !== undefined) out.feedbackAfterFirstService = input.feedbackAfterFirstService;
+  if (input.feedbackLater !== undefined) out.feedbackLater = input.feedbackLater;
+  if (input.feedbackEveryDays !== undefined) out.feedbackEveryDays = whole(input.feedbackEveryDays, 30, 365, "Days between feedback requests");
   if (input.linkDays !== undefined) out.linkDays = whole(input.linkDays, 1, 60, "Days a customer link stays open");
   if (input.guarantee !== undefined) {
     const text = optionalText(input.guarantee.text, "The guarantee", 600);

@@ -12,6 +12,7 @@
  * limited number of changes in ten minutes. Everything a customer types is kept as their words and is
  * never treated as an instruction.
  */
+import { DEFAULT_PREP } from "./lib/field/prep";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -90,8 +91,6 @@ const STATUS_WORDS = {
   completed: "Completed.",
   cancelled: "This visit was cancelled.",
 } as const;
-
-const DEFAULT_PREP = "Please make sure the crew can get in at the start of the window, and put away anything fragile or valuable you would rather they not move.";
 
 /**
  * The customer's visit page. What the customer needs and nothing internal: no cleaner's name, pay, time

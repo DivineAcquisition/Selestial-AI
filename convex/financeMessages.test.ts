@@ -169,7 +169,10 @@ describe("Selestial prepares, the Owner approves", () => {
     expect(mockEmails[0].text).not.toContain("{link}");
     // Sent from the company's own Selestial business address (lib/email/managed.ts), in the company's own frame.
     expect(mockEmails[0].from).toMatch(/^"Alpha Cleaning · Team" <alpha-cleaning-team-[a-z0-9]{4}@mail\.selestial\.test>$/);
-    expect(mockEmails[0].html).toContain("Alpha Cleaning · sent via Selestial");
+    // A customer's email carries the small attribution, once, and never as the button's own words.
+    expect(mockEmails[0].html!.match(/Powered by Selestial/g)).toHaveLength(1);
+    expect(mockEmails[0].text.match(/Powered by Selestial/g)).toHaveLength(1);
+    expect(mockEmails[0].html).not.toContain("sent via Selestial");
     expect(mockEmails[0].html).toContain("You&#39;re getting this because you&#39;re a customer of Alpha Cleaning.");
     expect(mockEmails[0].html).toMatch(/<a href="https:\/\/link\.selestial\.test\/c\/pay\//);
     const history = await s.as.query(api.financeMessages.forInvoice, { companyId: s.companyId, invoiceId: s.invoiceId });

@@ -217,7 +217,7 @@ export const preview = managerQuery({
     const status = await emailStatus(ctx, ctx.company);
     const marketing = args.kind === "marketing";
     const identity = status[args.team as EmailTeam];
-    const brand = await companyBrand(ctx, ctx.company, ctx.company.name);
+    const brand = await companyBrand(ctx, ctx.company);
     const hiring = args.team === "hiring" && !marketing;
     const text = marketing
       ? `Hi Sam,\n\nIt's been a while since your last standard cleaning. If you'd like us back, reply here and we'll find a time that works for you.`
@@ -227,7 +227,7 @@ export const preview = managerQuery({
     // The reason and footer are the ones real email gets, for a made-up person. The sample link opens nothing.
     const reason = reasonFor(marketing ? { purpose: "return_offer" } : hiring ? { purpose: "email_test", applicationId: "sample" as Id<"applications"> } : { purpose: "customer_message", customerId: "sample" as Id<"customers"> }, brand.name);
     const letter = companyLetter({ brand, text, reason, signature: status.signature, ...(marketing ? { unsubscribeUrl: `${siteOrigin()}/b/unsubscribe` } : {}) });
-    const fromName = identity?.fromName ?? fromNameFor(ctx.company.name, undefined, args.team as EmailTeam);
+    const fromName = identity?.fromName ?? fromNameFor(args.team === "team" ? brand.name : ctx.company.name, undefined, args.team as EmailTeam);
     const known = (await readProfile(ctx, ctx.companyId)).identity;
     const missing = missingDetails(brand, { address: addressLine(known.address), email: known.supportEmail ?? null });
     return {

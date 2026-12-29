@@ -15,8 +15,10 @@
  *  - stops at once when any check the release depends on fails, without waiting for the rest;
  *  - tells a check that has not started yet from one that will never come (its CI run finished without it);
  *  - tells "GitHub could not be read" from "still running", and an invalid token from a rate limit;
- *  - polls every 5 seconds with a token (20 without), slowing down only to stay inside GitHub's rate limit,
- *    and waits for the limit's reset instead of failing on it;
+ *  - polls every 5 seconds with a token. Without one it asks sparingly (ANONYMOUS below): GitHub allows 60 requests an
+ *    hour, one release used 23 to 34 of them, and a second release within the hour could be stopped for it (9ca0196,
+ *    29 Dec 2026), so releases were held an hour apart. It now uses at most 15, which leaves room for four an hour;
+ *  - slows down to stay inside GitHub's rate limit, and waits for the limit's reset instead of failing on it;
  *  - lets a build whose own checks passed release even when main has moved on, unless something newer is live, or has
  *    passed and is about to be. It used to stop as soon as anything newer was merged: on 28 Dec 2026, with a merge
  *    every few minutes, every release was dropped for the next one and nothing went live for over an hour. An older build
@@ -82,6 +84,13 @@ const COVERAGE = {
 export function covers(required, job) {
   return required.includes(AGGREGATE_CHECK) || required.some((name) => (COVERAGE[job] ?? []).includes(name));
 }
+
+/**
+ * How the gate waits without a token. CI on `main` takes about twelve minutes, so asking every few seconds from the start
+ * only spends the hour's requests. A failure is still seen within `earlyMs`, and a pass within a minute. How often it
+ * asks changes nothing about what has to pass.
+ */
+export const ANONYMOUS = { intervalMs: 60_000, quietMs: 8 * 60_000, earlyMs: 4 * 60_000, suitesEveryMs: 5 * 60_000, supersededEveryMs: 10 * 60_000 };
 
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"]);
 
@@ -157,7 +166,7 @@ export function gateSettings(env = process.env) {
     required: required.length ? required : DEFAULT_REQUIRED_CHECKS,
     timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 40) : 30) * 60_000,
     token,
-    intervalMs: token ? 5_000 : 20_000,
+    intervalMs: token ? 5_000 : ANONYMOUS.intervalMs,
     bypass: env.RELEASE_GATE_BYPASS?.trim().toLowerCase() || undefined,
     previousSha: /^[0-9a-f]{40}$/i.test(env.VERCEL_GIT_PREVIOUS_SHA?.trim() ?? "") ? env.VERCEL_GIT_PREVIOUS_SHA.trim().toLowerCase() : undefined,
     allowSuperseded: env.RELEASE_GATE_ALLOW_SUPERSEDED?.trim().toLowerCase() || undefined,
@@ -302,7 +311,7 @@ export async function overtaken(reader, settings, moved, { startedAt = 0 } = {})
  */
 export async function waitForChecks(
   settings,
-  { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now, log = console.log, intervalMs, supersededEveryMs = 120_000, startGraceMs = 10 * 60_000 } = {},
+  { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now, log = console.log, intervalMs, supersededEveryMs = settings.token ? 120_000 : ANONYMOUS.supersededEveryMs, startGraceMs = 10 * 60_000 } = {},
 ) {
   const started = now();
   let polls = 0;
@@ -322,6 +331,7 @@ export async function waitForChecks(
   const watchSupersession = Boolean(settings.branch) && settings.allowSuperseded !== settings.sha;
   if (settings.branch && settings.allowSuperseded === settings.sha) log(`Release gate: RELEASE_GATE_ALLOW_SUPERSEDED names ${short}; it may be released even if ${settings.branch} has moved on.`);
   let lastSupersessionAt = -Infinity;
+  let lastSuitesAt = -Infinity;
   let last = "";
   let errorStreak = 0;
   const superseded = async (passed) => {
@@ -335,7 +345,7 @@ export async function waitForChecks(
     if (!why) log(`Release gate: ${answer.why.split(";")[0]}, but nothing newer is live or ready, so ${short} is released now.`);
     return why ? { why } : null;
   };
-  log(`Release gate: waiting for ${settings.required.join("; ")} on ${short}${settings.token ? "" : " (no RELEASE_GATE_GITHUB_TOKEN: anonymous, 60 requests an hour)"}; checking every ${Math.round(base / 1000)}s.`);
+  log(`Release gate: waiting for ${settings.required.join("; ")} on ${short}${settings.token ? "" : " (no RELEASE_GATE_GITHUB_TOKEN: anonymous, 60 requests an hour)"}; checking every ${Math.round(base / 1000)}s${settings.token ? "" : `, and less often for the first ${ANONYMOUS.quietMs / 60_000} minutes`}.`);
   for (;;) {
     polls += 1;
     let line;
@@ -352,12 +362,17 @@ export async function waitForChecks(
         log(`Release gate: every required check passed on ${short} (${settings.required.join("; ")}).`);
         return done({ ok: true, outcome: "passed" });
       }
-      if (result.notStarted.length) {
+      const elapsedMs = now() - started;
+      // Without a token, whether CI will ever report is asked now and then, and once more when it should have started.
+      const askSuites = settings.token || now() - lastSuitesAt >= ANONYMOUS.suitesEveryMs || (elapsedMs >= startGraceMs && lastSuitesAt - started < startGraceMs);
+      if (result.notStarted.length && askSuites) {
+        lastSuitesAt = now();
         const suites = (await reader.get(`/commits/${settings.sha}/check-suites?per_page=100`)).check_suites;
         const missing = missingChecks(suites, result.notStarted, { elapsedMs: now() - started, startGraceMs, branch: settings.branch });
         if (missing) return done({ ok: false, outcome: "missing", reason: `Required checks are missing on ${short}: ${missing}. Check .github/workflows/ci.yml and RELEASE_GATE_CHECKS.` });
       }
       line = `waiting for ${result.waiting.join("; ")}`;
+      if (!settings.token && elapsedMs < ANONYMOUS.quietMs) pause = Math.max(pause, Math.min(ANONYMOUS.earlyMs, ANONYMOUS.quietMs - elapsedMs));
     } catch (error) {
       if (!(error instanceof GitHubError)) throw error;
       if (error.kind === "auth" || error.kind === "forbidden") return done({ ok: false, outcome: "credentials", reason: `${error.message}.` });

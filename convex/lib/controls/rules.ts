@@ -57,7 +57,7 @@ export function ruleFor(action: string, company: Doc<"companies">): Rule | null 
       return { words: `Concerns are answered within ${retention().recoveryDueHours} hours; a person always handles safety, damage or legal concerns.`, href: AGENT_PLAYBOOK.retention };
     case "retention.request_feedback": {
       const r = retention();
-      return { words: `${r.feedbackAfterFirstService ? "Asks after the first service" : "Asks after services"}, and leaves at least ${r.quietDays} days between asks.`, href: AGENT_PLAYBOOK.retention };
+      return { words: `${r.feedbackAfterFirstService ? "Asks after the first service" : "Asks after services"}${r.feedbackLater === "every" ? " and every later one" : r.feedbackLater === "service_change" ? " and when the service changes" : r.feedbackLater === "periodic" ? ` and at most every ${r.feedbackEveryDays} days after` : ""}, and leaves at least ${r.quietDays} days between asks.`, href: AGENT_PLAYBOOK.retention };
     }
     case "retention.apply_plan_change":
       return { words: `Customers may: ${retention().selfService.join(", ").replace(/_/g, " ")} (only what they ask for, as previewed to them).`, href: AGENT_PLAYBOOK.retention };

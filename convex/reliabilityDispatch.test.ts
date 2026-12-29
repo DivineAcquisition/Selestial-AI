@@ -150,7 +150,7 @@ describe("what a client is told about when", () => {
     }
     // The visit is at noon, and the last thing they heard says so. It said 10 AM, with the third notice reported as sent.
     expect((await s.job(jobId)).job.startsAt).toBe(JOB_START + 2 * HOUR);
-    expect(heard().map((body) => body.match(/moved to (.*)\. Reply/)![1])).toEqual(["Tue, Mar 2 at 12:00 PM", "Tue, Mar 2 at 10:00 AM", "Tue, Mar 2 at 12:00 PM"]);
+    expect(heard().map((body) => body.match(/ to (Tuesday, March 2, at .*?)\. If/)![1])).toEqual(["Tuesday, March 2, at 12 PM", "Tuesday, March 2, at 10 AM", "Tuesday, March 2, at 12 PM"]);
   });
 
   it("never sends a notice that waited once the visit has moved again", async () => {
@@ -162,16 +162,16 @@ describe("what a client is told about when", () => {
     setMockOutage(true);
     await moveTo(s, jobId, JOB_START + 2 * HOUR);
     await flush(s.t);
+    const waiting = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).find((row) => row.obligationId !== undefined)!);
+    expect(["queued", "held"]).toContain(waiting.status);
     // The office moves the visit again and calls the client themselves, so no second notice is asked for.
     await moveTo(s, jobId, JOB_START + 4 * HOUR, false);
     setMockOutage(false);
-    const waiting = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).find((row) => row.dedupeKey.startsWith("calendar-move:"))!);
-    expect(["queued", "held"]).toContain(waiting.status);
     vi.advanceTimersByTime(HOUR);
     await s.t.action(internal.messaging.deliver, { messageId: waiting._id });
     await flush(s.t);
     expect(heard()).toEqual([]);
-    expect(await s.t.run(async (ctx) => ctx.db.get(waiting._id))).toMatchObject({ status: "not_sent", problem: "The visit moved again before this went." });
+    expect(await s.t.run(async (ctx) => ctx.db.get(waiting._id))).toMatchObject({ status: "not_sent", refusal: "overtaken" });
   });
 
   it("says every time to a client, and back to the cleaner, on the clock of the visit's own address", async () => {
@@ -184,7 +184,7 @@ describe("what a client is told about when", () => {
     const { preview } = await moveTo(s, a.jobId, JOB_START + 2 * HOUR);
     await flush(s.t);
     expect(preview.commitments).toContain("The client was told Tue, Mar 2 at 11:00 AM EST.");
-    expect(heard()).toEqual(["Alpha Cleaning: your standard visit on Tue, Mar 2 at 11:00 AM has moved to Tue, Mar 2 at 1:00 PM EST. Reply to this message with any questions."]);
+    expect(heard()).toEqual([expect.stringContaining("Your standard visit has moved from Tuesday, March 2, at 11 AM EST to Tuesday, March 2, at 1 PM EST.")]);
 
     await s.t.mutation(api.links.acceptOffer, { token: linkFor(PHONES.Lena, "offer") });
     await flush(s.t);

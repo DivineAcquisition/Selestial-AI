@@ -6,6 +6,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { MemberAccess } from "./builders";
+import { isRuleKey, RULES, type RuleKey } from "./notices/catalog";
 import { qualityTaskHidden } from "./quality/cases";
 import { AGENT_PROFILES } from "./departments";
 import { actionDef } from "./permissionCatalog";
@@ -178,6 +179,20 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
 
     if (event.type.startsWith("prospector.")) {
       text = PROSPECTOR_WORDS[event.type] ?? null;
+    } else if (event.type.startsWith("notice.")) {
+      // A notice's own message is listed as a message. Here is only what a person did about it, or why nobody was told.
+      const rule = typeof data.rule === "string" && isRuleKey(data.rule) ? RULES[data.rule].label : "A notice";
+      const about = subject.table === "jobs" ? ` for ${await visit(subject.id)}` : "";
+      if (subject.table === "jobs") ref = { kind: "job", id: subject.id };
+      const told = event.actor.kind === "member" && data.reason === "told_by_person";
+      text =
+        {
+          met: told ? `told them another way: “${rule}”${about}` : `left “${rule}” to who already has it${about}`,
+          blocked: data.reason === "not_chosen" ? `chose not to send “${rule}”${about}` : `could not send “${rule}”${about}${isRuleKey(String(data.rule)) && RULES[data.rule as RuleKey].critical ? ", and asked a person" : ""}`,
+          failed: `could not get “${rule}” to them${about}`,
+          unknown: `doesn't know whether “${rule}” reached them${about}`,
+          awaiting_approval: `wrote “${rule}”${about} and is waiting for approval`,
+        }[what] ?? null;
     } else if (subject.table === "jobs") {
       ref = { kind: "job", id: subject.id };
       const label = await visit(subject.id);

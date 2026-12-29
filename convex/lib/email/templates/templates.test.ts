@@ -3,13 +3,15 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { AGENTS } from "../../statuses";
-import { action, renderEmail, safeAccent, TOKENS, webAddress } from "../kit";
+import { action, POWERED_BY, renderEmail, safeAccent, TOKENS, webAddress } from "../kit";
 import { bookingConfirmationEmail, conversationEmail } from "./company";
 import { PREVIEWS, SAMPLE_BRAND } from "./gallery";
 import { activationEmail, agentApprovalEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
 import { AGENT_FACES } from "./shared";
 
 const ORIGIN = "https://app.selestial.test";
+/** The previews that are to a customer, rather than to an applicant. */
+const CUSTOMERS = ["booking", "proposal"];
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 const visible = (html: string) =>
   html
@@ -63,7 +65,16 @@ describe("every email in the gallery", () => {
 
       it("says why the person got it, and who it's from", () => {
         if (preview.kind === "company") {
-          expect(mail.text).toContain(`${SAMPLE_BRAND.name} · sent via Selestial`);
+          // A customer's email carries the small attribution once; an applicant's still says how it was sent.
+          if (CUSTOMERS.includes(preview.id)) {
+            expect(mail.text).toContain(SAMPLE_BRAND.name);
+            expect(mail.text.split("\n").filter((line) => line.trim() === POWERED_BY)).toHaveLength(1);
+            expect(visible(mail.html).split(POWERED_BY)).toHaveLength(2);
+            expect(mail.text).not.toContain("sent via Selestial");
+          } else {
+            expect(mail.text).toContain(`${SAMPLE_BRAND.name} · sent via Selestial`);
+            expect(mail.text).not.toContain(POWERED_BY);
+          }
           expect(mail.text).not.toContain("Software for cleaning companies");
         } else {
           expect(mail.text).toContain("Selestial");
@@ -171,7 +182,7 @@ describe("safety", () => {
   });
 
   it("turns a company logo address that isn't https into the company's name as text", () => {
-    const { html } = renderEmail({ identity: { kind: "company", name: "Alpha", logoUrl: "javascript:x", viaSelestial: true }, preheader: "Hi there friend", blocks: [], footer: { reason: "Because." } });
+    const { html } = renderEmail({ identity: { kind: "company", name: "Alpha", logoUrl: "javascript:x", attribution: "via" }, preheader: "Hi there friend", blocks: [], footer: { reason: "Because." } });
     expect(html).not.toContain("<img");
     expect(html).toContain(">Alpha</span>");
   });
