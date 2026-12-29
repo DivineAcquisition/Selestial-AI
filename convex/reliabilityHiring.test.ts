@@ -172,6 +172,20 @@ describe("Reliability: hiring", () => {
     expect(emailsTo(MARIA)).toHaveLength(0);
   });
 
+  it("removes every applicant's details on the day they are due, however many are", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 230; i += 1) {
+        const applicantId = await ctx.db.insert("applicants", { companyId: s.companyId, name: `Old ${i}`, email: `old${i}@example.test`, createdAt: 1 });
+        await ctx.db.insert("applications", { companyId: s.companyId, applicantId, needId: s.needId, source: "indeed", appliedAt: 1, stage: "closed", contact: { status: "direct", address: `old${i}@example.test`, evidence: [] }, facts: [], followUpsSent: 0, retainUntil: Date.now() - 1, createdAt: 1 });
+      }
+    });
+    await s.t.mutation(internal.recruiter.retention, {});
+    await flush(s.t);
+    const kept = await s.t.run(async (ctx) => (await ctx.db.query("applicants").collect()).filter((row) => row.email !== undefined).length);
+    expect(kept).toBe(0);
+  });
+
   // ── Reminders on a busy platform ─────────────────────────────────────────────────────────────
 
   it("reminds a new applicant however many old unanswered invitations there are", async () => {

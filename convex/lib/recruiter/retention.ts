@@ -57,12 +57,15 @@ export async function redactApplicant(ctx: MutationCtx, applicantId: Id<"applica
   return { ok: true };
 }
 
-/** Run on a schedule: removes personal data whose retention date has passed. */
-export async function redactDue(ctx: MutationCtx, now: number): Promise<number> {
+/** How many applications one step removes details from. */
+const REDACT_PAGE = 100;
+
+/** Run on a schedule: removes personal data whose retention date has passed. `more`: others are due too, and go in the next step. */
+export async function redactDue(ctx: MutationCtx, now: number): Promise<{ done: number; more: boolean }> {
   const due = await ctx.db
     .query("applications")
     .withIndex("by_retainUntil", (q) => q.gt("retainUntil", 0).lt("retainUntil", now))
-    .take(100);
+    .take(REDACT_PAGE);
   for (const application of due) {
     await redactApplication(ctx, application, SYSTEM);
     const others = await ctx.db
@@ -72,5 +75,7 @@ export async function redactDue(ctx: MutationCtx, now: number): Promise<number> 
     // The person's own row goes once none of their applications still holds anything.
     if (others.every((row) => row._id === application._id || row.redactedAt)) await redactApplicant(ctx, application.applicantId, SYSTEM);
   }
-  return due.length;
+  // Everything looked at has lost its date, so the next step reads others; if one ever kept it, this stops instead of going round.
+  const left = due[0] ? (await ctx.db.get(due[0]._id))?.retainUntil : undefined;
+  return { done: due.length, more: due.length === REDACT_PAGE && left === undefined };
 }

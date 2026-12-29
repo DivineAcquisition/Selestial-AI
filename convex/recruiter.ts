@@ -333,7 +333,14 @@ export const interviewReminders = internalMutation({
       await automate(ctx, applicationId);
     }),
 });
-export const retention = internalMutation({ args: {}, handler: async (ctx) => redactDue(ctx, Date.now()) });
+export const retention = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const { done, more } = await redactDue(ctx, Date.now());
+    if (more) await ctx.scheduler.runAfter(0, internal.recruiter.retention, {});
+    return done;
+  },
+});
 
 // ── Background work: runs and summaries ─────────────────────────────────────────────────────────────
 
