@@ -1,187 +1,178 @@
 "use client";
 
 /**
- * Everything filed for a client, read from the records that own it: agreements and proposals from
- * Company Agreements, with their versions, signing and term; and supporting files. Each row opens its
- * own record, whose access rules decide who sees it. A document is called signed only when its record
- * says so, and how it was signed is shown in the record's own words.
+ * A client's papers: the agreement that matters now drawn as the paper it is, the rest under it, then their files. Read from the
+ * records that own them, so each opens its own record, whose access rules decide who sees it. A document is called signed only
+ * when its record says so, and how it was signed is said in the record's own words.
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { Choice, FOCUS, IconTile, Line, plainText, PRESS, WHITE } from "@/components/app/agreements/look";
+import { signingsOf } from "@/components/app/agreements/overview";
+import { SmallPaper } from "@/components/app/agreements/paper";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { Download, FileText, Paperclip, Plus } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { CalendarEndIcon, Download, FileText, Paperclip, PenIcon, Plus, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
-import { agreementPath, CATEGORY, LIFECYCLE, PROVENANCE, WORKFLOW, type Tone } from "@/lib/app/agreements";
-import { EmptyState } from "@/components/app/agentic";
+import { howOften, priceOf, sayStanding, shortDay } from "@/lib/app/agreement-words";
+import { agreementPath, CATEGORY, PROVENANCE } from "@/lib/app/agreements";
+import { openInNewTab } from "@/lib/app/new-tab";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Card } from "./bits";
-import type { Profile } from "./profile";
 import { SUPPORTING_KINDS } from "../../../../convex/lib/agreements/catalog";
-import { openInNewTab } from "@/lib/app/new-tab";
+import type { Profile } from "./profile";
 
 type Docs = NonNullable<ReturnType<typeof useQuery<typeof api.clientDocuments.documents>>>;
 type Agreement = Docs["agreements"][number];
 
-const TONE: Record<Tone, "outline" | "info" | "warning" | "success" | "error"> = { neutral: "outline", info: "info", warning: "warning", success: "success", error: "error" };
 const SOON_DAYS = 60;
-
-function daysBetween(from: string, to: string) {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-}
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** Signed is the record's word only: a signed one with a record of how. */
+const isSigned = (a: Agreement) => a.workflow === "signed" && a.provenance !== "unsigned";
 
 export function DocumentsTab({ profile }: { profile: Profile }) {
   const { companyId } = useCompany();
   const docs = useQuery(api.clientDocuments.documents, { companyId, customerId: profile.id });
   const [showOld, setShowOld] = useState(false);
-  if (docs === undefined) return <Skeleton className="h-80 rounded-2xl" />;
+  if (docs === undefined) return <Skeleton className="h-80 rounded-3xl" aria-busy />;
+  const { today } = docs;
   const current = docs.agreements.filter((a) => !a.archived && a.lifecycle !== "superseded");
   const old = docs.agreements.filter((a) => a.archived || a.lifecycle === "superseded");
-  const dates = current.flatMap((a) => [a.renewalOn ? { a, on: a.renewalOn, what: "Renewal" } : null, a.expiresOn ? { a, on: a.expiresOn, what: "Ends" } : null]).filter((row): row is { a: Agreement; on: string; what: string } => row !== null);
-  const upcoming = dates.filter((d) => daysBetween(docs.today, d.on) <= SOON_DAYS).sort((x, y) => x.on.localeCompare(y.on));
-  const fileExpiring = docs.files.filter((f) => f.expiresOn && daysBetween(docs.today, f.expiresOn) <= SOON_DAYS);
+  // What needs this person is drawn first; then what is in force; then the newest.
+  const first = current.find((a) => a.standing.yours) ?? current.find((a) => a.standing.kind === "with_signer" || isSigned(a)) ?? current[0];
+  const rest = current.filter((a) => a !== first);
+  const coming = [
+    ...current.flatMap((a) => [a.renewalOn ? { key: `${a.id}:renews`, on: a.renewalOn, title: a.title, words: "Decide on renewal", href: agreementPath(a.id) } : null, a.expiresOn ? { key: `${a.id}:ends`, on: a.expiresOn, title: a.title, words: "Ends", href: agreementPath(a.id) } : null]),
+    ...docs.files.map((file) => (file.expiresOn ? { key: file.id, on: file.expiresOn, title: file.name, words: "Runs out", href: null } : null)),
+  ]
+    .filter((row) => row !== null)
+    .filter((row) => daysBetween(today, row.on) <= SOON_DAYS)
+    .sort((x, y) => x.on.localeCompare(y.on));
+  const add = (
+    <div className="flex flex-wrap gap-2">
+      <Link href={`/app/agreements/new?customer=${profile.id}`} className={buttonClasses({ variant: "secondary", size: "lg", className: "flex-1 basis-48" })}>
+        <Plus aria-hidden /> New agreement
+      </Link>
+      <Link href={`/app/agreements/new?mode=upload&customer=${profile.id}`} className={buttonClasses({ variant: "outline", size: "lg", className: "flex-1 basis-32 @2xl/main:flex-none" })}>
+        <Upload aria-hidden /> Add a file
+      </Link>
+    </div>
+  );
   return (
-    <div className="grid min-w-0 gap-4">
-      {upcoming.length || fileExpiring.length ? (
-        <section aria-label="Renewals and expiries" className="rounded-2xl border border-warning/30 bg-warning/[0.06] px-4 py-3 text-sm">
-          <p className="font-medium text-strong">Coming up in the next {SOON_DAYS} days</p>
-          <ul className="mt-1 grid gap-1 text-muted-foreground">
-            {upcoming.map((d) => (
-              <li key={`${d.a.id}:${d.what}`}>
-                {d.what} {daysBetween(docs.today, d.on) < 0 ? "was due" : "on"} {d.on}:{" "}
-                <Link href={agreementPath(d.a.id)} className="text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
-                  {d.a.title}
-                </Link>
-              </li>
-            ))}
-            {fileExpiring.map((f) => (
-              <li key={f.id}>
-                {f.name} {daysBetween(docs.today, f.expiresOn!) < 0 ? "expired" : "expires"} on {f.expiresOn}
+    <div className="grid min-w-0 gap-5">
+      <section aria-label="Agreements" className={cn("grid gap-5 rounded-3xl p-4 @2xl/main:p-6", WHITE)}>
+        {first ? <Paper a={first} today={today} /> : <Line icon={PenIcon} className="border-0 bg-transparent px-0 shadow-none" title="No agreements yet" detail={`One made for ${profile.name} or one of their places shows here, with its versions and signing.`} />}
+        {coming.length ? (
+          <ul aria-label={`Coming up in the next ${SOON_DAYS} days`} className="grid gap-2">
+            {coming.map((row) => (
+              <li key={row.key}>
+                <Soon {...row} today={today} />
               </li>
             ))}
           </ul>
-        </section>
-      ) : null}
-
-      <Card
-        title="Agreements and proposals"
-        action={
-          <Link href={`/app/agreements/new?customer=${profile.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-300">
-            <Plus className="size-4" aria-hidden /> New agreement
-          </Link>
-        }
-      >
-        {current.length === 0 ? (
-          <EmptyState title="No agreements" detail={<>Agreements linked to {profile.name}or one of their properties appear here, with their versions and signing.</>} />
-        ) : (
-          <ul className="grid gap-3">
-            {current.map((a) => (
-              <AgreementRow key={a.id} a={a} today={docs.today} />
+        ) : null}
+        {rest.length ? (
+          <ul aria-label="Other agreements" className="grid gap-2">
+            {rest.map((a) => (
+              <li key={a.id}>
+                <Row a={a} today={today} />
+              </li>
             ))}
           </ul>
-        )}
+        ) : null}
+        {add}
         {old.length ? (
-          <div className="mt-4">
-            <button type="button" className="text-sm font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-300" aria-expanded={showOld} onClick={() => setShowOld((v) => !v)}>
-              {showOld ? "Hide" : "Show"} {old.length} replaced or archived
+          <div>
+            <button type="button" className={cn("min-h-9 text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300", FOCUS)} aria-expanded={showOld} onClick={() => setShowOld((value) => !value)}>
+              {showOld ? "Hide" : "Show"} {old.length} replaced or put away
             </button>
             {showOld ? (
-              <ul className="mt-3 grid gap-3 opacity-80">
+              <ul className="mt-2 grid gap-2">
                 {old.map((a) => (
-                  <AgreementRow key={a.id} a={a} today={docs.today} />
+                  <li key={a.id}>
+                    <Row a={a} today={today} />
+                  </li>
                 ))}
               </ul>
             ) : null}
           </div>
         ) : null}
-        <p className="mt-4 text-xs text-muted-foreground">Only agreements your role may read are listed. Each version, its signing history and the signed copy are on the agreement&apos;s own page.</p>
-      </Card>
+        <p className={plainText}>Only agreements your role may read are listed.</p>
+      </section>
 
-      <Card title="Files">
-        {docs.files.length === 0 ? <p className="text-sm text-muted-foreground">No files filed for this client or their properties.</p> : <Files files={docs.files} today={docs.today} />}
-      </Card>
+      <section aria-label="Files" className={cn("rounded-3xl p-4 @2xl/main:p-6", WHITE)}>
+        <h3 className="text-lg font-semibold tracking-[-0.03em] text-strong">Files</h3>
+        {docs.files.length === 0 ? <p className={cn(plainText, "mt-1")}>No files for this client or their places yet.</p> : <Files files={docs.files} today={today} />}
+      </section>
     </div>
   );
 }
 
-function AgreementRow({ a, today }: { a: Agreement; today: string }) {
-  const workflow = WORKFLOW[a.workflow];
-  const lifecycle = LIFECYCLE[a.lifecycle];
-  const provenance = PROVENANCE[a.provenance];
-  // Signed is the record's word only: a signed workflow with a provenance that says how.
-  const signed = a.workflow === "signed" && a.provenance !== "unsigned";
+function Soon({ on, title, words, href, today }: { on: string; title: string; words: string; href: string | null; today: string }) {
+  const late = daysBetween(today, on) < 0;
+  const says = `${words} ${late ? "was due " : ""}${shortDay(on, today)}`;
+  return href ? <Choice icon={CalendarEndIcon} title={says} detail={title} href={href} /> : <Line icon={CalendarEndIcon} bad={late} title={late ? `Ran out ${shortDay(on, today)}` : says} detail={title} />;
+}
+
+/** The dates and the record behind it, a short line each. */
+function factsOf(a: Agreement, today: string): string[] {
+  const signed = isSigned(a);
+  return [
+    `${a.type === a.title ? "Version" : `${a.type}, version`} ${a.version}${a.signedVersion && a.signedVersion !== a.version ? `. Version ${a.signedVersion} is the signed one` : ""}`,
+    a.properties.length ? a.properties.join(", ") : null,
+    a.effectiveOn ? `${a.effectiveOn > today ? "Starts" : "Began"} ${shortDay(a.effectiveOn, today)}${a.expiresOn ? `, until ${shortDay(a.expiresOn, today)}` : ""}` : a.expiresOn ? `Until ${shortDay(a.expiresOn, today)}` : null,
+    signed ? PROVENANCE[a.provenance]?.label : a.signing ? `${a.signing.signers.filter((s) => s.status === "signed").length} of ${a.signing.signers.length} signed` : null,
+  ].filter((row): row is string => Boolean(row));
+}
+
+/** The one that matters now, as its paper. */
+function Paper({ a, today }: { a: Agreement; today: string }) {
+  const { timezone } = useCompany();
+  const said = sayStanding(a.standing, today, timezone);
   return (
-    <li className="rounded-xl border border-border px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <Link href={agreementPath(a.id)} className="font-medium text-strong underline-offset-4 hover:underline">
-            {a.title}
-          </Link>
-          <p className="text-xs text-muted-foreground">
-            {a.type} · {CATEGORY[a.category] ?? a.category} · version {a.version}
-            {a.signedVersion && a.signedVersion !== a.version ? ` · version ${a.signedVersion} is the signed one` : ""}
-            {a.properties.length ? ` · ${a.properties.join(", ")}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {workflow ? (
-            <Badge variant={TONE[workflow.tone]} size="sm" title={workflow.meaning}>
-              {workflow.label}
-            </Badge>
-          ) : null}
-          {lifecycle && a.lifecycle !== "none" ? (
-            <Badge variant={TONE[lifecycle.tone]} size="sm">
-              {lifecycle.label}
-            </Badge>
-          ) : null}
-        </div>
+    <div className="grid items-center gap-5 @2xl/main:grid-cols-[auto_minmax(0,1fr)] @2xl/main:gap-8">
+      <Link href={agreementPath(a.id)} aria-label={`Open ${a.title}`} className={cn("justify-self-center rounded-2xl transition-transform hover:-translate-y-px motion-reduce:transition-none motion-reduce:hover:translate-y-0", FOCUS)}>
+        <SmallPaper size="lg" tilt={-1.8} over={howOften(a.money.frequency) ?? a.type} figure={priceOf(a.money)?.figure ?? null} signings={signingsOf(a)} />
+      </Link>
+      <div className="min-w-0">
+        <p className="truncate text-sm text-muted-foreground">{a.title}</p>
+        <p className={cn("text-2xl leading-tight font-semibold tracking-[-0.04em] first-letter:uppercase", said.bad ? "text-destructive-foreground" : "text-strong")}>{said.say}</p>
+        <p className="mt-0.5 text-base text-muted-foreground first-letter:uppercase">{said.sub}</p>
+        <ul className="mt-3 grid gap-0.5 text-sm text-muted-foreground">
+          {factsOf(a, today).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+          {a.next && isSigned(a) && a.next !== "Signed." ? <li className="mt-1 font-medium text-strong">{a.next}</li> : null}
+        </ul>
+        <Link href={agreementPath(a.id)} className={buttonClasses({ variant: a.standing.yours ? "primary" : "outline", className: "mt-4" })}>
+          {a.standing.yours ? said.act : "Open it"}
+        </Link>
       </div>
-      {a.next ? <p className="mt-2 text-sm text-strong">{a.next}</p> : null}
-      <dl className="mt-2 grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-3">
-        {signed && provenance ? (
-          <div>
-            <dt className="sr-only">Signature</dt>
-            <dd title={provenance.meaning}>{provenance.label}</dd>
-          </div>
-        ) : null}
-        {a.signing && !signed ? (
-          <div>
-            <dt className="sr-only">Signers</dt>
-            <dd>
-              {a.signing.signers.filter((s) => s.status === "signed").length} of {a.signing.signers.length} signers signed
-            </dd>
-          </div>
-        ) : null}
-        {a.effectiveOn ? (
-          <div>
-            <dt className="inline">From </dt>
-            <dd className="inline">{a.effectiveOn}</dd>
-          </div>
-        ) : null}
-        {a.renewalOn ? (
-          <div>
-            <dt className="inline">Renewal </dt>
-            <dd className={cn("inline", daysBetween(today, a.renewalOn) <= SOON_DAYS && "font-medium text-warning-foreground")}>
-              {a.renewalOn}
-              {daysBetween(today, a.renewalOn) <= SOON_DAYS ? " · soon" : ""}
-            </dd>
-          </div>
-        ) : null}
-        {a.expiresOn ? (
-          <div>
-            <dt className="inline">Ends </dt>
-            <dd className="inline">{a.expiresOn}</dd>
-          </div>
-        ) : null}
-      </dl>
-    </li>
+    </div>
+  );
+}
+
+function Row({ a, today }: { a: Agreement; today: string }) {
+  const { timezone } = useCompany();
+  const said = sayStanding(a.standing, today, timezone);
+  return (
+    <Link href={agreementPath(a.id)} className={cn("flex min-w-0 items-center gap-4 rounded-2xl p-3", PRESS)}>
+      <SmallPaper size="sm" figure={priceOf(a.money)?.figure ?? null} signings={signingsOf(a)} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-base font-semibold tracking-[-0.02em] text-strong">{a.title}</span>
+        <span className={cn("block text-sm font-medium first-letter:uppercase", said.bad ? "text-destructive-foreground" : a.standing.yours ? "text-brand-700 dark:text-brand-300" : "text-muted-foreground")}>{said.say}</span>
+        <span className="block text-sm text-muted-foreground">
+          {CATEGORY[a.category] ?? a.category}. {factsOf(a, today).join(". ")}
+        </span>
+        {a.next && isSigned(a) && a.next !== "Signed." ? <span className="mt-0.5 block text-sm font-medium text-strong">{a.next}</span> : null}
+      </span>
+    </Link>
   );
 }
 
@@ -191,37 +182,30 @@ function Files({ files, today }: { files: Docs["files"]; today: string }) {
   const { busy, error, run } = useRun();
   return (
     <>
-      <ul className="divide-y divide-border">
-        {files.map((f) => (
-          <li key={f.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
-            {f.kind === "agreement" ? <FileText className="size-4 text-muted-foreground" aria-hidden /> : <Paperclip className="size-4 text-muted-foreground" aria-hidden />}
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-strong">{f.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {f.kind === "agreement" ? "Agreement file" : (SUPPORTING_KINDS.find((k) => k.key === f.supportingKind)?.label ?? "Supporting file")} · {f.about} · {Math.max(1, Math.round(f.size / 1024))} KB
-                {f.expiresOn ? ` · ${daysBetween(today, f.expiresOn) < 0 ? "expired" : "expires"} ${f.expiresOn}` : ""}
+      <ul className="mt-1 divide-y divide-[rgb(33_26_53/.08)] dark:divide-white/10">
+        {files.map((file) => (
+          <li key={file.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+            <IconTile icon={file.kind === "agreement" ? FileText : Paperclip} />
+            <div className="min-w-0 flex-1 basis-40">
+              <p className="truncate font-semibold text-strong">{file.name}</p>
+              <p className="text-muted-foreground">
+                {file.kind === "agreement" ? "Agreement file" : (SUPPORTING_KINDS.find((kind) => kind.key === file.supportingKind)?.label ?? "Supporting file")}, {file.about}, {Math.max(1, Math.round(file.size / 1024))} KB
+                {file.expiresOn ? `. ${daysBetween(today, file.expiresOn) < 0 ? "Ran out" : "Runs out"} ${shortDay(file.expiresOn, today)}` : ""}
               </p>
             </div>
-            {f.agreementId ? (
-              <Link href={agreementPath(f.agreementId)} className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-300">
+            {file.agreementId ? (
+              <Link href={agreementPath(file.agreementId)} className="inline-flex min-h-9 items-center font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">
                 Open agreement
               </Link>
             ) : null}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() =>
-                void run(() => openInNewTab(async () => (await download({ companyId, fileId: f.id as Id<"agreementFiles"> })).url))
-              }
-            >
+            <Button size="sm" variant="outline" disabled={busy} aria-label={`Download ${file.name}`} onClick={() => void run(() => openInNewTab(async () => (await download({ companyId, fileId: file.id as Id<"agreementFiles"> })).url))}>
               <Download aria-hidden /> Download
             </Button>
           </li>
         ))}
       </ul>
       <FormError message={error} />
-      <p className="mt-3 text-xs text-muted-foreground">Downloads are recorded. A file is never marked verified or signed here; its agreement says what was checked.</p>
+      <p className={cn(plainText, "mt-3")}>Downloads are recorded. A file is never marked verified or signed here: its agreement says what was checked.</p>
     </>
   );
 }

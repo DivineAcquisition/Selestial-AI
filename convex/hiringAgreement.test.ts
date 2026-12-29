@@ -252,8 +252,12 @@ describe("what the approval doesn't cover", () => {
   it("adds no signature once it is stopped: the worker's stands, and the Owner signs that one by hand", async () => {
     const s = await automatic();
     const { applicationId, email, token } = await hired(s, "midway@example.test");
+    const page = async () => s.as.query(api.companyAgreements.get, { companyId: s.companyId, agreementId: (await all(s, "agreements"))[0]._id });
+    // On the agreement's own page it is with the worker, and nobody is asked for the signature given ahead.
+    expect(await page()).toMatchObject({ signedAhead: true, standing: { kind: "with_signer", who: "Dana Reyes" } });
     await s.as.mutation(api.hiringAgreement.stop, target(s));
     expect(await signAsWorker(s, token)).toEqual({ complete: false });
+    expect(await page()).toMatchObject({ signedAhead: true, standing: { kind: "your_signature" } });
     expect((await signatures(s))[OWNER]).toBeNull();
     expect((await signatures(s))[email]).toMatchObject({ typedName: "Dana Reyes" });
     await s.t.mutation(internal.hiringPath.check, { applicationId });
