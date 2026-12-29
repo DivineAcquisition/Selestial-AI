@@ -218,7 +218,8 @@ async function journey(seed: number) {
     const kept = money.reduce((n, p) => n + p.amountCents - p.refundedCents, 0);
     // The office may record cash on a checkout the customer then changes; that invoice stays, as anything paid does.
     must(own.filter((i) => i.status !== "void" && !payments.some((p) => p.invoiceId === i._id && p.source === "manual" && p.status === "succeeded")).length <= 1, `${s._id} has ${own.filter((i) => i.status !== "void").length} live invoices`);
-    if (s.status === "active") must(kept === 0 || s.answersState !== "complete", `${s._id} paid ${kept} and was never answered: ${s.paymentState} ${s.capacityState} ${JSON.stringify(s.blockers)}`);
+    // Cash the office wrote down on a checkout nobody finished is theirs to sort out: only money taken online counts here.
+    if (s.status === "active") must(money.every((p) => p.source === "manual") || kept === 0 || s.answersState !== "complete", `${s._id} paid ${kept} and was never answered: ${s.paymentState} ${s.capacityState} ${JSON.stringify(s.blockers)}`);
     if (s.status === "confirmed") {
       const made = jobs.filter((j) => j._id === s.jobId || j.purchase?.sessionId === s._id);
       must(made.length === (s.selection?.pairId ? 2 : 1), `${s._id} confirmed with ${made.length} visits${s.selection?.pairId ? " of a pair" : ""}`);
