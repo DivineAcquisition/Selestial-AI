@@ -29,6 +29,17 @@ vi.mock("./lib/dispatch/delivery", async (original) => {
   return { ...real, afterMessageFailed: async (...args: Parameters<typeof real.afterMessageFailed>) => { if (args[1].companyId === broken.companyId) throw new Error("A record this needs is missing."); return real.afterMessageFailed(...args); } };
 });
 
+// The same for the application link a hiring reminder needs, and for the applicants whose interview reminder was looked at.
+const reminded = vi.hoisted(() => [] as string[]);
+vi.mock("./lib/recruiter/links", async (original) => {
+  const real = await original<typeof import("./lib/recruiter/links")>();
+  return { ...real, liveApplicantLink: async (...args: Parameters<typeof real.liveApplicantLink>) => { if (args[1].companyId === broken.companyId) throw new Error("A record this needs is missing."); return real.liveApplicantLink(...args); } };
+});
+vi.mock("./lib/recruiter/act", async (original) => {
+  const real = await original<typeof import("./lib/recruiter/act")>();
+  return { ...real, automate: async (...args: Parameters<typeof real.automate>) => { reminded.push(args[1]); return real.automate(...args); } };
+});
+
 describe("approvals nobody decided in time", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -369,4 +380,54 @@ describe("one company with a lot of work", () => {
     await runSteps(t, { "googleAds:sweepConversions": internal.googleAds.sweepConversions, "googleAds:companyConversions": internal.googleAds.companyConversions });
     expect(await t.run((ctx) => ctx.db.query("googleConversions").collect())).toMatchObject([{ companyId: companies[3], status: "queued", valueCents: 16000 }]);
   });
+});
+
+describe("one company whose record is broken", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    broken.companyId = null;
+  });
+
+  /** The steps of their own that a page which failed asked for. Alpha's fails again there, where staff see it. */
+  const eachAlone = async (t: T) => {
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions().catch(() => undefined);
+  };
+  /** Alpha, whose record the test breaks, and Bravo, which comes after it. */
+  const two = async (t: T) => [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")] as const;
+  const customerOf = async (t: T, companyId: Id<"companies">) => (await rows(t, "customers", 1, () => ({ companyId, name: "Dana Reed", kind: "home", email: "dana@example.com", status: "active", createdAt: NOW })))[0]!;
+
+  it("doesn't stop team earnings from being worked out for everyone else", async () => {
+    const t = start();
+    const [alpha, bravo] = await two(t);
+    const visit = async (companyId: Id<"companies">, as: typeof alpha.as, startsAt: number) => {
+      const cleanerId = await dispatchCleaner(as, companyId, "Rosa", { shareBps: 5000 });
+      const jobId = await dispatchJob(as, companyId, await dispatchPlace(as, companyId), {});
+      await t.run(async (ctx) => {
+        await ctx.db.patch(jobId, { status: "completed", startsAt, endsAt: startsAt + 2 * HOUR });
+        for (const row of await ctx.db.query("assignments").withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", jobId)).collect()) await ctx.db.delete(row._id);
+        await ctx.db.insert("assignments", { companyId, jobId, cleanerId, status: "accepted", scope: "x", payCents: 12000, offeredAt: startsAt - DAY, respondBy: startsAt, respondedAt: startsAt - DAY, role: "lead", checkIn: { at: startsAt }, completion: { submittedAt: startsAt + 2 * HOUR, incomplete: false } });
+      });
+      return jobId;
+    };
+    await visit(alpha.companyId, alpha.as, NOW - 2 * DAY);
+    const jobId = await visit(bravo.companyId, bravo.as, NOW - DAY);
+    await t.run((ctx) => ctx.db.delete(alpha.companyId));
+    await t.mutation(internal.teamPay.sweep, {});
+    await eachAlone(t);
+    expect(await t.run((ctx) => ctx.db.query("earnings").collect())).toMatchObject([{ companyId: bravo.companyId, jobId }]);
+  });
+
+  /** Someone invited to apply three weeks ago whose link has closed. */
+  const invited = async (t: T, companyId: Id<"companies">, invitedAt: number) => {
+    const createdBy = (await t.run((ctx) => ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first()))!._id;
+    const [applicantId] = await rows(t, "applicants", 1, () => ({ companyId, name: "Lee Wong", createdAt: NOW }));
+    const [needId] = await rows(t, "hiringNeeds", 1, () => ({ companyId, title: "House Cleaner", titleAliases: [], responsibilities: "Clean", serviceTypes: [], location: "Austin", coverageAreas: [], requiredAvailability: "", requiredSkills: [], engagement: "contractor", openings: 1, questions: [], criteria: [], status: "open", createdBy, createdAt: NOW }) as never);
+    const [applicationId] = await rows(t, "applications", 1, () => ({ companyId, applicantId: applicantId!, needId: needId!, source: "direct", appliedAt: invitedAt, stage: "invited", contact: { status: "missing", evidence: [] }, facts: [], followUpsSent: 0, invitedAt, createdAt: NOW }) as never);
+    return applicationId!;
+  };
 });
