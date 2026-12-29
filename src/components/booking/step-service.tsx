@@ -204,11 +204,14 @@ function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
               return (
                 <div key={space.id} className={cn("flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5", n > 0 ? "border-[var(--bk-brand)] bg-[rgb(var(--bk-brand-rgb)/0.05)]" : "border-[color:var(--bk-hairline)]")}>
                   <label className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
-                    <Checkbox checked={n > 0} onCheckedChange={(checked) => setSpace(space.id, checked ? 1 : 0)} />
-                    <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{space.label}</span>
-                    <span className="shrink-0 rounded-full border border-[color:var(--bk-hairline)] px-2 py-0.5 text-[10px]">
-                      {money(space.priceCents)}
-                      {space.max > 1 ? " each" : ""}
+                    <Checkbox className="shrink-0" checked={n > 0} onCheckedChange={(checked) => setSpace(space.id, checked ? 1 : 0)} />
+                    {/* On a narrow phone the price goes under the name, so a word is never broken to fit beside it. */}
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-sm font-medium [overflow-wrap:anywhere]">{space.label}</span>
+                      <span className="shrink-0 rounded-full border border-[color:var(--bk-hairline)] px-2 py-0.5 text-[10px]">
+                        {money(space.priceCents)}
+                        {space.max > 1 ? " each" : ""}
+                      </span>
                     </span>
                   </label>
                   {n > 0 && space.max > 1 ? <Stepper value={n} min={0} max={space.max} label={space.label} onChange={(q) => setSpace(space.id, q)} /> : null}
