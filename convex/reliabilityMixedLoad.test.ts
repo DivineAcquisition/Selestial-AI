@@ -5,7 +5,7 @@
  * and the scheduled jobs run beside them. Every company's books are checked as it goes, then the load stops and whatever was
  * still waiting has to finish.
  *
- *   MIXED_SECONDS=600 MIXED_SEED=7 MIXED_OUT=report.json npx vitest run convex/reliabilityMixedLoad.test.ts --testTimeout=1800000
+ *   MIXED_SECONDS=600 MIXED_SEED=7 MIXED_OUT=report.json npx vitest run convex/reliabilityMixedLoad.test.ts
  *
  * In the ordinary suite it runs a short, small version. Times are of the app's functions in memory on this machine: good for
  * comparing one version with another here, and no measure of Convex's own speed or limits.
@@ -30,7 +30,7 @@ const BIG = SECONDS ? { customers: 500, cleaners: 50, visits: 2000 } : { custome
 const MINUTE = 60_000;
 const DEPOSIT = { id: "deposit", label: "Deposit", kind: "deposit_percent" as const, percent: 25, balanceTerms: "Invoiced after the visit" };
 const SMALL = { owner: "owner-small", account: "Small Shop LLC", name: "Small Shop", handle: "small-shop", color: "#7a3f0f", phone: "(617) 555-0300" };
-vi.setConfig({ testTimeout: 120_000 });
+vi.setConfig({ testTimeout: SECONDS ? SECONDS * 3000 + 600_000 : 120_000 });
 
 let stripe = fakeStripe();
 beforeEach(() => {
