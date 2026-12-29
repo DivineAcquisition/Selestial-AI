@@ -40,7 +40,7 @@ import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onb
 import { settleSetupPurchase } from "./lib/setup/continue";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
-import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, holdsBackNext, monthStart } from "./lib/billing/autoTopUp";
+import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, holdsBackNext, monthStart, refusedEnough } from "./lib/billing/autoTopUp";
 import { cardReadable, cardStatus } from "./lib/billing/card";
 import { createPlatformPortalSession, stripeConfig } from "./lib/finance/stripe";
 import { portalConfiguration, stripePortalUrl } from "./lib/billing/portal";
@@ -1155,7 +1155,7 @@ export const intentAnswered = internalMutation({
     }
     if (intent.automatic && (args.stage === "payment_needed" || args.stage === "failed")) {
       const account = await accountFor(ctx, intent.companyId, intent.env);
-      if (account) await notify(ctx, account, "auto_top_up_failed", args.stage === "payment_needed" ? "An automatic credit top-up couldn't be charged to the card on file. Pay it under Billing, or update the card. Automatic top-ups wait until it is settled." : "An automatic credit top-up didn't go through. Nothing was charged. Check the card on file and the top-up settings.");
+      if (account) await notify(ctx, account, "auto_top_up_failed", args.stage === "payment_needed" ? "An automatic credit top-up couldn't be charged to the card on file. Pay it under Billing, or update the card. Automatic top-ups wait until it is settled." : "An automatic credit top-up didn't go through. Nothing was charged. It is tried again, twice a day at most. Check the card on file and the top-up settings.");
     }
     if (args.stage === "done" || args.stage === "failed") await recordEvent(ctx, { companyId: intent.companyId, type: `billing.${intent.kind}_${args.stage}`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null } });
     if (intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change") {
@@ -1513,7 +1513,7 @@ async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billin
   const month = monthStart(now);
   const rows = await automaticSince(ctx, account, now);
   const holds = rows.map((row) => holdsBackNext(row, { now, window: OPEN_PURCHASE_WINDOW, month }));
-  return { used: rows.filter((row) => row.stage === "done" && row.createdAt >= month).length, holding: holds.includes("owed") ? "owed" : holds.includes("busy") ? "busy" : null };
+  return { used: rows.filter((row) => row.stage === "done" && row.createdAt >= month).length, holding: holds.includes("owed") ? "owed" : holds.includes("busy") || refusedEnough(rows, now) ? "busy" : null };
 }
 
 async function automaticSince(ctx: QueryCtx | MutationCtx, account: Doc<"billingAccounts">, now: number): Promise<Doc<"billingIntents">[]> {

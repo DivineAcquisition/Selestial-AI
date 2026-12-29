@@ -46,7 +46,7 @@ made these worse, and each is repaired, all but the last with a test of its own:
 - One automatic top-up that was never paid held back every later one, also once its invoice was voided.
 - An unpaid automatic top-up, paid by the Owner at the moment billing was being read, could be followed at once by another: the read
   showed the old balance beside the paid invoice. Found on the second and third look. When the invoice was settled is kept now, and
-  the next one waits a week from the first try and 15 minutes from then.
+  the next one waits a week from the first try and an hour from then.
 - A dispute Stripe calls "prevented" read as money kept. Stripe says that too when it refunded the customer, so a refund is refused again.
 - Handing messages back to a reconnected inbox read everything a company wrote in two weeks. It has an index of its own now.
 
@@ -360,7 +360,6 @@ STRESS=2 npx vitest run --config tests/stress/vitest.config.ts
 | An early-user place is released in the middle of a purchase (`reservePlace` keeps an old trial end) | a promised price | a test with an old trial end |
 | An unpaid payment page of a plan doesn't stop a second plan start | both could be paid | the same rule as hosted purchases |
 | A messaging top-up's dispute that arrives before its invoice is matched | the funds aren't held back | a test with the notices the other way round |
-| An automatic top-up billing refuses outright (400) is tried again at every sync | up to 337 tries in 14 days with a stand-in, on the original too | wait a day after a refusal, and tell the Owner |
 | Billing screens use the device's time zone | dates near midnight | compare with the company's |
 | Double charges made before the plan repair | past customers | look for visits cancelled with "Replaced by a change to the plan's series." whose invoice was paid |
 
@@ -393,6 +392,11 @@ needs it. Remove `CONVEX_PROD_DEPLOY_KEY` and keep a test backend's key instead.
 - After releasing, watch: Approvals expiring, the daily retention run, Sales follow-ups going to Owners (leads lost earlier surface
   as "The date to check back with ... has passed"), and new "visit was cancelled" tasks.
 - To go back, revert and deploy. Clear the new optional fields first (`docs/reliability/43-first-trial.md` shows how).
+
+**Released December 29, 2026, 19:13 UTC,** as `4ecc44a7` (#569): backend pushed, 66 of 66 public checks on the live site, health answering,
+no errors reported. The version before it was `22a0f3d3`. A follow-up then changed three things: missed months are drafts (section 6,
+decision 1), an automatic top-up billing refuses is tried at most twice a day (72 tries in 3 days before, with a stand-in), and one paid
+late waits an hour for its credits instead of 15 minutes.
 
 ## 9. Carrying on
 
