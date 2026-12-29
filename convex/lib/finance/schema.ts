@@ -196,8 +196,8 @@ export const connectCollectionValidator = v.object({
   mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), customer: v.string(), bank: v.string(), mandate: v.string(), last4: v.string(), bankName: v.string(),
   /** What the bank is charged: the contractors' pay and `fee`. */
   cents: v.number(),
-  /** The company's transfer fee for this run, and what earlier refused charges cost (connectFees.ts). Selestial's, once the charge clears. */
-  fee: v.object({ cents: v.number(), dueCents: v.number() }),
+  /** On top of the pay (connectFees.ts): the transfer fee, what Stripe charges to pay these contractors, and what earlier runs left. Selestial's, once the charge clears. */
+  fee: v.object({ cents: v.number(), payoutCents: v.number(), dueCents: v.number() }),
   state: literals(COLLECTION_STATES),
   askedAt: v.optional(v.number()), intent: v.optional(v.string()), charge: v.optional(v.string()), clearedAt: v.optional(v.number()),
   /** Contractors are paid from here on, never before. */
@@ -995,7 +995,7 @@ export const financeTables = {
     problem: v.optional(v.string()),
     /** Contractors were paid from a charge the bank later took back. Nothing new runs until an operator records it settled. */
     owedCents: v.optional(v.number()),
-    /** What Stripe charged for this company's refused charges, added to its next run. Set aside while a run carries it. */
+    /** What Stripe charged for this company's refused charges, and for a month no run had paid for, added to its next run. Set aside while a run carries it. */
     feesDueCents: v.optional(v.number()),
     bank: v.optional(v.object({ id: v.string(), mandate: v.string(), last4: v.string(), name: v.string(), addedBy: v.id("members"), addedAt: v.number() })),
     page: v.optional(v.object({ session: v.optional(v.string()), url: v.optional(v.string()), expiresAt: v.optional(v.number()), openedBy: v.id("members") })),
@@ -1015,6 +1015,8 @@ export const financeTables = {
     code: v.optional(v.string()),
     last4: v.optional(v.string()),
     page: v.optional(v.object({ url: v.string(), expiresAt: v.number() })),
+    /** The months ("2027-03") whose $2 this company has been charged for them, by which run, and whether they were really paid in it. */
+    months: v.optional(v.array(v.object({ month: v.string(), batchId: v.id("payReleaseBatches"), paid: v.boolean() }))),
     askedAt: v.number(),
     checkedAt: v.optional(v.number()),
   }).index("by_company_cleaner", ["companyId", "cleanerId"]),

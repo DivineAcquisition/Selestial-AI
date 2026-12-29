@@ -17,7 +17,8 @@ export function ChargeSteps({ charge, fees }: { charge: Charge; fees: string }) 
   const parts = [
     { label: "For your contractors", cents: charge.payCents },
     { label: "Transfer fee", cents: charge.feeCents },
-    ...(charge.dueCents ? [{ label: "What your bank's refused charge cost", cents: charge.dueCents }] : []),
+    { label: "Stripe's cost to pay them", cents: charge.payoutCents },
+    ...(charge.dueCents ? [{ label: "Left from an earlier run", cents: charge.dueCents }] : []),
   ];
   const steps = [
     { when: charge.onWords, what: <><span className="font-semibold tabular-nums">{usd(charge.cents)}</span> is charged to {charge.bank} ending {charge.last4}.</> },

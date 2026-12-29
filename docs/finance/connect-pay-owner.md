@@ -21,7 +21,12 @@ Press **Pay**, check who is in it, and read the three dates. Tick the box and ap
 
 Your contractors always get the full amount.
 
-**What it costs you:** 1% of the run, from $2 to $6, charged with the pay. You see it before you approve. It isn't returned once your bank is charged. If your bank refuses a charge, the $4 that costs is added to your next run.
+**What it costs you**, charged with the pay and shown before you approve:
+
+- **A transfer fee:** 1% of the pay, from $2 to $6.
+- **What Stripe charges to pay your contractors, as it is:** 0.25% of the pay, 25¢ for each contractor, and $2 for each contractor the first time they're paid in a month.
+
+Two contractors owed $580.00 together cost $11.75 the first time in a month and $7.75 after that. Fees aren't returned once your bank is charged. If your bank refuses a charge, the $4 that costs is added to your next run. Now and then $2 is too, when a contractor's pay lands in a month no run had covered.
 
 **Plan for about a week.** To pay people on a Friday, approve the run the Thursday of the week before.
 

@@ -35,17 +35,24 @@ If the bank takes the money back **after** contractors were paid, they keep it. 
 
 ## The fee
 
-The company pays **1% of the contractor pay in a run, from $2 to $6**, charged with the pay and shown before it approves (`convex/lib/finance/connectFees.ts`). It is set so contractor pay never costs Selestial anything.
+The company pays two things on top of the pay, charged with it and shown before it approves (`convex/lib/finance/connectFees.ts`): a **transfer fee** of 1% of the pay, from $2 to $6, and **what Stripe charges to pay the contractors**, passed on as it is. They are set so contractor pay never costs Selestial anything.
 
 | What Stripe charges Selestial | Covered by |
 | --- | --- |
-| Charging the bank: 0.8%, at most $5.00. Kept even if all the pay goes back | The fee, always. It isn't returned once the bank is charged |
-| Confirming a bank when it is connected: $1.50 | What is left of the fee, within the first runs |
+| Charging the bank: 0.8%, at most $5.00. Kept even if all the pay goes back | The transfer fee, always. When very small payments to many people make 1% too little, the fee is what Stripe takes |
+| Confirming a bank when it is connected: $1.50 | What is left of the transfer fee, within the first runs |
+| Sending contractors' pay to their banks: 0.25% and 25¢ each time | Passed on, in every run |
+| Each contractor paid in a month: $2.00 | Passed on, once a month for each of them |
 | A charge the bank refuses: $4.00 | Added to that company's next run |
 | A charge the bank takes back: $15.00 | Added to what the company owes, or to its next run if nobody had been paid |
-| Paying contractors, their accounts and their tax forms: nothing | Their accounts are made with Stripe handling pricing. Stripe says it charges "no Connect fees" for those, and a loss on one is Stripe's |
 
-Prices were read on December 29, 2026. Look again if Stripe changes them. **Check the first Stripe invoice:** Stripe's own pages say contractor accounts made this way are free, but no bill has shown it yet. If they aren't, it is $2 a month for each contractor paid, plus 0.25% and 25¢ for each payout, and the fee has to go up.
+Two contractors owed $580.00: $5.80 and $5.95 the first time in a month, $5.80 and $1.95 after that.
+
+**The $2 a month.** Stripe counts a contractor in the month it sends money to their bank, the bank day after Selestial pays them. A run carries the $2 for the month it expects to pay in, and `connectPayees.months` keeps which run did. When they are really paid, `countMonth` settles it: if the bank was slow and it is another month now, the $2 moves to it, and if no run was charged for that month, it goes on the company's next run. A run whose charge came to nothing never counts.
+
+Fees aren't returned once the bank is charged, even for someone who then isn't paid. Their $2 stays paid for, this month or a later one.
+
+Prices were read on December 29, 2026. Look again if Stripe changes them, and check the first Stripe invoice against this table.
 
 ## Settings (Convex, per deployment)
 
@@ -61,15 +68,35 @@ Prices were read on December 29, 2026. Look again if Stripe changes them. **Chec
 
 On the sandbox backend, `api.stripe.com` must also be listed in `SANDBOX_ALLOWED_HOSTS` (`docs/environments/02-sandbox.md`), or nothing reaches Stripe.
 
-A restricted key needs write access to Customers, Checkout Sessions, PaymentIntents, Refunds, Transfers and Connect accounts, account links and login links, and read access to the rest of those.
+Use a restricted key. From Stripe's permissions reference, for the calls in `stripeConnectPay.ts`:
+
+| Access | For |
+| --- | --- |
+| Write | Customers, Checkout Sessions, PaymentIntents, Charges (refunds are under it), Transfers, connected accounts, account links, login links (`edit_link_write`) |
+| Read | SetupIntents, PaymentMethods, Balance (what Stripe took for a charge) |
+| None | Everything else, payouts above all |
+
+This list hasn't been tried with a real restricted key yet. Try it in the new account's own sandbox first.
+
+## The Stripe account
+
+Contractor accounts are made with `fees.payer` and `losses.payments` both `application`: Selestial answers for them. Stripe says to do so whenever the charge is made on the platform and the money is then transferred, and says of the other way that "the actual behavior can conflict with your settings" (docs.stripe.com/connect/configuration-migration-guide). Until December 29, 2026 this code asked Stripe to answer for them, and this page said they were free. Both were wrong. Nothing was live.
+
+What that means for the account that owns the key:
+
+- **Its Connect platform profile** must accept responsibility for losses on contractor accounts. Selestial never takes money out of one, which is what would make a loss.
+- **Its payouts must be manual.** The company's money sits in this account for two bank days after it clears. Automatic payouts could send it to Selestial's own bank before contractors are paid or it is returned. Only what is above the runs in progress is Selestial's to take out.
+- **Stripe doesn't file these contractors' 1099s.** Who does, Selestial or each cleaning company, is a question for an accountant.
 
 ## Before any real company
 
 - [x] Whether passing other companies' payroll money through Selestial needs a license: the owner says it doesn't (December 29, 2026). Nobody else has confirmed it.
 - [x] Whether Stripe allows this use: the owner says Stripe approved it by giving the platform access (December 29, 2026). It isn't in writing here.
-- [x] Who pays the fees: the company does (above).
-- [ ] A **separate live Stripe account** for contractor pay, with Connect and ACH Direct Debit turned on. Only the owner can open it: Stripe asks for their identity, their bank and their agreement.
-- [ ] Ask Stripe who files the contractors' 1099s.
+- [x] Who pays the fees: the company does, all of them (above).
+- [ ] A **separate live Stripe account** for contractor pay, with Connect and ACH Direct Debit turned on, and set up as above. Only the owner can open it: Stripe asks for their identity, their bank and their agreement.
+- [ ] Stripe's written approval **for that account**. A new account doesn't inherit any status from another one.
+- [ ] Who files the contractors' 1099s. Stripe doesn't.
+- [ ] A full review of the code that collects, pays and returns money, by someone who didn't write it.
 - [ ] Selestial can cover a run that bounces after contractors are paid, and there is an agreement that lets it collect from the company.
 - [ ] Terms and the privacy notice cover it.
 
@@ -91,7 +118,7 @@ Never reverse a contractor's transfer to cover a bounced charge. If someone reve
 
 Checked against **real Stripe test mode** on December 29, 2026, with this code: one $580 charge, a contractor paid $350 from exactly that charge, $230 returned for one paused midway, and no second charge, payment or return when three workers asked again at once. Also: a charge that bounces for too little money, a closed account and an unauthorized debit, and Stripe refusing more than was left of a charge.
 
-**A whole run on the sandbox backend** (`terrific-avocet-835`), the same day, with a made-up company, two made-up contractors and Stripe's test money. The deployed code and its own timers did the work: $585.80 charged once ($580.00 of pay and a $5.80 fee), the charge cleared in about a minute, the hold was set for 9:00 in New York two bank days later, and $350.00 and $230.00 were paid from exactly that charge. Stripe took $4.69, so $1.11 of the fee was left.
+**A whole run on the sandbox backend** (`terrific-avocet-835`), the same day, with a made-up company, two made-up contractors and Stripe's test money. The deployed code and its own timers did the work: $585.80 charged once ($580.00 of pay and a $5.80 fee), the charge cleared in about a minute, the hold was set for 9:00 in New York two bank days later, and $350.00 and $230.00 were paid from exactly that charge. Stripe took $4.69. The run was charged the earlier fee of 1% alone, which would not have covered the $5.95 Stripe bills at the end of the month for paying the two of them. The fee above does.
 
 Three things in that run were not the way a person would do it. The bank and the contractors were set up through Stripe's API, because its bank page couldn't connect from the test machine and its contractor page asks a person to prove they aren't a robot. The approval ran the same code as the Owner's button, without the Owner's sign-in. The two-day hold was skipped. The practice company, the helper and the settings were removed afterwards.
 
@@ -99,10 +126,12 @@ Three things in that run were not the way a person would do it. The bank and the
 
 An independent review on the same day found six defects, all fixed, each with a test: runs that could stop with money in them, a canceled run that could still charge the bank, and debts that weren't recorded.
 
-**Not checked:** a person finishing Stripe's own bank and contractor pages (both open, with Selestial's name on them), whether contractor accounts made through that page are free, a dispute after paying (Stripe replaced only), real money, and whether Stripe or the law allows this use.
+**Not checked:** a person finishing Stripe's own bank and contractor pages (both open, with Selestial's name on them), what Stripe's first invoice says, a dispute after paying (Stripe replaced only), real money, and whether Stripe or the law allows this use.
 
 ## Known limits
 
+- Stripe sends contractors' money on once a day. If someone's bank refuses it and Stripe tries again, Selestial pays that second 25¢.
+- A company that never runs again never pays what was left for its next run, usually $20 at most.
 - Only banks that can be confirmed at once on Stripe's page. Test deposits that take days aren't offered.
 - Only business bank accounts. A personal one can take a charge back for 60 days.
 - Stripe is read on a schedule, not told by a webhook, so a change can take a few hours to show. "Check with Stripe" asks at once.

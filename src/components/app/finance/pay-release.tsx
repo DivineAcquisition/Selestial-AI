@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PayNote, Sandbox, STAGE_LOOK } from "./ach-parts";
-import { transferFee } from "../../../../convex/lib/finance/connectFees";
+import { runFee } from "../../../../convex/lib/finance/connectFees";
 import { connectNote, ConnectSetup, useBackFromBank, useConnectSetup, type ConnectView } from "./connect-setup";
 import { AchSetup, stepsLeft, useAchRefresh, useAchSetup, type AchSetupView, type ContractorBank as Bank } from "./ach-setup";
 import { Autopay } from "./autopay";
@@ -143,7 +143,11 @@ type ReadyProps = { data: PayView; setup: AchSetupView; connect: ConnectView | n
 function funding({ setup, connect, able, byBank }: Pick<ReadyProps, "setup" | "connect" | "able" | "byBank">) {
   const payCents = able.reduce((s, w) => s + w.readyCents, 0);
   if (!byBank) return { kind: "outside" as const, payCents };
-  if (connect?.bank.ok) return { kind: "charge" as const, payCents, feeCents: transferFee(payCents) + connect.feesDueCents, bank: connect.bank };
+  if (connect?.bank.ok) {
+    const first = new Set(connect.contractors.filter((c) => c.firstThisMonth).map((c) => c.cleanerId));
+    const fee = runFee(able.map((w) => ({ cents: w.readyCents, first: first.has(w.cleanerId) })), connect.feesDueCents);
+    return { kind: "charge" as const, payCents, feeCents: fee.cents + fee.payoutCents + connect.feesDueCents, bank: connect.bank };
+  }
   const balance = setup.balance, buffer = (setup.limits?.bufferPerTransferCents ?? 0) * able.length;
   if (!balance?.ok) return { kind: "unknown" as const, payCents, buffer, words: balance && "words" in balance ? balance.words : null };
   const left = balance.availableCents - balance.committedCents - payCents - buffer;

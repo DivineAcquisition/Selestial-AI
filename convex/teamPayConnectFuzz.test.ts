@@ -4,6 +4,7 @@ import { api, internal } from "./_generated/api";
 import { AFTER, HOUR, later, MIN, runDue } from "../tests/achHarness";
 import { connectCompany, paidOut } from "../tests/connectPayHarness";
 import type { Behavior } from "../tests/fakeStripeConnect";
+import { stripeTakes } from "./lib/finance/connectFees";
 
 vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => { vi.useFakeTimers({ now: AFTER, toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] }); vi.stubEnv("CONNECT_PAY_COMPANIES", ""); });
@@ -11,6 +12,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 /** The same numbers for the same seed, so a failure can be run again. */
 const dice = (seed: number) => { let x = seed * 2654435761 % 2 ** 32; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 2 ** 32; }; };
+/** The fees on a run for both of them: $5.80, and $5.95 for what Stripe charges to pay them. */
+const FEE = 1175;
 const TROUBLE: Behavior[] = ["ok", "ok", "lost", "never", "error", "wrong", "refuse"];
 
 describe("whatever goes wrong, in any order", () => {
@@ -68,15 +71,20 @@ describe("whatever goes wrong, in any order", () => {
     const out = paid.reduce((sum, p) => sum + p.cents, 0);
     expect(early, "nobody is paid before the hold ends").toEqual([]);
     expect(world.charges.size, "the bank is charged at most once").toBeLessThanOrEqual(1);
-    if (charge) expect(charge.cents).toBe(58580);
+    if (charge) expect(charge.cents).toBe(58000 + FEE);
     expect(new Set(paid.map((p) => p.to)).size, "nobody is paid twice").toBe(paid.length);
     for (const p of paid) expect(p.from, "only from this company's charge").toBe(charge.chargeId);
     // Only when Stripe itself refuses to return it, or never answers for a day, does it wait for a person, and they are told.
     const stuck = c.returned?.state === "failed" && !charge.disputed ? c.returned.cents : 0;
     if (stuck) { expect(world.calls.some((x) => x.method === "POST" && x.path === "refunds"), "it was really asked for").toBe(true); expect((await s.notices()).some((n) => n.dedupeKey.includes("return_failed"))).toBe(true); }
     if (charge?.status === "succeeded" && !charge.disputed) expect(out + back + stuck, "every dollar collected is paid out or returned").toBe(58000);
-    expect(world.balance, "Selestial's own money is used only after the bank takes money back").toBe(charge?.disputed ? 0 - (out + back) : stuck + (charge?.status === "succeeded" ? 580 : 0));
-    if (charge?.disputed && out + back > 0) expect((await s.bank())!.owedCents, "and the company owes exactly that, the fee and what taking it back cost").toBe(out + back + 580 + 1500);
+    expect(world.balance, "Selestial's own money is used only after the bank takes money back").toBe(charge?.disputed ? 0 - (out + back) : stuck + (charge?.status === "succeeded" ? FEE : 0));
+    if (charge?.disputed && out + back > 0) expect((await s.bank())!.owedCents, "and the company owes exactly that, the fee and what taking it back cost").toBe(out + back + FEE + 1500);
+    // Everything Stripe bills Selestial for this: the charge, a refusal or a dispute, and paying each person in one month.
+    const collected = charge?.status === "succeeded" && !charge.disputed;
+    const bill = (charge?.status === "succeeded" ? stripeTakes(charge.cents) : charge?.status === "failed" ? 400 : 0) + (charge?.disputed ? 1500 : 0) + (out ? Math.ceil(out / 400) + 225 * paid.length : 0);
+    const bank = (await s.bank())!;
+    expect((collected ? FEE : 0) + (bank.feesDueCents ?? 0) + (bank.owedCents ? bank.owedCents - out - back : 0), "the company covers what Stripe bills for it").toBeGreaterThanOrEqual(bill);
     // What each person was paid and what they are still owed always add up to what they earned.
     for (const [id, earned] of [[s.ana, 35000], [s.ben, 23000]] as const) {
       const p = (await s.payments()).filter((row) => row.cleanerId === id);

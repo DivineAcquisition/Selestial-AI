@@ -31,7 +31,7 @@ import { autopayProblem } from "./lib/finance/autopay";
 import * as ach from "./lib/finance/stripeAch";
 import { accountWords, contractorWords, stopWords, stripeReason } from "./lib/finance/achWords";
 import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, JOBS_EACH, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, sendable, takeLane, unanswered, UNDO_JOBS, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
-import { addFeesDue, bankRow, chargeOf, connectApproved, connectBinding, connectConsent, connectGate, connectIsTest, connectPlan, connectRecipientStage, connectRunStage, connectSource, connectTimeline, type ConnectPlan } from "./lib/finance/connectRuns";
+import { addFeesDue, bankRow, chargeMonth, chargeOf, connectApproved, connectBinding, connectConsent, connectGate, connectIsTest, connectPlan, connectRecipientStage, connectRunStage, connectSource, connectTimeline, feesOf, payeeRow, type ConnectPlan } from "./lib/finance/connectRuns";
 import { payeeWords } from "./lib/finance/connectWords";
 import { memberMayUse } from "./lib/areas";
 import { holds, requireFinance } from "./lib/finance/authority";
@@ -448,7 +448,7 @@ export const preview = ownerQuery({
         projected: chosen !== undefined,
       } : null,
       /** The one charge to the company's bank, and when contractors can expect it. Null for any other way of paying. */
-      charge: connect?.bank ? { cents: chargeOf(connect), payCents: total, feeCents: connect.fee.cents, dueCents: connect.fee.dueCents, bank: connect.bank.name, last4: connect.bank.last4, onWords: momentWords(connect.dates.charge, f.tz), clearsOn: localDateKey(connect.dates.clears, f.tz), paysOn: localDateKey(connect.dates.pays, f.tz) } : null,
+      charge: connect?.bank ? { cents: chargeOf(connect), payCents: total, feeCents: connect.fee.cents, payoutCents: connect.fee.payoutCents, dueCents: connect.fee.dueCents, bank: connect.bank.name, last4: connect.bank.last4, onWords: momentWords(connect.dates.charge, f.tz), clearsOn: localDateKey(connect.dates.clears, f.tz), paysOn: localDateKey(connect.dates.pays, f.tz) } : null,
       when: { scheduledFor, scheduled: chosen !== undefined, words: momentWords(scheduledFor, f.tz), timezone: f.tz, arrival: connect ? "This is when your bank is charged. Contractors are paid after it clears." : s ? "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
       lines: [
         `${money(total)} to ${people} for ${dayWords(args.from)} to ${dayWords(args.to)}.`,
@@ -569,10 +569,11 @@ export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pic
   const total = recipients.reduce((s, r) => s + r.amountCents, 0);
   if (s && (total !== plan.funding!.contractorPayCents || total + plan.funding!.feeBufferCents > s.maxRunCents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0)))
     throw userError("Payment amounts changed. Review the run again.");
-  if (connect && (total !== plan.connect!.cents || total + connect.collection.fee.cents + connect.collection.fee.dueCents !== connect.collection.cents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0))) throw userError("Payment amounts changed. Review the run again.");
+  if (connect && (total !== plan.connect!.cents || total + feesOf(connect.collection) !== connect.collection.cents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0))) throw userError("Payment amounts changed. Review the run again.");
   await ctx.db.patch(batchId, { recipients, totalCents: total });
   // What earlier refused charges cost is on this run now, so no other run can carry it too.
   if (connect && connect.collection.fee.dueCents) await ctx.db.patch((await bankRow(ctx, ctx.companyId))!._id, { feesDueCents: undefined });
+  if (connect) for (const cleanerId of plan.connect!.firsts) await chargeMonth(ctx, (await payeeRow(ctx, ctx.companyId, cleanerId))!, plan.connect!.month, batchId);
   await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.released", actor: input.autopay ? SYSTEM : byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId, route, ...(input.autopay ? { autopayRevision: input.autopay.revision, payday: input.autopay.dueOn } : {}), recipients: recipients.length, amountCents: total, scheduledFor, test: route === "test_provider" || s?.mode === "test" } });
   if (route !== "outside") await ctx.scheduler.runAt(scheduledFor, internal.payRelease.dispatch, { batchId });
   return { batchId, repeated: false, recipients: recipients.length, totalCents: total };

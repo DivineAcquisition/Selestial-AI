@@ -11,7 +11,7 @@ import { DAY, JOBS_EACH } from "./achFunding";
 import type { Stage, StageView } from "./achRuns";
 import { stopWords } from "./achWords";
 import { bankDaysAfter } from "./bankDays";
-import { transferFee } from "./connectFees";
+import { MONTHLY_CENTS, runFee } from "./connectFees";
 import { bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./connectWords";
 import { connectPlatform, connectReady, type Mode, type Platform } from "./stripeConnectPay";
 
@@ -62,9 +62,49 @@ export async function addFeesDue(ctx: MutationCtx, companyId: Id<"companies">, c
   if (row) await ctx.db.patch(row._id, { feesDueCents: (row.feesDueCents ?? 0) + cents });
 }
 
+// ── Stripe's $2 a month for each contractor ──
+
+/** The month Stripe counts someone paid on `at` in: it sends their money on to their bank the bank day after. */
+export const payoutMonth = (at: number): string => new Date(bankDaysAfter(at, 1)).toISOString().slice(0, 7);
+/** When a run charged at `charge` should clear and pay. Estimates: the run waits for Stripe's own word. */
+export function expectedDates(charge: number): { charge: number; clears: number; pays: number } {
+  const clears = bankDaysAfter(charge, CLEARS_BANK_DAYS);
+  return { charge, clears, pays: bankDaysAfter(clears, HOLD_BANK_DAYS) };
+}
+
+type Months = NonNullable<Doc<"connectPayees">["months"]>;
+/**
+ * Which entry covers a month: one for it, or one for a month that is over and that nobody was paid in after all. Its run was
+ * charged, or still can be: one whose charge came to nothing doesn't count.
+ */
+async function covering(ctx: Ctx, months: Months, month: string, now: number): Promise<Months[number] | undefined> {
+  const live = async (m: Months[number]) => !["failed", undefined].includes((await ctx.db.get(m.batchId))?.collection?.state);
+  for (const m of months) if (m.month === month && (await live(m))) return m;
+  for (const m of months) if (!m.paid && m.month < month && m.month < payoutMonth(now) && (await live(m))) return m;
+  return undefined;
+}
+export const monthCovered = async (ctx: Ctx, row: Doc<"connectPayees"> | null, month: string, now: number): Promise<boolean> => (await covering(ctx, row?.months ?? [], month, now)) !== undefined;
+
+const withMonth = (months: Months, entry: Months[number], instead?: Months[number]): Months => [...months.filter((m) => m !== instead && m.month !== entry.month), entry].slice(-6);
+/** The run that was just approved carries this month's $2 for them. */
+export const chargeMonth = (ctx: MutationCtx, row: Doc<"connectPayees">, month: string, batchId: Id<"payReleaseBatches">): Promise<void> => ctx.db.patch(row._id, { months: withMonth(row.months ?? [], { month, batchId, paid: false }) });
+
+/**
+ * They were just paid, so now the month is known. If no run was charged for it, this run's own $2 moves to it (it cleared later
+ * than expected), and otherwise the $2 goes on the company's next run.
+ */
+export async function countMonth(ctx: MutationCtx, companyId: Id<"companies">, cleanerId: Id<"cleaners">, batchId: Id<"payReleaseBatches">, now: number): Promise<void> {
+  const row = await payeeRow(ctx, companyId, cleanerId);
+  if (!row) return;
+  const months = row.months ?? [], month = payoutMonth(now);
+  const known = (await covering(ctx, months, month, now)) ?? months.find((m) => m.batchId === batchId && !m.paid);
+  if (!known) await addFeesDue(ctx, companyId, MONTHLY_CENTS);
+  await ctx.db.patch(row._id, { months: withMonth(months, { month, batchId: known?.batchId ?? batchId, paid: true }, known) });
+}
+
 // ── The review ───────────────────────────────────────────────────────────────────────────────────
 
-export type ConnectPlan = { gate: Gate; platform: Platform | null; bank: ReadyBank | null; payees: PayeeTarget[]; /** Contractor pay, and what is charged on top of it. */ cents: number; fee: { cents: number; dueCents: number }; dates: { charge: number; clears: number; pays: number } };
+export type ConnectPlan = { gate: Gate; platform: Platform | null; bank: ReadyBank | null; payees: PayeeTarget[]; /** Contractor pay, and what is charged on top of it. */ cents: number; fee: NonNullable<Batch["collection"]>["fee"]; /** Whose $2 for `month` is on this run. */ firsts: Id<"cleaners">[]; month: string; dates: { charge: number; clears: number; pays: number } };
 
 /** Everything one run stands on, on the server's own records. `now` decides what is still ahead. */
 export async function connectPlan(ctx: Ctx & Pick<MemberAccess, "companyId" | "support">, f: { cut: boolean; cleaners: Map<string, { cleaner: Doc<"cleaners"> }> }, going: { cleanerId: Id<"cleaners">; name: string; cents: number; jobs: number }[], now: number, scheduledFor: number | undefined): Promise<ConnectPlan> {
@@ -72,17 +112,22 @@ export async function connectPlan(ctx: Ctx & Pick<MemberAccess, "companyId" | "s
   const stop = (words: string) => { if (gate.ok) gate = { ok: false, words }; };
   const found = connectPlatform();
   const charge = scheduledFor ?? now;
-  const clears = bankDaysAfter(charge, CLEARS_BANK_DAYS);
+  const dates = expectedDates(charge), month = payoutMonth(dates.pays);
   const row = await bankRow(ctx, ctx.companyId);
+  const rows = [];
+  for (const g of going) rows.push(await payeeRow(ctx, ctx.companyId, g.cleanerId));
+  const firsts: Id<"cleaners">[] = [];
+  for (const [i, g] of going.entries()) if (!(await monthCovered(ctx, rows[i], month, now))) firsts.push(g.cleanerId);
   const cents = going.reduce((sum, g) => sum + g.cents, 0);
-  const plan = { cents, fee: { cents: transferFee(cents), dueCents: cents > 0 ? row?.feesDueCents ?? 0 : 0 }, dates: { charge, clears, pays: bankDaysAfter(clears, HOLD_BANK_DAYS) } };
+  const dueCents = cents > 0 ? row?.feesDueCents ?? 0 : 0;
+  const plan = { cents, fee: { ...runFee(going.map((g) => ({ cents: g.cents, first: firsts.includes(g.cleanerId) })), dueCents), dueCents }, firsts, month, dates };
   if (!found.ok) return { ...plan, gate, platform: null, bank: null, payees: going.map(() => ({ ok: false as const, code: "payee_none" })) };
   const { platform } = found;
   const bank = usableBank(row, platform.mode);
   if (!bank.ok) stop(`${bankWords(bank.code).words} ${bankWords(bank.code).next}`);
   const payees = [];
-  for (const g of going) {
-    const payee = usablePayee(f.cleaners.get(g.cleanerId)!.cleaner, await payeeRow(ctx, ctx.companyId, g.cleanerId), platform.mode);
+  for (const [i, g] of going.entries()) {
+    const payee = usablePayee(f.cleaners.get(g.cleanerId)!.cleaner, rows[i], platform.mode);
     payees.push(payee);
     if (!payee.ok) stop(`${g.name}: ${payeeWords(payee.code).words} ${payeeWords(payee.code).next}`);
     if (g.jobs > JOBS_EACH) stop(`${g.name} has more than ${JOBS_EACH} jobs to pay, which is too many for one transfer. Choose an earlier last day and pay them in order.`);
@@ -93,15 +138,15 @@ export async function connectPlan(ctx: Ctx & Pick<MemberAccess, "companyId" | "s
   return { ...plan, gate, platform, bank: bank.ok ? bank.bank : null, payees };
 }
 
+/** What of a run's charge is the company's fees, never contractor pay. */
+export const feesOf = ({ fee }: Pick<NonNullable<Batch["collection"]>, "fee">): number => fee.cents + fee.payoutCents + fee.dueCents;
 /** What the company's bank is charged for this run. */
-export const chargeOf = (plan: Pick<ConnectPlan, "cents" | "fee">): number => plan.cents + plan.fee.cents + plan.fee.dueCents;
-/** What of a run's charge is the company's fee, never contractor pay. */
-export const feesOf = (c: NonNullable<Batch["collection"]>): number => c.fee.cents + c.fee.dueCents;
+export const chargeOf = (plan: Pick<ConnectPlan, "cents" | "fee">): number => plan.cents + feesOf(plan);
 
 /** What the approval is bound to: who approves, which bank is charged how much, and each contractor's own account and amounts. */
 export const connectBinding = (plan: ConnectPlan, owner: string, amounts: string[]) => ({
   owner, environment: plan.platform ? `${plan.platform.deployment}|${plan.platform.mode}|${plan.platform.maxRunCents}` : "", source: plan.bank ? `${plan.bank.customer}|${plan.bank.id}|${plan.bank.mandate}` : "",
-  destinations: plan.payees.map((p) => (p.ok ? `${p.account}:${p.last4}` : `blocked:${p.code}`)).join("|"), amounts: amounts.join("|"), charge: chargeOf(plan), currency: "usd", fees: `${plan.fee.cents}+${plan.fee.dueCents}`, terms: 2,
+  destinations: plan.payees.map((p) => (p.ok ? `${p.account}:${p.last4}` : `blocked:${p.code}`)).join("|"), amounts: amounts.join("|"), charge: chargeOf(plan), currency: "usd", fees: `${plan.fee.cents}+${plan.fee.payoutCents}+${plan.fee.dueCents}`, month: plan.month, terms: 3,
 });
 
 export const connectSource = (plan: ConnectPlan): string => (plan.bank ? `${plan.bank.name} account ending ${plan.bank.last4}${plan.platform?.mode === "test" ? " (test money only)" : ""}` : "No company bank connected");
@@ -110,7 +155,7 @@ const dateWords = (at: number, tz: string) => new Date(at).toLocaleDateString("e
 /** The sentence the Owner agrees to. It names the amount, the bank, the day and what happens to what isn't used. */
 export function connectConsent(plan: ConnectPlan, company: string, tz: string): string {
   if (!plan.bank) return "Connect your company bank first.";
-  const terms = `I authorize Selestial to charge ${money(chargeOf(plan))} once to ${company}'s ${plan.bank.name} account ending ${plan.bank.last4} on ${dateWords(plan.dates.charge, tz)}: ${money(plan.cents)} for these contractors, paid after it clears, and ${money(plan.fee.cents + plan.fee.dueCents)} in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs.`;
+  const terms = `I authorize Selestial to charge ${money(chargeOf(plan))} once to ${company}'s ${plan.bank.name} account ending ${plan.bank.last4} on ${dateWords(plan.dates.charge, tz)}: ${money(plan.cents)} for these contractors, paid after it clears, and ${money(feesOf(plan))} in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs.`;
   return plan.platform?.mode === "test" ? `Test money only: nothing real is charged or paid. ${terms}` : terms;
 }
 
