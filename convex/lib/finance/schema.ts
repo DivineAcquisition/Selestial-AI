@@ -203,6 +203,8 @@ export const financeTables = {
     invoiceNote: v.optional(v.string()),
     /** Selestial prepares reminder drafts on the schedule (3 days before, then 1, 7 and 14 days after). Absent means on. */
     remindersOn: v.optional(v.boolean()),
+    /** Closing a visit asks for what is left after its deposit (lib/finance/savedCard.ts askForRest). Absent means on. */
+    requestBalance: v.optional(v.boolean()),
     /** Where customers' replies to invoice and reminder emails go. Absent means the Owner's email. */
     replyTo: v.optional(v.string()),
     /** Customers may add a tip on the pay page, all of it for the job's cleaners. Absent means on. */

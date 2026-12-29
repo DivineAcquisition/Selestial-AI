@@ -478,3 +478,67 @@ describe("a quote for a service that is taxed", () => {
     undo();
   });
 });
+
+// Malik's decision, December 29, 2026: booking pages say "Invoiced after the visit", so closing the visit asks for it.
+describe("the rest of a deposit, once the visit is closed", () => {
+  async function underway(s: Shop, options: { deposit?: boolean; paid?: boolean } = {}) {
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 24000 });
+    const { invoiceId } = await s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId });
+    const detail = await s.as.query(api.finance.invoice, { companyId: s.companyId, invoiceId });
+    await s.as.mutation(api.finance.saveDraft, { companyId: s.companyId, invoiceId, revision: 0, lines: detail.lines, depositCents: 8000, memo: null });
+    await s.as.mutation(api.finance.issueInvoice, { companyId: s.companyId, invoiceId, revision: 1, dueDate: null });
+    if (options.paid !== false) await s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId, amountCents: 8000, method: "zelle", receivedOn: "2027-03-01", reference: null, note: null, confirmedReceived: true, clientKey: `client-key-${(keys += 1)}-0000` });
+    await s.t.run((ctx) => ctx.db.patch(jobId, { status: "in_progress", completionReportedAt: NOW }));
+    return { jobId, invoiceId };
+  }
+  const close = async (s: Shop, jobId: Id<"jobs">) => { await s.as.mutation(api.jobs.reviewCompletion, { companyId: s.companyId, jobId, decision: "close" }); await soon(s.t); };
+  const state = async (s: Shop, invoiceId: Id<"invoices">) => { const row = await s.as.query(api.finance.invoice, { companyId: s.companyId, invoiceId }); return { state: row.state, asks: row.requestedCents, due: row.dueDate }; };
+  const drafts = (s: Shop) => s.t.run((ctx) => ctx.db.query("financeMessages").collect());
+  const waiting = { state: "deposit_paid", asks: 0 };
+
+  it("is asked for by the pay link at once, on the company's terms, and the message waits for the Owner", async () => {
+    const s = await connected(start());
+    const { jobId, invoiceId } = await underway(s);
+    expect(await state(s, invoiceId)).toMatchObject(waiting);
+    await close(s, jobId);
+    expect(await state(s, invoiceId)).toEqual({ state: "partially_paid", asks: 16000, due: "2027-03-08" });
+    expect(await drafts(s)).toMatchObject([{ stage: "invoice", status: "draft", preparedBy: { kind: "selestial" }, body: expect.stringContaining("$160.00") }]);
+    expect((await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.invoiceId === invoiceId)).toEqual([]);
+    const events = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === "invoice.balance_requested"));
+    expect(events).toMatchObject([{ actor: { kind: "system" }, data: { amountCents: 16000, automatic: true } }]);
+    expect((await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" })).findings.map((row) => row.id)).not.toContain("balance");
+    // Asked for once: nothing left to press.
+    await expect(s.as.mutation(api.finance.requestBalance, { companyId: s.companyId, invoiceId, dueDate: null })).rejects.toThrow();
+  });
+
+  it("asks for everything when the deposit never came, and when the visit was closed without a review", async () => {
+    const s = await connected(start());
+    const { jobId, invoiceId } = await underway(s, { paid: false });
+    await s.as.mutation(api.jobs.closeWithoutReview, { companyId: s.companyId, jobId, reason: "The crew forgot their phones, I was there." });
+    await soon(s.t);
+    expect(await state(s, invoiceId)).toMatchObject({ asks: 24000 });
+  });
+
+  it("stays with the Owner when they switched it off, and the switch outlives a save from an older page", async () => {
+    const s = await connected(start());
+    await s.as.mutation(api.financeMessages.saveReminders, { companyId: s.companyId, remindersOn: true, requestBalance: false, replyTo: null });
+    await s.as.mutation(api.financeMessages.saveReminders, { companyId: s.companyId, remindersOn: true, replyTo: null });
+    const { jobId, invoiceId } = await underway(s);
+    await close(s, jobId);
+    expect(await state(s, invoiceId)).toMatchObject(waiting);
+    expect(await drafts(s)).toEqual([]);
+    expect((await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" })).findings.map((row) => row.id)).toContain("balance");
+    await s.as.mutation(api.finance.requestBalance, { companyId: s.companyId, invoiceId, dueDate: null });
+    expect(await state(s, invoiceId)).toMatchObject({ asks: 16000 });
+  });
+
+  it("isn't asked for while there is an open concern about the visit", async () => {
+    const s = await connected(start());
+    const { jobId, invoiceId } = await underway(s);
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: "expand" }));
+    await s.as.mutation(api.quality.reportConcern, { companyId: s.companyId, jobId, words: "The oven was left dirty.", origin: "cleaner_report" });
+    expect((await s.t.run((ctx) => ctx.db.query("qualityCases").collect())).map((row) => row.stage)).not.toContain("closed");
+    await close(s, jobId);
+    expect(await state(s, invoiceId)).toMatchObject(waiting);
+  });
+});

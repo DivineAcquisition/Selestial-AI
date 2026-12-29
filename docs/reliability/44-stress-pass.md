@@ -294,9 +294,10 @@ STRESS=2 npx vitest run --config tests/stress/vitest.config.ts
    months' fees on three days running, for months with no visits. Options: charge every missed month; skip to the next;
    draft the missed months for the Owner. *Recommended: draft them.* Until then it stays as it is; it needs a suspended company
    with monthly plans on a saved card, so it is rare.
-2. **The balance after a visit.** Booking pages tell the customer the rest is "Invoiced after the visit", but it is asked for only
-   when somebody presses Request balance. Options: keep the button (finished visits now stand out in Finance); request it when the
-   visit is closed. *Recommended: request it when the visit is closed*, with a switch for companies that don't want it.
+2. **The balance after a visit. Decided December 29: ask for it when the visit is closed.** Built with a switch, on by default
+   (Finance setup › Invoices and reminders to customers). The pay link asks for the rest at once and the message waits for the
+   Owner's approval. It is left to the Owner when a saved card will be charged instead, another visit on the same invoice is still
+   ahead, or there is an open concern or a dispute; those stay in Finance as finished visits with the balance not requested.
 3. **A bare "yes" to two open questions,** one of them a price ("$45 extra for the oven"). Today it approves both. *Recommended: ask
    which, whenever money is involved.*
 4. **No notice of an online booking.** An Owner isn't emailed when a customer books or pays online. *Recommended: add one.*
@@ -365,8 +366,8 @@ needs it. Remove `CONVEX_PROD_DEPLOY_KEY` and keep a test backend's key instead.
 
 ## 9. Carrying on
 
-1. Malik answers questions 1 to 3 in section 6. Each has one place to change: `convex/servicePlans.ts` (billing months),
-   `convex/jobs.ts` closing a visit with `finance.requestBalance`, and `convex/lib/clientCare/` reading replies.
+1. Malik answers questions 1 and 3 in section 6. Each has one place to change: `convex/servicePlans.ts` (billing months) and
+   `convex/lib/clientCare/` reading replies.
 2. Look in the production Convex logs for `servicePlans:bookAll` failing, and for `emailInbound`, `applicantBriefs` and
    `recruiter:retention` failing on a missing file. If either is there, release this sooner.
 3. Work the leads in section 6, tax on commercial proposals first.

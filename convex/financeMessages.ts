@@ -408,21 +408,21 @@ async function setAsideDrafts(ctx: MutationCtx, now: number, after: number | nul
   return setAside;
 }
 
-/** Turns Selestial's reminder drafting on or off, and where customers' email replies go. */
+/** Turns Selestial's reminder drafting on or off, whether closing a visit asks for the rest, and where customers' email replies go. */
 export const saveReminders = ownerMutation({
   fullPlan: true,
-  args: { remindersOn: v.boolean(), replyTo: v.union(v.string(), v.null()) },
+  args: { remindersOn: v.boolean(), replyTo: v.union(v.string(), v.null()), requestBalance: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
     const replyTo = args.replyTo?.trim().toLowerCase() || undefined;
     if (replyTo && !isEmail(replyTo)) throw userError("Enter a valid email address for replies, or leave it empty.");
     const row = await settingsRow(ctx, ctx.companyId);
     const current = settingsOf(row);
-    const fields = { remindersOn: args.remindersOn, replyTo, revision: current.revision + 1, updatedBy: ctx.member._id, updatedAt: Date.now() };
+    const fields = { remindersOn: args.remindersOn, ...(args.requestBalance !== undefined ? { requestBalance: args.requestBalance } : {}), replyTo, revision: current.revision + 1, updatedBy: ctx.member._id, updatedAt: Date.now() };
     const id = row
       ? (await ctx.db.patch(row._id, fields), row._id)
       : await ctx.db.insert("financeSettings", { companyId: ctx.companyId, taxableServiceIds: [], paymentTermsDays: current.paymentTermsDays, allowPartialPayments: current.allowPartialPayments, nextInvoiceNumber: current.nextInvoiceNumber, invoicePrefix: current.invoicePrefix, ...fields });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "finance_settings.saved", actor: byMember(ctx), subject: { table: "financeSettings", id }, data: { remindersOn: args.remindersOn } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "finance_settings.saved", actor: byMember(ctx), subject: { table: "financeSettings", id }, data: { remindersOn: args.remindersOn, ...(args.requestBalance !== undefined ? { requestBalance: args.requestBalance } : {}) } });
     return { revision: fields.revision };
   },
 });

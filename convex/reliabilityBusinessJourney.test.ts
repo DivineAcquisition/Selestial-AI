@@ -209,9 +209,9 @@ describe("one company from sign-up to its reports", () => {
     await as.mutation(api.jobs.reviewCompletion, { companyId, jobId: job._id, decision: "close" }).catch(() => undefined);
     await soon(t, 5);
     const link = (await payToken((await t.run((ctx) => ctx.db.get(invoice!._id)))!))!;
-    // The booking page said the rest is invoiced after the visit. Until the Owner asks for it, the link takes nothing.
-    expect((await t.query(api.pay.view, { token: link }))!.requestedCents).toBe(0);
-    await as.mutation(api.finance.requestBalance, { companyId, invoiceId: invoice!._id, dueDate: null });
+    // The booking page said the rest is invoiced after the visit: closing it asks for the rest, once, and sends nothing by itself.
+    expect((await rows("events", companyId)).filter((row) => row.type === "invoice.balance_requested")).toHaveLength(1);
+    expect((await rows("messages", companyId)).filter((row) => row.invoiceId === invoice!._id)).toEqual([]);
     expect((await t.query(api.pay.view, { token: link }))!.requestedCents).toBe(total - deposit);
     const rest = await t.mutation(api.pay.start, { token: link, amountCents: total - deposit, tipCents: 0, clientKey: "dana-pay-key-0001" });
     await soon(t, 3);

@@ -21,7 +21,8 @@ import { bookingSettingsOf } from "../booking/settings";
 import { recordEvent, type Actor } from "../events";
 import { sha256 } from "../agreements/hash";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
-import { disputeState } from "./invoiceState";
+import { prepareDraft } from "./collections";
+import { disputeState, inDepositStage } from "./invoiceState";
 import { recompute } from "./ledger";
 import { dollars } from "./money";
 import { invoiceForVisit } from "./planBilling";
@@ -288,6 +289,7 @@ export async function collectSoon(ctx: MutationCtx, invoiceId: Id<"invoices">): 
 
 /** A visit was finished and reviewed: what its invoice still asks for is looked at. A plan's visit gets its invoice first. */
 export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.financeAutopay.afterVisit, { jobId: job._id });
   // Whoever sent this customer is thanked once their first visit was finished and looked at.
   const referral = await referralOfVisit(ctx, job);
   if (referral) await settleReferral(ctx, referral);
@@ -303,6 +305,44 @@ export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise
         .then((invoice) => (invoice?.bookingSessionId ? ctx.db.get(invoice.bookingSessionId) : null));
   const invoice = session?.invoiceId ? await ctx.db.get(session.invoiceId) : null;
   if (invoice && invoice.companyId === job.companyId) await collectSoon(ctx, invoice._id);
+}
+
+/**
+ * A visit was closed and its invoice still asks for the deposit only: the rest is asked for now, as customers are told when they
+ * book ("Invoiced after the visit"), unless the company switched that off. From here the pay link asks for it. The message with
+ * it waits for the Owner like every other. Left to a person: a card that will be charged for it instead, another visit on the
+ * same invoice still ahead or cancelled and not credited, and an open concern or a dispute. Finance shows those as finished
+ * visits with the balance not requested.
+ */
+export async function askForRest(ctx: MutationCtx, jobId: Id<"jobs">): Promise<void> {
+  const job = await ctx.db.get(jobId);
+  const company = job ? await ctx.db.get(job.companyId) : null;
+  if (!job || job.status !== "completed" || !company || company.suspendedAt || company.closingAt) return;
+  const settings = settingsOf(await settingsRow(ctx, company._id));
+  if (!settings.requestBalance) return;
+  const own = await ctx.db
+    .query("invoices")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", jobId))
+    .take(10);
+  // The second of two visits bought together is on the first one's invoice.
+  const bought = job.purchase ? (await ctx.db.get(job.purchase.sessionId))?.invoiceId : undefined;
+  const invoice = own.find((row) => row.status === "open") ?? (bought ? await ctx.db.get(bought) : null);
+  if (!invoice || invoice.companyId !== company._id || invoice.status !== "open" || !inDepositStage(invoice)) return;
+  if (invoice.totals.balanceCents - invoice.totals.processingCents <= 0) return;
+  if ((await authorizationFor(ctx, invoice)) && capabilityOn(await bookingSettingsOf(ctx, company), "auto_balance")) return;
+  const visits = await visitsOf(ctx, invoice);
+  for (const visit of visits) {
+    if (visit.status === "cancelled" ? (afterCancelling(invoice, visit._id)?.creditCents ?? 0) > 0 : visit.status !== "completed" || (await disputedVisit(ctx, visit))) return;
+  }
+  const payments = await ctx.db
+    .query("payments")
+    .withIndex("by_company_invoice", (q) => q.eq("companyId", company._id).eq("invoiceId", invoice._id))
+    .take(200);
+  if (payments.some((p) => ["open", "lost"].includes(disputeState(p)))) return;
+  const now = Date.now();
+  await ctx.db.patch(invoice._id, { balanceRequestedAt: now, dueAt: dueAfterDays(now, settings.paymentTermsDays, company.timezone), updatedAt: now });
+  await recordEvent(ctx, { companyId: company._id, type: "invoice.balance_requested", actor: SYSTEM, subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.balanceCents, automatic: true } });
+  if (settings.remindersOn) await prepareDraft(ctx, { invoice: (await ctx.db.get(invoice._id))!, stage: "invoice", preparedBy: { kind: "selestial" }, actor: SYSTEM });
 }
 
 /** The customer, or the company for them, takes the permission back. A charge already with Stripe is not undone by it. */
