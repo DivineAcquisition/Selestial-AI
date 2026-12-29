@@ -78,7 +78,7 @@ describe("the Care scenario", () => {
     expect(thread.filter((row) => row.direction === "inbound").map((row) => row.body)).toEqual([expect.stringMatching(/^[123] please$/), expect.stringContaining("Can we move")]);
     expect(thread.some((row) => row.direction === "outbound" && / open\. (?:Either|Does that) work/.test(row.body))).toBe(true);
     expect(thread.some((row) => row.direction === "outbound" && /Done, your visit is moved to .*Same service and price/.test(row.body))).toBe(true);
-    expect(outbox.some((row) => row.direction === "outbound" && /the job you accepted has moved/.test(row.body))).toBe(true);
+    expect(outbox.some((row) => row.direction === "outbound" && /the job you accepted for .+ has moved, so please don't go then/.test(row.body))).toBe(true);
     await t.run(async (ctx) => {
       const messages = (await ctx.db.query("messages").collect()).filter((row) => row.companyId === companyId);
       expect(messages.filter((row) => row.status === "delivered")).toEqual([]);

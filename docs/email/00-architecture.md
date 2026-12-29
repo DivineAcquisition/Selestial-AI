@@ -94,7 +94,7 @@ What this table shows:
 | Kind | Who it's from | Looks like | Sent by |
 |---|---|---|---|
 | **Platform notification** | Selestial, to the people who use it | Selestial header, violet action, footer with the reason and settings | Resend, `notify.selestial.io` |
-| **Company communication** | A cleaning company, to its customers, applicants or cleaners | The company's logo and accent; footer says "sent via Selestial" | Resend, `mail.selestial.io`, under the company's name |
+| **Company communication** | A cleaning company, to its customers, applicants or cleaners | The company's logo and accent; a customer's footer says "Powered by Selestial", an applicant's or cleaner's "sent via Selestial" | Resend, `mail.selestial.io`, under the company's name |
 | **Connected-inbox conversation** | A person at the company, from their own Gmail | Plain, written like a person, short signature, no template, no branding | Gmail API, in the existing thread |
 
 Rules that apply to all three:

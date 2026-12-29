@@ -146,6 +146,8 @@ export const SETTING_LABELS: Record<PlaybookAgent, Record<string, string>> = {
   },
   retention: {
     feedbackAfterFirstService: "Ask for feedback after a first service",
+    feedbackLater: "Ask for feedback after later visits",
+    feedbackEveryDays: "Fewest days between feedback requests",
     linkDays: "Customer link open for (days)",
     guarantee: "Service guarantee",
     reviewUrl: "Public review page",

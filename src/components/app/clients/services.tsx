@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { ClientNoticeChoice, CrewTold, noticeOutcome, type ClientChoice } from "@/components/app/client-notice";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -128,9 +129,8 @@ function Plans({ profile }: { profile: Profile }) {
   const sales = useClientSales(profile);
   const params = useSearchParams();
   const [creating, setCreating] = useState(false);
-  const [changing, setChanging] = useState<{ plan: Plan; action: "pause" | "end" | "series" } | null>(null);
+  const [changing, setChanging] = useState<{ plan: Plan; action: "pause" | "end" | "series" | "resume" } | null>(null);
   const start = useMutation(api.servicePlans.start);
-  const resume = useMutation(api.servicePlans.resume);
   const { busy, error, run } = useRun();
   if (data === undefined) return <Skeleton className="h-48 rounded-2xl" />;
   const focus = params.get("plan");
@@ -169,7 +169,7 @@ function Plans({ profile }: { profile: Profile }) {
                     </Button>
                   ) : null}
                   {plan.state === "paused" || (plan.state === "active" && plan.pausedFrom) ? (
-                    <Button size="sm" variant="primary" loading={busy} onClick={() => void run(() => resume({ companyId, planId: plan.id, expectedRevision: plan.revision }))}>
+                    <Button size="sm" variant="primary" onClick={() => setChanging({ plan, action: "resume" })}>
                       Resume
                     </Button>
                   ) : null}
@@ -247,7 +247,7 @@ function Plans({ profile }: { profile: Profile }) {
       <Modal open={creating} onClose={() => setCreating(false)} title="Set up a plan" description="Priced by Services from the job's facts, with the property's own price if it has one.">
         <PlanForm profile={profile} onDone={() => setCreating(false)} />
       </Modal>
-      <Modal open={changing !== null} onClose={() => setChanging(null)} title={changing?.action === "end" ? "End the plan" : changing?.action === "pause" ? "Pause the plan" : "Change this and future visits"} description="Visits that would be cancelled are listed before anything changes. One visit only? Open it to move it, or skip it from here.">
+      <Modal open={changing !== null} onClose={() => setChanging(null)} title={changing?.action === "end" ? "End the plan" : changing?.action === "pause" ? "Pause the plan" : changing?.action === "resume" ? "Resume the plan" : "Change this and future visits"} description={changing?.action === "resume" ? "You see what the client would be told before anything changes." : "Visits that would be cancelled are listed before anything changes. One visit only? Open it to move it, or skip it from here."}>
         {changing ? <PlanChange plan={changing.plan} action={changing.action} onDone={() => setChanging(null)} /> : null}
       </Modal>
     </div>
@@ -374,97 +374,147 @@ function PlanForm({ profile, onDone }: { profile: Profile; onDone: () => void })
   );
 }
 
-/** Pause, end or change a plan's series: pick the day, see exactly which visits are cancelled, then confirm. */
-function PlanChange({ plan, action, onDone }: { plan: Plan; action: "pause" | "end" | "series"; onDone: () => void }) {
+type PlanStep = "pause" | "end" | "series" | "resume" | "skip";
+const DONE: Record<PlanStep, string> = { pause: "The plan is paused.", end: "The plan is ended.", series: "The visits are booked again on the new schedule.", resume: "The plan is running again.", skip: "The visit is skipped. The rest of the plan stays as it is." };
+
+/** Pause, end, resume or change a plan's series: pick the day, see exactly which visits are cancelled and who is told what, then confirm. */
+function PlanChange({ plan, action, onDone }: { plan: Plan; action: "pause" | "end" | "series" | "resume"; onDone: () => void }) {
   const { companyId, timezone } = useCompany();
   const pause = useMutation(api.servicePlans.pause);
   const end = useMutation(api.servicePlans.end);
   const series = useMutation(api.servicePlans.changeSeries);
   const skip = useMutation(api.servicePlans.skipVisit);
+  const resume = useMutation(api.servicePlans.resume);
   const { busy, error, run } = useRun();
   const today = useMemo(() => new Date().toLocaleDateString("en-CA", { timeZone: timezone }), [timezone]);
-  const [form, setForm] = useState({ from: plan.next ? new Date(plan.next.startsAt).toLocaleDateString("en-CA", { timeZone: timezone }) : today, until: "", reason: "", cadence: plan.cadence ?? "every_14_days", startTime: plan.startTime, arrival: String(plan.arrivalWindowMinutes) });
+  const [form, setForm] = useState({ from: action !== "resume" && plan.next ? new Date(plan.next.startsAt).toLocaleDateString("en-CA", { timeZone: timezone }) : today, until: "", reason: "", cadence: plan.cadence ?? "every_14_days", startTime: plan.startTime, arrival: String(plan.arrivalWindowMinutes) });
+  const [client, setClient] = useState<ClientChoice>("notify");
+  /** One visit to skip instead of the change that was opened. */
+  const [one, setOne] = useState<{ id: Id<"jobs">; startsAt: number } | null>(null);
+  const [done, setDone] = useState<{ step: PlanStep; notice: string | null } | null>(null);
+  const step: PlanStep = one ? "skip" : action;
   const setValue = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setValue(key, event.target.value);
-  const affected = useQuery(api.servicePlans.affected, /^\d{4}-\d{2}-\d{2}$/.test(form.from) ? { companyId, planId: plan.id, from: form.from, ...(action === "pause" && form.until ? { until: form.until } : {}) } : "skip");
+  const day0 = /^\d{4}-\d{2}-\d{2}$/.test(form.from);
+  const affected = useQuery(api.servicePlans.affected, day0 && action !== "resume" && !done ? { companyId, planId: plan.id, from: form.from, ...(action === "pause" && form.until ? { until: form.until } : {}) } : "skip");
+  const told = useQuery(
+    api.servicePlans.changeNotice,
+    day0 && !done
+      ? {
+          companyId,
+          planId: plan.id,
+          from: form.from,
+          ...(one ? { kind: "skip" as const, jobId: one.id } : action === "series" ? { kind: "change" as const, cadence: form.cadence as "every_7_days", startTime: form.startTime, arrivalWindowMinutes: Number(form.arrival || "0") } : { kind: action, ...(action === "pause" && form.until ? { until: form.until } : {}) }),
+        }
+      : "skip",
+  );
   const shown = affected?.visits.map((v) => v.id) ?? [];
+  if (done) {
+    return (
+      <div className="grid gap-3" role="status">
+        <p className="text-sm font-medium text-strong">{DONE[done.step]}</p>
+        {done.notice ? <p className="text-sm text-strong">{done.notice}</p> : null}
+        <div>
+          <Button variant="primary" size="sm" onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <form
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
-          if (action === "pause") await pause({ companyId, planId: plan.id, expectedRevision: plan.revision, from: form.from, ...(form.until ? { until: form.until } : {}), shown, reason: form.reason || undefined });
-          else if (action === "end") await end({ companyId, planId: plan.id, expectedRevision: plan.revision, from: form.from, shown, reason: form.reason });
-          else await series({ companyId, planId: plan.id, expectedRevision: plan.revision, from: form.from, shown, cadence: form.cadence as "every_7_days", startTime: form.startTime, arrivalWindowMinutes: Number(form.arrival || "0") });
-          onDone();
+          const base = { companyId, planId: plan.id, expectedRevision: plan.revision, client };
+          const result = one
+            ? await skip({ ...base, jobId: one.id })
+            : action === "pause"
+              ? await pause({ ...base, from: form.from, ...(form.until ? { until: form.until } : {}), shown, reason: form.reason || undefined })
+              : action === "end"
+                ? await end({ ...base, from: form.from, shown, reason: form.reason })
+                : action === "resume"
+                  ? await resume(base)
+                  : await series({ ...base, from: form.from, shown, cadence: form.cadence as "every_7_days", startTime: form.startTime, arrivalWindowMinutes: Number(form.arrival || "0") });
+          setDone({ step, notice: noticeOutcome(result.customerNotice) });
         });
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label={action === "end" ? "Last day of service is before" : "From"}>
-          <TextInput type="date" min={today} value={form.from} onChange={set("from")} required />
-        </Field>
-        {action === "pause" ? (
-          <Field label="Resume on (optional)" hint="Empty: until someone resumes it.">
-            <TextInput type="date" min={form.from} value={form.until} onChange={set("until")} />
-          </Field>
-        ) : null}
-        {action === "series" ? (
-          <>
-            <Field label="How often">
-              <Select value={form.cadence} onValueChange={(next) => setValue("cadence", next ?? "")} options={Object.entries(CADENCE_LABELS).map(([id, label]) => ({ value: id, label: label }))} searchable="auto" />
+      {one ? (
+        <p className="text-sm text-strong">Skip only {day(one.startsAt, timezone)}. Every other visit stays booked.</p>
+      ) : action === "resume" ? (
+        <p className="text-sm text-strong">The plan books its visits again from today, on the same schedule.</p>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label={action === "end" ? "Last day of service is before" : "From"}>
+              <TextInput type="date" min={today} value={form.from} onChange={set("from")} required />
             </Field>
-            <Field label="Start time">
-              <TextInput type="time" value={form.startTime} onChange={set("startTime")} />
+            {action === "pause" ? (
+              <Field label="Resume on (optional)" hint="Empty: until someone resumes it.">
+                <TextInput type="date" min={form.from} value={form.until} onChange={set("until")} />
+              </Field>
+            ) : null}
+            {action === "series" ? (
+              <>
+                <Field label="How often">
+                  <Select value={form.cadence} onValueChange={(next) => setValue("cadence", next ?? "")} options={Object.entries(CADENCE_LABELS).map(([id, label]) => ({ value: id, label: label }))} searchable="auto" />
+                </Field>
+                <Field label="Start time">
+                  <TextInput type="time" value={form.startTime} onChange={set("startTime")} />
+                </Field>
+                <Field label="Arrival window, min">
+                  <DurationField value={form.arrival} onChange={(text) => setForm((current) => ({ ...current, arrival: text }))} min={0} max={240} step={15} stepper />
+                </Field>
+              </>
+            ) : null}
+          </div>
+          {action !== "series" ? (
+            <Field label={action === "end" ? "Why it ends" : "Why (optional)"}>
+              <TextInput value={form.reason} onChange={set("reason")} maxLength={300} required={action === "end"} />
             </Field>
-            <Field label="Arrival window, min">
-              <DurationField value={form.arrival} onChange={(text) => setForm((current) => ({ ...current, arrival: text }))} min={0} max={240} step={15} stepper />
-            </Field>
-          </>
-        ) : null}
-      </div>
-      {action !== "series" ? (
-        <Field label={action === "end" ? "Why it ends" : "Why (optional)"}>
-          <TextInput value={form.reason} onChange={set("reason")} maxLength={300} required={action === "end"} />
-        </Field>
-      ) : null}
-      <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm">
-        {affected === undefined ? (
-          <p className="text-muted-foreground">Checking the booked visits…</p>
-        ) : affected.visits.length ? (
-          <>
-            <p className="font-medium text-strong">
-              {affected.visits.length} booked visit{affected.visits.length === 1 ? "" : "s"} will be cancelled{action === "series" ? " and booked again on the new series" : ""}:
-            </p>
-            <ul className="mt-2 grid gap-1.5">
-              {affected.visits.map((v) => (
-                <li key={v.id} className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-strong">{day(v.startsAt, timezone)}</span>
-                  <span className="flex items-center gap-2">
-                    <StaffingLine staffing={v.staffing} compact />
-                    {action !== "series" ? (
-                      <button type="button" className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline" disabled={busy} onClick={() => void run(async () => (await skip({ companyId, planId: plan.id, expectedRevision: plan.revision, jobId: v.id }), onDone()))}>
-                        Skip just this one
-                      </button>
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {affected.visits.some((v) => v.staffing?.state !== "none") ? <p className="mt-2 text-xs text-warning-foreground">Cleaners who accepted are told their visit was cancelled.</p> : null}
-          </>
-        ) : (
-          <p className="text-strong">No booked visit is affected.</p>
-        )}
-      </div>
+          ) : null}
+          <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm">
+            {affected === undefined ? (
+              <p className="text-muted-foreground">Checking the booked visits…</p>
+            ) : affected.visits.length ? (
+              <>
+                <p className="font-medium text-strong">
+                  {affected.visits.length} booked visit{affected.visits.length === 1 ? "" : "s"} will be cancelled{action === "series" ? " and booked again on the new series" : ""}:
+                </p>
+                <ul className="mt-2 grid gap-1.5">
+                  {affected.visits.map((v) => (
+                    <li key={v.id} className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-strong">{day(v.startsAt, timezone)}</span>
+                      <span className="flex items-center gap-2">
+                        <StaffingLine staffing={v.staffing} compact />
+                        {action !== "series" ? (
+                          <button type="button" className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline" disabled={busy} onClick={() => setOne({ id: v.id, startsAt: v.startsAt })}>
+                            Skip just this one
+                          </button>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-strong">No booked visit is affected.</p>
+            )}
+          </div>
+        </>
+      )}
+      <CrewTold crew={told?.crew} />
+      <ClientNoticeChoice preview={told?.client} value={client} onChange={setClient} disabled={busy} />
       <FormError message={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant={action === "end" ? "destructive" : "primary"} loading={busy} disabled={affected === undefined}>
-          {action === "pause" ? "Pause the plan" : action === "end" ? "End the plan" : "Change this and future visits"}
+        <Button type="submit" variant={step === "end" ? "destructive" : "primary"} loading={busy} disabled={told === undefined || (!one && action !== "resume" && affected === undefined)}>
+          {step === "skip" ? "Skip this visit" : step === "pause" ? "Pause the plan" : step === "end" ? "End the plan" : step === "resume" ? "Resume the plan" : "Change this and future visits"}
         </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
+        <Button type="button" variant="ghost" onClick={one ? () => setOne(null) : onDone}>
+          {one ? "Back" : "Cancel"}
         </Button>
       </div>
     </form>

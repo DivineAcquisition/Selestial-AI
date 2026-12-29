@@ -12,6 +12,10 @@ certification, and this page doesn't claim one.
 | Selestial | `lib/email/platformIdentity.ts` | Reason, `support@selestial.io`, Privacy Notice, Terms, "Selestial, operated by Divine Agency LLC · Software for cleaning companies" |
 | A company | Its own public profile (`bookingSettings.profile`), read by `companyBrand` in `lib/messaging/companyMail.ts` | Reason, its public email, its privacy page, its name and mailing address. Missing details are left out; nothing is borrowed from Selestial or another company |
 
+A customer's automatic email also carries a small "Powered by Selestial", once, below the letter and never as the button.
+Mail to applicants and cleaners says "sent via Selestial" as before. From the company's own Gmail or HighLevel the same line
+ends the plain words. A person's reply has neither (`docs/notifications/00-architecture.md` §2).
+
 `lib/email/kit.ts` builds the HTML and the text footer from the same lines. `lib/email/layout.ts` is the older frame and
 takes the same closing. The purpose of a message is its recorded category (`sendIntents.category`), never its content.
 
@@ -48,7 +52,8 @@ takes the same closing. The purpose of a message is its recorded category (`send
 | Prospector | The company | `prospectorSend` → `prospector/write` → its own Gmail | Outreach | Its own footer, address, unsubscribe | Unchanged |
 | Applications, interviews, offers, portal | The company | `recruiter/outbox` → outbox → `companyMail` | Recruiting | Recruiting permission rules | |
 | Cleaner offers, reminders, statements | The company | `dispatch/*`, `finance/cleanerOutbox` → outbox | Service | None | |
-| Quotes, proposals, agreements, invoices, jobs | The company | `sales`, `finance`, `agreements`, `calendar` → outbox | Service | None | |
+| Quotes, proposals, agreements, invoices | The company | `sales`, `finance`, `agreements` → outbox | Service | None | |
+| Visits moved, cancelled, reminded, late, finished; plans changed | The company | `lib/notices` → outbox | Service | None | `docs/notifications/01-matrix.md` |
 | Sales follow-ups | The company | `sales/outbox` → outbox | Recorded as service | None | Left as recorded; see section 7 |
 | Booking confirmation and request | The company | `booking/messages` → outbox | Service | None | |
 | Booking reminder, return offer | The company | `booking/messages`, `retention/outbox` → outbox | Marketing | Address, unsubscribe, one-click | |

@@ -2,6 +2,7 @@
  * What people do in Dispatch, and the schedule that watches the day of service. Everything a person
  * does here is recorded with who did it. Nothing here is reachable by a cleaner's link.
  */
+import { noticesReleased } from "./lib/notices/settings";
 import { atSiteClock } from "./lib/commercial/facilities";
 import { v } from "convex/values";
 import { keepVersion } from "./lib/playbookHistory";
@@ -68,7 +69,11 @@ export const monitor = internalMutation({
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
     for (const job of page.page) await ctx.scheduler.runAfter(0, internal.dispatchOps.watch, { jobId: job._id });
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status, cursor: page.continueCursor, now });
-    else if (status === "scheduled") await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status: "in_progress" });
+    else if (status === "scheduled") {
+      await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status: "in_progress" });
+      // Clients reminded several days ahead are further out than Dispatch looks (convex/notices.ts).
+      if (noticesReleased()) await ctx.scheduler.runAfter(0, internal.notices.early, { now });
+    }
     return page.page.length;
   },
 });

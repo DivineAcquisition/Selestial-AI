@@ -26,7 +26,7 @@ export type Card = {
 };
 
 const OFFER = new Set(["offer", "backup_offer"]);
-const VISIT = new Set(["assignment_confirmed", "reminder", "offer_withdrawn", "assignment_ended", "before_photos", "after_photos", "checklist_link", "check_in_nudge", "reconfirm", "departure_check", "booking_confirmed", "booking_confirmation"]);
+const VISIT = new Set(["assignment_confirmed", "reminder", "offer_withdrawn", "assignment_ended", "before_photos", "after_photos", "checklist_link", "check_in_nudge", "reconfirm", "departure_check", "booking_confirmed", "booking_confirmation", "visit_notice", "crew_notice"]);
 const PAYMENT = new Set(["invoice_sent", "payment_reminder"]);
 const BOOKING = new Set(["booking_request", "booking_request_received", "booking_recovery", "sales_booking"]);
 const QUOTE = new Set(["sales_quote", "proposal_sent", "signature_request"]);

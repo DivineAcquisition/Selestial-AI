@@ -60,6 +60,9 @@ const REFUSAL_CLASS: Record<string, RefusalClass> = {
   inbox_disconnected: "hold",
   messaging_paused: "hold",
   workflow_held: "hold",
+  notices_paused: "hold",
+  notices_off: "policy",
+  link_closed: "policy",
 };
 
 const HOLD_WORDS: Record<NonNullable<Doc<"messages">["holdReason"]>, string> = {
@@ -70,6 +73,7 @@ const HOLD_WORDS: Record<NonNullable<Doc<"messages">["holdReason"]>, string> = {
   messaging_paused: "Paused by the owner",
   provider_paused: "Waiting for the provider to answer again",
   workflow_held: "Its workflow is on hold",
+  notices_paused: "Notices are paused",
 };
 
 export function refusalClassOf(code: string | undefined | null): RefusalClass | null {

@@ -20,6 +20,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { RECRUITING_PURPOSES } from "../messagingBilling/classify";
 import { replyDomain } from "../sales/replyAddress";
 import { emailProvider } from "./provider";
+import { audienceOf, publicName } from "../messaging/identity";
 import { addressOf, displayName, domainOf, isVerifiedFrom, mockSending, verifiedDomains } from "./senders";
 import type { EmailTeam, EmailWorkflow } from "./managedSchema";
 
@@ -392,7 +393,9 @@ export async function resolveManagedFrom(ctx: MutationCtx, message: Message, inp
     }
   }
   const label = settings.labels?.[team];
-  const from = `"${fromNameFor(company.name, label, team)}" <${sender.address}>`;
+  // A customer sees the business's public name here too, as in the words beneath it (lib/messaging/identity.ts).
+  const known = audienceOf(message) === "customer" ? await publicName(ctx, company) : company.name;
+  const from = `"${fromNameFor(known, label, team)}" <${sender.address}>`;
   // The managed domain must be one this deployment really sends from; a custom domain was checked as verified above.
   if (!customDomain && !isVerifiedFrom(from)) return { kind: "wait", code: "not_ready", words: "Selestial's business email domain isn't verified on this deployment, so this email is waiting." };
   // Replies come back into Selestial through the conversation's own address, unless the Owner chose their own
@@ -443,7 +446,7 @@ export async function emailStatus(ctx: Ctx, company: Doc<"companies">): Promise<
     if (sender && (sender.status !== "active" || domain?.status !== "verified")) sender = null;
     sender ??= await managedSenderOf(ctx, company._id, team);
     if (!sender) return null;
-    const fromName = fromNameFor(company.name, settings.labels?.[team], team);
+    const fromName = fromNameFor(team === "team" ? await publicName(ctx, company) : company.name, settings.labels?.[team], team);
     return { team, address: sender.address, fromName, from: `"${fromName}" <${sender.address}>`, source: sender.source, customDomain: sender.source === "custom" ? (domain?.domain ?? null) : null };
   };
   const hiring = await identity("hiring");

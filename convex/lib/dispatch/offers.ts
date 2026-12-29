@@ -88,6 +88,8 @@ export async function placeOffer(
     kind?: OfferKind;
     coverageRequestId?: Id<"coverageRequests">;
     /** The cleaner had accepted an earlier time for this job, and is asked again for the new one. */ moved?: boolean;
+    /** When it was, so the text says not to go then. */
+    movedFrom?: number;
     /** The answer window to keep with the offer (exactWindow): it runs from when the text went, is never made longer (delivery.ts), and the offer ends the moment it is over. */
     windowMinutes?: number;
   } = {},
@@ -127,7 +129,7 @@ export async function placeOffer(
     jobId: job._id,
     assignmentId,
     link,
-    body: offerSms({ company: await atSiteClock(ctx, company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: kind === "backup", moved: options.moved === true, miles: await offerMiles(ctx, company, job, cleaner._id) }),
+    body: offerSms({ company: await atSiteClock(ctx, company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: kind === "backup", moved: options.moved === true, movedFrom: options.movedFrom, miles: await offerMiles(ctx, company, job, cleaner._id) }),
     dedupeKey: `offer:${assignmentId}`,
     actor,
   });

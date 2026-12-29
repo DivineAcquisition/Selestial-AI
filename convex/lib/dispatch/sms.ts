@@ -73,11 +73,11 @@ export function areaWords(property: Pick<Doc<"properties">, "address"> | null): 
 const deadline = (at: number, timezone: string) => `${clock(at, timezone)} ${dayName(at, timezone)}`;
 const arrives = (job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowMinutes">, company: Company) => `${arrivalWords(job, company.timezone)}${company.zone ? ` ${company.zone}` : ""}`;
 
-export function offerSms(input: { company: Company; job: Job; property: Pick<Doc<"properties">, "address"> | null; assignment: Pick<Doc<"assignments">, "payCents" | "respondBy" | "role">; backup: boolean; moved?: boolean; /** Straight-line miles from their nearest other visit that day, only when known. */ miles?: number | null }): string {
+export function offerSms(input: { company: Company; job: Job; property: Pick<Doc<"properties">, "address"> | null; assignment: Pick<Doc<"assignments">, "payCents" | "respondBy" | "role">; backup: boolean; moved?: boolean; /** The start they had accepted. */ movedFrom?: number; /** Straight-line miles from their nearest other visit that day, only when known. */ miles?: number | null }): string {
   const { company, job, assignment } = input;
   const crew = Math.max(1, job.requiredCrew ?? 1);
   return [
-    `${company.name}: ${input.moved ? "the job you accepted has moved. Please confirm the new time" : input.backup ? "cover needed" : "job offer"}.`,
+    `${company.name}: ${input.moved ? `the job you accepted${input.movedFrom !== undefined ? ` for ${arrives({ startsAt: input.movedFrom, arrivalWindowMinutes: job.arrivalWindowMinutes }, company)} has moved, so please don't go then. Confirm the new time` : " has moved. Please confirm the new time"}` : input.backup ? "cover needed" : "job offer"}.`,
     `${job.serviceType}, ${arrives(job, company)}, ${lengthWords(job, company.timezone)}.`,
     `${areaWords(input.property)}${input.miles != null ? `, ${milesWords(input.miles)}` : ""}. ${roleWords(assignment.role, crew)}.`,
     `Est. pay ${money(assignment.payCents)}.`,
@@ -149,5 +149,5 @@ export function withdrawnSms(input: { company: Company; job: Job }): string {
 }
 
 export function endedSms(input: { company: Company; job: Job }): string {
-  return `${input.company.name}: you are no longer assigned to the job on ${arrives(input.job, input.company)}. Your link for it has been closed.`;
+  return `${input.company.name}: you are no longer assigned to the job on ${arrives(input.job, input.company)}. Please don't travel to it. Your link for it has been closed.`;
 }
