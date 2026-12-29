@@ -308,6 +308,7 @@ export const storeAccount = internalMutation({
     const now = Date.now();
     let account = await accountFor(ctx, args.companyId, args.env);
     const before = account ? { plan: account.plan, endsAt: account.subscription.endsAt } : null;
+    const settledBefore = settledInvoicesOf(account?.invoices ?? []);
     const ledger = args.ledger ? (JSON.parse(args.ledger) as Doc<"billingAccounts">["ledger"]) : undefined;
     const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, ...(args.readAt !== undefined ? { readAt: args.readAt } : {}), syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}), ...(args.card !== undefined ? { card: args.card } : {}), ...(args.stripeCustomerId ? { stripeCustomerId: args.stripeCustomerId } : {}) };
     if (account) await ctx.db.patch(account._id, fields);
@@ -333,7 +334,7 @@ export const storeAccount = internalMutation({
     if (low !== undefined && projection.credits && projection.credits.remaining > 0 && projection.credits.remaining < low) await notify(ctx, account, "low_balance", `Fewer than ${low.toLocaleString("en-US")} credits are left. AI work pauses at zero; buy a top-up or wait for the monthly reset.`);
     if (projection.subscription.pastDue) await notify(ctx, account, "past_due", "The last payment for this plan did not go through. Update the payment method in Plan & usage to keep the plan.");
     await usageAlerts(ctx, account);
-    if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, now);
+    if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, settledBefore, now);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
     await nameStripeInvoices(ctx, args.companyId, invoices);
     await settleHostedPlans(ctx, args.companyId, args.env, projection, rawInvoices, (await ctx.db.get(account._id))!, now);
@@ -1501,12 +1502,15 @@ export const autoTopUpConfirm = internalMutation({
   },
 });
 
+/** The invoices, by Stripe's id, that are paid, or closed by Stripe with nothing left to charge. */
+const settledInvoicesOf = (invoices: Doc<"billingAccounts">["invoices"]): ReadonlySet<string> => new Set(invoices.flatMap((invoice) => (["paid", "void", "uncollectible"].includes(invoice.status) && invoice.stripeId ? [invoice.stripeId] : [])));
+
 /**
  * This company's automatic top-ups that matter now: `used` this calendar month, and whether an earlier one holds back the
  * next (lib/billing/autoTopUp.ts). They are read from before the month too, back to the Owner's agreement: one opened as
  * the month turned, or never paid, still counts in the new one.
  */
-async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billingAccounts">, now: number): Promise<{ used: number; holding: "busy" | "owed" | null }> {
+async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billingAccounts">, now: number, settledBefore?: ReadonlySet<string>): Promise<{ used: number; holding: "busy" | "owed" | null }> {
   const month = monthStart(now);
   const since = Math.min(month, now - OPEN_PURCHASE_WINDOW, account.controls.autoTopUp.authorizedAt ?? now);
   const rows = (
@@ -1515,8 +1519,8 @@ async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billin
       .withIndex("by_company_created", (q) => q.eq("companyId", account.companyId).gte("createdAt", since))
       .collect()
   ).filter((row) => row.automatic && row.env === account.env);
-  // Paid, or closed by Stripe with nothing left to charge.
-  const settledInvoices = new Set(account.invoices.filter((invoice) => ["paid", "void", "uncollectible"].includes(invoice.status) && invoice.stripeId).map((invoice) => invoice.stripeId!));
+  const settledNow = settledInvoicesOf(account.invoices);
+  const settledInvoices = settledBefore ? new Set([...settledNow].filter((id) => settledBefore.has(id))) : settledNow;
   const holds = rows.map((row) => holdsBackNext(row, { now, window: OPEN_PURCHASE_WINDOW, month, settledInvoices }));
   return { used: rows.filter((row) => row.stage === "done" && row.createdAt >= month).length, holding: holds.includes("owed") ? "owed" : holds.includes("busy") ? "busy" : null };
 }
@@ -1525,7 +1529,7 @@ async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billin
  * After billing sync: buys one approved credit pack when the Owner's automatic top-up says to, within the limits they
  * agreed. Each step that could buy twice is checked here, in one transaction, before a purchase is opened.
  */
-async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">, projection: Projection, now: number) {
+async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">, projection: Projection, settledBefore: ReadonlySet<string>, now: number) {
   const policy = account.controls.autoTopUp;
   if (!policy.enabled || !policy.credits || !policy.belowCredits || !policy.maxPerMonth || !policy.authorizedBy) return;
   const remaining = projection.credits?.remaining;
@@ -1546,7 +1550,8 @@ async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">,
   const member = await ctx.db.get(policy.authorizedBy);
   if (!member || member.companyId !== account.companyId) return;
   // One still on its way, unconfirmed or unpaid stops the next: nothing is bought twice, and a failing card isn't tried in a loop.
-  const { used, holding } = await automaticTopUps(ctx, account, now);
+  // An old invoice this read is the first to show as paid: the balance beside it may have been read before the payment.
+  const { used, holding } = await automaticTopUps(ctx, account, now, settledBefore);
   if (holding) return;
   if (used >= Math.min(policy.maxPerMonth, AUTO_TOP_UP_MAX_PER_MONTH)) return;
   const intentId = await ctx.db.insert("billingIntents", { companyId: account.companyId, env: account.env, kind: "top_up", planId: pack.planId, quantity: pack.credits, memberId: member._id, stage: "previewing", automatic: true, createdAt: now, updatedAt: now });

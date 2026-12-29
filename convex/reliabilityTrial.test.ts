@@ -187,12 +187,45 @@ describe("automatic top-ups when the month turns", () => {
     expect((await automatic(s.t)).map((row) => row.stage)).toEqual(["done", "done"]);
   });
 
+  // One read of billing takes the credits first and the invoices after: paid in between, it shows a low balance and a paid invoice.
+  it.each([1, 9])("buys nothing more when the Owner pays the unpaid one while billing is being read, %i days on", async (days) => {
+    const s = await setUp(Date.UTC(2027, 3, 5, 15, 0));
+    s.customer.cardOnFile = false;
+    s.customer.usage = 950;
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    const [unpaid] = await automatic(s.t);
+    expect(unpaid!.stage).toBe("payment_needed");
+    vi.setSystemTime(Date.now() + days * 86_400_000);
+    billing.payCheckout(s.companyId);
+    const invoice = s.customer.invoices.at(-1)! as { stripe_id?: string };
+    invoice.stripe_id ??= "in_paid_late";
+    await s.t.run((ctx) => ctx.db.patch(unpaid!._id, { stripeInvoiceId: invoice.stripe_id }));
+    s.customer.purchased -= 480;
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(await automatic(s.t)).toHaveLength(1);
+    // Its credits show, and are used up: the next one is an ordinary one.
+    s.customer.purchased += 480;
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(await automatic(s.t)).toHaveLength(1);
+    s.customer.purchasedUsed = 480;
+    vi.setSystemTime(Date.now() + 8 * 86_400_000);
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(await automatic(s.t)).toHaveLength(2);
+  });
+
   it("waits for an unpaid one until its invoice is paid or voided, and never for good", () => {
     const [march, april] = [Date.UTC(2027, 2, 31, 22, 0), Date.UTC(2027, 3, 1)];
     const row = { stage: "payment_needed", createdAt: march, updatedAt: march, stripeInvoiceId: "in_1" };
     const ask = (at: number, settled: string[] = [], over: Partial<typeof row> = {}) => holdsBackNext({ ...row, ...over }, { now: at, window: 7 * 86_400_000, month: april, settledInvoices: new Set(settled) });
     expect(ask(april + 40 * 86_400_000)).toBe("owed");
-    expect(ask(april + 86_400_000, ["in_1"])).toBeNull();
+    // Settled: closed first if it was paid, and a week all the same if it was voided.
+    expect(ask(april + 86_400_000, ["in_1"])).toBe("busy");
+    expect(ask(april + 8 * 86_400_000, ["in_1"])).toBeNull();
     // No invoice to follow: a week, and never twice in one month.
     expect(ask(april + 86_400_000, [], { stripeInvoiceId: undefined })).toBe("owed");
     expect(ask(april + 8 * 86_400_000, [], { stripeInvoiceId: undefined })).toBeNull();

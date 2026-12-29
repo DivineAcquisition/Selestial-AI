@@ -44,6 +44,8 @@ made these worse, and each is repaired, all but the last with a test of its own:
   answers were the same for 25 random fortnights, over 20,000 questions.
 - A plan start could wait 4.5 hours when the Owner changed the card while Stripe's answer to the $1 check was lost.
 - One automatic top-up that was never paid held back every later one, also once its invoice was voided.
+- An unpaid automatic top-up, paid by the Owner at the moment billing was being read, could be followed at once by another: the read
+  showed the old balance beside the paid invoice. Found on the second look. The next one waits until the paid one is closed.
 - A dispute Stripe calls "prevented" read as money kept. Stripe says that too when it refunded the customer, so a refund is refused again.
 - Handing messages back to a reconnected inbox read everything a company wrote in two weeks. It has an index of its own now.
 
