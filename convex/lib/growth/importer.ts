@@ -5,16 +5,20 @@
  * records before anything is written; the preview shows what will happen. An imported contact is never opted in:
  * consent stays "unknown" unless the file says it was granted AND the person importing states where that consent
  * came from, and even then it is recorded as a claim (source "import_claim") with that note, not as a form opt-in.
+ * A no is taken at its word: whoever the file says opted out is opted out here, so a list can't lose an unsubscribe.
  *
  * Duplicates are matched only on an exact email or an exact normalized phone. Never on a company name, a shared
  * household phone alone with a different email, or a website domain.
  */
+import { aboutNumber } from "../aboutNumber";
+import { isOptOut } from "../migration/rules";
 import { normalEmail, normalPhone } from "./policy";
 
-export const IMPORT_FIELDS = ["name", "email", "phone", "company", "website", "role", "timeZone", "currentSoftware", "teamSize", "services", "bottleneck", "tags", "notes", "smsConsent", "emailConsent"] as const;
+export const IMPORT_FIELDS = ["name", "lastName", "email", "phone", "company", "website", "role", "timeZone", "currentSoftware", "teamSize", "services", "bottleneck", "tags", "notes", "smsConsent", "emailConsent", "optedOut"] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 export const IMPORT_FIELD_WORDS: Record<ImportField, string> = {
   name: "Name",
+  lastName: "Last name",
   email: "Email",
   phone: "Phone",
   company: "Company",
@@ -29,9 +33,15 @@ export const IMPORT_FIELD_WORDS: Record<ImportField, string> = {
   notes: "Note",
   smsConsent: "Text consent (yes/no)",
   emailConsent: "Email consent (yes/no)",
+  optedOut: "Opted out (yes/no)",
 };
 
 const GUESS: { field: ImportField; match: RegExp }[] = [
+  // Before "email" and "name", which their headers also contain. "Email opt-out: yes" is the opposite of consent.
+  { field: "optedOut", match: /unsub|opt(ed)?.?out|do.?not.?(contact|e-?mail|text|call)|\bdnc\b/i },
+  { field: "smsConsent", match: /sms.?(consent|opt)|text.?(consent|opt)/i },
+  { field: "emailConsent", match: /e-?mail.?(consent|opt)|newsletter/i },
+  { field: "lastName", match: /last.?name|surname|family.?name/i },
   { field: "email", match: /e-?mail/i },
   { field: "phone", match: /phone|mobile|cell|tel/i },
   { field: "company", match: /company|business|organi[sz]ation|account/i },
@@ -45,8 +55,6 @@ const GUESS: { field: ImportField; match: RegExp }[] = [
   { field: "bottleneck", match: /bottleneck|pain|problem|challenge/i },
   { field: "tags", match: /tags?|labels?/i },
   { field: "notes", match: /notes?|comment/i },
-  { field: "smsConsent", match: /sms.?(consent|opt)|text.?(consent|opt)/i },
-  { field: "emailConsent", match: /email.?(consent|opt)|newsletter/i },
 ];
 
 /** A suggested mapping: header → field. Each field is used once; unmatched headers are left out. */
@@ -71,12 +79,23 @@ export function mapRow(headers: readonly string[], row: readonly string[], mappi
     const value = row[i]?.trim();
     if (field && (IMPORT_FIELDS as readonly string[]).includes(field) && value) out[field] = value.slice(0, 500);
   });
+  // A file with the name in two columns: one name here.
+  if (out.lastName) {
+    out.name = [out.name, out.lastName].filter(Boolean).join(" ").slice(0, 500);
+    delete out.lastName;
+  }
   return out;
 }
 
 const YES = /^(y|yes|true|1|granted|opted in|opt-in)$/i;
+/** Asked to be left alone, in the words lists use for it. It counts whatever the record here says. */
+const OPTED_OUT = /\b(unsub\w*|opt(ed)?[ -]?out|revoked|withdrawn|stop(ped)?|dnc|do not (contact|text|call|e-?mail)|don['\u2019]t (contact|text|call|e-?mail))\b/i;
+/** Never said yes. It holds for a new contact; it doesn't undo a yes given to Selestial. */
+const NO = /^(n|no|false|0|none|denied|declined|refused)$/i;
+export type Refusal = "opted_out" | "no" | null;
+const refusalIn = (value: string | undefined): Refusal => (!value ? null : OPTED_OUT.test(value) ? "opted_out" : NO.test(value.trim()) ? "no" : null);
 
-export type Validated = { issues: string[]; email: string | null; phone: string | null; smsClaimed: boolean; emailClaimed: boolean; teamSize: number | null };
+export type Validated = { issues: string[]; email: string | null; phone: string | null; smsClaimed: boolean; emailClaimed: boolean; smsRefused: Refusal; emailRefused: Refusal; teamSize: number | null };
 export function validateRow(values: Mapped): Validated {
   const issues: string[] = [];
   const email = values.email ? normalEmail(values.email) : null;
@@ -87,8 +106,8 @@ export function validateRow(values: Mapped): Validated {
   if (!values.name && !values.company) issues.push("Needs a name or a company");
   let teamSize: number | null = null;
   if (values.teamSize) {
-    const n = Number(values.teamSize.replace(/[^\d.]/g, ""));
-    if (Number.isFinite(n) && n >= 0 && n < 10_000) teamSize = Math.round(n);
+    const n = aboutNumber(values.teamSize);
+    if (n !== null && n < 10_000) teamSize = n;
     else issues.push("Team size isn't a number");
   }
   if (values.timeZone) {
@@ -98,7 +117,8 @@ export function validateRow(values: Mapped): Validated {
       issues.push("Time zone isn't recognised");
     }
   }
-  return { issues, email, phone, smsClaimed: YES.test(values.smsConsent ?? ""), emailClaimed: YES.test(values.emailConsent ?? ""), teamSize };
+  const left = isOptOut(values.optedOut);
+  return { issues, email, phone, smsClaimed: !left && YES.test(values.smsConsent ?? ""), emailClaimed: !left && YES.test(values.emailConsent ?? ""), smsRefused: left ? "opted_out" : refusalIn(values.smsConsent), emailRefused: left ? "opted_out" : refusalIn(values.emailConsent), teamSize };
 }
 
 /** Duplicate candidates for a person, by exact identity only. Company names and domains never decide. */

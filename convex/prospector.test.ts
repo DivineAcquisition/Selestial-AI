@@ -167,7 +167,7 @@ describe("Prospector", () => {
 
     const rows = [
       { name: "Harbor Dental", website: "harbor-dental.example", email: "pat.lee@harbor-dental.example", contactName: "Pat Lee", title: "Office Manager", city: "Austin", state: "TX", postalCode: "78701" },
-      { name: "Lakeside Gym", website: "https://www.lakeside-gym.example/", city: "Austin", state: "Texas", postalCode: "78702" },
+      { name: "Lakeside Gym", website: "https://www.lakeside-gym.example/", city: "Austin", state: "Texas", postalCode: "78702", employees: "51-200" },
       { name: "Quiet Offices", website: "quiet-offices.example", postalCode: "78703" },
       { name: "Far Away Office", website: "far-away.example", city: "Anchorage", state: "AK", postalCode: "99501" },
       { name: "No Address Co" },
@@ -179,10 +179,14 @@ describe("Prospector", () => {
     expect(preview).toMatchObject({ rows: 8, kept: 5, duplicates: 1 });
     expect(preview.skipped).toEqual([{ row: 7, reason: "Already one of your customers." }, { row: 9, reason: "No business name." }]);
     expect(await t.run((ctx) => ctx.db.query("prospectorOrganizations").collect())).toHaveLength(0);
+    // A row the list itself marks as not to be contacted is never kept; "no" in that column is nobody's opt-out.
+    const marked = [{ name: "Left Alone LLC", email: "a@left-alone.example", optedOut: "Yes" }, { name: "Gone Inc", website: "gone.example", optedOut: "unsubscribed" }, { name: "Fine Co", website: "fine.example", optedOut: "no" }];
+    expect(await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-2", fileName: "marked.csv", target: "office", rows: marked, dryRun: true })).toMatchObject({ kept: 1, skipped: [{ row: 2, reason: "Your list says not to contact them." }, { row: 3, reason: "Your list says not to contact them." }] });
     const imported = await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false });
     expect(imported.kept).toBe(5);
     // A person listed with their address keeps their name.
     expect(await t.run(async (ctx) => (await ctx.db.query("prospectorContacts").collect()).find((row) => row.email === "pat.lee@harbor-dental.example"))).toMatchObject({ name: "Pat Lee" });
+    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.name === "Lakeside Gym")?.employees)).toBe(126);
     // The same file again is the same import.
     expect(await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false })).toMatchObject({ already: true });
 
