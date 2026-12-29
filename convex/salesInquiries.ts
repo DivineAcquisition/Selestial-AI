@@ -31,7 +31,7 @@ import { openActions, quiet } from "./lib/sales/quiet";
 import { bookingReadiness } from "./lib/sales/agentBooking";
 import { openFollowUps, planFollowUp, PURPOSE_WORDS } from "./lib/sales/agentFollowUps";
 import { bump, currentQuote, entryProblem, handBackConversation, isOpen, load, ownedOpportunity, setNext, setStage, STAGE_WORDS, takeOverConversation, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
-import { openTimes, quoteTotal, quoteView } from "./lib/sales/agentQuotes";
+import { openTimes, quoteTax, quoteTotal, quoteView } from "./lib/sales/agentQuotes";
 import { agentStageValidator, lostReasonValidator, OPEN_STAGES, salesSettingsValidator, serviceKindValidator } from "./lib/sales/agentSchema";
 import { accessFor, actionView, cardOf, checklistOf, KIND_WORDS, otherFacts, requirementsOf, SOURCE_WORDS, threadOf } from "./lib/sales/agentViews";
 import { FACT_LABELS, withFact } from "./lib/sales/facts";
@@ -292,7 +292,7 @@ export const opportunity = companyQuery({
       match: { state: row.agent.match, candidates },
       reach: reach ? { ok: reach.ok, words: reach.ok ? null : reach.words, code: reach.ok ? null : reach.code, channel: row.agent.channel } : null,
       takeover: row.agent.takeover ? { by: holder?.name ?? "A team member", at: row.agent.takeover.at } : null,
-      quote: quote ? quoteView(quote) : null,
+      quote: quote ? { ...quoteView(quote), tax: await quoteTax(ctx, quote) } : null,
       draftId: row.draftId ?? null,
       thread: await threadOf(ctx, row, 80),
       actions: actions.map((action) => actionView(action, customer?.name ?? "A prospect")),

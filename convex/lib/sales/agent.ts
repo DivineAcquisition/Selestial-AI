@@ -29,7 +29,7 @@ import { dueProblem, openFollowUps, planFollowUp, PURPOSE_WORDS, resumeFollowUps
 import { approvedAnswer, isAcknowledgement, PRICE_QUESTION } from "./decide";
 import { salesHold } from "../quo/route";
 import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setStage, type Opp } from "./agentOpportunity";
-import { priceOpportunity, quotedForOtherDetails, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
+import { priceOpportunity, quotedForOtherDetails, quotePer, quoteService, quoteTax, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
 import type { Reading, RunStep, Trigger } from "./agentSchema";
 import { factOf, FACT_LABELS, factWords, kindOfService, known, missingFor, requirementsFor, withFact } from "./facts";
 import { accepts, asFacts, asksAnotherWay, lostReasonFrom } from "./interpret";
@@ -562,7 +562,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
     const validUntil = shortDate(Date.now() + settings.quotes.validDays * DAY, company.timezone);
     const snapshot = (current.snapshot ?? {}) as { cadence?: string | null; outcome?: string };
     const ongoing = current.kind === "recurring" && snapshot.cadence ? { cents: current.visit.totalCents, cadence: snapshot.cadence } : null;
-    const body = quoteMessage(onRecord, await voiceOf(ctx, company, await fresh()), { service: quoteService(current), totalCents: quoteTotal(current), per: quotePer(current), estimate: (snapshot.outcome ?? current.visit.outcome) === "estimate", validUntil, depositCents: current.depositCents, ongoing, lead: [answered, heard].filter(Boolean).join(" ") || null });
+    const body = quoteMessage(onRecord, await voiceOf(ctx, company, await fresh()), { service: quoteService(current), totalCents: quoteTotal(current), per: quotePer(current), estimate: (snapshot.outcome ?? current.visit.outcome) === "estimate", validUntil, depositCents: current.depositCents, ongoing, lead: [answered, heard].filter(Boolean).join(" ") || null, tax: (await quoteTax(ctx, current))?.label ?? null });
     await act({
       kind: "send_quote",
       channel,

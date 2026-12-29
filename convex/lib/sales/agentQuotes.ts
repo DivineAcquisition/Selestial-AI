@@ -14,6 +14,8 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { sha256 } from "../agreements/hash";
 import { coverageFor } from "../agreements/coverage";
 import { recordEvent, type Actor } from "../events";
+import { taxOn } from "../finance/money";
+import { settingsOf, settingsRow } from "../finance/settings";
 import { saveQuote } from "../services/operations";
 import type { Schedule } from "../services/spec";
 import { canonical, publishedByKey } from "../services/store";
@@ -352,7 +354,17 @@ export function quoteView(quote: Doc<"salesQuotes">) {
     createdAt: quote.createdAt,
   };
 }
-export type QuoteView = ReturnType<typeof quoteView>;
+export type QuoteTax = { label: string; cents: number; totalCents: number };
+export type QuoteView = ReturnType<typeof quoteView> & { tax?: QuoteTax | null };
+
+/** The tax the invoice adds to this quote (lib/sales/invoices.ts), or null when its service isn't taxed. The quoted price is before it, and says so. */
+export async function quoteTax(ctx: QueryCtx | MutationCtx, quote: Doc<"salesQuotes">): Promise<QuoteTax | null> {
+  const settings = settingsOf(await settingsRow(ctx, quote.companyId));
+  if (!settings.taxRateBps || !settings.taxableServiceIds.includes((quote.first ?? quote.visit).serviceKey)) return null;
+  const amountCents = quoteTotal(quote);
+  const cents = taxOn([{ amountCents, taxable: true }], settings.taxRateBps);
+  return cents > 0 ? { label: settings.taxLabel, cents, totalCents: amountCents + cents } : null;
+}
 
 /** The first local day a time may be offered: the Playbook's minimum notice from now. */
 export function earliestDate(company: Doc<"companies">, now = Date.now()): string {

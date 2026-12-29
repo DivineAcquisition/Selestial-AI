@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, dispatchJob, dispatchPlace, NOW, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
+import { agentSetup, agentTestEnv, flush, PROSPECT, quoteLink } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { payToken } from "./lib/finance/payLinks";
@@ -447,5 +448,30 @@ describe("deposits paid, with the rest not asked for", () => {
       { id: "balance", tone: "warning", title: "1 finished visit with the balance not requested", totalCents: 16000, records: [{ id: made[0]!.invoiceId }] },
       { id: "balance_ahead", title: "1 deposit paid for a visit still ahead", records: [{ id: made[1]!.invoiceId }] },
     ]);
+  });
+});
+
+describe("a quote for a service that is taxed", () => {
+  // The page said "Total $185.00", the customer accepted it, and the invoice asked for $200.26. The booking page always showed the tax.
+  it("shows the customer the tax and the total their invoice will ask for, before they accept", async () => {
+    const undo = agentTestEnv();
+    vi.setSystemTime(NOW);
+    const s = await agentSetup({ autonomous: true, cleaners: 2 });
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { servicesMigratedAt: NOW }));
+    const settings = await s.as.query(api.finance.settings, { companyId: s.companyId });
+    await s.as.mutation(api.finance.saveSettings, { companyId: s.companyId, revision: settings.settings.revision, taxRateBps: 825, taxLabel: "Sales tax", taxableServiceIds: [s.serviceKey], paymentTermsDays: 7, allowPartialPayments: false, invoiceNote: null, invoicePrefix: "INV" });
+    await s.text(PROSPECT.phone, "Hi, a house cleaning please: 3 bedrooms and 2 bathrooms, in 78701.");
+    await flush(s.t);
+    expect(s.textsTo(PROSPECT.phone).at(-1)).toContain("$185.00 per visit, plus sales tax.");
+    const token = quoteLink(PROSPECT.phone);
+    const page = (await s.t.query(api.quotePage.view, { token }))!;
+    expect(page.quote).toMatchObject({ totalCents: 18500, tax: { label: "Sales tax", cents: 1526, totalCents: 20026 } });
+    await s.t.mutation(api.quotePage.accept, { token, hash: page.quote.hash!, name: "Maria Lopez", startsAt: page.times[0]!.startsAt, address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: "78701" }, access: "Key under the mat." });
+    await flush(s.t);
+    const job = (await s.t.run((ctx) => ctx.db.query("jobs").first()))!;
+    await s.t.run((ctx) => ctx.db.patch(job._id, { status: "completed" }));
+    const { invoiceId } = await s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId: job._id });
+    expect((await s.t.run((ctx) => ctx.db.get(invoiceId)))!.totals).toMatchObject({ taxCents: 1526, totalCents: 20026 });
+    undo();
   });
 });
