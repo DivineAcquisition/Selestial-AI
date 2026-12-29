@@ -23,7 +23,9 @@ import { coverJob } from "../dispatch/workflow";
 import { localParts } from "../availability";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { openHold } from "../finance/holds";
 import { recompute } from "../finance/ledger";
+import { authorizationFor } from "../finance/savedCard";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
 import { saveQuote } from "../services/operations";
 import { normalizePostalCode } from "../settings/business";
@@ -39,7 +41,7 @@ import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
 import { closeUnpaidCheckout, moneyMoving } from "./checkout";
-import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
+import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, savedForHold, type Loaded, questionsOf } from "./session";
 import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
@@ -56,6 +58,9 @@ const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> 
   commercial: "commercial",
   short_term_rental: "short_term_rental",
 };
+
+/** The kind of client a booking on this kind of page makes. */
+export const customerKind = (kind: Doc<"bookingExperiences">["kind"]): Doc<"customers">["kind"] => KIND[kind];
 
 /** The customer this booking is for: the company's own record with the same email, or a new one. */
 export async function ensureCustomer(ctx: MutationCtx, session: Doc<"bookingSessions">, kind: Doc<"customers">["kind"]): Promise<Id<"customers">> {
@@ -335,7 +340,9 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   const now = Date.now();
   // Credit is used on an invoice, so one is made even when nothing is due today.
   const credit = quote.creditCents ?? 0;
-  let invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
+  // A hold is collected on an invoice, so one is made when a card was saved for one and nothing is paid today.
+  const cardForHold = session.invoiceId ? null : await savedForHold(ctx, session);
+  let invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 || cardForHold ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
   // Paid in the moment the customer changed something: the checkout was closed as unpaid (closeUnpaidCheckout) and Stripe
   // then said the money had gone through. The visit is made for it, so its invoice is a live one again and the rest can be asked for.
   if (invoice?.status === "void" && !invoice.voided?.by && invoice.totals.paidCents - invoice.totals.refundedCents > 0) {
@@ -347,6 +354,9 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   // One invoice for the purchase. Which line bills which visit is kept, so neither is ever invoiced again on its own and
   // each one's share is known when a visit changes, is cancelled or is refunded (purchase.ts).
   if (invoice) await ctx.db.patch(invoice._id, { jobId, propertyId, ...(second ? { coveredJobIds: [jobId, second._id], coveredLines: invoice.lines.map((line) => ({ lineId: line.id, jobId: lineVisit(line.id) === 2 ? second._id : jobId })) } : {}), updatedAt: now });
+  // The visit is confirmed, so what the customer agreed to have held for it is planned now, and never before.
+  const agreed = invoice?.status === "open" ? await authorizationFor(ctx, invoice) : null;
+  if (agreed?.hold && !second) await openHold(ctx, { authorization: agreed, job: first, invoiceId: invoice!._id });
   await ctx.db.patch(sessionId, {
     status: "confirmed",
     confirmationState: "confirmed",

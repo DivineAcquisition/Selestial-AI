@@ -32,8 +32,9 @@ import { bookingInvoice } from "./invoice";
 import { funnel } from "./funnel";
 import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { termsAccepted } from "./sameDay";
-import { grant } from "../finance/savedCard";
-import { autopayOffer, customerName, finishReason, load, policiesPending, type Loaded } from "./session";
+import { grant, type AutopayOffer } from "../finance/savedCard";
+import { sha256 } from "../agreements/hash";
+import { autopayOffer, customerName, finishReason, holdOffer, load, policiesPending, type HoldOffer, type Loaded } from "./session";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 
 const MINUTE = 60_000;
@@ -121,14 +122,23 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const invoice = await bookingInvoice(ctx, fresh, L, quote, { customerId, propertyId });
 
   // Ticked, for exactly these words: the card is saved with this payment for the rest of this booking and nothing else.
-  const offer = fresh.autopay && online.provider === "stripe" ? await autopayOffer(ctx, L, quote, fresh.schedule?.date) : null;
+  // A hold is agreed to in exactly the words, amounts and time of this booking. Where the company needs one, no money is taken without it.
+  const hold = online.provider === "stripe" ? await holdOffer(ctx, L, fresh, quote) : null;
+  if (fresh.hold && fresh.hold.hash !== hold?.hash) {
+    await ctx.db.patch(session._id, { hold: undefined });
+    return { refused: hold ? "The terms of the card hold changed. Please read and tick them again, or continue without it." : "A card hold isn't offered for this booking any more, so nothing was charged. Review it, then pay again." };
+  }
+  if (hold?.declined === "ask_us" && !fresh.hold) return { refused: `${L.settings.profile.displayName || company.name} needs a card hold for this booking. Agree to it, or ask them about another way to pay. Nothing was charged.` };
+  const offer = fresh.autopay && online.provider === "stripe" ? await autopayOffer(ctx, L, quote, fresh.schedule?.date, fresh) : null;
   if (fresh.autopay && !quote.plan && offer?.hash !== fresh.autopay.hash) {
     await ctx.db.patch(session._id, { autopay: undefined });
     if (offer) return { refused: "The amount charged later changed. Please read and tick it again, or pay without it." };
   }
   // A plan paid by link keeps no card.
   const saves = offer && fresh.autopay && (!quote.plan || quote.plan.collect === "card") ? offer : null;
-  const authorizationId = saves && fresh.autopay ? await grant(ctx, { companyId: company._id, customerId, scope: { kind: quote.plan ? "plan" : "booking", sessionId: session._id }, offer: saves, account: { accountId: account!.accountId!, livemode: account!.livemode }, at: fresh.autopay.at }) : undefined;
+  const ticked = hold && fresh.hold ? hold : null;
+  const at = fresh.hold?.at ?? fresh.autopay?.at ?? now;
+  const authorizationId = saves || ticked ? await grantFor(ctx, { session: fresh, customerId, quote, saves, hold: ticked, account: { accountId: account!.accountId!, livemode: account!.livemode }, company: L.settings.profile.displayName || company.name, at }) : undefined;
 
   const paymentId =
     online.provider === "square"
@@ -186,6 +196,9 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   if (today) return stop(today);
   if (policiesPending(session, L)) return stop("Please acknowledge the policies before paying.");
   if (await planPending(ctx, session, L)) return stop("The plan's terms changed, so nothing was charged. Please read and agree to them first.");
+  // The form on screen saves the card for the hold that was ticked, or for none. A changed one is asked again first.
+  const held = payment.stripe ? await holdOffer(ctx, L, session, quote) : null;
+  if ((session.hold && session.hold.hash !== held?.hash) || (held?.declined === "ask_us" && !session.hold)) return stop("The terms of the card hold changed, so nothing was charged. Please read them again.");
   if (session.capacityState !== "held") return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
   if (session.agreementState === "pending") return stop("Please sign the agreement before paying.");
   const online = await onlinePaymentState(ctx, session.companyId);
@@ -194,6 +207,26 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   // Never past two hours from when it was chosen, however often this is asked: a time can't be kept by not paying.
   await extendHolds(ctx, session.companyId, session._id, Date.now() + 20 * MINUTE, 120 * MINUTE);
   return { ok: true };
+}
+
+/** Writes down everything they ticked as one permission: a plan's later charges, a hold before the visit, or both. */
+export async function grantFor(
+  ctx: MutationCtx,
+  input: { session: Doc<"bookingSessions">; customerId: Id<"customers">; quote: NonNullable<Doc<"bookingSessions">["quote"]>; saves: AutopayOffer | null; hold: HoldOffer | null; account: { accountId: string; livemode: boolean }; company: string; at: number },
+): Promise<Id<"paymentAuthorizations">> {
+  const { session, saves, hold } = input;
+  const base = saves ?? hold!;
+  // Both sets of words, each as it was ticked. The hold's own hash stays with it.
+  const offer = saves && hold ? { ...saves, words: `${saves.words}\n\n${hold.words}`, hash: sha256(`${saves.hash} ${hold.hash}`) } : { words: base.words, hash: base.hash, maxCents: base.maxCents, ...(base.firstMaxCents !== undefined ? { firstMaxCents: base.firstMaxCents } : {}) };
+  return grant(ctx, {
+    companyId: session.companyId,
+    customerId: input.customerId,
+    scope: { kind: input.quote.plan ? "plan" : "booking", sessionId: session._id },
+    offer,
+    ...(hold ? { hold: { leadHours: hold.leadHours, termsHash: hold.hash, policyVersion: hold.policyVersion, currency: "usd" as const, quoteHash: hold.quoteHash, companyName: input.company, customerName: customerName(session) } } : {}),
+    account: input.account,
+    at: input.at,
+  });
 }
 
 /** A plan starts only on terms the customer agreed to exactly as they read now. */

@@ -21,6 +21,8 @@ import { agreementGate } from "../booking/agreementGate";
 import { amountRequested } from "./invoiceState";
 import { payToken, payUrl } from "./payLinks";
 import { startingState } from "../messaging/planning";
+import { noticeOf, TRUE_IN } from "./holdNotices";
+import { protectUrlFor } from "./protectLinks";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Channel = "email" | "sms";
@@ -57,7 +59,7 @@ export type PlannedCustomerMessage = {
   company: Doc<"companies">;
   invoice: Doc<"invoices">;
   customer: Doc<"customers">;
-  purpose: "invoice_sent" | "payment_reminder";
+  purpose: "invoice_sent" | "payment_reminder" | "payment_protection";
   channel: Channel;
   subject?: string;
   /** With "{link}" where the pay link goes. */
@@ -123,6 +125,28 @@ export async function queueCustomerMessage(ctx: MutationCtx, planned: PlannedCus
   return (await ctx.db.get(messageId))!;
 }
 
+/** A notice about a hold on the customer's card. Selestial sends these itself: the customer agreed to be told (holdNotices.ts). */
+export const queueProtectionMessage = (ctx: MutationCtx, planned: Omit<PlannedCustomerMessage, "purpose">) => queueCustomerMessage(ctx, { ...planned, purpose: "payment_protection" });
+
+/** Whether a notice about a hold is still true, and the private page it links to, made only now. */
+async function protectionClaim(ctx: MutationCtx, message: Doc<"messages">, invoice: Doc<"invoices">): Promise<{ problem: string } | { url: string }> {
+  // The office asked this customer to set up a card: true while the invoice is open and its visit is still to come.
+  if (message.dedupeKey.startsWith("protect-link:")) {
+    const job = invoice.jobId ? await ctx.db.get(invoice.jobId) : null;
+    if (invoice.status !== "open" || job?.status !== "scheduled" || job.startsAt <= Date.now()) return { problem: "There was no card to set up any more when this was due to go, so it wasn't sent." };
+    const url = await protectUrlFor(ctx, invoice, job.endsAt);
+    return url ? { url } : { problem: "Private links aren't set up, so there was no link to send." };
+  }
+  const about = noticeOf(message.dedupeKey);
+  const id = about ? ctx.db.normalizeId("paymentHolds", about.holdId) : null;
+  const hold = id ? await ctx.db.get(id) : null;
+  if (!about || !hold || hold.companyId !== message.companyId) return { problem: "The hold this was about no longer exists." };
+  if (hold.revision !== about.revision || !TRUE_IN[about.stage].includes(hold.state)) return { problem: "The hold changed before this was due to go, so it wasn't sent." };
+  if (!message.body.includes("{protect}")) return { url: "" };
+  const url = await protectUrlFor(ctx, invoice, hold.visitEndsAt);
+  return url ? { url } : { problem: "Private links aren't set up, so there was no link to send." };
+}
+
 /**
  * At the moment of sending: the invoice must still be one this message is true about, and the pay link
  * is made now. Returns words for why it can't go, or what to send and as whom.
@@ -141,9 +165,11 @@ export async function customerClaim(
     const gate = await agreementGate(ctx, invoice);
     if (!gate.open) return { problem: "The customer hasn't signed the booking's service agreement at its current version, and the pay link refuses payment until they do, so no payment reminder was sent." };
   }
+  const protection = message.purpose === "payment_protection" ? await protectionClaim(ctx, message, invoice) : null;
+  if (protection && "problem" in protection) return protection;
   const token = await payToken(invoice);
   if (message.body.includes("{link}") && !token) return { problem: "Pay links aren't set up, so there was no link to send." };
-  const body = token ? message.body.replaceAll("{link}", payUrl(token)) : message.body;
+  const body = (token ? message.body.replaceAll("{link}", payUrl(token)) : message.body).replaceAll("{protect}", protection?.url ?? "");
   const profile = await readProfile(ctx, message.companyId);
   const fromName = profile.messaging.senderName?.trim() || company.name;
   let via: { connectionId: Id<"mailboxConnections">; address: string } | null = null;

@@ -41,7 +41,7 @@ export const STATE_WORDS: Record<InvoiceState, string> = {
   void: "Void",
 };
 
-type InvoiceLike = Pick<Doc<"invoices">, "status" | "totals" | "depositCents" | "balanceRequestedAt" | "dueAt">;
+type InvoiceLike = Pick<Doc<"invoices">, "status" | "totals" | "depositCents" | "balanceRequestedAt" | "dueAt" | "protection">;
 
 /** The deposit still to come in, while the invoice is asking for the deposit only. Zero otherwise. */
 export function depositOutstanding(invoice: InvoiceLike): number {
@@ -58,6 +58,8 @@ export function inDepositStage(invoice: InvoiceLike): boolean {
 /** What the pay page asks for right now: the deposit while in the deposit stage, then the balance. */
 export function amountRequested(invoice: InvoiceLike): number {
   if (invoice.status !== "open") return 0;
+  // A hold on the customer's card owns the rest: nobody is asked to pay it a second way (holds.ts).
+  if (invoice.protection) return 0;
   const owed = Math.max(0, invoice.totals.balanceCents - invoice.totals.processingCents);
   return inDepositStage(invoice) ? Math.min(owed, Math.max(0, depositOutstanding(invoice) - invoice.totals.processingCents)) : owed;
 }
@@ -70,7 +72,8 @@ export function invoiceState(invoice: InvoiceLike, now: number): InvoiceState {
   if (invoice.status === "paid" || balanceCents === 0) return "paid";
   // Everything still owed is already on its way: nothing is late, it just has not cleared.
   if (processingCents > 0 && balanceCents - processingCents <= 0) return "processing";
-  const late = invoice.dueAt !== undefined && invoice.dueAt < now;
+  // What a hold will collect was never asked of the customer, so it can't be late.
+  const late = !invoice.protection && invoice.dueAt !== undefined && invoice.dueAt < now;
   if (inDepositStage(invoice)) {
     const deposit = depositOutstanding(invoice);
     if (deposit <= 0) return "deposit_paid";

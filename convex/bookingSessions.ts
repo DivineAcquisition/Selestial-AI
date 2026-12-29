@@ -27,14 +27,20 @@ import { commitBooking, finishPaid, finishTest, submitRequest } from "./lib/book
 import { bathroomsOk, cardFor, choicesNeeded, ROOM_LIMITS, sizeNeedsRequest, waitlistWords } from "./lib/booking/logic";
 import { earliestOn, sameDayOpen, termsAccepted } from "./lib/booking/sameDay";
 import { spacesOf } from "./lib/services/spaces";
-import { checkBookingPayment, startBookingPayment } from "./lib/booking/payments";
-import { autopayOffer, choiceQuote, currentArea, finishReason, inArea, load, openTeamFor, questionsOf, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
+import { checkBookingPayment, grantFor, startBookingPayment } from "./lib/booking/payments";
+import { customerKind, ensureCustomer, ensureProperty } from "./lib/booking/handoff";
+import { extendHolds } from "./lib/booking/capacity";
+import { matchesAccepted } from "./lib/booking/logic";
+import { autopayOffer, choiceQuote, currentArea, finishReason, holdOffer, inArea, load, openTeamFor, questionsOf, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
 import { capabilityOn } from "./lib/booking/capabilities";
 import { canEmail } from "./lib/booking/mailbox";
 import { queueCreditCode } from "./lib/booking/messages";
 import { codeFor, ownCode, tidyCode } from "./lib/booking/referral";
 import { newCode } from "./lib/cleaners/portal";
 import { sha256 } from "./lib/agreements/hash";
+import { checkedKey, closeSessionForms, formByKey, formView, openSaveForm } from "./lib/finance/cardForms";
+import { formOf, openHoldForm } from "./lib/finance/holdCustomer";
+import { currentStripeAccount } from "./lib/finance/stripeState";
 import { authorizationFor, stop } from "./lib/finance/savedCard";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
@@ -210,6 +216,8 @@ async function beforeChanging(ctx: MutationCtx & { session: Doc<"bookingSessions
     await closeUnpaidCheckout(ctx, ctx.session, "The booking changed before it was paid.");
     await ctx.db.patch(ctx.session._id, { paymentId: undefined, paymentState: "pending" });
   }
+  // A card form was for the terms as they were.
+  if (ctx.session.hold) await closeSessionForms(ctx, ctx.session.companyId, ctx.session._id);
   // A test's pretend payment was for the booking as it was.
   if (state === "simulated") await ctx.db.patch(ctx.session._id, { paymentState: "pending" });
 }
@@ -653,7 +661,7 @@ export const allowAutopay = bookingMutation({
   handler: async (ctx, args) => {
     if (args.allow) {
       const L = await load(ctx, ctx.session, ctx.company);
-      const offer = await autopayOffer(ctx, L, ctx.session.quote ?? null, ctx.session.schedule?.date);
+      const offer = await autopayOffer(ctx, L, ctx.session.quote ?? null, ctx.session.schedule?.date, ctx.session);
       if (!offer || offer.hash !== args.hash) throw userError("What you would allow changed. Please read it again.");
     }
     // A card form that is already open saves the card or doesn't: it is closed, and the page opens the right one.
@@ -661,6 +669,107 @@ export const allowAutopay = bookingMutation({
     await ctx.db.patch(ctx.session._id, { autopay: args.allow ? { hash: args.hash, at: Date.now() } : undefined, updatedAt: Date.now() });
     await recalc(ctx, ctx.session._id);
     return { ok: true };
+  },
+});
+
+/**
+ * Ticks or unticks the box for a temporary hold before the visit (lib/finance/holdOffer.ts). Only the customer on this page can:
+ * nothing staff or an agent calls reaches it. The hash names the words, the amounts, the time and the account on screen.
+ */
+export const agreeHold = bookingMutation({
+  args: { allow: v.boolean(), hash: v.string() },
+  handler: async (ctx, args) => {
+    const L = await load(ctx, ctx.session, ctx.company);
+    if (args.allow && (await holdOffer(ctx, L, ctx.session, ctx.session.quote ?? null))?.hash !== args.hash) throw userError("What you would agree to changed. Please read it again.");
+    // A payment or card form that is already open was for the other answer.
+    await beforeChanging(ctx);
+    await ctx.db.patch(ctx.session._id, { hold: args.allow ? { hash: args.hash, at: Date.now() } : undefined, ...(args.allow ? { asksToArrange: undefined } : {}), updatedAt: Date.now() });
+    await recalc(ctx, ctx.session._id);
+    return { ok: true };
+  },
+});
+
+/** The company needs a hold and the customer would rather not: the booking becomes a request, and no money is taken online. */
+export const arrangePayment = bookingMutation({
+  args: { on: v.boolean() },
+  handler: async (ctx, args) => {
+    await beforeChanging(ctx);
+    await ctx.db.patch(ctx.session._id, { asksToArrange: args.on || undefined, ...(args.on ? { hold: undefined } : {}), updatedAt: Date.now() });
+    await recalc(ctx, ctx.session._id);
+    return { ok: true };
+  },
+});
+
+/** Saves a card for the hold when nothing is paid today. Everything else about the booking must be done, as before a payment. */
+export const startCardForm = bookingMutation({
+  args: { clientKey: v.string() },
+  handler: async (ctx, args) => {
+    const clientKey = checkedKey(args.clientKey);
+    const repeat = await formByKey(ctx, ctx.companyId, clientKey);
+    if (repeat) {
+      if (repeat.sessionId !== ctx.session._id) throw userError("Reload the page and try again.");
+      return { formId: repeat._id };
+    }
+    if (ctx.session.test) throw userError("A test booking never saves a real card.");
+    if (!(await allow(ctx, `booking-card:${ctx.session._id}`, 10, 15 * MINUTE))) return { refused: "Too many tries. Please wait a few minutes and try again." };
+    const session = await recalc(ctx, ctx.session._id);
+    const L = await load(ctx, session, ctx.company);
+    const quote = session.quote;
+    const offer = await holdOffer(ctx, L, session, quote ?? null);
+    if (!quote || !offer?.needsCard) return { refused: "No card needs to be saved for this booking." };
+    if (session.hold?.hash !== offer.hash) return { refused: "Please read and tick the terms of the card hold first." };
+    if (!matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt, session.followUp?.startsAt)) return { refused: "The price or your arrival time changed. Review and accept it first." };
+    const left = session.blockers.filter((why) => why !== "The card for the hold hasn't been saved.");
+    if (left.length) return { refused: left[0]! };
+    const account = await currentStripeAccount(ctx, ctx.companyId);
+    if (!account?.accountId) return { refused: "The card can't be saved right now. Please contact the company." };
+    const kind = customerKind(L.experience.kind);
+    const customerId = await ensureCustomer(ctx, session, kind);
+    await ensureProperty(ctx, (await ctx.db.get(session._id))!, customerId, kind);
+    const fresh = (await ctx.db.get(session._id))!;
+    const authorizationId = await grantFor(ctx, { session: fresh, customerId, quote, saves: null, hold: offer, account: { accountId: account.accountId, livemode: account.livemode }, company: L.settings.profile.displayName || ctx.company.name, at: fresh.hold!.at });
+    // The time stays theirs while they type a card, and no longer than for somebody paying.
+    await extendHolds(ctx, ctx.companyId, session._id, Date.now() + 20 * MINUTE, 120 * MINUTE);
+    return { formId: await openSaveForm(ctx, { authorization: (await ctx.db.get(authorizationId))!, clientKey, sessionId: session._id }) };
+  },
+});
+
+/** The card form this booking opened. Only its own. */
+export const cardForm = bookingQuery({
+  args: { formId: v.id("cardForms") },
+  handler: async (ctx, args) => {
+    if (!ctx.booking) return null;
+    const form = await ctx.db.get(args.formId);
+    if (form?.sessionId === ctx.booking.session._id) return formView(form);
+    const invoice = ctx.booking.session.invoiceId ? await ctx.db.get(ctx.booking.session.invoiceId) : null;
+    return invoice ? ((await formOf(ctx, invoice, args.formId))?.view ?? null) : null;
+  },
+});
+
+/** Back from the card form: Stripe is asked now instead of waiting for its notice. Proves nothing by itself. */
+export const cardReturned = bookingMutation({
+  args: { formId: v.id("cardForms") },
+  afterConfirmation: true,
+  handler: async (ctx, args) => {
+    const form = await ctx.db.get(args.formId);
+    const invoice = ctx.session.invoiceId ? await ctx.db.get(ctx.session.invoiceId) : null;
+    const own = form?.sessionId === ctx.session._id || (invoice && form && (await formOf(ctx, invoice, args.formId)));
+    if (!own || !(await allow(ctx, `card-return:${args.formId}`, 20, 10 * MINUTE))) return { ok: false };
+    await ctx.scheduler.runAfter(0, internal.cardForms.sync, { formId: args.formId });
+    return { ok: true };
+  },
+});
+
+/** After booking: another card for the hold, or approving it when the bank asks. */
+export const openHoldCard = bookingMutation({
+  args: { clientKey: v.string() },
+  afterConfirmation: true,
+  handler: async (ctx, args) => {
+    const clientKey = checkedKey(args.clientKey);
+    const invoice = ctx.session.invoiceId ? await ctx.db.get(ctx.session.invoiceId) : null;
+    if (ctx.session.status !== "confirmed" || !invoice) throw userError("There's no card to change on this booking.");
+    if (!(await allow(ctx, `protect-card:${invoice._id}`, 10, 15 * MINUTE))) return { refused: "Too many tries. Please wait a few minutes and try again." };
+    return { formId: await openHoldForm(ctx, invoice, clientKey) };
   },
 });
 

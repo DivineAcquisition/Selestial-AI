@@ -56,7 +56,7 @@ export function setStripeTransportForTests(next: typeof fetch | null): void {
 
 export type Answer<T> =
   | { kind: "ok"; data: T }
-  | { kind: "refused"; status: number; code: string | null; message: string }
+  | { kind: "refused"; status: number; code: string | null; message: string; /** On a declined card: the bank's reason, the network's advice, and the payment Stripe made for it. */ declineCode?: string; adviceCode?: string; intentId?: string }
   | { kind: "unavailable"; status: number | null; message: string };
 
 type Params = Record<string, unknown>;
@@ -112,14 +112,18 @@ async function call<T>(method: "GET" | "POST" | "DELETE", path: string, params: 
   if (response.status === 429 || response.status >= 500) return { kind: "unavailable", status: response.status, message: "Stripe is busy or having a problem." };
   let code: string | null = null;
   let message = "Stripe declined the request.";
+  const more: { declineCode?: string; adviceCode?: string; intentId?: string } = {};
   try {
-    const parsed = (await response.json()) as { error?: { code?: unknown; message?: unknown; decline_code?: unknown } };
+    const parsed = (await response.json()) as { error?: { code?: unknown; message?: unknown; decline_code?: unknown; advice_code?: unknown; payment_intent?: { id?: unknown } } };
     if (typeof parsed.error?.code === "string") code = parsed.error.code.slice(0, 80);
     if (typeof parsed.error?.message === "string") message = parsed.error.message.slice(0, 300);
+    if (typeof parsed.error?.decline_code === "string") more.declineCode = parsed.error.decline_code.slice(0, 80);
+    if (typeof parsed.error?.advice_code === "string") more.adviceCode = parsed.error.advice_code.slice(0, 80);
+    if (typeof parsed.error?.payment_intent?.id === "string") more.intentId = parsed.error.payment_intent.id.slice(0, 100);
   } catch {
     // Keep the plain words.
   }
-  return { kind: "refused", status: response.status, code, message };
+  return { kind: "refused", status: response.status, code, message, ...more };
 }
 
 /**
@@ -278,6 +282,9 @@ export type RawSetupIntent = {
   last_setup_error?: { message?: string | null } | null;
 };
 
+/** The same on a company's account, with the card it saved filled in: only its brand and last four digits are read. */
+export type RawConnectedSetup = Omit<RawSetupIntent, "payment_method"> & { livemode?: boolean; payment_method?: string | { id: string; card?: { brand?: string; last4?: string } | null } | null };
+
 /**
  * A SetupIntent on Selestial's own account that saves a card to the company's Stripe customer for later
  * charges (plans, top-ups, texting fees). Its client secret goes to the Owner's browser, where Stripe's own
@@ -399,6 +406,10 @@ export type RawPaymentIntent = {
   status: "requires_payment_method" | "requires_confirmation" | "requires_action" | "processing" | "requires_capture" | "canceled" | "succeeded";
   amount: number;
   amount_received?: number;
+  /** On a manual capture: what can still be taken. */
+  amount_capturable?: number;
+  currency?: string;
+  capture_method?: string;
   client_secret?: string | null;
   livemode?: boolean;
   metadata?: Record<string, string>;
@@ -408,7 +419,7 @@ export type RawPaymentIntent = {
     | {
         id: string;
         balance_transaction?: string | { fee?: number } | null;
-        payment_method_details?: { type?: string; card?: { brand?: string; last4?: string } | null; us_bank_account?: { bank_name?: string | null; last4?: string | null } | null } | null;
+        payment_method_details?: { type?: string; card?: { brand?: string; last4?: string; /** Seconds. Until when a hold can be captured. */ capture_before?: number | null } | null; us_bank_account?: { bank_name?: string | null; last4?: string | null } | null } | null;
         disputed?: boolean;
       }
     | null;
@@ -566,6 +577,72 @@ export function retrievePaymentIntent(accountId: string, paymentIntentId: string
   return call<RawPaymentIntent>("GET", `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}`, { expand: ["latest_charge.balance_transaction"] }, { account: accountId });
 }
 
+// ── Payment Protection: a hold on the customer's card (convex/lib/finance/holds.ts) ──────────────────────────────
+
+/** What Selestial's own records are called on a hold at Stripe, so a lost answer can be found again. */
+type HoldTags = { operationId: string; holdId: string; companyId: string; invoiceId: string };
+const holdTags = (tags: HoldTags) => ({ selestial_hold_operation: tags.operationId, selestial_hold: tags.holdId, selestial_company: tags.companyId, selestial_invoice: tags.invoiceId });
+const CHARGE_AND_FEE = ["latest_charge.balance_transaction"];
+
+/**
+ * Reserves an amount on a saved card without taking it (manual capture). Nobody is at the page unless `onSession`, where the
+ * customer then confirms it themselves with the client secret, and may use another card. No `receipt_email`: Selestial sends
+ * the one receipt when the money is collected.
+ */
+export function placeHold(input: { accountId: string; requestKey: string; amountCents: number; customerId: string; paymentMethodId?: string; description: string; tags: HoldTags; onSession?: boolean }) {
+  return call<RawPaymentIntent>(
+    "POST",
+    "/v1/payment_intents",
+    {
+      amount: input.amountCents,
+      currency: "usd",
+      customer: input.customerId,
+      payment_method_types: ["card"],
+      capture_method: "manual",
+      ...(input.onSession ? { setup_future_usage: "off_session" } : { payment_method: input.paymentMethodId, off_session: "true", confirm: "true" }),
+      description: input.description,
+      metadata: holdTags(input.tags),
+      expand: CHARGE_AND_FEE,
+    },
+    { account: input.accountId, idempotencyKey: input.requestKey },
+  );
+}
+
+/** Takes some or all of what is held, once. Stripe lets the rest go. */
+export function captureHold(input: { accountId: string; intentId: string; amountCents: number; requestKey: string }) {
+  return call<RawPaymentIntent>("POST", `/v1/payment_intents/${encodeURIComponent(input.intentId)}/capture`, { amount_to_capture: input.amountCents, expand: CHARGE_AND_FEE }, { account: input.accountId, idempotencyKey: input.requestKey });
+}
+
+export function releaseHold(input: { accountId: string; intentId: string; requestKey: string }) {
+  return call<RawPaymentIntent>("POST", `/v1/payment_intents/${encodeURIComponent(input.intentId)}/cancel`, { cancellation_reason: "requested_by_customer", expand: CHARGE_AND_FEE }, { account: input.accountId, idempotencyKey: input.requestKey });
+}
+
+/**
+ * The holds made for one saved customer, newest first, to find one whose creation answer was lost after Stripe stopped
+ * replaying it. A list by customer is current at once; Stripe's search can lag.
+ */
+export function listHolds(accountId: string, customerId: string) {
+  return call<{ data: RawPaymentIntent[] }>("GET", "/v1/payment_intents", { customer: customerId, limit: 100, expand: ["data.latest_charge"] }, { account: accountId });
+}
+
+/** A card form that saves a card for later holds, with nothing charged (Stripe's SetupIntent, on the company's account). */
+export function createConnectedSetup(input: { accountId: string; formId: string; companyId: string; customerId: string }) {
+  return call<RawSetupIntent>(
+    "POST",
+    "/v1/setup_intents",
+    { customer: input.customerId, usage: "off_session", payment_method_types: ["card"], metadata: { selestial_card_form: input.formId, selestial_company: input.companyId } },
+    { account: input.accountId, idempotencyKey: `selestial-card-form-${input.formId}` },
+  );
+}
+
+export function retrieveConnectedSetup(accountId: string, setupIntentId: string) {
+  return call<RawConnectedSetup>("GET", `/v1/setup_intents/${encodeURIComponent(setupIntentId)}`, { expand: ["payment_method"] }, { account: accountId });
+}
+
+export function cancelConnectedSetup(accountId: string, setupIntentId: string, formId: string) {
+  return call<RawSetupIntent>("POST", `/v1/setup_intents/${encodeURIComponent(setupIntentId)}/cancel`, {}, { account: accountId, idempotencyKey: `selestial-card-form-cancel-${formId}` });
+}
+
 /** Stops a payment the customer never finished, so it cannot be completed later for an amount no longer owed. */
 export function cancelPaymentIntent(accountId: string, paymentIntentId: string, paymentId: string) {
   return call<RawPaymentIntent>("POST", `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}/cancel`, {}, { account: accountId, idempotencyKey: `selestial-cancel-${paymentId}` });
@@ -620,7 +697,8 @@ export function accountFacts(account: RawAccount) {
 const BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay" };
 
 export type PaymentFacts = {
-  status: "awaiting_customer" | "processing" | "succeeded" | "failed" | "canceled";
+  /** `reserved`: held on the card, not taken. Never money received, never a declined card. */
+  status: "awaiting_customer" | "processing" | "succeeded" | "failed" | "canceled" | "reserved";
   receivedCents: number;
   feeCents?: number;
   methodLabel?: string;
@@ -655,6 +733,9 @@ export function paymentFacts(intent: RawPaymentIntent): PaymentFacts {
     case "canceled":
       status = "canceled";
       break;
+    case "requires_capture":
+      status = "reserved";
+      break;
     case "requires_payment_method":
       // Stripe sends a payment back here after a decline; with no error, the customer has not tried yet.
       status = failure ? "failed" : "awaiting_customer";
@@ -664,6 +745,53 @@ export function paymentFacts(intent: RawPaymentIntent): PaymentFacts {
   }
   return { status, receivedCents: intent.amount_received ?? 0, feeCents: typeof fee === "number" ? fee : undefined, methodLabel, method, problem: status === "failed" ? failure : undefined, disputed: charge?.disputed === true, ...(status === "succeeded" && idIn(intent.customer) && idIn(intent.payment_method) ? { savedAs: { customerId: idIn(intent.customer)!, paymentMethodId: idIn(intent.payment_method)! } } : {}) };
 }
+
+/** What Stripe says about a hold, in Selestial's words. Everything a hold's record is decided from comes through here. */
+export type HoldAnswer = {
+  intentId: string;
+  status: "held" | "captured" | "released" | "needs_customer" | "declined" | "processing";
+  amountCents: number;
+  capturableCents: number;
+  receivedCents: number;
+  currency: string;
+  livemode: boolean;
+  /** Milliseconds. Absent when Stripe didn't say. */
+  captureBefore?: number;
+  methodLabel?: string;
+  feeCents?: number;
+  /** The card used, when a customer approved it with another one. */
+  customerId?: string;
+  paymentMethodId?: string;
+  operationId?: string;
+  problem?: string;
+  declineCode?: string;
+};
+
+export function holdFacts(intent: RawPaymentIntent): HoldAnswer {
+  const charge = typeof intent.latest_charge === "object" && intent.latest_charge ? intent.latest_charge : null;
+  const facts = paymentFacts(intent);
+  const before = charge?.payment_method_details?.card?.capture_before;
+  const status: HoldAnswer["status"] =
+    intent.status === "requires_capture" ? "held" : intent.status === "succeeded" ? "captured" : intent.status === "canceled" ? "released" : intent.status === "processing" ? "processing" : intent.status === "requires_payment_method" && intent.last_payment_error ? "declined" : "needs_customer";
+  return {
+    intentId: intent.id,
+    status,
+    amountCents: intent.amount,
+    capturableCents: intent.amount_capturable ?? 0,
+    receivedCents: intent.amount_received ?? 0,
+    currency: (intent.currency ?? "").toLowerCase(),
+    livemode: intent.livemode === true,
+    ...(typeof before === "number" && before > 0 ? { captureBefore: before * 1000 } : {}),
+    ...(facts.methodLabel ? { methodLabel: facts.methodLabel } : {}),
+    ...(facts.feeCents !== undefined ? { feeCents: facts.feeCents } : {}),
+    ...(idIn(intent.customer) ? { customerId: idIn(intent.customer) } : {}),
+    ...(idIn(intent.payment_method) ? { paymentMethodId: idIn(intent.payment_method) } : {}),
+    ...(intent.metadata?.selestial_hold_operation ? { operationId: intent.metadata.selestial_hold_operation } : {}),
+    ...(status === "declined" ? { problem: (intent.last_payment_error?.message ?? "The card was declined.").slice(0, 200), ...(intent.last_payment_error?.decline_code ? { declineCode: intent.last_payment_error.decline_code.slice(0, 80) } : {}) } : {}),
+  };
+}
+
+export const cardLabel = (card: { brand?: string; last4?: string } | null | undefined) => (card?.last4 ? `${BRANDS[card.brand ?? ""] ?? "Card"} ending ${card.last4}` : undefined);
 
 export function refundFacts(refund: RawRefund): { status: "pending" | "succeeded" | "failed" | "canceled"; problem?: string } {
   const status = refund.status === "requires_action" ? "pending" : refund.status;

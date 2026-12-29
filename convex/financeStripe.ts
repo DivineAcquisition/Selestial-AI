@@ -408,7 +408,7 @@ export const noteTry = internalMutation({
 });
 
 const paymentFactsValidator = v.object({
-  status: v.union(v.literal("awaiting_customer"), v.literal("processing"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
+  status: v.union(v.literal("awaiting_customer"), v.literal("processing"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled"), v.literal("reserved")),
   receivedCents: v.number(),
   feeCents: v.optional(v.number()),
   methodLabel: v.optional(v.string()),
@@ -470,6 +470,7 @@ export const syncPayment = internalAction({
     const found = await ctx.runQuery(internal.financeStripe.paymentFor, { paymentId: args.paymentId });
     const stripe = found?.payment.stripe;
     if (!found || !stripe) return;
+    if (found.payment.holdId) return void (await ctx.runAction(internal.paymentHolds.check, { holdId: found.payment.holdId }));
     if (!stripe.paymentIntentId) {
       // Never created as far as Selestial knows: finish the creation with the same request key.
       if (found.payment.status === "checking" || (found.payment.automatic && found.payment.status === "processing")) await ctx.runAction(internal.financeStripe.createIntent, { paymentId: args.paymentId });
@@ -499,7 +500,16 @@ const EVENT_FOR: Partial<Record<Doc<"payments">["status"], string>> = { processi
 async function applyPayment(ctx: MutationCtx, paymentId: Id<"payments">, facts: typeof paymentFactsValidator.type) {
   const payment = (await ctx.db.get(paymentId))!;
   if (!payment.stripe) return;
+  // A hold's capture is settled by the hold and by nothing else (lib/finance/holds.ts).
+  if (payment.holdId) return void (await ctx.scheduler.runAfter(0, internal.paymentHolds.check, { holdId: payment.holdId }));
   const now = Date.now();
+  // Reserved is neither declined nor waiting for the customer: the bank still has their money aside, so nothing is asked of
+  // them, and a person looks at a payment that should have been taken and wasn't.
+  if (facts.status === "reserved") {
+    await ctx.db.patch(payment._id, { checkedAt: now, ...(payment.status === "succeeded" ? {} : { status: "processing" as const, problem: "Stripe is holding this amount and has not taken it." }), updatedAt: now });
+    await recompute(ctx, payment.invoiceId);
+    return;
+  }
   // Once received, a payment is only changed by refunds and disputes, never moved back by a late event.
   // A saved card that still waits for the customer was refused: there is nobody at a page to ask.
   const waits = payment.automatic && facts.status === "awaiting_customer";
@@ -841,6 +851,29 @@ export const webhookReceived = internalMutation({
           .first()
       : null;
     if (payment && payment.companyId !== row.companyId) return { handled: false };
+    // A hold or a card form of Payment Protection. The event only says which: it is read back from the account it is on.
+    const setupId = event.objectType === "setup_intent" ? event.objectId : null;
+    if (setupId || (intentId && event.objectType !== "dispute" && event.objectType !== "refund" && event.type !== "charge.refunded")) {
+      const form = await ctx.db
+        .query("cardForms")
+        .withIndex("by_intent", (q) => q.eq("intentId", setupId ?? intentId!))
+        .first();
+      if (setupId) {
+        if (!form || form.companyId !== row.companyId || form.accountId !== event.account || form.livemode !== event.livemode) return { handled: false };
+        await ctx.scheduler.runAfter(0, internal.cardForms.sync, { formId: form._id });
+        return { handled: true };
+      }
+      const hold =
+        (await ctx.db
+          .query("paymentHolds")
+          .withIndex("by_intent", (q) => q.eq("intentId", intentId!))
+          .first()) ?? (form?.holdId ? await ctx.db.get(form.holdId) : null);
+      if (hold) {
+        if (hold.companyId !== row.companyId || hold.accountId !== event.account || hold.livemode !== event.livemode) return { handled: false };
+        await ctx.scheduler.runAfter(0, internal.paymentHolds.check, { holdId: hold._id });
+        return { handled: true };
+      }
+    }
 
     if (event.objectType === "dispute" && payment) {
       const now = Date.now();

@@ -27,9 +27,15 @@ export function payLinksConfigured(): boolean {
   return secret() !== null;
 }
 
-async function sign(publicId: string, key: string): Promise<string> {
+async function sign(publicId: string, key: string, words = "selestial.pay.v1"): Promise<string> {
   const imported = await crypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", imported, encoder.encode(`selestial.pay.v1:${publicId}`))));
+  return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", imported, encoder.encode(`${words}:${publicId}`))));
+}
+
+/** The signature of another kind of private link, under words of its own so one kind never opens another. Null with no secret set. */
+export async function signLink(words: string, publicId: string): Promise<string | null> {
+  const key = secret();
+  return key ? sign(publicId, key, words) : null;
 }
 
 function same(a: string, b: string): boolean {
@@ -38,6 +44,8 @@ function same(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
+
+export const sameSignature = same;
 
 export function newPublicId(): string {
   const bytes = new Uint8Array(16);

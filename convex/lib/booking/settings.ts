@@ -8,6 +8,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { isEmail } from "../text";
+import { LEAD_HOURS } from "../finance/holdRules";
 import { normalizeCapabilities, type Capabilities } from "./capabilities";
 import { plain } from "./definition";
 import type { BookingAgreementRule, PaymentPolicy, ReferralRule } from "./schema";
@@ -152,26 +153,35 @@ function bounded(value: number, label: string, limits: { min: number; max: numbe
 
 const POLICY_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
-export function normalizePolicy(input: PaymentPolicy): PaymentPolicy {
+/** The hold a policy offers, tidied. Changed terms get a new version. */
+function holdRule(input: PaymentPolicy, before: PaymentPolicy | undefined): Pick<PaymentPolicy, "hold"> {
+  if (!input.hold) return {};
+  const { leadHours, declined } = input.hold;
+  if (!(LEAD_HOURS as readonly number[]).includes(leadHours)) throw userError("A hold is placed 24, 48 or 72 hours before the visit.");
+  const same = before?.hold && before.kind === input.kind && before.hold.leadHours === leadHours && before.hold.declined === declined && before.percent === input.percent && before.cents === input.cents;
+  return { hold: { leadHours, declined, version: same ? (before.hold!.version ?? 1) : (before?.hold?.version ?? 0) + 1 } };
+}
+
+export function normalizePolicy(input: PaymentPolicy, before?: PaymentPolicy): PaymentPolicy {
   if (!POLICY_ID.test(input.id)) throw userError("A payment policy needs a short id.");
   const label = plain(input.label, "A payment policy's name", 60, false);
   const balanceTerms = plain(input.balanceTerms, "How the rest is collected", 200);
   switch (input.kind) {
     case "none":
-      return { id: input.id, label, kind: "none", balanceTerms: balanceTerms || "Invoiced after the visit." };
+      return { id: input.id, label, kind: "none", balanceTerms: balanceTerms || "Invoiced after the visit.", ...holdRule(input, before) };
     case "full":
       return { id: input.id, label, kind: "full", balanceTerms: "" };
     case "deposit_percent": {
       const percent = input.percent ?? 0;
       if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw userError("A percentage deposit is a whole number from 1 to 99. Use \"Full payment\" for 100%.");
       if (!balanceTerms) throw userError("Say how the rest is collected, for example \"Invoiced after the visit\".");
-      return { id: input.id, label, kind: "deposit_percent", percent, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}) };
+      return { id: input.id, label, kind: "deposit_percent", percent, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}), ...holdRule(input, before) };
     }
     case "deposit_fixed": {
       const cents = input.cents ?? 0;
       if (!Number.isSafeInteger(cents) || cents < 50 || cents > 10_000_00) throw userError("A fixed deposit is from $0.50 to $10,000.");
       if (!balanceTerms) throw userError("Say how the rest is collected, for example \"Invoiced after the visit\".");
-      return { id: input.id, label, kind: "deposit_fixed", cents, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}) };
+      return { id: input.id, label, kind: "deposit_fixed", cents, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}), ...holdRule(input, before) };
     }
   }
 }
@@ -225,8 +235,8 @@ function sameDay(input: NonNullable<BookingSettings["scheduling"]["sameDay"]>, b
 }
 
 /** Checks and tidies the whole rules draft. Nothing is written until every part is valid. */
-export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling" | "capabilities" | "referrals">): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
-  const policies = input.paymentPolicies.map(normalizePolicy);
+export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling" | "capabilities" | "referrals"> & { paymentPolicies?: PaymentPolicy[] }): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
+  const policies = input.paymentPolicies.map((policy) => normalizePolicy(policy, before?.paymentPolicies?.find((row) => row.id === policy.id)));
   if (policies.length > 8) throw userError("At most 8 payment policies.");
   if (new Set(policies.map((p) => p.id)).size !== policies.length) throw userError("Two payment policies share an id.");
   const agreements = input.agreements.map(normalizeAgreementRule);
