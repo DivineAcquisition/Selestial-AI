@@ -486,6 +486,69 @@ describe("a model that writes nothing", () => {
   }, LONG);
 });
 
+describe("an answer that meets an outage", () => {
+  const said = async (s: World) => (await s.messages()).filter((row) => row.kind === "reply" && row.from.kind === "person");
+  const final = async (s: World, threadId: Parameters<World["answers"]>[0]) => (await s.answers(threadId)).filter((text) => text.includes("stronger option"));
+
+  // Seen on a real backend: the model went down as people answered, and their question stayed open as if they had said nothing.
+  it.each([["in a message of their own", false], ["while the agent was still talking", true]])("is kept when the run that has it fails, and goes on by itself (%s)", async (_, joins) => {
+    const s = await world();
+    await team(s);
+    let down = 0;
+    let joined: ReturnType<typeof s.chat> | null = null;
+    capacityScene(s, {
+      sales: (shown) => {
+        const words = shown.messages.map((row) => (row.role === "user" ? row.text : "")).join("\n");
+        if (words.includes("Waiting for this person to answer") && down++ < 1) return { error: "overloaded" };
+        if (joins && !joined && calledBefore(shown, "request_clarification")) joined = s.chat(OWNER_ANSWERS, "sales", thread.threadId);
+        return undefined;
+      },
+    });
+    const thread = await s.chat(OWNER_ASKS);
+    await soon(s.t, 10_000);
+    if (!joins) await s.chat(OWNER_ANSWERS, "sales", thread.threadId);
+    await soon(s.t, 10_000);
+    // Failed, and says so. The question still waits, and nobody has to do anything.
+    expect((await s.runs()).filter((run) => run.status === "failed")).toHaveLength(1);
+    expect(await said(s)).toEqual([]);
+    await soon(s.t, 10 * MINUTE);
+    expect((await said(s)).map((row) => row.text)).toEqual([OWNER_ANSWERS]);
+    expect(await final(s, thread.threadId)).toHaveLength(1);
+    expect((await s.runs()).filter((run) => run.status === "failed")).toEqual([]);
+  }, LONG);
+
+  it("leaves it alone when they answered on the card meanwhile, and never passes it on twice", async () => {
+    const s = await world();
+    await team(s);
+    let down = 0;
+    capacityScene(s, { sales: (shown) => (goalOf(shown).includes("Waiting for this person to answer") && down++ < 1 ? { error: "overloaded" } : undefined) });
+    const thread = await s.chat(OWNER_ASKS);
+    await soon(s.t, 10_000);
+    await s.chat(OWNER_ANSWERS, "sales", thread.threadId);
+    await soon(s.t, 10_000);
+    const [conversation] = await s.conversations();
+    const [request] = await s.requests();
+    await s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: conversation._id, requestId: request._id, revision: request.revision, text: "Two cleaners." });
+    await soon(s.t, 10 * MINUTE);
+    expect((await said(s)).map((row) => row.text)).toEqual(["Two cleaners."]);
+    expect(await final(s, thread.threadId)).toHaveLength(1);
+  }, LONG);
+
+  it("is given up after a bounded number of tries, with the question still open for them", async () => {
+    const s = await world();
+    await team(s);
+    capacityScene(s, { sales: (shown) => (goalOf(shown).includes("Waiting for this person to answer") ? { error: "overloaded" } : undefined) });
+    const thread = await s.chat(OWNER_ASKS);
+    await soon(s.t, 10_000);
+    await s.chat(OWNER_ANSWERS, "sales", thread.threadId);
+    await soon(s.t, 3 * HOUR);
+    const carrying = (await s.runs()).filter((run) => run.status === "failed");
+    expect(carrying.map((run) => run.autoRetries)).toEqual([3]);
+    expect((await s.conversations())[0].status).toBe("needs_you");
+    expect(await final(s, thread.threadId)).toEqual([]);
+  }, LONG);
+});
+
 describe("a delivery the backend turned away", () => {
   // Seen on a real backend with forty requests at once: the step ran out of time, and people waited for the five-minute sweep.
   it("is brought again within half a minute, without the sweep, and said once", async () => {

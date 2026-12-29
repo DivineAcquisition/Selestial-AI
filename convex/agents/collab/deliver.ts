@@ -37,7 +37,7 @@ import { wakeRunsFor } from "../../lib/workflows/custom/wake";
 import { mayRun } from "../../intelligence/router";
 import { threadOfRun } from "../chat/feed";
 import { finish } from "../runtime/finish";
-import { AUTO_RETRY_MS, retriesItself } from "../runtime/recover";
+import { AUTO_RETRY_MS, closeOpenCalls, retriesItself } from "../runtime/recover";
 import { personStopReason } from "../runtime/person";
 import { DEFAULT_LIMITS, enqueueAgentRun, PERSON_LIMITS } from "../runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "../runtime/schema";
@@ -62,6 +62,7 @@ import {
   messagesFor,
   nameOf,
   noteEvent,
+  openFromThread,
   openRequest,
   outdate,
   patchRequest,
@@ -423,6 +424,7 @@ export async function afterRun(ctx: MutationCtx, run: Doc<"agentRuns">, status: 
     else if (status === "done") await askerFinished(ctx, run, conversation, words);
     await refresh(ctx, collab.conversationId);
   }
+  if (status === "failed" && (reason === "provider" || reason === "interrupted")) await keepAnswer(ctx, run);
   // A company's own workflow may be waiting for this work (lib/workflows/custom/agentStep.ts).
   await wakeRunsFor(ctx, run.companyId, [run._id]);
   const next = await ctx.db
@@ -431,6 +433,51 @@ export async function afterRun(ctx: MutationCtx, run: Doc<"agentRuns">, status: 
     .first();
   if (next) await bring(ctx, next._id, next.revision);
 }
+
+/** The question that waits for this person in this chat, when what they wrote for this run came after it was asked. */
+async function answerIn(ctx: MutationCtx, run: Doc<"agentRuns">): Promise<Request | null> {
+  const threadId = threadOfRun(run);
+  if (!threadId || !(await collaborationOn(ctx, run.companyId))) return null;
+  const said = await ctx.db
+    .query("agentThreadMessages")
+    .withIndex("by_thread_run", (q) => q.eq("threadId", threadId).eq("runId", run._id))
+    .take(20);
+  const at = Math.max(0, ...said.filter((row) => row.role === "user" && row.via === undefined).map((row) => row.createdAt));
+  if (!at) return null;
+  for (const conversation of await openFromThread(ctx, run.companyId, threadId)) {
+    if (conversation.pausedAt !== undefined) continue;
+    for (const request of await requestsOf(ctx, conversation._id)) if (request.state === "needs_information" && request.holder.kind === "person" && (request.missing?.personAskedAt ?? Infinity) <= at) return request;
+  }
+  return null;
+}
+
+/**
+ * The model was down just as a person answered: their words are in a run that failed. They have answered, so it isn't theirs to
+ * notice and say again. The same run goes on in a minute, with their words in it, a bounded number of times.
+ */
+async function keepAnswer(ctx: MutationCtx, run: Doc<"agentRuns">): Promise<void> {
+  const tried = run.autoRetries ?? 0;
+  if (tried < RETRY_MS.length && (await answerIn(ctx, run))) await ctx.scheduler.runAfter(RETRY_MS[tried]!, internal.agents.collab.deliver.resumeAnswer, { runId: run._id, attempt: tried });
+}
+
+export const resumeAnswer = internalMutation({
+  args: { runId: v.id("agentRuns"), attempt: v.number() },
+  handler: async (ctx, args): Promise<"resumed" | "left"> => {
+    const run = await ctx.db.get(args.runId);
+    // Answered another way since (on the question's card, in a new message), stopped, or resumed already.
+    if (!run || run.status !== "failed" || (run.autoRetries ?? 0) !== args.attempt || !(await answerIn(ctx, run))) return "left";
+    const newer = await ctx.db
+      .query("agentRuns")
+      .withIndex("by_company_agent_entity", (q) => q.eq("companyId", run.companyId).eq("agent", run.agent).eq("entityKey", run.entityKey))
+      .order("desc")
+      .take(20);
+    if (newer.some((row) => row._id !== run._id && (ACTIVE_RUN_STATUSES.includes(row.status) || row.createdAt > run.createdAt))) return "left";
+    const now = Date.now();
+    await ctx.db.patch(run._id, { status: "queued", transcript: await closeOpenCalls(ctx, run), error: undefined, endReason: undefined, finishedAt: undefined, dueAt: now, autoRetries: args.attempt + 1 });
+    await ctx.scheduler.runAfter(0, internal.agents.runtime.loop.run, { runId: run._id });
+    return "resumed";
+  },
+});
 
 /** The run that should have answered ended. Its own log says what it found; a failure is tried again a bounded number of times. */
 async function answererEnded(ctx: MutationCtx, run: Doc<"agentRuns">, collab: RunCollab, status: Ended, words: string, reason?: EndReason): Promise<void> {

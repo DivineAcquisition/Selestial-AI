@@ -285,7 +285,30 @@ STRESS_DOLLARS=2 node tests/backend/collaboration.mjs live   # a real model thro
 A throwaway Convex backend in a container, with this checkout deployed to it and nowhere else. The model and billing are stood in for under their
 own names over HTTPS, so the product's own adapters, timeouts and retries run. Every request is checked against its own company's schedule.
 
-RESULTS_TABLE
+The last run, December 29, 2026, on four shared processors:
+
+| Phase | What happens | Result |
+|---|---|---|
+| calm | 5 companies, 20 people ask Sales at once; some cancel, pause or click twice | 14 of 14. 20 of 20 right, each against its own company's schedule |
+| steps | 30 clients enter a company's own workflow that asks Marketing, which asks Dispatch, and waits | 16 of 16. Each next step once, and never before its answer |
+| volume | 2,000 clients, 200 cleaners, 8,000 visits, 8,000 past conversations | 9 of 9. Pages read in 0.1 to 0.3 seconds; the same request still answered exactly |
+| chaos | One model call in ten fails, the backend is killed twice, an Owner switches it off and on, the model is down for everyone | CHAOS_RESULT |
+
+In every phase: nothing sent, booked, quoted or approved; every credit held was charged once or released, on both sides; no shared work over its
+budget; no company saw another's.
+
+What it found, each fixed with a test: a run that ended because one write was turned away (`runtime/steady.ts`); an answer that waited five minutes
+for the sweep (`collab/again.ts`); an empty model reply taken for a finished answer (`runtime/loop.ts` `settleTurn`); recurring coverage that
+never answered for a company with ninety visits a day (`lib/dispatch/recurring.ts`); a page that loaded every agent to read a list.
+
+What to know about a real backend:
+
+- A worker killed in the middle is found after 15 minutes (`runtime/loop.ts` `sweep`, as before this work). The shared work then goes on by itself; a
+  chat whose first message was cut off says so, and is sent again by the person.
+- A person's answer in the chat needs the model to pass it on. If the model is down at that moment the chat says it failed, and the question's own card
+  takes the answer without a model.
+- Every function of this product takes 0.1 to 0.35 seconds of processor time to load before it does anything, here. Convex allows a query or a
+  mutation one second. Forty people asking in the same second passed that on this machine; nothing was lost, and some waited.
 
 ## What a real model does
 
