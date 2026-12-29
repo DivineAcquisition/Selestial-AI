@@ -14,6 +14,7 @@ import { company, dispatchCleaner, dispatchJob, dispatchPlace, finishFileChecks,
 import { api, internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { admitFile } from "./lib/files/intake";
+import { liveQuoteFollowUp } from "./lib/workflows/quoteFollowUp";
 
 const broken = vi.hoisted(() => ({ companyId: null as string | null }));
 // What follows an expired Dispatch proposal, failing for one company: a record it needs is not as it should be.
@@ -224,6 +225,20 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await t.mutation(internal.marketingConversions.sweep, {});
     await runSteps(t, { "marketingConversions:sweep": internal.marketingConversions.sweep });
     expect(await asked(t, "marketingConversions:collect")).toEqual([{ grantId }]);
+  });
+
+  it("ends a workflow test that ran its full length, past 200 others that are still running", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    const { revision, settings } = await t.run(async (ctx) => liveQuoteFollowUp((await ctx.db.get(companyId))!));
+    const [testRunId] = await rows(t, "workflowTestRuns", 1, () => ({ companyId, workflowKey: "sales.quote_follow_up", settings, fingerprint: "x", cases: [], passed: true, by, at: NOW }));
+    const test = { companyId, workflowKey: "sales.quote_follow_up" as const, revision, field: "steps", label: "Reminders", before: "2", after: "3", settings, draftVersion: 1, testRunId: testRunId!, status: "running" as const, startedBy: by };
+    await rows(t, "workflowTests", 200, () => ({ ...test, startedAt: NOW - DAY }));
+    const [testId] = await rows(t, "workflowTests", 1, () => ({ ...test, startedAt: NOW - 61 * DAY }));
+    await t.mutation(internal.workflowsTests.guard, {});
+    await runSteps(t, { "workflowsTests:guard": internal.workflowsTests.guard, "workflowsTests:guardOne": internal.workflowsTests.guardOne });
+    expect(await t.run((ctx) => ctx.db.get(testId!))).toMatchObject({ status: "ended", endReason: "full_length" });
   });
 
   it("reads every custom email domain, past ones the email service never answers for", async () => {
