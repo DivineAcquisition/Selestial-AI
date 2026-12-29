@@ -95,6 +95,9 @@ function rowOf(e: Doc<"expenses">, categories: readonly ExpenseCategory[], recei
 
 const FILTERS = ["review", "recorded", "owed_back", "void", "all"] as const;
 
+/** As many as wait for review at once, which is also one whole statement import: "Record all" takes everything listed as ready. */
+const AT_ONCE = 500;
+
 /** The Expenses tab: the period's spending by category, what waits for review, and what is owed back to the Owner. */
 export const overview = ownerQuery({
   args: { period: periodValidator, filter: v.union(...FILTERS.map((f) => v.literal(f))) },
@@ -108,7 +111,7 @@ export const overview = ownerQuery({
     const waiting = await ctx.db
       .query("expenses")
       .withIndex("by_company_status_spent", (q) => q.eq("companyId", ctx.companyId).eq("status", "to_review"))
-      .take(500);
+      .take(AT_ONCE);
     const inPeriod = await ctx.db
       .query("expenses")
       .withIndex("by_company_status_spent", (q) => q.eq("companyId", ctx.companyId).eq("status", "recorded").gte("spentOn", fromKey).lte("spentOn", toKey))
@@ -485,7 +488,7 @@ export const recordMany = ownerMutation({
   args: { items: v.array(v.object({ expenseId: v.id("expenses"), revision: v.number(), acceptSuggestion: v.boolean() })) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
-    if (args.items.length > 100) throw userError("Record up to 100 at a time.");
+    if (args.items.length > AT_ONCE) throw userError(`Record up to ${AT_ONCE} at a time.`);
     let recorded = 0;
     const skipped: string[] = [];
     for (const item of args.items) {
@@ -531,7 +534,8 @@ export const markRepaid = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
     if (!isDateKey(args.on) || args.on > localDateKey(Date.now() + DAY, ctx.company.timezone)) throw userError("Choose the day you were paid back.");
-    if (!args.expenseIds.length || args.expenseIds.length > 100) throw userError("Choose the expenses you were paid back for.");
+    if (!args.expenseIds.length) throw userError("Choose the expenses you were paid back for.");
+    if (args.expenseIds.length > AT_ONCE) throw userError(`Mark up to ${AT_ONCE} expenses paid back at a time.`);
     let total = 0;
     for (const id of args.expenseIds) {
       const e = await owned(ctx, id);

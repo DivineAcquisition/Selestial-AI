@@ -109,6 +109,9 @@ async function draftView(ctx: Ctx, draft: Doc<"financeMessages">, now: number) {
   };
 }
 
+/** The most drafts the queue shows, and so the most "Send all" sends. */
+const IN_QUEUE = 100;
+
 /** Selestial's prepared work in Finance: drafts waiting for the Owner, and what happened to recent approvals. */
 export const queue = ownerQuery({
   args: {},
@@ -119,7 +122,7 @@ export const queue = ownerQuery({
       .query("financeMessages")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "draft"))
       .order("desc")
-      .take(100);
+      .take(IN_QUEUE);
     const approved = await ctx.db
       .query("financeMessages")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "approved").gte("createdAt", now - 14 * DAY))
@@ -309,7 +312,7 @@ export const approveAll = ownerMutation({
   args: { items: v.array(v.object({ draftId: v.id("financeMessages"), bindsTo: v.string() })) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
-    if (args.items.length > 50) throw userError("Send up to 50 at a time.");
+    if (args.items.length > IN_QUEUE) throw userError(`Send up to ${IN_QUEUE} at a time.`);
     const results: Outcome[] = [];
     for (const item of args.items) results.push(await approveOne(ctx, item.draftId, item.bindsTo));
     return { results, sent: results.filter((r) => r.ok).length };

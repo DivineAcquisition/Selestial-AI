@@ -414,7 +414,8 @@ export const approveMany = ownerMutation({
   args: { items: v.array(v.object({ earningId: v.id("earnings"), bindsTo: v.string() })) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "approve_earnings");
-    if (args.items.length > 100) throw userError("Approve up to 100 at a time.");
+    // "Approve all" sends every job the page lists.
+    if (args.items.length > LISTED) throw userError(`Approve up to ${LISTED} at a time.`);
     const results = [];
     for (const item of args.items) results.push({ earningId: item.earningId, ...(await approveOne(ctx, item.earningId, item.bindsTo)) });
     return { results, approved: results.filter((r) => r.ok).length };
@@ -437,6 +438,9 @@ export const unapprove = ownerMutation({
 
 // ── Paying, outside Selestial, recorded here ─────────────────────────────────────────────────────
 
+/** As many jobs as one cleaner's own list shows (`cleaner`), so everything they are owed fits in one payment. */
+const JOBS_IN_A_PAYMENT = 200;
+
 async function paymentFacts(earnings: Doc<"earnings">[]) {
   return { list: earnings.map((e) => `${e._id}:${e.status}:${e.approved?.totalCents ?? ""}:${e.tipCents}:${e.tipsPaidCents ?? 0}`).join(","), count: earnings.length };
 }
@@ -450,7 +454,7 @@ export const paymentPreview = ownerQuery({
     const earnings = [];
     for (const id of args.earningIds) earnings.push(await owned(ctx, id));
     const parts = earnings.map((e) => ({ earning: e, owed: owedOn(e) }));
-    const blocked = earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
+    const blocked = earnings.length > JOBS_IN_A_PAYMENT ? `Record up to ${JOBS_IN_A_PAYMENT} jobs in one payment.` : earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
     const total = parts.reduce((s, p) => s + p.owed.jobCents + p.owed.lateTipCents, 0);
     return {
       blocked,
@@ -493,7 +497,8 @@ export const recordPayment = ownerMutation({
     if (repeat) return { paymentId: repeat._id, repeated: true };
     if (!TEAM_PAY_METHODS.includes(args.method)) throw userError("Choose how you paid.");
     const cleaner = await owned(ctx, args.cleanerId);
-    if (!args.earningIds.length || args.earningIds.length > 50) throw userError("Choose the jobs this payment is for.");
+    if (!args.earningIds.length) throw userError("Choose the jobs this payment is for.");
+    if (args.earningIds.length > JOBS_IN_A_PAYMENT) throw userError(`Record up to ${JOBS_IN_A_PAYMENT} jobs in one payment.`);
     // One job once: listed twice, it was recorded as a payment of twice its amount (platform review P4-017).
     if (new Set(args.earningIds).size !== args.earningIds.length) throw userError("A job is listed twice. Choose each job once.");
     const earnings = [];

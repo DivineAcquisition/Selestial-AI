@@ -274,3 +274,35 @@ describe("a dispute that is over", () => {
     await expect(s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 5000, reason: "Goodwill.", alsoCredit: false, bindsTo: plan.bindsTo, clientKey: "refund-after-0002" })).rejects.toThrow("already took this payment back");
   });
 });
+
+describe("doing at once everything a page lists", () => {
+  it("records every expense offered as ready, and marks every one owed back as paid back, after a large statement import", async () => {
+    const s = await connected(start());
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 260; i += 1) await ctx.db.insert("expenses", { companyId: s.companyId, status: "to_review", source: "statement", vendor: `Vendor ${i}`, vendorKey: `vendor ${i}`, spentOn: "2027-02-10", amountCents: 1000 + i, categoryId: "supplies", categoryBy: "rule", paidWith: "personal", revision: 0, createdAt: NOW, updatedAt: NOW });
+    });
+    const before = await s.as.query(api.expenses.overview, { companyId: s.companyId, period: "last_month", filter: "review" });
+    expect(before.readyToRecord).toHaveLength(260);
+    expect(await s.as.mutation(api.expenses.recordMany, { companyId: s.companyId, items: before.readyToRecord })).toMatchObject({ recorded: 260, skipped: [] });
+    const owed = await s.as.query(api.expenses.overview, { companyId: s.companyId, period: "last_month", filter: "owed_back" });
+    expect(owed.rows).toHaveLength(260);
+    await s.as.mutation(api.expenses.markRepaid, { companyId: s.companyId, expenseIds: owed.rows.map((row) => row.id), on: "2027-03-01" });
+    expect((await s.as.query(api.expenses.overview, { companyId: s.companyId, period: "last_month", filter: "owed_back" })).totals.owedBackCount).toBe(0);
+  });
+
+  it("sends every prepared message the queue shows when the Owner approves them all", async () => {
+    const s = await connected(start());
+    const first = await issued(s);
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...invoice } = (await ctx.db.get(first))!;
+      for (let i = 0; i < 79; i += 1) await ctx.db.insert("invoices", { ...invoice, number: `INV-2${100 + i}`, publicId: `many-${i}` });
+    });
+    vi.setSystemTime(NOW + 10 * DAY);
+    await s.t.mutation(internal.financeMessages.sweep, {});
+    const { waiting } = await s.as.query(api.financeMessages.queue, { companyId: s.companyId });
+    expect(waiting).toHaveLength(80);
+    const { results } = await s.as.mutation(api.financeMessages.approveAll, { companyId: s.companyId, items: waiting.map((row) => ({ draftId: row.id, bindsTo: row.bindsTo! })) });
+    expect(results).toHaveLength(80);
+    expect((await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting).toEqual([]);
+  });
+});

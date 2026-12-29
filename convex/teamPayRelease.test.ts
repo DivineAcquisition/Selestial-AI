@@ -272,6 +272,35 @@ describe("Team Pay release", () => {
     expect(money.findings.find((f) => f.id === "team_unpaid")).toMatchObject({ totalCents: 450 * 23000, noticed: expect.stringMatching(/^450 jobs for 1 cleaner/) });
   });
 
+  it("records one payment for everything a cleaner is owed, as its preview says, past fifty jobs", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...ben } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.c2)!;
+      for (let i = 0; i < 59; i += 1) await ctx.db.insert("earnings", { ...ben, jobStartsAt: JOB - 30 * 24 * HOUR + i * 2 * HOUR });
+    });
+    const sheet = await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c2 });
+    const earningIds = sheet.rows.filter((row) => row.owedCents > 0).map((row) => row.id);
+    expect(earningIds).toHaveLength(60);
+    const preview = await s.as.query(api.teamPay.paymentPreview, { companyId: s.companyId, cleanerId: s.c2, earningIds });
+    expect(preview).toMatchObject({ blocked: null, totalCents: 60 * 23000 });
+    await s.as.mutation(api.teamPay.recordPayment, { companyId: s.companyId, cleanerId: s.c2, earningIds, method: "zelle", stage: "paid", paidOn: "2027-03-09", reference: null, note: null, confirmedPaid: true, bindsTo: preview.bindsTo, clientKey: "sixty-jobs-0001" });
+    expect(await paymentsOf(s)).toMatchObject([{ amountCents: 60 * 23000, status: "paid" }]);
+    expect((await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c2 })).owedCents).toBe(0);
+  });
+
+  it("approves every job the page offers to approve at once", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, approved: _approved, ...ben } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.c2)!;
+      for (let i = 0; i < 150; i += 1) await ctx.db.insert("earnings", { ...ben, status: "calculated", jobStartsAt: JOB - 30 * 24 * HOUR + i * 2 * HOUR });
+    });
+    const { rows } = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" });
+    expect(rows).toHaveLength(150);
+    const answer = await s.as.mutation(api.teamPay.approveMany, { companyId: s.companyId, items: rows.map((row) => ({ earningId: row.id, bindsTo: row.bindsTo! })) });
+    expect(answer.approved).toBe(150);
+    expect((await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" })).rows).toEqual([]);
+  });
+
   it("keeps the live route closed and the test route off unless turned on, and only the Owner may see or release", async () => {
     const s = await setup();
     const live = await s.preview([s.c2], "live_provider");
