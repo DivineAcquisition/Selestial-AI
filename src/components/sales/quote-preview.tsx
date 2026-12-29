@@ -28,7 +28,7 @@ export function QuotePreview({ quote, company, timezone, className }: { quote: Q
         </div>
         <div className="shrink-0 text-right">
           <p className="font-heading text-3xl leading-none tracking-tight text-strong tabular-nums">{usd(quote.totalCents)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{recurring ? "first visit" : `per ${quote.per}`}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{recurring ? "first visit" : `per ${quote.per}`}{quote.tax ? ", before tax" : ""}</p>
         </div>
       </header>
       {estimate ? <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">This is an estimate. The final price is confirmed once the details are checked.</p> : null}
@@ -47,14 +47,30 @@ export function QuotePreview({ quote, company, timezone, className }: { quote: Q
         <tfoot>
           <tr className="border-t border-border">
             <th scope="row" className="pt-2 text-left font-semibold text-strong">
-              {recurring ? "First visit" : "Total"}
+              {recurring ? "First visit" : quote.tax ? "Price" : "Total"}
             </th>
             <td className="pt-2 text-right font-semibold text-strong tabular-nums">{usd(quote.totalCents)}</td>
           </tr>
+          {quote.tax ? (
+            <>
+              <tr>
+                <th scope="row" className="pt-1 text-left text-sm font-normal text-strong">
+                  {quote.tax.label}
+                </th>
+                <td className="pt-1 text-right text-sm text-strong tabular-nums">{usd(quote.tax.cents)}</td>
+              </tr>
+              <tr>
+                <th scope="row" className="pt-1 text-left font-semibold text-strong">
+                  {recurring ? "First visit with tax" : "Total"}
+                </th>
+                <td className="pt-1 text-right font-semibold text-strong tabular-nums">{usd(quote.tax.totalCents)}</td>
+              </tr>
+            </>
+          ) : null}
           {recurring ? (
             <tr>
               <th scope="row" className="pt-1 text-left text-sm font-normal text-strong">
-                Each visit after
+                Each visit after{quote.tax ? ", before tax" : ""}
               </th>
               <td className="pt-1 text-right text-sm text-strong tabular-nums">{usd(quote.visitCents)}</td>
             </tr>

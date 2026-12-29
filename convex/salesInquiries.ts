@@ -30,8 +30,8 @@ import { ACTION_WORDS } from "./lib/sales/actions";
 import { openActions, quiet } from "./lib/sales/quiet";
 import { bookingReadiness } from "./lib/sales/agentBooking";
 import { openFollowUps, planFollowUp, PURPOSE_WORDS } from "./lib/sales/agentFollowUps";
-import { bump, currentQuote, entryProblem, handBackConversation, isOpen, load, ownedOpportunity, setNext, setStage, STAGE_WORDS, takeOverConversation, view, type Opp } from "./lib/sales/agentOpportunity";
-import { openTimes, quoteTotal, quoteView } from "./lib/sales/agentQuotes";
+import { bump, currentQuote, entryProblem, handBackConversation, isOpen, load, ownedOpportunity, setNext, setStage, STAGE_WORDS, takeOverConversation, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
+import { openTimes, quoteTax, quoteTotal, quoteView } from "./lib/sales/agentQuotes";
 import { agentStageValidator, lostReasonValidator, OPEN_STAGES, salesSettingsValidator, serviceKindValidator } from "./lib/sales/agentSchema";
 import { accessFor, actionView, cardOf, checklistOf, KIND_WORDS, otherFacts, requirementsOf, SOURCE_WORDS, threadOf } from "./lib/sales/agentViews";
 import { FACT_LABELS, withFact } from "./lib/sales/facts";
@@ -292,7 +292,7 @@ export const opportunity = companyQuery({
       match: { state: row.agent.match, candidates },
       reach: reach ? { ok: reach.ok, words: reach.ok ? null : reach.words, code: reach.ok ? null : reach.code, channel: row.agent.channel } : null,
       takeover: row.agent.takeover ? { by: holder?.name ?? "A team member", at: row.agent.takeover.at } : null,
-      quote: quote ? quoteView(quote) : null,
+      quote: quote ? { ...quoteView(quote), tax: await quoteTax(ctx, quote) } : null,
       draftId: row.draftId ?? null,
       thread: await threadOf(ctx, row, 80),
       actions: actions.map((action) => actionView(action, customer?.name ?? "A prospect")),
@@ -389,7 +389,11 @@ export const move = companyMutation({
     row = await load(ctx, row._id);
     if (args.to === "closed_lost" || args.to === "deferred") await quiet(ctx, row, args.to === "deferred" ? "The opportunity was deferred." : "The opportunity was closed.", byMember(ctx));
     row = await setStage(ctx, await load(ctx, row._id), args.to, byMember(ctx), { reason: args.reason, note: optionalText(args.note, "The note", 500), deferredUntil: args.deferredUntil });
-    if (args.to === "deferred" && args.deferredUntil) {
+    if (args.to === "deferred" && args.deferredUntil && row.agent.takeover) {
+      // Sales writes nothing while a person has the conversation. Handed back before the date, the check-in is planned then.
+      const customer = await ctx.db.get(row.customerId);
+      await setNext(ctx, row, { what: `Check back with ${customer?.name ?? "the customer"} on the date you chose. You have this conversation, so the agent won't.`, by: "owner", dueAt: args.deferredUntil }, byMember(ctx));
+    } else if (args.to === "deferred" && args.deferredUntil) {
       const customer = await ctx.db.get(row.customerId);
       const planned = await planFollowUp(ctx, ctx.company, row, { purpose: "deferred", attempt: 1, reason: `Deferred by a person until this date${args.note?.trim() ? `: ${args.note.trim().slice(0, 160)}` : "."}`, preview: `The agent will check back with ${customer?.name ?? "the customer"} once, then leave it with you.`, at: args.deferredUntil, actor: byMember(ctx) });
       await setNext(ctx, row, { what: "Check back once on the date chosen", by: "sales", dueAt: planned?.dueAt ?? args.deferredUntil }, byMember(ctx));
@@ -430,10 +434,14 @@ export const work = companyMutation({
     const row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
     if (!row.intake) throw userError("The agent works inquiries. This deal is run by hand.");
     if (row.agent.takeover) throw userError("You are handling this conversation. Hand it back first.");
+    if (row.agent.stage === "deferred") throw userError("This opportunity is set aside until a date. Move it to a stage first.");
     if (!isOpen(row.agent.stage)) throw userError("This opportunity is closed. Reopen it first.");
     if (ctx.company.pausedAgents.includes("sales")) throw userError("Sales is paused. Resume it in Settings, or handle this yourself.");
     const fresh = await bump(ctx, row);
-    await enqueueRun(ctx, fresh, { trigger: "manual", key: `manual:${fresh._id}:${fresh.agent.revision}` });
+    // The customer's last words, if nobody has answered them, are read first, as when a lead is handed back.
+    const unanswered = await unansweredMessage(ctx, fresh);
+    const key = `manual:${fresh._id}:${fresh.agent.revision}`;
+    await enqueueRun(ctx, fresh, unanswered ? { trigger: "reply", key, messageId: unanswered._id } : { trigger: "manual", key });
     return null;
   },
 });

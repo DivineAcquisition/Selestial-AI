@@ -260,55 +260,70 @@ export async function sendFollowUp(ctx: MutationCtx, applicationId: Id<"applicat
   return message.status === "not_sent" ? { ok: false, detail: message.problem ?? "The reminder could not be sent." } : { ok: true, detail: `Reminder ${attempt} was handed to the email service.` };
 }
 
-/** Run on a schedule: looks at applicants who still owe the form and does what the reminder rules say. */
-export async function followUpSweep(ctx: MutationCtx, now: number): Promise<number> {
-  let acted = 0;
-  for (const stage of AWAITING_FORM) {
-    const rows = await ctx.db
-      .query("applications")
-      .withIndex("by_stage_invited", (q) => q.eq("stage", stage).gt("invitedAt", 0))
-      .take(500);
-    for (const application of rows) {
-      const found = await load(ctx, application._id);
-      if (!found || !found.need || !application.invitedAt) continue;
-      const { applicant, company } = found;
-      // The company's own workflow has these reminders. Once it is finished, silence still comes to a person here.
-      const own = await claimedRun(ctx, company, application._id, "application.reminders");
-      if (own && OPEN_RUNS.includes(own.status)) continue;
-      // On hold under the published workflow: nothing goes, and nobody is told the reminders ran out, until it is resumed.
-      if (applicationOwnedBy(company, application) && workflowHeld(company, "recruiter.application_reminders")) continue;
-      const settings = recruiterSettings(company);
-      // The Playbook's reminder times, or the published workflow's this application was invited under.
-      const hours = own ? [] : remindersFor(company, application).hours;
-      const attempt = nextReminderAttempt(application);
-      const gap = hours[attempt - 1];
-      const link = await liveApplicantLink(ctx, application, "apply");
-      const linkOpen = link !== null && applicantLinkState(link, now) === "active";
+/** How many applications one step of the reminder check looks at. */
+const FOLLOW_UP_PAGE = 100;
+export type FollowUpPlace = { stage: Stage; cursor: string | null };
 
-      if (gap === undefined || !linkOpen) {
-        // Silence is not a rejection. When reminders run out, or the link closes, a person decides what happens.
-        const lastAt = own?.endedAt ?? application.invitedAt + (hours.at(-1) ?? 0) * HOUR;
-        if ((!linkOpen || now >= lastAt + 2 * DAY) && !application.withPersonSince && !application.questionSince && application.nextAction?.by !== "owner") {
-          const what = linkOpen ? `No finished application after ${application.followUpsSent} reminder${application.followUpsSent === 1 ? "" : "s"}.` : "The application link has closed and the form was not finished.";
-          await setNextAction(ctx, application, { what: `${what} Decide: send a new link, reach them another way, or close the application.`, by: "owner", dueAt: now + 3 * DAY });
-          await askPerson(ctx, application, { what: "decision", title: `${applicant.name ?? "An applicant"} has not finished the application`, question: `${what} Not answering is not a no. Send a new link, reach them another way, or close the application.`, dueAt: now + 3 * DAY, completionCondition: "A person decided what happens to this application" });
-          acted += 1;
-        }
-        continue;
+/**
+ * Run on a schedule: looks at applicants who still owe the form and does what the reminder rules say. A page at a time,
+ * and says where the next one starts: an application nobody closes stays "invited" for good, so reading only the first
+ * few hundred would, once there were that many, leave every newer applicant of every company without a reminder.
+ */
+export async function followUpSweep(ctx: MutationCtx, place?: FollowUpPlace): Promise<{ applicationIds: Id<"applications">[]; next: FollowUpPlace | null }> {
+  const stage = place?.stage ?? AWAITING_FORM[0];
+  const page = await ctx.db
+    .query("applications")
+    .withIndex("by_stage_invited", (q) => q.eq("stage", stage).gt("invitedAt", 0))
+    .paginate({ cursor: place?.cursor ?? null, numItems: FOLLOW_UP_PAGE });
+  const after = AWAITING_FORM[AWAITING_FORM.indexOf(stage) + 1];
+  const next: FollowUpPlace | null = !page.isDone ? { stage, cursor: page.continueCursor } : after ? { stage: after, cursor: null } : null;
+  return { applicationIds: page.page.map((application) => application._id), next };
+}
+
+/** What the reminder rules say about each of these applicants, done. Returns for how many something was done. */
+export async function followUpSome(ctx: MutationCtx, applicationIds: Id<"applications">[], now: number): Promise<number> {
+  let acted = 0;
+  for (const applicationId of applicationIds) {
+    const found = await load(ctx, applicationId);
+    if (!found) continue;
+    const { application, applicant, company, need } = found;
+    if (!need || !application.invitedAt) continue;
+    // The company's own workflow has these reminders. Once it is finished, silence still comes to a person here.
+    const own = await claimedRun(ctx, company, application._id, "application.reminders");
+    if (own && OPEN_RUNS.includes(own.status)) continue;
+    // On hold under the published workflow: nothing goes, and nobody is told the reminders ran out, until it is resumed.
+    if (applicationOwnedBy(company, application) && workflowHeld(company, "recruiter.application_reminders")) continue;
+    const settings = recruiterSettings(company);
+    // The Playbook's reminder times, or the published workflow's this application was invited under.
+    const hours = own ? [] : remindersFor(company, application).hours;
+    const attempt = nextReminderAttempt(application);
+    const gap = hours[attempt - 1];
+    const link = await liveApplicantLink(ctx, application, "apply");
+    const linkOpen = link !== null && applicantLinkState(link, now) === "active";
+
+    if (gap === undefined || !linkOpen) {
+      // Silence is not a rejection. When reminders run out, or the link closes, a person decides what happens.
+      const lastAt = own?.endedAt ?? application.invitedAt + (hours.at(-1) ?? 0) * HOUR;
+      if ((!linkOpen || now >= lastAt + 2 * DAY) && !application.withPersonSince && !application.questionSince && application.nextAction?.by !== "owner") {
+        const what = linkOpen ? `No finished application after ${application.followUpsSent} reminder${application.followUpsSent === 1 ? "" : "s"}.` : "The application link has closed and the form was not finished.";
+        await setNextAction(ctx, application, { what: `${what} Decide: send a new link, reach them another way, or close the application.`, by: "owner", dueAt: now + 3 * DAY });
+        await askPerson(ctx, application, { what: "decision", title: `${applicant.name ?? "An applicant"} has not finished the application`, question: `${what} Not answering is not a no. Send a new link, reach them another way, or close the application.`, dueAt: now + 3 * DAY, completionCondition: "A person decided what happens to this application" });
+        acted += 1;
       }
-      if (now < application.invitedAt + gap * HOUR) continue;
-      if (await sendProblem(ctx, application, applicant, "application_follow_up", settings)) continue;
-      if (await messageByKey(ctx, company._id, followUpKey(application._id, attempt))) continue;
-      // Where the published workflow has AI write part of it, that comes first; the reminder waits for the words.
-      const writing = await writeReminder(ctx, application._id, now);
-      if (writing) {
-        if (writing === "started") acted += 1;
-        continue;
-      }
-      // The reminder is prepared as a finding; it goes by itself only where the Owner switched reminders on.
-      const result = await automate(ctx, application._id);
-      if (result) acted += 1;
+      continue;
     }
+    if (now < application.invitedAt + gap * HOUR) continue;
+    if (await sendProblem(ctx, application, applicant, "application_follow_up", settings)) continue;
+    if (await messageByKey(ctx, company._id, followUpKey(application._id, attempt))) continue;
+    // Where the published workflow has AI write part of it, that comes first; the reminder waits for the words.
+    const writing = await writeReminder(ctx, application._id, now);
+    if (writing) {
+      if (writing === "started") acted += 1;
+      continue;
+    }
+    // The reminder is prepared as a finding; it goes by itself only where the Owner switched reminders on.
+    const result = await automate(ctx, application._id);
+    if (result) acted += 1;
   }
   return acted;
 }

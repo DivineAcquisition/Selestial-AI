@@ -21,6 +21,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { cleanerTextWording } from "../../../convex/lib/texting/wording";
 import { ContactPortal } from "./contact-portal";
 import { GuidedOnboarding } from "./guided-onboarding";
+import { PayoutSetup } from "./payout-setup";
 import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row } from "./shell";
 import { fmt, useMinute, zoned } from "./time";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
@@ -544,6 +545,7 @@ function Pay({ view, token }: { view: View; token: string }) {
       <Card title="How you are paid">
         <p className="text-base font-semibold">{earnings.arrangement}</p>
       </Card>
+      <PayoutSetup token={token} company={view.company} />
       <Card title="Your recent jobs">
         <p className="text-xs text-muted-foreground">{earnings.note}</p>
         {earnings.jobs.length === 0 ? <p className="text-sm text-muted-foreground">No jobs in the last two months.</p> : null}

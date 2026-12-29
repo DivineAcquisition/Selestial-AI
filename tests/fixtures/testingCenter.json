@@ -73,7 +73,7 @@
        "state": "passed"
       }
      ],
-     "startedAt": 1798572764948,
+     "startedAt": 1798577500244,
      "status": "passed"
     },
     "proves": "A booking, delivered twice and then moved, is one prospect with one current call and its first campaign."
@@ -149,7 +149,7 @@
        "state": "not_reached"
       }
      ],
-     "startedAt": 1798572764976,
+     "startedAt": 1798577500264,
      "status": "blocked"
     },
     "proves": "The same event never starts a second run, and a new event about the same record joins the run already working on it."
@@ -224,7 +224,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798572764969,
+     "startedAt": 1798577500256,
      "status": "passed"
     },
     "proves": "While the model fails for run after run, new work stays with the built-in workflow and no run is started."
@@ -300,7 +300,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798572764971,
+     "startedAt": 1798577500259,
      "status": "passed"
     },
     "proves": "The Owner's stop holds the agent and the workflow alike."
@@ -378,7 +378,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798572764973,
+     "startedAt": 1798577500260,
      "status": "passed"
     },
     "proves": "A STOP to one company refuses that company's texts, and says nothing about another company with the same number on file."
@@ -453,7 +453,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1798572764975,
+     "startedAt": 1798577500262,
      "status": "passed"
     },
     "proves": "A held text past its time is never sent late."
@@ -462,7 +462,7 @@
   "complete": true,
   "environment": "non_production",
   "modelReady": true,
-  "now": 1798572764978,
+  "now": 1798577500265,
   "rows": [
    {
     "area": "agent",
@@ -506,7 +506,9 @@
      "convex/dispatch.test.ts",
      "convex/dispatchFlow.test.ts",
      "convex/dispatchHandover.test.ts",
-     "convex/linkAudit.test.ts"
+     "convex/linkAudit.test.ts",
+     "convex/reliabilityBusinessJourney.test.ts",
+     "convex/reliabilityMixedLoad.test.ts"
     ],
     "trigger": "Events: job.created, assignment.cancelled, assignment.no_show_suspected; agent chat and Company Chat; its built-in workflows"
    },
@@ -528,8 +530,9 @@
      "convex/dispatchHandover.test.ts",
      "convex/linkAudit.test.ts",
      "convex/notifications.test.ts",
-     "convex/workflows.test.ts",
-     "convex/workflowsRuntimeOwnership.test.ts"
+     "convex/reliabilityDispatch.test.ts",
+     "convex/reliabilityMixedLoad.test.ts",
+     "convex/reliabilitySuspended.test.ts"
     ],
     "trigger": "Events: job.created, assignment.cancelled, assignment.no_show_suspected; agent chat and Company Chat; its built-in workflows"
    },
@@ -863,13 +866,15 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "sales.confirm_booking",
     "label": "Book an accepted quote: hold the time and send the customer the booking steps",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "sales",
     "planned": null,
     "provider": "Telnyx, Quo, Resend or a connected inbox; The company's published prices",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
-    "tests": [],
+    "tests": [
+     "convex/reliabilityBooking.test.ts"
+    ],
     "trigger": "Events: opportunity.created, opportunity.reply_received; a daily check; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -932,6 +937,8 @@
     "tests": [
      "convex/presenterRetention.test.ts",
      "convex/recordOnly.test.ts",
+     "convex/reliabilityAgents.test.ts",
+     "convex/reliabilityBusinessJourney.test.ts",
      "convex/retentionAgent.test.ts",
      "convex/workflowRunsAgents.test.ts"
     ],
@@ -954,7 +961,8 @@
     "tests": [
      "convex/objectivesCompose.test.ts",
      "convex/objectivesTeam.test.ts",
-     "convex/retentionAgent.test.ts"
+     "convex/retentionAgent.test.ts",
+     "convex/retentionComplaintHold.test.ts"
     ],
     "trigger": "Events: retention_signal.raised, retention_feedback.received, payment.failed; a daily check; agent chat and Company Chat; its built-in workflows"
    },
@@ -1302,7 +1310,8 @@
      "convex/authority.test.ts",
      "convex/careScreens.test.ts",
      "convex/clientTriage.test.ts",
-     "convex/objectivesService.test.ts"
+     "convex/objectivesService.test.ts",
+     "convex/reliabilityAgents.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
@@ -1364,6 +1373,7 @@
     "success": "A logged step, then the message's own delivery report",
     "tests": [
      "convex/authority.test.ts",
+     "convex/retentionComplaintHold.test.ts",
      "convex/workflowsRuntimeOwnership.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
@@ -1385,10 +1395,10 @@
     "tests": [
      "convex/earnedTrust.test.ts",
      "convex/notifications.test.ts",
+     "convex/reliabilityAgents.test.ts",
      "convex/workflowRunsAgents.test.ts",
      "convex/workflowRunsCover.test.ts",
-     "convex/workflowsCare.test.ts",
-     "convex/workflowsHoldStop.test.ts"
+     "convex/workflowsCare.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
@@ -1450,7 +1460,7 @@
      "convex/clientTriage.test.ts",
      "convex/jobberInvites.test.ts",
      "convex/presenterCare.test.ts",
-     "convex/retentionAgent.test.ts"
+     "convex/reliabilityAgents.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
@@ -1470,6 +1480,7 @@
     "success": "A logged step, then the message's own delivery report",
     "tests": [
      "convex/clientCare.test.ts",
+     "convex/reliabilityCareReplies.test.ts",
      "convex/reviewSalesCare.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
@@ -1502,13 +1513,15 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "care.add_extra",
     "label": "Add a published extra to an upcoming visit at its current price, once the client accepts it",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "customer-care",
     "planned": null,
     "provider": "Telnyx, Quo, Resend or a connected inbox",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
-    "tests": [],
+    "tests": [
+     "convex/reliabilityCareReplies.test.ts"
+    ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -2239,6 +2252,7 @@
     "success": "A logged step and the record it changed",
     "tests": [
      "convex/agents/recruiterRecords.test.ts",
+     "convex/reliabilityAgents.test.ts",
      "convex/screeningTools.test.ts"
     ],
     "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
@@ -2285,9 +2299,9 @@
      "convex/intelligence/intelligence.test.ts",
      "convex/recruiterInvite.test.ts",
      "convex/recruiterPolicy.test.ts",
+     "convex/reliabilityHiring.test.ts",
      "convex/workflowRuns.test.ts",
-     "convex/workflowsApplicationReminders.test.ts",
-     "convex/workflowsRuntimeOwnership.test.ts"
+     "convex/workflowsApplicationReminders.test.ts"
     ],
     "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
    },
@@ -2894,12 +2908,12 @@
     "fix": "Finish or wait for the carrier registration under Texting.",
     "kind": "registration",
     "label": "Texting registration",
-    "oldestAt": 1797622364947,
+    "oldestAt": 1797627100243,
     "tooOld": 1,
     "who": "The Owner, then the carriers"
    }
   ],
-  "now": 1798572764998,
+  "now": 1798577500275,
   "total": 1
  }
 }

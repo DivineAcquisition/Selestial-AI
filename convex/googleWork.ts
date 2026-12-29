@@ -34,6 +34,10 @@ const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowle
 // Marketing's campaign changes (marketing_ads) are not held here: a pause must go through even then, and its
 // claim (convex/marketingExecution.ts) refuses anything else for a suspended company at the moment it runs.
 const PUBLIC_WRITES: Doc<"googleJobs">["kind"][] = ["review_reply", "ads_campaign", "ads_activate", "conversion", "marketing_post"];
+/** Due jobs looked at in one turn, how many of them start, and how many of those may be one company's. */
+const TICK_READS = 200;
+const TICK_STARTS = 100;
+const COMPANY_STARTS = 25;
 const HELD = "Held: Selestial suspended this company's outbound activity.";
 /**
  * A public write held through a suspension is only run if it is still this fresh when the suspension ends.
@@ -48,9 +52,11 @@ export const tick = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     let started = 0;
+    const startedFor = new Map<string, number>();
     for (const status of ["queued", "uncertain"] as const) {
-      const due = await ctx.db.query("googleJobs").withIndex("by_status_next", (q) => q.eq("status", status).lte("nextAt", now)).take(25);
+      const due = await ctx.db.query("googleJobs").withIndex("by_status_next", (q) => q.eq("status", status).lte("nextAt", now)).take(TICK_READS);
       for (const job of due) {
+        if (started >= TICK_STARTS) break;
         // A suspension stops public writes too, not only texts and emails (docs/operations/05-recovery-runbook.md).
         if (PUBLIC_WRITES.includes(job.kind)) {
           const company = await ctx.db.get(job.companyId);
@@ -66,11 +72,14 @@ export const tick = internalMutation({
             continue;
           }
         }
-        // A company's Google work is paced, so one busy company cannot exhaust the shared quota.
-        if (!(await allow(ctx, `google.jobs:${job.companyId}`, 30, 60_000))) {
+        // A company's Google work is paced, so one busy company cannot exhaust the shared quota, nor fill every minute's
+        // turn: past its share, its other jobs go behind everyone else's instead of standing in front of them.
+        const mine = startedFor.get(job.companyId) ?? 0;
+        if (mine >= COMPANY_STARTS || !(await allow(ctx, `google.jobs:${job.companyId}`, 30, 60_000))) {
           await ctx.db.patch(job._id, { nextAt: now + 60_000 });
           continue;
         }
+        startedFor.set(job.companyId, mine + 1);
         await ctx.db.patch(job._id, { status: "running", attempts: job.attempts + 1, checkpoint: status === "uncertain" ? "reconcile" : job.checkpoint, updatedAt: now });
         await ctx.scheduler.runAfter(0, internal.googleWork.run, { jobId: job._id });
         started += 1;

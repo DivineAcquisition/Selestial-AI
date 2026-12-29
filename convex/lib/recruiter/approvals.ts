@@ -9,11 +9,11 @@ import type { MutationCtx } from "../../_generated/server";
 import type { CarriedOut } from "../dispatch/workflow";
 import type { Actor } from "../events";
 import { afterDeclineDecision } from "./decisions";
-import { afterInterviewInviteDecision } from "./interviews";
+import { afterInterviewInviteDecision, afterInterviewInviteExpiry } from "./interviews";
 import { afterInvitationDecision, afterInvitationExpiry, sendFollowUp } from "./invitations";
 import { sendClarification } from "./match/clarify";
 import { routeOf } from "./match/route";
-import { afterOfferDecision } from "./offers";
+import { afterOfferDecision, afterOfferExpiry } from "./offers";
 import { sendInformationRequest } from "./screening";
 import { sendUrgentOutreach } from "./urgent";
 
@@ -68,4 +68,6 @@ export async function afterRecruiterDecision(ctx: MutationCtx, approval: Doc<"ap
 export async function afterRecruiterExpiry(ctx: MutationCtx, approval: Doc<"approvals">): Promise<void> {
   const proposal = approval.proposal;
   if (proposal?.kind === "send_invitation") await afterInvitationExpiry(ctx, proposal.applicationId);
+  if (proposal?.kind === "send_hiring_offer") await afterOfferExpiry(ctx, approval, proposal.offerId);
+  if (proposal?.kind === "invite_to_interview") await afterInterviewInviteExpiry(ctx, proposal.interviewId);
 }

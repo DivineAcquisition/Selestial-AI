@@ -26,15 +26,13 @@ Paths on the left are in the Novara repository at that commit.
 | `src/lib/hiring/application.ts:19` street address, licence, photo ID at application | Collected from every applicant | **Excluded** |
 | Airtable and Supabase storage, fixed areas and pay | | **Excluded** |
 
-## Overlap with open work
+## Overlap with other work
 
-Neither was merged, copied or depended on. Checked on December 29, 2026.
-
-- **#569** (draft, `bf76b8bc`, on `dd7e91f`, 273 files) changes many of the same Recruiter files, among them
-  `applications.ts`, `applicantPages.ts`, `lib/recruiter/{offers,invitations,findings,outbox,retention,schema,tools}.ts`
-  and both Recruiter tool files. Whichever lands second needs a careful merge there and a rerun of every suite below.
-- **#571** (draft, `66303349`, 160 files) touches `lib/chat/tools.ts`, the agent runtime's approvals, `crons.ts`,
-  `schema.ts` and `lib/recruiter/retention.ts`. Smaller, mostly additive on both sides.
+- **#569** merged to main on December 29, 2026 (`4ecc44a7`), while this was being built. Main was then brought in here: five
+  files conflicted (`lib/recruiter/{offers,approvals}.ts`, `lib/trust/exportTables.ts`, and two generated files), each because
+  both sides had added something, and both additions were kept. Everything below was run again on the result.
+- **#571** (open draft) touches `lib/chat/tools.ts`, the agent runtime's approvals, `crons.ts`, `schema.ts` and
+  `lib/recruiter/retention.ts`. Nothing here depends on it.
 
 ## Proof
 

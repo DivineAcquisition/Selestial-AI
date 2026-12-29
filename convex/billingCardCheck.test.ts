@@ -183,6 +183,31 @@ describe("the $1.00 card check before a plan starts", () => {
     expect(attaches()).toHaveLength(1);
   });
 
+  it("lets the Owner start again at once when they changed the card while Stripe's answer to the hold was lost", async () => {
+    const t = start();
+    stripe.state.losses.push({ path: /^POST \/v1\/payment_intents$/, when: "after" });
+    const c = await owner(t, "owner-changed");
+    const intentId = await c.as.mutation(api.billing.startPlanChange, { companyId: c.companyId, plan: "operate" });
+    await settle(t);
+    await c.as.mutation(api.billing.confirmIntent, { companyId: c.companyId, intentId });
+    await t.finishInProgressScheduledFunctions();
+    for (let i = 0; i < 5 && !holdCalls().length; i += 1) {
+      vi.advanceTimersByTime(1_000);
+      await t.finishInProgressScheduledFunctions();
+    }
+    expect(holdCalls()).toHaveLength(1);
+    // Another card before the first one's answer is asked for again.
+    const pm = stripe.addCard(c.customerId, { last4: "1111", expMonth: 9, expYear: 2031 });
+    stripe.state.platform.customers.get(c.customerId)!.defaultPaymentMethod = pm;
+    const from = Date.now();
+    for (let minute = 0; minute < 10 && (await checks(t))[0]!.status === "pending"; minute += 1) {
+      vi.advanceTimersByTime(60_000);
+      await t.finishInProgressScheduledFunctions();
+    }
+    expect((await checks(t))[0]!.status).not.toBe("pending");
+    expect(Date.now() - from).toBeLessThan(10 * 60_000);
+  });
+
   it("does nothing when switched off: the plan is attached as before", async () => {
     process.env.PLAN_CARD_CHECK = "off";
     const t = start();

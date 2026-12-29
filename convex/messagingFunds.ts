@@ -234,8 +234,9 @@ export const purchaseAnswered = internalMutation({
     if (existing) {
       if (existing.status !== "paid") await ctx.db.patch(existing._id, { status, invoiceUrl: args.url ?? existing.invoiceUrl, problem: args.problem, updatedAt: now });
       if (!existing.invoiceId && intent.invoiceId) await ctx.db.patch(existing._id, { invoiceId: intent.invoiceId });
+      if (!existing.stripeInvoiceId && intent.stripeInvoiceId) await ctx.db.patch(existing._id, { stripeInvoiceId: intent.stripeInvoiceId });
     } else {
-      await ctx.db.insert("messagingTopUps", { companyId: intent.companyId, env: intent.env, source: "manual", amount: intent.quantity, cents: intent.quantity / UNITS_PER_CENT, status, intentId: intent._id, memberId: intent.memberId, invoiceId: intent.invoiceId, invoiceUrl: args.url, problem: args.problem, applied: [], clawedBack: 0, createdAt: now, updatedAt: now });
+      await ctx.db.insert("messagingTopUps", { companyId: intent.companyId, env: intent.env, source: "manual", amount: intent.quantity, cents: intent.quantity / UNITS_PER_CENT, status, intentId: intent._id, memberId: intent.memberId, invoiceId: intent.invoiceId, ...(intent.stripeInvoiceId ? { stripeInvoiceId: intent.stripeInvoiceId } : {}), invoiceUrl: args.url, problem: args.problem, applied: [], clawedBack: 0, createdAt: now, updatedAt: now });
     }
     if (args.paid) {
       // The ledger row is the messaging grant's own record: the purchase is fulfilled once it reads paid.
@@ -279,10 +280,16 @@ export const autoTopUpEvent = internalMutation({
  * won gives back what was taken. The balance may go below zero; outbound messages then wait.
  */
 export async function paymentEvent(ctx: MutationCtx, input: { invoiceId: string; eventId: string; kind: "refund" | "dispute_opened" | "dispute_won" | "dispute_lost"; cents: number }) {
-  const topUp = await ctx.db
-    .query("messagingTopUps")
-    .withIndex("by_invoice", (q) => q.eq("invoiceId", input.invoiceId))
-    .first();
+  // Stripe names the invoice by its own id. A top-up bought by hand is kept under Autumn's, with Stripe's beside it.
+  const topUp =
+    (await ctx.db
+      .query("messagingTopUps")
+      .withIndex("by_invoice", (q) => q.eq("invoiceId", input.invoiceId))
+      .first()) ??
+    (await ctx.db
+      .query("messagingTopUps")
+      .withIndex("by_stripe_invoice", (q) => q.eq("stripeInvoiceId", input.invoiceId))
+      .first());
   if (!topUp || topUp.applied.includes(input.eventId)) return null;
   const now = Date.now();
   let change = 0;

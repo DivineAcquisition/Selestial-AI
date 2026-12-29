@@ -92,6 +92,33 @@ async function valuesFor(ctx: Ctx, company: Doc<"companies">, kind: MessageKind,
   return values;
 }
 
+/** The details of a record a message may state, as they are now: only the ones that come from the record itself. */
+async function detailsFor(ctx: Ctx, company: Doc<"companies">, kind: MessageKind, loaded: Loaded): Promise<Map<string, string>> {
+  const values = await valuesFor(ctx, company, kind, loaded);
+  if (kind === "quote_reminder") {
+    const quote = await ctx.db.get(loaded.id as Id<"salesQuotes">);
+    if (quote) Object.assign(values, { "{service}": quoteService(quote), "{valid_until}": shortDate(quote.expiresAt, company.timezone) });
+  }
+  const out = new Map<string, string>();
+  for (const field of MESSAGE_SPECS[kind].fields) if (field.protected && values[field.token]?.trim()) out.set(field.token, values[field.token]!.trim());
+  return out;
+}
+
+const says = (words: Words, detail: string | undefined) => detail !== undefined && (words.body.includes(detail) || Boolean(words.subject?.includes(detail)));
+
+/** Which of the record's details these words state. Kept with them, so they can be checked again before they go. */
+export async function statedIn(ctx: Ctx, company: Doc<"companies">, action: ActionDef, loaded: Loaded, words: Words): Promise<string[]> {
+  if (!action.message) return [];
+  return [...(await detailsFor(ctx, company, action.message.kind, loaded))].filter(([, detail]) => says(words, detail)).map(([token]) => token);
+}
+
+/** Whether the words still say what the record says: a visit moved since they were written, and its old time is no longer true. */
+export async function stillTrue(ctx: Ctx, company: Doc<"companies">, action: ActionDef, loaded: Loaded, words: Words | undefined, states: readonly string[] | undefined): Promise<boolean> {
+  if (!words || !states?.length || !action.message) return true;
+  const now = await detailsFor(ctx, company, action.message.kind, loaded);
+  return states.every((token) => says(words, now.get(token)));
+}
+
 /** The exact words of a step's message for this record now, or why there can't be any. */
 export async function wordsFor(ctx: Ctx, company: Doc<"companies">, step: StepOf<"action">, action: ActionDef, loaded: Loaded, written: AiPart | null): Promise<{ words: Words } | { problem: string }> {
   const kind = action.message!.kind;

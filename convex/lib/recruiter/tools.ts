@@ -13,7 +13,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { authorityFor, pausedLabel } from "../authority";
-import { RECRUITER, isActive } from "./applications";
+import { applicantsByEmail, currentApplicant, RECRUITER, isActive } from "./applications";
 import { CONTACT_WORDS, contactNextStep } from "./contact";
 import { completion } from "./form";
 import { applicationFields, invitationWords } from "./forms";
@@ -96,7 +96,7 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
     }
     case "find_existing_application": {
       const address = input.text?.trim().toLowerCase();
-      const person = mine ? applicant : address ? await ctx.db.query("applicants").withIndex("by_company_email", (q) => q.eq("companyId", company._id).eq("email", address)).first() : null;
+      const person = mine ? applicant : address ? await currentApplicant(ctx, await applicantsByEmail(ctx, company._id, address)) : null;
       if (!person) return read({ applications: [] });
       const rows = await ctx.db
         .query("applications")

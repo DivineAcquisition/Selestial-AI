@@ -48,7 +48,7 @@ export async function endAssignment(
     subject: { table: "assignments", id: assignment._id },
     data: { from: assignment.status, jobId: assignment.jobId, cleanerId: assignment.cleanerId, ...extra.data },
   });
-  if (assignment.status === "accepted") await endPrompts(ctx, assignment);
+  if (assignment.status === "accepted") await endPrompts(ctx, assignment, extra.endCause);
   // The offer is answered either way, so its link is done. Anything but an acceptance closes the job link too.
   await revokeAssignmentLinks(ctx, assignment, to === "accepted" ? "The offer was answered." : extra.endReason ?? `The assignment is ${to}.`, actor, to === "accepted" ? "offer" : undefined);
 }

@@ -344,13 +344,22 @@ const SENDING_STUCK = 20 * MINUTE;
  */
 export const QUEUED_STUCK = 2 * HOUR;
 
-/** Messages queued longer than QUEUED_STUCK, oldest first. Queued rows that were never attempted sort first in the index. */
+const QUEUED_READ = 2000;
+
+/**
+ * Messages queued longer than QUEUED_STUCK, oldest first. Queued rows that were never attempted sort first in the index.
+ * One planned for a later time (Recruiter's sending hours, a follow-up someone scheduled) is stuck only once that time
+ * is as long past: until then it waits as it should, and calling it lost would have someone send it a second time.
+ */
 export async function stuckQueued(ctx: QueryCtx, now: number, limit = 20): Promise<Doc<"messages">[]> {
-  const rows = await ctx.db
-    .query("messages")
-    .withIndex("by_status_attempted", (q) => q.eq("status", "queued"))
-    .take(200);
-  return rows.filter((row) => Math.max(row.queuedAt, row.attemptedAt ?? 0) < now - QUEUED_STUCK).slice(0, limit);
+  const out: Doc<"messages">[] = [];
+  let read = 0;
+  for await (const row of ctx.db.query("messages").withIndex("by_status_attempted", (q) => q.eq("status", "queued"))) {
+    if (Math.max(row.queuedAt, row.attemptedAt ?? 0, row.scheduledFor ?? 0) < now - QUEUED_STUCK) out.push(row);
+    read += 1;
+    if (out.length >= limit || read >= QUEUED_READ) break;
+  }
+  return out;
 }
 
 const stuckSends: Detector = {
@@ -896,6 +905,38 @@ const messagingAttention: Detector = {
       return { key: `messaging_overdraft_floor:${row._id}`, kind: "messaging_overdraft_floor", area: "billing", companyId: row.companyId, severity: "high", state: "needs_staff", title: "Messaging balance reached the overdraft floor", impact: "Incoming texts took the balance to its floor. Outgoing texts wait for funds; incoming texts, opt-outs and delivery reports keep working.", nextAction: "Review the account and resolve it in Staff › Messaging.", diagnostics: row.detail.slice(0, 300), source, since: row.at, attempts: 0 };
     }
     return { key: `messaging_inbound_spike:${row._id}`, kind: "messaging_inbound_spike", area: "communications", companyId: row.companyId, severity: "medium", state: "needs_staff", title: "Unusual burst of incoming texts", impact: "Many texts arrived at once; it may be abuse. Each one is still processed and opt-outs are honored.", nextAction: "Review the traffic and resolve it in Staff › Messaging.", diagnostics: row.detail.slice(0, 300), source, since: row.at, attempts: 0 };
+  },
+};
+
+/**
+ * Contractor pay over Stripe Connect (convex/connectPay.ts). The first two are money that is really out of place in the
+ * account Selestial keeps for it, so a person has to act; the third is a run that should have moved and hasn't.
+ */
+const contractorPay: Detector = {
+  check: "contractor_pay",
+  everyMinutes: 10,
+  async scan(ctx) {
+    const banks = (await ctx.db.query("connectBanks").withIndex("by_owed", (q) => q.gt("owedCents", 0)).take(100)).map((row) => ref("connectBanks", row._id));
+    const runs = [];
+    for (const state of ["asked", "processing", "held", "paying", "returning"] as const) runs.push(...(await ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state)).take(100)));
+    return [...banks, ...runs.map((row) => ref("payReleaseBatches", row._id))];
+  },
+  async evaluate(ctx, source, now) {
+    const bank = await load(ctx, "connectBanks", source);
+    if (bank) {
+      if (!bank.owedCents) return null;
+      return { key: `contractor_pay_owed:${bank.companyId}`, kind: "contractor_pay_owed", area: "billing", companyId: bank.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "A bank took back contractor pay after it was paid", impact: `Selestial's contractor pay account is short ${centsText(bank.owedCents)}, which this company owes. Contractors keep their pay, and the company can't start another run.`, nextAction: "Agree with the company how it settles this, then record it with connectPay:settleOwed (docs/finance/connect-pay.md).", source, since: bank.updatedAt, attempts: 0 };
+    }
+    const run = await load(ctx, "payReleaseBatches", source);
+    const c = run?.collection;
+    if (!run || !c) return null;
+    if (c.state === "returning" && c.returned?.state === "failed" && !c.bounced)
+      return { key: `contractor_pay_return_failed:${run._id}`, kind: "contractor_pay_return_failed", area: "billing", companyId: run.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "Money collected for contractor pay wasn't returned", impact: `${centsText(c.returned.cents)} belongs to this company and is still in Selestial's contractor pay account.`, nextAction: "Check the charge's refunds in Stripe. If none is there, return it by hand and tell the company (docs/finance/connect-pay.md).", source, since: c.returned.at, attempts: 1 };
+    // Money that should have moved: no answer about the charge for an hour, about ten bank days on its way, or two days past the day contractors were due.
+    const since = c.state === "asked" ? c.askedAt! + HOUR : c.state === "processing" ? c.askedAt! + 14 * DAY : c.state === "held" || c.state === "paying" ? (c.payFrom ?? now) + 2 * DAY : c.state === "returning" ? c.returned!.at + 10 * DAY : now;
+    if (now > since)
+      return { key: `contractor_pay_stuck:${run._id}`, kind: "contractor_pay_stuck", area: "billing", companyId: run.companyId, provider: "stripe", severity: c.state === "asked" ? "medium" : "high", state: c.state === "asked" ? "recovering" : "needs_staff", title: "A contractor pay run isn't moving", impact: c.state === "asked" ? "The company's bank may or may not have been charged. Nobody is paid until it is known, and it is never charged twice." : `${centsText(c.cents)} was collected for this run and it hasn't finished.`, nextAction: "Check that CONNECT_PAY_SEND and CONNECT_PAY_KEY are still set, and Stripe's status page. Then look for the run's ID in Stripe (docs/finance/connect-pay.md).", diagnostics: `state=${c.state}`, source, since, attempts: 1 };
+    return null;
   },
 };
 
@@ -1712,6 +1753,7 @@ export const DETECTORS: readonly Detector[] = [
   aiBilling,
   messagingBilling,
   messagingAttention,
+  contractorPay,
   companyDeletions,
   knowledgeErasures,
   providerHealth,

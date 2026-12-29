@@ -24,7 +24,7 @@ import { isManager, isOwner } from "./lib/roles";
 import { optionalEmail, optionalText, tags, text } from "./lib/text";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
 import { requireAdmitted, fileUrl } from "./lib/files/intake";
-import { freshUpload } from "./lib/uploads";
+import { deleteStored, freshUpload } from "./lib/uploads";
 
 export const profile = companyQuery({
   args: { cleanerId: v.id("cleaners"), asOf: v.number() },
@@ -361,7 +361,7 @@ export const setPhoto = managerMutation({
     }
     const old = cleaner.photoStorageId;
     await ctx.db.patch(cleaner._id, { photoStorageId: args.storageId ?? undefined, updatedAt: Date.now() });
-    if (old && old !== args.storageId) await ctx.storage.delete(old);
+    if (old && old !== args.storageId) await deleteStored(ctx, old);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.photo_set", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id } });
     return null;
   },

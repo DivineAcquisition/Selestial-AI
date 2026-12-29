@@ -257,6 +257,7 @@ const factsValidator = v.object({
   methodLabel: v.union(v.string(), v.null()),
   problem: v.union(v.string(), v.null()),
   extraPaymentIds: v.array(v.string()),
+  hasRefunds: v.optional(v.boolean()),
 });
 
 export const paymentRead = internalMutation({
@@ -310,6 +311,8 @@ async function applySquarePayment(ctx: MutationCtx, paymentId: Id<"payments">, f
     await recordEvent(ctx, { companyId: payment.companyId, type: EVENT_FOR[status]!, actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: received, provider: "square" } });
   }
   await paymentSettled(ctx, payment, status);
+  // A refund made in Square can be reported before the payment it is on, when there was nothing to take it off yet.
+  if (firstReceipt && facts.hasRefunds) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncDashboardRefunds, { paymentId: payment._id });
 }
 
 /**
@@ -445,6 +448,8 @@ async function applySquareRefund(ctx: MutationCtx, refund: Doc<"refunds">, squar
   const now = Date.now();
   const wasDone = refund.status === "succeeded";
   const status = facts.status;
+  // An answer Square gave before the refund was done, read last, never takes it back.
+  if (wasDone && status === "pending") return;
   await ctx.db.patch(refund._id, { squareRefundId, status, problem: facts.problem ?? undefined, settledAt: status === "succeeded" ? (refund.settledAt ?? now) : refund.settledAt, updatedAt: now });
   const payment = (await ctx.db.get(refund.paymentId))!;
   if (!wasDone && status === "succeeded") {
@@ -813,15 +818,26 @@ export const reconcile = internalMutation({
         .query("payments")
         .withIndex("by_source_status_updated", (q) => q.eq("source", "square").eq("status", status).lt("updatedAt", now - olderThan))
         .take(100);
-    for (const payment of await due("processing", 10 * MINUTE)) if (!payment.checkedAt || now - payment.checkedAt > 10 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
-    for (const payment of await due("checking", 30 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
+    // What each sweep takes goes to the back of the line, whatever the answer (financeStripe.reconcile says why).
+    for (const payment of await due("processing", 10 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
+      if (!payment.checkedAt || now - payment.checkedAt > 10 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
+    }
+    for (const payment of await due("checking", 30 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
+      await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
+    }
     for (const payment of await due("awaiting_customer", 30 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
       // A checkout open a day is closed; a newer one is read, in case the webhook never came.
       if (now - payment.createdAt > 24 * 60 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.closeLink, { paymentId: payment._id });
       else if (!payment.checkedAt || now - payment.checkedAt > 30 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
     }
     for (const status of ["pending", "checking", "sending"] as const) {
-      for (const refund of await refundsDue(ctx, "square", status, now - 15 * MINUTE, 100)) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncRefund, { refundId: refund._id });
+      for (const refund of await refundsDue(ctx, "square", status, now - 15 * MINUTE, 100)) {
+        await ctx.db.patch(refund._id, { updatedAt: now });
+        await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncRefund, { refundId: refund._id });
+      }
     }
   },
 });

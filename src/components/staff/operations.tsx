@@ -79,6 +79,7 @@ const CHECK_LABEL: Record<string, string> = {
   ai_billing: "AI credit settlement",
   messaging_billing: "Messaging settlement",
   messaging_attention: "Messaging balances",
+  contractor_pay: "Contractor pay",
   company_deletion: "Company deletions",
   knowledge_erasure: "Knowledge erasures",
   provider_health: "Provider accounts",

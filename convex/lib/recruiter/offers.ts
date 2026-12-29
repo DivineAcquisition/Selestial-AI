@@ -147,6 +147,15 @@ async function routeAnswered(ctx: MutationCtx, application: Doc<"applications">,
   await syncSearch(ctx, application._id);
 }
 
+/** Nobody decided in time: the offer is a draft again, so it can be asked for again, and the applicant is not left waiting on an approval that is gone. */
+export async function afterOfferExpiry(ctx: MutationCtx, approval: Pick<Doc<"approvals">, "_id">, offerId: Id<"hiringOffers">): Promise<void> {
+  const offer = await ctx.db.get(offerId);
+  if (!offer || offer.status !== "awaiting_approval" || offer.approvalId !== approval._id) return;
+  await ctx.db.patch(offer._id, { status: "draft", approvalId: undefined });
+  const application = await ctx.db.get(offer.applicationId);
+  if (application && isActive(application)) await setNextAction(ctx, application, { what: "Nobody decided on the offer in time, so it was not sent. Ask to send it again, or decide what happens to this applicant.", by: "owner", dueAt: Date.now() + DAY });
+}
+
 /** Acceptance starts onboarding; it never signs an agreement or authorizes work. */
 export async function answerOffer(ctx: MutationCtx, application: Doc<"applications">, accept: boolean, actor: Actor, options: { onboardingEmailConsent?: boolean } = {}): Promise<{ status: "accepted" | "declined"; onboardingUrl?: string | null }> {
   const offer = await liveOffer(ctx, application);

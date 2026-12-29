@@ -137,10 +137,28 @@ export type PlannedApplicantMessage = {
   immediate?: boolean;
 };
 
-/** Plans one message and hands it to the sender. Asked twice for the same message, it answers with the first. */
+/** Whether this message was planned under this key, the first time or when a person asked again. */
+export function plannedUnder(message: Pick<Doc<"messages">, "dedupeKey">, key: string): boolean {
+  return message.dedupeKey === key || message.dedupeKey.startsWith(`${key}:again:`);
+}
+
+/**
+ * Plans one message and hands it to the sender. Asked twice for the same message, it answers with the first.
+ *
+ * One that was refused before it ever went (email not set up yet, no reply address, an address since cleared) is planned
+ * again when a person asks for it again, with every check asked afresh. The refusal stays on the record. Without this an
+ * offer refused once could never be sent, however often it was approved after the cause was fixed. Recruiter itself does
+ * not try a refused message again: a person does.
+ */
 export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedApplicantMessage): Promise<Doc<"messages">> {
-  const existing = await messageByKey(ctx, planned.company._id, planned.dedupeKey);
-  if (existing) return existing;
+  let dedupeKey = planned.dedupeKey;
+  for (let existing = await messageByKey(ctx, planned.company._id, dedupeKey); existing; ) {
+    const againKey = `${planned.dedupeKey}:again:${existing._id}`;
+    const again = await messageByKey(ctx, planned.company._id, againKey);
+    if (!again && (existing.status !== "not_sent" || planned.actor.kind !== "member")) return existing;
+    dedupeKey = againKey;
+    existing = again;
+  }
   const { application, applicant, company } = planned;
   const settings = recruiterSettings(company);
   const email = planned.channel === "email";
@@ -178,6 +196,8 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
   }
   const start = startingState({ problem, code: code, retryAt, now });
   const status = start.status;
+  // Recruiter's own sending hours: a message planned at night or on a weekend stays queued until they open, and says when.
+  const goesAt = status === "queued" && !planned.immediate ? nextSendTime(now, company.timezone, settings) : now;
   const messageId: Id<"messages"> = await ctx.db.insert("messages", {
     companyId: company._id,
     purpose: planned.purpose,
@@ -192,12 +212,13 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     ...(planned.workflowRunId ? { workflowRunId: planned.workflowRunId } : {}),
     to: status === "not_sent" ? undefined : to,
     body: planned.body,
-    dedupeKey: planned.dedupeKey,
+    dedupeKey,
     status,
     attempts: 0,
     provider: provider?.name,
     problem: problem ?? undefined,
     ...start.fields,
+    ...(goesAt > now ? { scheduledFor: goesAt } : {}),
     queuedAt: now,
   });
   // What the message is for, so the policy is asked the same question at sending time and the weekly limit is counted.
@@ -209,10 +230,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     subject: { table: "messages", id: messageId },
     data: { purpose: planned.purpose, channel: planned.channel, applicationId: application._id, ...(code ? { policy: code } : {}), ...(retryAt !== undefined ? { retryAt } : {}) },
   });
-  if (status === "queued") {
-    const at = planned.immediate ? now : nextSendTime(now, company.timezone, settings);
-    await ctx.scheduler.runAt(at, internal.messaging.deliver, { messageId });
-  }
+  if (status === "queued") await ctx.scheduler.runAt(goesAt, internal.messaging.deliver, { messageId });
   if (status === "held") await ctx.scheduler.runAt(retryAt!, internal.messaging.deliver, { messageId });
   return (await ctx.db.get(messageId))!;
 }

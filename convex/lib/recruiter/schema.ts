@@ -877,6 +877,11 @@ export const recruiterTables = {
     how: v.optional(v.string()),
     calendarEventId: v.optional(v.string()),
     reschedules: v.number(),
+    /**
+     * When the time it has now was reserved. What the applicant is told about it is kept apart by this, so a time that
+     * was cancelled and taken again is confirmed again. Absent: reserved before this was kept.
+     */
+    bookedAt: v.optional(v.number()),
     reminderQueuedAt: v.optional(v.number()),
     cancelReason: v.optional(v.string()),
     feedback: v.optional(v.object({ by: v.id("members"), at: v.number(), attended: v.boolean(), notes: v.string(), recommendation: v.union(v.literal("advance"), v.literal("hold"), v.literal("do_not_advance")) })),

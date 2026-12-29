@@ -397,29 +397,32 @@ export const settled = internalMutation({
 
 /**
  * Hourly: locks an account whose invoice is still unpaid 7 days after the first failed payment, and stops the
- * systems of one locked for 7 days. Selestial never cancels an unpaid plan by itself; staff decide.
+ * systems of one locked for 7 days. Selestial never cancels an unpaid plan by itself; staff decide. So an account nobody
+ * pays for stays locked, and in the list, for good: both lists are read to the end, a page at a time.
  */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { list: v.optional(v.union(v.literal("failing"), v.literal("locked"))), cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<void> => {
     const now = Date.now();
-    const failing = await ctx.db
+    const list = args.list ?? "failing";
+    const page = await ctx.db
       .query("billingDunning")
-      .withIndex("by_resolved_locked", (q) => q.eq("resolvedAt", undefined).eq("lockedAt", undefined))
-      .take(200);
-    for (const row of failing) if (row.attempts > 0 && row.processingSince === undefined && now >= lockDueAt(row.firstFailedAt)) await lock(ctx, row);
-    const locked = await ctx.db
-      .query("billingDunning")
-      .withIndex("by_resolved_locked", (q) => q.eq("resolvedAt", undefined).gt("lockedAt", 0))
-      .take(200);
-    // A row locked under the old rule is marked stopped at once: its agents were already paused at the lock.
-    for (const row of locked) if (row.stoppedAt === undefined && row.processingSince === undefined && (lockedUnderOldRule(row) || now >= stopDueFor(row)!)) await stop(ctx, row);
+      .withIndex("by_resolved_locked", (q) => (list === "failing" ? q.eq("resolvedAt", undefined).eq("lockedAt", undefined) : q.eq("resolvedAt", undefined).gt("lockedAt", 0)))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const row of page.page) {
+      if (row.processingSince !== undefined) continue;
+      if (list === "failing") {
+        if (row.attempts > 0 && now >= lockDueAt(row.firstFailedAt)) await lock(ctx, row);
+      }
+      // A row locked under the old rule is marked stopped at once: its agents were already paused at the lock.
+      else if (row.stoppedAt === undefined && (lockedUnderOldRule(row) || now >= stopDueFor(row)!)) await stop(ctx, row);
+    }
     // A payment still processing is asked about at Stripe every few hours, in case its outcome event was lost.
     const recheckFor = new Set<Id<"companies">>();
-    for (const row of [...failing, ...locked]) {
-      if (row.processingSince !== undefined && now - (row.processingCheckedAt ?? row.processingSince) >= PROCESSING_RECHECK_MS) recheckFor.add(row.companyId);
-    }
+    for (const row of page.page) if (row.processingSince !== undefined && now - (row.processingCheckedAt ?? row.processingSince) >= PROCESSING_RECHECK_MS) recheckFor.add(row.companyId);
     for (const companyId of recheckFor) await ctx.scheduler.runAfter(0, internal.billingLock.recheck, { companyId });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.billingLock.sweep, { list, cursor: page.continueCursor });
+    else if (list === "failing") await ctx.scheduler.runAfter(0, internal.billingLock.sweep, { list: "locked" });
   },
 });
 

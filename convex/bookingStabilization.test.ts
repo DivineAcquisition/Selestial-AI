@@ -728,6 +728,18 @@ describe("lost, late and repeated answers", () => {
     expect(got.tasks.find((x) => x.key === `booking-details:${session._id}`)!.status).toBe("done");
   });
 
+  it("lets go of ended holds at every other company when one company's booking can't be worked out again", async () => {
+    const t = start();
+    const [a, b] = [await bookingCompany(t, ALPHA), await bookingCompany(t, BETA)];
+    for (const c of [a, b]) await toAccepted(t, c, await startBooking(t, c), { email: `${c.handle}@example.com` });
+    const holds = async (companyId: Id<"companies">) => (await t.run((ctx) => ctx.db.query("bookingHolds").collect())).filter((hold) => hold.companyId === companyId).map((hold) => hold.status);
+    expect([await holds(a.companyId), await holds(b.companyId)]).toEqual([["held"], ["held"]]);
+    await t.run((ctx) => ctx.db.delete(a.companyId));
+    vi.setSystemTime(NOW + 3 * 60 * MINUTE);
+    await t.mutation(internal.bookingOps.sweep, {});
+    expect([await holds(a.companyId), await holds(b.companyId)]).toEqual([["held"], ["expired"]]);
+  });
+
   it("never chases a customer who left without paying, and closes that invoice", async () => {
     const { t, c } = await alphaOnStripe();
     const token = await startBooking(t, c);

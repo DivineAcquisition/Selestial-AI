@@ -19,7 +19,7 @@ import { linkMutation, linkQuery, type LinkAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
 import { assignmentLinks, linkState, liveLink, opensJob, photoKindsFor, tokenFor } from "./lib/dispatch/links";
-import { cannotAttend, checkIn, confirmAttendance, recordDeparture, reportDelay, submitCompletion } from "./lib/dispatch/live";
+import { cannotAttend, checkIn, confirmAttendance, etaWords, recordDeparture, reportDelay, submitCompletion } from "./lib/dispatch/live";
 import { money } from "./lib/dispatch/pay";
 import { offerMiles } from "./lib/dispatch/rankingFacts";
 import { areaWords, milesWords, roleWords } from "./lib/dispatch/sms";
@@ -296,7 +296,7 @@ export const onMyWayJob = linkMutation({
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
     const result = await recordDeparture(ctx, ctx.link.assignmentId, args, asCleaner(ctx), "link");
-    return { status: result.status, etaWords: result.etaAt === null ? null : whenWords(result.etaAt, ctx.company.timezone), pastWindow: result.pastWindow };
+    return { status: result.status, etaWords: result.etaAt === null ? null : await etaWords(ctx, ctx.company, ctx.link.assignmentId, result.etaAt), pastWindow: result.pastWindow };
   },
 });
 
@@ -306,7 +306,7 @@ export const reportDelayJob = linkMutation({
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
     const result = await reportDelay(ctx, ctx.link.assignmentId, args, asCleaner(ctx));
-    return { etaAt: result.etaAt, etaWords: whenWords(result.etaAt, ctx.company.timezone) };
+    return { etaAt: result.etaAt, etaWords: await etaWords(ctx, ctx.company, ctx.link.assignmentId, result.etaAt) };
   },
 });
 

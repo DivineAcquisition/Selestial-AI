@@ -19,6 +19,7 @@ import { cleanersSettings } from "./settings";
 import { cleanerCommitments } from "./schedule";
 import type { PersonnelKind } from "./schema";
 import { roomFor } from "../subscriptions/limits";
+import { deleteStored } from "../uploads";
 
 export const KIND_WORDS: Record<PersonnelKind, string> = {
   pay_change: "Change pay",
@@ -210,7 +211,7 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, requ
     }
     case "remove_record": {
       if (cleaner.status !== "ended") return { ok: false, detail: "Only an ended engagement's personal details can be removed." };
-      if (cleaner.photoStorageId) await ctx.storage.delete(cleaner.photoStorageId);
+      if (cleaner.photoStorageId) await deleteStored(ctx, cleaner.photoStorageId);
       // Every copy of a contact detail goes: the verified phone and the payout handle too (platform review P2-050).
       await ctx.db.patch(cleaner._id, { name: "Former worker", email: undefined, phone: undefined, phoneVerified: undefined, photoStorageId: undefined, updatedAt: Date.now() });
       const payouts = await ctx.db

@@ -15,8 +15,8 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
 import { setPermission } from "./lib/compliance/permissions";
-import { grantApplicationEmail, withdrawApplicantContact } from "./lib/recruiter/consent";
-import { askPerson, closeApplication, isActive, setNextAction, setStage, settleTask, withdrawApplication } from "./lib/recruiter/applications";
+import { grantApplicationEmail, stopContact } from "./lib/recruiter/consent";
+import { applicantsByEmail, askPerson, closeApplication, currentApplicant, isActive, setNextAction, setStage, settleTask, withdrawApplication } from "./lib/recruiter/applications";
 import { CONTACT_WORDS } from "./lib/recruiter/contact";
 import { sendDecline } from "./lib/recruiter/decisions";
 import { answerWords, completion, visibleFields } from "./lib/recruiter/form";
@@ -297,10 +297,7 @@ async function addApplication(ctx: MutationCtx & MemberAccess, need: Doc<"hiring
   const name = input.name?.trim() ? text(input.name, "The applicant's name", 80) : undefined;
   const phone = normalizePhone(input.phone) ?? undefined;
   const where = `entered by ${ctx.member.name}`;
-  let applicant = await ctx.db
-    .query("applicants")
-    .withIndex("by_company_email", (q) => q.eq("companyId", ctx.companyId).eq("email", address))
-    .first();
+  let applicant = await currentApplicant(ctx, await applicantsByEmail(ctx, ctx.companyId, address), need._id);
   if (applicant) {
     const theirs = await ctx.db
       .query("applications")
@@ -681,11 +678,11 @@ export const setDoNotContact = managerMutation({
   handler: async (ctx, args) => {
     const applicant = await owned(ctx, args.applicantId);
     const reason = optionalText(args.reason, "The reason", 300) ?? `Recorded by ${ctx.member.name}.`;
-    await ctx.db.patch(applicant._id, { doNotContact: args.doNotContact ? { at: Date.now(), reason } : undefined });
     const recordedBy = { kind: "member" as const, memberId: ctx.member._id };
-    if (args.doNotContact) await withdrawApplicantContact(ctx, applicant, { source: "staff", evidence: reason, recordedBy }, byMember(ctx));
+    if (args.doNotContact) await stopContact(ctx, applicant, reason, { source: "staff", evidence: reason, recordedBy }, byMember(ctx));
+    else await ctx.db.patch(applicant._id, { doNotContact: undefined });
     // The person said they may be contacted again: email about their application. Texting needs their own tick again.
-    else await setPermission(ctx, { companyId: ctx.companyId, recipient: { kind: "applicant", id: applicant._id }, channel: "email", category: "recruiting", status: "granted", source: "staff", evidence: reason, recordedBy, at: Date.now(), actor: byMember(ctx) });
+    if (!args.doNotContact) await setPermission(ctx, { companyId: ctx.companyId, recipient: { kind: "applicant", id: applicant._id }, channel: "email", category: "recruiting", status: "granted", source: "staff", evidence: reason, recordedBy, at: Date.now(), actor: byMember(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.doNotContact ? "applicant.do_not_contact" : "applicant.contact_allowed", actor: byMember(ctx), subject: { table: "applicants", id: applicant._id } });
     return null;
   },

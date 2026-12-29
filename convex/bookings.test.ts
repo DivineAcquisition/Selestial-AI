@@ -103,6 +103,24 @@ describe("bookings", () => {
     expect(await tasks()).toHaveLength(1);
   });
 
+  it("goes on putting a confirmed booking on the schedule past the ones that never made it there", async () => {
+    const { t, as, companyId, key } = await setup();
+    const { draftId, revision } = await readyDraft(as, companyId, key);
+    const { bookingId } = await as.mutation(api.bookings.request, { companyId, draftId, revision, sendLinks: false });
+    // 50 bookings that never made it there and were cancelled since, and one whose first try has just failed.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(bookingId))!;
+      void [_id, _creationTime];
+      for (let i = 0; i < 50; i += 1) await ctx.db.insert("bookings", { ...row, status: "cancelled", handoff: { state: "failed", attempts: 10, problem: "This service is no longer offered." }, updatedAt: NOW - 86_400_000 });
+      await ctx.db.patch(bookingId, { status: "confirmed", handoff: { state: "failed", attempts: 1, problem: "Try again." }, updatedAt: NOW - 120_000 });
+    });
+    await t.mutation(internal.bookings.sweep, {});
+    await settle(t);
+    const booking = (await t.run((ctx) => ctx.db.get(bookingId)))!;
+    expect(booking.handoff).toMatchObject({ state: "done", attempts: 2 });
+    expect(booking.jobId).toBeDefined();
+  });
+
   it("takes an existing customer from quote to deposit to a confirmed visit handed to Dispatch", async () => {
     const { t, as, companyId, key } = await setup();
     const { draftId, revision } = await readyDraft(as, companyId, key);
@@ -413,6 +431,18 @@ describe("recurring plans", () => {
     // 205 less 10% = 184.50 from the 29th; the 16th keeps its price.
     expect(plan.upcoming.find((v) => v.date === "2027-03-30")?.job?.priceCents).toBe(18450);
     expect(plan.upcoming.find((v) => v.date === "2027-03-16")?.job?.priceCents).toBe(16650);
+  });
+
+  it("stops saying a new price waits for the Owner once nobody approved it in time", async () => {
+    const { t, as, companyId, planId } = await confirmedPlan();
+    const manager = await addMember(t, as, companyId, "manager-1", "manager");
+    await manager.mutation(api.plans.changeFuture, { companyId, planId, effectiveFrom: "2027-03-29", quoteInput: { bedrooms: 4, bathrooms: 2 }, reason: "Added a bedroom" });
+    expect((await as.query(api.plans.get, { companyId, planId })).pendingVersions).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 4 * 86_400_000);
+    await t.mutation(internal.approvals.expireDue, {});
+    const plan = await as.query(api.plans.get, { companyId, planId });
+    expect(plan.pendingVersions).toEqual([]);
+    expect(plan.upcoming.find((v) => v.date === "2027-03-30")?.job?.priceCents).toBe(16650);
   });
 
   it("ends the plan and cancels only the visits after the last date", async () => {

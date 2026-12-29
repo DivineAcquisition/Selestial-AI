@@ -53,7 +53,9 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
     refunds: new Map<string, Refund>(),
     /** Invoices on the platform's own account (the Selestial plan), by id: what `GET /v1/invoices/:id` answers. */
     invoices: new Map<string, { id: string; status: "draft" | "open" | "paid" | "void" | "uncollectible"; customer: string; created?: number; total?: number; amount_remaining?: number; number?: string; lines?: { data: { description: string; amount: number; quantity?: number }[] }; invoice_pdf?: string; hosted_invoice_url?: string; billing_reason?: string; post_payment_credit_notes_amount?: number; total_discount_amounts?: { amount: number }[]; tax?: number; subtotal?: number; amount_paid?: number; paidWith?: string; payBehavior?: "decline" | "requires_action" | "processing" | "lost_answer"; pi?: { id: string; status: string; client_secret: string } }>(),
-    replies: new Map<string, { status: number; body: unknown }>(),
+    replies: new Map<string, { status: number; body: unknown; asked: string }>(),
+    /** Requests Stripe is still working on, by their Idempotency-Key: a second one with the key is answered 409 until it is done. */
+    working: new Set<string>(),
     /** Stripe has no default customer portal configuration in this mode, so a portal session without one is refused. */
     portalUnconfigured: false,
     calls: [] as { method: string; path: string; key: string | null; account: string | null }[],
@@ -109,7 +111,7 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
       payment_method: pi.payment_method ?? null,
       latest_charge:
         pi.status === "succeeded" || pi.status === "processing"
-          ? { id: `ch_${pi.id}`, disputed: pi.disputed, balance_transaction: pi.fee === null ? null : { fee: pi.fee }, payment_method_details: { type: "card", card: { brand: "visa", last4: "4242" } } }
+          ? { id: `ch_${pi.id}`, amount_refunded: [...state.refunds.values()].filter((r) => r.payment_intent === pi.id && r.status !== "failed" && r.status !== "canceled").reduce((total, r) => total + r.amount, 0), disputed: pi.disputed, balance_transaction: pi.fee === null ? null : { fee: pi.fee }, payment_method_details: { type: "card", card: { brand: "visa", last4: "4242" } } }
           : null,
     };
   }
@@ -414,7 +416,7 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
     if (method === "GET" && path === "/v1/payment_intents/search") {
       const query = form.get("query") ?? "";
       const wanted = /'([^']+)'$/.exec(query)?.[1];
-      return { status: 200, body: { data: [...state.intents.values()].filter((pi) => pi.account === account && pi.metadata.selestial_payment === wanted).map(piBody) } };
+      return { status: 200, body: { data: [...state.intents.values()].filter((pi) => pi.account === account && pi.metadata.selestial_payment === wanted && !state.working.has(`selestial-payment-${wanted}`)).map(piBody) } };
     }
     if ((match = path.match(/^\/v1\/payment_intents\/(pi_\w+)(\/cancel)?$/))) {
       const pi = state.intents.get(match[1]);
@@ -463,10 +465,15 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
       if (loss.when === "before") throw new TypeError("network error");
     }
     let reply: { status: number; body: unknown };
-    if (key && state.replies.has(key)) reply = state.replies.get(key)!;
+    const asked = `${method} ${url.pathname} ${[...form.entries()].map(([name, value]) => `${name}=${value}`).sort().join("&")}`;
+    const before = key ? state.replies.get(key) : undefined;
+    if (key && state.working.has(key)) reply = { status: 409, body: { error: { type: "idempotency_error", code: "idempotency_key_in_use", message: "There is currently another in-progress request using this Idempotent Key." } } };
+    // Stripe replays its first answer only to the very same request: the same key with other words is refused.
+    else if (before && before.asked !== asked) reply = { status: 400, body: { error: { type: "idempotency_error", message: "Keys for idempotent requests can only be used with the same parameters they were first used with." } } };
+    else if (before) reply = before;
     else {
       reply = handle(method, url.pathname, form, account);
-      if (key && reply.status < 500) state.replies.set(key, reply);
+      if (key && reply.status < 500) state.replies.set(key, { ...reply, asked });
     }
     if (loss?.when === "after") throw new TypeError("connection reset after the request was sent");
     return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } });
@@ -607,6 +614,13 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
         invoice.payBehavior = undefined;
         if (invoice.pi) invoice.pi.status = "requires_payment_method";
       }
+    },
+    /** The company refunded a payment in its own Stripe Dashboard: a refund without Selestial's mark. */
+    refundInDashboard(intentId: string, amount: number, status: Refund["status"] = "succeeded") {
+      const pi = state.intents.get(intentId)!;
+      const id = next("re");
+      state.refunds.set(id, { id, account: pi.account, payment_intent: pi.id, amount, status, metadata: {} });
+      return id;
     },
     intentsFor(paymentId: string) {
       return [...state.intents.values()].filter((pi) => pi.metadata.selestial_payment === paymentId);
