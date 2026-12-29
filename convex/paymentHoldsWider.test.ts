@@ -78,6 +78,36 @@ describe("T01: setting it up", () => {
   });
 });
 
+describe("T05: across the clock change", () => {
+  it("holds 48 elapsed hours before a visit after it, and names the day where the visit is", async () => {
+    // Clocks go forward on Sunday, March 14, 2027. The visit is on Monday the 15th.
+    const { t, c } = await shop300(stripe, { ...QUARTER, hold: HOLD }, { holds: true });
+    const token = await toCheckout(t, c, 0);
+    const days = (await t.query(api.bookingSessions.days, { token }))!.days.filter((d) => d.available).map((d) => d.date);
+    await chooseOn(t, token, days.find((d) => d === "2027-03-15")!);
+    await accept(t, token);
+    const offer = (await see(t, token)).hold!;
+    expect(offer).toMatchObject({ placedLabel: expect.stringContaining("Saturday, March 13") });
+    await agreeHold(t, token);
+    await payDeposit(stripe, t, await startDeposit(t, token));
+    const [hold] = await holds(t);
+    const job = (await records(t, c.companyId)).jobs[0]!;
+    expect(hold!.dueAt).toBe(job.startsAt - 48 * HOUR);
+    const local = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", hourCycle: "h23" }).format(at);
+    // An hour earlier by the clock on the wall, because that night has 23 hours.
+    expect(Number(/(\d+)$/.exec(local(job.startsAt))![1]) - Number(/(\d+)$/.exec(local(hold!.dueAt))![1])).toBe(1);
+    // Not a minute before, and then at once.
+    vi.setSystemTime(hold!.dueAt - 1000);
+    await t.mutation(internal.paymentHolds.sweep, { before: Date.now() });
+    await soon(t);
+    expect((await holds(t))[0]).toMatchObject({ state: "scheduled" });
+    vi.setSystemTime(hold!.dueAt + 1);
+    await t.mutation(internal.paymentHolds.sweep, { before: Date.now() });
+    await soon(t);
+    expect((await holds(t))[0]).toMatchObject({ state: "authorized" });
+  });
+});
+
 describe("T09: two tabs", () => {
   it("credits the deposit that was paid, neutralizes the other form, and never asks for it again", async () => {
     const { t, c } = await shop300(stripe, { ...QUARTER, hold: HOLD }, { holds: true });

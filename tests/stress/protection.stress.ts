@@ -25,8 +25,8 @@ beforeAll(async () => {
   w = await world();
   vi.stubEnv("PAYMENT_HOLDS", "test");
   const spec = () => flatSpec({ pricing: { method: "fixed", amountCents: 30000, laborMinutes: 120 } });
-  plain = await bookingCompany(w.t, { ...BETA, cleaners: 40, everyDay: true, spec: spec() });
-  held = await bookingCompany(w.t, { ...ALPHA, cleaners: 40, everyDay: true, spec: spec() });
+  plain = await bookingCompany(w.t, { ...BETA, cleaners: CROWD + 1, everyDay: true, spec: spec() });
+  held = await bookingCompany(w.t, { ...ALPHA, cleaners: CROWD + 1, everyDay: true, spec: spec() });
   for (const c of [plain, held]) await connectStripe(c, w.stripe, w.settle);
   await choosePolicy(plain, QUARTER);
   await choosePolicy(held, { ...QUARTER, hold: HOLD });

@@ -328,6 +328,31 @@ describe("the sweep", () => {
   });
 });
 
+describe("a sweep whose first page all goes wrong", () => {
+  it("still holds the ones on the last page, and leaves one task for each that failed", async () => {
+    const { b, from } = await template("scheduled");
+    const copies: Copy[] = [];
+    for (let i = 0; i < 201; i += 1) copies.push(await another(b.t, from));
+    const due = from.hold.dueAt;
+    vi.setSystemTime(due + 1000);
+    // In the order the sweep reads them: the first hundred are refused by the bank for good, one more is lost on the way.
+    await b.t.run(async (ctx) => {
+      await ctx.db.patch(from.hold._id, { nextActionAt: undefined });
+      for (const [i, copy] of copies.entries()) await ctx.db.patch(copy.holdId, { nextActionAt: due - 1000 + i });
+    });
+    stripe.state.holds.answers = Array.from({ length: 100 }, () => ({ decline: "stolen_card" }));
+    await b.t.mutation(internal.paymentHolds.sweep, { before: due + 1000 });
+    for (let i = 0; i < 12; i += 1) await soon(b.t);
+    const rows = await b.t.run(async (ctx) => Promise.all(copies.map(async (copy) => (await ctx.db.get(copy.holdId))!)));
+    const count = (state: string) => rows.filter((row) => row.state === state).length;
+    expect([count("action_required"), count("authorized"), rows.length]).toEqual([100, 101, 201]);
+    expect(stripe.holdBooks().reserved).toHaveLength(101);
+    const tasks = await b.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((task) => task.key?.startsWith("hold:")).map((task) => task.key));
+    expect(new Set(tasks).size).toBe(tasks.length);
+    expect(new Set(tasks)).toEqual(new Set(rows.filter((row) => row.state === "action_required").map((row) => `hold:${row._id}`)));
+  });
+});
+
 describe("one company with 200 visits", () => {
   it("holds and collects every one of them, to the cent", async () => {
     const { b, from } = await template("scheduled");
