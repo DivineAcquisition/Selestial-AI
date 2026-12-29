@@ -11,6 +11,7 @@ import { useState } from "react";
 import { HoldRing } from "@/components/art/hold-ring";
 import { THREAD } from "@/components/art/threads";
 import type { AgentId } from "@/components/app/agent";
+import { agentTint } from "@/components/app/agent-panel";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
 import { RunTrace } from "@/components/app/run-trace";
@@ -77,7 +78,7 @@ function Focus({ decision, now, timezone, busy, error, onApprove, onSkip, onOpen
   const point = decision.recommended ?? firstSentence(decision.situation);
   return (
     <article data-decision={decision.ref.id} className="live-enter grid justify-items-center px-4 pt-6 pb-5 text-center sm:px-8 sm:pt-8 sm:pb-7">
-      <Badge variant={due.late ? "error" : "outline"} size="sm" className={due.soon && !due.late ? "border-brand-500/25 bg-brand-500/14 text-state-selected-ink" : undefined}>
+      <Badge variant={due.late ? "error" : "outline"} size="sm" style={due.soon && !due.late ? agentTint(decision.agent, true) : undefined}>
         <Clock aria-hidden />
         {due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}
       </Badge>

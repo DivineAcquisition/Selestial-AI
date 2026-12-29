@@ -11,5 +11,7 @@ the Pipeline. The pieces are in `src/components/app/glass.ts`.
 
 On Approvals (`approvals/desk.tsx`), the Sales home's tickets (`sales/look.tsx`, `paint="glass"`) and the Pipeline (`sales/stage-columns.tsx`).
 `Mark`, the initials Sales draws, is also used by Retention and Marketing, so those initials are violet too.
-"Needs your decision" is violet everywhere it is a badge or a dot: the menu's "3 to decide" and "1 for you", open or collapsed, the dot on an
-agent's portrait, Home's "3 things need you" and the deadline on its decisions, and a step waiting on you. An urgent badge stays red. The portraits keep their own colors.
+A badge about an agent is that agent's own color, from its portrait (`agentTint`, agent-panel.tsx): the menu's "1 for you" and "Working", open or
+collapsed, on the agent and on its tabs, and the deadline on an agent's decision on Home. It is stronger when it waits on a person. What belongs to no
+one agent is violet: "3 to decide", Home's "3 things need you" and a step waiting on you. So is the dot on a portrait that means "needs your
+decision": in the agent's color, Recruiter's would look like the green dot for open work. An urgent badge is red whoever it is about.

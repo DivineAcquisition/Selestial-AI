@@ -79,17 +79,23 @@ const list = [
     assert.equal(new Set(hues.map(String)).size, 9);
     for (const [r, g, b] of hues) assert.ok(b >= g && b >= r * 0.6, `rgb(${r} ${g} ${b}) is not of the violet family`);
   }],
-  ["what waits on a person is violet, never orange: the menu's badges and the dots on portraits", { screen: "approvals", address: "/app/approvals", query: "&state=desk" }, async (page) => {
+  ["badges: an agent's is its own colour, what belongs to no one agent is violet, and so are the dots", { screen: "approvals", address: "/app/approvals", query: "&state=desk" }, async (page) => {
     await page.getByText("3 to decide").first().waitFor();
     const seen = await page.evaluate(() => {
       const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
       const rgb = (css) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = css; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-      const badges = [...document.querySelectorAll("aside span[title], nav span[title]")].filter((el) => /to decide|for you/.test(el.textContent)).map((el) => ["ink", ...rgb(getComputedStyle(el).color)]);
-      const dots = [...document.querySelectorAll("[data-decision] [data-agent-avatar] > span")].map((el) => ["dot", ...rgb(getComputedStyle(el).backgroundColor)]);
-      return { badges, dots };
+      const badge = (words) => [...document.querySelectorAll("span[title]")].find((el) => el.title === words);
+      const first = (css) => rgb(/(rgb|color)\([^()]*\)/.exec(css)[0]);
+      return {
+        all: rgb(getComputedStyle(badge("3 to decide")).color),
+        dispatch: first(getComputedStyle(badge("1 for you")).backgroundImage),
+        dots: [...document.querySelectorAll("[data-decision] [data-agent-avatar] > span")].map((el) => rgb(getComputedStyle(el).backgroundColor)),
+      };
     });
-    assert.ok(seen.badges.length >= 1 && seen.dots.length >= 1, JSON.stringify(seen));
-    for (const [what, r, g, b] of [...seen.badges, ...seen.dots]) assert.ok(b > r && b > g, `${what} rgb(${r} ${g} ${b}) is not violet`);
+    const violet = ([r, g, b]) => b > r && b > g;
+    assert.ok(violet(seen.all) && seen.dots.length > 0 && seen.dots.every(violet), JSON.stringify(seen));
+    // Dispatch's portrait is amber.
+    assert.ok(seen.dispatch[0] > 230 && seen.dispatch[2] < 140, JSON.stringify(seen));
   }],
   ["pipeline: a deal is dropped on a slim, empty stage, and one a proposal decides offers only its end", { screen: "pipeline", address: "/app/agents/sales/pipeline", query: "&pipeline=commercial" }, async (page) => {
     const qualify = page.getByRole("region", { name: /^Qualify/ });

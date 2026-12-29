@@ -1,5 +1,6 @@
 "use client";
 
+import { agentTint } from "@/components/app/agent-panel";
 import { BookOpen, BroomIcon, BuildingsIcon, ChatIcon, CircleDashed, DashboardIcon, FileText, GearIcon, GiftIcon, Hand, HouseIcon, InsightsIcon, LifeBuoy, LightningIcon, PriceTagIcon, ScheduleIcon, Search, SirenIcon, Sparkles, Wallet, Workflow, type LucideIcon } from "@/components/icons";
 import { NAV_GROUPS, type AgentNav, type Badge, type NavGroupId, type NavItem, type NavItemId } from "@/lib/app/navigation";
 import { hrefFor } from "@/lib/app/navigation-helpers";
@@ -42,13 +43,16 @@ const BADGE: Record<Badge["kind"], { icon: LucideIcon; tone: string; word: strin
   working: { icon: LightningIcon, tone: "bg-surface-secondary text-fg-secondary", word: "In progress" },
 };
 
+/** An agent's badge is the agent's colour, stronger when it waits on a person. Something urgent is red whoever it is about. */
+const inColours = (badge: Badge, agent: string | undefined) => (agent && badge.kind !== "urgent" ? agentTint(agent, badge.kind === "decision") : undefined);
+
 /** The same badge on the collapsed sidebar: a count on the icon's corner. Its words are in the row's name and tooltip. */
-export function BadgeCount({ badge }: { badge: Badge }) {
+export function BadgeCount({ badge, agent }: { badge: Badge; agent?: string }) {
   const counted = badge.count !== undefined && badge.count > 0;
   return (
     // On a solid base: the soft colours are see-through in the dark theme, and a portrait behind a number hides it.
     <span aria-hidden data-testid="badge-count" className="absolute -top-0.5 right-0 rounded-full bg-card ring-2 ring-card">
-      <span className={cn("flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-2xs leading-none font-semibold tabular-nums", BADGE[badge.kind].tone)}>
+      <span className={cn("flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-2xs leading-none font-semibold tabular-nums", BADGE[badge.kind].tone)} style={inColours(badge, agent)}>
         {counted ? (badge.count! > 99 ? "99+" : badge.count) : <span className="size-1.5 rounded-full bg-current" />}
       </span>
     </span>
@@ -61,13 +65,13 @@ export const badgeWords = (badge: Badge): string => `${BADGE[badge.kind].word}: 
 /**
  * A badge is words with an icon. The color only reinforces what the words already say. It never grows
  * past its row: a long label is cut short on screen, and the whole label stays in its accessible name and
- * its tooltip.
+ * its tooltip. One about an agent (`agent`) is in that agent's own colours, as on its portrait.
  */
-export function NavBadge({ badge }: { badge: Badge }) {
+export function NavBadge({ badge, agent }: { badge: Badge; agent?: string }) {
   const look = BADGE[badge.kind];
   const Icon = look.icon;
   return (
-    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-full px-2 py-1 text-2xs leading-none font-medium", look.tone)}>
+    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-full px-2 py-1 text-2xs leading-none font-medium", look.tone)} style={inColours(badge, agent)}>
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{look.word}: </span>
       <span className="min-w-0 truncate">{badge.label}</span>
