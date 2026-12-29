@@ -59,6 +59,7 @@ export function stepWords(step: Step, record: RecordKind): { title: string; deta
       else if (step.control === "approval") parts.push("You approve it each time");
       else if (step.approvalOver) parts.push(`You approve it above ${money(step.approvalOver.amountCents)}`);
       if (action?.message) parts.push(designSummary(step.message));
+      if (step.action === "team.ask_agent" && step.inputs?.then === "wait") parts.push("Waits until the agent has finished");
       return { title: title(action?.label ?? "Something Selestial can't do"), detail: parts.join(" · ") || (action?.detail ?? ""), owner: action?.agent ? AGENT_LABELS[action.agent] : step.action === "team.ask_agent" && typeof step.inputs?.agent === "string" ? (AGENT_LABELS[step.inputs.agent] ?? "An agent") : "Selestial" };
     }
   }

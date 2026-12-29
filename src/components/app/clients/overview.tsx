@@ -8,6 +8,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { BrandMark } from "@/components/app/integration-mark";
 import { ClientYearCard } from "@/components/art/year-ring";
 import { useCompany } from "@/components/app/company";
@@ -66,6 +67,7 @@ export function OverviewTab({ profile, onBook, compact }: { profile: Profile; on
                 <p className="text-sm text-muted-foreground">No open work about this client. When an agent or a person takes something on, it shows here with its next step.</p>
               )}
             </Card>
+            <ConversationsOnRecord table="customers" id={profile.id} />
             {compact ? null : <ClientYearCard customerId={profile.id} name={profile.name} />}
             <Card
               title="Service arrangements"

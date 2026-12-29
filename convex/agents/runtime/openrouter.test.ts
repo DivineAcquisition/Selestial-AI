@@ -63,13 +63,26 @@ describe("the agent runtime on OpenRouter", () => {
       provider: { data_collection: "deny" },
       tools: [{ type: "function", function: { name: "find_jobs" } }],
       messages: [
-        { role: "system", content: "You are Dispatch." },
+        // Marked for the prompt cache: the tools and instructions are most of every turn.
+        { role: "system", content: [{ type: "text", text: "You are Dispatch.", cache_control: { type: "ephemeral" } }] },
         { role: "user", content: "Who works Monday?" },
         { role: "assistant", content: null, tool_calls: [{ id: "call_0", type: "function", function: { name: "find_jobs", arguments: '{"day":"sunday"}' } }] },
         { role: "tool", tool_call_id: "call_0", content: "No jobs." },
       ],
     });
     expect(reply).toEqual({ stop: "tool_use", text: "Looking.", toolCalls: [{ id: "call_1", name: "find_jobs", input: { day: "monday" } }], usage: { inputTokens: 120, outputTokens: 30 }, model: "openrouter:anthropic/claude-sonnet-5.5" });
+  });
+
+  it("marks nothing for a model that caches by itself", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: URL | string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)).messages[0]);
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Hi." } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    const choice = agentProvider({ OPENROUTER_API_KEY: "or-key", AGENT_LLM_MODEL: "google/gemini-3-pro" });
+    if (!choice.ok) throw new Error(choice.why);
+    await choice.provider.chat({ system: "You are Dispatch.", maxTokens: 10, tools: [], messages: [{ role: "user", text: "hi" }] });
+    expect(sent).toEqual([{ role: "system", content: "You are Dispatch." }]);
   });
 
   it("reports an action that was cut off as cut off, on either provider, and never as a finished one", async () => {

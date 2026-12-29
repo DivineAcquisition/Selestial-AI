@@ -22,6 +22,12 @@ import { AGENT_PROFILES } from "../../lib/departments";
 import { roleOf, type Role } from "../../lib/roles";
 import { AGENTS, type Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
+import { askForAnswer } from "../collab/ask";
+import { restrictionsNow } from "../collab/guard";
+import { joinRestrictions } from "../collab/restrictions";
+import { RESTRICTIONS, type Restriction, type RunCollab } from "../collab/schema";
+import { collaborationOn } from "../collab/settings";
+import { budgetReason, keyOf, nameOf as agentNamed, spend, subjectOfRun } from "../collab/store";
 import { startRoutine } from "../runtime/routines";
 import { defineTool, MAX_TOOL_IMAGES, type AgentTool, type Executed, type ToolCtx } from "../runtime/tool";
 
@@ -35,9 +41,10 @@ const DAY = 24 * HOUR;
  *  - review_visit_photos, review_video, search_company_documents: Company Chat's engine does their model work. An agent
  *    looks at a visit's photos itself (view_visit_photos) and searches saved drafts (search_saved_drafts);
  *  - prepare_configuration_plan: an agent prepares its own plan of its own setup (agents/tools/configuration.ts);
- *  - hand_to_agent: Company Chat's way to reach an agent. Agents use ask_agent.
+ *  - hand_to_agent: Company Chat's way to reach an agent. Agents use ask_agent;
+ *  - read_team_answer, read_shared_context: Selestial AI's side of agents' shared work. Agents have their own (agents/collab).
  */
-export const NOT_FOR_AGENTS: ReadonlySet<string> = new Set(["read_agent_chat", "read_applicant_brief", "prepare_applicant_brief", "correct_applicant_brief", "review_visit_photos", "review_video", "search_company_documents", "prepare_configuration_plan", "hand_to_agent"]);
+export const NOT_FOR_AGENTS: ReadonlySet<string> = new Set(["read_agent_chat", "read_applicant_brief", "prepare_applicant_brief", "correct_applicant_brief", "review_visit_photos", "review_video", "search_company_documents", "prepare_configuration_plan", "hand_to_agent", "read_team_answer", "read_shared_context"]);
 
 const offered = (tool: ChatTool) => !NOT_FOR_AGENTS.has(tool.name);
 export const LOOKUPS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => offered(tool) && tool.kind === "read" && !tool.confirm);
@@ -108,7 +115,8 @@ async function askDepth(ctx: ToolCtx): Promise<number> {
     if (run.trigger.name === "agent.ask") depth++;
     run = await parentOf(ctx, run);
   }
-  return depth;
+  // Work that went on after a wait, or through a handoff, keeps how deep it already was (agents/collab).
+  return Math.max(depth, ctx.run.collab?.depth ?? 0);
 }
 
 export type Acting = { ok: true; member: Doc<"members">; role: Role; person: boolean } | { ok: false; why: string };
@@ -243,6 +251,75 @@ const toolInput = (tools: readonly ChatTool[], example: string) => ({
   },
 });
 
+/** The parts of ask_agent for an answer that comes back. Left out while agents working together is off (ONE_WAY_ASK). */
+const ANSWER_FIELDS: Record<string, Field> = {
+  needAnswer: { type: "boolean", optional: true, description: "True when you can't finish without their answer. Your work waits, and goes on here when it comes." },
+  mode: { type: "string", enum: ["consult", "delegate"], optional: true, description: "consult: they look things up and answer (the default). delegate: they carry out work, with actions and doneWhen." },
+  expected: { type: "string", max: 500, optional: true, description: "What the answer must contain." },
+  constraints: { type: "array", optional: true, maxItems: 6, items: { type: "string", max: 300 }, description: "Anything the answer must respect, in words." },
+  restrictions: { type: "array", optional: true, maxItems: 2, items: { type: "string", enum: [...RESTRICTIONS] }, description: "What the person said not to do yet. It is enforced for everyone who works on this." },
+  about: { type: "array", optional: true, maxItems: 8, items: { type: "string", max: 100 }, description: 'The records it is about, as "customers:<id>".' },
+  dueInHours: { type: "number", min: 0.1, max: 336, optional: true, description: "When you need it by, in hours. 4 when left out." },
+  required: { type: "boolean", optional: true, description: "False when you can go on without it if the others have answered." },
+  actions: { type: "array", optional: true, maxItems: 8, items: { type: "string", max: 80 }, description: "delegate only: the permission-list actions the work may use." },
+  doneWhen: { type: "string", max: 500, optional: true, description: "delegate only: what counts as done." },
+  changes: { type: "string", max: 64, optional: true, description: "The requestId of a question of yours to change, when the person changed what they want. It replaces the question; don't ask a second one." },
+};
+
+/** ask_agent as it was before answers came back: what a company without agents working together is offered. */
+export function ONE_WAY_ASK(tool: AgentTool): AgentTool {
+  return { ...tool, input: { ...tool.input, properties: Object.fromEntries(Object.entries(tool.input.properties).filter(([key]) => !(key in ANSWER_FIELDS))) } };
+}
+
+/** What follows the work into a run started from this one: the person's limits and the record it is about. */
+async function carried(ctx: ToolCtx, deeper = 0): Promise<{ restrictions?: Restriction[]; subjectKey?: string; collab?: RunCollab }> {
+  const limits = joinRestrictions(await restrictionsNow(ctx, ctx.run));
+  const subject = (await collaborationOn(ctx, ctx.run.companyId)) ? subjectOfRun(ctx.run) : null;
+  const { collab } = ctx.run;
+  return {
+    ...(limits.length ? { restrictions: limits } : {}),
+    ...(subject ? { subjectKey: keyOf(subject) } : {}),
+    // Work started from shared work draws on the same budget and counts as the same depth, whichever tool started it.
+    ...(collab ? { collab: { conversationId: collab.conversationId, role: "ask" as const, depth: collab.depth + deeper } } : {}),
+  };
+}
+
+/** Why the shared work this run belongs to may not start another run, or null. */
+async function overBudget(ctx: ToolCtx): Promise<string | null> {
+  const conversation = ctx.run.collab ? await ctx.db.get(ctx.run.collab.conversationId) : null;
+  return conversation ? budgetReason(conversation, "run") : null;
+}
+
+async function askAndWait(ctx: ToolCtx, to: Agent, input: Record<string, unknown>): Promise<Executed> {
+  const asked = await askForAnswer(ctx, {
+    run: ctx.run,
+    company: ctx.company,
+    to,
+    mode: input.mode === "delegate" ? "delegate" : "consult",
+    question: String(input.task),
+    expected: input.expected as string | undefined,
+    constraints: input.constraints as string[] | undefined,
+    restrictions: input.restrictions as Restriction[] | undefined,
+    about: input.about as string[] | undefined,
+    dueInHours: input.dueInHours as number | undefined,
+    required: input.required as boolean | undefined,
+    actions: input.actions as string[] | undefined,
+    doneWhen: input.doneWhen as string | undefined,
+    replaces: input.changes as string | undefined,
+    key: `ask:${ctx.idempotencyKey}`,
+    now: ctx.now,
+  });
+  if (!asked.ok) return { ok: false, why: asked.requestId ? `${asked.why} Answer what you can from the records yourself, and say what isn't known.` : asked.why };
+  const { request } = asked;
+  const name = agentNamed(to);
+  return {
+    ok: true,
+    summary: asked.outcome === "already_asked" ? `${name} already has this question.` : asked.outcome === "changed" ? `Changed the question for ${name}.` : `Asked ${name}: ${String(input.task).slice(0, 160)}`,
+    result: { requestId: request._id, revision: request.revision, status: request.state, conversationId: request.conversationId, by: new Date(request.dueAt).toISOString(), next: "Your work is kept and goes on here when the answer comes. Ask anyone else you need now, then finish with one short line saying who you're checking with. Don't guess the answer." },
+    display: [{ kind: "collab", conversationId: request.conversationId }],
+  };
+}
+
 const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
   defineTool({
     name: "look_up",
@@ -331,12 +408,18 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
       properties: {
         agent: { type: "string", enum: [...AGENTS] },
         task: { type: "string", max: 1500, description: "What to do, with the facts and record ids." },
+        ...ANSWER_FIELDS,
       },
     },
     async execute(ctx, input) {
       const to = input.agent as Agent;
       if (to === ctx.run.agent) return { ok: false, why: "That is you. Do the work, or use follow_up_later." };
+      const together = await collaborationOn(ctx, ctx.run.companyId);
+      // An answer is needed, or the work goes under a contract: it comes back here (agents/collab/ask.ts).
+      if (together && (input.needAnswer === true || input.mode === "delegate" || input.changes !== undefined || ctx.run.collab?.readOnly)) return askAndWait(ctx, to, input);
       if ((await askDepth(ctx)) >= MAX_ASK_DEPTH) return { ok: false, why: `This work has already been passed on ${MAX_ASK_DEPTH} times, so it can't be passed on again. Do what you can, or notify_owner.` };
+      const over = await overBudget(ctx);
+      if (over) return { ok: false, why: `${over} Do what you can, or notify_owner.` };
       const from = AGENT_PROFILES[ctx.run.agent].name;
       const started = await enqueueAgentRun(ctx, {
         companyId: ctx.run.companyId,
@@ -345,10 +428,13 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
         entityKey: `ask:${ctx.idempotencyKey}`.slice(0, 200),
         dedupKey: `ask:${ctx.idempotencyKey}`,
         goal: `${from} asked you: ${String(input.task)}`,
+        // What the person said not to do goes with the work, and memory stays with the record it is about.
+        ...(await carried(ctx, 1)),
         // Still the person's request: the asked agent works for them, as far as their role allows.
         ...(ctx.run.requestedBy ? { requestedBy: ctx.run.requestedBy } : {}),
       });
       if (!started) return { ok: false, why: `${AGENT_PROFILES[to].name} can't take work as an agent right now. Use notify_owner instead.` };
+      if (ctx.run.collab && started.outcome === "started") await spend(ctx, ctx.run.collab.conversationId, { runs: 1 });
       return { ok: true, summary: `Asked ${AGENT_PROFILES[to].name}: ${String(input.task).slice(0, 160)}`, result: { runId: started.runId, outcome: started.outcome } };
     },
   }),
@@ -402,6 +488,8 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
     },
     async execute(ctx, input) {
       const hours = Number(input.hours);
+      const over = await overBudget(ctx);
+      if (over) return { ok: false, why: over };
       const started = await enqueueAgentRun(ctx, {
         companyId: ctx.run.companyId,
         agent: ctx.run.agent,
@@ -410,10 +498,12 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
         entityKey: `later:${ctx.idempotencyKey}`.slice(0, 200),
         dedupKey: `later:${ctx.idempotencyKey}`,
         goal: `Your follow-up from earlier (${ctx.run.entityKey}): ${String(input.note)}`,
+        ...(await carried(ctx)),
         delayMs: Math.round(Math.min(hours * HOUR, 30 * DAY)),
         ...(ctx.run.requestedBy ? { requestedBy: ctx.run.requestedBy } : {}),
       });
       if (!started) return { ok: false, why: "The agent runtime is off for you, so nothing was scheduled." };
+      if (ctx.run.collab && started.outcome === "started") await spend(ctx, ctx.run.collab.conversationId, { runs: 1 });
       const at = new Date(ctx.now + hours * HOUR).toISOString();
       return { ok: true, summary: `Will follow up in ${hours} hour${hours === 1 ? "" : "s"}`, result: { runId: started.runId, at } };
     },

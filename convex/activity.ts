@@ -15,7 +15,7 @@
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { privateTo } from "./agents/chat/feed";
 import { mayUse } from "./agents/chat/start";
 import { stepWords } from "./agents/runtime/stepWords";
@@ -70,6 +70,8 @@ export function runState(run: Pick<Doc<"agentRuns">, "status" | "heartbeatAt" | 
       return { state: "queued", lastUpdatedAt: null };
     case "waiting_approval":
       return { state: "awaiting_approval", lastUpdatedAt: null };
+    case "waiting_reply":
+      return { state: "waiting", lastUpdatedAt: null };
     case "done":
       return { state: "completed", lastUpdatedAt: null };
     case "failed":
@@ -92,8 +94,11 @@ export function groupSteps(steps: Pick<Doc<"agentRunSteps">, "kind" | "decision"
 
 const summaryOf = (groups: { label: string; count: number }[]) => groups.map((g) => `${g.label} ${g.count}`).join(" · ");
 
-async function runItem(ctx: Access, run: Doc<"agentRuns">, now: number): Promise<ActivityItem> {
-  const hidden = await hiddenChat(ctx, run);
+/**
+ * One run as a person (or an agent working for one) may read it. `hidden`: it came from someone else's private chat, so it
+ * says that it happened and what kind of thing it did, never its words.
+ */
+export async function runItem(ctx: QueryCtx | MutationCtx, run: Doc<"agentRuns">, now: number, hidden: boolean): Promise<ActivityItem> {
   const steps = await ctx.db
     .query("agentRunSteps")
     .withIndex("by_run_index", (q) => q.eq("runId", run._id))
@@ -113,7 +118,9 @@ async function runItem(ctx: Access, run: Doc<"agentRuns">, now: number): Promise
   const title = hidden
     ? `${name} worked on a private chat`
     : fromAgent
-      ? `${AGENT_PROFILES[fromAgent].name} handed work to ${name}`
+      ? run.collab?.role === "answer"
+        ? `${AGENT_PROFILES[fromAgent].name} asked ${name} a question`
+        : `${AGENT_PROFILES[fromAgent].name} handed work to ${name}`
       : run.objective
         ? `${name} worked on an objective`
         : `${name}: ${run.goal.split(/(?<=[.!?])\s/)[0].slice(0, 140)}`;
@@ -130,7 +137,7 @@ async function runItem(ctx: Access, run: Doc<"agentRuns">, now: number): Promise
     result: hidden ? null : (run.result?.slice(0, 300) ?? (lastWords ? [lastWords.title, lastWords.detail].filter(Boolean).join(": ").slice(0, 300) : null)),
     breakdown: groups,
     evidence: { href: `/app/agents/runs/${run._id}`, label: "Open the work" },
-    next: state === "awaiting_approval" || waiting ? "Your decision is needed to continue." : state === "queued" ? "Starts when the agent is free." : null,
+    next: state === "awaiting_approval" || waiting ? "Your decision is needed to continue." : state === "queued" ? "Starts when the agent is free." : state === "waiting" ? "Goes on by itself when the other agent answers." : null,
     blocker: state === "failed" ? (run.result?.slice(0, 200) ?? "It stopped with an error.") : null,
     lastUpdatedAt,
     controls: state === "awaiting_approval" || waiting ? ["open", "review"] : state === "running" || state === "queued" || state === "stale" ? ["open", "pause"] : ["open"],
@@ -183,7 +190,7 @@ export const feed = managerQuery({
     for (const run of runs) {
       if (!mayUse(ctx, run.agent)) continue;
       if (args.objectiveId && run.objective?.objectiveId !== args.objectiveId) continue;
-      items.push(await runItem(ctx, run, now));
+      items.push(await runItem(ctx, run, now, await hiddenChat(ctx, run)));
     }
     const objectives = new Map<string, Doc<"objectives">>();
     const events = args.objectiveId

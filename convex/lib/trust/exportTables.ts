@@ -316,6 +316,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agentRuntimeCompany", index: "by_company" },
   { table: "agentDailyUsage", index: "by_company_agent_day" },
   { table: "agentRoutines", index: "by_company_agent" },
+  // Agents' shared work (convex/agents/collab/schema.ts): each question, answer and what it was checked against. The Owner
+  // may already read all of it, as with agentRuns.
+  { table: "agentConversations", index: "by_company_last" },
+  { table: "agentRequests", index: "by_company_dedup" },
+  { table: "agentConversationMessages", index: "by_company_at" },
+  { table: "agentSubscriptions", index: "by_company_status" },
+  { table: "collaborationSettings", index: "by_company", omit: ["changedBy"], why: "Which staff member switched it on or off is Selestial's own record; the switch, the note and the time are exported." },
   // The intelligence layer (convex/intelligence/schema.ts): situations found across the business, task contracts
   // between agents, and the decision records that explain each response.
   { table: "situations", index: "by_company_status_seen" },
@@ -614,6 +621,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   chatUploads: "Internal file references for chat attachments; the files themselves are private to the member who uploaded them.",
   agentThreads: "Agent chats are private to the member who wrote them, and an agent's feed repeats its runs; everything an agent did is exported as agentRuns and agentRunSteps.",
   agentThreadMessages: "The words of private agent chats and an agent's feed posts, for the same reason as agentThreads.",
+  agentConversationLinks: "An index from records to agents' shared work, which is exported with the records it names.",
+  agentContinuations: "Internal bookkeeping of which run an answer was handed to; the questions, answers and runs are exported themselves.",
   agentChatFiles: "Internal file references for pictures attached in agent chat; the files themselves are private to the member who uploaded them.",
   agentThreadReads: "When each person last read an agent thread; nothing in it is about the business.",
   chatMessages: "The words of private chats, for the same reason as conversations.",

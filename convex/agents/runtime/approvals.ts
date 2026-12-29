@@ -18,12 +18,14 @@ import { agentVerdict } from "../../lib/billing/access";
 import { check, InputError } from "../../lib/chat/fields";
 import { afterRunOffer } from "../../lib/dispatch/workflow";
 import { recordEvent, type Actor } from "../../lib/events";
+import { aboveCeiling } from "../collab/guard";
 import { remember } from "../memory/store";
 import { actionAuthority, countExecuted, logStep, outsideContract, ownerOf, recipientKey, sendCapReason, stopFor, toolCtx } from "./gate";
 import type { AgentTool } from "./tool";
 import { salesSettings } from "../../lib/sales/settings";
 import { anyToolFor, toolFor } from "./registry";
 import { noteDecision } from "./runs";
+import { settleStep } from "./withdraw";
 
 export type CarriedOut = { ok: boolean; detail: string };
 
@@ -53,11 +55,6 @@ export function isRuntimeProposal(approval: Pick<Doc<"approvals">, "proposal">):
   return approval.proposal?.kind === "agent_runtime";
 }
 
-async function settleStep(ctx: MutationCtx, step: Doc<"agentRunSteps">, fields: Partial<Doc<"agentRunSteps">>) {
-  // The unredacted copy is kept only while it waits.
-  await ctx.db.patch(step._id, { ...fields, frozenInput: undefined });
-}
-
 export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"approvals">, decision: "approved" | "changed" | "skipped", decidedBy: Actor): Promise<CarriedOut | null> {
   const proposal = approval.proposal;
   if (proposal?.kind !== "agent_runtime") return null;
@@ -70,7 +67,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     await afterRunOffer(ctx, run.companyId, proposal.tool, step.frozenInput, decision, decidedBy);
     await settleStep(ctx, step, { decision: "refused", why: decision === "changed" ? `A person did it their way: ${approval.note ?? ""}`.trim() : `A person said no${approval.note ? `: ${approval.note}` : "."}` });
     if (approval.note) {
-      await remember(ctx, { companyId: run.companyId, scope: "entity", entityKey: run.entityKey, agent: run.agent, kind: "rejection", text: `The owner ${decision === "changed" ? "changed" : "declined"} "${approval.summary}": ${approval.note}`, source: "approval", runId: run._id });
+      await remember(ctx, { companyId: run.companyId, scope: "entity", entityKey: run.subjectKey ?? run.entityKey, agent: run.agent, kind: "rejection", text: `The owner ${decision === "changed" ? "changed" : "declined"} "${approval.summary}": ${approval.note}`, source: "approval", runId: run._id });
     }
     await noteDecision(ctx, run._id, approval._id, decision === "changed" ? `A person chose to do "${approval.summary}" their own way${approval.note ? `: ${approval.note}` : ""}. Do not do it yourself.` : `A person declined "${approval.summary}"${approval.note ? `: ${approval.note}` : ""}. Do not try it again another way.`);
     return save(ctx, approval, { ok: false, detail: decision === "changed" ? "A person is doing it their way." : "Not done, as decided." });
@@ -90,7 +87,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   const owner = ownerOf(run, tool);
   // Who the work is for is read again too: approving a step for someone who has since left does not do it for them.
   // The kill switches, both agents' pauses and runtime switches, the person and the objective, as the gate reads them.
-  const stop = await stopFor(ctx, company, run, tool);
+  const stop = await stopFor(ctx, company, run, tool, { decided: true });
   if (stop) return refuse(stop);
   // The plan, checked again as the run's own checkpoint does: an approval made under a plan the company has since
   // left (a downgrade, a lapsed trial) carries out nothing. Prospector is sold apart and checks its own allowance.
@@ -118,6 +115,9 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   // tool needs connected, and today's send caps of both agents.
   const contract = outsideContract(run, tool);
   if (contract) return refuse(contract);
+  // What the person said not to do since holds over an older approval too.
+  const ceiling = await aboveCeiling(ctx, run, tool, input);
+  if (ceiling) return refuse(ceiling);
   const authority = await actionAuthority(tctx, run, tool);
   if (!authority.ok) return refuse(authority.why);
   if (tool.available && !(await tool.available(ctx, company))) return refuse("What this tool needs is not connected or not switched on.");
@@ -149,27 +149,6 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   await recordEvent(ctx, { companyId: run.companyId, type: "agent_runtime.approved_done", actor: decidedBy, subject: { table: "agentRuns", id: run._id }, data: { tool: tool.name, approvalId: approval._id } });
   await noteDecision(ctx, run._id, approval._id, `A person approved "${approval.summary}" and it was carried out: ${done.summary}`);
   return save(ctx, approval, { ok: true, detail: done.summary });
-}
-
-/**
- * A person stopped the run (agent chat's Stop, or deleting the chat), or Selestial staff cancelled it (`by` null,
- * convex/agentHealth.ts). What it left waiting for a decision is withdrawn with it, so nobody can approve it afterwards
- * and have it happen anyway. What the run already did stays done.
- */
-export async function withdrawRunProposals(ctx: MutationCtx, run: Doc<"agentRuns">, by: Doc<"members"> | null, words: string): Promise<number> {
-  let withdrawn = 0;
-  for (const approvalId of run.waitingOn ?? []) {
-    const approval = await ctx.db.get(approvalId);
-    if (!approval || approval.companyId !== run.companyId || approval.status !== "pending" || approval.proposal?.kind !== "agent_runtime") continue;
-    const now = Date.now();
-    await ctx.db.patch(approval._id, { status: "skipped", ...(by ? { decidedBy: by._id } : {}), decidedAt: now, note: words, carriedOut: { ok: false, detail: words, at: now } });
-    const step = await ctx.db.get(approval.proposal.stepId);
-    if (step && step.runId === run._id && step.decision === "proposed") await settleStep(ctx, step, { decision: "refused", why: words });
-    await recordEvent(ctx, { companyId: run.companyId, type: "approval.withdrawn", actor: by ? { kind: "member", memberId: by._id } : { kind: "system" }, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, runId: run._id } });
-    withdrawn++;
-  }
-  if (run.waitingOn?.length) await ctx.db.patch(run._id, { waitingOn: [] });
-  return withdrawn;
 }
 
 export async function afterRuntimeExpiry(ctx: MutationCtx, approval: Doc<"approvals">): Promise<void> {

@@ -14,6 +14,7 @@ import type { MutationCtx } from "../../_generated/server";
 import type { Actor } from "../events";
 import { enqueueQualityRun } from "../quality/runs";
 import { addEntry, caseByKey, moveCase, openCase } from "./cases";
+import { earlyReport } from "./early";
 
 type Case = Doc<"retentionCases">;
 
@@ -33,6 +34,9 @@ export async function openRecoveryForJob(ctx: MutationCtx, companyId: Id<"compan
 export async function episodeForQuality(ctx: MutationCtx, input: { company: Doc<"companies">; job: Doc<"jobs">; qualityCaseId: Id<"qualityCases">; summary: string; areas: string[]; category: "quality_miss" | "scope_misunderstanding" | "insufficient_evidence"; actor: Actor }): Promise<Case> {
   const existing = (await openRecoveryForJob(ctx, input.company._id, input.job._id)) ?? (await caseByKey(ctx, input.company._id, `quality:${input.qualityCaseId}`));
   if (existing && existing.status !== "closed") return existing;
+  // The customer may have reported it before the visit was closed: that case has their words, and is the one.
+  const early = await earlyReport(ctx, input.company, input.job, input.actor);
+  if (early) return early.row;
   const customer = (await ctx.db.get(input.job.customerId))!;
   const property = await ctx.db.get(input.job.propertyId);
   const opened = await openCase(ctx, {

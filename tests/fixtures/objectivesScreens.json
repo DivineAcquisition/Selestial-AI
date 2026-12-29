@@ -1,6 +1,6 @@
 {
   "now": 1803906600000,
-  "objectiveId": "0000000000000000010021objectives",
+  "objectiveId": "0000000000000000010022objectives",
   "draft": {
     "objectives:status": {
       "canStop": true,
@@ -32,8 +32,8 @@
         "deadlineWords": "Mar 22, 2027",
         "health": "insufficient_data",
         "healthWords": "Too early to tell",
-        "href": "/app/objectives/0000000000000000010021objectives",
-        "id": "0000000000000000010021objectives",
+        "href": "/app/objectives/0000000000000000010022objectives",
+        "id": "0000000000000000010022objectives",
         "kind": "recruiter.ready_cleaners",
         "measuredAt": null,
         "result": null,
@@ -121,7 +121,7 @@
           "scope": {
             "kind": "recruiter.ready_cleaners",
             "minWeekdays": 3,
-            "needId": "000000000000000010012hiringNeeds",
+            "needId": "000000000000000010013hiringNeeds",
             "zips": [
               "21201",
               "21202"
@@ -200,8 +200,8 @@
         "deadlineWords": "Mar 22, 2027",
         "health": "on_track",
         "healthWords": "On track",
-        "href": "/app/objectives/0000000000000000010021objectives",
-        "id": "0000000000000000010021objectives",
+        "href": "/app/objectives/0000000000000000010022objectives",
+        "id": "0000000000000000010022objectives",
         "kind": "recruiter.ready_cleaners",
         "measuredAt": 1803906000000,
         "result": null,
@@ -226,8 +226,8 @@
         "deadlineWords": "Mar 22, 2027",
         "health": "on_track",
         "healthWords": "On track",
-        "href": "/app/objectives/0000000000000000010021objectives",
-        "id": "0000000000000000010021objectives",
+        "href": "/app/objectives/0000000000000000010022objectives",
+        "id": "0000000000000000010022objectives",
         "kind": "recruiter.ready_cleaners",
         "measuredAt": 1803906000000,
         "result": null,
@@ -315,7 +315,7 @@
           "scope": {
             "kind": "recruiter.ready_cleaners",
             "minWeekdays": 3,
-            "needId": "000000000000000010012hiringNeeds",
+            "needId": "000000000000000010013hiringNeeds",
             "zips": [
               "21201",
               "21202"
@@ -372,7 +372,7 @@
         {
           "actor": "system",
           "at": 1803906000000,
-          "id": "00000000000010032objectiveEvents",
+          "id": "00000000000010034objectiveEvents",
           "ref": null,
           "type": "first_value",
           "words": "First verified result."
@@ -380,9 +380,9 @@
         {
           "actor": "system",
           "at": 1803906000000,
-          "id": "00000000000010031objectiveEvents",
+          "id": "00000000000010033objectiveEvents",
           "ref": {
-            "id": "000000000000000000010017cleaners",
+            "id": "000000000000000000010018cleaners",
             "table": "cleaners"
           },
           "type": "milestone",
@@ -391,9 +391,9 @@
         {
           "actor": "recruiter",
           "at": 1803902400001,
-          "id": "00000000000010029objectiveEvents",
+          "id": "00000000000010031objectiveEvents",
           "ref": {
-            "id": "00000000000000000010026agentRuns",
+            "id": "00000000000000000010028agentRuns",
             "table": "agentRuns"
           },
           "type": "dispatched",
@@ -402,7 +402,7 @@
         {
           "actor": "member",
           "at": 1803902400001,
-          "id": "00000000000010024objectiveEvents",
+          "id": "00000000000010025objectiveEvents",
           "ref": null,
           "type": "started",
           "words": "Started by owner-obj. Starting point: 1 ready cleaner in scope."
@@ -410,7 +410,7 @@
         {
           "actor": "member",
           "at": 1803902400001,
-          "id": "00000000000010023objectiveEvents",
+          "id": "00000000000010024objectiveEvents",
           "ref": null,
           "type": "drafted",
           "words": "Plan saved as a draft. Nothing runs until it's started."
@@ -436,11 +436,11 @@
           "active": true,
           "correction": null,
           "eventAt": 1803906000000,
-          "id": "000000000010030objectiveEvidence",
+          "id": "000000000010032objectiveEvidence",
           "met": null,
           "role": "counted",
           "source": {
-            "id": "000000000000000000010017cleaners",
+            "id": "000000000000000000010018cleaners",
             "table": "cleaners"
           },
           "via": "Added by a person",
@@ -449,8 +449,8 @@
       ],
       "health": "on_track",
       "healthWords": "On track",
-      "href": "/app/objectives/0000000000000000010021objectives",
-      "id": "0000000000000000010021objectives",
+      "href": "/app/objectives/0000000000000000010022objectives",
+      "id": "0000000000000000010022objectives",
       "kind": "recruiter.ready_cleaners",
       "measuredAt": 1803906000000,
       "nextCheckAt": 1803927600000,
@@ -464,7 +464,7 @@
         "scope": {
           "kind": "recruiter.ready_cleaners",
           "minWeekdays": 3,
-          "needId": "000000000000000010012hiringNeeds",
+          "needId": "000000000000000010013hiringNeeds",
           "zips": [
             "21201",
             "21202"
@@ -497,6 +497,7 @@
         ]
       },
       "recommendation": null,
+      "report": null,
       "request": "Get two weekday cleaners ready in Baltimore within 21 days",
       "result": null,
       "resumeAt": null,
@@ -517,11 +518,19 @@
       "steps": [
         {
           "agent": "recruiter",
+          "conditional": false,
+          "dependsOn": [],
           "last": {
             "at": 1803902400001,
-            "id": "00000000000000000010026agentRuns",
+            "id": "00000000000000000010028agentRuns",
             "result": null,
             "status": "queued"
+          },
+          "order": {
+            "completedAt": null,
+            "since": 1803902400001,
+            "state": "ready",
+            "why": "Working."
           },
           "step": "recruit",
           "words": "Follow up on unfinished applications, answer applicants' questions, offer interview times and remind new cleaners about onboarding steps."
@@ -545,6 +554,7 @@
         "0% of the time has passed and 1 of 2 is verified (50%).",
         "That's at or ahead of an even pace to the date."
       ]
-    }
+    },
+    "agentCollab:forRecord": []
   }
 }

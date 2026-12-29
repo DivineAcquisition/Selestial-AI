@@ -97,7 +97,7 @@ export async function park(ctx: MutationCtx, run: Run, patch: Partial<Run>): Pro
 
 // ── Ending ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** Takes back whatever the run had asked for and not received: a question nobody answered, a message still waiting to go. */
+/** Takes back whatever the run had asked for and not received: a question nobody answered, a message still waiting to go, an agent's work. */
 export async function withdraw(ctx: MutationCtx, run: Run, why: string): Promise<void> {
   const pending = run.pending;
   if (!pending) return;
@@ -111,6 +111,8 @@ export async function withdraw(ctx: MutationCtx, run: Run, why: string): Promise
     await ctx.db.patch(message._id, { status: "not_sent", problem: why.slice(0, 300), refusal: "workflow_stopped" });
     await recordEvent(ctx, { companyId: run.companyId, type: "message.not_sent", actor: SYSTEM, subject: { table: "messages", id: message._id }, data: { purpose: message.purpose, reason: "workflow_stopped" } });
   }
+  // Work it asked an agent for and still waits on is stopped, in its own transaction: ending it loads the agents (see the top).
+  if (pending.agentRunId && pending.agentOwn) await ctx.scheduler.runAfter(0, internal.agents.collab.deliver.takeBack, { workflowRunId: run._id, runId: pending.agentRunId, why: why.slice(0, 300) });
 }
 
 const attentionKey = (runId: Id<"customWorkflowRuns">) => `workflow_attention:${runId}`;
@@ -292,7 +294,7 @@ export async function settleRun(ctx: MutationCtx, given: Pick<Run, "_id">, opKey
   if (outcome.kind === "failed") await count(ctx, run._id, "failed");
   const settled = settle(revision.definition, run.state, outcome, now);
   await keep(ctx, run, settled.trail, { opKey, ...(run.pending.approvalId ? { approvalId: run.pending.approvalId } : {}), ...(run.pending.messageId ? { messageId: run.pending.messageId } : {}), ...evidence });
-  await withdraw(ctx, { ...run, pending: { ...run.pending, messageId: undefined } }, settled.trail.at(-1)?.words ?? "The workflow moved on.");
+  await withdraw(ctx, { ...run, pending: { ...run.pending, messageId: undefined, ...(outcome.kind === "done" ? { agentRunId: undefined } : {}) } }, settled.trail.at(-1)?.words ?? "The workflow moved on.");
   const base: Partial<Run> = { state: settled.state, pending: undefined, doing: undefined };
   if (settled.ended !== null) {
     await ctx.db.patch(run._id, base);
