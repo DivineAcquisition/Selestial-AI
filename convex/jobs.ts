@@ -19,7 +19,7 @@ import { queueMessage } from "./lib/messaging/outbox";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
 import { SCOPE_LIMIT } from "./lib/booking/summary";
 import { withdrawOpenOffers } from "./lib/dispatch/assignmentState";
-import { coverJob } from "./lib/dispatch/workflow";
+import { afterWorkChanged, coverJob } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
 import { rememberCancelledDay } from "./lib/clients/plans";
 import { cancelVisit, createVisit, createVisitArgs } from "./lib/jobs/visits";
@@ -217,6 +217,8 @@ export const edit = companyMutation({
     if (patch.requiredCrew !== undefined && staffing({ ...job, ...patch }, assignments).open === 0) {
       await withdrawOpenOffers(ctx, ctx.company, job, assignments, byMember(ctx), "The visit needs fewer cleaners now.");
     }
+    // Nobody is asked to approve, or approves, an offer for work or pay that is no longer the visit's.
+    if (["service", "scope", "skills", "price"].some((field) => changed.includes(field))) await afterWorkChanged(ctx, job);
     // More places, or fewer, changes what Dispatch still has to fill.
     await coverJob(ctx, job._id);
     return { changed };

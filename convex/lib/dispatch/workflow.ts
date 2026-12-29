@@ -641,6 +641,11 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   return offered > 0 ? "offered" : "offer_out";
 }
 
+/** A proposal names the work and the pay. Once either changed it is withdrawn, and Dispatch proposes what is true now. */
+export async function afterWorkChanged(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  await closePending(ctx, await jobApprovals(ctx, job), "job_changed", "The visit's details changed after this was proposed.");
+}
+
 /** A proposal about the old time is withdrawn when a visit moves, and Dispatch looks at the new time. */
 export async function afterReschedule(ctx: MutationCtx, job: Doc<"jobs">): Promise<CoverState> {
   await closePending(ctx, await jobApprovals(ctx, job), "job_moved", "The visit was moved to another time.");

@@ -315,3 +315,20 @@ describe("work that is held up or left out at volume", () => {
     expect((await s.job(jobId)).assignments.map((row) => [row.cleanerId, row.status])).toEqual([[mia, "offered"]]);
   });
 });
+
+describe("what a person was shown is what happens", () => {
+  it("withdraws a proposal once the work it names has changed, and proposes it as it is now", async () => {
+    const s = await setup(["Lena"]);
+    const jobId = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "Two bedrooms", startsAt: JOB_START, endsAt: JOB_END, priceCents: 16000 });
+    const [shown] = await s.as.query(api.approvals.list, { companyId: s.companyId });
+    expect(shown.authorizes).toContain("Dispatch will offer this visit to Lena: Two bedrooms.");
+    await s.as.mutation(api.jobs.edit, { companyId: s.companyId, jobId, expectedStartsAt: JOB_START, scope: "Whole house, five bedrooms, deep clean" });
+    // Approving the old words offered her the whole house, at two bedrooms' word.
+    expect(await refusal(s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: shown._id, decision: "approved" }))).toBeTruthy();
+    const now = await s.as.query(api.approvals.list, { companyId: s.companyId });
+    expect(now.map((row) => row.authorizes.split(". ")[0])).toEqual(["Dispatch will offer this visit to Lena: Whole house, five bedrooms, deep clean"]);
+    // A note for the crew changes nothing anyone was asked to approve.
+    await s.as.mutation(api.jobs.edit, { companyId: s.companyId, jobId, expectedStartsAt: JOB_START, instructions: "Gate code 5522." });
+    expect((await s.as.query(api.approvals.list, { companyId: s.companyId })).map((row) => row._id)).toEqual(now.map((row) => row._id));
+  });
+});
