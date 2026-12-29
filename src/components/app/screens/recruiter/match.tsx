@@ -88,11 +88,11 @@ export function MatchCard({ applicationId, match, open, now, timezone }: { appli
     <section aria-label="Role match" className="grid gap-4 rounded-2xl border border-border bg-background p-4 text-sm" data-testid="match-card">
       <div className="grid gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <StandingBadge standing={current.standing} />
-          {current.stale ? <Badge variant="warning" size="sm">Out of date</Badge> : null}
+          {open ? <StandingBadge standing={current.standing} /> : <Badge variant="outline" size="sm">As it was when this closed</Badge>}
+          {open && current.stale ? <Badge variant="warning" size="sm">Out of date</Badge> : null}
           {match.evidence.some((row) => row.kind === "override") ? <Badge variant="info" size="sm">Set aside by a person</Badge> : null}
         </div>
-        <p className="text-strong">{current.nextStep}</p>
+        {open ? <p className="text-strong">{current.nextStep}</p> : null}
         {scored ? (
           <div className="grid gap-1">
             <p className="flex flex-wrap items-baseline justify-between gap-2">

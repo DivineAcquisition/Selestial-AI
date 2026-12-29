@@ -263,8 +263,9 @@ export function FoundList({ rows, openId, onOpen, now, timezone, chosen, onChoos
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-medium break-words text-strong">{row.detailsRemoved ? "Details removed" : (row.name ?? "Name not known")}</span>
                 <span className="rounded-md bg-surface-secondary px-1.5 py-px text-2xs font-medium text-fg-secondary">{STAGE_WORDS[row.stage]}</span>
-                {row.standing !== "not_scored" ? <StandingBadge standing={row.standing} /> : null}
-                {row.stale ? <Badge variant="warning" size="sm">Result out of date</Badge> : null}
+                {/* What a result asks for is over once the application is. */}
+                {row.standing !== "not_scored" && row.stage !== "closed" && row.stage !== "withdrawn" ? <StandingBadge standing={row.standing} /> : null}
+                {row.stale && row.stage !== "closed" && row.stage !== "withdrawn" ? <Badge variant="warning" size="sm">Result out of date</Badge> : null}
               </span>
               <span className="text-xs text-muted-foreground">
                 {row.role ?? (row.roleSeen ? `“${row.roleSeen}” (not matched to a role)` : "No role yet")} · {SOURCE_WORDS[row.source]} · applied {new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(row.appliedAt)}
