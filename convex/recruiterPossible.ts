@@ -32,6 +32,9 @@ function gmailUrl(connection: Doc<"mailboxConnections">, messageId: string): str
   return `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(connection.address)}#all/${encodeURIComponent(messageId)}`;
 }
 
+/** Longer than any reading can run. */
+const READING_OVER_MS = 15 * 60_000;
+
 /** What is left of a message nobody included: its id and "unrelated", nothing about who sent it or what it said. */
 const CLEARED = { classification: "unrelated" as const, fromAddress: undefined, replyTo: undefined, subject: undefined, reason: undefined, threadId: undefined, source: undefined, expiresAt: undefined, flag: undefined };
 
@@ -78,6 +81,9 @@ export const include = managerMutation({
     await ctx.db.patch(row._id, { decision: { outcome: "included", by: ctx.member._id, at: Date.now() } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.possible_included", actor: byMember(ctx), subject: { table: "mailboxConnections", id: connection._id }, data: {} });
     await ctx.scheduler.runAfter(0, internal.recruiterPossible.read, { sourceMessageId: row._id });
+    // Filing it takes this placeholder away. One still here once the reading must be over was cut off part way (a deploy, a
+    // failure): it goes back on the list, or nobody would ever see that person again.
+    await ctx.scheduler.runAfter(READING_OVER_MS, internal.recruiterPossible.couldNotRead, { sourceMessageId: row._id });
     return null;
   },
 });

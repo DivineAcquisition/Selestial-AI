@@ -172,6 +172,35 @@ describe("Reliability: hiring", () => {
     expect(emailsTo(MARIA)).toHaveLength(0);
   });
 
+  it("puts an email a person included back on the list when its reading was cut off", async () => {
+    const s = await setup();
+    await s.receive(mail({ from: "Ana Ruiz <ana.ruiz@example.test>", subject: "Quick question about a job", text: "Hi, I would love to clean homes with you. Ana Ruiz, 512-555-0133" }));
+    const possible = () => s.as.query(api.recruiterPossible.list, { companyId: s.companyId });
+    const [row] = await possible();
+    expect(row.subject).toBe("Quick question about a job");
+    const model = process.env.RECRUITER_MODEL;
+    process.env.RECRUITER_MODEL = "mock";
+    mockModel.interpret = () => {
+      throw new Error("mock: the worker went away");
+    };
+    await s.as.mutation(api.recruiterPossible.include, { companyId: s.companyId, sourceMessageId: row.sourceMessageId });
+    await flush(s.t);
+    expect(await possible()).toEqual([]);
+    expect(await s.applications()).toEqual([]);
+    vi.advanceTimersByTime(20 * 60_000);
+    await flush(s.t);
+    expect((await possible()).map((item) => item.sourceMessageId)).toEqual([row.sourceMessageId]);
+    // Tried again, and read this time: it is an application, and it does not come back to the list.
+    mockModel.interpret = null;
+    await s.as.mutation(api.recruiterPossible.include, { companyId: s.companyId, sourceMessageId: row.sourceMessageId });
+    await flush(s.t);
+    expect(await s.applications()).toHaveLength(1);
+    vi.advanceTimersByTime(20 * 60_000);
+    await flush(s.t);
+    expect(await possible()).toEqual([]);
+    if (model === undefined) delete process.env.RECRUITER_MODEL;
+  });
+
   it("removes every applicant's details on the day they are due, however many are", async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
