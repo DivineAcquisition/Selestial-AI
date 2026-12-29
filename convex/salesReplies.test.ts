@@ -74,11 +74,11 @@ describe("a customer with a quote", () => {
     const c = await quoted();
     const before = c.textsTo(PROSPECT.phone).length;
     await c.says("Yes, sounds good");
-    expect(c.textsTo(PROSPECT.phone).at(-1)).toContain("accept the quote on its page");
+    expect(c.textsTo(PROSPECT.phone).at(-1)).toContain("accept it here so the price and the work are on record");
     expect(await c.waiting()).toMatchObject([{ purpose: "quote" }]);
-    await c.days(10);
-    // The pointer to the page, then both reminders; then it is a person's.
-    expect(c.textsTo(PROSPECT.phone).length).toBe(before + 3);
+    await c.days(13);
+    // The pointer to the page, then all three reminders; then it is a person's.
+    expect(c.textsTo(PROSPECT.phone).length).toBe(before + 4);
     expect(await c.lead()).toMatchObject({ nextBy: "owner" });
   }, 30_000);
 

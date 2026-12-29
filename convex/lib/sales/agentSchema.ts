@@ -299,6 +299,8 @@ export const agentTables = {
     followUpId: v.optional(v.id("salesFollowUps")),
     /** Skipped only because Sales was paused: resuming Sales, or the same trigger again, starts it again. */
     heldForPause: v.optional(v.boolean()),
+    /** Skipped because the customer was still writing: its message is read with their next one (lib/messaging/replyPace.ts). */
+    readWithNext: v.optional(v.boolean()),
     createdAt: v.number(),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),

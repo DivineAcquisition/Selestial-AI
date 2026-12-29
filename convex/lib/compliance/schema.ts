@@ -138,6 +138,8 @@ export type Registration = typeof registrationValidator.type;
 export const messagingSetupValidator = v.object({
   /** The business name every text starts with or names. */
   senderName: v.optional(v.string()),
+  /** The first name the Owner gave the assistant that writes to clients ("Jess"). Absent: it writes as the business. Never chosen by Selestial. */
+  assistantName: v.optional(v.string()),
   /** The company's texting number, E.164. Inbound texts find the company by it. */
   smsNumber: v.optional(v.string()),
   /**

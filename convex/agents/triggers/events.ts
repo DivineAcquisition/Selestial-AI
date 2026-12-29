@@ -12,6 +12,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { opensAt } from "../../lib/dispatch/settings";
 import type { Actor } from "../../lib/events";
 import { salesHold } from "../../lib/quo/route";
+import { replyPause } from "../../lib/messaging/replyPace";
 import type { Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
 
@@ -35,6 +36,12 @@ export const EVENT_TRIGGERS: Record<string, Trigger> = {
   "retention_feedback.received": { agent: "retention", goal: (ref) => `A customer left feedback (${ref}). Read their cases and follow up where it fits.` },
   "payment.failed": { agent: "retention", goal: (ref) => `A customer's payment failed (${ref}). Check their open cases and tell the owner if the account is at risk. Do not chase the payment yourself.` },
 };
+
+/**
+ * Someone wrote to Sales, and may still be writing: the run waits a few seconds, and what they add joins it. Care waited
+ * before it read the text (lib/clientCare/intake.ts), so its request doesn't wait twice.
+ */
+const SOMEONE_WROTE = new Set(["opportunity.created", "opportunity.reply_received"]);
 
 /** Where the agent's tools find the record: the subject, plus the visit or customer it hangs off. */
 async function refFor(ctx: MutationCtx, subject: { table: string; id: string }): Promise<string> {
@@ -104,5 +111,6 @@ export async function runForEvent(ctx: MutationCtx, event: { id: Id<"events">; c
     entityKey: `${event.subject.table}:${event.subject.id}`,
     dedupKey: `event:${event.id}`,
     goal: trigger.goal(ref),
+    ...(SOMEONE_WROTE.has(event.type) ? { delayMs: replyPause("sms", event.id) } : {}),
   });
 }

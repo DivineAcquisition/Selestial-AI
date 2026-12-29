@@ -29,7 +29,8 @@ import { photoCadence, sendPhotoLink } from "./focusLinks";
 import { liveLink } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
 import { dispatchSettings } from "./settings";
-import { arrivalWords, checkInNudgeSms, endedSms, reminderSms } from "./sms";
+import { agentSender } from "../messaging/sender";
+import { arrivalWords, checkInNudgeSms, endedSms, lateDraft, reminderSms } from "./sms";
 import { coverJob, whenWords, type CarriedOut } from "./workflow";
 
 const MINUTE = 60_000;
@@ -261,7 +262,7 @@ export async function reportDelay(ctx: MutationCtx, assignmentId: Id<"assignment
       to: "customer_care",
       key: `customer_care.delay:${assignment._id}:${job.startsAt}`,
       title: `Tell ${customer?.name ?? "the customer"} their cleaner is running late`,
-      question: `${cleaner.name} expects to arrive about ${clock(etaAt, company.timezone)} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "Your cleaner is running behind and expects to arrive around ${clock(etaAt, company.timezone)}. We're sorry for the wait." Send it, or call them.`,
+      question: `${cleaner.name} expects to arrive about ${clock(etaAt, company.timezone)} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta: clock(etaAt, company.timezone) })}" Send it, or call them.`,
       trigger: "A cleaner reported a delay past the arrival window.",
       completionCondition: "The customer has been told, or a person decided not to",
       escalation: "Dispatch does not message customers here. If nobody acts, the customer has not been told.",

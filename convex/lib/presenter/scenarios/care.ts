@@ -175,12 +175,12 @@ export const careScenario: Scenario = {
       key: "options",
       title: "Care checks the record and texts back open times",
       who: "agent",
-      explain: "Care reads the text, finds the visit, checks the 24-hour notice and Dispatch's capacity, and offers up to three open times. Nothing has moved.",
+      explain: "Care reads the text, finds the visit, checks the 24-hour notice and Dispatch's capacity, and offers two open times. Nothing has moved.",
       open: () => "/app/agents/customer-care/requests",
       done: async (kit) => {
         const state = await progress(kit);
         if (state.request?.pending?.kind !== "choose_time") return false;
-        const sent = await kit.lastSent(kit.refs.clientPhone, /Reply with the number/);
+        const sent = await kit.lastSent(kit.refs.clientPhone, / open\. (?:Either|Does that) work/);
         if (!sent) return false;
         const options = state.request.pending.options;
         // Prefer the second time (the demo's "2 please"), but pick one the cleaner can still work, so the story is

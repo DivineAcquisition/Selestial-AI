@@ -15,11 +15,12 @@ import { LIVE_QUOTES, openTimes, priceOpportunity, quoteService, quoteTotal, rev
 import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../../lib/sales/agentSchema";
 import { knownFirstName } from "../../lib/greeting";
 import { asksIfAutomated, threadState } from "../../lib/messaging/smsVoice";
-import { salesSettings } from "../../lib/sales/settings";
+import { LIMITS, salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { claimedBy } from "../../lib/workflows/custom/claims";
 import { quoteOwnedBy, type Owned } from "../../lib/workflows/ownership";
+import { forPerson } from "../runtime/settings";
 import { idField, isRunEntity, own, refuse, sendProblem, workflowHas, type Voice } from "./common";
 
 /** What the runtime is told when a published workflow follows up on the quote. */
@@ -93,6 +94,16 @@ async function threadOf(ctx: ToolCtx, opportunity: Opp): Promise<Voice> {
     askedIfAutomated: said !== undefined && asksIfAutomated(said.body),
     signedAs: salesSettings(ctx.company).voice.signature,
   };
+}
+
+/** Follow-ups that went since they last wrote, the reminders' and an agent's own alike. */
+async function followUpsSince(ctx: ToolCtx, opportunity: Opp): Promise<number> {
+  const rows = await ctx.db
+    .query("salesActions")
+    .withIndex("by_company_opportunity", (q) => q.eq("companyId", ctx.run.companyId).eq("opportunityId", opportunity._id))
+    .order("desc")
+    .take(60);
+  return rows.filter((row) => row.kind === "follow_up" && row.status === "sent" && row.createdAt > (opportunity.lastInboundAt ?? 0)).length;
 }
 
 /** The review every customer message shares: the customer on record, consent, the hard rules, and prices. */
@@ -360,6 +371,7 @@ export const SALES_TOOLS: AgentTool[] = [
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       const owned = opportunity ? workflowHas(ctx, await followUpsOwnedBy(ctx, opportunity), QUOTE_FOLLOW_UPS) : null;
       if (owned) return refuse("Follow up", owned);
+      if (opportunity && ctx.approvedBy === undefined && !forPerson(ctx.run) && (await followUpsSince(ctx, opportunity)) >= LIMITS.reminders) return refuse("Follow up", `They haven't answered ${LIMITS.reminders} follow-ups, so no more are sent. Tell the owner, who can close it or call them.`);
       return customerSend(ctx, opportunity, [String(input.body)], (first) => `Follow up with ${first}: "${String(input.body).slice(0, 300)}"`);
     },
     async execute(ctx, input) {

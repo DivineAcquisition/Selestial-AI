@@ -55,13 +55,13 @@ describe("a lead a person took and handed back", () => {
     await turn();
     expect(await waiting()).toBe(1);
     expect(await next()).toMatchObject({ nextBy: "customer" });
-    await days(3);
+    await days(2);
     expect(await reminders()).toEqual([1]);
     // Taken and handed back again after the first reminder: the second follows, not the first again.
     await turn();
     expect(await waiting()).toBe(1);
-    await days(7);
-    expect(await reminders()).toEqual([1, 2]);
+    await days(11);
+    expect(await reminders()).toEqual([1, 2, 3]);
     expect(await next()).toMatchObject({ nextBy: "owner" });
     // Nothing is left to send: handing it back once more says so instead of going quiet.
     await turn();

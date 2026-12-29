@@ -449,7 +449,7 @@ export const handoff = internalMutation({
       const customer = (await ctx.db.get(booking.customerId))!;
       const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
       const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
-      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${await customerFacingName(ctx, company)} for ${when}. We'll send a reminder before the visit.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
+      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${await customerFacingName(ctx, company)} for ${when}. Anything we should know about pets, parking or getting in? If your plans change, just reply.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
     } catch (caught) {
       const problem = caught instanceof Error ? caught.message.slice(0, 300) : "The handoff failed.";
       await ctx.db.patch(booking._id, { handoff: { state: "failed", attempts, problem }, updatedAt: Date.now() });

@@ -22,6 +22,7 @@ import { agentStage, load, setStage, SYSTEM, type Opp } from "./agentOpportunity
 import { fileInquiry, hasServiceHistory, openOpportunityFor, recordInbound } from "./intake";
 import { OPEN_STAGES } from "./agentSchema";
 import { enqueueRun } from "./runs";
+import { replyPause } from "../messaging/replyPace";
 import { salesSettings } from "./settings";
 
 const HOUR = 60 * 60_000;
@@ -72,7 +73,7 @@ export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"
     if (!created) return true;
     const fresh = await load(ctx, opportunity._id);
     // While a person holds the conversation the message is kept and shown, and the agent does not answer it.
-    if (!fresh.agent.takeover) await enqueueRun(ctx, fresh, { trigger: "reply", key: `reply:${message._id}`, messageId: message._id });
+    if (!fresh.agent.takeover) await enqueueRun(ctx, fresh, { trigger: "reply", key: `reply:${message._id}`, messageId: message._id, delayMs: replyPause("sms", message._id) });
     return true;
   }
   if (!salesSettings(company).eligibility.textInquiries) return false;
@@ -96,7 +97,7 @@ export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"
       .query("salesMessages")
       .withIndex("by_company_opportunity", (q) => q.eq("companyId", company._id).eq("opportunityId", filed._id))
       .first();
-    await enqueueRun(ctx, filed, { trigger: "inquiry", key: `inquiry:${filed._id}`, messageId: first?._id });
+    await enqueueRun(ctx, filed, { trigger: "inquiry", key: `inquiry:${filed._id}`, messageId: first?._id, delayMs: replyPause("sms", filed._id) });
   }
   return true;
 }

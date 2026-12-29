@@ -4,7 +4,8 @@
  * tools. Three rules:
  *
  *  - the business is named on first contact, and an active text thread is not introduced again;
- *  - the sender is the business or its assistant. Never an invented person, and never an agent's job title;
+ *  - the sender is the business or its assistant, by the name the Owner gave it if they did. Never a name nobody chose,
+ *    and never an agent's job title;
  *  - a person is greeted by a first name only when the record has one that reads like a name (lib/greeting.ts).
  *
  * `voiceProblem` recognises common English introductions. It can't judge every paraphrase or another language: a
@@ -30,9 +31,17 @@ const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // ── What templates say ───────────────────────────────────────────────────────────────────────────
 
-/** The one introduction, for a first contact: "this is Alpha Cleaning's assistant." */
-export function introduction(company: string): string {
-  return `this is ${company}'s assistant.`;
+/**
+ * The one introduction, for a first contact: "this is Alpha Cleaning's assistant." With the name the Owner gave the
+ * assistant, "this is Jess, Alpha Cleaning's assistant.": the first message always says it is an assistant.
+ */
+export function introduction(company: string, assistant?: string | null): string {
+  return assistant ? `this is ${assistant}, ${company}'s assistant.` : `this is ${company}'s assistant.`;
+}
+
+/** Who a later message is from: "Jess with Alpha Cleaning", or "Alpha Cleaning" when the assistant has no name. */
+export function signedAs(company: string, assistant?: string | null): string {
+  return assistant ? `${assistant} with ${company}` : company;
 }
 
 /** The honest answer to "is this a bot?", with the way to a person. */
@@ -76,8 +85,11 @@ export function asksForPerson(text: string): boolean {
 /** Claiming to be a person. */
 const HUMAN_CLAIM = /\b((?:i'm|i am) (?:an? )?(?:(?:real|actual|live) )?(?:person|human)|(?:i'm|i am) not (?:an? )?(?:bot|ai|robot|machine|automated)|this is(?: not|n't) (?:an? )?(?:bot|ai|robot|automated)|not an? (?:ai|bot|robot)|(?:you're|you are) (?:talking|speaking|chatting|texting) (?:to|with) (?:an? )?(?:(?:real|actual|live) )?(?:person|human))\b/i;
 
+/** "This is Jess, a real person at Alpha Cleaning." */
+const NAMED_HUMAN = /\b(?:[Tt]his is|[Ii]t's|[Ii]'m|I am) \p{Lu}[\p{L}'-]+,? (?:an? )?(?:real |actual |live )?(?:person|human)\b/u;
+
 export function claimsHuman(text: string): boolean {
-  return HUMAN_CLAIM.test(plain(text));
+  return HUMAN_CLAIM.test(plain(text)) || NAMED_HUMAN.test(plain(text));
 }
 
 /** Stands for any of the company's names while a text is read. A private-use character no message contains. */
@@ -140,8 +152,9 @@ const PERSON_INTROS = [
 /** A sign-off on a line of its own: "- Jess", "Jess, Novara", "Jess at Novara". */
 const SIGN_OFF = new RegExp(String.raw`\n\s*[-\u2013\u2014~]?\s*${NAME}(?:\s*,\s*${CO}|\s+(?:with|from|at) ${CO})?\s*$`, "u");
 /** Capitalised words that open a sentence or name a day, not a person. */
-const NOT_NAMES = /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|christmas|thanksgiving|easter|ok|okay|great|good|perfect|sorry|glad|happy|thanks|thank|best|cheers|regards|sincerely|warmly|talk|see|yes|no|sure|just|the|your|our|we|you|also|and|or|if|reply|everything|someone|somebody|nobody|everyone|anyone|parking|standard|deep|move|office|house|home|cleaning|street|apartment)$/i;
+const NOT_NAMES = /^(it|this|i'm|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|christmas|thanksgiving|easter|ok|okay|great|good|perfect|sorry|glad|happy|thanks|thank|best|cheers|regards|sincerely|warmly|talk|see|yes|no|sure|just|the|your|our|we|you|also|and|or|if|reply|everything|someone|somebody|nobody|everyone|anyone|parking|standard|deep|move|office|house|home|cleaning|street|apartment)$/i;
 
+/** A first name said as the sender's, unless it is in `approved`. */
 function personNamed(text: string, approved: string): string | null {
   const allowed = new Set(plain(approved).toLowerCase().match(/[\p{L}'-]+/gu) ?? []);
   const named = (match: RegExpMatchArray | null) => {
@@ -158,6 +171,8 @@ const UNFILLED = /\[[A-Za-z][A-Za-z _'-]{0,40}\]|\{(?!link\})[A-Za-z][A-Za-z _]{
 export type VoiceRules = {
   /** Every name the business goes by: its configured sender, its own name. */
   names: readonly string[];
+  /** The first name the Owner gave the assistant. Absent: it has none, and any name is invented. */
+  assistant?: string | null;
   /** first: nothing was sent to them yet. active: a thread in the last day. Absent: neither is known, or it has gone quiet. */
   thread?: "first" | "active";
   /** The person just asked whether this is a machine: saying what it is, is the answer, not a second introduction. */
@@ -177,18 +192,73 @@ export function voiceProblem(text: string, rules: VoiceRules): string | null {
   const read = withCompany(text, rules.names);
   // Asked whether it is a machine, "I'm an AI agent" is the honest answer.
   const says = rules.askedIfAutomated === true && /\b(ai|automated|virtual)\b/i.test(read);
-  if (!says && (ROLE_INTRO.test(read) || AGENT_INTRO.test(read))) return `The message introduces the sender by a role. Write as ${business}: on first contact say "${introduction(business).replace(/^t/, "T")}", and in a conversation already under way don't introduce anyone.`;
-  const person = personNamed(read, rules.approved ?? "");
-  if (person) return `The message is written as a person named ${person}. No such sender is on record: write as ${business} or its assistant.`;
-  if (rules.thread === "first" && !namesBusiness(text, rules.names) && !BUSINESS_INTRO.test(read)) return `This is the first message to them, so it has to say who is writing: "${introduction(business).replace(/^t/, "T")}"`;
-  if (rules.thread === "active" && !rules.askedIfAutomated && introduces(read)) return "They are already in this conversation, so don't introduce the sender again. Start with what the message is about.";
+  if (!says && (ROLE_INTRO.test(read) || AGENT_INTRO.test(read) || NAMED_ROLE.test(read))) return `The message introduces the sender by a role. Write as ${business}: on first contact say "${introduction(business, rules.assistant).replace(/^t/, "T")}", and in a conversation already under way don't introduce anyone.`;
+  const intro = introduction(business, rules.assistant).replace(/^t/, "T");
+  const person = personNamed(read, `${rules.approved ?? ""} ${rules.assistant ?? ""}`);
+  if (person) return `The message is written as a person named ${person}. No such sender is on record: write as ${signedAs(business, rules.assistant)} or its assistant.`;
+  if (rules.thread === "first" && !namesBusiness(text, rules.names) && !BUSINESS_INTRO.test(read)) return `This is the first message to them, so it has to say who is writing: "${intro}"`;
+  // By name on a first contact, it also says what it is, so nobody thinks a person at the office is texting.
+  if (rules.thread === "first" && rules.assistant && personNamed(read, rules.approved ?? "") && !/\bassistant\b/i.test(read)) return `This is the first message to them, so say that ${rules.assistant} is the assistant: "${intro}"`;
+  if (rules.thread === "active" && !rules.askedIfAutomated && (introduces(read) || (rules.assistant && personNamed(read, rules.approved ?? "")))) return "They are already in this conversation, so don't introduce the sender again. Start with what the message is about.";
   return null;
 }
 
 /** The business's name in full, anywhere. A short form ("Alpha") counts only in an introduction, where it can't be another word. */
 const namesBusiness = (text: string, names: readonly string[]) => names.some((name) => name.trim() !== "" && plain(text).toLowerCase().includes(plain(name).trim().toLowerCase()));
 
-const introduces = (read: string) => ASSISTANT_INTRO.test(read) || BUSINESS_INTRO.test(read) || ASSISTANT_HERE.test(read);
+// ── How it reads ─────────────────────────────────────────────────────────────────────────────────
+
+/** Phrases that give a bot away, chase without saying anything, or press people. */
+const BANNED: readonly RegExp[] = [
+  /\b(?:i )?hope (?:this|you)(?: \w+){0,3} (?:finds you|(?:are )?(?:doing )?well)\b/i,
+  /\b(?:certainly|absolutely)!/i,
+  /\bgreat question\b/i,
+  /\b(?:i'd|i would|we'd|we would) be (?:happy|glad|delighted) to assist\b/i,
+  /\bthank you for (?:reaching out|contacting us)\b/i,
+  /\b(?:please )?(?:don't|do not) hesitate to\b/i,
+  /\blet (?:me|us) know if you have any (?:other |further )?questions\b/i,
+  /\bjust (?:checking in|following up|touching base|circling back)\b/i,
+  /\bas an ai\b/i,
+  /\bhas been successfully\b/i,
+  /\breply [1c] to\b/i,
+  /\b(?:final|last) attempt\b/i,
+  /\b(?:dear )?valued customer\b/i,
+];
+const PRESSURE = /\b(?:last chance|act now|hurry|only valid today|today only|expires tonight|final notice|before it's too late|spots? (?:are )?(?:filling|going) fast)\b/i;
+const LIST = /(?:^|\n)\s*(?:[-*\u2022]|\d+[.)])\s+\S/;
+const MARKDOWN = /\*\*|__|(?:^|\n)#{1,4} |```/;
+const EMOJI = /\p{Extended_Pictographic}/gu;
+/** A door, gate or alarm code said in a message. */
+const SPOKEN_CODE = /\b(?:code|combo|combination|passcode|password|pin)\b(?:\s+(?:for|to|on)\s+(?:the\s+)?\w+(?:\s\w+)?)?(?:\s+(?:is|was|:|=))*\s*[#*]?\d{3,}/i;
+/** Two texts' worth, with room for a link: longer than this isn't a text a person would send. */
+export const TEXT_LIMIT = 420;
+
+/**
+ * Why these words don't read like something a friendly office would send, or null. The playbook an owner approved
+ * (docs/agents/message-voice.md): short, plain, no stock phrases, no pressure, and never an access code.
+ */
+export function styleProblem(text: string, channel: "sms" | "email"): string | null {
+  const words = plain(text);
+  if (SPOKEN_CODE.test(words)) return "The message repeats an access code. Say that it was received, and never write the code itself.";
+  const phrase = BANNED.map((pattern) => pattern.exec(words)?.[0]).find(Boolean);
+  if (phrase) return `Leave out "${phrase.trim()}". Say what the message is about, in plain words.`;
+  const press = PRESSURE.exec(words)?.[0];
+  if (press) return `"${press}" presses them. Say what is true, and make it easy to say no or later.`;
+  if (/[\u2014\u2013]|\s--\s/.test(text)) return "Use periods and commas instead of dashes.";
+  if (MARKDOWN.test(text)) return "Write plain text: no bold, headings or other markup.";
+  if ((words.match(EMOJI) ?? []).length > 1) return "Leave out the emoji, or use one at most.";
+  if (channel === "email") return null;
+  if (LIST.test(text)) return "A text has no lists. Say it in one or two sentences, and ask one thing.";
+  if (text.length > TEXT_LIMIT) return `That is too long for a text (${text.length} characters). Keep it to one or two short sentences.`;
+  if ((words.match(/\?/g) ?? []).length > 2) return "Ask one question at a time.";
+  return null;
+}
+
+/** "I'm Jess, your scheduling coordinator." */
+const NAMED_ROLE = new RegExp(String.raw`(?<!\p{L})(?:${SELF}|${ITS}) ${NAME},? (?:(?:the|your|an?|our) )?(?:${CO}(?:'s)? )?(?:${ROLE_WORDS} )*${ROLE}(?!\p{L})`, "u");
+/** "This is Jess, Alpha Cleaning's assistant", "it's Jess with Alpha Cleaning". */
+const NAMED_INTRO = new RegExp(String.raw`(?<!\p{L})(?:${SELF}|${ITS}) ${NAME}(?:\s+(?:with|from|at) ${CO}|,\s*(?:(?:the|your|${CO}'s) )?(?:[a-z]+ )?assistant)`, "u");
+const introduces = (read: string) => NAMED_INTRO.test(read) || ASSISTANT_INTRO.test(read) || BUSINESS_INTRO.test(read) || ASSISTANT_HERE.test(read);
 
 /** Whether a text introduces its sender: the business, or an assistant. */
 export function introducesSender(text: string, names: readonly string[]): boolean {

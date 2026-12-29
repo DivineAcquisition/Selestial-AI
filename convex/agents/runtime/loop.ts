@@ -30,6 +30,7 @@ import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "
 import { isSetupRun } from "../tools/configuration";
 import { mayRun } from "../../intelligence/router";
 import { envWith } from "../../lib/ai/claudeRoute";
+import { agentName } from "../../lib/messaging/sender";
 import { agentProvider } from "./providers";
 import { systemPrompt } from "./prompt";
 import { specsFor, toolsFor } from "./registry";
@@ -242,7 +243,7 @@ export const begin = internalMutation({
       entityKey: run.entityKey,
       goal: run.goal,
       messages,
-      system: systemPrompt({ agent: run.agent, companyName: company.name, timezone: company.timezone, now, toneNotes: settings?.toneNotes, memory, business, goal: run.goal }),
+      system: systemPrompt({ agent: run.agent, companyName: company.name, assistantName: await agentName(ctx, company), timezone: company.timezone, now, toneNotes: settings?.toneNotes, memory, business, goal: run.goal }),
     };
   },
 });

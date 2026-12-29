@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { countSegments } from "../messagingBilling/segments";
 import type { Requirement } from "./facts";
-import { acceptWording, answerMessage, designedQuoteReminder, questionMessage, quoteMessage, quoteReminder, roomsHeard, type Voice } from "./words";
+import { acceptWording, answerMessage, askTogether, designedQuoteReminder, questionMessage, quoteMessage, quoteReminder, roomsHeard, type Voice } from "./words";
 
 const voice: Voice = { company: "Alpha Cleaning", tone: "warm", signature: null, firstContact: false, channel: "sms" };
 const active: Voice = { ...voice, active: true };
@@ -24,7 +24,9 @@ describe("how a Sales message starts", () => {
     expect(roomsHeard({ bedrooms: 0 })).toBeNull();
     expect(roomsHeard({})).toBeNull();
     expect(questionMessage("Dana", active, { service: null, ask: ask("How many bathrooms?"), answered: "We bring supplies.", heard: "Got it, 3 bedrooms." })).toBe("We bring supplies. Got it, 3 bedrooms. How many bathrooms?");
-    expect(questionMessage("Dana", { ...voice, firstContact: true }, { service: "Deep clean", ask: ask("Bedrooms?", "Bathrooms?"), answered: "We bring supplies." })).toBe("Hi Dana, this is Alpha Cleaning's assistant. Thanks for asking about Deep clean. We bring supplies. To give you an exact price, two quick questions: Bedrooms? Bathrooms? Reply STOP to opt out.");
+    expect(questionMessage("Dana", { ...voice, firstContact: true }, { service: "Deep clean", ask: askTogether([{ key: "bedrooms", ask: "Bedrooms?" }, { key: "bathrooms", ask: "Bathrooms?" }, { key: "schedule", ask: "How often?" }] as Requirement[]), answered: "We bring supplies." })).toBe("Hi Dana, this is Alpha Cleaning's assistant. Happy to get you a price for Deep clean. We bring supplies. How many bedrooms and bathrooms? Count a half bath as 0.5. Reply STOP to opt out.");
+    // Anything else is asked one at a time.
+    expect(askTogether([{ key: "postalCode" }, { key: "bedrooms" }])).toEqual([{ key: "postalCode" }]);
   });
 
   it("starts an owner's exact template and the standard reminder with the same words", () => {

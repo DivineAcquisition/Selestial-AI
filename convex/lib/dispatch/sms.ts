@@ -4,6 +4,7 @@
  * An offer gives the area, never the street address: that comes after acceptance.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { greetingName, knownFirstName } from "../greeting";
 import { clock, dayName } from "../time";
 import { money } from "./pay";
 
@@ -19,6 +20,22 @@ export function arrivalWords(job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowM
   const width = job.arrivalWindowMinutes ?? 0;
   if (width <= 0) return `${day} at ${clock(job.startsAt, timezone)}`;
   return `${day}, arrive ${clock(job.startsAt, timezone)} to ${clock(job.startsAt + width * MINUTE, timezone)}`;
+}
+
+/** What a person can send the client when their cleaner is late. */
+export function lateDraft(input: { client: string | undefined; company: string; cleaner: string; eta: string }): string {
+  return `Hi ${greetingName(input.client)}, it's ${input.company}. ${knownFirstName(input.cleaner) ?? "Your cleaner"}'s running behind on the last job. New arrival time is around ${input.eta}. Sorry about that!`;
+}
+
+/** What a person can send when the crew is at the door and can't get in. It assumes the best, and asks for a way in, never for a code. */
+export function lockoutDraft(input: { client: string | undefined; company: string; cleaner: string }): string {
+  return `Hi ${greetingName(input.client)}, it's ${input.company}. ${knownFirstName(input.cleaner) ?? "Your cleaner"}'s at the door but can't get in. Everything ok? Can you let them in, or give us a call?`;
+}
+
+/** "between 9:00 AM and 10:00 AM" or "at 9:00 AM", for a sentence to a client that names the day itself. */
+export function arrivalSpoken(job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowMinutes">, timezone: string): string {
+  const width = job.arrivalWindowMinutes ?? 0;
+  return width > 0 ? `between ${clock(job.startsAt, timezone)} and ${clock(job.startsAt + width * MINUTE, timezone)}` : `at ${clock(job.startsAt, timezone)}`;
 }
 
 export function durationWords(job: Pick<Doc<"jobs">, "startsAt" | "endsAt">): string {

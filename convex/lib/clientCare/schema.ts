@@ -281,6 +281,8 @@ export const clientCareTables = {
     providerKey: v.string(),
     /** Up to 1,000 characters of the client's own words, with access codes withheld. */
     text: v.string(),
+    /** With the texts sent just before it, which waited to be read together (lib/messaging/replyPace.ts). Absent: `text` alone. */
+    readText: v.optional(v.string()),
     withheld: v.boolean(),
     /** The withheld original, sealed to this row, when the message carried new access details. */
     sealed: v.optional(v.string()),
