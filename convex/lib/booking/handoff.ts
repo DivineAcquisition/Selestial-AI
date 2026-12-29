@@ -38,7 +38,7 @@ import { wantsOf } from "./holding";
 import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
-import { moneyMoving } from "./checkout";
+import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
 import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
@@ -318,6 +318,14 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   const kind = KIND[L.experience.kind];
   const customerId = await ensureCustomer(ctx, session, kind);
   const propertyId = (await ensureProperty(ctx, session, customerId, kind))!;
+  // The visit belongs to the invoice its money is on. That isn't the session's when an earlier card form went through after
+  // the customer had changed something and a newer one was opened: the newer, unpaid one is closed.
+  const paying = session.paymentId ? await ctx.db.get(session.paymentId) : null;
+  const paidOn = paying?.status === "succeeded" ? paying.invoiceId : undefined;
+  if (paidOn && paidOn !== session.invoiceId) {
+    await closeUnpaidCheckout(ctx, session, "The booking was paid on another invoice.");
+    await ctx.db.patch(sessionId, { invoiceId: paidOn });
+  }
   session = (await ctx.db.get(sessionId))!;
   const planId = quote.plan ? await startPlan(ctx, session, L, { customerId, propertyId, notes: instructions(session, L, await ctx.db.get(customerId)) }) : undefined;
   session = (await ctx.db.get(sessionId))!;
