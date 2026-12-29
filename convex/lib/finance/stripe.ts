@@ -14,6 +14,9 @@
  *               happened. The caller marks the record "checking" and asks again with the SAME
  *               Idempotency-Key, which Stripe answers with the original result for 24 hours, or looks
  *               the object up. A write is never retried under a new key.
+ *               `asked`: Stripe answered 409, or that the key was already used with other words (the customer's
+ *               email or the company's name changed between two tries). It has this request from an earlier try,
+ *               done or still being done, so it is never a refusal: the object is looked up by its own mark.
  *
  * Settings on the Convex deployment: STRIPE_SECRET_KEY (sk_test_… or sk_live_…, or a restricted rk_
  * key), STRIPE_PUBLISHABLE_KEY (pk_…, for the pay page) and STRIPE_CONNECT_WEBHOOK_SECRET (whsec_… of
@@ -57,7 +60,7 @@ export function setStripeTransportForTests(next: typeof fetch | null): void {
 export type Answer<T> =
   | { kind: "ok"; data: T }
   | { kind: "refused"; status: number; code: string | null; message: string }
-  | { kind: "unavailable"; status: number | null; message: string };
+  | { kind: "unavailable"; status: number | null; message: string; asked?: true };
 
 type Params = Record<string, unknown>;
 
@@ -112,13 +115,16 @@ async function call<T>(method: "GET" | "POST" | "DELETE", path: string, params: 
   if (response.status === 429 || response.status >= 500) return { kind: "unavailable", status: response.status, message: "Stripe is busy or having a problem." };
   let code: string | null = null;
   let message = "Stripe declined the request.";
+  let asked = response.status === 409;
   try {
-    const parsed = (await response.json()) as { error?: { code?: unknown; message?: unknown; decline_code?: unknown } };
+    const parsed = (await response.json()) as { error?: { type?: unknown; code?: unknown; message?: unknown; decline_code?: unknown } };
+    if (parsed.error?.type === "idempotency_error") asked = true;
     if (typeof parsed.error?.code === "string") code = parsed.error.code.slice(0, 80);
     if (typeof parsed.error?.message === "string") message = parsed.error.message.slice(0, 300);
   } catch {
     // Keep the plain words.
   }
+  if (asked) return { kind: "unavailable", status: response.status, message: "Stripe already has this request from an earlier try.", asked };
   return { kind: "refused", status: response.status, code, message };
 }
 

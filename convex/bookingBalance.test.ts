@@ -239,6 +239,42 @@ describe("collecting it", () => {
     }
   });
 
+  it("never takes a charge for nothing because the words sent with it changed after Stripe's answer was lost", async () => {
+    const { t, c, jobId, invoiceId } = await booked();
+    // Stripe charged the card and its answer never came. Before Selestial asks again, the office corrects the customer's email.
+    stripe.state.losses.push({ path: /^POST \/v1\/payment_intents$/, when: "after" });
+    await finish(t, c, jobId);
+    await soon(t);
+    expect(taken()).toEqual([10000, 10000]);
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.get(invoiceId))!.customerId, { email: "corrected@example.com" }));
+    vi.setSystemTime(Date.now() + 60_000);
+    vi.advanceTimersByTime(60_000);
+    await soon(t);
+    // The charge is found, not written off: nobody is asked to pay the same balance again.
+    expect(await money(t, c)).toMatchObject({ automatic: [{ status: "succeeded" }], invoice: { status: "paid", totals: { paidCents: 20000, balanceCents: 0 } }, tasks: [] });
+    expect(taken()).toEqual([10000, 10000]);
+  });
+
+  it("waits when Stripe is still working on the first request, instead of calling the charge refused", async () => {
+    const { t, c, jobId } = await booked();
+    stripe.state.losses.push({ path: /^POST \/v1\/payment_intents$/, when: "after" });
+    await finish(t, c, jobId);
+    await soon(t);
+    const [row] = (await money(t, c)).automatic;
+    // The first request is still being worked on when Selestial asks again.
+    stripe.state.working.add(`selestial-payment-${row!._id}`);
+    vi.setSystemTime(Date.now() + 60_000);
+    vi.advanceTimersByTime(60_000);
+    await soon(t);
+    expect(await money(t, c)).toMatchObject({ automatic: [{ status: "processing" }], tasks: [] });
+    stripe.state.working.clear();
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    await t.mutation(internal.financeStripe.reconcile, {});
+    await soon(t);
+    expect(await money(t, c)).toMatchObject({ automatic: [{ status: "succeeded" }], invoice: { status: "paid", totals: { paidCents: 20000 } }, tasks: [] });
+    expect(taken()).toEqual([10000, 10000]);
+  });
+
   it("learns of a bank payment that clears later without any notice", async () => {
     const { t, c, jobId } = await booked();
     stripe.state.connected.answer = "processing";
