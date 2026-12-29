@@ -170,7 +170,8 @@ export const billingTables = {
   })
     .index("by_company_env", ["companyId", "env"])
     .index("by_env_customer", ["env", "customerId"])
-    .index("by_env_autumn_plan", ["env", "autumnPlanId"]),
+    .index("by_env_autumn_plan", ["env", "autumnPlanId"])
+    .index("by_turning_off", ["messagingControls.autoTopUp.turningOffAt"]),
 
   /** One row per piece of AI work: what it was, what it was priced at, and how its charge was settled. */
   aiExecutions: defineTable({
@@ -447,7 +448,8 @@ export const billingTables = {
     updatedAt: v.number(),
   })
     .index("by_company_created", ["companyId", "createdAt"])
-    .index("by_reconcile", ["reconcile", "updatedAt"]),
+    .index("by_reconcile", ["reconcile", "updatedAt"])
+    .index("by_env_stage", ["env", "stage", "updatedAt"]),
 
   /**
    * The Owner changing the card on file in Selestial's own page (convex/billingCardUpdate.ts): a SetupIntent on

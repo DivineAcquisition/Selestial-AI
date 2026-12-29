@@ -133,11 +133,12 @@ export const end = staffMutation({
 async function endContract(ctx: MutationCtx, row: Doc<"enterpriseContracts">, reason: NonNullable<Doc<"enterpriseContracts">["endReason"]>, note: History) {
   const now = Date.now();
   const wasActive = row.state === "active";
-  await ctx.db.patch(row._id, { state: "ended", endedAt: now, endReason: reason, updatedAt: now, history: [...row.history, note] });
+  const cancels = wasActive && reason !== "subscription_ended" && reason !== "replaced" && row.autumnPlanId !== undefined;
+  await ctx.db.patch(row._id, { state: "ended", endedAt: now, endReason: reason, cancelState: cancels ? "waiting" : "none", updatedAt: now, history: [...row.history, note] });
   await recordEvent(ctx, { companyId: row.companyId, type: "billing.enterprise_ended", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { reason, autumnPlanId: row.autumnPlanId ?? null } });
   // The subscription in Autumn ends too, so nothing more is billed. Sync then finds no plan; until it does, the ended
-  // contract already keeps the plan from counting (onSynced).
-  if (wasActive && reason !== "subscription_ended" && reason !== "replaced" && row.autumnPlanId) await ctx.scheduler.runAfter(0, internal.enterprise.cancelInAutumn, { contractId: row._id });
+  // contract already keeps the plan from counting (onSynced). If that job dies, convex/stuckWork.ts asks again.
+  if (cancels) await ctx.scheduler.runAfter(0, internal.enterprise.cancelInAutumn, { contractId: row._id });
   else if (wasActive) await ctx.scheduler.runAfter(0, internal.billing.syncCompany, { companyId: row.companyId });
 }
 
@@ -196,7 +197,7 @@ export const noteCancel = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.contractId);
     if (!row) return;
-    await ctx.db.patch(row._id, { updatedAt: Date.now(), ...(args.ok ? {} : { problem: "Autumn did not confirm the cancellation. Access has ended here; cancel the subscription in Autumn." }), history: [...row.history, entry("billing", args.ok ? "cancelled_in_autumn" : "cancel_failed")] });
+    await ctx.db.patch(row._id, { updatedAt: Date.now(), cancelState: args.ok ? "done" : "staff", ...(args.ok ? {} : { problem: "Autumn did not confirm the cancellation. Access has ended here; cancel the subscription in Autumn." }), history: [...row.history, entry("billing", args.ok ? "cancelled_in_autumn" : "cancel_failed")] });
   },
 });
 
