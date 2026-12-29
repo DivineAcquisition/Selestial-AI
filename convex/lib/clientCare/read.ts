@@ -296,7 +296,11 @@ export function readByRule(written: string, now: number, timezone: string): Read
   const intents: Intent[] = [];
   if (!ack) {
     for (const clause of clauses(text)) {
-      for (const intent of readClause(clause, now, timezone)) {
+      const read = readClause(clause, now, timezone);
+      // "My rug is stained with bleach" is damage, not how they like the cleaning done.
+      const harmed = read.some((intent) => intent.ask.serious);
+      for (const intent of read) {
+        if (harmed && intent.category === "preference") continue;
         const same = intents.find((row) => row.category === intent.category);
         // The same request named twice in one message is one request, with both parts' details.
         if (same) {
