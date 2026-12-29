@@ -10,6 +10,7 @@ import { failureKind } from "@/lib/app/request-error";
 import { serverBackendUrl } from "@/lib/app/server-backend";
 
 import { api } from "../../../convex/_generated/api";
+import { steady } from "../../../convex/agents/runtime/steady";
 import { WATCHED_KINDS } from "../../../convex/lib/failures";
 
 /**
@@ -49,13 +50,19 @@ function why(error: unknown): string {
   return "That didn't go through. Please try again.";
 }
 
+/** Before each further try. Together about four seconds: the visitor is waiting on the button. */
+const START_AGAIN_MS = [250, 700, 1_500, 2_000];
+
 export type StartResult = { ok: true; token: string } | { ok: true; checkEmail: string } | { ok: false; why: string };
 
 export async function startApplication(input: { handle: string; slug: string; name: string; email: string; website: string }): Promise<StartResult> {
   const c = client();
   if (!c) return { ok: false, why: "Online applications aren't available right now. Please contact the company." };
   try {
-    const result = await c.client.mutation(api.applyPublic.start, { secret: c.secret, handle: input.handle.slice(0, 60), slug: input.slug.slice(0, 60), name: input.name.slice(0, 200), email: input.email.slice(0, 200), website: input.website.slice(0, 200), visitorKey: await visitorKey(c.secret) });
+    const asked = { secret: c.secret, handle: input.handle.slice(0, 60), slug: input.slug.slice(0, 60), name: input.name.slice(0, 200), email: input.email.slice(0, 200), website: input.website.slice(0, 200), visitorKey: await visitorKey(c.secret) };
+    // When many people press Start at once, the database can turn one away for a moment, with nothing kept. Asked again
+    // here, they get the form; before, they were shown an error (convex/agents/runtime/steady.ts).
+    const result = await steady(() => c.client.mutation(api.applyPublic.start, asked, { skipQueue: true }), START_AGAIN_MS);
     if ("refused" in result) return { ok: false, why: result.refused as string };
     if ("checkEmail" in result) return { ok: true, checkEmail: result.checkEmail as string };
     return { ok: true, token: result.token };

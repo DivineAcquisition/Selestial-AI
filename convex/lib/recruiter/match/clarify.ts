@@ -5,8 +5,9 @@
  */
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
+import { countSends, sendsLeft } from "../../../agents/runtime/unfinished";
 import { requestApproval } from "../../approvalQueue";
-import { authorityFor } from "../../authority";
+import { authorityFor, pausedWords, UNFINISHED } from "../../authority";
 import { reportAction } from "../../controls/report";
 import type { CarriedOut } from "../../dispatch/workflow";
 import type { Actor } from "../../events";
@@ -59,8 +60,16 @@ export async function askMissing(ctx: MutationCtx, application: Doc<"application
   const applicant = await ctx.db.get(application.applicantId);
   const company = (await ctx.db.get(application.companyId))!;
   if (actor.kind !== "member") {
-    const authority = await authorityFor(ctx, application.companyId, COLLECT);
+    let authority = await authorityFor(ctx, application.companyId, COLLECT);
+    // While Recruiter does this in its own runs, the older paths leave it alone. Someone on a role's hiring path is the
+    // path's to ask, as the Owner approved it, and the runs leave them alone (agents/tools/recruiter.ts applicantSend).
+    // It counts toward Recruiter's daily limit all the same.
+    const now = Date.now();
+    const ownRuns = authority.kind === "paused" && authority.by === "run" && isLive(await routeOf(ctx, application._id));
+    if (ownRuns) authority = await authorityFor(ctx, application.companyId, COLLECT, now, UNFINISHED);
+    if (authority.kind === "paused") return { outcome: "refused", detail: pausedWords("Recruiter", authority.by) };
     if (authority.kind !== "level" || authority.level === "off") return { outcome: "refused", detail: "Recruiter may not write to applicants." };
+    if (ownRuns && authority.level !== "propose" && (await sendsLeft(ctx, application.companyId, "recruiter", now)) <= 0) return { outcome: "refused", detail: "Recruiter has sent as many messages as you allow it in a day." };
     if (authority.level === "propose") {
       const waiting = (
         await ctx.db
@@ -83,6 +92,7 @@ export async function askMissing(ctx: MutationCtx, application: Doc<"application
       return { outcome: "proposed", detail: "The question is waiting for a person's approval." };
     }
     const sent = await sendClarification(ctx, application._id, asked.fields, asked.question, actor);
+    if (sent.ok && ownRuns) await countSends(ctx, application.companyId, "recruiter", now, 1);
     if (sent.ok) await reportAction(ctx, { companyId: application.companyId, agent: "recruiter", action: COLLECT, level: authority.level, subject: { table: "applications", id: application._id }, ref: `${application._id}:${asked.evidenceRev}`, stage: "queued", kind: "clarification", data: { applicationId: application._id } });
     return { outcome: sent.ok ? "sent" : "refused", detail: sent.detail };
   }
