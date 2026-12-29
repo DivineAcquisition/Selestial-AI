@@ -159,6 +159,45 @@ describe("Stripe's notices out of order", () => {
   });
 });
 
+const SEEDS = (process.env.FUZZ_SEEDS ?? "1,2").split(",").map(Number);
+const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+
+describe("notices repeated and shuffled", () => {
+  // Two part payments and three refunds made in Stripe, two of them for the same amount on the same payment: separate events
+  // that look alike must both count, and each one however often it is delivered must count once.
+  it.each(SEEDS.flatMap((seed) => [1, 10, 100].map((copies) => [seed, copies] as const)))("come to what Stripe has, to the cent (seed %i, each delivered %i times)", async (seed, copies) => {
+    const next = random(seed);
+    const s = await connected(start());
+    await s.t.run(async (ctx) => { const row = await ctx.db.query("financeSettings").first(); if (row) await ctx.db.patch(row._id, { allowPartialPayments: true }); else await ctx.db.insert("financeSettings", { companyId: s.companyId, taxableServiceIds: [], paymentTermsDays: 7, allowPartialPayments: true, nextInvoiceNumber: 1001, invoicePrefix: "INV", revision: 0, updatedAt: NOW }); });
+    const invoiceId = await issued(s, 24001);
+    const first = await opened(s, invoiceId, 12001);
+    stripe.settle(first.intentId, "succeeded");
+    await s.t.mutation(api.pay.returned, { token: first.token, paymentId: first.paymentId });
+    await soon(s.t);
+    const second = await opened(s, invoiceId, 12000);
+    stripe.settle(second.intentId, "succeeded");
+    const refunds = [stripe.refundInDashboard(first.intentId, 3333), stripe.refundInDashboard(first.intentId, 3333), stripe.refundInDashboard(second.intentId, 1)];
+    const on = [first.intentId, first.intentId, second.intentId];
+    const wanted: { type: string; object: { id: string; object: string; payment_intent?: string }; id: string }[] = [
+      ...[first, second].map((row, i) => ({ type: "payment_intent.succeeded", object: { id: row.intentId, object: "payment_intent" }, id: `evt_paid_${i}` })),
+      ...refunds.map((id, i) => ({ type: "refund.created", object: { id, object: "refund", payment_intent: on[i] }, id: `evt_refund_${i}` })),
+      ...refunds.map((id, i) => ({ type: "charge.refunded", object: { id: `ch_${on[i]}`, object: "charge", payment_intent: on[i] }, id: `evt_charge_${i}` })),
+    ];
+    const deliveries = wanted.flatMap((event) => Array.from({ length: copies }, () => event)).map((event) => ({ event, at: next() })).sort((a, b) => a.at - b.at);
+    for (const { event } of deliveries) {
+      await notice(s, event.type, event.object, event.id);
+      if (next() < 0.3) await soon(s.t);
+    }
+    await soon(s.t);
+    const got = await money(s, invoiceId);
+    expect(got.payments.map((p) => [p.amountCents, p.status, p.refundedCents]).sort()).toEqual([[12000, "succeeded", 1], [12001, "succeeded", 6666]]);
+    expect(got.refunds.map((r) => r.amountCents).sort((a, b) => a - b)).toEqual([1, 3333, 3333]);
+    expect(got.invoice.totals).toMatchObject({ paidCents: 24001, refundedCents: 6667, balanceCents: 6667 });
+    expect(got.events.filter((type) => type === "payment.succeeded")).toHaveLength(2);
+    expect(got.events.filter((type) => type === "refund.succeeded")).toHaveLength(3);
+  });
+});
+
 /** Many ordinary paid invoices, as a busy company has after a few months. Written straight to the records. */
 async function history(s: Shop, count: number, from: number, step: number, over: Record<string, unknown> = {}) {
   const customerId = s.place.customerId;
