@@ -49,8 +49,11 @@ mode, on a connected account:
 - **Every company:** add the names to `BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`, `credits`, `referrals`).
 - **What was already bought carries on.** Paid bookings are confirmed, even when the payment arrives after the switch. Plans keep their
   visits and are paused or ended in Clients. Finished work is still invoiced. Credit already used stays used.
-- **Going back to the code before this:** every new field and table is optional and there is no migration, but the old code doesn't
-  bill plans started online or charge saved cards. End or take over those plans first, and collect what is open by pay link.
+- **Going back to the site before this:** promote the older site and leave the backend as it is, the usual way
+  (`docs/operations/05-recovery-runbook.md`). The new backend answers the older site, and plans and open balances keep being
+  billed. Turn the switches off first, because the older pages can't show what these offers ask a customer to agree to.
+- **Don't put the older backend back.** Once anything here has been used, stored records hold fields the older schema doesn't
+  know, and Convex refuses a schema its records don't fit. There is no migration to undo; use the switches instead.
 
 ## Compatibility
 
