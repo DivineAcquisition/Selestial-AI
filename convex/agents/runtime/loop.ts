@@ -36,6 +36,7 @@ import { envWith } from "../../lib/ai/claudeRoute";
 import { agentName } from "../../lib/messaging/sender";
 import { agentProvider } from "./providers";
 import { systemPrompt } from "./prompt";
+import { steadyCtx } from "./steady";
 import { offeredTools, specsFor } from "./registry";
 import { redact } from "./redact";
 import { personStopReason } from "./person";
@@ -428,7 +429,8 @@ export const read = internalQuery({
 
 export const run = internalAction({
   args: { runId: v.id("agentRuns") },
-  handler: async (ctx, args): Promise<void> => {
+  handler: async (plain, args): Promise<void> => {
+    const ctx = steadyCtx(plain);
     const started = await ctx.runMutation(internal.agents.runtime.loop.begin, { runId: args.runId });
     if (!started) return;
     const messages: LLMMessage[] = started.messages;

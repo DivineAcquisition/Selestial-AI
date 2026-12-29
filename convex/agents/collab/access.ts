@@ -2,7 +2,7 @@
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { memberMayUse } from "../../lib/areas";
-import { describeRecord, type RecordTable } from "../../lib/chat/tools";
+import { describeRecord, type RecordTable } from "../../lib/chat/describe";
 import { isOwner } from "../../lib/roles";
 import { AGENT_AREAS } from "../runtime/person";
 import type { Evidence, Ref } from "./schema";

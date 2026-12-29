@@ -97,7 +97,7 @@ describe("when an agent can't answer", () => {
     expect((await s.runs()).filter((run) => run.trigger.name === "agent.reply")).toHaveLength(1);
     expect((await s.answers(threadId)).at(-1)).toBe("I couldn't confirm the dates.");
     // An answer that comes after that is told so, and starts nothing.
-    await expect(s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: request.revision, text: "Two" })).rejects.toThrow(/closed/);
+    await expect(s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: request.revision, text: "Two" })).rejects.toThrow(/closed/);
   }, LONG);
 
   it("tells a person once, by a task, when nobody is in a chat to hear it", async () => {
@@ -136,7 +136,7 @@ describe("when the record is gone", () => {
     expect(said.length).toBeGreaterThan(0);
     expect(said.every((row) => row.text === "Removed at the person's request.")).toBe(true);
     const before = (await s.runs()).length;
-    await expect(s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Two" })).rejects.toThrow(/closed/);
+    await expect(s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Two" })).rejects.toThrow(/closed/);
     await soon(s.t, 3 * DAY);
     expect((await s.runs()).length).toBe(before);
     const shown = (await s.as.query(api.agentCollab.get, { companyId: s.companyId, conversationId: request.conversationId }))!;
@@ -272,7 +272,7 @@ describe("pausing and switching off", () => {
     const { threadId } = await s.chat("Room on Friday?");
     await until(s.t, async () => (await s.requests()).length === 1);
     const [conversation] = await s.conversations();
-    await s.as.mutation(api.agentCollab.pause, { companyId: s.companyId, conversationId: conversation._id, paused: true });
+    await s.as.mutation(api.agentCollabWork.pause, { companyId: s.companyId, conversationId: conversation._id, paused: true });
     await soon(s.t, 5 * DAY);
     vi.advanceTimersByTime(5 * DAY);
     await s.sweep();
@@ -280,7 +280,7 @@ describe("pausing and switching off", () => {
     expect((await s.requests())[0].state).toBe("working");
     expect(await finals(s, threadId)).toEqual([]);
     expect((await s.conversations())[0]).toMatchObject({ status: "paused", pausedBy: s.owner._id });
-    await s.as.mutation(api.agentCollab.pause, { companyId: s.companyId, conversationId: conversation._id, paused: false });
+    await s.as.mutation(api.agentCollabWork.pause, { companyId: s.companyId, conversationId: conversation._id, paused: false });
     expect((await s.requests())[0].dueAt).toBeGreaterThan(Date.now());
     await soon(s.t);
     expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
@@ -291,7 +291,7 @@ describe("pausing and switching off", () => {
     scene();
     const { threadId } = await s.chat("Room on Friday?");
     await until(s.t, async () => (await s.requests())[0]?.state === "answered");
-    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: true });
+    await s.as.mutation(api.agentCollabWork.saveSettings, { companyId: s.companyId, stopped: true });
     await soon(s.t, 2 * HOUR);
     vi.advanceTimersByTime(HOUR);
     await s.sweep();
@@ -306,7 +306,7 @@ describe("pausing and switching off", () => {
     expect(await s.requests()).toHaveLength(1);
 
     scene();
-    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: false });
+    await s.as.mutation(api.agentCollabWork.saveSettings, { companyId: s.companyId, stopped: false });
     vi.advanceTimersByTime(5 * MINUTE);
     await s.sweep();
     await soon(s.t);
@@ -424,12 +424,12 @@ describe("work handed over", () => {
     await soon(s.t);
     const approval = (await s.table("approvals")).find((row) => row.status === "pending")!;
     expect((await s.requests())[0]).toMatchObject({ state: "awaiting_approval", holder: { kind: "person" } });
-    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: true });
+    await s.as.mutation(api.agentCollabWork.saveSettings, { companyId: s.companyId, stopped: true });
     await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
     await soon(s.t);
     expect((await s.table("tasks")).filter((task) => task.title === "Hold Friday for Imani")).toHaveLength(1);
     expect((await s.runs()).filter((run) => run.trigger.name === "agent.reply")).toEqual([]);
-    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: false });
+    await s.as.mutation(api.agentCollabWork.saveSettings, { companyId: s.companyId, stopped: false });
     for (let i = 0; i < 2; i += 1) {
       vi.advanceTimersByTime(5 * MINUTE);
       await s.sweep();
@@ -465,7 +465,7 @@ describe("approvals", () => {
     expect(shown!.approvals).toEqual([expect.objectContaining({ id: approval._id, agent: "sales" })]);
 
     const [request] = await s.requests();
-    await s.as.mutation(api.agentCollab.followUp, { companyId: s.companyId, conversationId: conversation._id, requestId: request._id, text: "What about Mondays instead?" });
+    await s.as.mutation(api.agentCollabWork.followUp, { companyId: s.companyId, conversationId: conversation._id, requestId: request._id, text: "What about Mondays instead?" });
     expect(await s.t.run((ctx) => ctx.db.get(approval._id))).toMatchObject({ status: "skipped", note: expect.stringContaining("Withdrawn") });
     await expect(s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" })).rejects.toThrow(/already/i);
     await soon(s.t);

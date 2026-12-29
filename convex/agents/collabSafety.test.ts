@@ -194,7 +194,7 @@ describe("how far a question may go", () => {
 
   it("draws one budget for the whole chain, and says so when it is used", async () => {
     const s = await world();
-    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, budgetDollars: 0.1 });
+    await s.as.mutation(api.agentCollabWork.saveSettings, { companyId: s.companyId, budgetDollars: 0.1 });
     // Every turn costs $0.0045 here; Dispatch keeps looking until the shared budget is gone.
     let looks = 0;
     asked(() => ({ toolCalls: [{ name: "look_up", input: { tool: "find_records", arguments: JSON.stringify({ kind: "customers", query: `name ${++looks}` }) } }], usage: { inputTokens: 10_000, outputTokens: 100 } }));
@@ -219,7 +219,7 @@ describe("how far a question may go", () => {
       await soon(s.t, 30_000);
       const [request] = await s.requests();
       if (request.state !== "needs_information") break;
-      await s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: `Answer ${i + 1}` });
+      await s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: `Answer ${i + 1}` });
     }
     expect((await s.requests())[0].rounds).toBe(3);
     const refused = (await Promise.all((await s.runs()).filter((run) => run.agent === "dispatch").map((run) => s.steps(run._id)))).flat().find((step) => step.why?.includes("already come back 3 times"));
@@ -259,12 +259,12 @@ describe("who may see it", () => {
       expect(await who.query(api.agentCollab.card, { ...args, conversationId: conversation._id })).toBeNull();
       expect(await who.query(api.agentCollab.forRecord, { ...args, table: "customers", id: s.customerId })).toEqual([]);
       expect(await who.query(api.agentCollab.counts, args)).toEqual({ needs_you: 0, waiting: 0, active: 0, resolved: 0, more: false });
-      for (const attempt of [() => who.mutation(api.agentCollab.addNote, { ...args, conversationId: conversation._id, text: "x" }), () => who.mutation(api.agentCollab.cancel, { ...args, conversationId: conversation._id }), () => who.mutation(api.agentCollab.pause, { ...args, conversationId: conversation._id, paused: true })]) await expect(attempt()).rejects.toThrow(/Not found/);
+      for (const attempt of [() => who.mutation(api.agentCollabWork.addNote, { ...args, conversationId: conversation._id, text: "x" }), () => who.mutation(api.agentCollabWork.cancel, { ...args, conversationId: conversation._id }), () => who.mutation(api.agentCollabWork.pause, { ...args, conversationId: conversation._id, paused: true })]) await expect(attempt()).rejects.toThrow(/Not found/);
     }
     // Another company's owner, with the id in hand.
     expect(await other.as.query(api.agentCollab.get, { companyId: other.companyId, conversationId: conversation._id })).toBeNull();
     await expect(other.as.query(api.agentCollab.get, { companyId: s.companyId, conversationId: conversation._id })).rejects.toThrow();
-    await expect(other.as.mutation(api.agentCollab.cancel, { companyId: other.companyId, conversationId: conversation._id })).rejects.toThrow(/Not found/);
+    await expect(other.as.mutation(api.agentCollabWork.cancel, { companyId: other.companyId, conversationId: conversation._id })).rejects.toThrow(/Not found/);
   }, LONG);
 
   it("says nothing of it to an agent working for someone else", async () => {

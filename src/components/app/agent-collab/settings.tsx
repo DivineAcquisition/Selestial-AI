@@ -22,8 +22,8 @@ const dollars = (amount: number) => `$${amount.toFixed(2)}`;
 
 export function CollaborationSettings() {
   const { companyId, role } = useCompany();
-  const settings = useQuery(api.agentCollab.settings, role === "office" ? "skip" : { companyId });
-  const save = useMutation(api.agentCollab.saveSettings);
+  const settings = useQuery(api.agentCollabWork.settings, role === "office" ? "skip" : { companyId });
+  const save = useMutation(api.agentCollabWork.saveSettings);
   const { busy, error, run } = useRun();
   // Not part of this company's product yet: nothing to choose, so nothing is shown.
   if (!settings?.rolledOut) return null;

@@ -182,7 +182,7 @@ its name isn't shown.
 
 | Switch | Who | Scope |
 |---|---|---|
-| `agentCollab.setAvailability` (staff console › the company › Agents working together) | a Selestial admin, with a reason | one company; the rollout. Off by default |
+| `agentCollabWork.setAvailability` (staff console › the company › Agents working together) | a Selestial admin, with a reason | one company; the rollout. Off by default |
 | Let agents ask each other (Settings › Agents) | the Owner | their company, once rolled out |
 | `COLLABORATION_STOPPED=1` | the deployment | every company, at once |
 
@@ -204,7 +204,7 @@ Rolling out needs nothing but the deploy: the tables are new and the added field
 
 ## How it is going
 
-`agentCollab.staffStatus` (staff console): questions, open, unanswered, the usual time to an answer, how often a person was asked,
+`agentCollabWork.staffStatus` (staff console): questions, open, unanswered, the usual time to an answer, how often a person was asked,
 answers stuck, retries, rechecks, watches, and for an admin the model cost by agent. Log lines `collaboration.blocked`,
 `.duplicate_delivery`, `.undeliverable` and `.sweep` carry ids and counts. Neither ever has what was asked or answered.
 

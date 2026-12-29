@@ -345,10 +345,10 @@ function Check({ check }: { check: NonNullable<ConversationMessage["check"]> }) 
 /** A note, a further question, a pause or an end. Labelled as internal, and never an approval. */
 function TakePart({ view, settled }: { view: ConversationView; settled: boolean }) {
   const { companyId } = useCompany();
-  const addNote = useMutation(api.agentCollab.addNote);
-  const followUp = useMutation(api.agentCollab.followUp);
-  const pause = useMutation(api.agentCollab.pause);
-  const cancel = useMutation(api.agentCollab.cancel);
+  const addNote = useMutation(api.agentCollabWork.addNote);
+  const followUp = useMutation(api.agentCollabWork.followUp);
+  const pause = useMutation(api.agentCollabWork.pause);
+  const cancel = useMutation(api.agentCollabWork.cancel);
   const { busy, error, run } = useRun();
   const { ask, element } = useConfirm();
   const [to, setTo] = useState("note");

@@ -20,9 +20,9 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 export function CollaborationSwitch({ companyId }: { companyId: Id<"companies"> }) {
-  const status = useQuery(api.agentCollab.staffStatus, { companyId });
+  const status = useQuery(api.agentCollabWork.staffStatus, { companyId });
   const now = useNow();
-  const setAvailability = useMutation(api.agentCollab.setAvailability);
+  const setAvailability = useMutation(api.agentCollabWork.setAvailability);
   const { busy, error, run } = useRun();
   const [note, setNote] = useState("");
   const [done, setDone] = useState<string | null>(null);

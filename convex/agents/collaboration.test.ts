@@ -154,11 +154,11 @@ describe("Sales and Dispatch: a recurring visit", () => {
     const [request] = await s.requests();
     const card = (await s.as.query(api.agentCollab.card, { companyId: s.companyId, conversationId: request.conversationId }))!;
     expect(card.waiting).toEqual([expect.objectContaining({ requestId: request._id, revision: 1, question: "Does this clean need one cleaner or two?", askedBy: "Sales", needs: "Dispatch", mayAnswer: true })]);
-    await expect(s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 7, text: "Two" })).rejects.toThrow(/question changed/);
+    await expect(s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 7, text: "Two" })).rejects.toThrow(/question changed/);
     const before = (await s.runs()).filter((run) => run.agent === "sales").length;
-    expect(await s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Two cleaners" })).toEqual({ going: true, why: null });
+    expect(await s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Two cleaners" })).toEqual({ going: true, why: null });
     // Pressing it twice, or from two tabs, gives one answer.
-    await expect(s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Three" })).rejects.toThrow(/already answered/);
+    await expect(s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Three" })).rejects.toThrow(/already answered/);
     await soon(s.t);
     expect((await s.answers(threadId)).at(-1)).toContain("8 of 8 Thursdays");
     // The answer went straight to Dispatch: no Sales run was spent passing it on.
@@ -308,7 +308,7 @@ describe("one answer, one way back", () => {
     expect((await s.answers(threadId)).at(-1)).toBe("Eight to five.");
     expect((await s.requests())[0]).toMatchObject({ state: "needs_information", holder: { kind: "person" } });
     const [request] = await s.requests();
-    await s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Two" });
+    await s.as.mutation(api.agentCollabWork.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Two" });
     await soon(s.t);
     expect((await s.answers(threadId)).at(-1)).toContain("8 of 8 Thursdays");
   }, LONG);
@@ -368,7 +368,7 @@ describe("stopping it", () => {
     const { threadId } = await s.chat("Room on Friday?");
     await until(s.t, async () => (await s.requests())[0]?.state === "answered");
     const [conversation] = await s.conversations();
-    await s.as.mutation(api.agentCollab.cancel, { companyId: s.companyId, conversationId: conversation._id });
+    await s.as.mutation(api.agentCollabWork.cancel, { companyId: s.companyId, conversationId: conversation._id });
     await soon(s.t, 60 * 60_000);
     expect((await s.answers(threadId)).some((text) => text.startsWith("Final"))).toBe(false);
     expect((await s.runs()).filter((run) => run.trigger.name === "agent.reply")).toEqual([]);

@@ -57,7 +57,7 @@ async function setup(steps: Step[] = [ask(), tell], options: { agents?: ("market
   const row = templateOf("reengage");
   if (row?.status !== "ready") throw new Error("no template");
   const definition: Definition = { ...row.definition, steps: [...steps, row.definition.steps.find((step) => step.id === "done")!], start: "ask" };
-  const id = await w.live("Fill quiet weeks", definition);
+  await w.live("Fill quiet weeks", definition);
   const signal = () => s.t.run((ctx) => raiseSignal(ctx as never, { companyId: s.companyId, kind: "plan_missing_visit", key: "test:quiet", basis: "fact", customerId: s.place.customerId, segment: "residential_recurring", what: "Their weekly plan has no visit booked.", source: { table: "customers", id: s.place.customerId, label: "Dana" }, occurredAt: Date.now(), suggestedAction: "Check in." }));
   const tasks = async () => (await all(s.t, "tasks")).filter((task) => task.title === "Look at the campaign");
   const run = async () => w.run((await w.runs())[0].id);
@@ -175,7 +175,7 @@ describe("a step that waits until the agent has finished", () => {
     await s.parked();
     // The work is paused by a person, and nobody lets it go on.
     const [conversation] = await all(s.t, "agentConversations");
-    await s.as.mutation(api.agentCollab.pause, { companyId: s.companyId, conversationId: conversation._id, paused: true });
+    await s.as.mutation(api.agentCollabWork.pause, { companyId: s.companyId, conversationId: conversation._id, paused: true });
     await soon(s.t, 2 * DAY);
     expect((await s.run()).status).toBe("active");
     await soon(s.t, 4 * DAY);

@@ -183,7 +183,7 @@ describe("the list, the card and the record", () => {
   });
 
   it("shows nothing at all for a company that doesn't have it", () => {
-    answers = { "agentCollab:status": { on: false, why: "Agents working together isn't on for this company yet.", rolledOut: false, show: false }, "agentCollab:settings": { rolledOut: false } };
+    answers = { "agentCollab:status": { on: false, why: "Agents working together isn't on for this company yet.", rolledOut: false, show: false }, "agentCollabWork:settings": { rolledOut: false } };
     expect(render(<ConversationsLine />)).toBe("");
     expect(asked["agentCollab:counts"]).toBe("skip");
     expect(render(<CollaborationSettings />)).toBe("");
@@ -205,19 +205,19 @@ describe("the switches", () => {
   const settings = { rolledOut: true, stopped: false, platformStopped: false, why: null, budgetDollars: 3, maxBudgetDollars: 3, runs: 16, notify: "decisions", mayChange: true, agents: [{ agent: "sales", name: "Sales", ok: true, why: null }, { agent: "marketing", name: "Marketing", ok: false, why: "This agent is paused." }] };
 
   it("says what off keeps, who can't answer and why, and who may change it", () => {
-    answers = { "agentCollab:settings": settings };
+    answers = { "agentCollabWork:settings": settings };
     const html = text(render(<CollaborationSettings />));
     expect(html).toContain("Open questions are kept and go on when it is back on, and approvals already waiting are decided as before.");
     expect(html).toContain("Marketing: This agent is paused.");
     expect(html).not.toContain("Sales:");
-    answers = { "agentCollab:settings": { ...settings, mayChange: false } };
+    answers = { "agentCollabWork:settings": { ...settings, mayChange: false } };
     expect(text(render(<CollaborationSettings />, "manager"))).toContain("Only the company’s Owner can change these.");
     render(<CollaborationSettings />, "office");
-    expect(asked["agentCollab:settings"]).toBe("skip");
+    expect(asked["agentCollabWork:settings"]).toBe("skip");
   });
 
   it("starts off in the staff console, with counts and never a word of what was asked", () => {
-    answers = { "agentCollab:staffStatus": { enabled: false, stopped: false, paused: false, changedAt: null, by: null, note: null, conversations: 0, requests: 0, unanswered: 0, open: 0, states: {}, medianAnswerMs: null, rechecks: 0, retries: 0, needsPerson: 0, deliveries: { waiting: 0, blocked: 0, suppressed: 0, retried: 0 }, watching: 0, costMicros: null, costByAgent: null } };
+    answers = { "agentCollabWork:staffStatus": { enabled: false, stopped: false, paused: false, changedAt: null, by: null, note: null, conversations: 0, requests: 0, unanswered: 0, open: 0, states: {}, medianAnswerMs: null, rechecks: 0, retries: 0, needsPerson: 0, deliveries: { waiting: 0, blocked: 0, suppressed: 0, retried: 0 }, watching: 0, costMicros: null, costByAgent: null } };
     const html = text(render(<CollaborationSwitch companyId={"c" as never} />));
     expect(html).toContain("Off, as for every company until it is switched on here.");
     expect(html).toContain("Switch on");
