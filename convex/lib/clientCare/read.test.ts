@@ -71,6 +71,12 @@ describe("Care's rules reader", () => {
     expect(read("ok 👍").ack).toBe(true);
     expect(read("2").answer).toMatchObject({ choice: 2 });
     expect(read("The second one").answer).toMatchObject({ choice: 2 });
+    for (const text of ["1 pm works", "2:00 is good", "2 p.m. please", "1 o'clock"]) expect(read(text).answer?.choice, text).toBeUndefined();
+    expect(read("2:30 is good").answer).toMatchObject({ clock: 150 });
+    expect(read("Sounds good!")).toMatchObject({ ack: true, answer: { fine: true } });
+    expect(read("Thanks!").answer).toBeNull();
+    expect(read("I need to move Wednesday's cleaning").intents[0].ask.when).toBeUndefined();
+    expect(read("I'd like to reschedule Friday for Monday").intents[0].ask).toMatchObject({ target: { weekday: 5 }, when: { weekday: 1 } });
     expect(read("Yes please").answer).toMatchObject({ yes: true });
     expect(read("Just that one visit").answer).toMatchObject({ cancel: "skip_visit" });
     expect(read("The whole plan").answer).toMatchObject({ cancel: "end_plan" });
