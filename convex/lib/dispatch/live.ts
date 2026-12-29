@@ -30,7 +30,7 @@ import { handOff } from "./handoffs";
 import { photoCadence, sendPhotoLink } from "./focusLinks";
 import { liveLink } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
-import { answered, askBeforeVisit, askCleaner, latestText, missingCheckIn, questionFor, reconfirmKey, SEND_REMINDER, withdrawPrompts, type Asked, type PromptKind, type Said } from "./prompts";
+import { answered, askBeforeVisit, askCleaner, delayKey, delayUpdateKey, latestText, missingCheckIn, noCheckInKey, questionFor, reconfirmKey, SEND_REMINDER, withdrawPrompts, type Asked, type PromptKind, type Said } from "./prompts";
 import { elapsed, forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
 import { driveBetween, pointOf } from "./travel";
@@ -47,8 +47,7 @@ export const DECLARE_NO_SHOW = "dispatch.declare_no_show";
 /** A cleaner can check in from this long before the start. Earlier than that is refused as a mistake. */
 export const EARLY_CHECK_IN_MINUTES = 120;
 
-export const noCheckInKey = (assignmentId: Id<"assignments">) => `dispatch.no_check_in:${assignmentId}`;
-export const delayKey = (assignmentId: Id<"assignments">) => `dispatch.delay:${assignmentId}`;
+export { delayKey, noCheckInKey };
 
 type Loaded = { assignment: Doc<"assignments">; job: Doc<"jobs">; company: Doc<"companies">; cleaner: Doc<"cleaners"> };
 
@@ -181,8 +180,8 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
     await ctx.db.patch(job._id, { status: "in_progress" });
     await recordEvent(ctx, { companyId: company._id, type: "job.in_progress", actor, subject: { table: "jobs", id: job._id }, data: { from: "scheduled", by: "check_in" } });
   }
-  const waiting = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
-  if (waiting) await setTaskState(ctx, waiting, "done", { outcome: `${cleaner.name} checked in at ${clock(now, company.timezone)}.`, closedAt: now, withPersonSince: null }, DISPATCH);
+  // Nobody is looking for them any more, and a draft telling the client when they will arrive is out of date.
+  for (const key of [noCheckInKey(assignment._id), delayUpdateKey(assignment, job)]) await settle(ctx, company._id, key, `${cleaner.name} checked in at ${clock(now, company.timezone)}.`, DISPATCH);
 
   // The before-photos link, unless the watch already sent it shortly before the start: whichever is first sends it.
   await sendPhotoLink(ctx, { company, job: (await ctx.db.get(job._id))!, assignment: (await ctx.db.get(assignment._id))!, cleaner }, "before", SYSTEM);
@@ -305,8 +304,6 @@ export async function reportDelay(ctx: MutationCtx, assignmentId: Id<"assignment
   return recordEta(ctx, loaded, { etaAt: Date.now() + input.etaMinutes * MINUTE, reason }, actor);
 }
 
-const delayUpdateKey = (assignment: Doc<"assignments">, job: Doc<"jobs">) => `customer_care.delay:${assignment._id}:${job.startsAt}`;
-
 /** Closes a task the latest ETA answered. */
 async function settle(ctx: MutationCtx, companyId: Id<"companies">, key: string, outcome: string, actor: Actor) {
   const task = await liveTaskByKey(ctx, companyId, key);
@@ -391,10 +388,6 @@ async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show
   await openCoverageRequest(ctx, { job, from: assignment, cause, detail: `${reason}${deadline}`.slice(0, 1000), actor });
   if (!dropped && cleaner.phone) {
     await queueMessage(ctx, { companyId: company._id, purpose: "assignment_ended", cleaner, jobId: job._id, assignmentId: assignment._id, body: endedSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `ended:${assignment._id}`, actor: SYSTEM });
-  }
-  for (const key of [noCheckInKey(assignment._id), delayKey(assignment._id), reconfirmKey(assignment._id)]) {
-    const task = await liveTaskByKey(ctx, company._id, key);
-    if (task) await setTaskState(ctx, task, "done", { outcome: dropped ? `${cleaner.name} said they cannot attend. Cover is being arranged.` : `Recorded as a no-show. Cover is being arranged.`, closedAt: Date.now(), withPersonSince: null }, DISPATCH);
   }
   await coverJob(ctx, job._id);
   await reportWhenEveryoneHas(ctx, company, job, actor);

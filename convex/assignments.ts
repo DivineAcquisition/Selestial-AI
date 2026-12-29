@@ -15,7 +15,6 @@ import { companyMutation, type MemberAccess } from "./lib/builders";
 import { answerOffer, endAssignment, tellCleanerEnded } from "./lib/dispatch/assignmentState";
 import { expireOffer } from "./lib/dispatch/delivery";
 import { reportWhenEveryoneHas } from "./lib/dispatch/live";
-import { jobCoverageRequests } from "./lib/dispatch/coverage";
 import { lateCover, offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
 import { coverJob, holdForPerson } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
@@ -41,8 +40,8 @@ export const offer = companyMutation({
     const job = await owned(ctx, args.jobId);
     const cleaner = await owned(ctx, args.cleanerId);
     const tight = args.allowTightSchedule === true;
-    // A visit under way, or one that lost its cleaner, can still be offered after its start, as Dispatch offers it.
-    const afterStart = lateCover(job) && (job.status === "in_progress" || (await jobCoverageRequests(ctx, job)).some((row) => row.status === "open" || row.status === "unresolved"));
+    // A visit that has started can still be offered until it would end, as it can still be accepted.
+    const afterStart = lateCover(job);
     const request = {
       company: ctx.company,
       job,

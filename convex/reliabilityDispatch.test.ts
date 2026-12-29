@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
-import { HOUR, JOB_END, JOB_START, refusal } from "../tests/harness";
+import { HOUR, JOB_END, JOB_START, NOW, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockOutbox, resetMockProvider, setMockOutage } from "./lib/messaging/provider";
@@ -193,5 +193,64 @@ describe("what a client is told about when", () => {
     const [update] = await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision" });
     // The office reads its own clock. The words it can send are on the client's.
     expect(update.openQuestion).toBe("Lena expects to arrive about 1:00 PM for the visit due Tue, Mar 2 at 12:00 PM. Draft: \"Hi Dana, it's Alpha Cleaning. Lena's running late. New arrival time is around 2:00 PM EST. Sorry about that!\" Send it, or call them.");
+  });
+});
+
+describe("what stays open about a cleaner who arrived or left", () => {
+  const waiting = async (s: S) => (await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision" })).map((task) => [task.title, task.openQuestion ?? ""]);
+  /** Lena says she is an hour late for a 10:00 visit, passes that too, and a person is told to call her. */
+  async function late() {
+    vi.setSystemTime(NOW);
+    const s = await crewVisit(["Lena", "Rosa"], 1);
+    vi.setSystemTime(JOB_START + 5 * MINUTE);
+    await s.t.mutation(api.links.reportDelayJob, { token: s.tokens.Lena, etaMinutes: 55 });
+    for (const minutes of [70, 80]) {
+      vi.setSystemTime(JOB_START + minutes * MINUTE);
+      await s.t.mutation(internal.dispatchOps.watch, { jobId: s.jobId });
+      await flush(s.t);
+    }
+    expect((await waiting(s)).map(([title]) => title).sort()).toEqual(["No check-in: Lena, Tue, Mar 2 at 10:00 AM", "Tell Dana Whitfield their cleaner is running late"]);
+    return { ...s, assignmentId: (await s.job(s.jobId)).assignments.find((row) => row.cleanerId === s.cleaners.Lena)!._id };
+  }
+  const CHANGED = ["Tell Dana Whitfield their cleaner has changed", "Lena was expected late and is no longer on this visit, so don't send Dana Whitfield a time for them. Tell them what happens next once you know who is coming."];
+
+  it("never leaves a draft that says someone is on their way who isn't coming any more", async () => {
+    const dropped = await late();
+    await dropped.t.mutation(api.links.cannotAttendJob, { token: dropped.tokens.Lena, reason: "My car broke down" });
+    await flush(dropped.t);
+    expect(await waiting(dropped)).toEqual([CHANGED]);
+
+    const noShow = await late();
+    await noShow.as.mutation(api.dispatchOps.confirmNoShow, { companyId: noShow.companyId, assignmentId: noShow.assignmentId });
+    await flush(noShow.t);
+    expect(await waiting(noShow)).toEqual([CHANGED]);
+
+    // Taken off by a person: nobody is asked to call her about a visit she isn't on.
+    const released = await late();
+    await released.as.mutation(api.assignments.release, { companyId: released.companyId, assignmentId: released.assignmentId, reason: "Sending someone else" });
+    await flush(released.t);
+    expect((await waiting(released)).filter(([title]) => !title.startsWith("Cover the"))).toEqual([CHANGED]);
+    // And the place can be offered by hand, though the visit's start has passed.
+    await released.as.mutation(api.assignments.offer, { companyId: released.companyId, jobId: released.jobId, cleanerId: released.cleaners.Rosa, respondBy: Date.now() + 15 * MINUTE, payCents: 5000 });
+    expect(await crewOf(released, released.jobId)).toEqual(["Lena cancelled released", "Rosa offered"]);
+  });
+
+  it("closes both once the visit is cancelled or moved, or she checks in", async () => {
+    const cancelled = await late();
+    await cancelled.as.mutation(api.jobs.cancel, { companyId: cancelled.companyId, jobId: cancelled.jobId, reason: "Client cancelled" });
+    await flush(cancelled.t);
+    expect(await waiting(cancelled)).toEqual([]);
+
+    const moved = await late();
+    const to = { startsAt: JOB_START + 2 * HOUR, endsAt: JOB_END + 2 * HOUR };
+    const plan = await moved.as.query(api.jobs.reschedulePreview, { companyId: moved.companyId, jobId: moved.jobId, ...to });
+    await moved.as.mutation(api.jobs.reschedule, { companyId: moved.companyId, jobId: moved.jobId, ...to, version: plan.version });
+    await flush(moved.t);
+    expect(await waiting(moved)).toEqual([]);
+
+    const arrived = await late();
+    await arrived.t.mutation(api.links.checkInJob, { token: arrived.tokens.Lena });
+    await flush(arrived.t);
+    expect(await waiting(arrived)).toEqual([]);
   });
 });
