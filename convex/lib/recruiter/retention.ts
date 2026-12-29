@@ -10,6 +10,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
+import { deleteStored } from "../uploads";
 import { isActive, SYSTEM } from "./applications";
 import { removeBriefRecords } from "./briefRecords";
 import { applicationLinks, revokeApplicantLink } from "./links";
@@ -23,7 +24,7 @@ export async function redactApplication(ctx: MutationCtx, application: Doc<"appl
   await removeBriefRecords(ctx, application);
   for (const row of await ctx.db.query("formSessions").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(10)) await ctx.db.delete(row._id);
   for (const row of await ctx.db.query("applicantAttachments").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(50)) {
-    await ctx.storage.delete(row.storageId);
+    await deleteStored(ctx, row.storageId);
     await ctx.db.delete(row._id);
   }
   for (const row of await ctx.db.query("sourceMessages").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(200)) {

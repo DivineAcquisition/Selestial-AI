@@ -3,12 +3,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, dispatchJob, dispatchPlace, refusal } from "../tests/harness";
+import { company, dispatchJob, dispatchPlace, finishFileChecks, refusal } from "../tests/harness";
 import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, later, MONDAY_10AM, NEED, recruiterTestEnv, setup, submitted, tokenFor, type Setup } from "../tests/recruiterHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { handOff } from "./lib/dispatch/handoffs";
+import { admitFile } from "./lib/files/intake";
 import { mockEmails } from "./lib/messaging/email";
 import { mockCalendar } from "./lib/recruiter/calendar";
 import { TOOL_NAMES } from "./lib/recruiter/tools";
@@ -599,6 +600,27 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     await later(s.t, 2 * DAY);
     await s.t.mutation(internal.recruiter.retention, {});
     expect(await s.detail(lee.applicationId)).toMatchObject({ name: null, detailsRemoved: true, stage: "closed", closure: { reason: "not_selected" } });
+  });
+
+  it("removes everyone's details when the retention period ends, past an applicant whose file was quarantined and deleted long before", async () => {
+    const s = await setup();
+    const maria = await submitted(s);
+    // Maria's file wasn't the PDF it said it was: held at once, and its contents deleted 30 days later. Her record still names it.
+    const storageId = await s.t.run((ctx) => ctx.storage.store(new Blob(["<html>not a resume</html>"], { type: "application/pdf" })));
+    await s.t.run(async (ctx) => {
+      await ctx.db.insert("applicantAttachments", { companyId: s.companyId, applicationId: maria.applicationId, kind: "resume", storageId, fileName: "resume.pdf", contentType: "application/pdf", size: 25, clientKey: "file-0001", uploadedAt: Date.now() });
+      await admitFile(ctx, { storageId, policy: "document", source: "applicant.file", companyId: s.companyId, fromLink: true });
+    });
+    await finishFileChecks(s.t);
+    await s.as.mutation(api.applications.close, { companyId: s.companyId, applicationId: maria.applicationId, reason: "not_selected" });
+    const lee = await submitted(s, { ...ANSWERS, fullName: "Lee Wong", email: "lee.wong@example.test", phone: "5125550199" }, second("Lee Wong", "lee.wong@example.test", "IND-2"));
+    await s.as.mutation(api.applications.close, { companyId: s.companyId, applicationId: lee.applicationId, reason: "not_selected" });
+    await later(s.t, 31 * DAY);
+    await s.t.mutation(internal.fileChecks.sweep, {});
+    expect(await s.t.run((ctx) => ctx.db.system.get(storageId))).toBeNull();
+    await later(s.t, 335 * DAY);
+    await s.t.mutation(internal.recruiter.retention, {});
+    for (const row of [maria, lee]) expect(await s.detail(row.applicationId)).toMatchObject({ name: null, detailsRemoved: true });
   });
 
   it("gives the agent bounded tools: text from email is marked as data, repeats do nothing twice, and tokens are never returned", async () => {

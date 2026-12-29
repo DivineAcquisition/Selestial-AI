@@ -224,4 +224,41 @@ describe("a file that was quarantined and deleted", () => {
     await t.mutation(internal.fileChecks.sweep, {});
     expect(await t.run((ctx) => ctx.db.system.get(storageId))).toBeNull();
   });
+
+  it("doesn't stop received email from being picked up again, or removed on time, for every company", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const storageId = await heldFile(t, companyId);
+    const email = { receivedAt: NOW, from: "someone@example.com", to: ["alpha@example.com"], attempts: 0 };
+    const [old] = await rows(t, "emailInbound", 1, () => ({ ...email, providerEmailId: "old", status: "filed", companyId, text: "Hello", purgeAfter: NOW + 90 * DAY, attachments: [{ providerAttachmentId: "a", filename: "invoice.pdf", contentType: "application/pdf", storageId, state: "stored" }] }));
+    vi.setSystemTime(NOW + 91 * DAY);
+    await t.mutation(internal.fileChecks.sweep, {});
+    expect(await t.run((ctx) => ctx.db.system.get(storageId))).toBeNull();
+    // A customer's email whose reading stopped, at any company.
+    const [stalled] = await rows(t, "emailInbound", 1, () => ({ ...email, receivedAt: Date.now() - HOUR, providerEmailId: "stalled", status: "processing", attempts: 1, nextAttemptAt: Date.now() - HOUR, purgeAfter: Date.now() + 90 * DAY }));
+    await t.mutation(internal.emailInbound.sweep, {});
+    expect(await asked(t, "emailInbound:fetchAndFile")).toEqual([{ inboundId: stalled }]);
+    expect(await t.run((ctx) => ctx.db.get(old!))).toMatchObject({ purgedAt: expect.any(Number) });
+  });
+
+  it("doesn't stop applicants' files from being read again for every company, when nobody finished the import it was in", async () => {
+    const t = start();
+    const [left, other] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    const by = async (companyId: Id<"companies">) => (await t.run((ctx) => ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first()))!._id;
+    const storageId = await heldFile(t, left.companyId);
+    const file = async (companyId: Id<"companies">, status: "unreadable" | "reading", at: number, storageId: Id<"_storage">) => {
+      const uploadedBy = await by(companyId);
+      const [importId] = await rows(t, "applicantImports", 1, () => ({ companyId, createdBy: uploadedBy, origin: "directory", status: status === "reading" ? "reading" : "review", groups: [], clientKey: "import", createdAt: at, updatedAt: at }));
+      const [id] = await rows(t, "applicantDocuments", 1, () => ({ companyId, importId: importId!, origin: { kind: "upload" }, storageId, fileName: "resume.pdf", size: 27, sha256: "x", clientKey: "file", status, version: 1, current: true, attempts: 1, readingSince: at, uploadedBy, createdAt: at }));
+      return { importId: importId!, documentId: id! };
+    };
+    // Looked at a day after the file was held, and then left alone for 30 days.
+    const { importId } = await file(left.companyId, "unreadable", NOW + DAY, storageId);
+    vi.setSystemTime(NOW + 32 * DAY);
+    await t.mutation(internal.fileChecks.sweep, {});
+    const { documentId } = await file(other.companyId, "reading", Date.now() - HOUR, await t.run((ctx) => ctx.storage.store(new Blob(["resume"]))));
+    await t.mutation(internal.applicantBriefs.sweep, {});
+    expect(await t.run((ctx) => ctx.db.get(documentId))).toMatchObject({ status: "needs_attention" });
+    expect(await t.run((ctx) => ctx.db.get(importId))).toMatchObject({ status: "discarded" });
+  });
 });
