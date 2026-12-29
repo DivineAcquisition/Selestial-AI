@@ -81,8 +81,13 @@ calls, network included (a round trip is about 60 ms). "Before" read each visit 
 | Matching a visit among 150 cleaners | 3.7 s | 0.8 s |
 
 With 60 people reading at once (no pause between their calls), none of 995 calls failed. The same run found that jobs paging through every company's
-visits stopped after their first page (`convex/sweepPages.test.ts`). Not fixed: `intelligence/api:observe` ran past
-Convex's one second for this company.
+visits stopped after their first page (`convex/sweepPages.test.ts`).
+
+`intelligence/api:observe` ran past Convex's one second for this company. It was not only a matter of size: a team short of
+people has up to 60 ways out tried on it, each a new forecast, and timed on one machine (not a running backend) 3 cleaners
+with 20 visits took 1.7 seconds and 150 with 200 took 38. Nearly all of it was reading the clock again for the same cleaners
+and days. Each is now read once (`teamTime`, `convex/intelligence/capacity.ts`): 0.02 and 0.05 seconds, with the same answers
+(`convex/intelligence/capacityScale.test.ts`).
 
 `convex/dispatchScale.test.ts` holds both under Convex's limits. The day has little room left at that size: anything
 more it reads for each visit has to be read for the day at once, or the day loaded in parts.
