@@ -62,10 +62,10 @@ export const view = statementQuery({
       to: localDateKey(Date.now(), tz),
       validUntil: localDateKey(link.expiresAt, tz),
       jobs,
-      payments: payments.map((p) => ({ id: p._id, amountCents: p.amountCents, method: METHOD_WORDS[p.method], status: p.status === "paid" ? "Paid" : "Started, not confirmed", on: p.paidOn ?? localDateKey(p.startedAt, tz), jobs: p.parts.length })),
+      payments: payments.map((p) => ({ id: p._id, amountCents: p.amountCents, method: METHOD_WORDS[p.method], status: p.provider?.state === "returned" ? "Came back, owed again" : p.status === "paid" ? "Paid" : "Started, not confirmed", on: p.paidOn ?? localDateKey(p.startedAt, tz), jobs: p.parts.length })),
       totals: {
         earnedCents: jobs.reduce((s, j) => s + (j.totalCents ?? 0), 0),
-        paidCents: payments.filter((p) => p.status === "paid").reduce((s, p) => s + p.amountCents, 0),
+        paidCents: payments.filter((p) => p.status === "paid" && p.provider?.state !== "returned").reduce((s, p) => s + p.amountCents, 0),
         onTheWayCents: payments.filter((p) => p.status === "started").reduce((s, p) => s + p.amountCents, 0),
         approvedUnpaidCents: jobs.filter((j) => j.state === "Approved, not paid yet").reduce((s, j) => s + (j.totalCents ?? 0), 0),
       },

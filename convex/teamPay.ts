@@ -583,6 +583,8 @@ export const cancelPayment = ownerMutation({
     const payment = await owned(ctx, args.paymentId);
     if (payment.status === "canceled") return { already: true };
     if (payment.status === "paid") throw userError("A confirmed payment can't be canceled. If it was recorded by mistake, add an adjustment on a future job and explain why.");
+    if (payment.provider?.adapter === "stripe_connect") throw userError("This is part of a bank transfer run. Cancel the run from Pay run; one already sent can't be canceled.");
+    if (payment.provider?.adapter === "stripe_ach") throw userError("Cancel the scheduled run in Team Pay before dispatch. Submitted ACH transfers must be reconciled with Stripe.");
     // A payout the provider may have sent can't be undone here: canceling it would make the jobs payable twice.
     if (payment.provider && payment.provider.state !== "reserved" && payment.provider.state !== "not_found") throw userError("This payout was sent to the provider. Check its status; a failed or returned payout makes the jobs owed again by itself.");
     const reason = args.reason.trim();
@@ -731,4 +733,3 @@ export const sendStatement = ownerMutation({
     return { status: message.status, problem: message.problem ?? null };
   },
 });
-
