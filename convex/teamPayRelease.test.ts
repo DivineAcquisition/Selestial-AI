@@ -45,8 +45,8 @@ async function payMethod(t: T, companyId: Id<"companies">, cleanerId: Id<"cleane
 }
 
 /** Journey 6: $350 and $230 approved and verified, $120 approved but its pay method isn't verified. */
-async function setup() {
-  const t = start();
+async function setup(limits = false) {
+  const t = start(limits);
   const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
   const ownerId = (await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!._id))!;
   const c1 = await dispatchCleaner(as, companyId, "Ana Lopez");
@@ -292,4 +292,60 @@ describe("Team Pay release", () => {
     // The reminder paid nothing.
     expect(await paymentsOf(s)).toEqual([]);
   });
+});
+
+describe("a busy company", () => {
+  /** More jobs like one already worked, each with its pay in this state. */
+  async function more(s: S, cleanerIds: Id<"cleaners">[], count: number, status: "approved" | "paid", at: (i: number) => number, extra: { tipCents?: number; tipsPaidCents?: number } = {}) {
+    for (let from = 0; from < count; from += 200)
+      await s.t.run(async (ctx) => {
+        const like = (await ctx.db.query("earnings").withIndex("by_company_cleaner", (q) => q.eq("companyId", s.companyId).eq("cleanerId", s.c1)).first())!;
+        const own = <R extends { _id: unknown; _creationTime: number }>(row: R) => Object.fromEntries(Object.entries(row).filter(([name]) => name !== "_id" && name !== "_creationTime")) as Omit<R, "_id" | "_creationTime">;
+        const job = own((await ctx.db.get(like.jobId))!);
+        for (let i = from; i < Math.min(from + 200, count); i += 1) {
+          const jobId = await ctx.db.insert("jobs", { ...job, startsAt: at(i), endsAt: at(i) + 2 * HOUR });
+          await ctx.db.insert("earnings", { ...own(like), jobId, cleanerId: cleanerIds[i % cleanerIds.length], status, jobStartsAt: at(i), totalCents: 1000, approved: { ...like.approved!, totalCents: 1000 }, ...extra });
+        }
+      });
+  }
+
+  it("still shows what was paid for this period, and a late tip, past hundreds of older paid jobs", async () => {
+    const s = await setup(true);
+    // Fifteen weeks of paid work before this period, one of them with a tip that came later.
+    await more(s, [s.c1, s.c2], 1400, "paid", (i) => JOB - 7 * 24 * HOUR - i * HOUR);
+    await more(s, [s.c2], 1, "paid", () => JOB - 8 * 24 * HOUR, { tipCents: 700, tipsPaidCents: 0 });
+    await more(s, [s.c1], 20, "paid", (i) => JOB + i * HOUR);
+    const view = await s.view();
+    expect(view.totals.periodCents).toBe(70000 + 20 * 1000);
+    expect(view.totals.readyCents).toBe(58000 + 700);
+    expect(view.contractors.find((w) => w.cleanerId === s.c1)!.items.filter((i) => i.state === "paid")).toHaveLength(20);
+  }, 60_000);
+
+  it("counts and pays everyone's approved work at once, under Convex's limits", async () => {
+    const s = await setup(true);
+    await more(s, [s.c1, s.c2], 1200, "approved", (i) => JOB - i * 60_000);
+    const team = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "all" });
+    // Three were approved before, Cam's among them.
+    expect(team.counts).toMatchObject({ approved: 1203, all: 1203 });
+    expect(team.totals.approvedUnpaidCents).toBe(70000 + 1200 * 1000);
+    expect(team.owed.find((row) => row.cleanerId === s.c1)).toMatchObject({ cents: 35000 + 600 * 1000, count: 601 });
+    expect(team.rows).toHaveLength(500);
+    const drawer = await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c1 });
+    expect(drawer.owedCents).toBe(35000 + 600 * 1000);
+    const done = await release(s, [s.c1, s.c2], "outside");
+    expect(done).toMatchObject({ recipients: 2, totalCents: 58000 + 1200 * 1000 });
+    expect((await s.view()).totals).toMatchObject({ readyCents: 0, inFlightCents: 58000 + 1200 * 1000 });
+  }, 60_000);
+
+  it("keeps a job owed since last year where it can be paid, and pays more than fifty jobs at once", async () => {
+    const s = await setup();
+    await more(s, [s.c1], 1, "approved", () => JOB - 200 * 24 * HOUR);
+    await more(s, [s.c1], 80, "approved", (i) => JOB - i * HOUR);
+    const { rows, owedCents } = await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c1 });
+    expect(owedCents).toBe(35000 + 81 * 1000);
+    const earningIds = rows.filter((row) => row.owedCents > 0).map((row) => row.id);
+    const { bindsTo } = await s.as.query(api.teamPay.paymentPreview, { companyId: s.companyId, cleanerId: s.c1, earningIds });
+    await s.as.mutation(api.teamPay.recordPayment, { companyId: s.companyId, cleanerId: s.c1, earningIds, method: "zelle", stage: "paid", paidOn: "2027-03-09", reference: null, note: null, confirmedPaid: true, bindsTo, clientKey: "client-key-many-0001" });
+    expect((await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c1 })).owedCents).toBe(0);
+  }, 60_000);
 });

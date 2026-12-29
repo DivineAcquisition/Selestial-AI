@@ -12,6 +12,7 @@ import { company as signedUp, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { defaultDefinition, type Definition } from "./lib/booking/definition";
+import { defaultSettings } from "./lib/booking/settings";
 import { mockEmailOutbox } from "./lib/email/provider";
 import { nextMonthly, nextWeekly, sendTimeWords } from "./lib/releases/schedule";
 
@@ -858,10 +859,10 @@ describe("a service notice", () => {
   const act = (id: string, extra = {}) => note(id, { category: "action_required", area: "booking", title: "Check what customers pay", body: "Forms that book instantly now take a payment.", steps: ["Open Booking rules.", "Choose what customers pay."], links: [{ label: "Open Booking rules", href: "/app/agents/sales/booking-forms?panel=rules" }], ...extra });
   type W = Awaited<ReturnType<typeof world>>;
   /** A published booking form, as the public page would read it. */
-  const form = (w: W, companyId: Id<"companies">, by: Id<"members">, behavior: Partial<Definition["behavior"]> = {}, extra: { status?: "published" | "draft"; own?: string | null } = {}) =>
+  const form = (w: W, companyId: Id<"companies">, by: Id<"members">, behavior: Partial<Definition["behavior"]> = {}, extra: { status?: "published" | "draft"; own?: string | null; services?: Partial<Definition["services"]> } = {}) =>
     w.t.run(async (ctx) => {
       const base = defaultDefinition("residential");
-      const definition = { ...base, services: { ...base.services, offered: [{ serviceKey: "home", displayName: "", blurb: "", benefits: [], badge: "", hidden: false, ...(extra.own === undefined ? {} : { paymentPolicyId: extra.own }) }] }, behavior: { ...base.behavior, ...behavior } } as Definition;
+      const definition = { ...base, services: { ...base.services, offered: [{ serviceKey: "home", displayName: "", blurb: "", benefits: [], badge: "", hidden: false, ...(extra.own === undefined ? {} : { paymentPolicyId: extra.own }) }], ...extra.services }, behavior: { ...base.behavior, ...behavior } } as Definition;
       const experienceId = await ctx.db.insert("bookingExperiences", { companyId, name: "Home cleaning", slug: `home-${Math.random()}`, kind: "residential", status: extra.status ?? "published", draft: definition, draftRevision: 1, draftSavedAt: 0, draftSavedBy: "Olive", publishedVersion: 1, publishedAt: 0, draftDiffers: false, createdBy: by, createdAt: 0, updatedAt: 0 });
       await ctx.db.insert("bookingExperienceVersions", { companyId, experienceId, version: 1, definition, hash: "x", publishedBy: by, publishedAt: 0 });
       return experienceId;
@@ -903,6 +904,37 @@ describe("a service notice", () => {
     expect(mail.text).toContain("because it changes how your account works. It isn’t product news.");
     expect(mail.text).not.toMatch(/unsubscribe/i);
     expect(Object.keys(mail.headers ?? {})).not.toContain("List-Unsubscribe");
+  });
+
+  it("counts what customers can book: not a hidden service, and two-visit offers while they are on sale", async () => {
+    const w = await world();
+    const service = (serviceKey: string, extra: { hidden?: boolean; paymentPolicyId?: string | null } = {}) => ({ serviceKey, displayName: "", blurb: "", benefits: [], badge: "", hidden: false, ...extra });
+    const offer = (extra: { hidden?: boolean; paymentPolicyId?: string | null } = {}) => ({ id: "two", name: "Deep clean, then a regular one", blurb: "", badge: "", hidden: false, first: { serviceKey: "deep" }, second: { serviceKey: "home" }, minDays: 7, maxDays: 14, ...extra });
+    const paid = service("home", { paymentPolicyId: "deposit" });
+    const settings = (over: { mode?: "capacity" | "request"; pairs?: boolean }) => ({ scheduling: { mode: over.mode ?? ("capacity" as const), noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 }, ...(over.pairs ? { capabilities: { pairs: true } } : {}) });
+    const add = async (name: string, services: Partial<Definition["services"]>, over: { mode?: "capacity" | "request"; pairs?: boolean } = {}) => {
+      const companyId = await w.company(name);
+      await form(w, companyId, await w.member(companyId, `${name}@x.test`, null), {}, { services });
+      await w.t.run(async (ctx) => ctx.db.insert("bookingSettings", { ...defaultSettings((await ctx.db.get(companyId))!), companyId, ...settings(over) } as never));
+    };
+    // Told: a service, or a two-visit offer on sale, that nobody chose a payment for.
+    await add("service", { offered: [paid, service("deep")] });
+    await add("offer", { offered: [paid], pairs: [offer()] }, { pairs: true });
+    await add("offer-own", { offered: [paid, service("deep", { paymentPolicyId: "deposit" })], pairs: [offer({ paymentPolicyId: null })] }, { pairs: true });
+    // Not told: nothing a customer sees is on the default, or nothing is ever charged.
+    await add("hidden-service", { offered: [paid, service("deep", { hidden: true })] });
+    await add("hidden-offer", { offered: [paid], pairs: [offer({ hidden: true })] }, { pairs: true });
+    await add("offers-off", { offered: [paid], pairs: [offer()] });
+    await add("offer-paid", { offered: [paid], pairs: [offer({ paymentPolicyId: "deposit" })] }, { pairs: true });
+    await add("all-hidden", { offered: [service("home", { hidden: true })] });
+    await add("preferred-times", { offered: [service("home")] }, { mode: "request" });
+    await w.open();
+    ship([act("pay")]);
+    const id = await w.service("pay");
+    expect(await w.hq.query(api.releases.audience, { editionId: id })).toMatchObject({ eligible: 3, excluded: 6 });
+    await w.approve(id);
+    await wait(w.t, HOUR);
+    expect(sentTo()).toEqual(["offer-own@x.test", "offer@x.test", "service@x.test"]);
   });
 
   it("isn't sent to an Owner who chose a payment, or whose address bounced, before it went", async () => {
