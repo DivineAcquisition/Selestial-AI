@@ -165,4 +165,19 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await runSteps(t, { "salesAgent:sweep": internal.salesAgent.sweep, "salesAgent:dueReminders": internal.salesAgent.dueReminders });
     expect(await asked(t, "salesFollowUps:due")).toContainEqual({ followUpId });
   });
+
+  it("goes on with Quality's blocked work once a company resumes, past a company that stays paused", async () => {
+    const t = start();
+    const [paused, resumed] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    await t.run(async (ctx) => {
+      await ctx.db.patch(paused.companyId, { pausedAgents: ["quality"], plan: "expand" });
+      await ctx.db.patch(resumed.companyId, { plan: "expand" });
+    });
+    const run = { kind: "completion_submitted" as const, status: "blocked" as const, attempts: 1, checked: [], found: [], next: [], queuedAt: NOW - DAY };
+    await rows(t, "qualityRuns", 200, (i) => ({ ...run, companyId: paused.companyId, key: `paused-${i}`, nextAttemptAt: NOW - 2 * DAY }));
+    const [runId] = await rows(t, "qualityRuns", 1, () => ({ ...run, companyId: resumed.companyId, key: "resumed", nextAttemptAt: NOW - DAY }));
+    await t.mutation(internal.qualityWork.sweep, {});
+    await runSteps(t, { "qualityWork:sweep": internal.qualityWork.sweep, "qualityWork:resumeBlocked": internal.qualityWork.resumeBlocked });
+    expect(await t.run((ctx) => ctx.db.get(runId!))).toMatchObject({ status: "queued" });
+  });
 });
