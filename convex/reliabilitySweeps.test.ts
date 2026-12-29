@@ -422,6 +422,22 @@ describe("one company whose record is broken", () => {
     expect(await t.run((ctx) => ctx.db.query("earnings").collect())).toMatchObject([{ companyId: bravo.companyId, jobId }]);
   });
 
+  it("doesn't stop payment reminders from being prepared for everyone else", async () => {
+    const t = start();
+    const [alpha, bravo] = await two(t);
+    const invoice = async (companyId: Id<"companies">, dueAt: number) => {
+      const customerId = await customerOf(t, companyId);
+      const [id] = await rows(t, "invoices", 1, () => ({ companyId, customerId, number: "INV-1", status: "open", lines: [], taxRateBps: 0, totals: { subtotalCents: 10000, discountCents: 0, taxCents: 0, totalCents: 10000, creditedCents: 0, paidCents: 0, refundedCents: 0, processingCents: 0, balanceCents: 10000 }, revision: 1, issuedAt: NOW - 30 * DAY, dueAt, createdAt: NOW, updatedAt: NOW }) as never);
+      return { id: id!, customerId };
+    };
+    const first = await invoice(alpha.companyId, NOW - 3 * DAY);
+    const second = await invoice(bravo.companyId, NOW - 2 * DAY);
+    await t.run((ctx) => ctx.db.delete(first.customerId));
+    await t.mutation(internal.financeMessages.sweep, {});
+    await eachAlone(t);
+    expect(await t.run((ctx) => ctx.db.query("financeMessages").collect())).toMatchObject([{ companyId: bravo.companyId, invoiceId: second.id, stage: "overdue_1", status: "draft" }]);
+  });
+
   /** Someone invited to apply three weeks ago whose link has closed. */
   const invited = async (t: T, companyId: Id<"companies">, invitedAt: number) => {
     const createdBy = (await t.run((ctx) => ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first()))!._id;

@@ -330,7 +330,7 @@ export const approveAll = ownerMutation({
 // meant invoices and drafts past them were never looked at, so each is read to the end in steps.
 export const sweep = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())), now: v.optional(v.number()) },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ prepared: number; setAside: number }> => {
     const now = args.now ?? Date.now();
     const page = await ctx.db
       .query("invoices")
@@ -339,7 +339,7 @@ export const sweep = internalMutation({
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.financeMessages.sweep, { cursor: page.continueCursor, now });
     const due = page.page;
     const settingsCache = new Map<string, boolean>();
-    let prepared = 0;
+    const invoiceIds: Id<"invoices">[] = [];
     for (const invoice of due) {
       let on = settingsCache.get(invoice.companyId);
       if (on === undefined) {
@@ -354,13 +354,32 @@ export const sweep = internalMutation({
       const drafts = await invoiceDrafts(ctx, invoice);
       // A later step already prepared (or skipped) makes this one unnecessary.
       const reached = drafts.some((row) => row.stage !== "invoice" && row.stage !== "manual" && SCHEDULE.indexOf(row.stage) >= SCHEDULE.indexOf(stage));
-      if (reached) continue;
-      const result = await prepareDraft(ctx, { invoice, stage, preparedBy: { kind: "selestial" }, actor: { kind: "system" } });
-      if (result.created) prepared += 1;
+      if (!reached) invoiceIds.push(invoice._id);
+    }
+    let prepared = 0;
+    try {
+      if (invoiceIds.length) prepared = await ctx.runMutation(internal.financeMessages.prepareReminders, { invoiceIds, now });
+    } catch {
+      // One invoice's trouble stays its own: each is tried again in a step of its own, where its error is seen.
+      for (const invoiceId of invoiceIds) await ctx.scheduler.runAfter(0, internal.financeMessages.prepareReminders, { invoiceIds: [invoiceId], now });
     }
     // Drafts waiting for the Owner are checked once per sweep, from its first step.
     const setAside = args.cursor ? 0 : await setAsideDrafts(ctx, now, null);
     return { prepared, setAside };
+  },
+});
+
+/** Prepares the reminder each of these invoices is due for, for the Owner to send. Returns how many were made. */
+export const prepareReminders = internalMutation({
+  args: { invoiceIds: v.array(v.id("invoices")), now: v.number() },
+  handler: async (ctx, args): Promise<number> => {
+    let prepared = 0;
+    for (const invoiceId of args.invoiceIds) {
+      const invoice = await ctx.db.get(invoiceId);
+      const stage = invoice?.status === "open" ? stageDue(invoice, args.now) : null;
+      if (invoice && stage && (await prepareDraft(ctx, { invoice, stage, preparedBy: { kind: "selestial" }, actor: { kind: "system" } })).created) prepared += 1;
+    }
+    return prepared;
   },
 });
 
