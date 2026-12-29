@@ -692,21 +692,24 @@ export async function afterSalesDecision(ctx: MutationCtx & MemberAccess, approv
 
 /** Expires lapsed holds, marks bookings whose time lapsed, and retries handoffs to Dispatch. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
-    await expireHolds(ctx, now);
-    for (const state of ["pending", "failed"] as const) {
-      const rows = await ctx.db
-        .query("bookings")
-        .withIndex("by_handoff", (q) => q.eq("handoff.state", state).lt("updatedAt", now - 60_000))
-        .take(50);
-      for (const booking of rows) {
-        if (booking.handoff.attempts < HANDOFF_TRIES) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
-        // Out of tries before anyone was ever told (bookings that stalled before the alert existed): one more try, which tells a person if it fails.
-        else if (booking.status === "confirmed" && !(await ctx.db.query("tasks").withIndex("by_company_key", (q) => q.eq("companyId", booking.companyId).eq("key", `booking-handoff:${booking._id}`)).first())) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
-      }
+  // A booking out of tries, or cancelled before its handoff, keeps its place in these lists: they are read to the end, a page at a time.
+  args: { state: v.optional(v.union(v.literal("pending"), v.literal("failed"))), cursor: v.optional(v.string()), asOf: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<null> => {
+    const now = args.asOf ?? Date.now();
+    const state = args.state ?? "pending";
+    if (args.state === undefined) await expireHolds(ctx, now);
+    const page = await ctx.db
+      .query("bookings")
+      .withIndex("by_handoff", (q) => q.eq("handoff.state", state).lt("updatedAt", now - 60_000))
+      .paginate({ cursor: args.cursor ?? null, numItems: 50 });
+    for (const booking of page.page) {
+      if (booking.status !== "confirmed") continue;
+      if (booking.handoff.attempts < HANDOFF_TRIES) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
+      // Out of tries before anyone was ever told (bookings that stalled before the alert existed): one more try, which tells a person if it fails.
+      else if (!(await ctx.db.query("tasks").withIndex("by_company_key", (q) => q.eq("companyId", booking.companyId).eq("key", `booking-handoff:${booking._id}`)).first())) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
     }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.bookings.sweep, { state, cursor: page.continueCursor, asOf: now });
+    else if (state === "pending") await ctx.scheduler.runAfter(0, internal.bookings.sweep, { state: "failed", asOf: now });
     return null;
   },
 });
