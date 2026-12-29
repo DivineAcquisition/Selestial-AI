@@ -11,7 +11,7 @@ company uses it. It is pure: no database, safe in the browser.
 - **An active text thread isn't introduced again.** With a message in the last 24 hours, a text starts with what it is
   about, without a greeting. After a quiet spell it says "Hi Dana, it's Alpha Cleaning.", because a text shows no sender
   name. Emails greet each time.
-- **The sender is the business or its assistant.** Never an invented person, an agent's job title, or a claim to be
+- **The sender is the business or its assistant.** Never a name nobody chose, an agent's job title, or a claim to be
   human. A name the company wrote itself (a signature, an owner's template, the person asking in chat) is allowed.
 - **"Is this a bot?" gets the true answer.** Sales says so and carries on. Care says so and passes the message to a
   person. Someone who asks Sales for a person goes to one, and the agent sends nothing.
@@ -20,6 +20,47 @@ company uses it. It is pure: no database, safe in the browser.
 - **A room count is said back once**, in the reply to the text that gave it, and never from a form or an import. An
   approved answer to their question comes first.
 
+## How messages read
+
+The owner's SMS playbook (December 28, 2026), as rules. Its own conversations are review cases in
+`lib/messaging/playbookFlows.test.ts`: the model replies must pass these rules and the robotic ones must not. They are
+never given to an agent.
+
+- **A name for the assistant, if the Owner gives one.** Settings, "Assistant's name" (`messaging.assistantName`). A first
+  message then says "this is Jess, Alpha Cleaning's assistant."; after a quiet spell, in a visit reminder (`{sender}`)
+  and in a payment text it is "it's Jess with Alpha Cleaning". Selestial never picks a name, "Is this a bot?" still gets
+  the true answer, and applicants and cleaners hear from the business.
+
+- **Short and plain.** One or two sentences, contractions, one question. `styleProblem` refuses stock phrases ("just
+  checking in", "Certainly!", "I'd be happy to assist"), pressure, dashes, markup, lists, emoji strings, texts over
+  420 characters and access codes. The rest is guidance in the runtime's prompt (`agents/runtime/prompt.ts`).
+- **One question at a time.** Sales asks for the next detail only. Bedrooms and bathrooms go together, and "3 and 2"
+  answers both.
+- **A pause, and one answer.** A text is read about 5.5 to 7.5 seconds after it arrives. Texts sent in pieces, each within
+  a minute of the last, are read together and answered once (`lib/messaging/replyPace.ts`; `REPLY_PAUSE_MS` changes it).
+  Emails are read at once.
+- **A long reply is two short texts.** An agent's Sales or Care reply that needs two segments goes as the answer, then the
+  question, about 1.3 seconds apart, when each fits in one segment (`lib/messaging/splitReply.ts`). A reply with a price,
+  a link, STOP or a signature stays whole, and so does anything a person wrote. The second waits until the provider took
+  the first, passes the same checks, and doesn't go if they wrote again. Quo and HighLevel conversations aren't split.
+- **Three reminders at most.** After a quote: the next day, three days later, then six more. The second asks whether they
+  went another way; the last closes kindly. A sequence saved with four sends three.
+- **Moving a visit.** Care offers two real openings, on different days when none was named, and says a plan's other
+  visits stay as they are. A short-notice change gives the reason: that time was held for them.
+- **Payment texts** say who they are from and which clean they are for, and get a little firmer. They never name a fee.
+- **Late or locked out.** The task a person gets has the words to send the client. Nothing goes by itself.
+
+### Visit reminders
+
+Two workflow templates (`lib/workflows/custom/templates.ts`); a company uses one of them, once it publishes it:
+
+- *Remind a customer of a visit*: one message, about 18 hours before, asking whether the visit is still good and how the
+  crew gets in. A plan's client is asked if the plan is the same as last time, a building's contact who lets the crew in.
+- *Remind a customer at each step*: a heads-up three days before a one-time visit, the day-before check, and one more that
+  morning only if they haven't answered.
+
+A workflow already published keeps its own words.
+
 ## Where it is enforced
 
 | Path | What happens |
@@ -27,7 +68,7 @@ company uses it. It is pure: no database, safe in the browser.
 | Sales' and Care's templates (`lib/sales/words.ts`, `lib/clientCare/words.ts`) | They follow the rules by construction. |
 | An AI rewording of a Sales draft (`words.ts#acceptWording`) | Used only if it keeps every figure, the link, the signature, STOP and the introduction, and adds none of its own. Otherwise the draft goes. |
 | AI in a workflow message (`lib/workflows/messageDesign.ts#aiTextProblem`) | Not used if it breaks a rule. The message falls back as for any other failed check. |
-| The agent runtime's send tools (`agents/tools/common.ts#sendProblem`) | The call is refused with the reason, before any approval or send, so the model can correct it. |
+| The agent runtime's send tools (`agents/tools/common.ts#sendProblem`) | The call is refused with the reason, before any approval or send, so the model can correct it. A fourth follow-up without an answer is refused too. |
 
 Words a person approved are sent as approved: the check runs when an agent proposes a message, not again when the
 approval is carried out. Messages already queued, and wording an owner wrote, are never changed.

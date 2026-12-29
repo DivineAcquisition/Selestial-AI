@@ -23,7 +23,8 @@ import { customerClaim } from "./lib/finance/outbox";
 import { afterCareMessage } from "./lib/retention/actions";
 import { careClaim } from "./lib/retention/outbox";
 import { afterQualityMessage, qualityClaim } from "./lib/quality/outbox";
-import { careReplyClaim } from "./lib/clientCare/outbox";
+import { careReplyClaim, lastClientMessageAt } from "./lib/clientCare/outbox";
+import { betweenTexts, splitReply } from "./lib/messaging/splitReply";
 import { afterCareReply } from "./lib/clientCare/steps";
 import { bookingClaim } from "./lib/booking/messages";
 import { statementClaim } from "./lib/finance/cleanerOutbox";
@@ -145,6 +146,12 @@ export const claim = internalMutation({
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
     if (!message || (message.status !== "queued" && message.status !== "held") || !message.to) return null;
+    // The second half of a reply: they wrote again before it went, so the agent reads that first. Nobody is told of a failure.
+    if (message.continues && (await wroteSince(ctx, message))) {
+      await ctx.db.patch(message._id, { status: "not_sent", problem: "They wrote again before the second half went, so it wasn't sent.", refusal: "overtaken", holdReason: undefined });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "overtaken" } });
+      return null;
+    }
     // Back from waiting for a paused provider: that wait is over, whatever is decided now.
     if (message.holdReason === "provider_paused") await ctx.db.patch(message._id, { holdReason: undefined });
     // A check with the provider (convex/lib/operations/reconcile.ts) goes only inside the provider's replay
@@ -440,6 +447,10 @@ export const claim = internalMutation({
       via = route.kind === "gmail" ? { connectionId: route.connectionId, address: route.address } : null;
       if (via) threadId = await threadFor(ctx, message, via.connectionId);
     }
+    // A long reply an agent wrote goes as two short texts (lib/messaging/splitReply.ts), from Selestial's own number only:
+    // Quo and HighLevel check a send by its words. The second half is kept on this row until this one has gone.
+    const halves = await halvesOf(ctx, message, body);
+    if (halves) body = halves[0];
     // Messaging billing, once the route is known: free (included, or the company's own Gmail), refused (no rate
     // for the route), held (funds, limits, billing unreachable; the message and its words are kept) or reserved.
     const sendIntent = await intentOf(ctx, message);
@@ -539,7 +550,7 @@ export const claim = internalMutation({
     // The provider is the one this send really uses, so its delivery reports find the message.
     const provider = channel === "email" ? (hlEmail ? "highlevel" : via ? "gmail" : (emailProvider()?.name ?? message.provider)) : quo ? "quo" : hl ? "highlevel" : (messagingProvider()?.name ?? message.provider);
     const attemptedAt = Date.now();
-    await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt, ...(message.firstAttemptedAt === undefined ? { firstAttemptedAt: message.attemptedAt ?? attemptedAt } : {}), ...(message.sentFingerprint === undefined ? { sentFingerprint: sentAs } : {}), provider, sentVia: provider, holdReason: undefined, refusal: undefined, ...(managed ? { sentFrom: managed.address, ...(managed.replyTo ? { replyTo: managed.replyTo } : {}) } : {}) });
+    await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt, ...(halves ? { body: halves[0], rest: halves[1] } : {}), ...(message.firstAttemptedAt === undefined ? { firstAttemptedAt: message.attemptedAt ?? attemptedAt } : {}), ...(message.sentFingerprint === undefined ? { sentFingerprint: sentAs } : {}), provider, sentVia: provider, holdReason: undefined, refusal: undefined, ...(managed ? { sentFrom: managed.address, ...(managed.replyTo ? { replyTo: managed.replyTo } : {}) } : {}) });
     if (managed && attempt === 1) {
       await countSend(ctx, message.companyId, (await ctx.db.get(message.companyId))?.timezone);
       if (managed.thread) await ctx.db.patch(managed.thread._id, { lastOutboundAt: attemptedAt, activityAt: attemptedAt, ...(managed.thread.sentFrom ? {} : { sentFrom: managed.address }), ...(managed.thread.subject ? {} : { subject: message.subject?.slice(0, 200) }) });
@@ -640,6 +651,7 @@ export const settle = internalMutation({
       await logStep(ctx, message, { type: "message.sent", data: { purpose: message.purpose, attempt: message.attempts } });
       if (result.delivered) await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
       if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "accepted");
+      await sendRest(ctx, message._id);
       // A delivery report that arrived before this settled is applied now instead of being lost.
       if (message.earlyReceipt && !result.delivered) {
         if (message.earlyReceipt.beforeCarrier || message.earlyReceipt.errorCode) await reconcileCharge(ctx, message._id, { errorCode: message.earlyReceipt.errorCode, beforeCarrier: message.earlyReceipt.beforeCarrier });
@@ -943,6 +955,45 @@ async function suppressProviderBlock(ctx: MutationCtx, message: Doc<"messages">,
 }
 
 /** What the workflows that sent a message are told when it won't go: the same as a refusal at claim. */
+/** The two texts a long reply goes as, or null when it goes as one. A retry keeps the halves it was given. */
+async function halvesOf(ctx: MutationCtx, message: Doc<"messages">, body: string): Promise<[string, string] | null> {
+  if ((message.channel ?? "sms") !== "sms" || (message.purpose !== "sales_reply" && message.purpose !== "client_care_reply")) return null;
+  // Only the words as they are kept: a body with a link made just now is never written to the row.
+  if (message.rest !== undefined || message.continues || message.reconcile || message.attempts > 0 || message.hasMedia || message.workflowRunId || message.invoiceId || body !== message.body) return null;
+  const intent = await intentOf(ctx, message);
+  if (intent.agent === undefined || intent.origin === "manual" || (await smsRouteFor(ctx, message.companyId, message.to ?? "")).kind !== "native") return null;
+  return splitReply(body);
+}
+
+/** Sends the second half of a split reply, once, as a message of its own: the policy, billing and receipts all apply to it. */
+async function sendRest(ctx: MutationCtx, messageId: Id<"messages">): Promise<void> {
+  const first = await ctx.db.get(messageId);
+  if (!first?.rest || !first.to) return;
+  await ctx.db.patch(first._id, { rest: undefined });
+  const now = Date.now();
+  const { companyId, purpose, channel, customerId, contactId, jobId, careRequestId, careStepId, opportunityId, salesLinks, agent, draftedBy, about, to, provider } = first;
+  const next = await ctx.db.insert("messages", { companyId, purpose, channel, customerId, contactId, jobId, careRequestId, careStepId, opportunityId, salesLinks, agent, draftedBy, about, to, provider, body: first.rest, continues: first._id, dedupeKey: `${first.dedupeKey}:rest`, status: "queued", attempts: 0, queuedAt: now });
+  const intent = await ctx.db
+    .query("sendIntents")
+    .withIndex("by_message", (q) => q.eq("messageId", first._id))
+    .first();
+  if (intent) {
+    const { _id, _creationTime, ...fields } = intent;
+    void _id;
+    void _creationTime;
+    await ctx.db.insert("sendIntents", { ...fields, messageId: next, at: now });
+  }
+  await ctx.scheduler.runAfter(betweenTexts(), internal.messaging.deliver, { messageId: next });
+}
+
+/** Whether the person has written since this was queued. */
+async function wroteSince(ctx: MutationCtx, message: Doc<"messages">): Promise<boolean> {
+  const opportunity = message.opportunityId ? await ctx.db.get(message.opportunityId) : null;
+  if (opportunity) return (opportunity.lastInboundAt ?? 0) > message.queuedAt;
+  const request = message.careRequestId ? await ctx.db.get(message.careRequestId) : null;
+  return request ? (await lastClientMessageAt(ctx, request)) > message.queuedAt : false;
+}
+
 async function afterNotSent(ctx: MutationCtx, message: Doc<"messages">, problem: string) {
   if (message.assignmentId && (message.purpose === "offer" || message.purpose === "backup_offer")) {
     const intent = await intentOf(ctx, message);
@@ -987,6 +1038,8 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
     if (args.outcome === "delivered") {
       await ctx.db.patch(message._id, { status: "delivered", deliveredAt: now, deliveryUnconfirmedAt: undefined });
       await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
+      // It wasn't known whether the first half went, and it did.
+      await sendRest(ctx, message._id);
       // Care keeps accepted and delivered apart on its step.
       if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
       await onNotice(ctx, message._id);

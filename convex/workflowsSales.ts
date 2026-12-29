@@ -22,7 +22,7 @@ import { currentQuote, view } from "./lib/sales/agentOpportunity";
 import { quoteService, quoteTotal } from "./lib/sales/agentQuotes";
 import { designedQuoteReminder, quoteReminderValues } from "./lib/sales/words";
 import { readProfile } from "./lib/compliance/profile";
-import { agentSender } from "./lib/messaging/sender";
+import { agentName, agentSender } from "./lib/messaging/sender";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { userError } from "./lib/errors";
 import { mayWorkflow } from "./lib/workflows/powers";
@@ -144,7 +144,7 @@ export const reminderPreview = companyQuery({
     const problem = quoteWordingProblem(args.message);
     const design = cleanDesign(args.message);
     const customer = await ctx.db.get(opportunity.customerId);
-    const voice = { company: await agentSender(ctx, ctx.company), tone: salesSettings(ctx.company).voice.tone, signature: salesSettings(ctx.company).voice.signature, firstContact: false, channel: opportunity.agent.channel };
+    const voice = { company: await agentSender(ctx, ctx.company), assistant: await agentName(ctx, ctx.company), tone: salesSettings(ctx.company).voice.tone, signature: salesSettings(ctx.company).voice.signature, firstContact: false, channel: opportunity.agent.channel };
     const input = { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil: shortDate(quote.expiresAt, ctx.company.timezone) };
     const example = problem ? undefined : design.mode === "personalize" ? { line: QUOTE_REMINDER_SPEC.fixtures.line } : design.mode === "instructions" ? { body: QUOTE_REMINDER_SPEC.fixtures.body } : undefined;
     const words = designedQuoteReminder(customer?.name ?? "", voice, input, problem ? undefined : design, example);
@@ -225,7 +225,7 @@ export const remove = deleteMutation({
 /** Runs every case against these settings and keeps the result. Sends, charges and changes nothing. */
 async function runTests(ctx: MutationCtx & MemberAccess, settings: QuoteFollowUpSettings, draft: Doc<"workflowDrafts"> | null) {
   const facts = await companyFacts(ctx, ctx.company);
-  const scenarios = quoteScenarios({ companyName: await agentSender(ctx, ctx.company), timezone: ctx.company.timezone, tone: facts.voice.tone, signature: facts.voice.signature, level: facts.level, quietHours: facts.quietHours, hours: facts.hours, playbookSteps: facts.playbookSteps, validDays: facts.validDays });
+  const scenarios = quoteScenarios({ companyName: await agentSender(ctx, ctx.company), assistant: await agentName(ctx, ctx.company), timezone: ctx.company.timezone, tone: facts.voice.tone, signature: facts.voice.signature, level: facts.level, quietHours: facts.quietHours, hours: facts.hours, playbookSteps: facts.playbookSteps, validDays: facts.validDays });
   const runs = scenarios.map((scenario) => simulateQuote(settings, scenario));
   const cases = runs.map((run) => ({ scenario: run.scenario, title: run.title, outcome: run.outcome.kind, words: run.outcome.words, passed: run.passed, broken: run.broken, texts: run.texts, segments: run.segments, costCents: run.costCents, ...(run.aiWrites ? { aiWrites: run.aiWrites } : {}) }));
   const { runId, passed } = await store.recordRun(ctx, DEF, settings, draft, cases);

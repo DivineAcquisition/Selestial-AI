@@ -461,6 +461,61 @@ describe("a plan payment that is processing", () => {
     expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
   });
 
+  it("never cancels a plan whose bank payment is settling, and tells staff it is", async () => {
+    const s = await lockedWithProcessingPayment();
+    await staffWith(s.t, { subject: "staff-billing", email: "billing@selestial.test", name: "Billing" }, ["billing.adjust"]);
+    const staff = s.t.withIdentity(person("staff-billing", { email: "billing@selestial.test" }));
+    const [row] = await staff.query(api.billingLock.lockedAccounts, {});
+    expect(row).toMatchObject({ processingSince: expect.any(Number) });
+    expect(await refusal(staff.mutation(api.billingLock.cancelForNonPayment, { id: row.id, note: "They stopped answering us" }))).toMatch(/still settling/);
+    await settle(s.t);
+    expect(billing.state.calls.some((call) => call.path === "/v1/billing.update")).toBe(false);
+  });
+
+  it.each([
+    { state: "paid", why: "whose payment Selestial was never told about" },
+    { state: "processing", why: "that started settling after staff looked" },
+  ])("asks Stripe before canceling, and keeps a plan that is $state ($why)", async ({ state }) => {
+    const s = await lockedWithProcessingPayment();
+    const invoice = s.stripe.state.invoices.get("in_plan_1")!;
+    // The bank returned the first payment, so the account is locked again.
+    vi.setSystemTime(Date.now() + DAY);
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 4 }));
+    await staffWith(s.t, { subject: "staff-billing", email: "billing@selestial.test", name: "Billing" }, ["billing.adjust"]);
+    const staff = s.t.withIdentity(person("staff-billing", { email: "billing@selestial.test" }));
+    const [row] = await staff.query(api.billingLock.lockedAccounts, {});
+    expect(row).toMatchObject({ processingSince: null });
+    if (state === "paid") invoice.status = "paid";
+    await staff.mutation(api.billingLock.cancelForNonPayment, { id: row.id, note: "They stopped answering us" });
+    await settle(s.t);
+    expect(billing.state.calls.some((call) => call.path === "/v1/billing.update")).toBe(false);
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
+    const [after] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
+    expect(after).toMatchObject(state === "paid" ? { resolution: "paid" } : { processingSince: expect.any(Number), cancelProblem: expect.stringMatching(/still settling/) });
+  });
+
+  it("shows staff a cancellation billing refused, and lets them ask again", async () => {
+    const s = await lockedWithProcessingPayment();
+    vi.setSystemTime(Date.now() + DAY);
+    s.stripe.state.invoices.get("in_plan_1")!.pi!.status = "requires_payment_method";
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 4 }));
+    await staffWith(s.t, { subject: "staff-billing", email: "billing@selestial.test", name: "Billing" }, ["billing.adjust"]);
+    const staff = s.t.withIdentity(person("staff-billing", { email: "billing@selestial.test" }));
+    await s.t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").withIndex("by_company_env", (q) => q.eq("companyId", s.companyId)).first())!;
+      await ctx.db.patch(account._id, { autumnPlanId: "operate_early" });
+    });
+    const ask = async () => {
+      const [row] = await staff.query(api.billingLock.lockedAccounts, {});
+      await staff.mutation(api.billingLock.cancelForNonPayment, { id: row.id, note: "They stopped answering us" });
+      await settle(s.t);
+      return staff.query(api.billingLock.lockedAccounts, {});
+    };
+    billing.state.refuseOnce.push("/v1/billing.update");
+    expect(await ask()).toEqual([expect.objectContaining({ cancelProblem: expect.stringMatching(/wasn't canceled/) })]);
+    expect(await ask()).toEqual([]);
+  });
+
   it("reinstates the account once Stripe says it is paid", async () => {
     const s = await lockedWithProcessingPayment();
     await deliver(s.t, invoiceEvent("invoice.paid", s.companyId, { attempt_count: 3, amount_remaining: 0 }));

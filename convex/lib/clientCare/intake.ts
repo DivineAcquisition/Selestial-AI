@@ -18,6 +18,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recipientsAt } from "../compliance/recipients";
 import { seal } from "../recruiter/secrets";
+import { replyPause } from "../messaging/replyPace";
 import { allow } from "../rateLimit";
 import { noteStatedWish } from "../retention/continuity";
 import { seriousReason } from "../retention/cases";
@@ -92,7 +93,7 @@ export async function receive(ctx: MutationCtx, input: Incoming): Promise<Receiv
   }
   if (!stale) {
     const runId = await ctx.db.insert("careRuns", { companyId: input.companyId, kind: "read", key: `read:${messageId}`, messageId, status: "queued", attempts: 0, queuedAt: Date.now() });
-    await ctx.scheduler.runAfter(0, internal.clientCareWork.read, { runId });
+    await ctx.scheduler.runAfter(replyPause(input.channel, messageId), internal.clientCareWork.read, { runId });
     if (company.pausedAgents.includes("customer-care")) await tellTeamWhilePaused(ctx, company._id, customer, input.text);
   }
   return { taken: true, messageId, customerId: customer._id, repeated: false };
@@ -152,8 +153,31 @@ function summaryOf(intent: Intent, authority: Authority): string {
   return `${SUMMARY[intent.category]}: "${words.replace(/\s+/g, " ").slice(0, 140)}"${authority.as === "contact" ? ` (${authority.name})` : ""}`;
 }
 
+const SAME_BREATH_MS = 60_000;
+
+/**
+ * They wrote again while this text waited to be read: it joins their next one, which is read as a whole. A text with
+ * access details is always read by itself, because what was withheld is sealed to its own row. True when it joined.
+ */
+export async function joinNext(ctx: MutationCtx, message: Doc<"careMessages">): Promise<boolean> {
+  if (message.channel !== "sms" || message.withheld) return false;
+  const next = (
+    await ctx.db
+      .query("careMessages")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", message.companyId).eq("customerId", message.customerId).gte("receivedAt", message.receivedAt))
+      .take(10)
+  ).find((row) => row._creationTime > message._creationTime && row.channel === "sms" && row.from === message.from && row.status === "queued");
+  if (!next || next.withheld || next.receivedAt - message.receivedAt > SAME_BREATH_MS) return false;
+  const text = `${message.readText ?? message.text}\n${next.readText ?? next.text}`;
+  if (text.length > KEEP) return false;
+  await ctx.db.patch(next._id, { readText: text });
+  await ctx.db.patch(message._id, { status: "skipped", note: "They were still writing. Read together with their next text." });
+  return true;
+}
+
 /** Puts one reading on the requests it belongs to and works each forward. Called once per message. */
-export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, message: Doc<"careMessages">, reading: Reading, options: { recordOnly: string | null }): Promise<string> {
+export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, row: Doc<"careMessages">, reading: Reading, options: { recordOnly: string | null }): Promise<string> {
+  const message = { ...row, text: row.readText ?? row.text };
   if (message.status !== "queued") return "Already read.";
   const customer = await ctx.db.get(message.customerId);
   if (!customer) return "The client no longer exists.";

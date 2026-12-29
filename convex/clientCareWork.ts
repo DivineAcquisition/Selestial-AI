@@ -23,7 +23,7 @@ import { onTriage } from "./lib/clientCare/triage";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { AGENT_PROFILES } from "./lib/departments";
-import { applyReading } from "./lib/clientCare/intake";
+import { applyReading, joinNext } from "./lib/clientCare/intake";
 import { careModel } from "./lib/clientCare/model";
 import { checkedReading, readByRule, type Reading } from "./lib/clientCare/read";
 import { isOpen } from "./lib/clientCare/requests";
@@ -83,6 +83,10 @@ export const begin = internalMutation({
       await finish(ctx, run, "skipped", "There was nothing to read.");
       return null;
     }
+    if (await joinNext(ctx, message)) {
+      await finish(ctx, run, "skipped", "They were still writing. Read together with their next text.");
+      return null;
+    }
     await ctx.db.patch(run._id, { status: "running", attempts: run.attempts + 1, startedAt: now, leaseUntil: now + LEASE });
     let executionId: Id<"aiExecutions"> | null = null;
     let billingNote: string | null = null;
@@ -93,7 +97,7 @@ export const begin = internalMutation({
       else billingNote = opened.message;
       if (executionId) await ctx.db.patch(run._id, { executionId });
     }
-    return { text: message.text, timezone: company!.timezone, receivedAt: message.receivedAt, executionId, billingNote };
+    return { text: message.readText ?? message.text, timezone: company!.timezone, receivedAt: message.receivedAt, executionId, billingNote };
   },
 });
 
@@ -109,9 +113,10 @@ export const apply = internalMutation({
       return null;
     }
     // Whatever came back is checked against the message and the rules again here, inside the transaction.
-    const rules = readByRule(message.text, message.receivedAt, company.timezone);
+    const text = message.readText ?? message.text;
+    const rules = readByRule(text, message.receivedAt, company.timezone);
     const given = args.reading as Reading | null;
-    const reading = given && Array.isArray(given.intents) && given.reader !== "rules" ? checkedReading(given, rules, message.text) : rules;
+    const reading = given && Array.isArray(given.intents) && given.reader !== "rules" ? checkedReading(given, rules, text) : rules;
     const result = await applyReading(ctx, company, message, reading, { recordOnly: await recordOnly(ctx, company) });
     await ctx.db.patch(run._id, { reader: reading.reader });
     await finish(ctx, (await ctx.db.get(run._id))!, "done", [result, ...args.notes].join(" "));

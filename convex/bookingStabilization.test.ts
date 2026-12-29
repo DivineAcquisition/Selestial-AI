@@ -14,6 +14,8 @@ import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { bookingClaim } from "./lib/booking/messages";
+import { invoiceForToken } from "./lib/finance/payLinks";
 import { setSquareTransportForTests } from "./lib/finance/square";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
@@ -222,14 +224,13 @@ describe("the service area", () => {
     await toAccepted(t, c, token);
     expect(await refusal(pay(t, token))).toContain("still checking that we serve this address");
 
-    // The geocoder is down: a request the team answers, with no charge and no visit.
+    // Until the map answers, nothing is paid. It is down, and so is the ZIP code lookup: the customer can still pay.
     answers.down = true;
     await giveDetails(t, token);
-    expect(await see(t, token)).toMatchObject({ areaLookup: { state: "pending" }, request: true });
-    await soon(t);
-    expect(await see(t, token)).toMatchObject({ areaLookup: { state: "not_found" }, request: true, requestWords: expect.stringContaining("confirming that we serve your address") });
+    expect(await see(t, token)).toMatchObject({ areaLookup: { state: "pending" }, request: true, payment: { required: false } });
     expect(await refusal(pay(t, token))).toBeTruthy();
-    expect(await t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: false });
+    await soon(t);
+    expect(await see(t, token)).toMatchObject({ outOfArea: false, areaPending: false, addressUnplaced: true, request: false, payment: { required: true } });
 
     // A slow answer for the first address never decides the second one.
     let release = () => {};
@@ -254,6 +255,85 @@ describe("the service area", () => {
     await soon(t);
     expect(await see(t, token)).toMatchObject({ outOfArea: true, outOfAreaPlace: "address", schedule: null });
     expect((await records(t, c.companyId)).invoices.every((i) => i.status === "void")).toBe(true);
+  });
+
+  describe("an address the map doesn't know", () => {
+    const OFFICE = { id: "main-office", label: "Main office", lat: 42.3584, lng: -71.0636, miles: 5 };
+    /** No address is ever found; the ZIP code's middle is `zip`. */
+    const map = (zip: { lat: string; lng: string } | "never answers") =>
+      vi.stubGlobal("fetch", async (url: string) => {
+        if (zip === "never answers") return new Promise<Response>(() => {});
+        return new Response(JSON.stringify(String(url).includes("tigerweb") ? { features: [{ attributes: { INTPTLAT: zip.lat, INTPTLON: zip.lng } }] } : { result: { addressMatches: [] } }));
+      });
+
+    it("is paid for and booked by its ZIP code, with the office asked to check it and the invoice sent", async () => {
+      const { t, c } = await alphaOnStripe();
+      await saveCoverage(c, { radii: [OFFICE] });
+      map({ lat: "+42.3570", lng: "-071.0640" });
+      const token = await startBooking(t, c);
+      await toAccepted(t, c, token);
+      await giveDetails(t, token);
+      await soon(t);
+      const id = await pay(t, token);
+      await paid(t, id);
+      const got = await records(t, c.companyId);
+      expect(got.jobs).toHaveLength(1);
+      expect(got.jobs[0]!.instructions).toContain("confirm it with the customer before the visit");
+      expect(got.payments).toMatchObject([{ status: "succeeded", amountCents: 3500 }]);
+      expect(got.invoices).toMatchObject([{ status: "open", jobId: got.jobs[0]!._id, totals: { paidCents: 3500, balanceCents: 10500 } }]);
+      const task = got.tasks.filter((x) => x.key?.startsWith("booking-address:"));
+      expect(task).toHaveLength(1);
+      expect(task[0]!.nextAction).toContain("cancel the visit and refund");
+      const sent = await t.run(async (ctx) => (await ctx.db.query("messages").collect()).find((m) => m.purpose === "booking_confirmation"));
+      expect(sent!.body).toContain("Your invoice, with what is paid and what is left:\n{invoice}");
+      // And the email that goes out carries a link that opens that very invoice, with the deposit on it.
+      const claimed = await t.run(async (ctx) => bookingClaim(ctx, sent!));
+      if ("problem" in claimed) throw new Error(claimed.problem);
+      expect(claimed.body).not.toMatch(/\{\w+\}/);
+      const link = claimed.body.match(/\/c\/pay\/(\S+)/)![1]!;
+      expect((await t.run(async (ctx) => invoiceForToken(ctx, link)))?._id).toBe(got.invoices[0]!._id);
+    });
+
+    it("is refused, with nothing to pay, when its ZIP code is far beyond the distance", async () => {
+      const { t, c } = await alphaOnStripe();
+      await saveCoverage(c, { radii: [OFFICE] });
+      map({ lat: "+34.0500", lng: "-118.2400" });
+      const token = await startBooking(t, c);
+      await toAccepted(t, c, token);
+      await giveDetails(t, token);
+      await soon(t);
+      expect(await see(t, token)).toMatchObject({ outOfArea: true, schedule: null });
+      expect(await refusal(pay(t, token))).toBeTruthy();
+    });
+
+    it("doesn't wait for a map service that never answers", async () => {
+      const { t, c } = await alphaOnStripe();
+      await saveCoverage(c, { radii: [OFFICE] });
+      map("never answers");
+      const token = await startBooking(t, c);
+      await toAccepted(t, c, token);
+      await giveDetails(t, token);
+      vi.advanceTimersByTime(10_001);
+      for (let i = 0; i < 500; i += 1) await Promise.resolve();
+      expect(await see(t, token)).toMatchObject({ request: false, addressUnplaced: true, payment: { required: true } });
+    });
+  });
+
+  it("records a payment whose notice from Stripe never came, though the customer closed the page", async () => {
+    const { t, c } = await alphaOnStripe();
+    const token = await startBooking(t, c);
+    await toAccepted(t, c, token);
+    await giveDetails(t, token);
+    const id = await pay(t, token);
+    stripe.settle(await intentOf(t, id), "succeeded");
+    vi.advanceTimersByTime(21 * 60_000);
+    await t.mutation(internal.financeStripe.reconcile, {});
+    await soon(t);
+    const got = await records(t, c.companyId);
+    expect(got.payments).toMatchObject([{ status: "succeeded", amountCents: 3500 }]);
+    expect(got.invoices).toMatchObject([{ totals: { paidCents: 3500, balanceCents: 10500 } }]);
+    // Paid while their time was still theirs, or handed to a person: never lost.
+    expect(["confirmed", "needs_attention"]).toContain(got.sessions[0]!.status);
   });
 
   it("never lets an empty or old list replace the saved ZIP codes", async () => {

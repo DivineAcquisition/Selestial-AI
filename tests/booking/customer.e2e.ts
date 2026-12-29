@@ -642,9 +642,18 @@ describe("bookings that take no payment", () => {
       answer = place.near;
       release();
       await page.getByLabel("Test card").waitFor();
+      gate = Promise.resolve();
+      // One the map doesn't know: the customer is asked to check it, and can still pay.
+      answer = null;
+      await page.getByRole("button", { name: "Go back" }).click();
+      await page.locator("#bk-line1").fill("9 Unmapped Way");
+      await page.getByRole("button", { name: /^(Continue|Save|Review)$/ }).first().click();
+      await page.getByText("Is this address right?").waitFor();
+      await page.getByLabel("Test card").waitFor();
+      expect(await page.getByRole("button", { name: "Send request" }).count()).toBe(0);
+      await shot(page, "address-unknown-390");
       // Another address, beyond the distance.
       answer = place.far;
-      gate = Promise.resolve();
       await page.getByRole("button", { name: "Go back" }).click();
       await page.locator("#bk-line1").fill("900 Faraway Blvd");
       await page.getByRole("button", { name: /^(Continue|Save|Review)$/ }).first().click();

@@ -27,8 +27,9 @@ export const SALES_DEFAULTS: Omit<SalesSettings, "firstBatchDecidedAt" | "revisi
   voice: { tone: "warm", signature: null },
   eligibility: { kinds: ["residential", "short_term_rental", "commercial"], textInquiries: true, commercialNeedsWalkthrough: true },
   answers: [],
-  // One day, then three days: two reminders and no more. A reply, a decline, an opt-out or a person stepping in ends them sooner.
-  followUp: { missingInfoHours: [24, 72], quoteHours: [48, 120], bookingHours: [24, 72] },
+  // After a quote: the next day, three days later, then six more, and no more than three. A reply, a decline, an opt-out or a
+  // person stepping in ends them sooner.
+  followUp: { missingInfoHours: [24, 72], quoteHours: [24, 72, 144], bookingHours: [24, 72] },
   discounts: { maxPercent: 0, reasons: [] },
   booking: { agreementRequired: false, deposit: { kind: "none" }, holdMinutes: 120, minimumNoticeHours: 24 },
   quotes: {
@@ -43,7 +44,7 @@ export const SALES_DEFAULTS: Omit<SalesSettings, "firstBatchDecidedAt" | "revisi
 /** Things that always go to a person, whatever the Playbook lists (the brief, section 7). */
 export const ALWAYS_ESCALATE = /\b(damage[ds]?|broke|broken|injur(y|ed|ies)|lawsuit|lawyer|attorney|sue|legal|dispute|chargeback|refund|complain(t|ing)?|theft|stolen|insurance claim)\b/i;
 
-export const LIMITS = { answers: 40, reminders: 4, keywords: 30, reasons: 10, maxDiscountPercent: 30, holdMinutes: 24 * 60, validDays: 90 } as const;
+export const LIMITS = { answers: 40, reminders: 3, keywords: 30, reasons: 10, maxDiscountPercent: 30, holdMinutes: 24 * 60, validDays: 90 } as const;
 
 export function salesSettings(company: Pick<Doc<"companies">, "sales">): SalesSettings {
   const stored = company.sales ?? {};

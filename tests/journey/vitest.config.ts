@@ -18,7 +18,7 @@ export default defineConfig({
     environment: "node",
     include: ["tests/journey/**/*.journey.ts"],
     globalSetup: ["tests/journey/build.ts"],
-    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts"],
+    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts", "tests/setupReplyPace.ts"],
     server: { deps: { inline: ["convex-test"] } },
     testTimeout: 180_000,
     hookTimeout: 60_000,

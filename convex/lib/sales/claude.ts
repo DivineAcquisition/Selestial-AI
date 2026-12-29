@@ -103,7 +103,7 @@ export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch
     name: "claude",
     async read(input: ReadInput): Promise<Reading> {
       const keys = input.requirements.map((row) => `- ${row.key}: ${row.label} (${row.type}${row.options ? `; one of ${row.options.map((option) => `"${option.value}" meaning ${option.label}`).join(", ")}` : ""})`).join("\n");
-      const context = `${input.lastAsked ? `The company last asked about: ${input.lastAsked}. A short reply is probably its answer.\n` : ""}${input.quoteOut ? "The customer has been sent a quote.\n" : "No quote has been sent yet, so the customer cannot be accepting one.\n"}`;
+      const context = `${input.lastAsked ? `The company last asked about: ${input.lastAsked}. A short reply is probably its answer.\n` : ""}${input.askedRooms ? "The company last asked how many bedrooms and bathrooms, in that order.\n" : ""}${input.quoteOut ? "The customer has been sent a quote.\n" : "No quote has been sent yet, so the customer cannot be accepting one.\n"}`;
       const prompt = `Read this message from a prospective customer.\n${context}Record a fact only for these keys, and only when the customer states it outright:\n${keys}\n<customer_message>\n${quote(input.text.slice(0, MESSAGE_CHARS))}\n</customer_message>`;
       const answer = await ask<ReadAnswer>(client, prompt, READ_SCHEMA, 2000);
       if (!answer) return readByRule(input);

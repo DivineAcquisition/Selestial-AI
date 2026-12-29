@@ -160,7 +160,7 @@ function gate(input: QuoteSnapshot, reading: Reading | null): QuoteDecision | nu
 
 function reminder(input: QuoteSnapshot, channel: "sms" | "email"): QuoteDecision {
   const quote = input.quote!;
-  const body = quoteReminder(input.firstName, voiceOf(input, channel), { service: quote.serviceName, totalCents: quote.totalCents, validUntil: shortDate(quote.expiresAt, input.timezone) });
+  const body = quoteReminder(input.firstName, voiceOf(input, channel), { service: quote.serviceName, totalCents: quote.totalCents, validUntil: shortDate(quote.expiresAt, input.timezone), ...(input.followUp ? { turn: { attempt: input.followUp.attempt, last: input.followUp.attempt >= input.followUp.maxAttempts } } : {}) });
   return base(input, "send_reminder", ["reminder_due"], { draft: body, channel, evidence: [{ kind: "record", ref: quote.ref, version: quote.revision }] });
 }
 
