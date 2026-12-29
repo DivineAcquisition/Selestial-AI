@@ -350,7 +350,12 @@ export const AGREEMENT_TOOLS: ChatTool[] = [
         const links = await ctx.db.query("agreementLinks").withIndex("by_company_record", (q) => q.eq("companyId", ctx.company._id).eq("table", args.linkTable as never).eq("recordId", args.linkId as string)).take(50);
         rows = (await Promise.all(links.map((l) => ctx.db.get(l.agreementId)))).filter((r): r is Doc<"agreements"> => Boolean(r));
       } else rows = await ctx.db.query("agreements").withIndex("by_company_updated", (q) => q.eq("companyId", ctx.company._id)).order("desc").take(200);
-      const found = rows.filter((r) => r.companyId === ctx.company._id && mayRead(ctx.role, r.access) && !r.archivedAt && (!args.docType || r.docType === args.docType) && (!args.view || matchesView(args.view as View, r, today, missingRequired(typeOf(r), r.terms, kitOf(r)).length))).slice(0, 25);
+      // A signer whose email never arrived counts here as it does on the front page, though the request is still open.
+      const lost = new Set<string>();
+      if (args.view === "failed")
+        for (const status of ["sent", "partially_signed"] as const)
+          for (const request of await ctx.db.query("agreementSignatureRequests").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(300)) if (request.signers.some((signer) => signer.status === "bounced")) lost.add(request.agreementId);
+      const found = rows.filter((r) => r.companyId === ctx.company._id && mayRead(ctx.role, r.access) && !r.archivedAt && (!args.docType || r.docType === args.docType) && (!args.view || matchesView(args.view as View, r, today, missingRequired(typeOf(r), r.terms, kitOf(r)).length, lost.has(r._id)))).slice(0, 25);
       return { status: "done", summary: `${found.length} agreement${found.length === 1 ? "" : "s"}`, data: { agreements: found.map((r) => ({ agreementId: r._id, title: r.title, type: DOC_TYPE_BY_KEY.get(r.docType)?.label ?? r.docType, workflow: r.workflow, lifecycle: lifecycleStatus(r, today), version: r.currentVersion })) }, link: { href: "/app/agreements/all", label: "All agreements" } };
     },
   },

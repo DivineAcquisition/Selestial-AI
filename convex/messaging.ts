@@ -33,6 +33,7 @@ import { bookingClaim } from "./lib/booking/messages";
 import { statementClaim } from "./lib/finance/cleanerOutbox";
 import { linkOrigin, linkPath, linkState, NO_LINK_ADDRESS, tokenFor } from "./lib/dispatch/links";
 import { recordEvent } from "./lib/events";
+import { afterSigningEmail } from "./lib/agreements/signingStore";
 import type { SendIntent } from "./lib/messaging/outbox";
 import { checkSend } from "./lib/messaging/policy";
 import { emailProvider, noticeEmailProvider } from "./lib/messaging/email";
@@ -750,6 +751,7 @@ export const settle = internalMutation({
     if (charge) await releaseCharge(ctx, charge._id, "The provider did not take the message, so nothing was charged.");
     await logStep(ctx, message, { type: result.bounced ? "message.bounced" : "message.failed", data: { purpose: message.purpose, attempts: message.attempts } });
     if (result.bounced) await suppressAfterProblem(ctx, message, "bounce", now);
+    await afterSigningEmail(ctx, message, "lost", result.problem);
     if (message.purpose === "member_notice") return void (await onNotice(ctx, message._id));
     if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
     else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "failed", problem: result.problem });
@@ -1051,6 +1053,7 @@ export async function fateKnown(ctx: MutationCtx, messageId: Id<"messages">): Pr
 }
 
 async function afterNotSent(ctx: MutationCtx, message: Doc<"messages">, problem: string) {
+  await afterSigningEmail(ctx, message, "lost", problem);
   if (message.assignmentId && (message.purpose === "offer" || message.purpose === "backup_offer")) {
     const intent = await intentOf(ctx, message);
     await ctx.scheduler.runAfter(0, internal.dispatchOps.offerTextRefused, { messageId: message._id, byAgent: intent.agent !== undefined });
@@ -1100,6 +1103,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       if (message.status === "unconfirmed") await fateKnown(ctx, message._id);
       // Care keeps accepted and delivered apart on its step.
       else if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      await afterSigningEmail(ctx, message, "delivered");
       await onNotice(ctx, message._id);
       return "delivered" as const;
     }
@@ -1117,6 +1121,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
     await ctx.db.patch(message._id, { status: "failed", failedAt: now, problem, ...(bounced ? { bouncedAt: now } : {}) });
     await logStep(ctx, message, { type: bounced ? "message.bounced" : suppressed ? "message.suppressed" : "message.failed", data: { purpose: message.purpose, attempts: message.attempts } });
     if (bounced || suppressed) await suppressAfterProblem(ctx, message, bounced ? "bounce" : "provider", now);
+    await afterSigningEmail(ctx, message, "lost", problem);
     if (errorCode === "40300" && (message.channel ?? "sms") === "sms") await suppressProviderBlock(ctx, message, now);
     if (message.purpose === "member_notice") await onNotice(ctx, message._id);
     if (message.purpose === "member_notice") return bounced ? ("bounced" as const) : ("failed" as const);

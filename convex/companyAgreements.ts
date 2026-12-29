@@ -21,17 +21,46 @@ import { nextQuestions, progress, sections as intakeSections } from "./lib/agree
 import { LEGAL_NOTICE, reviewNotes } from "./lib/agreements/legal";
 import { categoryValidator, partyValidator, termsValidator, workflowValidator } from "./lib/agreements/schema";
 import { signingStatus } from "./lib/agreements/signing";
-import { addLink, approve, archive, confirmAssumption, createAgreement, createAmendment, hasManualEdits, kitOf, lifecycleStatus, load, readiness, recordAnswers, removeLink, requestReview, saveVersion, setLifecycle, setSkipped, typeOf, unarchive, versionRow, withdrawApproval } from "./lib/agreements/store";
+import { addLink, approve, archive, confirmAssumption, createAgreement, createAmendment, hasManualEdits, kitOf, lifecycleStatus, load, readiness, recordAnswers, removeLink, renewForAnotherTerm, requestReview, saveVersion, setLifecycle, setSkipped, typeOf, unarchive, versionRow, withdrawApproval } from "./lib/agreements/store";
 import { kitFromTemplate, loadTemplate, reviewedVersion } from "./lib/agreements/templates";
-import { matchesView, VIEWS, VIEW_LABEL } from "./lib/agreements/views";
+import { byUrgency, renewalFacts, standingOf } from "./lib/agreements/standing";
+import { matchesTurn, matchesView, TURNS, VIEWS, VIEW_LABEL, type Turn } from "./lib/agreements/views";
 import { localParts } from "./lib/availability";
 
 const linkInput = v.object({ table: v.union(v.literal("customers"), v.literal("properties"), v.literal("cleaners"), v.literal("jobs"), v.literal("applications")), id: v.string() });
-const viewValidator = v.union(...VIEWS.map((view) => v.literal(view)));
+const viewValidator = v.union(...[...VIEWS, ...TURNS].map((view) => v.literal(view)));
 
 const todayOf = (company: Doc<"companies">) => localParts(Date.now(), company.timezone).day;
 
-/** A row for a list: no document text, no terms. */
+type ReadCtx = Parameters<Parameters<typeof companyQuery>[0]["handler"]>[0];
+type Request = Doc<"agreementSignatureRequests">;
+
+/** The signature request now open on each agreement, for a list: read by state, not one agreement at a time. */
+async function openRequests(ctx: ReadCtx): Promise<Map<string, Request>> {
+  const out = new Map<string, Request>();
+  for (const status of ["queued", "sent", "partially_signed"] as const)
+    for (const row of await ctx.db.query("agreementSignatureRequests").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(300)) out.set(row.agreementId, row);
+  return out;
+}
+
+const unreached = (request: Request | undefined) => Boolean(request?.signers.some((signer) => signer.status === "bounced"));
+
+/** Whose turn it is on one row, for the person asking. */
+const standingFor = (ctx: ReadCtx, row: Doc<"agreements">, today: string, request: Request | undefined) =>
+  standingOf(row, { today, answers: missingFor(row), signers: request?.signers, may: (capability) => (capability === "draft" ? mayDraft(ctx.role, row.access) : can(ctx.role, capability) && mayRead(ctx.role, row.access) && (row.access !== "restricted" || ctx.role === "owner")) });
+
+/** What it costs and how often, as the answers have it. Null where nobody has said. */
+function money(row: Pick<Doc<"agreements">, "terms">) {
+  const { pricePerVisitCents, monthlyTotalCents, fixedMonthlyFee, frequency } = row.terms;
+  return {
+    visitCents: typeof pricePerVisitCents === "number" ? pricePerVisitCents : null,
+    monthCents: typeof monthlyTotalCents === "number" && monthlyTotalCents > 0 ? monthlyTotalCents : null,
+    fixedFee: typeof fixedMonthlyFee === "string" ? fixedMonthlyFee : null,
+    frequency: typeof frequency === "string" ? frequency : null,
+  };
+}
+
+/** A row for a list: no document text, and of the answers only the price and how often. */
 function summary(row: Doc<"agreements">, today: string) {
   const type = DOC_TYPE_BY_KEY.get(row.docType);
   return {
@@ -56,7 +85,7 @@ function summary(row: Doc<"agreements">, today: string) {
   };
 }
 
-async function readableRows(ctx: Parameters<Parameters<typeof companyQuery>[0]["handler"]>[0], limit = 500): Promise<Doc<"agreements">[]> {
+async function readableRows(ctx: ReadCtx, limit = 500): Promise<Doc<"agreements">[]> {
   const classes = new Set(readableClasses(ctx.role));
   const rows = await ctx.db.query("agreements").withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(limit);
   return rows.filter((row) => classes.has(row.access));
@@ -109,13 +138,19 @@ export const overview = companyQuery({
   args: {},
   handler: async (ctx) => {
     const today = todayOf(ctx.company);
-    const rows = (await readableRows(ctx)).filter((row) => !row.archivedAt);
     const totalAll = await readableRows(ctx);
+    const rows = totalAll.filter((row) => !row.archivedAt);
+    const requests = await openRequests(ctx);
+    const card = (row: Doc<"agreements">) => ({ ...summary(row, today), money: money(row), standing: standingFor(ctx, row, today, requests.get(row._id)), signers: (requests.get(row._id)?.signers ?? []).map((s) => ({ role: s.role, name: s.name, status: s.status })) });
+    const cards = rows.map(card);
+    const mine = cards.filter((c) => matchesTurn("you", c.standing)).sort((a, b) => byUrgency(a, b));
+    const theirs = cards.filter((c) => matchesTurn("them", c.standing));
+    const signed = cards.filter((c) => matchesTurn("signed", c.standing));
     const out = VIEWS.map((view) => {
-      const matched = rows.filter((row) => matchesView(view, row, today, missingFor(row)));
+      const matched = rows.filter((row) => matchesView(view, row, today, missingFor(row), unreached(requests.get(row._id))));
       return { view, label: VIEW_LABEL[view], count: matched.length, items: matched.slice(0, 5).map((row) => summary(row, today)) };
     });
-    return { today, total: totalAll.filter((r) => !r.archivedAt).length, archived: totalAll.filter((r) => r.archivedAt).length, scanned: totalAll.length, capped: totalAll.length >= 500, views: out, canDraft: can(ctx.role, "draft"), signing: signingStatus() };
+    return { today, total: totalAll.filter((r) => !r.archivedAt).length, archived: totalAll.filter((r) => r.archivedAt).length, scanned: totalAll.length, capped: totalAll.length >= 500, views: out, canDraft: can(ctx.role, "draft"), signing: signingStatus(), you: { count: mine.length, items: mine.slice(0, 8) }, them: { count: theirs.length, items: theirs.slice(0, 3) }, signed: { count: signed.length, items: signed.slice(0, 3) } };
   },
 });
 
@@ -160,6 +195,9 @@ export const list = companyQuery({
       candidates = rows;
     } else candidates = await readableRows(ctx);
 
+    const requests = await openRequests(ctx);
+    const turn = TURNS.includes(args.view as Turn) ? (args.view as Turn) : null;
+    const named = turn ? undefined : (args.view as (typeof VIEWS)[number] | undefined);
     const rows = candidates.filter((row) => {
       if (!classes.has(row.access)) return false;
       if ((args.archived ?? false) !== (row.archivedAt !== undefined)) return false;
@@ -167,7 +205,8 @@ export const list = companyQuery({
       if (args.docType && row.docType !== args.docType) return false;
       if (args.workflow && row.workflow !== args.workflow) return false;
       if (args.lifecycle && lifecycleStatus(row, today) !== args.lifecycle) return false;
-      if (args.view && !matchesView(args.view, row, today, missingFor(row))) return false;
+      if (named && !matchesView(named, row, today, missingFor(row), unreached(requests.get(row._id)))) return false;
+      if (turn && !matchesTurn(turn, standingFor(ctx, row, today, requests.get(row._id)))) return false;
       const date = (row.lifecycle.effectiveOn ?? new Date(row.updatedAt).toISOString().slice(0, 10));
       if (args.from && date < args.from) return false;
       if (args.to && date > args.to) return false;
@@ -183,7 +222,7 @@ export const list = companyQuery({
     });
     const limit = Math.min(Math.max(Math.trunc(args.limit ?? 25), 1), 50);
     const offset = Math.max(Math.trunc(args.offset ?? 0), 0);
-    return { rows: rows.slice(offset, offset + limit).map((row) => summary(row, today)), total: rows.length, offset, limit, nextOffset: offset + limit < rows.length ? offset + limit : null, capped: !text && !args.link && candidates.length >= 500 };
+    return { rows: rows.slice(offset, offset + limit).map((row) => ({ ...summary(row, today), money: money(row), standing: standingFor(ctx, row, today, requests.get(row._id)) })), total: rows.length, offset, limit, nextOffset: offset + limit < rows.length ? offset + limit : null, capped: !text && !args.link && candidates.length >= 500 };
   },
 });
 
@@ -300,6 +339,11 @@ export const get = companyQuery({
       reviewNotes: reviewNotes(flags, state ?? undefined, current.terms),
       legalNotice: LEGAL_NOTICE,
       engagementMismatch,
+      standing: standingFor(ctx, agreement, today, requests.find((r) => ["queued", "sent", "partially_signed"].includes(r.status))),
+      money: money({ terms: current.terms }),
+      renewal: renewalFacts(agreement),
+      /** Its end is decided on the service contract it belongs to (convex/commercialBilling.ts), which keeps its own dates and reminders. */
+      renewsWithContract: (await ctx.db.query("contractRenewals").withIndex("by_agreement", (q) => q.eq("agreementId", agreement._id)).first()) !== null,
       capabilities: {
         manageRenewals: can(ctx.role, "manageRenewals"),
         archiveExport: can(ctx.role, "archiveExport"),
@@ -461,6 +505,20 @@ export const changeLifecycle = companyMutation({
   },
 });
 
+/**
+ * A person decides not to stand in the way of an agreement that renews itself: its dates move to the next term's end and
+ * the reminder to decide is closed. Only for one whose own words renew it. Anything else (a new price, a new length, an
+ * agreement that simply ends) is a new document both sides sign.
+ */
+export const letItRenew = companyMutation({
+  args: { agreementId: v.string(), /** The end date the person was looking at, so pressing twice never renews it twice. */ endsOn: v.string() },
+  handler: async (ctx, args) => {
+    const agreement = await load(ctx, args.agreementId);
+    await renewForAnotherTerm(ctx, agreement, args.endsOn);
+    return null;
+  },
+});
+
 export const archiveAgreement = companyMutation({
   args: { agreementId: v.string(), reason: v.string() },
   handler: async (ctx, args) => {
@@ -550,6 +608,10 @@ const EVENT_WORDS: Record<string, string> = {
   "agreement.amendment_started": "started an amendment or replacement",
   "agreement.commented": "added a review note",
   "agreement.renewal_reminder": "opened a renewal reminder task",
+  "agreement.renewal_kept": "let it renew for another term",
+  "agreement.address_fixed": "corrected a signer's email address and approved the version again",
+  "agreement.signer_signed": "recorded a signature",
+  "agreement.superseded": "marked it as replaced",
   "agreement_file.added": "added a file",
   "agreement_file.downloaded": "downloaded the original file",
 };

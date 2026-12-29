@@ -119,7 +119,7 @@ export function addMonths(iso: string, months: number): string {
   return target.toISOString().slice(0, 10);
 }
 
-const VISITS_PER_MONTH: Record<string, number> = { weekly: 52 / 12, "every two weeks": 26 / 12, "every four weeks": 13 / 12, monthly: 1 };
+const VISITS_PER_MONTH: Record<string, number> = { "five days a week": 260 / 12, "three times a week": 156 / 12, "twice a week": 104 / 12, weekly: 52 / 12, "every two weeks": 26 / 12, "every four weeks": 13 / 12, monthly: 1 };
 
 export function validate(type: DocType, terms: Terms, kit?: Kit): Validation {
   const errors: Issue[] = [];
