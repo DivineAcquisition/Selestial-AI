@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOKING_ENV } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, type T } from "../tests/harness";
-import { bookProtected, HOUR, moneyOf, PROTECT_ENV, soon, type Protected } from "../tests/protectionHarness";
+import { bookProtected, HOUR, PROTECT_ENV, soon, type Protected } from "../tests/protectionHarness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { payToken } from "./lib/finance/payLinks";
@@ -69,6 +69,12 @@ async function template(at: "scheduled" | "authorized") {
 }
 const bare = <D extends { _id: unknown; _creationTime: number }>({ _id, _creationTime, ...rest }: D) => (void _id, void _creationTime, rest);
 let copies = 0;
+/** The visit was done and a person closed it, written down without the review screen. */
+const reviewed = async (b: Protected, copies: { jobId: Id<"jobs"> }[]) =>
+  b.t.run(async (ctx) => {
+    const by = (await ctx.db.query("members").collect()).find((row) => row.companyId === b.c.companyId)!._id;
+    for (const copy of copies) await ctx.db.patch(copy.jobId, { status: "completed", completionReview: { decision: "closed", by, at: Date.now() } });
+  });
 /** Another customer's visit like it, with a hold of its own at the provider when there is one. */
 async function another(t: T, from: Snapshot, patch: { companyId?: Id<"companies"> } = {}) {
   copies += 1;
@@ -154,6 +160,7 @@ describe("two things racing, 50 times each", () => {
   async function race(name: string, at: "scheduled" | "authorized", first: (b: Protected, copy: Copy) => Promise<unknown>, second: (b: Protected, copy: Copy) => Promise<unknown>, after: (row: Awaited<ReturnType<typeof truth>>, b: Protected) => void) {
     const { b, from } = await template(at);
     const next = random(20261229);
+    const ends: Record<string, number> = {};
     for (let run = 0; run < RUNS; run += 1) {
       const copy = await another(b.t, from);
       const [one, two] = next() < 0.5 ? [first, second] : [second, first];
@@ -167,16 +174,19 @@ describe("two things racing, 50 times each", () => {
       await soon(b.t);
       await soon(b.t);
       try {
-        after(await truth(b.t, copy), b);
+        const row = await truth(b.t, copy);
+        ends[row.hold.state] = (ends[row.hold.state] ?? 0) + 1;
+        after(row, b);
       } catch (error) {
         throw new Error(`${name}, run ${run} of seed 20261229: ${(error as Error).message}`);
       }
     }
+    return ends;
   }
 
   it("collecting and cancelling the visit", async () => {
-    await race("collect/cancel", "authorized", async (b, copy) => {
-      await b.t.run((ctx) => ctx.db.patch(copy.jobId, { status: "completed", completionReview: { decision: "closed", by: b.c.memberId as never, at: Date.now() } }));
+    const ends = await race("collect/cancel", "authorized", async (b, copy) => {
+      await reviewed(b, [copy]);
       return b.t.mutation(internal.financeAutopay.run, { invoiceId: copy.invoiceId });
     }, async (b, copy) => {
       // A visit that is done can't be cancelled, so the other way money is let go: the Owner releases it.
@@ -187,6 +197,9 @@ describe("two things racing, 50 times each", () => {
       expect(row.taken).toBe(row.hold.state === "captured" ? 22500 : 0);
       expect(row.reserved).toBe(0);
     });
+    // Each side really wins some of the time, or this raced nothing.
+    expect(ends.captured).toBeGreaterThan(5);
+    expect(ends.released).toBeGreaterThan(5);
   });
 
   it("paying by link and collecting by itself", async () => {
@@ -233,10 +246,10 @@ describe("a worker lost at every boundary", () => {
       const path = kind === "authorize" ? /^POST \/v1\/payment_intents$/ : kind === "capture" ? /\/capture$/ : /\/cancel$/;
       if (at !== "claimed") stripe.state.losses.push({ path, when: at === "asked" ? "before" : "after" });
       if (kind === "authorize") {
-        await b.t.run((ctx) => ctx.db.patch(copy.holdId, { dueAt: Date.now() - 1 }));
+        vi.setSystemTime(due(b) + 1000);
         await b.t.mutation(internal.paymentHolds.lookAt, { holdId: copy.holdId });
       } else if (kind === "capture") {
-        await b.t.run((ctx) => ctx.db.patch(copy.jobId, { status: "completed", completionReview: { decision: "closed", by: b.c.memberId as never, at: Date.now() } }));
+        await reviewed(b, [copy]);
         await b.t.mutation(internal.financeAutopay.run, { invoiceId: copy.invoiceId });
       } else await b.c.as.mutation(api.paymentHolds.release, { companyId: b.c.companyId, holdId: copy.holdId, reason: "Paid another way.", askByLink: false });
       if (at === "claimed") {
@@ -301,19 +314,10 @@ describe("the sweep", () => {
       }
       return out;
     });
-    const before = NOW - 1;
-    let cursor: string | undefined;
-    let pages = 0;
-    // Page by page with the clock moving, as the scheduler runs them.
-    for (;;) {
-      const read: number = await b.t.mutation(internal.paymentHolds.sweep, { ...(cursor ? { cursor } : {}), before });
-      pages += 1;
-      vi.advanceTimersByTime(20);
-      await b.t.finishInProgressScheduledFunctions();
-      if (read < 100 || pages > 1) break;
-    }
+    // Asked once. Every later page is its own scheduled step, with the clock moving on in between.
+    await b.t.mutation(internal.paymentHolds.sweep, { before: NOW - 1 });
     for (let i = 0; i < Math.ceil(count / 100) + 3; i += 1) {
-      vi.advanceTimersByTime(20);
+      vi.advanceTimersByTime(60_000);
       await b.t.finishInProgressScheduledFunctions();
     }
     const states = await b.t.run(async (ctx) => Promise.all(ids.map(async (id) => (await ctx.db.get(id))!.state)));
@@ -333,13 +337,12 @@ describe("one company with 200 visits", () => {
     await b.t.run(async (ctx) => { for (const copy of copies) await ctx.db.patch(copy.holdId, { nextActionAt: Date.now() - 120_000 }); });
     await quiet(b.t, 10);
     vi.setSystemTime(b.startsAt + HOUR);
-    await b.t.run(async (ctx) => { for (const copy of copies) await ctx.db.patch(copy.jobId, { status: "completed", completionReview: { decision: "closed", by: b.c.memberId as never, at: Date.now() } }); });
+    await reviewed(b, copies);
     for (const copy of copies) await b.t.mutation(internal.financeAutopay.run, { invoiceId: copy.invoiceId });
     await quiet(b.t, 10);
     let paid = 0;
     for (const copy of copies) paid += (await truth(b.t, copy)).invoice.totals.paidCents;
     expect(paid).toBe(200 * 30000);
     expect(stripe.holdBooks().taken.reduce((a, x) => a + x, 0)).toBe(200 * 22500);
-    void moneyOf;
   });
 });
