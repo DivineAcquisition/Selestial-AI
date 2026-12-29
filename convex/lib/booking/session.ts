@@ -54,6 +54,8 @@ export type Loaded = {
   finance: { taxRateBps: number; taxLabel: string; taxable: Set<string> };
   /** The opening hours are offered while no ready cleaner has said when they work (`opensHours`). */
   openTeam: boolean;
+  /** Published before every form took a deposit, by a company that can't take a card yet: it takes requests, not free visits and not a checkout nobody can finish. */
+  unpayable: boolean;
   policy: PaymentPolicy | null;
   agreementRule: BookingAgreementRule | null;
   /** This page has terms for each service and state, and none are approved for this choice (or it isn't known yet). */
@@ -131,6 +133,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     finance: { taxRateBps: fin.taxRateBps ?? 0, taxLabel: fin.taxLabel, taxable: new Set(fin.taxableServiceIds) },
     policy,
     openTeam: opensHours(settings, policy),
+    unpayable: def.behavior.paymentPolicyId === null && policy !== null && policy.kind !== "none" && !online.ready,
     agreementRule,
     agreementGap,
     eligible,
@@ -164,6 +167,7 @@ export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote:
   if (L.def.behavior.mode === "estimate_request") return "estimate";
   if (L.def.behavior.mode === "walkthrough_request") return "walkthrough";
   if (L.agreementGap === "none_approved") return "agreement";
+  if (L.unpayable) return "unpayable";
   if (sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea)) return "size";
   const row = session.selection ? L.offered.find((r) => r.offered.serviceKey === session.selection!.serviceKey) : null;
   if (row) {
@@ -201,6 +205,7 @@ export const REQUEST_WORDS: Record<string, string> = {
   agreement: "The team confirms the terms for this service with you before it's booked.",
   size: "This property is larger than we price online, so we'll prepare a custom quote.",
   service: "This choice is set up by the team, so it's sent as a request.",
+  unpayable: "The team confirms this booking with you. Nothing is charged now.",
   answer: "One of your answers means the team needs to see the property first. They'll arrange a time with you.",
   preferred_time: "You chose a preferred time. The team confirms it with you.",
   area_check: "We're confirming that we serve your address. The team will reply to confirm your booking.",
@@ -276,7 +281,7 @@ export async function quoteFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Loa
 
 /** True when nothing about the mode or the size already makes this a request (the selected service is checked by the quote). */
 function requestReasonless(session: Doc<"bookingSessions">, L: Loaded): boolean {
-  return L.def.behavior.mode === "instant" && !sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea);
+  return L.def.behavior.mode === "instant" && !L.unpayable && !sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea);
 }
 
 export function customerName(session: Pick<Doc<"bookingSessions">, "contact">): string {
@@ -449,10 +454,10 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
     const promotionId = promotionUsable(spec, L.def.behavior.promotionId, date).ok ? L.def.behavior.promotionId : null;
     const input = quoteInputFor(spec, { home: session.home, selection: own ?? { serviceKey: row.service.key, addOns: [], answers: session.selection?.answers ?? {} }, postalCode: session.postalCode, date, promotionId });
     const blocked = instantBlocker(spec, own);
-    const policy = L.def.behavior.mode === "instant" && !blocked ? L.policy : null;
+    const policy = L.def.behavior.mode === "instant" && !blocked && !L.unpayable ? L.policy : null;
     const priced = price(spec, input, { taxRateBps: L.finance.taxRateBps, taxable: L.finance.taxable.has(row.service.key), policy });
     const q = priced.quote;
-    const request = L.def.behavior.mode !== "instant" ? REQUEST_WORDS[L.def.behavior.mode === "estimate_request" ? "estimate" : "walkthrough"] : blocked ? blocked : q.outcome === "walkthrough" ? "This property needs a walkthrough before a firm price." : q.outcome === "estimate" ? "This is an estimate. The team confirms the price." : null;
+    const request = L.def.behavior.mode !== "instant" ? REQUEST_WORDS[L.def.behavior.mode === "estimate_request" ? "estimate" : "walkthrough"] : blocked ? blocked : L.unpayable ? REQUEST_WORDS.unpayable : q.outcome === "walkthrough" ? "This property needs a walkthrough before a firm price." : q.outcome === "estimate" ? "This is an estimate. The team confirms the price." : null;
     out.push({
       serviceKey: row.service.key,
       serviceName: spec.name,

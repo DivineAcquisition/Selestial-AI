@@ -241,6 +241,8 @@ export async function acquireHold(
   const existing = await ctx.db
     .query("bookingHolds")
     .withIndex("by_company_session", (q) => q.eq("companyId", input.company._id).eq("sessionId", input.sessionId))
+    // Newest first: past twenty changes of mind, the oldest rows hid the live hold, which then kept its time from everyone.
+    .order("desc")
     .take(20);
   const mine = existing.filter((h) => h.status === "held");
   const supply = await loadSupply(ctx, input.company, span.startsAt - MINUTE, span.endsAt + MINUTE, { openTeam: input.openTeam, need: input.need });
@@ -257,6 +259,7 @@ export async function releaseHolds(ctx: MutationCtx, companyId: Id<"companies">,
   const holds = await ctx.db
     .query("bookingHolds")
     .withIndex("by_company_session", (q) => q.eq("companyId", companyId).eq("sessionId", sessionId))
+    .order("desc")
     .take(20);
   const now = Date.now();
   for (const hold of holds) if (hold.status === "held") await ctx.db.patch(hold._id, { status: "released", updatedAt: now });

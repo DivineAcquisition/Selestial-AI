@@ -303,6 +303,34 @@ describe("paid bookings with no active cleaner", () => {
   });
 });
 
+describe("a form published before every form took a deposit", () => {
+  const older = async (t: T, cards: boolean) => {
+    const c = await bookingCompany(t, { ...ALPHA, everyDay: true });
+    if (cards) await connectStripe(c, stripe, () => settle(t));
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("bookingSettings").collect()) await ctx.db.patch(row._id, { paymentPolicies: [] });
+      for (const row of await ctx.db.query("bookingExperienceVersions").collect()) await ctx.db.patch(row._id, { definition: { ...row.definition, behavior: { ...row.definition.behavior, paymentPolicyId: null } } });
+    });
+    return c;
+  };
+
+  it("takes the default deposit once cards are ready", async () => {
+    const t = start();
+    const token = await toCheckout(t, await older(t, true));
+    expect(await see(t, token)).toMatchObject({ request: false, payment: { required: true }, quote: { dueNowCents: 3500 } });
+  });
+
+  it("takes requests until then, so nobody is stuck at a checkout and no visit is made without its deposit", async () => {
+    const t = start();
+    const c = await older(t, false);
+    const token = await toCheckout(t, c);
+    expect(await see(t, token)).toMatchObject({ request: true, requestWords: expect.stringContaining("Nothing is charged now"), payment: { required: false }, offers: [{ dueNowCents: 0, request: expect.any(String) }] });
+    expect(await t.mutation(api.bookingSessions.sendRequest, { token })).toMatchObject({ ok: true });
+    const got = await records(t, c.companyId);
+    expect([got.jobs.length, got.payments.length, got.sessions[0]?.status]).toEqual([0, 0, "requested"]);
+  });
+});
+
 describe("a payment refunded before there is a visit", () => {
   /** The Owner's refund in Revenue, carried out by Stripe. */
   async function refund(t: T, c: BookingCompany, paymentId: Id<"payments">, amountCents: number) {

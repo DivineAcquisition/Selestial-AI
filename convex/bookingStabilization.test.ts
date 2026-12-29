@@ -556,6 +556,16 @@ describe("lost, late and repeated answers", () => {
     expect(got.invoices).toMatchObject([{ totals: { paidCents: 3500 } }]);
   });
 
+  it("holds one time for a customer who changes their mind thirty times", async () => {
+    const { t, c } = await alpha();
+    const token = await startBooking(t, c);
+    await toAccepted(t, c, token);
+    const { schedule } = await see(t, token);
+    const slots = (await t.query(api.bookingSessions.slots, { token, date: schedule!.date }))!.filter((s) => s.available).slice(0, 2);
+    for (let i = 0; i < 30; i += 1) expect(await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: slots[i % 2]!.startsAt }), `change ${i + 1}`).toMatchObject({ ok: true });
+    expect((await t.run((ctx) => ctx.db.query("bookingHolds").collect())).filter((h) => h.status === "held")).toHaveLength(1);
+  });
+
   it("keeps a time for someone on their way to pay, but not for as long as they keep asking", async () => {
     const { t, c } = await alphaOnStripe();
     const token = await startBooking(t, c);
