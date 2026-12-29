@@ -7,11 +7,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, giveDetails, records, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
-import { AREA, NOW, refusal, start, type T } from "../tests/harness";
+import { accept, ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, giveDetails, pickTime, records, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
+import { AREA, NOW, readyMessaging, refusal, start, type T } from "../tests/harness";
 import { agentSetup, flush, PROSPECT, quoteLink } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { mockEmails } from "./lib/messaging/email";
 import { localInstant } from "./lib/sales/cadence";
 
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -238,5 +239,90 @@ describe("a time is sold only when Dispatch could ask somebody for it", () => {
     await flush(s.t);
     expect((await s.opportunities())[0]).toMatchObject({ nextBy: "owner", nextAction: expect.stringContaining("No time in the next two weeks is open for this visit") });
     expect(s.textsTo(PROSPECT.phone).slice(before).join(" ")).not.toMatch(/choose a time/);
+  }, 60_000);
+});
+
+describe("Sales stops chasing a customer who has booked", () => {
+  /** Dana asked Sales by email and was asked for details; a reminder is planned. */
+  async function asked() {
+    process.env.EMAIL_PROVIDER = "mock";
+    process.env.MESSAGING_PROVIDER = "mock";
+    vi.setSystemTime(NOW + 4 * HOUR);
+    mockEmails.length = 0;
+    const t = start();
+    const c = await bookingCompany(t, ALPHA);
+    await readyMessaging(t, c.companyId, "Alpha Cleaning");
+    await t.run(async (ctx) => {
+      const profile = (await ctx.db.query("complianceProfiles").first())!;
+      await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });
+      const row = (await ctx.db.get(c.companyId))!;
+      await ctx.db.patch(c.companyId, { sales: { ...row.sales, firstBatchDecidedAt: Date.now() } });
+    });
+    for (const action of ["sales.reply_and_quote", "sales.follow_up", "sales.confirm_booking"]) await c.as.mutation(api.permissions.set, { companyId: c.companyId, action, level: "execute" });
+    const { opportunityId } = await c.as.mutation(api.salesInquiries.create, { companyId: c.companyId, name: "Dana Whitfield", email: "dana@example.com", phone: "(617) 555-0199", kind: "residential", serviceKey: c.serviceKey, inquiry: "House cleaning quote please", channel: "email", consent: { source: "verbal", note: "Asked for a quote by email." }, clientKey: "inquiry-0001" });
+    await flush(t);
+    const deal = async () => (await t.run((ctx) => ctx.db.get(opportunityId)))!;
+    const reminders = () => t.run((ctx) => ctx.db.query("salesFollowUps").collect());
+    expect((await reminders()).map((row) => [row.purpose, row.status])).toEqual([["missing_info", "scheduled"]]);
+    const chased = () => mockEmails.filter((mail) => mail.to === "dana@example.com" && /request with/.test(mail.subject)).length;
+    expect(chased()).toBe(1);
+    /** A working week goes by, with Sales looking again each day. */
+    const week = async () => {
+      for (let day = 0; day < 6; day += 1) {
+        vi.setSystemTime(Date.now() + 24 * HOUR);
+        await t.mutation(internal.salesAgent.sweep, {});
+        await flush(t);
+      }
+    };
+    return { t, c, deal, reminders, chased, week, customerId: (await deal()).customerId! };
+  }
+
+  // Before the repair Dana was emailed twice more for the details of a clean she had already booked, and Sales told the Owner she never answered.
+  it.each([["with the same email", "dana@example.com"], ["with another email and the same phone and name", "dana.w@example.com"]])("when they book on the booking page %s", async (_how, email) => {
+    const s = await asked();
+    const token = await startBooking(s.t, s.c);
+    await toAccepted(s.t, s.c, token, { email });
+    await giveDetails(s.t, token);
+    expect(await s.t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
+    await flush(s.t);
+    expect((await s.reminders()).map((row) => row.status)).toEqual(["stopped"]);
+    // The request isn't closed for them: whether the visit covers it is a person's to say.
+    expect(await s.deal()).toMatchObject({ stage: "qualifying", nextBy: "owner", nextAction: expect.stringMatching(/^Dana Whitfield booked a visit for Tue, Mar 2 at 8:00 AM on the booking page\. If that is what they asked for here, close this request\./) });
+    await s.week();
+    expect(s.chased()).toBe(1);
+  }, 60_000);
+
+  it("when the office books the visit itself", async () => {
+    const s = await asked();
+    const propertyId = await s.c.as.mutation(api.properties.create, { companyId: s.c.companyId, customerId: s.customerId, kind: "home", address: ADDRESS });
+    await s.c.as.mutation(api.jobs.create, { companyId: s.c.companyId, customerId: s.customerId, propertyId, serviceType: "standard", scope: "Standard clean", priceCents: 14000, startsAt: localInstant("2027-03-09", 9 * 60, TZ), endsAt: localInstant("2027-03-09", 11 * 60, TZ) });
+    expect((await s.reminders()).map((row) => row.status)).toEqual(["stopped"]);
+    await s.week();
+    expect(s.chased()).toBe(1);
+  }, 60_000);
+
+  it("when the office books them through a booking of its own", async () => {
+    const s = await asked();
+    const propertyId = await s.c.as.mutation(api.properties.create, { companyId: s.c.companyId, customerId: s.customerId, kind: "home", address: ADDRESS });
+    const draftId = await s.c.as.mutation(api.sales.startDraft, { companyId: s.c.companyId, mode: "booking", customerId: s.customerId, propertyId, bookingKind: "one_time" });
+    const { revision } = await s.c.as.mutation(api.sales.saveDraft, { companyId: s.c.companyId, draftId, revision: 0, body: { service: { key: s.c.serviceKey, input: { bedrooms: 2, bathrooms: 1 } }, schedule: { date: "2027-03-09", arrivalMinute: 9 * 60, windowMinutes: 60 }, payment: { policy: "after_service" } } });
+    await request(s.c, { draftId, revision });
+    await flush(s.t);
+    expect((await s.reminders()).map((row) => row.status)).toEqual(["stopped"]);
+    await s.week();
+    expect(s.chased()).toBe(1);
+  }, 60_000);
+
+  it("and keeps reminding somebody else", async () => {
+    const s = await asked();
+    const token = await startBooking(s.t, s.c);
+    await s.t.mutation(api.bookingSessions.setContact, { token, firstName: "Sam", lastName: "Okafor", email: "sam@example.com", phone: "(617) 555-0142", textOk: false });
+    await s.t.mutation(api.bookingSessions.setHome, { token, bedrooms: 2, bathrooms: 1, halfBaths: 0 });
+    await s.t.mutation(api.bookingSessions.selectService, { token, serviceKey: s.c.serviceKey, addOns: [], answers: {} });
+    await pickTime(s.t, token);
+    await accept(s.t, token);
+    await giveDetails(s.t, token);
+    expect(await s.t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
+    expect((await s.reminders()).map((row) => row.status)).toEqual(["scheduled"]);
   }, 60_000);
 });

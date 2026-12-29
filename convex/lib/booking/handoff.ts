@@ -43,7 +43,9 @@ import { addressLine, addressUnplaced, customerName, finishReason, load, openTea
 import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
+import { clock, dayName } from "../time";
 import { phoneKeyOf } from "../compliance/recipients";
+import { bookedAnotherWay } from "../sales/agentOpportunity";
 
 const SYSTEM: Actor = { kind: "system" };
 const MINUTE = 60_000;
@@ -373,6 +375,12 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
       actor: SYSTEM,
     });
   }
+  // A request Sales is working for the same person: this customer, or one with the same phone and name (sales/intake.ts).
+  const phoneKey = phoneKeyOf(session.contact?.phone);
+  const alike = phoneKey
+    ? (await ctx.db.query("customers").withIndex("by_company_phone_key", (q) => q.eq("companyId", session.companyId).eq("phoneKey", phoneKey)).take(20)).filter((row) => sameLine(row.name, customerName(session)))
+    : [];
+  await bookedAnotherWay(ctx, { companyId: session.companyId, customerIds: [customerId, ...alike.map((row) => row._id)], words: `${customerName(session) || "The customer"} booked a visit for ${dayName(first.startsAt, L.company.timezone)} at ${clock(first.startsAt, L.company.timezone)} on the booking page`, actor: SYSTEM });
   // Dispatch looks at each new visit in this same step, as it does for any visit.
   await coverJob(ctx, jobId);
   if (second) await coverJob(ctx, second._id);

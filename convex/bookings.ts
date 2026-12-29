@@ -54,7 +54,7 @@ import { cancelStartedPayments } from "./finance";
 import { optionalText } from "./lib/text";
 import { setMilestone } from "./sales";
 import { agentBookingConfirmed } from "./lib/sales/agentBooking";
-import { SALES, view, type Opp } from "./lib/sales/agentOpportunity";
+import { bookedAnotherWay, SALES, view, type Opp } from "./lib/sales/agentOpportunity";
 import { internalMutation } from "./_generated/server";
 import { customerFacingName } from "./lib/booking/settings";
 import { greetingName } from "./lib/greeting";
@@ -450,6 +450,7 @@ export const handoff = internalMutation({
       await setMilestoneSystem(ctx, booking, "service_activated");
       const customer = (await ctx.db.get(booking.customerId))!;
       const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
+      await bookedAnotherWay(ctx, { companyId: company._id, customerIds: [customer._id], words: `The office booked a visit for ${customer.name} on ${when}`, except: booking.opportunityId, actor: { kind: "system" } });
       const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
       await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${await customerFacingName(ctx, company)} for ${when}. Anything we should know about pets, parking or getting in? If your plans change, just reply.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
     } catch (caught) {

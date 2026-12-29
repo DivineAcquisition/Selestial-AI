@@ -30,9 +30,11 @@ import { onVisitEnded } from "./lib/quality/requests";
 import { onReturned } from "./lib/quality/workflow";
 import { businessSettingsOf, checkArea, checkHours } from "./lib/settings/business";
 import { visitFinished } from "./lib/finance/savedCard";
+import { bookedAnotherWay } from "./lib/sales/agentOpportunity";
 import { ACTIVE_ASSIGNMENT, assertChange, JOB_CHANGES, jobStatusValidator, type JobStatus } from "./lib/statuses";
 import { liveTaskByKey, setTaskState } from "./lib/taskState";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
+import { clock, dayName } from "./lib/time";
 
 export { coverageOf, type Coverage };
 export { createVisitArgs };
@@ -96,7 +98,12 @@ export const get = companyQuery({
 export const create = companyMutation({
   fullPlan: true,
   args: createVisitArgs,
-  handler: async (ctx, args) => createVisit(ctx, byMember(ctx), args),
+  handler: async (ctx, args) => {
+    const jobId = await createVisit(ctx, byMember(ctx), args);
+    const [job, customer] = [(await ctx.db.get(jobId))!, await ctx.db.get(args.customerId)];
+    await bookedAnotherWay(ctx, { companyId: ctx.companyId, customerIds: [args.customerId], words: `The office booked a visit for ${customer?.name ?? "the customer"} on ${dayName(job.startsAt, ctx.company.timezone)} at ${clock(job.startsAt, ctx.company.timezone)}`, actor: byMember(ctx) });
+    return jobId;
+  },
 });
 
 /**
