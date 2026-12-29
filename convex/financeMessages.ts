@@ -21,7 +21,7 @@ import { basisOf, defaultChannel, invoiceDrafts, LAST_STEP_AFTER_DAYS, noLongerN
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { amountRequested, STATE_WORDS, invoiceState } from "./lib/finance/invoiceState";
 import { dollars } from "./lib/finance/money";
-import { addressFor, canSend, invoiceMessages, queueCustomerMessage, type Channel } from "./lib/finance/outbox";
+import { addressFor, canSend, FINANCE_DRAFT, invoiceMessages, queueCustomerMessage, type Channel } from "./lib/finance/outbox";
 import { settingsOf, settingsRow } from "./lib/finance/settings";
 import { STAGE_WORDS } from "./lib/finance/templates";
 import { isEmail } from "./lib/text";
@@ -287,7 +287,7 @@ async function approveOne(ctx: MutationCtx & MemberAccess, draftId: Id<"financeM
     subject: draft.subject,
     body: draft.body,
     replyTo,
-    dedupeKey: `finance:${draft._id}`,
+    dedupeKey: `${FINANCE_DRAFT}${draft._id}`,
     actor: byMember(ctx),
   });
   await ctx.db.patch(draft._id, { status: "approved", approvedBy: ctx.member._id, approvedAt: now, messageId: message._id, updatedAt: now });
