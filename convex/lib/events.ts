@@ -47,7 +47,7 @@ const OBJECTIVE_EVENTS: Record<string, string> = {
 };
 export async function recordEvent(
   ctx: MutationCtx,
-  event: { companyId: Id<"companies">; type: string; actor: Actor; subject: Subject; data?: EventData },
+  event: { companyId: Id<"companies">; type: string; actor: Actor; subject: Subject; data?: EventData; /** A stranger's own click: the agent's run starts right after it, not in it (agents/triggers/events.ts). */ runAfter?: boolean },
 ): Promise<Id<"events">> {
   const id = await ctx.db.insert("events", {
     companyId: event.companyId,
@@ -83,7 +83,7 @@ export async function recordEvent(
   await trackShared(ctx, { id, companyId: event.companyId, type: event.type, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   await noticeSubscriptions(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // Where the Owner turned the agent runtime on, an event in an agent's lane starts or joins its run (convex/agents/triggers/events.ts).
-  if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject });
+  if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject }, event.runAfter);
   // The company's own published workflows start on, and listen to, what happens to their records (lib/workflows/custom/runner.ts).
   await noticeCustomWorkflows(ctx, { id, companyId: event.companyId, type: event.type, subject: event.subject, data: event.data });
   // A change in what an objective measures checks its active objectives now rather than at the sweep (convex/objectives.ts).

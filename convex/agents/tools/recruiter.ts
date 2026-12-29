@@ -19,6 +19,7 @@ import { runTool, type ToolName } from "../../lib/recruiter/tools";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { footer } from "../../lib/recruiter/words";
 import { sendClarification } from "../../lib/recruiter/match/clarify";
+import { isLive, routeOf } from "../../lib/recruiter/match/route";
 import { ASK_INPUT, askLines, toAsk } from "../../lib/chat/screeningTools";
 import type { ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
 import { claimedBy } from "../../lib/workflows/custom/claims";
@@ -52,6 +53,8 @@ async function applicantSend(ctx: ToolCtx, applicationId: unknown, words: string
   if (!application || !isActive(application)) return refuse("Applicant message", "There is no open application with that id.");
   const applicant = await ctx.db.get(application.applicantId);
   if (!applicant || applicant.redactedAt || applicant.doNotContact) return refuse("Applicant message", "This applicant can't be contacted.");
+  // The role's hiring path asks for what's missing and sends the offer itself, as the Owner approved it. One of them writes, not both.
+  if (isLive(await routeOf(ctx, application._id))) return refuse("Applicant message", "They are on the role's hiring path, which writes to them itself. Leave it to the path, or ask a person.");
   // A text goes only to the number the applicant agreed to be texted at.
   const to = channel === "sms" ? (applicant.smsConsent ? `+${applicant.smsConsent.phone}` : null) : application.contact.bouncedAt ? null : application.contact.address;
   const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "applicant", id: applicant._id }, category: "recruiting", words, voice: { signedAs: recruiterSettings(ctx.company).fromName } });

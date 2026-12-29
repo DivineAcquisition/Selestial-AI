@@ -7,6 +7,7 @@
  * The goal names the record; the agent reads it with its own tools, which return anything a customer, applicant,
  * cleaner or prospect wrote as untrusted data.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { staffing } from "../../lib/dispatch/crew";
@@ -114,9 +115,19 @@ export async function runForVisitInRange(ctx: MutationCtx, company: Doc<"compani
   return run !== null && run.outcome !== "duplicate";
 }
 
-export async function runForEvent(ctx: MutationCtx, event: { id: Id<"events">; companyId: Id<"companies">; type: string; actor: Actor; subject: { table: string; id: string } }): Promise<void> {
+type RunEvent = { id: Id<"events">; companyId: Id<"companies">; type: string; actor: Actor; subject: { table: string; id: string } };
+/**
+ * `after`: the run starts in a change of its own, right after this one. For what a stranger's own click records: starting a
+ * run reads and writes what every run of the company does (the day's counts, its plan), so inside the click, several people
+ * applying at once undid each other and most were shown an error. It is scheduled with the click, so it is never lost.
+ */
+export async function runForEvent(ctx: MutationCtx, event: RunEvent, after = false): Promise<void> {
   const trigger = EVENT_TRIGGERS[event.type];
   if (!trigger) return;
+  if (after) {
+    await ctx.scheduler.runAfter(0, internal.agents.triggers.after.start, { eventId: event.id });
+    return;
+  }
   // What the agent itself did never wakes it again.
   if (event.actor.kind === "agent" && event.actor.agent === trigger.agent) return;
   if (await tooEarly(ctx, event)) return;
