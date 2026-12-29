@@ -45,6 +45,8 @@ import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
 import { agentConsult, workContext } from "./lib/knowledge/use";
 import { writeQuoteReminder } from "./workflowWriting";
+import { workflowHeld } from "./lib/dispatch/coverRule";
+import { followUpOwnedBy } from "./lib/workflows/ownership";
 
 const MINUTE = 60_000;
 const MAX_ATTEMPTS = 3;
@@ -351,7 +353,12 @@ export const dueReminders = internalMutation({
       .query("salesFollowUps")
       .withIndex("by_status_due", (q) => q.eq("status", "scheduled").lt("dueAt", args.asOf - 2 * MINUTE))
       .paginate({ cursor: args.cursor ?? null, numItems: 100 });
-    for (const followUp of page.page) if (await reminderComing(ctx, followUp)) await ctx.scheduler.runAfter(0, internal.salesFollowUps.due, { followUpId: followUp._id });
+    for (const followUp of page.page) {
+      // Nothing to start while Sales is paused or its workflow is on hold: the first run after that finds it here.
+      const company = await ctx.db.get(followUp.companyId);
+      if (!company || company.pausedAgents.includes("sales") || (followUpOwnedBy(company, followUp) && workflowHeld(company, "sales.quote_follow_up"))) continue;
+      if (await reminderComing(ctx, followUp)) await ctx.scheduler.runAfter(0, internal.salesFollowUps.due, { followUpId: followUp._id });
+    }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.salesAgent.dueReminders, { asOf: args.asOf, cursor: page.continueCursor });
     return null;
   },
