@@ -806,6 +806,35 @@ export const noteCheckout = ownerMutation({
   },
 });
 
+/** A purchase still being sent this long after its last step has nobody working on it, and holds nothing back. */
+const SENDING_MS = 30 * MINUTE;
+
+/**
+ * One plan start at a time. A start with no page of its own (Recruiter Free, a grant, or hosted checkout off) isn't found
+ * by hostedOnItsWay: confirmed beside another one and waiting for the same card, both were sent once it came, with two
+ * holds, and whichever arrived last was the plan. One still waiting for its card was never sent, so the plan confirmed
+ * now takes its place. One further along is finished first.
+ */
+async function onePlanStart(ctx: MutationCtx, intent: Doc<"billingIntents">): Promise<void> {
+  const now = Date.now();
+  const rows = await ctx.db
+    .query("billingIntents")
+    .withIndex("by_company_created", (q) => q.eq("companyId", intent.companyId).gt("createdAt", now - 24 * 60 * MINUTE))
+    .order("desc")
+    .take(40);
+  const others = rows.filter((row) => row.env === intent.env && row.kind === "plan_change" && row._id !== intent._id && row.hosted === undefined);
+  if (others.some((row) => row.stage === "checking_card" || (row.stage === "submitting" && now - row.updatedAt < SENDING_MS))) throw userError("Another plan is already being started. Nothing was charged here. Wait a moment for billing to confirm it, then check your plan before choosing a different one.");
+  for (const row of others) {
+    if (row.stage !== "card_needed") continue;
+    const words = "You chose another plan, so this one wasn't started. Nothing was charged.";
+    await ctx.db.patch(row._id, { stage: "failed", url: undefined, problem: words, updatedAt: now });
+    await releaseReserved(ctx, row, { early: true, now });
+    if (row.offer === "founding_partner") await activationFailed(ctx, row, words);
+    await recordEvent(ctx, { companyId: row.companyId, type: "billing.plan_change_failed", actor: { kind: "system" }, subject: { table: "billingIntents", id: row._id }, data: { planId: row.planId ?? null, replaced: true } });
+    await funnelStep(ctx, row, "failed");
+  }
+}
+
 /** The Owner confirms the exact charge and date they were shown. */
 export const confirmIntent = ownerMutation({
   args: {
@@ -830,6 +859,7 @@ export const confirmIntent = ownerMutation({
     // Two tabs reviewed the same thing: whichever confirmed first is the purchase.
     const elsewhere = await hostedOnItsWay(ctx, { companyId: ctx.companyId, env: intent.env, kind: intent.kind, now: Date.now(), except: intent._id });
     if (elsewhere) throw userError("A checkout for this is already open. Nothing was charged here. Finish it, or start over from Open purchases in Billing.");
+    if (intent.kind === "plan_change" && !intent.atRenewal) await onePlanStart(ctx, intent);
     const payingAccount = await accountFor(ctx, ctx.companyId, intent.env);
     if (args.expectedMethod !== undefined && args.expectedMethod !== methodKey(payingAccount?.card, Date.now())) throw userError("Your payment method changed while you were reviewing this. Nothing was charged. Check the method shown before you pay.");
     // The embedded form is for a first card: a returning customer's pack is charged to the card they already saved.
@@ -1063,7 +1093,7 @@ export const intentFor = internalQuery({
     if (!intent) return null;
     const account = await accountFor(ctx, intent.companyId, intent.env);
     const company = await ctx.db.get(intent.companyId);
-    return { intent, plan: account?.plan ?? null, ending: !!account?.subscription.endsAt, changing: !!account?.subscription.scheduledPlan, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
+    return { intent, plan: account?.plan ?? null, autumnPlanId: account?.autumnPlanId ?? null, ending: !!account?.subscription.endsAt, changing: !!account?.subscription.scheduledPlan, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
   },
 });
 
@@ -1185,9 +1215,15 @@ export const runIntent = internalAction({
     // The customer must exist in Autumn before anything is attached to it.
     if (!(await syncAccount(ctx, intent.companyId))) return intent.stage === "submitting" && (intent.attempts ?? 0) > 0 ? unknown() : failed({ kind: "unavailable" });
 
-    // A move down is decided on the plan billing just reported, not the copy from before: one that ended meanwhile has no
-    // renewal to wait for, and sending the smaller plan then would buy it today.
-    if (intent.atRenewal) plan = (await ctx.runQuery(internal.billing.intentFor, { intentId: intent._id }))?.plan ?? null;
+    // Decided on the plan billing just reported, not the copy from before. A move down whose plan ended meanwhile has no
+    // renewal to wait for, and sending the smaller plan then would buy it today; a plan start whose company got another
+    // plan meanwhile would replace that one.
+    let onAutumnPlan = found.autumnPlanId;
+    if (intent.kind === "plan_change" && (intent.atRenewal || intent.stage === "submitting")) {
+      const fresh = await ctx.runQuery(internal.billing.intentFor, { intentId: intent._id });
+      plan = fresh?.plan ?? null;
+      onAutumnPlan = fresh?.autumnPlanId ?? null;
+    }
 
     if (intent.kind === "portal") {
       // Stripe's billing portal for the company's own Stripe customer on Selestial's account, opened by Selestial with
@@ -1234,6 +1270,9 @@ export const runIntent = internalAction({
     const downgrade = plan !== null && toPlan !== null && plan !== toPlan && !isUpgrade(plan, toPlan);
     // Read from billing just now: a move down whose larger plan has ended or changed would start a plan today, so it isn't sent.
     if (intent.atRenewal && !downgrade) return answered("failed", { problem: "Your plan changed since you asked for this, so nothing was scheduled and nothing was charged. Check your plan and choose again." });
+    // The other way round: a plan the Owner chose to start now is never turned into a move down, and a free start never
+    // takes the place of a plan the company has since. A purchase already sent once may have gone through, so it says less.
+    if (intent.stage === "submitting" && !intent.atRenewal && (downgrade || (intent.offer === "recruiter_free" && plan !== null && onAutumnPlan !== target))) return answered("failed", { problem: (intent.attempts ?? 0) > 0 ? "Your plan changed while this was being confirmed, so it wasn't sent again. Check your plan and your invoices before choosing again." : "This company already has a larger plan, so this one wasn't started and nothing was charged. Check your plan and choose again." });
     // Two trials confirmed side by side (Launch and Operate): the second is never sent once the other plan has started.
     if (intent.kind === "plan_change" && intent.trialDays && toPlan && plan !== toPlan && isFullPlan(plan)) return answered("failed", { problem: `This company already started ${PLANS[plan!].name}, so a second free trial wasn't started. Nothing was charged. Choose the plan again to see its price.` });
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";

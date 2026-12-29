@@ -6,12 +6,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, start, TERMS, type T } from "../tests/harness";
+import { fakeStripe } from "../tests/fakeStripe";
+import { company, NOW, refusal, start, TERMS, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { creditAutoTopUpWording } from "./lib/billing/autoTopUp";
 import { setAutumnTransportForTests } from "./lib/billing/autumn";
+import { setStripeTransportForTests } from "./lib/finance/stripe";
 
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 const sync = (t: T, companyId: Id<"companies">) => t.action(internal.billing.syncCompany, { companyId });
@@ -238,10 +240,105 @@ describe("coming back from a page outside Selestial", () => {
     await sync(t, second);
     const returns = () => billing.state.calls.filter((call) => typeof call.body.success_url === "string").map((call) => new URL(String(call.body.success_url)));
     await first.as.mutation(api.billing.startPlanChange, { companyId: second, plan: "operate" });
+    await settle(t);
     await first.as.mutation(api.billing.startTopUp, { companyId: second, origin: "usage", credits: 480 });
     await settle(t);
     expect(returns().map((url) => url.pathname + (url.searchParams.get("tab") ?? ""))).toEqual(["/app/settings/billing", "/app/settings/billingusage"]);
     // The workspace opens on the company a link names (src/components/app/gate.tsx), whichever was open last.
     expect(returns().map((url) => url.searchParams.get("company"))).toEqual([second, second]);
+  });
+});
+
+describe("one plan start at a time", () => {
+  let stripe = fakeStripe();
+  beforeEach(() => {
+    stripe = fakeStripe();
+    setStripeTransportForTests(stripe.fetch);
+    Object.assign(process.env, { STRIPE_SECRET_KEY: "sk_test_only_key", STRIPE_PUBLISHABLE_KEY: "pk_test_only_key", RECRUITER_FREE: "on" });
+    delete process.env.FREE_TRIAL;
+  });
+  afterEach(() => {
+    setStripeTransportForTests(null);
+    for (const name of ["STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY", "RECRUITER_FREE", "BILLING_HOSTED_CHECKOUT"]) delete process.env[name];
+  });
+  /** Runs only what is due in the next seconds, so a purchase waiting an hour for a card is still waiting. */
+  async function soon(t: T, seconds = 10) {
+    for (let step = 0; step < seconds; step += 1) {
+      vi.advanceTimersByTime(1_000);
+      await t.finishInProgressScheduledFunctions();
+    }
+  }
+  async function noCard() {
+    const t = start();
+    const owner = await company(t, "owner-a", "Alpha Cleaning");
+    // Launch isn't on sale to everyone in tests; a company Selestial marks as its own may start it.
+    await t.run((ctx) => ctx.db.patch(owner.companyId, { excludeFromCounts: true }));
+    const customerId = stripe.platformCustomer(owner.companyId);
+    const customer = billing.seed(owner.companyId, { plan: null, cardOnFile: false });
+    await sync(t, owner.companyId);
+    const choose = async (plan: "free" | "essentials" | "operate") => {
+      const intentId = plan === "free" ? await owner.as.mutation(api.recruiterOffer.startFree, { companyId: owner.companyId }) : await owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan });
+      await soon(t);
+      return intentId;
+    };
+    const confirm = async (intentId: Id<"billingIntents">) => {
+      await owner.as.mutation(api.billing.confirmIntent, { companyId: owner.companyId, intentId });
+      await soon(t);
+    };
+    const addCard = async () => {
+      stripe.addCard(customerId, { last4: "4242", expMonth: 8, expYear: 2030 });
+      customer.cardOnFile = true;
+      await owner.as.mutation(api.billing.refresh, { companyId: owner.companyId });
+      await soon(t, 40);
+    };
+    return { t, ...owner, customer, choose, confirm, addCard, stage: async (id: Id<"billingIntents">) => (await t.run((ctx) => ctx.db.get(id)))! };
+  }
+  const holds = () => stripe.state.calls.filter((call) => call.method === "POST" && call.path === "/v1/payment_intents").length;
+
+  it.each([
+    ["Recruiter Free", "free", ""],
+    ["Recruiter Free, with hosted checkout on", "free", "first_plan,recruiter_start,upgrade,credits,messaging"],
+    ["Launch's trial", "essentials", ""],
+    ["the same plan in another tab", "operate", ""],
+  ] as const)("%s left waiting for a card isn't started as well when Operate's trial is confirmed and the card arrives", async (_name, first, hosted) => {
+    process.env.BILLING_HOSTED_CHECKOUT = hosted;
+    const s = await noCard();
+    const left = await s.choose(first);
+    await s.confirm(left);
+    expect(await s.stage(left)).toMatchObject({ stage: "card_needed" });
+    const chosen = await s.choose("operate");
+    await s.confirm(chosen);
+    expect(await s.stage(left)).toMatchObject({ stage: "failed", problem: expect.stringMatching(/You chose another plan.*Nothing was charged/) });
+    await s.addCard();
+    expect(attaches().map((call) => call.body.plan_id)).toEqual(["operate_early"]);
+    expect(holds()).toBe(1);
+    expect(s.customer).toMatchObject({ plan: "operate_early", trialEndsAt: expect.any(Number) });
+    expect(await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!.plan)).toBe("operate");
+    // What the first one had reserved is given back, so it isn't one of the 15 free places used up.
+    expect((await s.t.run((ctx) => ctx.db.query("recruiterFreePlaces").collect())).map((row) => row.state)).toEqual(first === "free" ? ["released"] : []);
+  });
+
+  it("while one plan's card is being checked, a second one is refused with nothing charged", async () => {
+    const s = await noCard();
+    const first = await s.choose("free");
+    const second = await s.choose("operate");
+    await s.confirm(first);
+    await s.t.run((ctx) => ctx.db.patch(first, { stage: "checking_card" }));
+    expect(await refusal(s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId: second }))).toMatch(/Another plan is already being started. Nothing was charged here/);
+  });
+
+  it("a plan reviewed before a larger one started is neither bought nor turned into a move down", async () => {
+    process.env.FREE_TRIAL = "off";
+    process.env.PLAN_CARD_CHECK = "off";
+    const s = await noCard();
+    s.customer.cardOnFile = true;
+    const launch = await s.choose("essentials");
+    const operate = await s.choose("operate");
+    await s.confirm(operate);
+    await s.confirm(launch);
+    delete process.env.PLAN_CARD_CHECK;
+    expect(s.customer).toMatchObject({ plan: "operate_early", scheduled: null });
+    expect(attaches()).toHaveLength(1);
+    expect(await s.stage(launch)).toMatchObject({ stage: "failed", problem: expect.stringMatching(/already has a larger plan.*nothing was charged/) });
   });
 });
