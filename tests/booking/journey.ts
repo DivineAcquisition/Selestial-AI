@@ -93,7 +93,7 @@ export async function world(options: { square?: "real" } = {}): Promise<World> {
 
   const open: World["open"] = async ({ stripeJs = "works", noStorage = false, ...options } = {}) => {
     visitors += 1;
-    const context = await browser.newContext({ baseURL: site, viewport: PHONE, deviceScaleFactor: SHOTS ? 2 : 1, ignoreHTTPSErrors: true, reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${visitors % 250}` }, ...options });
+    const context = await browser.newContext({ baseURL: site, viewport: PHONE, /* Emulated density halves the width inside Square's frame, which no real screen does. */ deviceScaleFactor: SHOTS && !realSquare ? 2 : 1, ignoreHTTPSErrors: true, reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${visitors % 250}` }, ...options });
     context.setDefaultTimeout(10_000);
     if (noStorage)
       await context.addInitScript(() => {

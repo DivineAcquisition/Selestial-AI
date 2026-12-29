@@ -29,6 +29,7 @@ let w: World;
 let c: BookingCompany;
 let location = "";
 let applicationId = "";
+const began = Date.now();
 const seen = new Set<string>();
 const customers = new Set<string>();
 
@@ -184,7 +185,8 @@ describe("a booking on Square's own form", () => {
     const b = await book();
     out.lose.push(/^POST \/v2\/payments$/);
     const id = await due(b);
-    const again = await square<{ payments?: SquarePayment[] }>("GET", `/v2/payments?location_id=${location}&sort_order=DESC&limit=50`);
+    // Only this run's: the made-up records count from the start each time, so an earlier run gave Square the same references.
+    const again = await square<{ payments?: SquarePayment[] }>("GET", `/v2/payments?location_id=${location}&sort_order=DESC&limit=100&begin_time=${encodeURIComponent(new Date(began).toISOString())}`);
     const operation = (await w.t.run((ctx) => ctx.db.query("holdOperations").collect())).find((row) => row.holdId === b.holdId)!;
     expect(again.payments!.filter((p) => p.reference_id === operation._id.slice(0, 40))).toHaveLength(1);
     out.lose.push(/\/complete$/);
