@@ -177,6 +177,8 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
   }
   const start = startingState({ problem, code: code, retryAt, now });
   const status = start.status;
+  // Recruiter's own sending hours: a message planned at night or on a weekend stays queued until they open, and says when.
+  const goesAt = status === "queued" && !planned.immediate ? nextSendTime(now, company.timezone, settings) : now;
   const messageId: Id<"messages"> = await ctx.db.insert("messages", {
     companyId: company._id,
     purpose: planned.purpose,
@@ -197,6 +199,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     provider: provider?.name,
     problem: problem ?? undefined,
     ...start.fields,
+    ...(goesAt > now ? { scheduledFor: goesAt } : {}),
     queuedAt: now,
   });
   // What the message is for, so the policy is asked the same question at sending time and the weekly limit is counted.
@@ -208,10 +211,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     subject: { table: "messages", id: messageId },
     data: { purpose: planned.purpose, channel: planned.channel, applicationId: application._id, ...(code ? { policy: code } : {}), ...(retryAt !== undefined ? { retryAt } : {}) },
   });
-  if (status === "queued") {
-    const at = planned.immediate ? now : nextSendTime(now, company.timezone, settings);
-    await ctx.scheduler.runAt(at, internal.messaging.deliver, { messageId });
-  }
+  if (status === "queued") await ctx.scheduler.runAt(goesAt, internal.messaging.deliver, { messageId });
   if (status === "held") await ctx.scheduler.runAt(retryAt!, internal.messaging.deliver, { messageId });
   return (await ctx.db.get(messageId))!;
 }

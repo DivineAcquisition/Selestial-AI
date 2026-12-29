@@ -175,4 +175,23 @@ describe("Reliability: hiring", () => {
   // ── Reminders on a busy platform ─────────────────────────────────────────────────────────────
 
   // ── Waiting for sending hours is not a lost message ──────────────────────────────────────────
+
+  it("does not tell staff that an applicant email waiting for the company's sending hours is stuck", async () => {
+    const s = await setup();
+    await flush(s.t);
+    // Friday at 7 PM: outside the default sending hours, so the link waits for Monday at 9.
+    vi.setSystemTime(MONDAY_10AM + 4 * DAY + 9 * HOUR);
+    await s.as.mutation(api.applications.sendApplication, { companyId: s.companyId, needId: s.needId, recipients: [{ email: "lee@example.test", name: "Lee Chen" }] });
+    const [message] = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.purpose === "application_invitation"));
+    expect(message.status).toBe("queued");
+    vi.setSystemTime(MONDAY_10AM + 4 * DAY + 12 * HOUR);
+    await s.t.mutation(internal.operations.runCheck, { check: "stuck_sends" });
+    const open = await s.t.run((ctx) => ctx.db.query("incidents").withIndex("by_resolved_seen", (q) => q.eq("resolvedAt", 0)).collect());
+    expect(open.map((row) => row.kind)).toEqual([]);
+    // One whose time came and went is still found: its timer was lost.
+    vi.setSystemTime(MONDAY_10AM + 7 * DAY + 3 * HOUR);
+    await s.t.mutation(internal.operations.runCheck, { check: "stuck_sends" });
+    const later = await s.t.run((ctx) => ctx.db.query("incidents").withIndex("by_resolved_seen", (q) => q.eq("resolvedAt", 0)).collect());
+    expect(later.map((row) => row.kind)).toEqual(["message_stuck_queued"]);
+  });
 });
