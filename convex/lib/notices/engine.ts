@@ -424,6 +424,12 @@ export async function noticeClaim(ctx: MutationCtx, message: Doc<"messages">): P
   }
   const untrue = await stillTrue(ctx, row, Date.now());
   if (untrue) return { ok: false, code: "overtaken", problem: untrue };
+  // Written for an address that is no longer theirs: whoever has it now could open their private link. Trying again uses the new one.
+  const channel = message.channel ?? "sms";
+  const person = row.customerId ? await ctx.db.get(row.customerId) : row.cleanerId ? await ctx.db.get(row.cleanerId) : null;
+  if (!person || normalAddress(channel, channel === "sms" ? person.phone : person.email) !== normalAddress(channel, message.to)) {
+    return { ok: false, code: "address_changed", problem: channel === "sms" ? "Their phone number changed before this went, so it was not sent to the old one." : "Their email address changed before this went, so it was not sent to the old one." };
+  }
   let body = message.body;
   if (body.includes(LINK) && message.careLinkId) {
     const link = await ctx.db.get(message.careLinkId);

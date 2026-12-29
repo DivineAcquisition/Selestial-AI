@@ -19,7 +19,7 @@ the machine.
 | Where the work began | `311c134` |
 | `main`, merged in twice | `4ecc44a7`, then `431196b2` |
 | **A**: the first merge | `5d94d593` |
-| **B**: the second merge, which adds three small pull requests (contractor pay, the updates page, open quotes) | `c5ac039d`. After it: documents, and one unused import removed from `convex/lib/dispatch/live.ts` |
+| **B**: the second merge, which adds three small pull requests (contractor pay, the updates page, open quotes) | `c5ac039d`. After it: documents, an unused import removed, and the changed-address check below with its test. The notice, messaging and dispatch suites, the backend typecheck and a load run of 200 visits pass with them; the pull request's CI runs everything on its head |
 
 ## 2. Commands and results
 
@@ -73,6 +73,7 @@ wording. Here all 14 pass.
 | Browser | A late cleaner's delay gave two different drafts, one of them naming the cleaner to the client |
 | Full suite | The Retention playbook page broke on a version saved before a new choice existed |
 | Reading the merge | A client given an arrival time was never put right when that cleaner then came off |
+| Review after the merge | An email notice, or one to a cleaner, still waiting when the address changed went to the old address, private link and all |
 
 ## 4. Load
 

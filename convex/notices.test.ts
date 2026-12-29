@@ -13,6 +13,7 @@ import { chooseNotices, CLIENT_EMAIL, CLIENT_PHONE, emailsTo, look, MINUTE, obli
 import { api, internal } from "./_generated/api";
 import { addSuppression } from "./lib/compliance/permissions";
 import { watchJob } from "./lib/dispatch/live";
+import { owe } from "./lib/notices/engine";
 import { mockEmails, mockNotices } from "./lib/messaging/email";
 import { mockOutbox, resetMockProvider, setMockOutage } from "./lib/messaging/provider";
 
@@ -511,6 +512,35 @@ describe("When a change's message can't do its job", () => {
     await pass(s.t, 4 * HOUR);
     expect(textsTo()).toEqual([]);
     expect(await openTasks(s.t, s.companyId, /Dana/)).toHaveLength(1);
+  });
+
+  it("a notice waiting for an address that is no longer theirs never goes there: a client's email or phone, or a cleaner's", async () => {
+    for (const kind of ["email", "phone", "cleaner"] as const) {
+      const s = await visit(kind === "email" ? { phone: null, email: CLIENT_EMAIL } : kind === "cleaner" ? { rules: { report_approved: { enabled: true } } } : {});
+      // The provider is down, so it waits.
+      setMockOutage(true);
+      const id = await s.t.run(async (ctx) => {
+        const own = (await ctx.db.get(s.companyId))!;
+        const job = (await ctx.db.get(s.jobId))!;
+        const cleaner = (await ctx.db.get((await ctx.db.get(s.assignmentId))!.cleanerId))!;
+        await ctx.db.patch(job._id, kind === "cleaner" ? { status: "completed", completionReview: { decision: "closed", at: Date.now(), by: (await ctx.db.query("members").first())!._id } } : { status: "cancelled" });
+        const row = await owe(ctx, { company: own, rule: kind === "cleaner" ? "report_approved" : "visit_cancelled", moment: `${job._id}`, ...(kind === "cleaner" ? { cleaner, assignmentId: s.assignmentId } : { customer: (await ctx.db.get(job.customerId))! }), jobId: job._id, visitAt: job.startsAt, expiresAt: Date.now() + 24 * HOUR, vars: { first_name: "Dana", company: "Alpha Cleaning", service: "standard visit", when: "Tuesday", day: "Tuesday" } as never, byPerson: true, actor: { kind: "system" } } as never);
+        const message = (await ctx.db.query("messages").withIndex("by_obligation", (q) => q.eq("obligationId", row!._id)).first())!;
+        if (kind === "cleaner") await ctx.db.patch(cleaner._id, { phone: "+15125550177" });
+        else await ctx.db.patch(job.customerId, kind === "email" ? { email: "new@example.com" } : { phone: "+15125550177" });
+        return message._id;
+      });
+      const [sms, mail] = [mockOutbox.length, mockEmails.length];
+      setMockOutage(false);
+      await s.t.action(internal.messaging.deliver, { messageId: id });
+      await flush(s.t);
+      expect([kind, await s.t.run(async (ctx) => (await ctx.db.get(id))?.refusal)]).toEqual([kind, "address_changed"]);
+      expect([kind, mockOutbox.length - sms, mockEmails.length - mail]).toEqual([kind, 0, 0]);
+      // What matters is somebody's to do.
+      if (kind !== "cleaner") expect(await openTasks(s.t, s.companyId, /Dana/)).toHaveLength(1);
+      mockOutbox.length = 0;
+      mockEmails.length = 0;
+    }
   });
 
   it("never repeats a text it lost track of, and asks a person instead", async () => {

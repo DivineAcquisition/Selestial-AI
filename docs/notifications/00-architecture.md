@@ -60,8 +60,8 @@ What decides who has the work:
 
 ## 4. As a message goes
 
-Asked again at the claim, after the policy: is the notice still on (automatic ones only), is the thing still true, and is
-the private link still open. A message about a time the visit no longer has, a cleaner who has arrived or been replaced, a
+Asked again at the claim, after the policy: is the notice still on (automatic ones only), is the thing still true, is the
+address still theirs, and is the private link still open. A message about a time the visit no longer has, a cleaner who has arrived or been replaced, a
 hold that ended, or a booking already finished is dropped with the reason. Links are made at that moment and are never
 stored in the body.
 
