@@ -52,11 +52,16 @@ backend keys and no route off the machine.
 
 ### Results on December 29, 2026
 
-- Unit suite: 953 files and 9,050 tests passed, 2 files and 28 tests skipped as before this work. Run with a 30-second limit
-  a test: on this machine one test in `recruiterForms.test.ts` takes longer than the default 5 seconds with or without these changes.
-- Browser journeys: the three here, and 22 existing ones (recruiter, onboarding, existing, responsive, chat, public pages).
-  The other journey files were not run.
-- Production build with no keys and no backend, whole-app typecheck, and lint of every changed file: clean.
+On the code with #569 and #571 in it:
+
+- Unit suite: 9,997 tests passed and one failed, a list the new `hiringAgreement` module had to be added to; it was, and
+  passes. 28 tests are skipped, as before this work. Run with a 30-second limit a test: on this machine one test in
+  `recruiterForms.test.ts` takes longer than the default 5 seconds with or without these changes.
+- Browser journeys: the three here, and the existing recruiter and onboarding ones. Before the merges, also existing,
+  responsive, chat and public pages. The other journey files were not run.
+- Whole-app typecheck and lint of every changed file: clean. A production build with no keys and no backend passed before
+  the merges, and CI builds the result.
+- The load run below was made before the merges and before agreements signed ahead, and was not repeated.
 
 ### The load run
 

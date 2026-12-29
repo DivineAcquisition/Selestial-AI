@@ -45,6 +45,7 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
   messagingFunds: "finance",
   applications: "recruiting",
   applicantSearch: "recruiting",
+  hiringAgreement: "recruiting",
   hiringPath: "recruiting",
   phoneScreens: "recruiting",
   screeningRules: "recruiting",
