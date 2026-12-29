@@ -8,6 +8,7 @@
  * record that says "done" against a customer who says "not done" is conflicting evidence, and photos do not
  * settle it. No finding is a disciplinary decision, a penalty or an accusation, and none can be made into one.
  */
+import { straightQuotes } from "../text";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
@@ -51,7 +52,7 @@ export function suggestFindings(input: { facts: JobFacts; areas: string[]; words
     out.push({ category: "serious_incident", statement: "A possible safety, damage, theft, injury or conduct concern was reported. A person reviews it; nothing has been concluded.", areas: input.areas, supporting: reportSupport, conflicting: [], missing: ["What happened, from each person involved", "Any photos or records of the condition"] });
     return out;
   }
-  const words = input.words ?? "";
+  const words = straightQuotes(input.words ?? "");
   if (LATE_WORDS.test(words)) {
     const accepted = facts.crew.filter((c) => c.status === "accepted");
     const late = accepted.filter((c) => c.lateReported || (c.checkInAt !== null && c.checkInAt > facts.job.startsAt + ((facts.job.arrivalWindowMinutes ?? 0) + 15) * 60_000));
@@ -79,7 +80,7 @@ export function suggestFindings(input: { facts: JobFacts; areas: string[]; words
     }
     for (const item of items) {
       const itemSrc = src("checklistItems", item.id, item.label);
-      if (item.state === "skipped" && item.skipReason && ACCESS.test(item.skipReason)) {
+      if (item.state === "skipped" && item.skipReason && ACCESS.test(straightQuotes(item.skipReason))) {
         out.push({ category: "access_limitation", statement: `"${item.label}" was skipped because of access: "${item.skipReason}". The crew could not do it as booked.`, areas: [area], supporting: [...reportSupport, itemSrc], conflicting: [], missing: ["Whether access was arranged for this visit"] });
       } else if (item.state === "skipped" && item.skipReason && EQUIPMENT.test(item.skipReason)) {
         out.push({ category: "equipment_limitation", statement: `"${item.label}" was skipped for equipment or supplies: "${item.skipReason}".`, areas: [area], supporting: [...reportSupport, itemSrc], conflicting: [], missing: ["Which equipment or supplies were missing, and who provides them"] });

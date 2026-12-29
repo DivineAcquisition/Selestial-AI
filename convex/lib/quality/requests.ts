@@ -12,6 +12,7 @@
  * Cleaners are written to by Quality, under its own permission. A customer question is handed to Retention,
  * which owns the conversation and sends it under its own permission, carrying Quality's link.
  */
+import { straightQuotes } from "../text";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
@@ -43,7 +44,7 @@ const ALLEGATION = /\b(complain\w*|accus\w*|alleg\w*|report(?:ed)? (?:that )?you
 export function wordingProblem(text: string): string | null {
   const blamed = blameIn(text);
   if (blamed) return `A request may not say "${blamed}". Ask for what is needed, not who is at fault.`;
-  const alleged = ALLEGATION.exec(text);
+  const alleged = ALLEGATION.exec(straightQuotes(text));
   if (alleged) return `A request may not say "${alleged[0]}". Say which visit and what is needed, without what anyone said.`;
   return null;
 }

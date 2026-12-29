@@ -10,6 +10,7 @@
  * What is never inferred: a whole-plan cancellation from "cancel Friday", a payment from "I paid", a scope
  * for a preference that names none, an arrival time, or who someone is from a first name.
  */
+import { straightQuotes } from "../text";
 import { localParts } from "../availability";
 import { areasIn, seriousReason } from "../retention/cases";
 import { addLocalDays, startOfLocalDay } from "../time";
@@ -288,7 +289,8 @@ function answerIn(text: string, now: number, timezone: string): Answer | null {
   return Object.keys(answer).length ? answer : null;
 }
 
-export function readByRule(text: string, now: number, timezone: string): Reading {
+export function readByRule(written: string, now: number, timezone: string): Reading {
+  const text = straightQuotes(written);
   const body = text.replace(/\s+/g, " ").trim();
   const ack = ACK.test(body);
   const intents: Intent[] = [];
@@ -317,9 +319,10 @@ export function readByRule(text: string, now: number, timezone: string): Reading
  * quoted words are in the message. Dates and times always come from the rules, never from the model. Nothing is
  * cancelled on the model's word alone: a cancellation the rules don't see goes to a person as a message.
  */
-export function checkedReading(model: Reading, rules: Reading, text: string): Reading {
+export function checkedReading(model: Reading, rules: Reading, written: string): Reading {
+  const text = straightQuotes(written);
   const lower = text.toLowerCase();
-  const kept = model.intents.filter((intent) => rules.intents.some((row) => row.category === intent.category) || (intent.category !== "cancellation" && !rules.keeps && intent.words.trim().length >= 4 && lower.includes(intent.words.trim().toLowerCase().slice(0, 60))));
+  const kept = model.intents.filter((intent) => rules.intents.some((row) => row.category === intent.category) || (intent.category !== "cancellation" && !rules.keeps && intent.words.trim().length >= 4 && lower.includes(straightQuotes(intent.words).trim().toLowerCase().slice(0, 60))));
   const intents = kept.map((intent) => {
     const rule = rules.intents.find((row) => row.category === intent.category);
     return { category: intent.category, words: intent.words.slice(0, 300), ask: { ...(rule?.ask ?? {}), ...(intent.ask.question ? { question: intent.ask.question } : {}), ...(intent.ask.scope && !rule?.ask.scope && scopeIn(text) === intent.ask.scope ? { scope: intent.ask.scope } : {}) } };
