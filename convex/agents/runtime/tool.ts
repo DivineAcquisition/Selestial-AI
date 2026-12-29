@@ -53,6 +53,11 @@ export type Review = {
    */
   bindsTo?: string;
   /**
+   * The input as it is approved, when the model named records by a filter ("every one older than 30 days"): the same
+   * call naming exactly the records the summary counts, so a record that arrives later is never part of the approval.
+   */
+  frozen?: Record<string, unknown>;
+  /**
    * `propose` is set only because nobody asked for this in chat (use_app_action), so an Owner's standing grant for this
    * exact Selestial action may cover it (lib/controls/grants.ts). Never set for any other reason to ask.
    */

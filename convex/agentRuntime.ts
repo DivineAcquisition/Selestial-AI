@@ -298,6 +298,7 @@ export const editProposal = ownerMutation({
       summary = review.summary;
       // The Owner has just read it as it is now, so the approval is bound to that and not to how it stood when it was asked.
       seen = { bindsTo: review.bindsTo?.slice(0, 200), amountCents: review.amountCents };
+      if (review.frozen) input = review.frozen;
     }
     await ctx.db.patch(step._id, { frozenInput: JSON.stringify(input), input: redact(input), ...seen });
     await ctx.db.patch(approval._id, { summary: summary.slice(0, 1000), authorizes: `Exactly this, once, as edited by the Owner: ${summary}`.slice(0, 2000) });

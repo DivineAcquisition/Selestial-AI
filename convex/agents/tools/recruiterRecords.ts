@@ -25,15 +25,16 @@ const actor = (ctx: ToolCtx) => ({ kind: "agent" as const, agent: ctx.run.agent 
 
 type Selection = { applications: Doc<"applications">[]; more: boolean; why?: string };
 
-/** The open applications the call names: listed ids, or every open one matching the filters. */
+/** The open applications the call names: listed ids still at a named stage, or every open one matching the filters. */
 async function select(ctx: ToolCtx, input: Record<string, unknown>): Promise<Selection> {
   const ids = Array.isArray(input.applicationIds) ? (input.applicationIds as string[]) : [];
   if (ids.length) {
+    const at = Array.isArray(input.stages) && input.stages.length ? (input.stages as Stage[]) : null;
     const found: Doc<"applications">[] = [];
     for (const id of ids) {
       const application = await own(ctx, "applications", id);
       if (!application) return { applications: [], more: false, why: `There is no application ${id}.` };
-      if (isActive(application)) found.push(application);
+      if (isActive(application) && (!at || at.includes(application.stage))) found.push(application);
     }
     return { applications: found, more: false };
   }
@@ -119,6 +120,9 @@ export const RECRUITER_RECORD_TOOLS: AgentTool[] = [
       const names = await Promise.all(chosen.applications.slice(0, 5).map(async (row) => (await ctx.db.get(row.applicantId))?.name ?? "Unnamed"));
       return {
         summary: `Close ${count}${chosen.more ? "+" : ""} application${count === 1 ? "" : "s"} (${reasonWords(input.reason as ClosureReason)})${erase ? " and erase those applicants' personal details for good" : ""}. Nobody is contacted. Includes ${names.join(", ")}${count > 5 ? ` and ${count - 5} more` : ""}.`,
+        // The Owner approves these ones, as they stand: someone who applies while it waits, or whose application has
+        // moved on by then, is not closed, and never erased, on the strength of it.
+        frozen: { ...input, applicationIds: chosen.applications.map((row) => row._id), stages: [...new Set(chosen.applications.map((row) => row.stage))] },
         propose: erase ? "Erasing applicants' details can't be undone, so the Owner decides." : "Closing applications in bulk is the Owner's decision.",
         ownerOnly: true,
       };

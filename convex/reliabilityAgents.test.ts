@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { careSetup, WEDNESDAY_10 } from "../tests/careHarness";
 import { dispatchTestEnv, flush, setup as dispatchSetup } from "../tests/dispatchHarness";
 import { dispatchJob, HOUR, JOB_END, JOB_START } from "../tests/harness";
+import { indeedApplication, recruiterTestEnv, setup as recruiterSetup, zipApplication } from "../tests/recruiterHarness";
 import { agentSetup, agentTestEnv, homeSpec, PROSPECT, republish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -75,7 +76,7 @@ describe("an approval of Dispatch's own offer", { timeout: 30_000 }, () => {
 });
 
 /** A run of one agent on one record, as an event starts it, with what its model does scripted. */
-async function agentRun(s: { t: Awaited<ReturnType<typeof careSetup>>["t"]; companyId: Id<"companies"> }, agent: "customer-care" | "sales" | "retention", entityKey: string, script: typeof mockAgentLLM.script) {
+async function agentRun(s: { t: Awaited<ReturnType<typeof careSetup>>["t"]; companyId: Id<"companies"> }, agent: "customer-care" | "sales" | "retention" | "recruiter", entityKey: string, script: typeof mockAgentLLM.script) {
   mockAgentLLM.script = script;
   await s.t.run(async (ctx) => {
     if (!(await ctx.db.query("agentRuntimeSettings").collect()).some((row) => row.agent === agent)) await ctx.db.insert("agentRuntimeSettings", { companyId: s.companyId, agent, enabled: true, updatedAt: Date.now() });
@@ -166,5 +167,38 @@ describe("an approval of what Care or Sales wrote", { timeout: 30_000 }, () => {
     expect(shown.summary).toContain("$185.00");
     expect(carried).toMatchObject({ ok: false });
     expect(s.textsTo(PROSPECT.phone).filter((body) => body.includes("Here is your quote"))).toHaveLength(0);
+  });
+});
+
+describe("clearing out applicants with the Owner's approval", { timeout: 30_000 }, () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = recruiterTestEnv();
+    process.env.AGENT_LLM_PROVIDER = "mock";
+    resetMockAgentLLM();
+  });
+  afterEach(() => {
+    undo();
+    delete process.env.AGENT_LLM_PROVIDER;
+  });
+
+  it("closes and erases only the applicants the Owner approved, never one who applied while it waited", async () => {
+    const s = await recruiterSetup();
+    await s.receive(indeedApplication());
+    const [first] = await s.t.run(async (ctx) => ctx.db.query("applications").collect());
+    await agentRun(s, "recruiter", "recruiter:clear", [{ toolCalls: [{ name: "close_applications", input: { stages: ["received", "contact_needed", "invitation_awaiting_approval"], reason: "other", eraseDetails: true } }] }, { text: "Asked." }]);
+    const approval = (await s.approvals()).find((row) => row.action === "recruiter.close_applications")!;
+    expect(approval.summary).toContain("Close 1 application");
+    // Somebody else applies before the Owner looks.
+    await s.receive(zipApplication());
+    const before = await s.t.run(async (ctx) => Promise.all((await ctx.db.query("applications").collect()).map(async (row) => [row._id, row.stage, (await ctx.db.get(row.applicantId))?.name ?? null] as const)));
+    expect(before).toHaveLength(2);
+    await s.decide(approval._id);
+    for (let i = 0; i < 5; i += 1) await flush(s.t);
+    const after = await s.t.run(async (ctx) => Promise.all((await ctx.db.query("applications").collect()).map(async (row) => [row._id === first._id ? "first" : "late", row.stage, (await ctx.db.get(row.applicantId))?.name ?? null] as const)));
+    expect(after.find((row) => row[0] === "first")?.[1]).toBe("closed");
+    const late = after.find((row) => row[0] === "late")!;
+    expect(late[1]).not.toBe("closed");
+    expect(late[2]).toBe("Jordan Kim");
   });
 });
