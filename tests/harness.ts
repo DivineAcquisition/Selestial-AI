@@ -13,8 +13,9 @@ import { currentVersion } from "../convex/lib/trust/documents";
 
 const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.test.ts"]);
 
-export function start() {
-  return convexTest(schema, modules);
+/** `limits`: refuse a call that reads or writes more than Convex allows in one (4,096 lookups and the rest). */
+export function start(limits = false) {
+  return limits ? convexTest({ schema, modules, transactionLimits: true }) : convexTest(schema, modules);
 }
 export type T = ReturnType<typeof start>;
 
