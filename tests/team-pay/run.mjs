@@ -6,8 +6,8 @@
  *
  *   node tests/team-pay/run.mjs [screenshot-directory]
  *
- * What it covers: what is shown in each state, that the confirmation starts unchecked and unchecks itself, exactly what
- * an approval sends, the keyboard, and no sideways scrolling on a phone. What it cannot cover: anything the real backend
+ * What it covers: what is shown in each state, a ribbon as thick as each person's pay, that the confirmation starts unchecked
+ * and unchecks itself, exactly what an approval sends, the keyboard, the colours, and no sideways scrolling on a phone. What it cannot cover: anything the real backend
  * decides (convex/teamPayAch.test.ts), sign-in, or Stripe.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -128,20 +128,35 @@ const noSidewaysScroll = async (page, what) => {
 };
 const open = async (page, answers) => {
   await page.goto(`${base}?answers=${answers}`);
-  await page.getByRole("region", { name: "Bank transfers" }).waitFor();
+  await page.getByRole("navigation", { name: "More about this pay run" }).waitFor();
 };
-
+const behind = async (page, name) => {
+  await page.getByRole("navigation", { name: "More about this pay run" }).getByRole("button", { name }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.waitFor();
+  return sheet;
+};
+/** The page's own press: everyone ready, or the way into the review when the money isn't confirmed or doesn't cover them. */
 const review = async (page) => {
-  await page.getByText("Select everyone ready").click();
-  await page.getByRole("button", { name: /^Review selected/ }).click();
-  return page.getByRole("dialog");
+  await page.getByRole("button", { name: /^(Pay .+, \$|Pay some of them|Review anyway)/ }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.waitFor();
+  return sheet;
 };
-
-check("$584.00 cleared: the whole sum is shown, and nothing can be sent until the box is ticked", "ready", async (page) => {
-  const dialog = await review(page);
+const sum = async (dialog) => {
+  await dialog.getByRole("button", { name: /Show the whole sum/ }).click();
   const funding = dialog.getByRole("region", { name: "Funding" });
   await funding.waitFor();
-  const text = await funding.innerText();
+  return funding.innerText();
+};
+const heading = (page) => page.getByRole("heading", { level: 2 }).first().innerText();
+const cards = (page) => page.getByRole("list", { name: "Who is paid" }).getByRole("listitem");
+
+check("$584.00 cleared: the whole sum is shown, and nothing can be sent until the box is ticked", "ready", async (page) => {
+  same(await heading(page), "You can pay everyone.", "the page's answer");
+  same(await calls(page), [], "what opening the page sends");
+  const dialog = await review(page);
+  const text = await sum(dialog);
   for (const line of ["Contractor pay", "$580.00", "Fee buffer (estimate)", "$4.00", "Needed in your account", "$584.00", "$0.00 · covered", "From Selestial"]) truthy(text.includes(line), `the funding table says ${line}: ${text}`);
   for (const words of ["Ana Lopez", "$350.00", "ACH to bank ending 1111", "Ben Ortiz", "$230.00", "ACH to bank ending 2222"]) truthy((await dialog.innerText()).includes(words), `the review says ${words}`);
   const consent = dialog.getByRole("checkbox");
@@ -176,9 +191,25 @@ check("Scheduling: the company's clock, and the confirmation unchecks when anyth
   same((await calls(page))[0].args.scheduledFor, fixture.ready.previews.later.when.scheduledFor, "the moment the server worked out");
 });
 
-check("$583.99 cleared: $0.01 short, and it can't be approved", "short", async (page) => {
+check("Leaving someone out: the yes is taken back, they stay owed, and they can be put back", "crew", async (page) => {
   const dialog = await review(page);
-  const text = await dialog.getByRole("region", { name: "Funding" }).innerText();
+  await dialog.getByRole("checkbox").click();
+  await dialog.getByRole("button", { name: "Leave Rosa Mendez out" }).click();
+  same(await dialog.getByRole("checkbox").getAttribute("aria-checked"), "false", "the confirmation after someone was left out");
+  await dialog.getByText("Left out by you, still owed:").waitFor();
+  const asked = await page.evaluate(() => window.__asked?.["payRelease:preview"]?.at(-1)?.cleanerIds.length ?? null);
+  same(asked, 3, "how many the review asks for now");
+  await dialog.getByRole("button", { name: "Put Rosa Mendez back" }).click();
+  same(await dialog.getByText("Left out by you, still owed:").count(), 0, "anyone still left out");
+  same(await calls(page), [], "what choosing sends");
+});
+
+check("$583.99 cleared: $0.01 short, and it can't be approved", "short", async (page) => {
+  same(await heading(page), "$0.01 short to pay everyone.", "the page's answer");
+  truthy(await page.getByRole("link", { name: /How to add funds/ }).isVisible(), "how to add money");
+  same(await page.locator('[data-look="waiting"]').count(), 2, "ribbons drawn as not moving");
+  const dialog = await review(page);
+  const text = await sum(dialog);
   truthy(/Shortfall\s*\$0\.01/.test(text), `the shortfall: ${text}`);
   await dialog.getByText(/\$0\.01 short of this run/).waitFor();
   truthy(await dialog.getByRole("checkbox").isDisabled(), "the confirmation is off");
@@ -189,65 +220,160 @@ check("$583.99 cleared: $0.01 short, and it can't be approved", "short", async (
 });
 
 check("Stripe can't be reached: Balance unavailable, with no figure, and nothing can be approved", "unavailable", async (page) => {
-  const card = page.getByRole("region", { name: "Bank transfers" });
-  await card.getByText("Balance unavailable").first().waitFor();
-  truthy(!(await card.innerText()).includes("$583"), "no old balance is shown");
+  const panel = page.getByRole("region", { name: "Ready in Stripe" });
+  await panel.getByText("Balance unavailable").waitFor();
+  truthy(!(await panel.innerText()).includes("$583"), "no old balance is shown");
   const dialog = await review(page);
-  truthy((await dialog.getByRole("region", { name: "Funding" }).innerText()).includes("Balance unavailable"), "the review says so too");
+  truthy((await sum(dialog)).includes("Balance unavailable"), "the review says so too");
   truthy(await dialog.getByRole("button", { name: /Send ACH now/ }).isDisabled(), "Send is off");
 });
 
-check("Not connected: what's needed in words, bank transfers can't be chosen, and paying them yourself still works", "unconnected", async (page) => {
-  await page.getByRole("button", { name: "What's needed" }).click();
-  await page.getByText("Payout account connected").waitFor();
-  await page.getByText(/Never send an API key or bank number/).waitFor();
+check("Not connected: what's needed in words, and no box asks for a key or a bank number", "unconnected", async (page) => {
+  same(await heading(page), "Nobody is owed anything new.", "the page's answer");
+  const sheet = await behind(page, /Bank transfers/);
+  await sheet.getByText("Payout account connected").waitFor();
+  await sheet.getByText(/Never send an API key or bank number/).waitFor();
   same(await page.getByRole("textbox", { name: /key|account number|routing/i }).count(), 0, "boxes asking for a key or a bank number");
 });
 
+check("Paying them yourself: no Stripe balance is claimed, and the record says how", "outside", async (page) => {
+  same(await heading(page), "$580 is ready for 2 people.", "the page's answer");
+  same(await page.getByText("Ready in Stripe").count(), 0, "a balance that isn't connected");
+  const dialog = await review(page);
+  same(await dialog.getByText("Send ACH now").count(), 0, "a transfer offered with nothing connected");
+  await dialog.getByText(/You pay them yourself/).waitFor();
+  await dialog.getByRole("checkbox").click();
+  await dialog.getByRole("button", { name: "Approve · $580.00" }).click();
+  await dialog.getByText(/Pay them now/).waitFor();
+  const args = (await calls(page))[0].args;
+  same([args.route, args.method, args.confirmed, args.cleanerIds.length], ["outside", "zelle", true, 2], "what was recorded");
+});
+
 check("Setup: every step to do says what to do next, contractor by contractor", "setup", async (page) => {
-  const card = page.getByRole("region", { name: "Bank transfers" });
-  if (await card.getByRole("button", { name: "Continue setup" }).count()) await card.getByRole("button", { name: "Continue setup" }).click();
-  else await card.getByRole("button", { name: "Setup", exact: true }).click();
+  const card = (await behind(page, /Bank transfers/)).getByRole("region", { name: "Bank transfers" });
   await card.getByText("Contractors enrolled").waitFor();
   for (const step of fixture.setup["payAch:setup"].steps) if (step.state === "action") await card.getByText(step.next).first().waitFor();
-  await card.getByText(/Stripe is still reviewing them/).waitFor();
+  await card.getByText(/Stripe is still reviewing them/).first().waitFor();
+});
+
+check("A crew: a ribbon each as thick as their pay, who can't be paid says why, and what stays is counted", "crew", async (page) => {
+  const view = fixture.crew["payRelease:view"], ready = view.contractors.filter((w) => w.readyCents > 0);
+  same(await heading(page), "You can pay 4 people.", "the page's answer");
+  same(await cards(page).count(), 8, "cards: four to pay, what stays, and three waiting");
+  await page.getByText("$312.00").first().waitFor();
+  const drawn = await page.locator("[data-ribbon]").evaluateAll((all) => all.map((g) => ({ id: g.dataset.ribbon, look: g.dataset.look, wide: (() => { const xs = [...g.querySelector("path").getAttribute("d").matchAll(/[ML]?(-?[\d.]+) (-?[\d.]+)/g)].map((m) => Number(m[1])); return Math.abs(xs.at(-1) - xs[0]); })() })));
+  same(drawn.map((d) => d.look).sort(), ["rest", "solid", "solid", "solid", "solid"], "the ribbons");
+  const scale = ready.map((w) => (drawn.find((d) => d.id === w.cleanerId).wide + 1) / w.readyCents);
+  truthy(Math.max(...scale) / Math.min(...scale) < 1.02, `one scale for everyone: ${scale}`);
+  for (const [name, why] of [["Jo Park", /Hasn't chosen how to be paid/], ["Dee Morgan", /Paused: Checking hours with the client/], ["Lena Voss", /approve/i]]) {
+    const card = cards(page).filter({ hasText: name });
+    truthy(why.test(await card.innerText()), `why ${name} waits: ${await card.innerText()}`);
+  }
+});
+
+check("One person: every job and amount, paying only them, and pausing asks why", "crew", async (page) => {
+  await page.getByRole("button", { name: /^Rosa Mendez/ }).click();
+  const sheet = page.getByRole("dialog");
+  const text = await sheet.innerText();
+  for (const words of ["Ready to pay", "$410.00", "Owed in all", "Bank ending 3333", "3 jobs", "$170.00"]) truthy(text.includes(words), `Rosa's sheet says ${words}: ${text}`);
+  await sheet.getByRole("button", { name: /Pause their pay/ }).click();
+  const pause = page.getByRole("dialog").filter({ hasText: "Pause paying Rosa Mendez" }).last();
+  await pause.getByLabel("Reason, as it will stay on the record").fill("Checking the hours");
+  await pause.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.waitForFunction(() => window.__calls.some((c) => c.name === "payRelease:pause"));
+  await sheet.getByRole("button", { name: /Pay just Rosa/ }).click();
+  await page.getByRole("dialog").getByRole("checkbox").waitFor();
+  same(await page.evaluate(() => window.__asked["payRelease:preview"].at(-1).cleanerIds.length), 1, "how many the review asks for");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^Dee Morgan/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Resume" }).click();
+  await page.getByLabel("What was resolved").fill("Hours agreed");
+  await page.getByRole("button", { name: "Resume", exact: true }).last().click();
+  await page.waitForFunction(() => window.__calls.some((c) => c.name === "payRelease:resume"));
+});
+
+check("On the way: each payment says where it stands, one that came back leads, and nothing is called paid", "sent", async (page) => {
+  same(await heading(page), "1 needs you. 3 on the way.", "the page's answer");
+  const text = await page.getByRole("list", { name: "Who is paid" }).innerText();
+  for (const words of ["Processing", "Sent", "Needs attention"]) truthy(text.includes(words), `a card says ${words}: ${text}`);
+  truthy(!/\bPaid\b/.test(text), "no transfer is called Paid because Stripe accepted it");
+  same((await page.locator("[data-ribbon]").evaluateAll((all) => all.map((g) => g.dataset.look))).sort(), ["back", "solid", "solid", "solid"], "the ribbons");
+  await page.getByRole("button", { name: /^It arrived: Ana Lopez/ }).click();
+  const dialog = page.getByRole("dialog");
+  truthy(await dialog.getByRole("button", { name: "They received it" }).isDisabled(), "receipt needs the box ticked");
+  await dialog.getByRole("checkbox").click();
+  await dialog.getByRole("button", { name: "They received it" }).click();
+  same((await calls(page)).at(-1).name, "teamPay:confirmPaid", "what a receipt sends");
+  await page.getByRole("button", { name: /^Look at it: Rosa Mendez/ }).click();
+  await page.getByRole("region", { name: "Past runs" }).getByRole("button", { name: "Stop for good" }).first().waitFor();
+});
+
+check("Fourteen people: everyone has a card and a ribbon, in rows that don't overlap", "many", async (page) => {
+  same(await heading(page), "You can pay everyone.", "the page's answer");
+  same(await cards(page).count(), 14, "cards");
+  await page.getByText(/\$7,131\.00 stays with you/).waitFor();
+  same(await page.locator('[data-look="solid"]').count(), 14, "ribbons");
+  const boxes = await cards(page).evaluateAll((all) => all.map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+  for (let i = 0; i < boxes.length; i += 1) for (let j = i + 1; j < boxes.length; j += 1) truthy(boxes[i][2] <= boxes[j][0] + 1 || boxes[j][2] <= boxes[i][0] + 1 || boxes[i][3] <= boxes[j][1] + 1 || boxes[j][3] <= boxes[i][1] + 1, `cards ${i} and ${j} overlap`);
+  truthy(new Set(boxes.map((x) => Math.round(x[1]))).size >= 3, "more than one row");
+});
+
+check("The numbers, the days and the reminder: every figure and person is one press away", "crew", async (page) => {
+  const t = fixture.crew["payRelease:view"].totals, usd = (c) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const sheet = await behind(page, "The numbers");
+  const text = await sheet.innerText();
+  for (const cents of [t.readyCents, t.pendingReviewCents, t.outstandingCents, t.periodCents, t.paidCents]) truthy(text.includes(usd(cents)), `the numbers say ${usd(cents)}`);
+  for (const w of fixture.crew["payRelease:view"].contractors) truthy(text.includes(w.name), `the numbers list ${w.name}`);
+  await sheet.getByRole("button", { name: /Lena Voss/ }).click();
+  await page.getByRole("dialog").getByText("Waiting for approval").first().waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^Days: Mar 1 to Mar 7/ }).click();
+  await page.getByLabel("From").fill("2027-02-22");
+  await page.getByLabel("To", { exact: true }).fill("2027-02-28");
+  await page.getByRole("button", { name: "Show these days" }).click();
+  await page.getByRole("button", { name: /^Days: Feb 22 to Feb 28/ }).waitFor();
+  await page.getByRole("navigation", { name: "More about this pay run" }).getByRole("button", { name: /Reminder/ }).click();
+  await page.getByText(/It never selects, approves or pays anyone/).waitFor();
 });
 
 check("History: each run and transfer says where it stands, and only a confirmation says received", "history", async (page) => {
-  const runs = page.getByRole("region", { name: "Recent pay runs" });
+  const runs = (await behind(page, /Past runs/)).getByRole("region", { name: "Past runs" });
   const text = await runs.innerText();
   for (const label of ["Scheduled", "Sent", "Processing", "Receipt confirmed", "Needs attention", "Not sent", "Returned", "No answer yet", "Partly sent"]) truthy(text.includes(label), `a state called ${label}`);
   truthy(!/\bPaid\b/.test(text), "no transfer is called Paid because Stripe accepted it");
   truthy(text.includes("Not known yet"), "an actual fee that isn't known says so");
+  // Each of these opens over the list of runs, so it is the last dialog on the page.
+  const last = () => page.getByRole("dialog").last();
   await runs.getByRole("button", { name: "Confirm receipt" }).first().click();
-  const dialog = page.getByRole("dialog");
-  const yes = dialog.getByRole("button", { name: "They received it" });
+  const yes = last().getByRole("button", { name: "They received it" });
   truthy(await yes.isDisabled(), "receipt needs the box ticked");
-  await dialog.getByRole("checkbox").click();
+  await last().getByRole("checkbox").click();
   await yes.click();
   same((await calls(page)).at(-1).name, "teamPay:confirmPaid", "what a receipt sends");
   await runs.getByRole("button", { name: "Stop for good" }).first().click();
-  await page.getByRole("dialog").getByRole("checkbox").click();
-  await page.getByRole("dialog").getByRole("button", { name: "Stop this transfer" }).click();
+  await last().getByRole("checkbox").click();
+  await last().getByRole("button", { name: "Stop this transfer" }).click();
   same((await calls(page)).at(-1).name, "payRelease:stopFailedPayout", "what stopping sends");
   await runs.getByRole("button", { name: "I found it in Stripe" }).first().click();
-  await page.getByRole("dialog").getByLabel("Stripe payout ID").fill("poi_example123");
-  await page.getByRole("dialog").getByRole("button", { name: "Match it" }).click();
+  await last().getByLabel("Stripe payout ID").fill("poi_example123");
+  await last().getByRole("button", { name: "Match it" }).click();
   same((await calls(page)).at(-1).args.ref, "poi_example123", "what matching sends");
   await runs.getByRole("button", { name: "Cancel run" }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel unsent transfers" }).click();
+  await last().getByRole("button", { name: "Cancel unsent transfers" }).click();
   same((await calls(page)).at(-1).name, "payRelease:cancelScheduled", "what canceling sends");
   await runs.getByRole("button", { name: "Enter from statement" }).first().click();
-  await page.getByRole("dialog").getByLabel("Stripe fees").fill("1.50");
-  await page.getByRole("dialog").getByLabel("From").fill("March statement");
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await last().getByLabel("Stripe fees").fill("1.50");
+  await last().getByLabel("From").fill("March statement");
+  await last().getByRole("button", { name: "Save" }).click();
   same((await calls(page)).at(-1).args.cents, 150, "the fee in cents");
 });
 
 check("Autopay off: nobody is chosen, nothing can be authorized until every choice is made, and the words are agreed to", "autopayOff", async (page) => {
-  const card = page.getByRole("region", { name: "Autopay" });
+  const card = (await behind(page, /Autopay/)).getByRole("region", { name: "Autopay" });
   await card.getByRole("button", { name: "Set up autopay" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog").last();
   for (const box of await dialog.getByRole("checkbox").all()) same(await box.getAttribute("aria-checked"), "false", "a contractor chosen before the Owner chose them");
   const on = dialog.getByRole("button", { name: "Turn on autopay" });
   truthy(await on.isDisabled(), "it can't be turned on yet");
@@ -265,14 +391,15 @@ check("Autopay off: nobody is chosen, nothing can be authorized until every choi
   same(await agree.getAttribute("aria-checked"), "false", "the authorization after a change");
   await agree.click();
   await on.evaluate((node) => { node.click(); node.click(); });
-  await dialog.waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.__calls.some((c) => c.name === "payAutopay:authorize"));
+  await page.getByText("What you authorize", { exact: true }).waitFor({ state: "detached" });
   const sent = await calls(page);
   same(sent.map((c) => c.name), ["payAutopay:authorize"], "what was sent");
   same([sent[0].args.cadence, sent[0].args.time, sent[0].args.endOn, sent[0].args.contractors.map((c) => c.capCents), sent[0].args.runLimitCents, sent[0].args.confirmed], ["weekly", "10:00", null, [50000], 90000, true], "what was authorized");
 });
 
 check("Autopay on: the next paydays, what happened and why, and skip, pause and cancel ask first", "autopayOn", async (page) => {
-  const card = page.getByRole("region", { name: "Autopay" });
+  const card = (await behind(page, /Autopay/)).getByRole("region", { name: "Autopay" });
   const text = await card.innerText();
   for (const words of ["Next payday", "What happened", "Skipped", "Not sent", "more than the limit you set for them"]) truthy(text.includes(words), `the panel says ${words}`);
   await card.getByRole("button", { name: "Skip next payday" }).click();
@@ -293,10 +420,7 @@ check("Autopay on: the next paydays, what happened and why, and skip, pause and 
 });
 
 check("Keyboard: the review opens, holds focus, is approved and closes without a mouse", "ready", async (page) => {
-  const all = page.getByRole("checkbox", { name: /Select everyone ready/ });
-  await all.focus();
-  await page.keyboard.press("Space");
-  await page.getByRole("button", { name: /^Review selected/ }).focus();
+  await page.getByRole("button", { name: /^Pay 2 people/ }).focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
@@ -316,14 +440,51 @@ check("Keyboard: the review opens, holds focus, is approved and closes without a
   same(await calls(page), [], "what leaving sends");
 });
 
+/** The owner's choice (December 29, 2026): violet and glass here, with red only for pay that did not go through. */
+const orangeOrGreen = (page) =>
+  page.evaluate(() => {
+    const found = new Set();
+    const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    for (const el of document.querySelectorAll("#root *, [data-base-ui-portal] *")) {
+      const style = getComputedStyle(el);
+      for (const part of ["color", "backgroundColor", "borderTopColor", "fill", "stroke"]) {
+        const value = style[part];
+        if (!value || value === "none" || value.startsWith("url")) continue;
+        canvas.clearRect(0, 0, 1, 1);
+        canvas.fillStyle = value;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+        const most = Math.max(r, g, b), least = Math.min(r, g, b), spread = most - least;
+        if (a < 20 || spread < 40) continue;
+        const hue = most === r ? (((g - b) / spread) % 6) * 60 : most === g ? ((b - r) / spread + 2) * 60 : ((r - g) / spread + 4) * 60;
+        if (hue > 18 && hue < 185) found.add(`${part} ${value} on ${el.tagName} "${el.textContent.slice(0, 30)}"`);
+      }
+    }
+    return [...found];
+  });
+for (const [set, parts] of [["crew", [/Bank transfers/, "The numbers"]], ["sent", [/Past runs/]], ["history", [/Past runs/]], ["autopayOn", [/Autopay/]], ["short", []], ["outside", []]])
+  check(`No orange or green: ${set}`, set, async (page) => {
+    same(await orangeOrGreen(page), [], "orange or green on the page");
+    for (const part of parts) {
+      await behind(page, part);
+      same(await orangeOrGreen(page), [], `orange or green behind ${part}`);
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    }
+    if (set === "crew" || set === "short") {
+      await review(page);
+      same(await orangeOrGreen(page), [], "orange or green in the review");
+    }
+  });
+
 for (const set of Object.keys(fixture))
   check(`Phone: ${set} fits`, set, async (page) => {
+    truthy(!/undefined|\bnull\b|NaN|\[object/.test(await page.locator("body").innerText()), "something the page didn't have words for");
     await noSidewaysScroll(page, set);
-    if (fixture[set].previews.now?.recipients.length) {
+    if (await page.getByRole("button", { name: /^(Pay .+, \$|Pay some of them|Review anyway)/ }).count()) {
       const dialog = await review(page);
-      await dialog.waitFor();
       await noSidewaysScroll(page, `${set}, reviewing`);
-      const inner = await dialog.evaluate((node) => [...node.querySelectorAll("*")].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible" && !el.classList.contains("sr-only") && getComputedStyle(el).overflowX !== "hidden").map((el) => el.className));
+      const inner = await dialog.evaluate((node) => [...node.querySelectorAll("*")].filter((el) => el.tagName !== "INPUT" && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible" && !el.classList.contains("sr-only") && getComputedStyle(el).overflowX !== "hidden").map((el) => el.className));
       same(inner, [], "parts of the review that scroll sideways");
     }
   }, { viewport: PHONE });
@@ -335,46 +496,50 @@ await Promise.all([0, 1, 2].map(async () => {
 console.log(results.join("\n"));
 
 if (shots) {
-  for (const [width, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", PHONE]]) {
-    for (const set of Object.keys(fixture)) {
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
-      const page = await context.newPage();
-      page.setDefaultTimeout(8000);
-      await page.clock.install({ time: fixture[set].now });
-      await open(page, set);
-      if (set === "unconnected") await page.getByRole("button", { name: "What's needed" }).click();
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: path.join(shots, `${set}-${width}.png`), fullPage: true });
-      if (set === "autopayOff") {
-        await page.getByRole("button", { name: "Set up autopay" }).click();
-        const dialog = page.getByRole("dialog");
-        await dialog.getByText("Ana Lopez").click();
-        await dialog.getByLabel("Most for Ana Lopez on one payday").fill("500");
-        await dialog.getByText("Ben Ortiz").click();
-        await dialog.getByLabel("Most for Ben Ortiz on one payday").fill("400");
-        await dialog.getByLabel("Most one payday can need").fill("900");
-        await dialog.getByText("What you authorize").waitFor();
-        await page.setViewportSize({ width: viewport.width, height: 1900 });
-        await page.waitForTimeout(400);
-        await page.screenshot({ path: path.join(shots, `autopay-review-${width}.png`) });
+  const shoot = async (set, width, viewport, dark) => {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.clock.install({ time: fixture[set].now });
+    await open(page, set);
+    if (dark) await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await page.waitForTimeout(300);
+    const file = (name) => path.join(shots, `${name}-${width}${dark ? "-dark" : ""}.png`);
+    await page.screenshot({ path: file(set), fullPage: true });
+    if (!dark && ["ready", "crew", "short", "outside"].includes(set)) {
+      const dialog = await review(page);
+      await page.setViewportSize({ width: viewport.width, height: 1100 });
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: file(`${set}-review`) });
+      if (set === "ready") {
+        await dialog.getByText("Schedule ACH", { exact: true }).click();
+        // The day the recorded answer is for, so the field and the review agree.
+        await dialog.getByLabel("Day").fill("2027-03-12");
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: file(`${set}-schedule`) });
       }
-      if (set === "ready" || set === "short") {
-        const dialog = await review(page);
-        await dialog.getByRole("region", { name: "Funding" }).waitFor();
-        await page.setViewportSize({ width: viewport.width, height: 1300 });
-        await page.waitForTimeout(400);
-        await page.screenshot({ path: path.join(shots, `${set}-review-${width}.png`) });
-        if (set === "ready") {
-          await dialog.getByText("Schedule ACH", { exact: true }).click();
-          // The day the recorded answer is for, so the field and the review agree.
-          await dialog.getByLabel("Day").fill("2027-03-12");
-          await page.waitForTimeout(200);
-          await page.screenshot({ path: path.join(shots, `${set}-schedule-${width}.png`) });
-        }
-      }
-      await context.close();
     }
-  }
+    for (const [of, name, part] of [["history", "runs", /Past runs/], ["autopayOn", "autopay", /Autopay/], ["unconnected", "setup", /Bank transfers/], ["crew", "numbers", "The numbers"]])
+      if (!dark && set === of) {
+        if (set === "crew") { await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached" }); }
+        await behind(page, part);
+        await page.setViewportSize({ width: viewport.width, height: 1100 });
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: file(name) });
+      }
+    if (!dark && set === "crew") {
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /^Rosa Mendez/ }).click();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: file("person") });
+    }
+    await context.close();
+  };
+  const wanted = [["desktop", { width: 1280, height: 900 }], ["phone", PHONE]].flatMap(([width, viewport]) => [...Object.keys(fixture).map((set) => [set, width, viewport, false]), ["crew", width, viewport, true], ["sent", width, viewport, true]]);
+  await Promise.all([0, 1, 2].map(async () => {
+    for (let next = wanted.shift(); next; next = wanted.shift()) await shoot(...next);
+  }));
 }
 
 await browser.close();

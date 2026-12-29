@@ -44,7 +44,8 @@ and leave everything behind a door unreadable. A press that saves, sends or star
 
 The owner's correction of December 27, 2026: banners and choices had grown too big. On a working page the headline is 24px, not 48px; the
 one thing to act on is a line of about 57px or a lit button in its row, never a tall panel with a picture; a choice is a 32px pill;
-other parts are small links, not door cards. The pieces are in `src/components/app/screens/retention/rows.tsx`, and Retention
+other parts are small links, not door cards. The pieces are in `src/components/app/small-page.tsx` (the headline and the small links) and
+`src/components/app/screens/retention/rows.tsx` (rows), and Retention
 (`docs/retention/02-pages.md`) is the first agent made of them. A page already built with `VioletPanel` and `Door` keeps them until the
 owner asks.
 

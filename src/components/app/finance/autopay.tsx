@@ -23,9 +23,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { STAGE_LOOK, type Tone } from "./ach-parts";
+import { Chip, PayNote, Sandbox, STAGE_LOOK, type Tone } from "./ach-parts";
 import { useAchRefresh } from "./ach-setup";
-import { Chip, Notice } from "./kit";
 
 type Panel = FunctionReturnType<typeof api.payAutopay.panel>;
 type Plan = NonNullable<Panel["plan"]>;
@@ -62,7 +61,7 @@ export function Autopay() {
           <h2 className="flex flex-wrap items-center gap-2 font-heading text-base tracking-tight text-strong">
             <RefreshCw className="size-4 text-brand-600" aria-hidden /> Autopay
             {plan ? <Chip tone={STATUS[plan.status].tone}>{STATUS[plan.status].label}</Chip> : <Chip tone="muted">Off</Chip>}
-            {data.sandbox ? <Chip tone="warning">Sandbox</Chip> : null}
+            {data.sandbox ? <Sandbox /> : null}
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {active && next ? <>Next payday <span className="font-medium text-strong">{next.words}</span>{next.skipped ? ", skipped" : ""}. {next.covers}.</> : plan?.paused ? `${plan.paused.words} ${plan.paused.next}` : "Pay the contractors you choose on a schedule, with approved pay only. You still approve each job. Separate from the reminder, which never pays."}
@@ -92,8 +91,8 @@ export function Autopay() {
       <div className="grid gap-3 px-4 pb-4 empty:hidden sm:px-5">
         <FormError message={error} />
         {!data.on ? <p className="text-sm text-muted-foreground">Autopay is turned off here. You can still send or schedule each run yourself.</p> : null}
-        {active && plan.warning ? <Notice tone="warning" title="The next payday would not be sent as things are">{plan.warning.words} {plan.warning.next}</Notice> : null}
-        {active && data.candidates.some((c) => c.changed) ? <Notice tone="warning" title="Someone's bank details changed">{data.candidates.filter((c) => c.changed).map((c) => c.name).join(", ")} won&apos;t be paid by autopay until you review it. Choose Edit.</Notice> : null}
+        {active && plan.warning ? <PayNote alert title="The next payday would not be sent as things are">{plan.warning.words} {plan.warning.next}</PayNote> : null}
+        {active && data.candidates.some((c) => c.changed) ? <PayNote alert title="Someone's bank details changed">{data.candidates.filter((c) => c.changed).map((c) => c.name).join(", ")} won&apos;t be paid by autopay until you review it. Choose Edit.</PayNote> : null}
         {active ? (
           <ol className="grid gap-2 sm:grid-cols-3" aria-label="Next paydays">
             {plan.next.map((p) => (
@@ -214,10 +213,10 @@ function AutopayDialog({ data, onClose }: { data: Panel; onClose: () => void }) 
               </div>
             ) : null}
             {review.problems.length ? (
-              <Notice tone="warning" title="Before you can authorize this" action={<Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RefreshCw aria-hidden /> Check with Stripe</Button>}>
+              <PayNote alert title="Before you can authorize this" action={<Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RefreshCw aria-hidden /> Check with Stripe</Button>}>
                 <ul className="list-disc pl-4">{review.problems.map((p) => <li key={p}>{p}</li>)}</ul>
                 <FormError message={again.error} />
-              </Notice>
+              </PayNote>
             ) : (
               <div className="grid gap-3 rounded-xl border border-border px-3.5 py-3">
                 <h3 className="text-sm font-medium text-strong">What you authorize</h3>

@@ -8,8 +8,9 @@ import { writeFileSync } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { achCompany, AFTER, approveAll, HOUR, later, MIN, PERIOD, runDue, worked, type AchCompany } from "../tests/achHarness";
-import { company, start } from "../tests/harness";
+import { achCompany, AFTER, approveAll, directDeposit, HOUR, later, MIN, PERIOD, runDue, worked, type AchCompany } from "../tests/achHarness";
+import { company, dispatchCleaner, start } from "../tests/harness";
+import type { Id } from "./_generated/dataModel";
 import { api, internal } from "./_generated/api";
 import { localMoment } from "./lib/finance/release";
 
@@ -23,9 +24,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function answers(s: AchCompany) {
+/** One more contractor with a finished job, and a bank Stripe knows unless `last4` is null. */
+async function hire(s: AchCompany, name: string, payCents: number[], last4: string | null) {
+  const id = await dispatchCleaner(s.as, s.companyId, name);
+  for (const cents of payCents) await worked(s.t, s.as, s.companyId, id, cents);
+  if (last4) {
+    const key = name.split(" ")[0].toLowerCase();
+    s.stripe.enroll(id, key, { last4 });
+    s.configure({ destinations: { ...s.config.destinations, [id]: { recipient: `acct_${key}`, bank: `usba_${key}`, preference: await directDeposit(s.t, s.companyId, id, s.ownerId) } } });
+  }
+  return id;
+}
+
+async function answers(s: AchCompany, who?: Id<"cleaners">[]) {
   const local = { on: "2027-03-12", time: "09:00" };
-  const args = s.ask();
+  const args = s.ask({ who });
   return {
     now: Date.now(),
     period: PERIOD,
@@ -42,7 +55,7 @@ async function answers(s: AchCompany) {
 }
 
 describe("Pay run screens", () => {
-  it("gives every state of setup, review and tracking from real records", { timeout: 60_000 }, async () => {
+  it("gives every state of setup, review and tracking from real records", { timeout: 120_000 }, async () => {
     const out: Record<string, unknown> = {};
 
     const t = start();
@@ -68,6 +81,51 @@ describe("Pay run screens", () => {
     await later(short.t, 20 * MIN);
     await short.refresh();
     out.unavailable = await answers(short);
+
+    // A small crew: four who can be paid, one with no bank yet, one paused, and one whose job still waits for approval.
+    const crew = await achCompany({ availableCents: 150_000 });
+    crew.configure({ maxRunCents: 1_000_000 });
+    const rosa = await hire(crew, "Rosa Mendez", [12000, 12000, 17000], "3333");
+    const mia = await hire(crew, "Mia Kerr", [19000], "4444");
+    await hire(crew, "Jo Park", [16500], null);
+    const dee = await hire(crew, "Dee Morgan", [14000], "5555");
+    await approveAll(crew.as, crew.companyId);
+    await hire(crew, "Lena Voss", [9000], "6666");
+    await crew.as.mutation(api.teamPay.refresh, { companyId: crew.companyId });
+    await crew.as.mutation(api.payRelease.pause, { companyId: crew.companyId, cleanerId: dee, earningIds: [], category: "verification", reason: "Checking hours with the client", reviewerId: crew.ownerId, reviewOn: "2027-03-15" });
+    crew.stripe.world.inbound = 25_000;
+    await crew.refresh();
+    const four = [crew.ana, crew.ben, rosa, mia];
+    out.crew = await answers(crew, four);
+    expect((out.crew as { previews: { now: { gate: { ok: boolean }; totalCents: number } } }).previews.now).toMatchObject({ gate: { ok: true }, totalCents: 118_000 });
+
+    // The same four sent, and one of them comes back.
+    for (const bank of ["usba_ana", "usba_ben", "usba_rosa", "usba_mia"]) crew.stripe.world.behavior.set(bank, bank === "usba_ana" ? "posted" : "ok");
+    await crew.approve({ who: four });
+    await runDue(crew.t);
+    const back = crew.stripe.world.intents.find((i) => JSON.stringify(i).includes("usba_rosa"))!;
+    back.status = "requires_action";
+    back.next_action = { type: "handle_failure", handle_failure: { failure_reason: "payout_method_closed" } };
+    await later(crew.t, 6 * MIN);
+    await crew.refresh();
+    out.sent = await answers(crew, four);
+
+    // Nothing connected: the Owner pays people themselves, and Selestial keeps the record. This is every company until it is set up.
+    const own = await achCompany();
+    vi.stubEnv("ACH_CONFIG_" + own.companyId, "");
+    out.outside = await answers(own);
+    expect((out.outside as { "payRelease:view": { routes: { live: { ok: boolean } } } })["payRelease:view"].routes.live.ok).toBe(false);
+
+    // More people than fit on a row.
+    const many = await achCompany({ availableCents: 1_200_000 });
+    many.configure({ maxRunCents: 2_000_000 });
+    const names = ["Rosa Mendez", "Mia Kerr", "Lena Voss", "Tomas Reyes", "Priya Shah", "Marcus Reed", "Ivy Chen", "Noor Haddad", "Sam Okafor", "Elena Petrova", "Theo Grant", "Bea Thompson-Okafor"];
+    const more: Id<"cleaners">[] = [];
+    for (const [i, name] of names.entries()) more.push(await hire(many, name, [18000 + ((i * 7919) % 41) * 1100], String(3001 + i)));
+    await approveAll(many.as, many.companyId);
+    await many.refresh();
+    out.many = await answers(many, [many.ana, many.ben, ...more]);
+    expect((out.many as { previews: { now: { recipients: unknown[] } } }).previews.now.recipients).toHaveLength(14);
 
     // A history with one of everything.
     const past = await achCompany({ availableCents: 1_000_000 });

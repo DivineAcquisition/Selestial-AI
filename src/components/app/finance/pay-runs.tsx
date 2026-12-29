@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Finance › Team Pay › Pay run › Recent pay runs. Where every run and every transfer in it stands, worked out by the
+ * Finance › Team Pay › Pay run › Past runs. Where every run and every transfer in it stands, worked out by the
  * server from the payments themselves, with the next safe thing to do. "Sent" means it left the company's account;
  * "Receipt confirmed" is only ever the Owner's word. Nothing here can send a transfer a second time.
  */
@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
-import { CheckCircle2, RotateCcw, Search, X } from "@/components/icons";
+import { CheckCircle2, Clock, RotateCcw, Search, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CentsField, Disclosure } from "@/components/ui/fields";
 import { Checkbox } from "@/components/ui/selection";
@@ -21,14 +21,13 @@ import { calendarDate, moment, todayKey, usd } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { STAGE_LOOK, type Tone } from "./ach-parts";
-import { Chip } from "./kit";
+import { Chip, Sandbox, STAGE_LOOK, type Tone } from "./ach-parts";
 
-type Batch = FunctionReturnType<typeof api.payRelease.batches>[number];
+export type Batch = FunctionReturnType<typeof api.payRelease.batches>[number];
 type Recipient = Batch["recipients"][number];
 const PAYOUT_TONE: Record<string, Tone> = { reserved: "muted", submitted: "progress", uncertain: "warning", not_found: "warning", arrived: "success", failed: "danger", returned: "danger", canceled: "muted" };
 
-type Asking = { kind: "receipt" | "link" | "stop"; paymentId: Id<"teamPayments">; name: string; amountCents: number } | { kind: "cancel" | "fees"; batch: Batch } | null;
+export type Asking = { kind: "receipt" | "link" | "stop"; paymentId: Id<"teamPayments">; name: string; amountCents: number } | { kind: "cancel" | "fees"; batch: Batch } | null;
 
 export function PayRuns() {
   const { companyId } = useCompany();
@@ -36,12 +35,12 @@ export function PayRuns() {
   const [asking, setAsking] = useState<Asking>(null);
   if (rows === undefined) return <Skeleton className="h-24 rounded-2xl" />;
   return (
-    <section aria-label="Recent pay runs" className="grid gap-2">
-      <h3 className="text-sm font-semibold text-strong">Recent pay runs</h3>
+    <section aria-label="Past runs" className="grid gap-2">
       {rows.length === 0 ? <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No pay runs yet. Each one you approve shows here, with where every payment stands.</p> : null}
       <ul className="grid gap-2">
         {rows.map((b) => (b.run ? <TransferRun key={b.batchId} batch={b} run={b.run} ask={setAsking} /> : <OutsideRun key={b.batchId} batch={b} />))}
       </ul>
+      <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Sent isn&apos;t received. A payment counts as paid only once you confirm the contractor got it.</p>
       {asking ? <Ask asking={asking} onClose={() => setAsking(null)} /> : null}
     </section>
   );
@@ -59,7 +58,7 @@ function TransferRun({ batch: b, run, ask }: { batch: Batch; run: NonNullable<Ba
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-heading text-lg leading-none tabular-nums text-strong">{usd(b.totalCents)}</span>
             <Chip tone={look.tone}>{look.label}</Chip>
-            {b.testMode ? <Chip tone="warning">Sandbox</Chip> : null}
+            {b.testMode ? <Sandbox /> : null}
             {run.autopay ? <Chip tone="muted">Autopay</Chip> : null}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -142,7 +141,7 @@ function TransferRow({ row: r, ask }: { row: Recipient; ask: (a: Asking) => void
   );
 }
 
-function Ask({ asking, onClose }: { asking: NonNullable<Asking>; onClose: () => void }) {
+export function Ask({ asking, onClose }: { asking: NonNullable<Asking>; onClose: () => void }) {
   const { companyId, timezone } = useCompany();
   const today = todayKey(timezone);
   const confirmPaid = useMutation(api.teamPay.confirmPaid);
@@ -207,7 +206,7 @@ function OutsideRun({ batch: b }: { batch: Batch }) {
         <span className="font-medium text-strong">
           {periodWords(b)} · {usd(b.totalCents)}
         </span>
-        {b.testMode ? <Chip tone="warning">Test mode</Chip> : <Chip tone="muted">Paid outside Selestial</Chip>}
+        {b.testMode ? <Sandbox words="Test mode" /> : <Chip tone="muted">Paid outside Selestial</Chip>}
         <span className="text-xs text-muted-foreground">{b.status === "scheduled" ? `Sends ${b.scheduledWords}` : b.status === "canceled" ? "Canceled" : `Approved, ${b.scheduledWords}`}</span>
         {b.status === "scheduled" ? (
           <Button size="xs" variant="ghost" onClick={() => void run(() => cancel({ companyId, batchId: b.batchId, reason: "Canceled before sending." }))}>

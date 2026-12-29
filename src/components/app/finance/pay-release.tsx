@@ -1,482 +1,410 @@
 "use client";
 
 /**
- * Finance › Team Pay › Pay run. For a pay period: what each contractor earned, what still waits for approval,
- * what is ready, paused, in flight and paid, and why anything can't be paid with how to fix it. The Owner
- * selects people and reviews exactly what would be paid; any change after the review refuses it. Approving
- * reserves the jobs at once. Paid outside Selestial: each payment is then confirmed as it arrives. The test
- * provider (development only) proves the provider path with no real money. Paid by bank transfer: the server checks the
- * company's own cleared Stripe balance against the whole run and its fee buffer, before approval and again as it sends.
- * The review reminder never pays anything.
+ * Finance › Team Pay › Pay run (docs/finance/pay-run-page.md). The answer first: what the company has, and a ribbon to each
+ * person as thick as their pay. When nobody new is ready, the page follows the run under way instead. Everything else is one
+ * press away: a card opens the person, and the small links hold autopay, past runs, the numbers, bank transfers and the
+ * reminder. Pressing Pay chooses those people and opens the review; nothing is chosen, approved or sent before that, and the
+ * server checks the money again before each run. The reminder never pays anything.
  */
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
+import { VioletPanel, onViolet, onVioletQuiet } from "@/components/app/one-answer";
+import { OpenButton } from "@/components/app/open-button";
+import { SmallHeadline, SmallLinks, type SmallLink } from "@/components/app/small-page";
 import { useNow } from "@/components/app/use-now";
-import { Bell, CheckCircle2, Clock, Pause, Play, RotateCcw } from "@/components/icons";
+import { BarChart3, Bell, CalendarIcon, ChevronDown, Clock, ExternalLink, RefreshCw, Wallet } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Disclosure, TimezoneNote } from "@/components/ui/fields";
-import { Checkbox, RadioGroup, SegmentedControl, Select } from "@/components/ui/selection";
+import { RadioGroup } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { calendarDate, clientKey, moment, todayKey, usd } from "@/lib/app/finance";
+import { moment, todayKey, usd } from "@/lib/app/finance";
+import { CARDS, columnsFor, runAnswer, underWay } from "@/lib/app/pay-flow";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { FundingTable, JobLines } from "./ach-parts";
-import { AchSetup, useAchRefresh } from "./ach-setup";
+import { GLASS, PayNote, Sandbox, STAGE_LOOK } from "./ach-parts";
+import { AchSetup, stepsLeft, useAchRefresh, useAchSetup, type AchSetupView } from "./ach-setup";
 import { Autopay } from "./autopay";
-import { Chip, Notice, eyebrow } from "./kit";
-import { PayRuns } from "./pay-runs";
+import { PayPerson } from "./pay-person";
+import { NARROW, Ribbons, useCardBoxes, type RibbonFor } from "./pay-ribbons";
+import { PayReview, type Chosen, type Route } from "./pay-review";
+import { Ask, PayRuns, type Asking, type Batch } from "./pay-runs";
+import { addDays, jobs, PayFace, PaySheet, periodWords, quiet, type PayView, type Period, type Worker } from "./pay-shared";
 
-type View = FunctionReturnType<typeof api.payRelease.view>;
-type Worker = View["contractors"][number];
-type Route = "outside" | "test_provider" | "live_provider";
+type Part = "autopay" | "runs" | "numbers" | "setup";
+type Bank = AchSetupView["contractors"][number];
 
-const addDays = (date: string, days: number) => {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days, 12)).toISOString().slice(0, 10);
-};
+/** Whole dollars in a headline or a button, cents only when there are any. The exact amount is on the card and in the review. */
+const brief = (cents: number) => (cents % 100 ? usd(cents) : usd(cents).replace(/\.00$/, ""));
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+const stageOf = (r: Batch["recipients"][number]) => r.transfer?.stage ?? (r.status === "paid" ? "receipt_confirmed" : r.status === "canceled" ? "canceled" : "started");
 
-const STATE_WORDS: Record<string, { label: string; tone: "success" | "info" | "warning" | "muted" | "danger" | "progress" }> = {
-  ready: { label: "Ready", tone: "success" },
-  held: { label: "Paused", tone: "warning" },
-  review: { label: "Waiting for approval", tone: "info" },
-  in_flight: { label: "Payment started", tone: "progress" },
-  paid: { label: "Paid", tone: "muted" },
-  excluded: { label: "Can't be paid yet", tone: "danger" },
-};
-
-export function PayRelease({ period, onPeriod }: { period: { from: string; to: string } | null; onPeriod: (period: { from: string; to: string }) => void }) {
+export function PayRelease({ period, onPeriod }: { period: Period | null; onPeriod: (period: Period) => void }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   const today = todayKey(timezone);
   const chosen = period ?? { from: addDays(today, -14), to: addDays(today, -1) };
   const data = useQuery(api.payRelease.view, now ? { companyId, ...chosen, asOf: now } : "skip");
-  // Selection is the Owner's alone: nothing is ever selected for them, and resuming a pause selects nobody.
-  const [selected, setSelected] = useState<Id<"cleaners">[]>([]);
-  const [reviewing, setReviewing] = useState(false);
-  const [pausing, setPausing] = useState<Worker | null>(null);
-  const [resuming, setResuming] = useState<{ holdId: Id<"payHolds">; name: string } | null>(null);
-  const [scheduling, setScheduling] = useState(false);
-  const dismiss = useMutation(api.payRelease.dismissReminder);
-  const { error: dismissError, run: runDismiss } = useRun();
+  const setup = useAchSetup();
+  const runs = useQuery(api.payRelease.batches, { companyId });
+  const autopay = useQuery(api.payAutopay.panel, now ? { companyId, asOf: now } : "skip");
+  // Nobody is ever chosen for the Owner: this is empty until they press Pay, and resuming a pause chooses nobody.
+  const [review, setReview] = useState<{ people: Chosen[]; start?: Route } | null>(null);
+  const [part, setPart] = useState<Part | null>(null);
+  const [person, setPerson] = useState<Id<"cleaners"> | null>(null);
+  const [asking, setAsking] = useState<Asking>(null);
+  const [days, setDays] = useState(false);
+  const [reminding, setReminding] = useState(false);
 
-  if (!data) return <Skeleton className="h-96 rounded-2xl" />;
-  const t = data.totals;
-  const selectable = data.contractors.filter((w) => w.eligible && w.readyCents > 0);
-  const chosenReady = data.contractors.filter((w) => selected.includes(w.cleanerId)).reduce((s, w) => s + w.readyCents, 0);
+  if (!data || !setup || !runs || !autopay) return <div className="grid gap-5"><Skeleton className="h-12 w-64 rounded-xl" /><Skeleton className="h-32 rounded-[1.5rem]" /><Skeleton className="h-52 rounded-[1.35rem]" /></div>;
+
+  const banks = new Map<string, Bank>(setup.contractors.map((c) => [c.cleanerId, c]));
+  const readyNow = data.contractors.filter((w) => w.eligible && w.readyCents > 0);
+  // By bank when the company can send and Stripe can pay at least one of them, or can't be asked just now: who it can pay isn't
+  // known then, so everyone stays in view and nothing can be sent. Otherwise the Owner pays, and this records it.
+  const answered = setup.balance?.ok === true;
+  const byBank = data.routes.live.ok && (!answered || readyNow.some((w) => banks.get(w.cleanerId)?.ready));
+  const able = byBank && answered ? readyNow.filter((w) => banks.get(w.cleanerId)?.ready) : readyNow;
+  const waiting = data.contractors.filter((w) => !able.includes(w) && w.outstandingCents - w.inFlightCents > 0);
+  const current = able.length ? null : runs.find((b) => b.status !== "canceled" && underWay(b.recipients.map(stageOf))) ?? null;
+  const open = data.contractors.find((w) => w.cleanerId === person) ?? null;
+  const pay = (who: Worker[], start?: Route) => setReview({ people: who.map((w) => ({ cleanerId: w.cleanerId, name: w.name })), start });
+
+  const view = { data, setup, able, waiting, byBank, pay: () => pay(able), open: setPerson, show: setPart };
+  const nobody = data.partial ? "Nobody is ready to pay." : waiting.length ? "Nobody is ready to pay yet." : "Nobody is owed anything new.";
+  const title = able.length ? <ReadyTitle {...view} /> : current ? runAnswer(current.recipients.map(stageOf), current.status === "scheduled" ? current.scheduledWords : null) : nobody;
   return (
-    <div className="grid gap-5">
-      {data.reminder ? (
-        <Notice
-          tone="info"
-          title={`Time to review team pay for ${calendarDate(data.reminder.period.from, false)} to ${calendarDate(data.reminder.period.to, false)}`}
-          action={
-            <span className="flex gap-2">
-              <Button size="xs" variant="outline" onClick={() => onPeriod(data.reminder!.period)}>
-                Review this period
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => void runDismiss(() => dismiss({ companyId, reminderId: data.reminder!.reminderId }))}>
-                Dismiss
-              </Button>
-            </span>
-          }
-        >
-          Your reminder. Nothing is selected or paid until you choose to.
-          <FormError message={dismissError} />
-        </Notice>
-      ) : null}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 [--color-warning-foreground:var(--state-selected-ink)] [--warning-foreground:var(--state-selected-ink)]">
+      {data.reminder ? <Reminder reminder={data.reminder} onPeriod={onPeriod} /> : null}
+      <SmallHeadline
+        heading="h2"
+        over={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            Pay run
+            <OpenButton onClick={() => setDays(true)} aria-label={`Days: ${periodWords(chosen)}. Change`} className={cn(quiet, "inline-flex min-h-6 items-center gap-1")}>
+              {periodWords(chosen)} <ChevronDown aria-hidden className="size-3.5" />
+            </OpenButton>
+            {data.routes.live.ok && data.routes.sandbox ? <Sandbox /> : null}
+          </span>
+        }
+        title={title}
+      />
+      {data.partial ? <PayNote title="There is more pay than fits here">Some older records aren&apos;t in these figures. What is owed is never lost: pay or approve some of it, or look someone up under Jobs to approve.</PayNote> : null}
+      {able.length ? <ReadyFlow {...view} /> : current ? <RunFlow batch={current} waiting={waiting} open={setPerson} ask={setAsking} show={setPart} /> : waiting.length ? <Waiting waiting={waiting} banks={banks} byBank={byBank} open={setPerson} /> : <Quiet show={setPart} hasRuns={runs.length > 0} />}
+      {data.others.length ? <p className="text-[13px] leading-snug text-muted-foreground"><span className="font-medium text-strong">Not in a contractor pay run.</span> {data.others.map((o) => `${o.name}: ${o.reasons[0]?.words ?? ""}`).join(" ")}</p> : null}
+      <SmallLinks label="More about this pay run" links={links({ setup, runs, autopay, schedule: data.schedule, show: setPart, remind: () => setReminding(true) })} />
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label="From">
-            <TextInput type="date" value={chosen.from} max={chosen.to} onChange={(e) => e.target.value && onPeriod({ ...chosen, from: e.target.value })} />
-          </Field>
-          <Field label="To">
-            <TextInput type="date" value={chosen.to} min={chosen.from} onChange={(e) => e.target.value && onPeriod({ ...chosen, to: e.target.value })} />
-          </Field>
-        </div>
-        <div className="text-right text-xs text-muted-foreground">
-          <p>Days on your clock ({data.timezone}).</p>
-          {data.schedule.next ? (
-            <p>
-              Next review {data.schedule.next.words}.{" "}
-              <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => setScheduling(true)}>
-                Change
-              </button>
-            </p>
-          ) : (
-            <button type="button" className="inline-flex items-center gap-1 font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => setScheduling(true)}>
-              <Bell className="size-3.5" aria-hidden /> Remind me to pay
-            </button>
-          )}
-        </div>
-      </div>
-
-      <AchSetup />
-
-      <section aria-label="Pay period summary" className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-5">
-        {[
-          { label: "Earned in period", value: t.periodCents, sub: "Jobs done in these days" },
-          { label: "Outstanding", value: t.outstandingCents, sub: "Everything not yet paid" },
-          { label: "Waiting for approval", value: t.pendingReviewCents, sub: "Approve in Jobs first" },
-          { label: "Ready to pay", value: t.readyCents, sub: "Approved, verified, not paused", strong: true },
-          { label: "Paid in period", value: t.paidCents, sub: t.inFlightCents ? `${usd(t.inFlightCents)} started, not confirmed` : "Payments you confirmed" },
-        ].map((cell, i) => (
-          <div key={cell.label} className={cn("px-4 py-4 sm:px-5", i > 0 && "border-l border-border", i >= 2 && "max-lg:border-t", i === 2 && "max-lg:border-l-0")}>
-            <span className={eyebrow}>{cell.label}</span>
-            <span className={cn("mt-2 block font-heading text-2xl leading-none tracking-tight tabular-nums", cell.strong ? "text-brand-300" : "text-strong")}>{usd(cell.value)}</span>
-            <span className="mt-2 block text-xs text-muted-foreground">{cell.sub}</span>
-          </div>
-        ))}
-      </section>
-
-      {data.others.length ? (
-        <Notice tone="info" title="Not in a contractor pay run">
-          {data.others.map((o) => `${o.name}: ${o.reasons[0]?.words ?? ""}`).join(" ")}
-        </Notice>
-      ) : null}
-
-      {data.partial ? (
-        <Notice tone="warning" title="There is more pay than fits here">
-          Some older records aren&apos;t in these figures. What is owed is never lost: pay or approve some of it, or look someone up under Jobs to approve.
-        </Notice>
-      ) : null}
-
-      <section aria-label="Contractors" className="grid gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            <Checkbox checked={selectable.length > 0 && selectable.every((w) => selected.includes(w.cleanerId))} disabled={!selectable.length} onCheckedChange={(next) => setSelected(next ? selectable.map((w) => w.cleanerId) : [])} />
-            Select everyone ready ({selectable.length})
-          </label>
-          <Button variant="primary" size="sm" disabled={selected.length === 0} onClick={() => setReviewing(true)}>
-            Review selected{selected.length ? ` · ${usd(chosenReady)}` : ""}
-          </Button>
-        </div>
-        {data.contractors.length === 0 ? <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">No contractor pay in these days.</p> : null}
-        <ul className="grid gap-2">
-          {data.contractors.map((w) => (
-            <WorkerRow key={w.cleanerId} worker={w} selected={selected.includes(w.cleanerId)} onSelect={(on) => setSelected(on ? [...selected, w.cleanerId] : selected.filter((id) => id !== w.cleanerId))} onPause={() => setPausing(w)} onResume={(holdId) => setResuming({ holdId, name: w.name })} />
-          ))}
-        </ul>
-      </section>
-
-      <Autopay />
-
-      <PayRuns />
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Clock className="size-3.5" aria-hidden /> Sent isn&apos;t received. A payment counts as paid only once you confirm the contractor got it.
-      </p>
-
-      {reviewing ? <ReviewDialog period={chosen} cleanerIds={selected} routes={data.routes} methods={data.methods} onClose={() => setReviewing(false)} onDone={() => { setSelected([]); setReviewing(false); }} /> : null}
-      {pausing ? <PauseDialog worker={pausing} onClose={() => setPausing(null)} onDone={() => { setSelected(selected.filter((id) => id !== pausing.cleanerId)); setPausing(null); }} /> : null}
-      {resuming ? <ResumeDialog hold={resuming} onClose={() => setResuming(null)} /> : null}
-      {scheduling ? <ScheduleDialog current={data.schedule} onClose={() => setScheduling(false)} /> : null}
+      {review ? <PayReview period={chosen} people={review.people} start={review.start} routes={data.routes} methods={data.methods} onSetup={() => { setReview(null); setPart("setup"); }} onClose={() => setReview(null)} onDone={() => setReview(null)} /> : null}
+      {open && !review ? <PayPerson worker={open} period={chosen} bank={data.routes.live.ok ? banks.get(open.cleanerId) ?? null : null} payable={able.includes(open) ? "run" : readyNow.includes(open) ? "yourself" : "no"} onPay={() => { setPerson(null); pay([open], able.includes(open) ? undefined : "outside"); }} onClose={() => setPerson(null)} /> : null}
+      {part === "autopay" ? <PaySheet wide title="Autopay" onClose={() => setPart(null)}><Autopay /></PaySheet> : null}
+      {part === "runs" ? <PaySheet wide title="Past runs" onClose={() => setPart(null)}><PayRuns /></PaySheet> : null}
+      {part === "setup" ? <PaySheet wide over={setup.sandbox ? <Sandbox /> : undefined} title="Bank transfers from your own Stripe account" onClose={() => setPart(null)}><AchSetup data={setup} /></PaySheet> : null}
+      {part === "numbers" ? <PaySheet over={<>Pay run, {periodWords(chosen)}</>} title="The numbers" onClose={() => setPart(null)}><Numbers data={data} open={(id) => { setPart(null); setPerson(id); }} /></PaySheet> : null}
+      {asking ? <Ask asking={asking} onClose={() => setAsking(null)} /> : null}
+      {days ? <DaysDialog chosen={chosen} timezone={data.timezone} onPeriod={onPeriod} onClose={() => setDays(false)} /> : null}
+      {reminding ? <ScheduleDialog current={data.schedule} onClose={() => setReminding(false)} /> : null}
     </div>
   );
 }
 
-function WorkerRow({ worker: w, selected, onSelect, onPause, onResume }: { worker: Worker; selected: boolean; onSelect: (on: boolean) => void; onPause: () => void; onResume: (holdId: Id<"payHolds">) => void }) {
-  const can = w.eligible && w.readyCents > 0;
+/** The ways to everything else, each saying what is behind it now. */
+function links({ setup, runs, autopay, schedule, show, remind }: { setup: AchSetupView; runs: Batch[]; autopay: FunctionReturnType<typeof api.payAutopay.panel>; schedule: PayView["schedule"]; show: (part: Part) => void; remind: () => void }): SmallLink[] {
+  const stages = runs.flatMap((b) => b.recipients.map((r) => ({ stage: stageOf(r), action: r.transfer?.action })));
+  const fix = stages.filter((s) => s.stage === "needs_attention" || s.stage === "unknown").length;
+  const confirm = stages.filter((s) => s.action === "confirm_receipt").length;
+  const next = autopay.plan?.next[0];
+  return [
+    ...(autopay.connected || autopay.plan ? [{ icon: RefreshCw, label: "Autopay", note: autopay.plan?.status === "active" ? (next ? `next ${next.words.split(",").slice(0, 2).join(",")}` : "on") : autopay.plan?.status === "paused" ? "paused" : "off", flag: autopay.plan?.status === "paused" || Boolean(autopay.plan?.warning), onPress: () => show("autopay") }] : []),
+    { icon: Clock, label: "Past runs", note: fix ? `${fix} to look at` : confirm ? `${confirm} to confirm` : runs.length ? null : "none yet", flag: fix + confirm > 0, onPress: () => show("runs") },
+    { icon: BarChart3, label: "The numbers", onPress: () => show("numbers") },
+    { icon: Wallet, label: "Bank transfers", note: !setup.configured ? "not set up" : setup.ready && !stepsLeft(setup) ? "ready" : `${stepsLeft(setup)} to do`, flag: setup.configured && stepsLeft(setup) > 0, onPress: () => show("setup") },
+    { icon: Bell, label: "Reminder", note: schedule.next ? schedule.next.words : "off", onPress: remind },
+  ];
+}
+
+type ReadyProps = { data: PayView; setup: AchSetupView; able: Worker[]; waiting: Worker[]; byBank: boolean; pay: () => void; open: (id: Id<"cleaners">) => void; show: (part: Part) => void };
+
+/** What paying everyone here needs from the company's own account. The review and the server work it out again before anything is sent. */
+function funding({ setup, able, byBank }: Pick<ReadyProps, "setup" | "able" | "byBank">) {
+  const payCents = able.reduce((s, w) => s + w.readyCents, 0);
+  if (!byBank) return { kind: "outside" as const, payCents };
+  const balance = setup.balance, buffer = (setup.limits?.bufferPerTransferCents ?? 0) * able.length;
+  if (!balance?.ok) return { kind: "unknown" as const, payCents, buffer, words: balance && "words" in balance ? balance.words : null };
+  const left = balance.availableCents - balance.committedCents - payCents - buffer;
+  return { kind: left < 0 ? ("short" as const) : ("covered" as const), payCents, buffer, balance, left };
+}
+
+function ReadyTitle(props: ReadyProps) {
+  const f = funding(props), n = props.able.length;
+  const all = n === 1 ? props.able[0].name : props.waiting.length ? people(n) : "everyone";
+  if (f.kind === "unknown") return "Stripe hasn't confirmed your balance.";
+  if (f.kind === "short") return <>{brief(-f.left)} short to pay {all}.</>;
+  if (f.kind === "covered") return <>You can pay {all}.</>;
+  return <>{brief(f.payCents)} is ready for {n === 1 ? props.able[0].name : people(n)}.</>;
+}
+
+function ReadyFlow(props: ReadyProps) {
+  const { timezone } = useCompany();
+  const { setup, able, waiting, byBank, pay, open, show } = props;
+  const f = funding(props), again = useAchRefresh();
+  const [all, setAll] = useState(false);
+  const shown = all || able.length <= CARDS ? able : able.slice(0, CARDS - 1), rest = able.slice(shown.length);
+  const restCents = rest.reduce((s, w) => s + w.readyCents, 0);
+  const banks = new Map<string, Bank>(setup.contractors.map((c) => [c.cleanerId, c]));
+  const look = f.kind === "covered" || f.kind === "outside" ? "solid" : "waiting";
+  const flows: RibbonFor[] = [
+    ...shown.map((w) => ({ id: w.cleanerId as string, cents: w.readyCents, look }) as const),
+    ...(rest.length ? [{ id: "more", cents: restCents, look } as const] : []),
+  ];
+  const kept: RibbonFor | null = f.kind === "covered" ? { id: "stays", cents: Math.min(f.left, f.payCents), look: "rest" } : null;
+  const payWords = able.length === 1 ? `Pay ${able[0].name}, ${brief(f.payCents)}` : `Pay ${people(able.length)}, ${brief(f.payCents)}`;
+  const funds = setup.steps.find((s) => s.id === "funds")?.link;
+  const panel = (keeps: boolean) =>
+    f.kind === "outside" ? (
+      <Panel label="Ready to pay" amount={usd(f.payCents)} words={<>You pay them yourself and record it here. <OpenButton onClick={() => show("setup")} className="rounded font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white">Pay by bank transfer instead</OpenButton></>}>
+        <button type="button" className={cn(onViolet, "min-h-12")} onClick={pay}>{payWords}</button>
+      </Panel>
+    ) : f.kind === "unknown" ? (
+      <Panel label="Ready in Stripe" amount="Balance unavailable" words={f.words ?? "Nothing can be sent until Stripe confirms what is there."} error={again.error}>
+        <button type="button" className={cn(onViolet, "min-h-12")} disabled={again.busy} onClick={() => void again.check()}><RefreshCw aria-hidden className={cn("size-4", again.busy && "animate-spin motion-reduce:animate-none")} /> Check with Stripe</button>
+        <button type="button" className={onVioletQuiet} onClick={pay}>Review anyway</button>
+      </Panel>
+    ) : (
+      <Panel
+        label="Ready in Stripe"
+        amount={usd(f.balance.availableCents)}
+        error={again.error}
+        words={[
+          f.kind === "short" ? `${usd(f.payCents + f.buffer)} needed, with a ${usd(f.buffer)} fee buffer` : null,
+          f.kind === "covered" && !keeps ? `${usd(f.left)} stays with you, with ${usd(f.buffer)} set aside for fees` : null,
+          f.balance.committedCents ? `${usd(f.balance.committedCents)} set aside for other runs` : null,
+          f.balance.inboundPendingCents ? `${usd(f.balance.inboundPendingCents)} more is still clearing` : null,
+          f.balance.checkedAt ? `Checked ${moment(f.balance.checkedAt, timezone, true)}` : null,
+        ].filter(Boolean).join(". ")}
+      >
+        {f.kind === "covered" ? <button type="button" className={cn(onViolet, "min-h-12")} onClick={pay}>{payWords}</button> : (
+          <>
+            {funds ? <a href={funds.href} target="_blank" rel="noreferrer" className={cn(onViolet, "min-h-12")}>{funds.label} <ExternalLink aria-hidden className="size-4" /><span className="sr-only">(opens in a new tab)</span></a> : null}
+            <button type="button" className={onVioletQuiet} disabled={again.busy} onClick={() => void again.check()}>Check again</button>
+            <button type="button" className={onVioletQuiet} onClick={pay}>Pay some of them</button>
+          </>
+        )}
+      </Panel>
+    );
   return (
-    <li className={cn("rounded-2xl border bg-card", selected ? "border-brand-500 shadow-[inset_2px_0_0_var(--color-brand-500)]" : "border-border")}>
-      <div className="grid gap-3 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
-        <Checkbox checked={selected} disabled={!can} onCheckedChange={onSelect} aria-label={`Select ${w.name}`} className="max-sm:hidden" />
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-strong">{w.name}</span>
-            <span className="text-xs text-muted-foreground">{w.method ? `${w.method.label}${w.method.verified ? " · verified" : " · not verified"}` : "No pay method"}</span>
-            {w.overdue ? <Chip tone="warning">Overdue</Chip> : null}
-          </p>
-          {w.reasons.map((r) => (
-            <p key={r.code} className="mt-0.5 text-xs">
-              <span className="text-destructive-foreground">{r.words}</span> <span className="text-muted-foreground">{r.resolve}</span>
-            </p>
-          ))}
-          {w.holds.map((h) => (
-            <p key={h.holdId} className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
-              <span className="text-warning-foreground">
-                Paused ({h.scope}): {h.reason}
-              </span>
-              <span className="text-muted-foreground">
-                {h.reviewer} reviews by {calendarDate(h.reviewOn, false)}
-                {h.overdue ? " (overdue)" : ""}
-              </span>
-              <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => onResume(h.holdId)}>
-                Resume
-              </button>
-            </p>
-          ))}
-          {w.warnings.map((line) => (
-            <p key={line} className="mt-0.5 text-xs text-muted-foreground">
-              {line}
-            </p>
-          ))}
-        </div>
-        <div className="flex items-center justify-between gap-3 sm:justify-end">
-          <label className="flex min-h-11 items-center gap-2 text-sm sm:hidden">
-            <Checkbox checked={selected} disabled={!can} onCheckedChange={onSelect} /> Select
-          </label>
-          <span className="text-right">
-            <span className="block font-heading text-lg tabular-nums text-strong">{usd(w.readyCents)}</span>
-            <span className="block text-xs text-muted-foreground">ready of {usd(w.outstandingCents)}</span>
-          </span>
-          {w.route === "contractor" ? (
-            <Button variant="ghost" size="sm" onClick={onPause} aria-label={`Pause paying ${w.name}`}>
-              <Pause aria-hidden /> Pause
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      <div className="px-4 pb-2">
-      <Disclosure variant="plain" title="Jobs" summary={`${w.items.length} job${w.items.length === 1 ? "" : "s"}`}>
-        <ul className="grid gap-1 pb-2 text-sm">
-          {w.items.map((i) => (
-            <li key={i.earningId} className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-border pt-1.5">
-              <span className="text-xs text-muted-foreground tabular-nums">{calendarDate(i.date, false)}</span>
-              <span className="min-w-0">
-                <span className="text-strong">{i.service}</span> <Chip tone={STATE_WORDS[i.state].tone}>{STATE_WORDS[i.state].label}</Chip>
-                <span className="block text-xs text-muted-foreground">
-                  {i.basis}
-                  {i.tipCents ? ` · tips ${usd(i.tipCents)}` : ""}
-                  {i.lateTipCents ? ` · ${usd(i.lateTipCents)} in tips arrived later` : ""}
-                  {i.adjustmentCents ? ` · adjustments ${usd(i.adjustmentCents)}` : ""}
-                </span>
-                {i.why && i.state !== "ready" ? <span className="block text-xs text-muted-foreground">{i.why}</span> : null}
-              </span>
-              <span className="tabular-nums text-strong">{usd(i.state === "paid" || i.state === "in_flight" || i.state === "review" ? (i.totalCents ?? 0) : i.owedCents)}</span>
+    <Flow shown={[...flows.map((x) => `${x.id}${x.look}`), waiting.length].join()} count={flows.length + waiting.length} flows={flows} kept={kept} panel={panel}>
+      {(card, keeps) => (
+        <>
+          {shown.map((w) => <PersonCard key={w.cleanerId} ref={card(w.cleanerId)} name={w.name} line={`${jobs(w.items.filter((i) => i.state === "ready").length)}, ${(byBank ? banks.get(w.cleanerId)?.bank?.replace("Bank ending", "bank") : null) ?? w.method?.label ?? "no method"}`} amount={usd(w.readyCents)} note={w.readyCents < w.outstandingCents - w.inFlightCents ? `of ${usd(w.outstandingCents - w.inFlightCents)} owed` : null} onOpen={() => open(w.cleanerId)} />)}
+          {rest.length ? <PersonCard ref={card("more")} name={`${rest.length} more`} line={rest.slice(0, 2).map((w) => w.name.split(" ")[0]).join(", ") + (rest.length > 2 ? " and others" : "")} amount={usd(restCents)} onOpen={() => setAll(true)} openWords="Show them" /> : null}
+          {f.kind === "covered" && keeps ? (
+            <li ref={card("stays")} className="relative z-10 flex items-center justify-between gap-3 rounded-[1.35rem] border border-brand-500/20 bg-brand-soft/60 px-4 py-3 @2xl/main:grid @2xl/main:min-h-44 @2xl/main:content-between @2xl/main:items-stretch @2xl/main:p-4">
+              <span><span className="block text-[15px] font-semibold text-strong">Stays with you</span><span className="block text-[13px] leading-snug text-muted-foreground">{usd(f.buffer)} set aside for fees</span></span>
+              <span className="font-heading text-lg font-semibold tracking-[-0.03em] text-(--state-selected-ink) tabular-nums @2xl/main:text-xl">{usd(f.left)}</span>
             </li>
-          ))}
-        </ul>
-      </Disclosure>
+          ) : null}
+          {waiting.map((w) => <WaitingCard key={w.cleanerId} worker={w} bank={byBank ? banks.get(w.cleanerId) : undefined} onOpen={() => open(w.cleanerId)} />)}
+        </>
+      )}
+    </Flow>
+  );
+}
+
+/** A run still under way: the same picture, saying where each payment stands. */
+function RunFlow({ batch: b, waiting, open, ask, show }: { batch: Batch; waiting: Worker[]; open: (id: Id<"cleaners">) => void; ask: (a: Asking) => void; show: (part: Part) => void }) {
+  const [all, setAll] = useState(false);
+  const list = all || b.recipients.length <= CARDS ? b.recipients : b.recipients.slice(0, CARDS - 1), rest = b.recipients.slice(list.length);
+  const flows: RibbonFor[] = [
+    ...list.map((r) => { const s = stageOf(r); return { id: r.paymentId as string, cents: r.amountCents, look: ["returned", "failed", "canceled", "needs_attention", "unknown"].includes(s) ? "back" : s === "scheduled" || s === "checking_funds" ? "waiting" : "solid" } as const; }),
+    ...(rest.length ? [{ id: "more", cents: rest.reduce((s, r) => s + r.amountCents, 0), look: "solid" } as const] : []),
+  ];
+  const panel = (
+    <Panel label={`Pay run for ${periodWords(b.period)}`} amount={usd(b.totalCents)} words={b.run ? b.run.words : `Approved, ${b.scheduledWords}`} next={b.run?.next ?? null}>
+      {b.run?.canCancel ? <button type="button" className={onVioletQuiet} onClick={() => ask({ kind: "cancel", batch: b })}>{b.status === "scheduled" ? "Cancel run" : "Cancel unsent"}</button> : null}
+      <button type="button" className={onVioletQuiet} onClick={() => show("runs")}>See every step</button>
+    </Panel>
+  );
+  return (
+    <Flow shown={[...flows.map((x) => `${x.id}${x.look}`), waiting.length].join()} count={flows.length + waiting.length} flows={flows} panel={() => panel}>
+      {(card) => (
+        <>
+          {list.map((r) => {
+            const stage = stageOf(r), look = STAGE_LOOK[stage] ?? { label: "Started", tone: "progress" as const }, action = r.transfer?.action;
+            const press = action === "confirm_receipt" ? { words: "It arrived", go: () => ask({ kind: "receipt", paymentId: r.paymentId, name: r.name, amountCents: r.amountCents }) } : action === "stop_in_stripe" || action === "find" ? { words: "Look at it", go: () => show("runs"), lead: true } : null;
+            return <PersonCard key={r.paymentId} ref={card(r.paymentId)} name={r.name} line={look.label} bad={look.tone === "danger" || action === "stop_in_stripe"} amount={usd(r.amountCents)} press={press} onOpen={() => show("runs")} openWords="See where it stands" />;
+          })}
+          {rest.length ? <PersonCard ref={card("more")} name={`${rest.length} more`} line="In this run" amount={usd(rest.reduce((s, r) => s + r.amountCents, 0))} onOpen={() => setAll(true)} openWords="Show them" /> : null}
+          {waiting.map((w) => <WaitingCard key={w.cleanerId} worker={w} onOpen={() => open(w.cleanerId)} />)}
+        </>
+      )}
+    </Flow>
+  );
+}
+
+/**
+ * The panel, the ribbons and the cards. The ribbons are measured from the cards, so they meet at any width. What stays with the
+ * company has its own card and ribbon while everyone fits on one row; with more people than that, the panel says it instead.
+ */
+function Flow({ shown, count, flows, kept = null, panel, children }: { shown: string; count: number; flows: RibbonFor[]; kept?: RibbonFor | null; panel: (keeps: boolean) => ReactNode; children: (card: (id: string) => (el: HTMLElement | null) => void, keeps: boolean) => ReactNode }) {
+  const [room, setRoom] = useState(0);
+  const wide = room >= NARROW, keeps = kept !== null && (!wide || columnsFor(room, flows.length + 1) === flows.length + 1), cards = count + (keeps ? 1 : 0);
+  const { wrap, at, card } = useCardBoxes(`${shown},${keeps}`);
+  if (at.w !== room) setRoom(at.w);
+  const columns = columnsFor(room, cards);
+  return (
+    <div ref={wrap} className={cn("relative grid grid-cols-[minmax(0,1fr)]", wide ? "gap-y-32" : "gap-y-5")}>
+      <Ribbons at={at} from="panel" flows={keeps ? [...flows, kept] : flows} />
+      <div ref={card("panel")} className="relative z-10">{panel(keeps)}</div>
+      <ul aria-label="Who is paid" className={cn("grid", wide ? "justify-center gap-x-3 gap-y-9" : "gap-2.5 pl-16")} style={wide ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 17rem))` } : undefined}>
+        {children(card, keeps)}
+      </ul>
+    </div>
+  );
+}
+
+function Panel({ label, amount, words, next, error, children }: { label: string; amount: string; words: ReactNode; next?: string | null; error?: string | null; children?: ReactNode }) {
+  return (
+    <VioletPanel label={label} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-[1.5rem] p-5 @3xl/main:px-7">
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="text-sm text-white/80">{label}</p>
+        <p className="mt-1 font-heading text-[2.1rem] leading-none font-semibold tracking-[-0.045em] text-balance tabular-nums @2xl/main:text-[2.6rem]">{amount}</p>
+        <p className="mt-2 text-sm leading-snug text-white/85 tabular-nums">{words}</p>
+        {next ? <p className="mt-1 text-sm leading-snug font-medium text-white">{next}</p> : null}
+        {error ? <p role="alert" className="mt-1 text-sm font-medium text-white">{error}</p> : null}
       </div>
+      {children ? <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1">{children}</div> : null}
+    </VioletPanel>
+  );
+}
+
+const cardBox = "relative z-10 flex min-h-[4.6rem] items-center gap-3 rounded-[1.25rem] px-4 py-3 @2xl/main:grid @2xl/main:min-h-44 @2xl/main:content-between @2xl/main:items-stretch @2xl/main:rounded-[1.35rem] @2xl/main:p-4";
+/** The card is one press, over all of it; a second press sits above that one. */
+const cardPress = "text-left text-[15px] leading-tight font-semibold text-strong after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand-500";
+
+function PersonCard({ ref, name, line, bad, amount, note, press, onOpen, openWords = "Open" }: { ref: (el: HTMLElement | null) => void; name: string; line: string; bad?: boolean; amount: string; note?: string | null; press?: { words: string; go: () => void; lead?: boolean } | null; onOpen: () => void; openWords?: string }) {
+  return (
+    <li ref={ref} className={cn(GLASS, cardBox)}>
+      <span className="flex min-w-0 flex-1 items-center gap-3 @2xl/main:grid @2xl/main:justify-items-start @2xl/main:gap-2.5">
+        <PayFace name={name} className="@2xl/main:size-11 @2xl/main:text-sm" />
+        <span className="min-w-0">
+          <OpenButton onClick={onOpen} className={cardPress}>{name}<span className="sr-only">. {openWords}</span></OpenButton>
+          <span className={cn("mt-0.5 block text-[13px] leading-snug", bad ? "font-semibold text-destructive-foreground" : "text-muted-foreground")}>{line}</span>
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-1.5 @2xl/main:flex-row @2xl/main:flex-wrap @2xl/main:items-end @2xl/main:justify-between">
+        <span className="text-right @2xl/main:text-left"><span className="block font-heading text-lg leading-tight font-semibold tracking-[-0.03em] text-strong tabular-nums @2xl/main:text-xl">{amount}</span>{note ? <span className="block text-xs text-muted-foreground tabular-nums">{note}</span> : null}</span>
+        {press ? <Button size="xs" className="relative z-10 h-8" variant={press.lead ? "primary" : "secondary"} aria-label={`${press.words}: ${name}, ${amount}`} onClick={press.go}>{press.words}</Button> : null}
+      </span>
     </li>
   );
 }
 
-function ReviewDialog({ period, cleanerIds, routes, methods, onClose, onDone }: { period: { from: string; to: string }; cleanerIds: Id<"cleaners">[]; routes: View["routes"]; methods: View["methods"]; onClose: () => void; onDone: () => void }) {
-  const { companyId, timezone } = useCompany();
-  const [asOf] = useState(() => Date.now());
-  const [route, setRoute] = useState<Route>(routes.live.ok ? "live_provider" : "outside");
-  const [method, setMethod] = useState<(typeof methods)[number]>("zelle");
-  const [later, setLater] = useState(false);
-  const today = todayKey(timezone);
-  const [on, setOn] = useState(addDays(today, 1));
-  const [time, setTime] = useState("09:00");
-  // The confirmation belongs to exactly what was on screen: anything that changes it unchecks it.
-  const [consent, setConsent] = useState<string | null>(null);
-  const [key] = useState(() => clientKey());
-  const live = route === "live_provider";
-  const preview = useQuery(api.payRelease.preview, { companyId, cleanerIds, ...period, route, asOf, ...(live && later && on && time ? { scheduledLocal: { on, time } } : {}) });
-  const confirmed = !!preview && consent === preview.bindsTo;
-  const release = useMutation(api.payRelease.release);
-  const { busy, error, run } = useRun();
-  const again = useAchRefresh();
-  const [done, setDone] = useState<{ recipients: number; totalCents: number; when: string | null } | null>(null);
-  const options = [
-    { value: "live_provider", label: routes.sandbox ? "Bank transfer (ACH), Stripe sandbox" : "Bank transfer (ACH)", description: routes.live.ok ? (routes.sandbox ? "Practice with Stripe's test money. No real money moves." : "Sent from your company's own Stripe balance, now or at a time you choose.") : routes.live.words, disabled: !routes.live.ok },
-    { value: "outside", label: "I'll pay them myself", description: "Selestial records each payment as started; you confirm each one when it arrives." },
-    ...(routes.test.ok ? [{ value: "test_provider", label: "Test mode provider", description: "Development only. No real money moves." }] : []),
-  ];
-  const approve = () => run(async () => {
-    const p = preview!;
-    const sent = await release({ companyId, cleanerIds, ...period, route, asOf, ...(p.when.scheduled ? { scheduledFor: p.when.scheduledFor } : {}), method: route === "outside" ? method : undefined, bindsTo: p.bindsTo, clientKey: key, confirmed });
-    setDone({ recipients: sent.recipients, totalCents: sent.totalCents, when: p.when.scheduled ? p.when.words : null });
-  });
+/** Someone owed who can't be paid now, and the first reason why. The rest, and how to fix it, is on their own sheet. */
+function WaitingCard({ worker: w, bank, onOpen }: { worker: Worker; bank?: Bank; onOpen: () => void }) {
+  const why = w.holds[0] ? `Paused: ${w.holds[0].reason}` : w.reasons[0]?.words ?? (bank && !bank.ready ? bank.words : w.pendingReviewCents ? "Waiting for you to approve the jobs" : w.items.find((i) => i.why && i.state !== "paid" && i.state !== "in_flight")?.why ?? "Not ready yet");
   return (
-    <Modal open onClose={onClose} title="Review this pay run" description={`${calendarDate(period.from, false)} to ${calendarDate(period.to, false)}. Approving reserves these jobs. Anything that changes before you approve refuses it.`}>
-      {done ? (
-        <div className="grid gap-3">
-          <Notice tone="success" title={live ? (done.when ? `${usd(done.totalCents)} to ${done.recipients} contractor${done.recipients === 1 ? "" : "s"} scheduled` : `${usd(done.totalCents)} to ${done.recipients} contractor${done.recipients === 1 ? "" : "s"} approved`) : `${usd(done.totalCents)} to ${done.recipients} contractor${done.recipients === 1 ? "" : "s"} started`}>
-            {live
-              ? `${done.when ? `Sends ${done.when}. Your balance is checked again then, and you can cancel until it goes.` : "Selestial is checking your balance and then asks Stripe to send each one."} Follow each transfer under Recent pay runs, and confirm it when the contractor says it arrived.${routes.sandbox ? " Sandbox: no real money moves." : ""}`
-              : route === "test_provider" ? "Sent to the test provider at the time shown. No real money moves." : "Pay them now. Each payment counts as paid only once you confirm it arrived."}
-          </Notice>
-          <div className="flex justify-end">
-            <Button variant="primary" onClick={onDone}>
-              Done
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="grid gap-4">
-          <Field label="How they're paid">
-            <RadioGroup value={route} onValueChange={(next) => { setConsent(null); setRoute(next as Route); }} options={options} />
-          </Field>
-          {route === "outside" ? (
-            <Field label="Method">
-              <Select value={method} options={methods.filter((m) => m !== "payroll").map((m) => ({ value: m, label: m.replace("_", " ") }))} onValueChange={(next) => next && setMethod(next)} />
-            </Field>
-          ) : null}
-          {live ? (
-            <div className="grid gap-3">
-              <SegmentedControl label="When to send" value={later ? "later" : "now"} options={[{ id: "now", label: "Send ACH now" }, { id: "later", label: "Schedule ACH" }]} onChange={(next) => { setConsent(null); setLater(next === "later"); }} />
-              {later ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Day"><TextInput type="date" value={on} min={today} max={addDays(today, 30)} onChange={(e) => { setConsent(null); setOn(e.target.value); }} /></Field>
-                  <Field label="Time"><TextInput type="time" value={time} onChange={(e) => { setConsent(null); setTime(e.target.value); }} /></Field>
-                  <TimezoneNote timezone={timezone} className="sm:col-span-2" />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          {!preview ? (
-            <Skeleton className="h-32" />
-          ) : (
-            <>
-              {preview.testMode ? <span className="justify-self-start"><Chip tone="warning">{live ? "Stripe sandbox" : "Test mode"}</Chip></span> : null}
-              <ul className="grid gap-1.5" aria-label="Contractors in this run">
-                {preview.recipients.map((r) => (
-                  <li key={r.cleanerId} className={cn("rounded-xl border px-3 py-2 text-sm", r.blocked ? "border-warning/40 bg-warning/6" : "border-border")}>
-                    <span className="flex justify-between gap-2">
-                      <span className="font-medium text-strong">{r.name}</span>
-                      <span className="font-medium tabular-nums text-strong">{usd(r.amountCents)}</span>
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {r.blocked ? <><span className="text-warning-foreground">{r.blocked.words}</span> {r.blocked.next}</> : r.method ?? "No method"}
-                    </span>
-                    <Disclosure variant="plain" title="Jobs" summary={`${r.lines.length} job${r.lines.length === 1 ? "" : "s"}`}>
-                      <JobLines lines={r.lines} />
-                    </Disclosure>
-                  </li>
-                ))}
-              </ul>
-              {preview.excluded.length ? (
-                <div className="grid gap-1 rounded-xl border border-warning/40 bg-warning/6 px-3 py-2 text-sm">
-                  <p className="font-medium text-strong">Left out</p>
-                  {preview.excluded.map((x) => (
-                    <p key={`${x.cleanerId}-${x.name}`} className="text-xs">
-                      <span className="text-strong">{x.name}:</span> <span className="text-muted-foreground">{x.words} {x.resolve ?? ""}</span>
-                    </p>
-                  ))}
-                </div>
-              ) : null}
-              {preview.plan ? <FundingTable plan={preview.plan} transfers={preview.recipients.length} checked={preview.plan.checkedAt ? moment(preview.plan.checkedAt, timezone, true) : null} /> : null}
-              <dl className="grid gap-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-4">
-                {preview.plan ? null : (
-                  <>
-                    <dt className="text-muted-foreground">Total</dt>
-                    <dd className="font-medium tabular-nums text-strong">{usd(preview.totalCents)} {preview.currency}</dd>
-                  </>
-                )}
-                <dt className="text-muted-foreground">Paid from</dt>
-                <dd className="text-strong">{preview.funding}</dd>
-                <dt className="text-muted-foreground">{live ? "Sends" : "When"}</dt>
-                <dd className="text-strong">{live && !preview.when.scheduled ? "As soon as you approve" : preview.when.words}. <span className="text-muted-foreground">{preview.when.arrival}</span></dd>
-                <dt className="text-muted-foreground">Fees</dt>
-                <dd className="text-muted-foreground">{preview.feesWords}</dd>
-              </dl>
-              {!preview.gate.ok ? (
-                <Notice tone="warning" title="This run can't be approved yet" action={live && routes.live.ok ? <Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RotateCcw aria-hidden /> Check with Stripe</Button> : undefined}>
-                  {preview.gate.words}
-                  <FormError message={again.error} />
-                </Notice>
-              ) : null}
-              <label className="flex items-start gap-2.5 rounded-xl border border-border px-3 py-3 text-sm text-strong">
-                <Checkbox className="mt-0.5" checked={confirmed} disabled={!preview.gate.ok || preview.recipients.length === 0} onCheckedChange={(checked) => setConsent(checked === true ? preview.bindsTo : null)} />
-                <span>{preview.lines.join(" ")}</span>
-              </label>
-            </>
-          )}
-          <FormError message={error} />
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={onClose}>
-              Back
-            </Button>
-            <Button variant="primary" loading={busy} disabled={!preview || !confirmed || !preview.gate.ok} onClick={() => void approve()}>
-              <CheckCircle2 aria-hidden /> {live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}{preview ? ` · ${usd(preview.totalCents)}` : ""}
-            </Button>
-          </div>
-        </div>
-      )}
-    </Modal>
+    <li className={cn(cardBox, "border border-dashed border-brand-500/40 bg-card/70")}>
+      <span className="flex min-w-0 flex-1 items-center gap-3 @2xl/main:grid @2xl/main:justify-items-start @2xl/main:gap-2.5">
+        <PayFace name={w.name} className="opacity-70 @2xl/main:size-11 @2xl/main:text-sm" />
+        <span className="min-w-0">
+          <OpenButton onClick={onOpen} className={cardPress}>{w.name}<span className="sr-only">. See why and fix it</span></OpenButton>
+          <span className="mt-0.5 line-clamp-3 text-[13px] leading-snug text-muted-foreground">{why}</span>
+        </span>
+      </span>
+      <span className="shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @2xl/main:text-left"><span className="font-semibold text-strong">{usd(w.outstandingCents - w.inFlightCents)}</span> owed</span>
+    </li>
+  );
+}
+function Waiting({ waiting, banks, byBank, open }: { waiting: Worker[]; banks: Map<string, Bank>; byBank: boolean; open: (id: Id<"cleaners">) => void }) {
+  return <ul aria-label="Owed, and not ready yet" className="grid gap-2.5 @2xl/main:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] @2xl/main:gap-3">{waiting.map((w) => <WaitingCard key={w.cleanerId} worker={w} bank={byBank ? banks.get(w.cleanerId) : undefined} onOpen={() => open(w.cleanerId)} />)}</ul>;
+}
+function Quiet({ show, hasRuns }: { show: (part: Part) => void; hasRuns: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[1.35rem] border border-dashed border-brand-500/40 bg-card/70 px-5 py-6">
+      <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground"><span className="block text-[15px] font-semibold text-strong">No contractor pay is waiting in these days.</span>Approve jobs, or pick other days, and each person shows here with what they are owed.</p>
+      {hasRuns ? <Button variant="secondary" onClick={() => show("runs")}>See past runs</Button> : null}
+    </div>
   );
 }
 
-function PauseDialog({ worker, onClose, onDone }: { worker: Worker; onClose: () => void; onDone: () => void }) {
-  const { companyId, timezone } = useCompany();
-  const members = useQuery(api.members.list, { companyId });
-  const pause = useMutation(api.payRelease.pause);
-  const { busy, error, run } = useRun();
-  const today = todayKey(timezone);
-  const open = worker.items.filter((i) => i.state === "ready" || i.state === "excluded" || i.state === "review");
-  const [scope, setScope] = useState<"all" | "jobs">("all");
-  const [jobs, setJobs] = useState<Id<"earnings">[]>([]);
-  const [category, setCategory] = useState<"verification" | "disputed_amount" | "other">("verification");
-  const [reason, setReason] = useState("");
-  const [reviewer, setReviewer] = useState<string>("");
-  const [reviewOn, setReviewOn] = useState(addDays(today, 7));
-  const owners = (members ?? []).filter((m) => m.role === "owner");
+/** The five totals, and everyone with what stands against their name, settled or not. */
+function Numbers({ data, open }: { data: PayView; open: (id: Id<"cleaners">) => void }) {
+  const t = data.totals;
   return (
-    <Modal open onClose={onClose} title={`Pause paying ${worker.name}`} description="What's owed stays owed. A pause is never automatic: it needs a reason, a reviewer and a review day.">
-      <form className="grid gap-3" onSubmit={(e) => (e.preventDefault(), void run(async () => (await pause({ companyId, cleanerId: worker.cleanerId, earningIds: scope === "jobs" ? jobs : [], category, reason, reviewerId: (reviewer || owners[0]?.id) as Id<"members">, reviewOn }), onDone())))}>
-        <Field label="Why">
-            <RadioGroup value={category} onValueChange={(v) => setCategory(v as typeof category)} options={[{ value: "verification", label: "Checking something first" }, { value: "disputed_amount", label: "An amount is disputed" }, { value: "other", label: "Something else" }]} />
-          </Field>
-        <Field label="What">
-            <RadioGroup value={category === "disputed_amount" ? "jobs" : scope} onValueChange={(v) => setScope(v as typeof scope)} options={[{ value: "all", label: "Everything owed", disabled: category === "disputed_amount" }, { value: "jobs", label: "Only some jobs" }]} />
-          </Field>
-        {scope === "jobs" || category === "disputed_amount" ? (
-          <ul className="grid gap-1">
-            {open.map((i) => (
-              <li key={i.earningId}>
-                <label className="flex min-h-11 items-center gap-2 text-sm">
-                  <Checkbox checked={jobs.includes(i.earningId)} onCheckedChange={(on) => setJobs(on ? [...jobs, i.earningId] : jobs.filter((id) => id !== i.earningId))} />
-                  {calendarDate(i.date, false)} · {i.service} · {usd(i.owedCents || (i.totalCents ?? 0))}
-                </label>
+    <>
+      <dl className="divide-y divide-border rounded-xl border border-border bg-card px-3.5">
+        {[
+          { label: "Ready to pay", value: t.readyCents, sub: "Approved, verified, not paused" },
+          { label: "Waiting for approval", value: t.pendingReviewCents, sub: "Approve in Jobs first" },
+          { label: "Outstanding", value: t.outstandingCents, sub: "Everything not yet paid" },
+          { label: "Earned in these days", value: t.periodCents, sub: "Jobs done in them" },
+          { label: "Paid in these days", value: t.paidCents, sub: t.inFlightCents ? `${usd(t.inFlightCents)} started, not confirmed` : "Payments you confirmed" },
+        ].map((x) => (
+          <div key={x.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2.5">
+            <dt><span className="block text-sm font-semibold text-strong">{x.label}</span><span className="block text-xs text-muted-foreground">{x.sub}</span></dt>
+            <dd className="font-heading text-lg font-semibold tracking-[-0.02em] text-strong tabular-nums">{usd(x.value)}</dd>
+          </div>
+        ))}
+      </dl>
+      {data.contractors.length ? (
+        <section aria-label="Everyone" className="grid gap-1.5">
+          <h3 className="text-sm font-semibold text-strong">Everyone</h3>
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+            {data.contractors.map((w) => (
+              <li key={w.cleanerId}>
+                <OpenButton onClick={() => open(w.cleanerId)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
+                  <PayFace name={w.name} />
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-strong">{w.name}</span><span className="block text-xs text-muted-foreground tabular-nums">{[`${usd(w.outstandingCents)} owed`, w.inFlightCents ? `${usd(w.inFlightCents)} started` : null, w.paidCents ? `${usd(w.paidCents)} paid` : null].filter(Boolean).join(", ")}</span></span>
+                  <span className="text-right text-sm font-semibold text-strong tabular-nums">{usd(w.readyCents)}<span className="block text-xs font-normal text-muted-foreground">ready</span></span>
+                </OpenButton>
               </li>
             ))}
           </ul>
-        ) : null}
-        <Field label="Reason, as it will stay on the record">
-          <TextArea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} required />
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Reviewer">
-            <Select value={reviewer || owners[0]?.id || ""} options={owners.map((m) => ({ value: m.id, label: m.name }))} onValueChange={(v) => setReviewer(v ?? "")} />
-          </Field>
-          <Field label="Review by" hint="Within 30 days.">
-            <TextInput type="date" value={reviewOn} min={today} max={addDays(today, 30)} onChange={(e) => setReviewOn(e.target.value)} />
-          </Field>
-        </div>
-        <FormError message={error} />
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" loading={busy} disabled={!owners.length}>
-            <Pause aria-hidden /> Pause
-          </Button>
-        </div>
-      </form>
-    </Modal>
+        </section>
+      ) : null}
+    </>
   );
 }
 
-function ResumeDialog({ hold, onClose }: { hold: { holdId: Id<"payHolds">; name: string }; onClose: () => void }) {
+function Reminder({ reminder, onPeriod }: { reminder: NonNullable<PayView["reminder"]>; onPeriod: (period: Period) => void }) {
   const { companyId } = useCompany();
-  const resume = useMutation(api.payRelease.resume);
-  const { busy, error, run } = useRun();
-  const [note, setNote] = useState("");
+  const dismiss = useMutation(api.payRelease.dismissReminder);
+  const { error, run } = useRun();
   return (
-    <Modal open onClose={onClose} title={`Resume paying ${hold.name}`} description="The pause ends. They aren't selected for payment by this: choose them in the next review.">
-      <form className="grid gap-3" onSubmit={(e) => (e.preventDefault(), void run(async () => (await resume({ companyId, holdId: hold.holdId, note }), onClose())))}>
-        <Field label="What was resolved">
-          <TextInput value={note} onChange={(e) => setNote(e.target.value)} required />
-        </Field>
-        <FormError message={error} />
+    <PayNote
+      title={`Time to review team pay for ${periodWords(reminder.period)}`}
+      action={
+        <span className="flex gap-1.5">
+          <Button size="sm" variant="secondary" onClick={() => onPeriod(reminder.period)}>Review this period</Button>
+          <Button size="sm" variant="ghost" onClick={() => void run(() => dismiss({ companyId, reminderId: reminder.reminderId }))}>Dismiss</Button>
+        </span>
+      }
+    >
+      Your reminder. Nothing is chosen or paid until you choose to.
+      <FormError message={error} />
+    </PayNote>
+  );
+}
+
+function DaysDialog({ chosen, timezone, onPeriod, onClose }: { chosen: Period; timezone: string; onPeriod: (period: Period) => void; onClose: () => void }) {
+  const [from, setFrom] = useState(chosen.from);
+  const [to, setTo] = useState(chosen.to);
+  return (
+    <Modal open onClose={onClose} title="Which days" description={`Days on your clock (${timezone}). Approved pay from before them still shows until it is paid.`}>
+      <form className="grid gap-3" onSubmit={(e) => (e.preventDefault(), onPeriod({ from, to }), onClose())}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="From"><TextInput type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} required /></Field>
+          <Field label="To"><TextInput type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} required /></Field>
+        </div>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" loading={busy}>
-            <Play aria-hidden /> Resume
-          </Button>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary"><CalendarIcon aria-hidden /> Show these days</Button>
         </div>
       </form>
     </Modal>

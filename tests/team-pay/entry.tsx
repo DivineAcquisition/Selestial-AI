@@ -24,10 +24,16 @@ function reviewFor(args: { contractors: { capCents: number }[]; runLimitCents: n
   return reviews.get(key);
 }
 
+// What a review was last asked for, so a check can read who is in it. The recorded answers don't change with who is chosen.
+function note(name: string, args: unknown) {
+  const asked = ((w as HarnessWindow & { __asked?: Record<string, unknown[]> }).__asked ??= {});
+  (asked[name] ??= []).push(args);
+}
+
 // A review answers for what was asked: now, a scheduled time, or paying them yourself.
 w.__answers = {
   ...chosen,
-  "payRelease:preview": (args: { route: string; scheduledLocal?: unknown }) => (args.route !== "live_provider" ? chosen.previews.outside : args.scheduledLocal ? chosen.previews.later : chosen.previews.now),
+  "payRelease:preview": (args: { route: string; scheduledLocal?: unknown }) => (note("payRelease:preview", args), args.route !== "live_provider" ? chosen.previews.outside : args.scheduledLocal ? chosen.previews.later : chosen.previews.now),
   "payAutopay:review": reviewFor,
   "members:list": [{ id: "m1", name: "Owner", role: "owner", status: "active" }],
 };
