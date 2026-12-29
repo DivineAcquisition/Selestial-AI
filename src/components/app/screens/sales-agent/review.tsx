@@ -266,7 +266,7 @@ function NeedRow({ name, segment, words, flag, open, onToggle, href, action, chi
         <span className="min-w-0 flex-1">
           <span className="block truncate text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{name}</span>
           <span className="mt-0.5 line-clamp-2 block text-sm leading-snug text-muted-foreground">
-            {flag ? <span className="font-semibold text-warning-foreground">{flag} </span> : null}
+            {flag ? <span className="font-semibold text-state-selected-ink">{flag} </span> : null}
             {words}
           </span>
         </span>

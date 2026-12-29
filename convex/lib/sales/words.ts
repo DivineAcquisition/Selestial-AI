@@ -92,6 +92,16 @@ export function answerMessage(name: string, voice: Voice, answer: string, next: 
   return `${opener(name, voice)}${answer}${next ? ` ${next}` : ""}${closer(voice)}`;
 }
 
+/** The price is more than they hoped: one question, no argument, and nothing about a discount nobody approved. */
+export function priceQuestionMessage(name: string, voice: Voice): string {
+  return `${opener(name, voice)}Totally fair, thanks for telling me. Is it more than you planned to spend, or are you comparing a couple of quotes?${closer(voice)}`;
+}
+
+/** They have the quote and are deciding: no push, and one easy way to ask. */
+export function noRushMessage(name: string, voice: Voice): string {
+  return `${opener(name, voice)}No rush at all. Is there anything I can clear up, like what's included or the timing?${closer(voice)}`;
+}
+
 /** A "yes" by text is not an acceptance: the quote page records exactly which version was accepted. */
 export function acceptOnPageMessage(name: string, voice: Voice): string {
   return `${opener(name, voice)}Great, glad to hear it! Last step: accept it here so the price and the work are on record: {link}${closer(voice)}`;

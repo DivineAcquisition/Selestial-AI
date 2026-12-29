@@ -364,6 +364,71 @@ describe("Care: skips and cancellations", () => {
   });
 });
 
+describe("Care: a change is made only when it is asked for", () => {
+  const booked = async (texts: string[], level: "execute_and_report" | "propose" = "execute_and_report") => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    for (const action of ["care.skip_visit", "care.reschedule_visit"]) await s.allow(action, level);
+    for (const text of texts) await s.text(text);
+    return { s, job: await s.job(jobId), requests: await s.requests() };
+  };
+
+  it.each([
+    "Please don't cancel my cleaning",
+    "I never said to cancel Wednesday",
+    "Did you cancel Wednesday's cleaning?",
+    "Is Wednesday cancelled?",
+    "I want to know if Wednesday is cancelled",
+    "Please don't skip us this week",
+    "Thanks for not cancelling on us!",
+  ])("answers what is booked, and cancels nothing, for \"%s\"", async (text) => {
+    const { s, job } = await booked([text]);
+    expect(job.status).toBe("scheduled");
+    expect(s.replies().join(" ")).toContain("Your visit is booked for Wed, Mar 3 at 10:00 AM.");
+  });
+
+  it.each(["What is your cancellation policy?", "Do you have a cancellation fee?", "Is there a fee if I cancel Wednesday?", "How do I cancel?", "Why was my cleaning cancelled?", "Can you cancel the oven add-on?"])("passes \"%s\" to a person and cancels nothing", async (text) => {
+    const { s, job, requests } = await booked([text]);
+    expect(job.status).toBe("scheduled");
+    expect(requests).toMatchObject([{ category: "general", status: "waiting_owner" }]);
+    expect(await s.pending()).toEqual([]);
+  });
+
+  it.each(["Please cancel Wednesday", "I need to cancel", "I can't make Wednesday, please cancel", "I'd like Wednesday cancelled please", "Is it possible to cancel Wednesday?", "If you could cancel Wednesday that would be great", "Skip this week please"])("still cancels the visit for \"%s\"", async (text) => {
+    expect((await booked([text])).job.status).toBe("cancelled");
+  });
+
+  it("moves a visit instead of losing it when they cancel one day and rebook another", async () => {
+    const { s, job } = await booked(["Can I cancel Wednesday and rebook Friday at 2pm?"]);
+    expect(job).toMatchObject({ status: "scheduled", startsAt: WEDNESDAY_10 + 2 * DAY + 4 * HOUR });
+    expect(s.replies().join(" ")).toContain("moved to Fri, Mar 5 at 2:00 PM");
+  });
+
+  it.each([
+    ["Cancel Wednesday please", "Actually don't cancel it"],
+    ["Cancel Wednesday please", "Never mind"],
+    ["Can we move Wednesday to Thursday?", "Never mind, keep it as is"],
+    ["Can we move Wednesday to Thursday?", "Actually don't move it"],
+  ])("withdraws \"%s\" after \"%s\", so nobody can approve it", async (first, then) => {
+    const { s, job, requests } = await booked([first, then], "propose");
+    expect(job).toMatchObject({ status: "scheduled", startsAt: WEDNESDAY_10 });
+    expect(await s.pending()).toEqual([]);
+    expect(requests).toMatchObject([{ status: "resolved" }]);
+    expect(s.replies().at(-1)).toContain("nothing changes. Your visit on Wed, Mar 3 at 10:00 AM is still booked.");
+  });
+
+  it("never ends or pauses a plan they didn't ask to end or pause", async () => {
+    for (const texts of [["Please don't cancel my service"], ["What happens if I pause my service?"], ["I'm not ending my service"], ["We're on vacation next week"], ["I need to cancel", "Not the whole plan, just Tuesday"], ["I need to cancel", "2 weeks off"]]) {
+      const s = await careSetup();
+      await s.policy(24);
+      await s.weeklyPlan([TUESDAY_10, TUESDAY_10 + WEEK]);
+      for (const text of texts) await s.text(text);
+      expect((await s.pending()).filter((row) => row.action === "care.change_plan"), texts.join(" / ")).toEqual([]);
+    }
+  });
+});
+
 describe("Care: complaints", () => {
   it("acknowledges without findings, opens one linked recovery case, and keeps one case when the client writes again", async () => {
     const s = await careSetup();

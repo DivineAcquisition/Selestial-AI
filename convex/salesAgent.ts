@@ -125,7 +125,7 @@ export const begin = internalMutation({
     if (message && message.companyId === company._id && message.direction === "in" && message.author.kind === "customer") {
       const latest = opportunity.agent.asked.reduce((max, row) => Math.max(max, row.at), 0);
       const open = opportunity.agent.asked.filter((row) => row.at === latest && !row.key.startsWith("booking:"));
-      read = { text: words, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, askedRooms: open.length === 2 && open.every((row) => row.key === "bedrooms" || row.key === "bathrooms"), quoteOut: opportunity.agent.stage === "quote_sent" };
+      read = { text: words, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, askedRooms: open.length === 2 && open.every((row) => row.key === "bedrooms" || row.key === "bathrooms"), quoteOut: opportunity.agent.stage === "quote_sent", now: Date.now() };
     }
     // An AI reading is one billable unit. It is opened here and held in the action; without a hold, the rules read.
     let executionId: Id<"aiExecutions"> | null = null;

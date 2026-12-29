@@ -90,6 +90,7 @@ const ACTIVITY: Partial<Record<Message["purpose"], string>> = {
   booking_confirmation: "Online booking confirmation",
   booking_request_received: "Online booking request received",
   booking_recovery: "Online booking reminder",
+  booking_code: "Code to use credit on a booking",
 };
 
 export function agentLabel(agent: string): string {

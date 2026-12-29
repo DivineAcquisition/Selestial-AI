@@ -19,6 +19,9 @@ import { requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { releaseForInvoice } from "./lib/booking/credit";
+import { sharesOf } from "./lib/booking/purchase";
+import { savedCardView } from "./lib/finance/savedCard";
 import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
 import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/finance/money";
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
@@ -523,6 +526,13 @@ function paymentView(payment: Doc<"payments">, timezone: string) {
   };
 }
 
+async function unfinishedBooking(ctx: Ctx, invoice: Doc<"invoices">) {
+  const session = invoice.bookingSessionId && !invoice.jobId && invoice.status === "open" ? await ctx.db.get(invoice.bookingSessionId) : null;
+  if (!session || session.status !== "active" || !session.schedule) return null;
+  const times = [session.schedule, ...(session.quote?.pair && session.followUp ? [session.followUp] : [])].map((time) => time.startsAt);
+  return { neededCents: amountRequested(invoice), times, detailsMissing: session.answersState !== "complete" };
+}
+
 /** One invoice with everything that happened to it, for the invoice drawer. */
 export const invoice = ownerQuery({
   args: { invoiceId: v.id("invoices") },
@@ -601,6 +611,18 @@ export const invoice = ownerQuery({
       timeline,
       taxSettings: { rateBps: settings.taxRateBps, label: settings.taxLabel },
       termsDueDate: localDateKey(dueAfterDays(now, settings.paymentTermsDays, tz), tz),
+      /** The customer agreed to have the rest charged to the card they paid with (lib/finance/savedCard.ts). */
+      savedCard: await savedCardView(ctx, invoice, rows.payments),
+      /** An online booking the customer left at its payment. Recording that much finishes it: its visits are made and confirmed to them. */
+      unfinishedBooking: await unfinishedBooking(ctx, invoice),
+      /** Several visits bought together: each one's share of this invoice, tax included. Empty for one visit. */
+      visits:
+        invoice.bookingSessionId && (invoice.coveredJobIds?.length ?? 0) > 1
+          ? await Promise.all(sharesOf(invoice).map(async (share) => {
+              const visit = await ctx.db.get(share.jobId);
+              return { id: share.jobId, label: visit ? jobLabel(visit, tz) : "A visit", status: visit?.status ?? "cancelled", totalCents: share.totalCents };
+            }))
+          : [],
       taxableServiceIds: settings.taxableServiceIds,
       cardPayments: onlineReady,
       /** Who takes the customer's next online payment on this invoice, and whether they can now. */
@@ -1045,6 +1067,7 @@ export const voidInvoice = ownerMutation({
     if (reason.length > LIMITS.reason) throw userError("Keep the reason under 500 characters.");
     await ctx.db.patch(invoice._id, { status: "void", voided: { at: Date.now(), by: ctx.member._id, reason }, updatedAt: Date.now() });
     await cancelStartedPayments(ctx, invoice._id);
+    await releaseForInvoice(ctx, ctx.companyId, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: invoice.status === "draft" ? "invoice.discarded" : "invoice.voided", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.totalCents } });
     return { already: false };
   },
@@ -1169,9 +1192,15 @@ export const recordPayment = ownerMutation({
       await recordEvent(ctx, { companyId: ctx.companyId, type: "invoice.paid", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: after.totals.totalCents } });
       await cancelStartedPayments(ctx, invoice._id);
     } else await closeOversizedPayments(ctx, invoice._id);
+    await tellBooking(ctx, invoice, paymentId);
     return { paymentId, repeated: false };
   },
 });
+
+/** A customer left an online booking at its payment, and the company was paid another way: the booking follows that money too. */
+async function tellBooking(ctx: MutationCtx, invoice: Doc<"invoices">, paymentId: Id<"payments">) {
+  if (invoice.bookingSessionId && !invoice.jobId) await ctx.scheduler.runAfter(0, internal.bookingOps.recorded, { paymentId });
+}
 
 async function paymentVoidFacts(payment: Doc<"payments">) {
   return { payment: payment._id, status: payment.status, amount: payment.amountCents, refunded: payment.refundedCents, source: payment.source };
@@ -1207,7 +1236,7 @@ export const voidPayment = ownerMutation({
     if (!reason) throw userError("Say why, so the history makes sense later.");
     if (reason.length > LIMITS.reason) throw userError("Keep the reason under 500 characters.");
     await ctx.db.patch(payment._id, { status: "voided", voided: { at: Date.now(), by: ctx.member._id, reason }, updatedAt: Date.now() });
-    await recompute(ctx, payment.invoiceId);
+    await tellBooking(ctx, await recompute(ctx, payment.invoiceId), payment._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "payment.voided", actor: byMember(ctx), subject: { table: "payments", id: payment._id }, data: { amountCents: payment.amountCents } });
     return { ok: true };
   },
@@ -1276,6 +1305,7 @@ export const reverseCredit = ownerMutation({
     const reason = args.reason.trim();
     if (!reason) throw userError("Say why, so the history makes sense later.");
     await ctx.db.patch(credit._id, { reversed: { at: Date.now(), by: ctx.member._id, reason: reason.slice(0, LIMITS.reason) } });
+    if (credit.customerCredit) await releaseForInvoice(ctx, ctx.companyId, invoice._id);
     await recompute(ctx, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "credit.reversed", actor: byMember(ctx), subject: { table: "invoiceCredits", id: credit._id }, data: { amountCents: credit.amountCents } });
     return { already: false };

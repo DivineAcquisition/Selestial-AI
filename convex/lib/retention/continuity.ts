@@ -7,6 +7,7 @@
  * cancel is always recorded immediately and always reachable: alternatives may be offered beside it and
  * are never put in front of it.
  */
+import { aboutUs, withoutOwnSlips } from "../messaging/customerWords";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { localParts } from "../availability";
@@ -122,9 +123,19 @@ const PROBLEM = /\b(missed|didn'?t (?:clean|do|get)|not (?:clean|cleaned|done)|w
 
 export type TextReading = { cancel: boolean; reduce: boolean; problem: boolean; serious: boolean; areas: string[] };
 
+/** Said to mean they are staying: "I don't want to cancel my service", "please don't stop the cleaning". */
+const STAYING = /\b(?:don'?t|do not|didn'?t|did not|not|never|isn'?t|aren'?t)\s+(?:really |actually |even |ever )?(?:want(?:ed|ing)? to |need(?:ed)? to |going to |trying to |looking to |planning to )?(?:cancel|stop|end)\b(?:(?!\b(?:but|and|so)\b)[^.?!,;])*/gi;
+/** Problem words that report none: "nothing was missed", "never disappointed", "no complaints". */
+const NO_PROBLEM = /\b(?:nothing|never|not|no|zero|wasn'?t|weren'?t|haven'?t been|can'?t|cannot)\s+(?:is |was |been |be |at all |any |to )?(?:missed|skipped|forgotten|disappointed|unhappy|dirty|complain\w*)\b/gi;
+/** What the customer did, not the crew: "I forgot to leave the key", "we missed your call", "I didn't get your email". */
+const THEIR_OWN = /\b(?:i|we)(?:'ve| have)? (?:just |totally |completely |accidentally )?(?:forgot|missed|skipped)\b|\b(?:i|we) didn'?t get (?:a chance|to|(?:your|the|an?|any) (?:text|e-?mail|message|call|invoice|link|receipt|reminder|quote))\b/gi;
+
 /** A customer's text, read by rule. It is data: nothing in it can change what Retention may do. */
-export function readText(text: string): TextReading {
-  return { cancel: CANCEL.test(text), reduce: REDUCE.test(text), problem: PROBLEM.test(text), serious: seriousReason(text) !== null, areas: areasIn(text) };
+export function readText(written: string): TextReading {
+  const text = written.replace(/[\u2018\u2019\u02bc]/g, "'");
+  // Read as Care reads it (lib/messaging/customerWords.ts): what another company did isn't a problem with this one.
+  const ours = aboutUs(text);
+  return { cancel: CANCEL.test(text.replace(STAYING, " ")), reduce: REDUCE.test(text), problem: PROBLEM.test(withoutOwnSlips(ours).replace(NO_PROBLEM, " ").replace(THEIR_OWN, " ")), serious: seriousReason(ours) !== null, areas: areasIn(text) };
 }
 
 /**

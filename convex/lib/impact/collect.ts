@@ -58,6 +58,7 @@ const PURPOSE_WORDS: Record<string, string> = {
   booking_confirmed: "Booking confirmed notice",
   booking_request: "Booking request",
   booking_recovery: "Booking recovery message",
+  booking_code: "Code to use credit",
   signature_request: "Agreement signature request",
   assessment_link: "Assessment link",
   customer_message: "Message to a customer",

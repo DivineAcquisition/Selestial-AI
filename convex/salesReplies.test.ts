@@ -70,6 +70,66 @@ describe("a customer with a quote", () => {
     expect(await c.waiting()).toHaveLength(1);
   }, 30_000);
 
+  it.each([
+    "I haven't found someone yet, still interested",
+    "Not interested in the deep clean, just the standard one",
+    "Never mind the garage, just do the house",
+    "Is that too much?",
+    "Yes but can you do it for $100",
+  ])("never closes the lead, and asks a person to answer, for \"%s\"", async (words) => {
+    const c = await quoted();
+    await c.says(words);
+    expect((await c.lead()).stage).not.toBe("lost");
+    expect((await c.lead()).nextBy).toBe("owner");
+    expect(await c.escalations()).toHaveLength(1);
+  }, 30_000);
+
+  it("reads \"that's not too expensive, let's book it\" as a yes", async () => {
+    const c = await quoted();
+    await c.says("That's not too expensive, let's book it");
+    expect((await c.lead()).stage).not.toBe("lost");
+    expect((await c.lead()).nextBy).toBe("customer");
+  }, 30_000);
+
+  it.each(["Don't text me, call me instead", "Please don't message me after 9pm", "I don't text much, can you email me?"])("stops writing but keeps the lead open for a person, for \"%s\"", async (words) => {
+    const c = await quoted();
+    const before = c.textsTo(PROSPECT.phone).length;
+    await c.says(words);
+    expect((await c.lead()).stage).not.toBe("lost");
+    expect((await c.lead()).nextBy).toBe("owner");
+    expect((await c.lead()).nextAction).toContain("asked to be reached another way");
+    await c.days(12);
+    expect(c.textsTo(PROSPECT.phone)).toHaveLength(before);
+  }, 60_000);
+
+  it.each(["No thanks", "Too expensive for us, no thanks", "Not interested, but thanks", "We went with another company", "Stop texting me", "Take me off your list please"])("still closes the lead for \"%s\"", async (words) => {
+    const c = await quoted();
+    await c.says(words);
+    expect((await c.lead()).stage).toBe("lost");
+  }, 30_000);
+
+  it("asks once what is behind \"too expensive\", offers no discount, and gives the answer to a person", async () => {
+    const c = await quoted();
+    const before = c.textsTo(PROSPECT.phone).length;
+    await c.says("Too expensive for us");
+    expect(c.textsTo(PROSPECT.phone).slice(before)).toEqual(["Totally fair, thanks for telling me. Is it more than you planned to spend, or are you comparing a couple of quotes?"]);
+    expect((await c.lead()).stage).not.toBe("lost");
+    // Nobody is asked twice, whatever they say next.
+    await c.says("budget mostly, it's too expensive");
+    expect(c.textsTo(PROSPECT.phone)).toHaveLength(before + 1);
+    expect(await c.lead()).toMatchObject({ nextBy: "owner" });
+    expect((await c.escalations())[0].evidence).toEqual([expect.objectContaining({ detail: "budget mostly, it's too expensive" })]);
+  }, 30_000);
+
+  it("is given room while still deciding, and the reminders still go", async () => {
+    const c = await quoted();
+    const before = c.textsTo(PROSPECT.phone).length;
+    await c.says("give me till the weekend, need to talk to my wife");
+    expect(c.textsTo(PROSPECT.phone).slice(before)).toEqual(["No rush at all. Is there anything I can clear up, like what's included or the timing?"]);
+    expect(await c.waiting()).toMatchObject([{ purpose: "quote" }]);
+    expect(await c.escalations()).toEqual([]);
+  }, 30_000);
+
   it("says yes by text and gets busy: after being pointed to the page, the reminders still go", async () => {
     const c = await quoted();
     const before = c.textsTo(PROSPECT.phone).length;

@@ -36,6 +36,20 @@ export function agentWash(agent: AgentId): React.CSSProperties {
 /** The quieter ink on an agent's own colours. */
 export const agentSoft = (agent: AgentId) => themed(LOOK[agent].soft, pale(LOOK[agent].from, 45));
 
+/**
+ * A badge in the agent's own colours, for what it says about that agent: `strong` when it waits on a person, soft for the
+ * rest. Nothing for an agent without a portrait of its own.
+ */
+export function agentTint(agent: string, strong: boolean): React.CSSProperties | undefined {
+  const look = LOOK[agent as AgentId];
+  if (!look) return undefined;
+  const { from, to, ink, soft, night } = look;
+  const edge = `inset 0 0 0 1px ${themed(`color-mix(in srgb, ${soft} 16%, transparent)`, `color-mix(in srgb, ${from} 34%, transparent)`)}`;
+  return strong
+    ? { color: themed(ink, pale(from, 14)), background: `linear-gradient(145deg, ${themed(from, night[0])}, ${themed(to, night[1])})`, boxShadow: edge }
+    : { color: themed(soft, pale(from, 45)), background: `color-mix(in srgb, ${from} 26%, var(--card))` };
+}
+
 /** Head and shoulders, cut out of the portrait's circle. Size it by height; it stands on the panel's bottom edge. */
 export function AgentBust({ agent, className }: { agent: AgentId; className?: string }) {
   return <Image src={`/agents/bust/${agent}.svg`} alt="" width={Math.round(640 * LOOK[agent].ratio)} height={640} unoptimized className={cn("pointer-events-none w-auto max-w-none select-none", className)} />;

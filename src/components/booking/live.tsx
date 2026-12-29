@@ -12,13 +12,17 @@ import { convexUrl } from "@/lib/app/config";
 
 import { api } from "../../../convex/_generated/api";
 import { bookingPostalCode } from "../../../convex/lib/booking/area";
-import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
+import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution, type Wanted } from "../../app/b/actions";
 import { BookingSurface, useSessionActions } from "./renderer";
 import { useSlow } from "./summary";
 
 let client: ConvexReactClient | null = null;
 
 export function BookingProviders({ children }: { children: ReactNode }) {
+  // The page's code is running: from here a lost piece is the error page's to handle (./recovery.tsx).
+  useEffect(() => {
+    document.documentElement.dataset.bkReady = "1";
+  }, []);
   const url = convexUrl();
   if (!url) return <Unavailable title="Online booking isn't set up yet" body="Please contact the company directly." />;
   client ??= new ConvexReactClient(url);
@@ -154,6 +158,14 @@ function clickKind(params: URLSearchParams): Attribution["clickKind"] | null {
   return null;
 }
 
+/** The service, size or schedule a link names, and a referral code. Anything else in an address (a price, a name) is never read. */
+export function wantedNow(search = window.location.search): Wanted | null {
+  const params = new URLSearchParams(search);
+  const read = (name: string) => (/^[\w-]{1,80}$/.test(params.get(name) ?? "") ? params.get(name)! : undefined);
+  const wanted = { service: read("service"), size: read("size"), every: read("every"), ref: read("ref") };
+  return wanted.service || wanted.size || wanted.ref ? wanted : null;
+}
+
 export function LiveBooking({ handle, slug }: { handle: string; slug: string }) {
   const page = useQuery(api.bookingPublic.page, { handle, slug });
   const key = storageKey(handle, slug);
@@ -176,7 +188,8 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
   const server = useMemo(
     () => ({
       start: async (postalCode: string) => {
-        const r = await startBooking({ handle, slug, postalCode, attribution: attributionNow() });
+        const wanted = wantedNow();
+        const r = await startBooking({ handle, slug, postalCode, attribution: attributionNow(), ...(wanted ? { wanted } : {}) });
         if (r.ok) {
           writeToken(key, r.token);
           return { ok: true as const };
@@ -197,7 +210,7 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
   // A link that names another ZIP code than the booking open in this browser: that one is asked about first.
   const asked = live?.status === "active" ? zipInAddress() : null;
   if (!live && backFromPayment()) return <Returned company={page.company} />;
-  return <BookingSurface key={token ?? "new"} persistent={persistent} startOver={() => { writeToken(key, null); window.scrollTo(0, 0); }} startAt={asked && asked !== live?.postalCode ? "location" : undefined} def={live?.definition ?? page.definition} company={live?.company ?? page.company} heroUrl={live?.heroUrl ?? page.heroUrl} token={live ? token : null} view={live} actions={actions} className="min-h-screen" />;
+  return <BookingSurface key={token ?? "new"} persistent={persistent} startOver={() => { forgetPayment(); writeToken(key, null); window.scrollTo(0, 0); }} startAt={asked && asked !== live?.postalCode ? "location" : undefined} def={live?.definition ?? page.definition} company={live?.company ?? page.company} heroUrl={live?.heroUrl ?? page.heroUrl} token={live ? token : null} view={live} actions={actions} className="min-h-screen" />;
 }
 
 /** A link from an email: the token is in the fragment, which never reaches a server or a referrer. */
@@ -223,6 +236,13 @@ function backFromPayment(): boolean {
   return params.has("square") || params.has("redirect_status");
 }
 
+/** Another visit is another booking: the address stops saying that somebody is just back from paying for the last one. */
+function forgetPayment() {
+  const url = new URL(window.location.href);
+  for (const name of ["square", "payment", "redirect_status", "payment_intent", "payment_intent_client_secret"]) url.searchParams.delete(name);
+  window.history.replaceState(null, "", url);
+}
+
 /**
  * Back from the payment page in a browser that kept nothing, or in another one: the booking can't be shown without its
  * private link, and it must not look as if nothing happened. Nobody is invited to pay again.
@@ -244,6 +264,9 @@ function Returned({ company }: { company: { name: string; phone: string | null; 
     </main>
   );
 }
+
+// Plain HTML, so it works when React never started (./reload.ts hears the press). A link would drop a private token from the end of the address.
+const RELOAD = '<button type="button" data-bk-reload class="rounded-lg bg-zinc-900 px-5 py-3 text-sm font-medium text-white">Reload the page</button>';
 
 function Loading() {
   const slow = useSlow(true);
@@ -269,6 +292,11 @@ function Loading() {
         <div className="h-48 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
       </div>
       <p className="sr-only">Loading the booking page…</p>
+      {/* When the connection drops while the page's own code is loading, nothing above ever runs. This shows itself without any. */}
+      <div className="bk-still-loading mx-auto mt-10 max-w-md space-y-3 px-4 text-center">
+        <p className="text-sm text-zinc-600">Still loading? Check your connection. Anything you already entered is saved.</p>
+        <div dangerouslySetInnerHTML={{ __html: RELOAD }} />
+      </div>
     </main>
   );
 }

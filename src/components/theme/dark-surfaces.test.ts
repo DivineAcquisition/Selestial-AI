@@ -23,6 +23,7 @@ const MEANT: Record<string, number> = {
   "app/cleaners/bits.tsx": 6,
   "app/cleaners/track.tsx": 1,
   "app/creative/content-plan.tsx": 1,
+  "app/glass.ts": 5,
   "app/integration-mark.tsx": 1,
   "app/marketing/builder.tsx": 1,
   "app/marketing/campaigns.tsx": 2,

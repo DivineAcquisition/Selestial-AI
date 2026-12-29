@@ -29,7 +29,7 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { literals } from "./lib/statuses";
 import { setTaskState } from "./lib/taskState";
-import { clock } from "./lib/time";
+import { addLocalDays, clock, startOfLocalDay } from "./lib/time";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
 
@@ -52,6 +52,13 @@ async function wasAskedToReconfirm(ctx: QueryCtx | MutationCtx, row: Doc<"assign
     .order("desc")
     .take(50);
   return texts.some((text) => text.purpose === "reconfirm" && reachedBy(text));
+}
+
+/** "today" or "tomorrow" on the company's clock, so "can't make it tomorrow" is read against the right visit. */
+function localDay(startsAt: number, now: number, timezone: string): "today" | "tomorrow" | undefined {
+  const today = startOfLocalDay(now, timezone);
+  const day = startOfLocalDay(startsAt, timezone);
+  return day === today ? "today" : day === addLocalDays(today, 1, timezone) ? "tomorrow" : undefined;
 }
 
 /** The visits this cleaner could mean: open offers, and accepted visits that have not ended. */
@@ -81,6 +88,7 @@ async function optionsFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">
         ref: "",
         kind: status === "offered" ? "offer" : "job",
         when: arrivalWords(job, company.timezone),
+        day: localDay(job.startsAt, now, company.timezone),
         service: job.serviceType,
         area: property ? `${property.address.city} ${property.address.postalCode}` : "area not on file",
         // Late for, or on the way to: only a visit around now that they have not arrived at.
@@ -101,7 +109,7 @@ export const context = internalQuery({
     if (!company) return null;
     const options = await optionsFor(ctx, company, reading.cleanerId);
     // Which visit each label stood for, so the answer is applied only to what was shown (never given to the reader).
-    return { companyId: reading.companyId, text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state, soon, asked }) => ({ ref, kind, when, service, area, state, soon, asked })), shown: options.map((option) => option.assignmentId) };
+    return { companyId: reading.companyId, text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state, soon, asked, day }) => ({ ref, kind, when, service, area, state, soon, asked, ...(day ? { day } : {}) })), shown: options.map((option) => option.assignmentId) };
   },
 });
 

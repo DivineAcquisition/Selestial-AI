@@ -27,6 +27,8 @@ export type ReplyOption = {
   soon?: boolean;
   /** Dispatch asked them to say they are still coming, and they have not answered. */
   asked?: boolean;
+  /** Which day it is on, when that is today or tomorrow on the company's clock. */
+  day?: "today" | "tomorrow";
 };
 
 export type ReplyReading = { intent: ReplyIntent; ref: string | null; etaMinutes: number | null; clear: boolean; reason: string; reader: string };
@@ -45,11 +47,46 @@ const NOT_YET = /\b(not|haven'?t|hasn'?t|isn'?t|aren'?t|don'?t|won'?t)\b/i;
 const COMING = /^\s*(yes|yep|yeah|y|sure|ok(ay)?|confirm(ed)?|still (coming|good|on)|i'?ll be there|i will be there|will be there|see you (then|tomorrow))\b[^?]{0,40}$/i;
 const MINUTES = /\b(\d{1,3})\s*(m|min|mins|minute|minutes)\b/i;
 const HOURS = /\b(\d(?:\.\d)?)\s*(h|hr|hrs|hour|hours)\b/i;
-const CANNOT = /\b(can'?t|cannot|won'?t be able|not able|unable)\s+(make it|come|go|do it|attend|work)\b|\b(sick|emergency|cancel(l?ing)? (on )?(the )?job)\b/i;
+/** Any word of not coming. On its own it only means the text is not a plain "late" or "yes". */
+const CANNOT = /\b(can'?t|cannot|won'?t be able|not able|unable)\s+(to\s+)?(make it|come|go|do it|attend|work)\b|\b(sick|emergency|cancel(l?ing)? (on )?(the )?job)\b/i;
+/**
+ * The cleaner saying it of themselves and of the whole visit: "I can't make it", "sorry, can't come". Not "Maria can't make
+ * it", "I can't come before 10", "I can't go in" or "I might not be able to".
+ */
+const I_CANNOT = /(?:^|[.,!;:\n-]\s*|\b(?:i|we|sorry|and|but|so|really|just|definitely|unfortunately|today|tomorrow)\s+)(?:can'?t|cannot|won'?t be able|(?:i'?m |i am )?(?:not able|unable))\s+(?:to\s+)?(?:make it|come|go|do it|attend|work)\b(?!\s+(?:in|inside|up|before|until|till?|by|at|on time|early|earlier|any earlier|that|this early|the|without|with|alone)\b)/i;
+/** Their own illness or emergency, with nothing about still coming. "My kid is sick" alone is for a person. */
+const I_AM_OUT = /\b(?:i'?m|i am|feeling|calling in|call in|i got|i woke up)\s+(?:really |so |very |too )?sick\b(?!\s+of\b)|\bi (?:have|had|got) (?:an? |a family |a medical )?emergency\b|\bi (?:need|have) to cancel\b/i;
+/** They are coming after all, only asking, or it is not settled. */
+const STILL_COMING = /\b(?:still (?:come|coming|be there|make it|going|can|do|work)|i'?ll be there|i will be there|be there (?:in|by|at|soon)|on my way|omw|if|unless|might|maybe|may not|should i|do i)\b/i;
+/** The text is about someone else: "the client says she's running late". */
+const SOMEONE_ELSE = /\b(?:she|he|they|client|customer|homeowner|tenant|partner|teammate)(?:'s|'re| is| are| was| can'?t| cannot| won'?t| will| says?| said| has| wants?)\b/i;
+/** Late words that say the opposite: "not running late", "be there 10 min early". */
+const NOT_LATE = /\b(?:not|won'?t be|no longer)\s+(?:running |going to be |gonna be |be )?(?:late|behind)\b|\bearly\b/i;
+const straight = (text: string) => text.replace(/[\u2018\u2019\u02bc]/g, "'");
+
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** True when the text names a day the visit is not on: "can't work tomorrow" from someone whose one visit is today. */
+function namesAnotherDay(text: string, option: ReplyOption): boolean {
+  const words = text.toLowerCase();
+  if (/\b(?:tomorrow|tmrw|tmw|tomorow)\b/.test(words) && option.day !== "tomorrow") return true;
+  if (/\b(?:today|tonight|this morning|this afternoon)\b/.test(words) && option.day !== undefined && option.day !== "today") return true;
+  if (/\bnext (?:week|month)\b/.test(words)) return true;
+  const named = words.match(/\b(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?s?\b/g) ?? [];
+  return named.some((day) => WEEKDAYS.includes(day.slice(0, 3)) && option.when.slice(0, 3).toLowerCase() !== day.slice(0, 3));
+}
 const YES = /^\s*(yes|yep|yeah|y|sure|ok(ay)?|accept(ed)?|i'?ll take it|i can do it|count me in|i'?m in)\b[\s.!]*$/i;
 const NO = /^\s*(no|nope|n|decline|pass|can'?t|not this time|no thanks)\b[\s.!]*$/i;
 
+const EVERY_TIME = /\b\d{1,3}(?:\.\d)?\s*(?:m|mins?|minutes?|h|hrs?|hours?)\b/gi;
+const EVERY_TIME_ONCE = new RegExp(EVERY_TIME.source, "i");
+const HOURS_AND_MINUTES = /\b(\d)\s*(?:h|hr|hrs|hour|hours)\s*(?:and\s*)?(\d{1,2})\s*(?:m|min|mins|minute|minutes)\b/i;
+
 function etaFrom(text: string): number | null {
+  const both = HOURS_AND_MINUTES.exec(text);
+  const times = text.match(EVERY_TIME)?.length ?? 0;
+  if (both && times === 2) return Number(both[1]) * 60 + Number(both[2]);
+  // "The last job ran 45 min over, be there in 20 min", "an hour and 20 minutes": which time is theirs is a person's to read.
+  if (times > 1 || /\b(?:an|half|couple|few) (?:an |of )?hours?\b/i.test(text)) return null;
   const minutes = MINUTES.exec(text);
   if (minutes) return Number(minutes[1]);
   const hours = HOURS.exec(text);
@@ -63,25 +100,37 @@ function etaFrom(text: string): number | null {
  */
 export const rulesReplyModel: ReplyModel = {
   name: "rules",
-  async read({ text, options }) {
+  async read({ text: written, options }) {
+    const text = straight(written);
     const offers = options.filter((option) => option.kind === "offer");
     const jobs = options.filter((option) => option.kind === "job");
     const unclear = (reason: string): ReplyReading => ({ intent: "other", ref: null, etaMinutes: null, clear: false, reason, reader: "rules" });
     const now = jobs.filter((option) => option.soon !== false);
     const asked = jobs.filter((option) => option.asked);
-    if (LATE.test(text) && !CANNOT.test(text)) {
+    const out = I_CANNOT.test(text) || I_AM_OUT.test(text);
+    // "Running 20 min late, my kid is sick" is late, not absent.
+    if (LATE.test(text) && !out) {
+      if (SOMEONE_ELSE.test(text) || NOT_LATE.test(text)) return unclear("Mentions being late, but it may not be about them.");
       const eta = etaFrom(text);
       if (now.length !== 1) return unclear(now.length === 0 ? "Says they are late, but they are not on a visit today." : "Says they are late, but they are on more than one visit.");
-      if (eta === null) return unclear("Says they are late but gives no time.");
+      if (eta === null) return unclear("Says they are late but gives no one clear time.");
+      if (namesAnotherDay(text, now[0])) return unclear("Says they will be late, but names another day.");
       return { intent: "running_late", ref: now[0].ref, etaMinutes: eta, clear: true, reason: `Says they are about ${eta} minutes away.`, reader: "rules" };
     }
-    if (ON_WAY.test(text) && !CANNOT.test(text)) {
+    if (ON_WAY.test(text) && !out && !CANNOT.test(text)) {
+      if (SOMEONE_ELSE.test(text)) return unclear("Mentions being on the way, but it may not be about them.");
       const eta = etaFrom(text);
+      // "Be there 15 min early", "ran 45 min behind, be there in 20": they have left, but when they arrive is a person's to read.
+      if (eta === null ? EVERY_TIME_ONCE.test(text) : NOT_LATE.test(text)) return unclear("Says they are on the way but gives no one clear time.");
       if (NOT_YET.test(text)) return unclear("Mentions being on the way, but it is not clear that they have left.");
       if (now.length !== 1) return unclear(now.length === 0 ? "Says they are on the way, but they have no visit around now." : "Says they are on the way, but it is not clear to which visit.");
+      if (namesAnotherDay(text, now[0])) return unclear("Mentions being on the way, but names another day.");
       return { intent: "on_the_way", ref: now[0].ref, etaMinutes: eta, clear: true, reason: eta === null ? "Says they are on the way." : `Says they are on the way, about ${eta} minutes out.`, reader: "rules" };
     }
-    if (CANNOT.test(text)) {
+    if (out || CANNOT.test(text)) {
+      if (!out || STILL_COMING.test(text) || SOMEONE_ELSE.test(text)) return unclear("Mentions not coming, but it is not clear that they mean the whole visit.");
+      const meant = jobs.length === 1 && offers.length === 0 ? jobs[0] : offers.length === 1 && jobs.length === 0 ? offers[0] : null;
+      if (meant && namesAnotherDay(text, meant)) return unclear("Says they cannot come, but names another day.");
       if (jobs.length === 1 && offers.length === 0) return { intent: "cannot_attend", ref: jobs[0].ref, etaMinutes: null, clear: true, reason: "Says they cannot come.", reader: "rules" };
       if (offers.length === 1 && jobs.length === 0) return { intent: "decline_offer", ref: offers[0].ref, etaMinutes: null, clear: true, reason: "Says they cannot take the job.", reader: "rules" };
       return unclear("Says they cannot come, but it is not clear which visit.");
@@ -119,6 +168,8 @@ intent:
 - confirm_attendance: they say they are still coming to a job the list shows we asked them to reconfirm. A yes that could also be about an open offer is not clear.
 - cannot_attend: they cannot come to a job they accepted.
 - other: anything else, including questions, thanks, and messages about pay or other matters.
+If they are only asking, are still coming, mean someone else, or can't come only before or after some hour, that is not cannot_attend.
+If they name a day that is not the visit's day, set clear to false.
 Never guess a time. If they do not state one, etaMinutes is 0, and clear is false for running_late.
 Answer only with the JSON the response format asks for.`;
 
@@ -142,7 +193,7 @@ export function claudeReplyModel(apiKey: string, options: { fetch?: typeof fetch
   return {
     name: "claude",
     async read(input) {
-      const list = input.options.map((option) => `${option.ref}: ${option.kind === "offer" ? "an offer" : "a job they accepted"} — ${option.service}, ${option.when}, ${option.area}. ${option.state}`).join("\n");
+      const list = input.options.map((option) => `${option.ref}: ${option.kind === "offer" ? "an offer" : "a job they accepted"} — ${option.service}, ${option.day ? `${option.day}, ` : ""}${option.when}, ${option.area}. ${option.state}`).join("\n");
       const prompt = `The visits this cleaner could mean:\n${list || "(none)"}\n\nTheir text:\n<text>\n${quote(input.text).slice(0, 1000)}\n</text>`;
       try {
         const response = await client.beta.messages.create({

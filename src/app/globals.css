@@ -3131,6 +3131,17 @@ html[data-calm="true"] .work-hero-halo-on {
   .agent-shimmer { animation: none; color: inherit; background: none; }
 }
 
+/* The booking page's own code should be running long before this. If it never arrived, this appears without it. */
+.bk-still-loading {
+  visibility: hidden;
+  animation: bk-still-loading 0s linear 20s forwards;
+}
+@keyframes bk-still-loading {
+  to {
+    visibility: visible;
+  }
+}
+
 /*
  * Booking pages (src/components/booking). A company's own colors arrive as --bk-* variables from
  * src/components/booking/theme.ts, already checked for contrast. The layout follows the reference

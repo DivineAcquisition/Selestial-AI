@@ -76,8 +76,9 @@ const ASKS_PERSON = [
 
 /** Whether the person asks for a person. */
 export function asksForPerson(text: string): boolean {
-  const words = plain(text);
-  return ASKS_PERSON.some((pattern) => pattern.test(words)) && !/\bam i (?:talking|speaking|chatting|texting)\b/i.test(words);
+  // "Am I talking to a real person?" asks what this is. "I need a real person" beside it still asks for one.
+  const sentences = plain(text).split(/(?<=[.!?\n])\s+/).filter((sentence) => !/\bam i (?:talking|speaking|chatting|texting)\b/i.test(sentence));
+  return sentences.some((sentence) => ASKS_PERSON.some((pattern) => pattern.test(sentence)));
 }
 
 // ── What a writer may not say ────────────────────────────────────────────────────────────────────
@@ -230,6 +231,10 @@ const MARKDOWN = /\*\*|__|(?:^|\n)#{1,4} |```/;
 const EMOJI = /\p{Extended_Pictographic}/gu;
 /** A door, gate or alarm code said in a message. */
 const SPOKEN_CODE = /\b(?:code|combo|combination|passcode|password|pin)\b(?:\s+(?:for|to|on)\s+(?:the\s+)?\w+(?:\s\w+)?)?(?:\s+(?:is|was|:|=))*\s*[#*]?\d{3,}/i;
+/** Asking for something that must never travel in a message: a card number, or a way through the door. */
+const SECRET = String.raw`(?:card (?:number|details|info)|cvv|cvc|(?:door|gate|garage|alarm|entry|lockbox) code|password)\b`;
+const ASKS_SECRET = new RegExp(String.raw`\b(?:(?:text|send|give|tell|message) (?:me|us)|(?:text|send|reply with|send over)(?= (?:the|your|a)\b)|what(?:'s| is|'s))\b[^.?!]{0,25}\b${SECRET}`, "i");
+const DONT = /\b(?:don't|do not|never|please don't|no need to)\b/i;
 /** Two texts' worth, with room for a link: longer than this isn't a text a person would send. */
 export const TEXT_LIMIT = 420;
 
@@ -240,6 +245,8 @@ export const TEXT_LIMIT = 420;
 export function styleProblem(text: string, channel: "sms" | "email"): string | null {
   const words = plain(text);
   if (SPOKEN_CODE.test(words)) return "The message repeats an access code. Say that it was received, and never write the code itself.";
+  const secret = words.split(/(?<=[.?!])\s+/).find((sentence) => ASKS_SECRET.test(sentence) && !DONT.test(sentence));
+  if (secret) return "Don't ask for a card number or an entry code in a message. Send the secure link, or ask them to call the office.";
   const phrase = BANNED.map((pattern) => pattern.exec(words)?.[0]).find(Boolean);
   if (phrase) return `Leave out "${phrase.trim()}". Say what the message is about, in plain words.`;
   const press = PRESSURE.exec(words)?.[0];

@@ -109,6 +109,8 @@ function Issued({ detail }: { detail: Detail }) {
           {detail.voided.reason}
         </Notice>
       ) : null}
+      {detail.visits.length ? <BoughtVisits detail={detail} /> : null}
+      {detail.savedCard && (open || detail.savedCard.tried) ? <SavedCard detail={detail} /> : null}
       {open ? <PayLink detail={detail} /> : null}
       {detail.status !== "draft" ? <InvoiceMessages invoiceId={detail.id} /> : null}
       {open ? (
@@ -133,13 +135,66 @@ function Issued({ detail }: { detail: Detail }) {
       ) : null}
       <Lines detail={detail} />
       <Payments detail={detail} onRefund={(id, cents) => setDialog({ refund: id, cents })} onVoid={(id) => setDialog({ voidPayment: id })} />
-      <RecordPaymentDialog invoiceId={detail.id} number={detail.number ?? "this invoice"} owedCents={owed} open={dialog === "record"} onClose={close} />
+      <RecordPaymentDialog invoiceId={detail.id} number={detail.number ?? "this invoice"} owedCents={owed} booking={detail.unfinishedBooking} open={dialog === "record"} onClose={close} />
       <CreditDialog invoiceId={detail.id} open={dialog === "credit"} onClose={close} />
       <VoidInvoiceDialog invoiceId={detail.id} draft={false} open={dialog === "void"} onClose={close} />
       <RequestBalanceDialog invoiceId={detail.id} balanceCents={t.balanceCents} customer={detail.customer.name} termsDueDate={detail.termsDueDate} open={dialog === "balance"} onClose={close} />
       {dialog && typeof dialog === "object" && "refund" in dialog ? <RefundDialog paymentId={dialog.refund} refundableCents={dialog.cents} open onClose={close} /> : null}
       {dialog && typeof dialog === "object" && "voidPayment" in dialog ? <VoidPaymentDialog paymentId={dialog.voidPayment} open onClose={close} /> : null}
     </>
+  );
+}
+
+/** Several visits bought together: each one's share of this one invoice. */
+function BoughtVisits({ detail }: { detail: Detail }) {
+  return (
+    <section aria-label="Visits on this invoice" className="rounded-2xl border border-border p-4">
+      <p className={eyebrow}>Visits on this invoice</p>
+      <ul className="mt-2 grid gap-1.5 text-sm">
+        {detail.visits.map((visit) => (
+          <li key={visit.id} className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {visit.label}
+              {visit.status === "cancelled" ? <span className="text-muted-foreground"> · Cancelled</span> : visit.status === "completed" ? <span className="text-muted-foreground"> · Finished</span> : null}
+            </span>
+            <span className="shrink-0 tabular-nums">{usd(visit.totalCents)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The customer agreed to have the rest charged to the card they paid with: what for, how it went, and stopping it. */
+function SavedCard({ detail }: { detail: Detail }) {
+  const { companyId, timezone } = useCompany();
+  const charge = useMutation(api.financeAutopay.chargeNow);
+  const stop = useMutation(api.financeAutopay.stopForInvoice);
+  const { busy, error, run } = useRun();
+  const [said, setSaid] = useState<string | null>(null);
+  const card = detail.savedCard!;
+  const owed = Math.max(0, detail.totals.balanceCents - detail.totals.processingCents);
+  return (
+    <section aria-label="Saved card" className="grid gap-2 rounded-2xl border border-border p-4 text-sm">
+      <p className={eyebrow}>Saved card</p>
+      <p className="text-strong">
+        {card.method}
+        {card.tried ? (card.tried.status === "succeeded" ? " was charged for the rest." : card.tried.status === "processing" ? " is being charged." : " wasn't charged.") : owed > 0 ? ` is charged ${usd(Math.min(owed, card.maxCents))} once the work is finished and reviewed.` : ". Nothing is left to charge."}
+      </p>
+      {card.tried?.problem ? <p className="text-muted-foreground">{card.tried.problem} The customer pays the rest with the link below.</p> : null}
+      <details className="text-muted-foreground">
+        <summary className="cursor-pointer">What the customer agreed to, {moment(card.grantedAt, timezone)}</summary>
+        <p className="mt-1">{card.words}</p>
+      </details>
+      {!card.tried && detail.status === "open" ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={busy || owed <= 0} onClick={() => void run(async () => setSaid((await charge({ companyId, invoiceId: detail.id })).words))}>Charge it now</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(async () => { await stop({ companyId, invoiceId: detail.id }); })}>Don&apos;t charge it</Button>
+        </div>
+      ) : null}
+      {said ? <p role="status">{said}</p> : null}
+      <FormError message={error} />
+    </section>
   );
 }
 

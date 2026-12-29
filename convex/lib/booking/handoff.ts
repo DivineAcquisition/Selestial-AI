@@ -23,17 +23,24 @@ import { coverJob } from "../dispatch/workflow";
 import { localParts } from "../availability";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { recompute } from "../finance/ledger";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
 import { saveQuote } from "../services/operations";
 import { normalizePostalCode } from "../settings/business";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
-import { acquireHold, holdLive } from "./capacity";
-import { funnel } from "./funnel";
+import { acquireHolds, holdLive, releaseHolds, type Want } from "./capacity";
+import { applyCreditUses } from "./credit";
+import { startPlan } from "./enroll";
+import { funnel, offerKind } from "./funnel";
+import { bookingInvoice } from "./invoice";
+import { countReferral } from "./referral";
+import { wantsOf } from "./holding";
+import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
 import { moneyMoving } from "./checkout";
-import { addressLine, addressUnplaced, customerName, finishReason, load, quotedRow, recalc, summaryOf, timeLater, type Loaded, questionsOf } from "./session";
-import { extraWords, summaryScope } from "./summary";
+import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
+import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
 import { phoneKeyOf } from "../compliance/recipients";
@@ -53,6 +60,11 @@ const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> 
 /** The customer this booking is for: the company's own record with the same email, or a new one. */
 export async function ensureCustomer(ctx: MutationCtx, session: Doc<"bookingSessions">, kind: Doc<"customers">["kind"]): Promise<Id<"customers">> {
   if (session.customerId) return session.customerId;
+  // Proven by a code sent to the email on this record: theirs, whichever of several records has the same address.
+  if (session.verified) {
+    await ctx.db.patch(session._id, { customerId: session.verified.customerId });
+    return session.verified.customerId;
+  }
   const contact = session.contact!;
   const email = contact.email.trim().toLowerCase();
   const matches = await ctx.db
@@ -181,30 +193,51 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   // that arrived anyway is caught below by its blocker and handed to the office (platform review P2-078).
   if (!paid && finishReason(session, L, session.quote ?? null)) return "blocked";
   if (!paid && session.inArea !== true) return "blocked";
-  // The company stopped serving this place after it was paid for: a person decides, now, not after more questions.
+  // Paid, then the address was given: it is being looked up, and the answer finishes the booking (coverage.saveSessionLocation).
+  if (paid && session.address && session.inArea === undefined && session.areaLookup?.state === "pending") return "blocked";
+  // Outside the area after all, or the company stopped serving it: a person decides, now, not after more questions.
   if (paid && session.inArea === false) {
-    await needsAttention(ctx, session, L, `The payment was received, but ${session.postalCode ?? "the address"} is no longer in your service area. Agree to serve it, or refund the customer.`);
+    const where = session.address ? `${session.address.line1}, ${session.address.city} is outside your service area` : `${session.postalCode ?? "the address"} is no longer in your service area`;
+    await needsAttention(ctx, session, L, `The payment was received, but ${where}. Agree to serve it, or refund the customer.`);
     return "needs_attention";
   }
 
-  // The time: still held, or taken again now if it is still free. Never a different time.
-  const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
-  if (session.schedule && (!session.schedule.preferredOnly || timeLater(session, L, quote)) && !holdLive(hold)) {
-    const again = await acquireHold(ctx, {
-      company,
-      sessionId,
-      startsAt: session.schedule.startsAt,
-      need: { crew: quote.crew, skills: (await quotedRow(ctx, L, quote))?.spec.team.skills ?? [], postalCode: session.postalCode!, elapsedMinutes: quote.elapsedMinutes, windowMinutes: quote.windowMinutes },
-      holdMinutes: 10,
-      hours: [],
-      openTeam: L.openTeam,
-    });
-    if (again.ok) {
-      await ctx.db.patch(sessionId, { schedule: { ...session.schedule, preferredOnly: false, holdId: again.holdId } });
+  // The time: still held, or taken again now if it is still free. Never a different time. Two visits sold together are
+  // both taken here or neither is, so one is never confirmed without the other.
+  const time = session.schedule;
+  const later = timeLater(session, L, quote);
+  // Money recorded by hand can come days later. A visit is never made in the past for it.
+  if (paid && time && [time, ...(quote.pair ? [session.followUp] : [])].some((at) => at && at.startsAt <= Date.now())) {
+    await releaseHolds(ctx, session.companyId, sessionId);
+    await ctx.db.patch(sessionId, { timeToConfirm: true });
+    await needsAttention(ctx, session, L, `The payment was received, but the chosen time had already passed${quote.pair ? ", so neither visit is booked. Call the customer to agree both times" : ". Call the customer to agree a new time"}, then press Confirm time in Booking Forms, Recent bookings. Or refund them.`);
+    return "needs_attention";
+  }
+  if (time && (!time.preferredOnly || later) && (!quote.pair || session.followUp)) {
+    const missing: Want[] = [];
+    for (const want of await wantsOf(ctx, L, session, quote)) {
+      const at = want.visit === 2 ? session.followUp! : time;
+      if (!holdLive(at.holdId ? await ctx.db.get(at.holdId) : null)) missing.push(want);
+    }
+    const again = missing.length ? await acquireHolds(ctx, { company, sessionId, wants: missing, holdMinutes: 10, openTeam: openTeamFor(L, session) }) : null;
+    if (again?.ok) {
+      const holdOf = (visit: 1 | 2) => again.holds[missing.findIndex((want) => want.visit === visit)];
+      await ctx.db.patch(sessionId, {
+        ...(holdOf(1) ? { schedule: { ...time, preferredOnly: false, holdId: holdOf(1)! } } : {}),
+        ...(holdOf(2) ? { followUp: { ...session.followUp!, preferredOnly: false, holdId: holdOf(2)! } } : {}),
+      });
       session = await recalc(ctx, sessionId);
-    } else if (paid) {
+    } else if (again && paid) {
+      await releaseHolds(ctx, session.companyId, sessionId);
       await ctx.db.patch(sessionId, { timeToConfirm: true });
-      await needsAttention(ctx, session, L, "The payment was received, but the chosen time was taken after the hold ended. Call the customer to agree a new time, then press Confirm time in Booking Forms, Recent bookings. Or refund them in Revenue.");
+      await needsAttention(
+        ctx,
+        session,
+        L,
+        quote.pair
+          ? `The payment was received, but the time for the ${again.ok ? "" : again.visit === 2 ? "second" : "first"} visit was taken after the hold ended, so neither visit is booked. Call the customer to agree both times, then press Confirm time in Booking Forms, Recent bookings. Or refund them in Revenue.`
+          : "The payment was received, but the chosen time was taken after the hold ended. Call the customer to agree a new time, then press Confirm time in Booking Forms, Recent bookings. Or refund them in Revenue.",
+      );
       return "needs_attention";
     }
   }
@@ -222,27 +255,24 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   return "committed";
 }
 
-/** The visit, its records and the confirmation, for a session whose time is settled. */
-async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, paid: boolean): Promise<Id<"jobs">> {
-  const sessionId = session._id;
+type Made = { customerId: Id<"customers">; propertyId: Id<"properties">; planId?: Id<"servicePlans"> };
+
+/** One visit of a booking: the job, its price and its checklist, from the version the customer was quoted. */
+async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, visit: 1 | 2, made: Made): Promise<Doc<"jobs">> {
   const quote = session.quote!;
+  const part = visit === 2 ? quote.pair!.second : quote;
+  const time = (visit === 2 ? session.followUp : session.schedule)!;
   // The version the customer was quoted, even when Services has published a newer one since.
-  const row = (await quotedRow(ctx, L, quote))!;
-  const summary = await summaryOf(ctx, session, L);
+  const row = (await quotedRow(ctx, L, part))!;
+  const summary = await visitSummary(ctx, session, L, visit);
   const scope = summary ? summaryScope(summary) : row.spec.summary || row.spec.name;
-  const kind = KIND[L.experience.kind];
-  const customerId = await ensureCustomer(ctx, session, kind);
-  const propertyId = (await ensureProperty(ctx, session, customerId, kind))!;
-  session = (await ctx.db.get(sessionId))!;
-  const startsAt = session.schedule!.startsAt;
-  const endsAt = startsAt + quote.elapsedMinutes * MINUTE;
-  const input = JSON.parse(quote.input) as QuoteInput;
-  const result = runQuote(row.spec, input);
+  const input = JSON.parse(part.input) as QuoteInput;
   const now = Date.now();
+  const about = quote.pair ? `Visit ${visit} of 2: ${quote.pair.name}.\n` : "";
   const jobId = await ctx.db.insert("jobs", {
     companyId: session.companyId,
-    customerId,
-    propertyId,
+    customerId: made.customerId,
+    propertyId: made.propertyId,
     serviceType: row.spec.name.slice(0, 80),
     scope,
     requiredSkills: row.spec.team.skills,
@@ -250,7 +280,7 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
       serviceId: row.service.key,
       name: row.spec.name,
       scope,
-      durationMinutes: quote.elapsedMinutes,
+      durationMinutes: part.elapsedMinutes,
       defaultCrew: row.spec.team.crewSize,
       skills: row.spec.team.skills,
       capturedAt: now,
@@ -258,41 +288,77 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
       version: row.version.version,
       priceSource: "quote",
     },
-    priceCents: quote.totalCents ?? undefined,
-    startsAt,
-    endsAt,
+    // A month's fee is the invoice's; the visit carries only its average part of it, for the crew's pay.
+    priceCents: (quote.plan?.kind === "monthly" ? quote.plan.visitCents : quote.pair ? (visit === 2 ? quote.pair.second.totalCents : quote.pair.first.totalCents) : quote.totalCents) ?? undefined,
+    startsAt: time.startsAt,
+    endsAt: time.startsAt + part.elapsedMinutes * MINUTE,
     status: "scheduled",
-    ...(quote.crew > 1 ? { requiredCrew: quote.crew } : {}),
-    ...(quote.windowMinutes > 0 ? { arrivalWindowMinutes: quote.windowMinutes } : {}),
-    instructions: instructions(session, L, await ctx.db.get(customerId)),
+    ...(part.crew > 1 ? { requiredCrew: part.crew } : {}),
+    ...(part.windowMinutes > 0 ? { arrivalWindowMinutes: part.windowMinutes } : {}),
+    instructions: `${about}${instructions(session, L, await ctx.db.get(made.customerId))}`.slice(0, 4000),
+    ...(quote.pair ? { purchase: { sessionId: session._id, ...(session.invoiceId ? { invoiceId: session.invoiceId } : {}), name: quote.pair.name, visit, of: 2 } } : {}),
+    ...(made.planId ? { planId: made.planId, planDate: time.date } : {}),
     createdAt: now,
   });
-  const quoteId = await saveQuote(ctx, { companyId: session.companyId, service: row.service, version: row.version, quoteInput: input, result, purpose: "visit", actor: SYSTEM, jobId });
+  const quoteId = await saveQuote(ctx, { companyId: session.companyId, service: row.service, version: row.version, quoteInput: input, result: runQuote(row.spec, input), purpose: "visit", actor: SYSTEM, jobId });
   const job = (await ctx.db.get(jobId))!;
   await ctx.db.patch(jobId, { serviceSnapshot: { ...job.serviceSnapshot!, quoteId } });
   const template = await applyTemplate(ctx, (await ctx.db.get(jobId))!);
   await recordEvent(ctx, { companyId: session.companyId, type: "job.created", actor: SYSTEM, subject: { table: "jobs", id: jobId }, data: { source: "booking", ...(template ? { checklistVersion: template.version } : {}) } });
-  await visitBooked(ctx, customerId, SYSTEM);
+  await visitBooked(ctx, made.customerId, SYSTEM);
+  const hold = time.holdId ? await ctx.db.get(time.holdId) : null;
+  if (hold) await ctx.db.patch(hold._id, { status: "committed", jobId, updatedAt: now });
+  return (await ctx.db.get(jobId))!;
+}
 
-  const liveHold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
-  if (liveHold) await ctx.db.patch(liveHold._id, { status: "committed", jobId, updatedAt: now });
-  if (session.invoiceId) await ctx.db.patch(session.invoiceId, { jobId, propertyId, updatedAt: now });
+/** The visit or the two visits, their records and one confirmation, for a session whose times are settled. */
+async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, paid: boolean): Promise<Id<"jobs">> {
+  const sessionId = session._id;
+  const quote = session.quote!;
+  const kind = KIND[L.experience.kind];
+  const customerId = await ensureCustomer(ctx, session, kind);
+  const propertyId = (await ensureProperty(ctx, session, customerId, kind))!;
+  session = (await ctx.db.get(sessionId))!;
+  const planId = quote.plan ? await startPlan(ctx, session, L, { customerId, propertyId, notes: instructions(session, L, await ctx.db.get(customerId)) }) : undefined;
+  session = (await ctx.db.get(sessionId))!;
+  const first = await insertVisit(ctx, session, L, 1, { customerId, propertyId, ...(planId ? { planId } : {}) });
+  const second = quote.pair ? await insertVisit(ctx, session, L, 2, { customerId, propertyId }) : null;
+  const jobId = first._id;
+  const now = Date.now();
+  // Credit is used on an invoice, so one is made even when nothing is due today.
+  const credit = quote.creditCents ?? 0;
+  let invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
+  // Paid in the moment the customer changed something: the checkout was closed as unpaid (closeUnpaidCheckout) and Stripe
+  // then said the money had gone through. The visit is made for it, so its invoice is a live one again and the rest can be asked for.
+  if (invoice?.status === "void" && !invoice.voided?.by && invoice.totals.paidCents - invoice.totals.refundedCents > 0) {
+    await ctx.db.patch(invoice._id, { status: "open", voided: undefined, updatedAt: Date.now() });
+    invoice = await recompute(ctx, invoice._id);
+  }
+  if (invoice && credit > 0) await applyCreditUses(ctx, session, invoice._id, credit);
+  await countReferral(ctx, L.settings, L.referral?.code ?? null, session, { customerId, jobId });
+  // One invoice for the purchase. Which line bills which visit is kept, so neither is ever invoiced again on its own and
+  // each one's share is known when a visit changes, is cancelled or is refunded (purchase.ts).
+  if (invoice) await ctx.db.patch(invoice._id, { jobId, propertyId, ...(second ? { coveredJobIds: [jobId, second._id], coveredLines: invoice.lines.map((line) => ({ lineId: line.id, jobId: lineVisit(line.id) === 2 ? second._id : jobId })) } : {}), updatedAt: now });
   await ctx.db.patch(sessionId, {
     status: "confirmed",
     confirmationState: "confirmed",
     capacityState: "committed",
     jobId,
+    ...(second ? { followUpJobId: second._id } : {}),
     confirmedAt: now,
     blockers: [],
-    expiresAt: Math.max(session.expiresAt, endsAt + MANAGE_LIFE_AFTER_VISIT),
+    expiresAt: Math.max(session.expiresAt, (second ?? first).endsAt + MANAGE_LIFE_AFTER_VISIT),
     updatedAt: now,
   });
-  await recordEvent(ctx, { companyId: session.companyId, type: "booking.confirmed", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { jobId, amountCents: quote.grandTotalCents ?? 0, paid } });
-  await funnel(ctx, (await ctx.db.get(sessionId))!, "booking_confirmed", { amountCents: quote.grandTotalCents ?? undefined });
+  await recordEvent(ctx, { companyId: session.companyId, type: "booking.confirmed", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { jobId, ...(second ? { secondJobId: second._id } : {}), amountCents: quote.grandTotalCents ?? 0, paid } });
+  await funnel(ctx, (await ctx.db.get(sessionId))!, "booking_confirmed", { amountCents: quote.grandTotalCents ?? undefined, visits: second ? 2 : 1, detail: offerKind(quote) });
+  if (second) await funnel(ctx, (await ctx.db.get(sessionId))!, "bundle_confirmed", { amountCents: quote.grandTotalCents ?? undefined, visits: 2 });
   if (session.recoveryOfferedAt) await funnel(ctx, (await ctx.db.get(sessionId))!, "recovery_completed");
   // A task opened while the paid booking waited for its details has nothing left to do.
   const waiting = await liveTaskByKey(ctx, session.companyId, `booking-details:${sessionId}`);
   if (waiting) await setTaskState(ctx, waiting, "done", { outcome: "The customer added the missing details and the booking was confirmed.", closedAt: now }, SYSTEM);
+  const short = await liveTaskByKey(ctx, session.companyId, `booking-cash:${sessionId}`);
+  if (short) await setTaskState(ctx, short, "done", { outcome: "The rest was paid and the booking was confirmed.", closedAt: now }, SYSTEM);
   // Booked on the strength of its ZIP code: somebody makes sure of the address while there is time.
   if (addressUnplaced(session, L)) {
     await openTask(ctx, {
@@ -307,18 +373,24 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
       actor: SYSTEM,
     });
   }
-  // Dispatch looks at the new visit in this same step, as it does for any visit.
+  // Dispatch looks at each new visit in this same step, as it does for any visit.
   await coverJob(ctx, jobId);
+  if (second) await coverJob(ctx, second._id);
   await queueBookingMessage(ctx, { sessionId, purpose: "booking_confirmation", dedupeKey: `booking:${sessionId}:confirmation` });
   return jobId;
 }
 
 const longDay = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(at));
 
-/** A person settled the time of a paid booking: the visit is made at that time, on the invoice the customer already paid toward. */
-export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSessions">, startsAt: number, actor: Actor): Promise<Id<"jobs">> {
+/**
+ * A person settled the time of a paid booking: the visit is made at that time, on the invoice the customer already paid
+ * toward. Two visits sold together are settled together, so both times are given.
+ */
+export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSessions">, startsAt: number, actor: Actor, followUpAt?: number): Promise<Id<"jobs">> {
   if (!["requested", "needs_attention"].includes(session.status) || !session.timeToConfirm || !session.schedule || !session.quote || session.jobId) throw userError("This booking has no time waiting to be confirmed.");
   if (!Number.isFinite(startsAt) || startsAt <= Date.now()) throw userError("Choose a time that hasn't passed.");
+  const pair = session.quote.pair;
+  if (pair && (followUpAt === undefined || !Number.isFinite(followUpAt) || followUpAt <= startsAt)) throw userError("Choose a time for the second visit too, after the first.");
   const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   if (!invoice || invoice.status === "void" || !payment || payment.status !== "succeeded" || payment.refundedCents >= payment.amountCents) throw userError("This booking's payment was refunded or its invoice was closed, so no visit was made. Agree a new booking with the customer.");
@@ -326,10 +398,13 @@ export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSes
   const L = await load(ctx, session, company);
   const asked = session.schedule.startsAt;
   const now = Date.now();
-  await ctx.db.patch(session._id, { schedule: { date: localParts(startsAt, company.timezone).day, startsAt, windowMinutes: session.schedule.windowMinutes, preferredOnly: false }, timeToConfirm: undefined, updatedAt: now });
-  // The rest falls due with the visit, so the invoice follows the time that was agreed.
-  if (startsAt !== asked) await ctx.db.patch(invoice._id, { dueAt: startsAt, ...(invoice.memo ? { memo: invoice.memo.replace(longDay(asked, company.timezone), longDay(startsAt, company.timezone)) } : {}), updatedAt: now });
-  await recordEvent(ctx, { companyId: session.companyId, type: "booking.time_confirmed", actor, subject: { table: "bookingSessions", id: session._id }, data: { moved: startsAt !== asked } });
+  const settled = (at: number, windowMinutes: number) => ({ date: localParts(at, company.timezone).day, startsAt: at, windowMinutes, preferredOnly: false });
+  const askedSecond = pair ? session.followUp?.startsAt : undefined;
+  await ctx.db.patch(session._id, { schedule: settled(startsAt, session.schedule.windowMinutes), ...(pair ? { followUp: settled(followUpAt!, pair.second.windowMinutes) } : {}), timeToConfirm: undefined, updatedAt: now });
+  // The rest falls due with the last visit, so the invoice follows the times that were agreed.
+  const moves = [[asked, startsAt], ...(pair && askedSecond !== undefined ? [[askedSecond, followUpAt!]] : [])].filter(([from, to]) => from !== to) as [number, number][];
+  if (moves.length) await ctx.db.patch(invoice._id, { dueAt: pair ? followUpAt! : startsAt, ...(invoice.memo ? { memo: moves.reduce((memo, [from, to]) => memo.replace(longDay(from, company.timezone), longDay(to, company.timezone)), invoice.memo) } : {}), updatedAt: now });
+  await recordEvent(ctx, { companyId: session.companyId, type: "booking.time_confirmed", actor, subject: { table: "bookingSessions", id: session._id }, data: { moved: moves.length > 0 } });
   const jobId = await makeVisit(ctx, (await ctx.db.get(session._id))!, L, true);
   for (const key of [`booking-recovery:${session._id}`, `booking-time:${session._id}`]) {
     const task = await liveTaskByKey(ctx, session.companyId, key);
@@ -339,7 +414,7 @@ export async function confirmPaidTime(ctx: MutationCtx, session: Doc<"bookingSes
 }
 
 /** Sends a request: a Sales task with what the customer asked for. No visit, no payment, no reserved crew. */
-export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSessions">, words: string): Promise<void> {
+export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSessions">, words: string, reason: string): Promise<void> {
   const session = (await ctx.db.get(sessionId))!;
   if (session.status !== "active" || session.test) return;
   const company = (await ctx.db.get(session.companyId))!;
@@ -351,7 +426,9 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
   const summary = await summaryOf(ctx, fresh, L);
   const service = summary?.name;
   const extras = summary?.extras.length ? `Extras: ${summary.extras.map(extraWords).join("; ")}.` : null;
-  const preferred = fresh.schedule ? new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(fresh.schedule.startsAt)) : null;
+  // What they expect to happen and be charged, so nobody quotes a monthly plan as one visit.
+  const how = summary && fresh.inArea !== false ? `How often: ${cadenceWords(summary.cadence, fresh.quote?.totalCents)}.` : null;
+  const preferred = fresh.schedule ? [fresh.schedule, ...(fresh.quote?.pair && fresh.followUp ? [fresh.followUp] : [])].map((time) => new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(time.startsAt))).join(", then ") : null;
   const key = `booking-request:${sessionId}`;
   const existing = await liveTaskByKey(ctx, session.companyId, key);
   const taskId =
@@ -360,7 +437,7 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
       companyId: session.companyId,
       agent: "sales",
       title: `${fresh.inArea === false ? "Out-of-area request" : "Booking request"}: ${customerName(fresh) || "a customer"}${service ? ` · ${service}` : ""}`.slice(0, 200),
-      nextAction: [words, extras, addressLine(fresh.address) ? `Address: ${addressLine(fresh.address)}.` : null, preferred ? `Preferred time: ${preferred}.` : null, fresh.quote?.grandTotalCents ? `Online estimate: $${(fresh.quote.grandTotalCents / 100).toFixed(2)}.` : null, "Contact the customer and agree the next step."].filter(Boolean).join(" ").slice(0, 500),
+      nextAction: [words, how, extras, addressLine(fresh.address) ? `Address: ${addressLine(fresh.address)}.` : null, preferred ? `Preferred time: ${preferred}.` : null, fresh.quote?.grandTotalCents ? `Online estimate: $${(fresh.quote.grandTotalCents / 100).toFixed(2)}.` : null, "Contact the customer and agree the next step."].filter(Boolean).join(" ").slice(0, 500),
       dueAt: Date.now() + 4 * HOUR,
       completionCondition: "The customer has a quote, a walkthrough time, or a clear answer.",
       about: { table: "bookingSessions", id: sessionId },
@@ -370,7 +447,7 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
   const now = Date.now();
   await ctx.db.patch(sessionId, { status: "requested", confirmationState: "requested", requestedAt: now, taskId, blockers: [], updatedAt: now });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.requested", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { outOfArea: fresh.inArea === false } });
-  await funnel(ctx, (await ctx.db.get(sessionId))!, "request_sent");
+  await funnel(ctx, (await ctx.db.get(sessionId))!, "request_sent", { detail: reason });
   if (customerId && L.def.behavior.notifyOfficeOnRequest) await queueBookingMessage(ctx, { sessionId, purpose: "booking_request_received", dedupeKey: `booking:${sessionId}:request` });
 }
 
@@ -399,4 +476,19 @@ export async function needsAttention(ctx: MutationCtx, session: Doc<"bookingSess
   await ctx.db.patch(session._id, { status: "needs_attention", confirmationState: "needs_attention", taskId, updatedAt: now });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.needs_attention", actor: SYSTEM, subject: { table: "bookingSessions", id: session._id }, data: { paid: session.paymentState === "succeeded" } });
   await funnel(ctx, (await ctx.db.get(session._id))!, "needs_attention");
+}
+
+/** How a test ends: confirmed, without a visit, a message or money. */
+export async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
+  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
+  // Nobody is coming, so the time is a real customer's again at once.
+  await releaseHolds(ctx, session.companyId, session._id);
+  await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined, visits: session.quote?.pair ? 2 : 1, detail: offerKind(session.quote) });
+}
+
+/** The details came after the payment: with the last of them, the booking is finished. Waits while the address is looked up. */
+export async function finishPaid(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
+  if (session.status !== "active" || session.answersState !== "complete" || session.areaLookup?.state === "pending") return;
+  if (session.paymentState === "succeeded" && !session.test) await commitBooking(ctx, session._id);
+  if (session.test && session.paymentState === "simulated" && !session.blockers.length) await finishTest(ctx, session);
 }

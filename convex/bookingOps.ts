@@ -10,6 +10,9 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { releaseHolds } from "./lib/booking/capacity";
 import { closeUnpaidCheckout } from "./lib/booking/checkout";
 import { commitBooking, needsAttention } from "./lib/booking/handoff";
+import { releaseCredit } from "./lib/booking/credit";
+import { bookingPaymentChanged } from "./lib/booking/payments";
+import { settleReferral } from "./lib/booking/referral";
 import { funnel } from "./lib/booking/funnel";
 import { customerName, load, recalc } from "./lib/booking/session";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
@@ -37,6 +40,18 @@ export const finalize = internalMutation({
   },
 });
 
+/** The Owner recorded money for a booking's invoice themselves, or took that record back (finance.recordPayment, voidPayment). */
+export const recorded = internalMutation({
+  args: { paymentId: v.id("payments") },
+  handler: async (ctx, args) => {
+    const payment = await ctx.db.get(args.paymentId);
+    if (payment?.source !== "manual") return;
+    await bookingPaymentChanged(ctx, payment);
+    const sessionId = (await ctx.db.get(payment.invoiceId))?.bookingSessionId;
+    if (sessionId && (await ctx.db.get(sessionId))?.status === "active") await recalc(ctx, sessionId);
+  },
+});
+
 /**
  * Everything the customer paid was refunded before there was a visit (lib/finance/ledger.ts recompute). The booking is
  * over: it can't be finished or confirmed any more, its time is let go, its invoice asks for nothing, and the office's
@@ -53,6 +68,7 @@ export const refunded = internalMutation({
     if (!invoice || invoice.jobId || invoice.totals.refundedCents <= 0 || invoice.totals.paidCents - invoice.totals.refundedCents > 0 || invoice.totals.processingCents > 0) return null;
     const now = Date.now();
     await releaseHolds(ctx, session.companyId, session._id);
+    await releaseCredit(ctx, session.companyId, session._id);
     if (invoice.status !== "void") {
       await cancelStartedPayments(ctx, invoice._id);
       await ctx.db.patch(invoice._id, { status: "void", voided: { at: now, reason: "The payment was refunded before a visit was booked." }, updatedAt: now });
@@ -119,6 +135,20 @@ export const sweep = internalMutation({
     const now = args.now ?? Date.now();
     // Later pages of stale sessions only: holds are expired from the first step.
     if (args.cursor) return markStale(ctx, now, args.cursor);
+    // Credit a customer kept for a booking they left is theirs to use elsewhere. One being paid for keeps it.
+    // Before the holds: working a booking out again would take it anew.
+    const kept = await ctx.db
+      .query("creditUses")
+      .withIndex("by_status_until", (q) => q.eq("status", "reserved").lt("reservedUntil", now))
+      .take(200);
+    for (const sessionId of new Set(kept.map((use) => use.sessionId))) {
+      const session = await ctx.db.get(sessionId);
+      if (session && (session.paymentState === "processing" || session.paymentState === "succeeded")) continue;
+      for (const use of kept) if (use.sessionId === sessionId) await ctx.db.patch(use._id, { status: "released", updatedAt: now });
+      // Left too long: it is taken again only when they come back and ask.
+      if (session?.verified) await ctx.db.patch(sessionId, { verified: { ...session.verified, use: false } });
+      if (session?.status === "active") await recalc(ctx, sessionId);
+    }
     const holds = await ctx.db
       .query("bookingHolds")
       .withIndex("by_status_expires", (q) => q.eq("status", "held").lt("expiresAt", now))
@@ -150,6 +180,19 @@ async function markStale(ctx: MutationCtx, now: number, cursor: string | null): 
   }
   if (!page.isDone) await ctx.scheduler.runAfter(0, internal.bookingOps.sweep, { cursor: page.continueCursor, now });
 }
+
+/** Daily: referrals whose visit was cancelled, or was finished while something about it still had to be settled. */
+export const settleReferrals = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("referrals")
+      .withIndex("by_status", (q) => q.eq("status", "pending"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    for (const referral of page.page) await settleReferral(ctx, referral);
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.bookingOps.settleReferrals, { cursor: page.continueCursor });
+  },
+});
 
 /** The recovery note a person chose to send: recorded for the funnel. */
 export const recoveryOffered = internalMutation({

@@ -8,7 +8,7 @@ import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/
 import { Modal } from "@/components/app/modal";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MANUAL_METHODS, clientKey, moneyInput, parseMoney, todayKey, usd } from "@/lib/app/finance";
+import { MANUAL_METHODS, bookingLines, clientKey, moneyInput, parseMoney, todayKey, usd, type UnfinishedBooking } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -51,15 +51,15 @@ function Footer({ onClose, children }: { onClose: () => void; children: React.Re
 
 // ── Record a payment received outside Stripe ─────────────────────────────────────────────────────
 
-export function RecordPaymentDialog({ invoiceId, number, owedCents, open, onClose }: { invoiceId: Id<"invoices">; number: string; owedCents: number; open: boolean; onClose: () => void }) {
+export function RecordPaymentDialog({ invoiceId, number, owedCents, booking, open, onClose }: { invoiceId: Id<"invoices">; number: string; owedCents: number; booking: UnfinishedBooking | null; open: boolean; onClose: () => void }) {
   return (
     <Modal open={open} onClose={onClose} title="Record a payment" description={`Money you received for ${number} outside Selestial: cash, a check, a transfer or another app.`}>
-      <RecordPaymentForm invoiceId={invoiceId} owedCents={owedCents} onDone={onClose} />
+      <RecordPaymentForm invoiceId={invoiceId} owedCents={owedCents} booking={booking} onDone={onClose} />
     </Modal>
   );
 }
 
-function RecordPaymentForm({ invoiceId, owedCents, onDone }: { invoiceId: Id<"invoices">; owedCents: number; onDone: () => void }) {
+function RecordPaymentForm({ invoiceId, owedCents, booking, onDone }: { invoiceId: Id<"invoices">; owedCents: number; booking: UnfinishedBooking | null; onDone: () => void }) {
   const { companyId, timezone } = useCompany();
   const record = useMutation(api.finance.recordPayment);
   const { busy, error, run } = useRun();
@@ -101,6 +101,7 @@ function RecordPaymentForm({ invoiceId, owedCents, onDone }: { invoiceId: Id<"in
       <Field label="Note" hint="Only you see this">
         <TextArea value={note} maxLength={500} rows={2} onChange={(e) => setNote(e.target.value)} />
       </Field>
+      {booking ? <Consequences lines={bookingLines(booking, cents, timezone)} /> : null}
       <label className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-sm text-strong">
         <Checkbox checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked)} className="mt-0.5" />
         <span>I received this money. It isn&apos;t a promise to pay or a check I haven&apos;t been given yet.</span>

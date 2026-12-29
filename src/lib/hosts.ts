@@ -93,6 +93,15 @@ export function partnersAddress(pathname: string): string {
   return pathname.startsWith(`${PARTNERS_PATH}/`) ? pathname.slice(PARTNERS_PATH.length) : pathname;
 }
 
+/**
+ * The other way round: a portal page's own address in the app, from the one the browser shows. On the partners host that is
+ * /dashboard, which on the workspace host (where people sign in) names nothing.
+ */
+export function partnersPage(pathname: string): string {
+  if (pathname === PARTNERS_PATH || pathname.startsWith(`${PARTNERS_PATH}/`)) return pathname;
+  return pathname === "/" ? PARTNERS_PATH : `${PARTNERS_PATH}${pathname}`;
+}
+
 /** Where the staff host opens: the staff dashboard. */
 export const ADMIN_LANDING = "/staff";
 

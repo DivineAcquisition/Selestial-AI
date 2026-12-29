@@ -21,7 +21,7 @@ import { duplicatesOf } from "./lib/growth/identity";
 import { IMPORT_FIELDS, IMPORT_FIELD_WORDS, mapRow, suggestMapping, validateRow } from "./lib/growth/importer";
 import { SOURCE_CHANNELS } from "./lib/growth/schema";
 import { triage } from "./lib/growth/triage";
-import { audit } from "./lib/growth/records";
+import { audit, setConsent } from "./lib/growth/records";
 import { activity, upsertProspect } from "./lib/prospects/records";
 import { literals } from "./lib/statuses";
 
@@ -182,10 +182,21 @@ async function commitRow(ctx: MutationCtx, imp: Doc<"growthImports">, r: Doc<"gr
       if (claimed) await ctx.db.insert("growthConsentEvents", { prospectId, channel, state: "unknown", source: "import_claim", note: `The import “${imp.name}” says yes. Not accepted as consent: record the evidence to grant it.`, staffId, at: now });
     }
   };
+  // An opt-out in the file is kept, even for a contact the import otherwise leaves alone.
+  const refuse = async (prospectId: Id<"prospects">) => {
+    for (const [channel, refused] of [["sms", checked.smsRefused], ["email", checked.emailRefused]] as const) {
+      const p = refused ? await ctx.db.get(prospectId) : null;
+      if (!p || p.consent[channel] === "revoked" || (refused === "no" && p.consent[channel] === "granted")) continue;
+      await setConsent(ctx, prospectId, channel, "revoked", { source: "import_claim", staffId, note: `The import “${imp.name}” says ${refused === "no" ? "no" : "they opted out"}.` });
+    }
+  };
   if (r.status === "duplicate" && r.matchProspectId) {
-    if (imp.duplicatePolicy === "skip") return "skipped";
     const p = await ctx.db.get(r.matchProspectId);
     if (!p || p.mergedInto) return "skipped";
+    if (imp.duplicatePolicy === "skip") {
+      await refuse(p._id);
+      return "skipped";
+    }
     // Only empty fields are filled. Nothing already on record is overwritten.
     const fill: Partial<Doc<"prospects">> = {};
     if (!p.name && mapped.name) fill.name = mapped.name.slice(0, 120);
@@ -203,12 +214,15 @@ async function commitRow(ctx: MutationCtx, imp: Doc<"growthImports">, r: Doc<"gr
     await ctx.db.patch(p._id, { ...fill, lastSource: imp.source, updatedAt: now });
     await activity(ctx, p._id, "import", `Updated from the import “${imp.name}” (empty fields only)`, { kind: "staff", staffId });
     await claim(p._id);
+    await refuse(p._id);
     await ctx.db.patch(r._id, { status: "updated", prospectId: p._id });
     return "updated";
   }
   if (r.status !== "valid") return "skipped";
   // Checked again: a contact made since the review is a duplicate now.
-  if ((await duplicatesOf(ctx, checked.email, checked.phone)).length) {
+  const since = await duplicatesOf(ctx, checked.email, checked.phone);
+  if (since.length) {
+    await refuse(since[0]._id);
     await ctx.db.patch(r._id, { status: "skipped", issues: ["Became a duplicate after review"] });
     return "skipped";
   }
@@ -218,6 +232,7 @@ async function commitRow(ctx: MutationCtx, imp: Doc<"growthImports">, r: Doc<"gr
   if (mapped.notes) await ctx.db.insert("prospectNotes", { prospectId: prospect._id, staffId, body: `From the import: ${mapped.notes.slice(0, 1000)}`, at: now });
   if (mapped.role && mapped.name) await activity(ctx, prospect._id, "import", `Role on import: ${mapped.role.slice(0, 80)}`, { kind: "staff", staffId });
   await claim(prospect._id);
+  await refuse(prospect._id);
   await ctx.db.patch(r._id, { status: "created", prospectId: prospect._id });
   return "created";
 }

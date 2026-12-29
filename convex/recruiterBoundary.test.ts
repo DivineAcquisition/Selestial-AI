@@ -27,6 +27,30 @@ describe("what a reply asks for, read by rule (platform review P2-001)", () => {
     for (const text of ["I'm not interested in weekends, but weekdays work.", "I found a job ad on Indeed for this, is it still open?", "Is the position still open? I'm not interested in part time."]) expect([text, replyIntentOf(text)]).not.toEqual([text, "withdraw"]);
   });
 
+  it.each([
+    "Please don't withdraw my application, I was just running late.",
+    "I do not want to withdraw my application.",
+    "I'm no longer interested in nights, but days work great.",
+    "I accepted another job part time but I can still do weekends.",
+    "I haven't accepted another job yet, any update?",
+    "Should I withdraw my application if I can't drive?",
+    "I was going to withdraw my application but I changed my mind.",
+    "What happens if I withdraw my application?",
+  ])("leaves the application open for a person to read \"%s\"", (text) => {
+    expect(replyIntentOf(text)).not.toBe("withdraw");
+  });
+
+  it.each([
+    "Hi, I accepted another position so please withdraw my application. Thank you!",
+    "Can you please withdraw my application?",
+    "Thank you for the offer, but I would like to withdraw.",
+    "Thanks but I'm no longer interested.",
+    "I am no longer interested in this position.",
+    "I'm no longer interested in working there.",
+  ])("still withdraws on \"%s\"", (text) => {
+    expect(replyIntentOf(text)).toBe("withdraw");
+  });
+
   it("stops contact on a plain request, never on the company's own quoted footer", () => {
     for (const text of ["Please stop emailing me.", "unsubscribe", "Do not contact me again."]) expect([text, replyIntentOf(text)]).toEqual([text, "no_contact"]);
     const quoted = "Sounds good, see you Wednesday!\n\nOn Mon, Nov 30, 2026 at 10:00 AM Alpha Cleaning <hiring@alpha.test> wrote:\n> If you're no longer interested, just reply.\n> Unsubscribe: https://alpha.example/u";

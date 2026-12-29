@@ -52,11 +52,64 @@ const list = [
     await page.getByRole("link", { name: "Set up" }).waitFor();
     assert.equal(await page.getByText("Median time to first reply").count(), 0);
   }],
+  ["pipeline: homes and commercial work each have their own stages, a toggle apart, kept in the address", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {
+    const headings = () => page.locator("[data-stages] h2").evaluateAll((all) => all.map((h) => h.firstChild.textContent.trim()));
+    await page.getByRole("heading", { level: 1, name: "$164 waiting on a yes." }).waitFor();
+    assert.deepEqual(await headings(), ["New", "Details", "Quote ready", "Quote sent", "Booking", "Won"]);
+    await page.getByRole("group", { name: "Pipeline" }).getByText("Commercial").click();
+    await page.getByRole("heading", { level: 1, name: "$4,200 waiting on a yes." }).waitFor();
+    assert.deepEqual(await headings(), ["New", "Qualify", "Walkthrough", "Bid", "Proposal sent", "Changes", "Agreement", "Start-up", "Won"]);
+    assert.match(page.url(), /pipeline=commercial/);
+    assert.equal(await page.getByRole("button", { name: "Priya Shah", exact: true }).count(), 0, "a home on the commercial pipeline");
+    // What happened to a deal is on its card, and a walkthrough or a signed agreement says what is next.
+    await page.getByRole("region", { name: /^Walkthrough/ }).getByText("Walkthrough Wed, Dec 16").waitFor();
+    await page.getByRole("region", { name: /^Start-up/ }).getByText("Still needed: access and a first day").waitFor();
+    // Every stage can be reached, however many hold work.
+    const won = page.getByRole("region", { name: /^Won/ });
+    for (let i = 0; i < 4 && (await page.getByRole("button", { name: "Later stages" }).count()); i += 1) {
+      await page.getByRole("button", { name: "Later stages" }).click();
+      await page.waitForTimeout(700);
+    }
+    const box = await won.boundingBox();
+    assert.ok(box.x + box.width <= 1440, "the last stage is still off the page");
+  }],
+  ["pipeline: no colour on it is an orange or a green, and neighbouring stages differ", { screen: "pipeline", address: "/app/agents/sales/pipeline", query: "&pipeline=commercial" }, async (page) => {
+    const hues = await page.locator("[data-stages] > section > span:first-child").evaluateAll((caps) => caps.map((cap) => getComputedStyle(cap).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number)));
+    assert.equal(hues.length, 9);
+    assert.equal(new Set(hues.map(String)).size, 9);
+    for (const [r, g, b] of hues) assert.ok(b >= g && b >= r * 0.6, `rgb(${r} ${g} ${b}) is not of the violet family`);
+  }],
+  ["badges: an agent's is its own colour, what belongs to no one agent is violet, and so are the dots", { screen: "approvals", address: "/app/approvals", query: "&state=desk" }, async (page) => {
+    await page.getByText("3 to decide").first().waitFor();
+    const seen = await page.evaluate(() => {
+      const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const rgb = (css) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = css; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const badge = (words) => [...document.querySelectorAll("span[title]")].find((el) => el.title === words);
+      const first = (css) => rgb(/(rgb|color)\([^()]*\)/.exec(css)[0]);
+      return {
+        all: rgb(getComputedStyle(badge("3 to decide")).color),
+        dispatch: first(getComputedStyle(badge("1 for you")).backgroundImage),
+        dots: [...document.querySelectorAll("[data-decision] [data-agent-avatar] > span")].map((el) => rgb(getComputedStyle(el).backgroundColor)),
+      };
+    });
+    const violet = ([r, g, b]) => b > r && b > g;
+    assert.ok(violet(seen.all) && seen.dots.length > 0 && seen.dots.every(violet), JSON.stringify(seen));
+    // Dispatch's portrait is amber.
+    assert.ok(seen.dispatch[0] > 230 && seen.dispatch[2] < 140, JSON.stringify(seen));
+  }],
+  ["pipeline: a deal is dropped on a slim, empty stage, and one a proposal decides offers only its end", { screen: "pipeline", address: "/app/agents/sales/pipeline", query: "&pipeline=commercial" }, async (page) => {
+    const qualify = page.getByRole("region", { name: /^Qualify/ });
+    assert.ok((await qualify.boundingBox()).width < 60, "an empty stage takes a full column");
+    await page.locator("article", { has: page.getByRole("button", { name: "Lakeview Dental Group", exact: true }) }).dragTo(qualify);
+    assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.place), ["details"]);
+    await page.getByRole("button", { name: "More for Northwind Offices" }).click();
+    assert.deepEqual((await page.getByRole("menuitem", { name: /^Move to/ }).allInnerTexts()).map((t) => t.trim()), ["Move to Won", "Move to Lost"]);
+  }],
   ["pipeline: a deal moves by its menu, a lost one asks why, and lost deals have their own door", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "$4,364 waiting on a yes." }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "$164 waiting on a yes." }).waitFor();
     await page.getByRole("button", { name: "More for Dana Reed" }).click();
-    await page.getByRole("menuitem", { name: "Move to Quote" }).click();
-    assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.stage), ["quoting"]);
+    await page.getByRole("menuitem", { name: "Move to Quote ready" }).click();
+    assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.place), ["ready"]);
     await page.getByRole("button", { name: "More for Dana Reed" }).click();
     await page.getByRole("menuitem", { name: "Move to Lost" }).click();
     await page.getByRole("dialog", { name: "Why was the deal lost?" }).or(page.getByRole("alertdialog", { name: "Why was the deal lost?" })).waitFor();
@@ -67,6 +120,7 @@ const list = [
   }],
   ["pipeline: Find a deal narrows every stage, and clearing brings them back", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {
     await page.getByRole("button", { name: /^Find a deal/ }).click();
+    // One on the other pipeline is found there.
     await page.getByRole("searchbox", { name: "Search deals" }).fill("northwind");
     await page.getByRole("button", { name: "Northwind Offices", exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Priya Shah", exact: true }).count(), 0);
@@ -75,20 +129,21 @@ const list = [
   }],
   ["phone: the pipeline shows one stage at a time", { screen: "pipeline", address: "/app/agents/sales/pipeline", width: 390, height: 844 }, async (page) => {
     const stages = page.getByRole("group", { name: "Stage to show" });
-    assert.equal(await stages.getByRole("button", { name: /Quote/ }).getAttribute("aria-pressed"), "true");
-    await stages.getByRole("button", { name: /New/ }).click();
-    await page.getByRole("button", { name: "Lakeview Dental Group", exact: true }).waitFor();
+    assert.equal(await stages.getByRole("button", { name: /Quote sent/ }).getAttribute("aria-pressed"), "true");
+    await stages.getByRole("button", { name: /Details/ }).click();
+    await page.getByRole("button", { name: "Dana Reed", exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Priya Shah", exact: true }).isVisible(), false);
   }],
   ["customer: They said yes opens the quote, Overview leads back, and Pipeline leads to the board", { screen: "sales-customer", address: "/app/agents/sales/pipeline", query: "&open=opp00000001" }, async (page) => {
     await page.getByText("Waiting on a yes.").waitFor();
+    assert.deepEqual((await page.getByRole("list", { name: "How far along" }).getByRole("listitem").allInnerTexts()).map((t) => t.split(",")[0].trim()), ["New", "Details", "Quote ready", "Quote sent", "Booking", "Won"]);
     await page.getByRole("button", { name: "They said yes" }).click();
     assert.equal(await page.getByRole("tab", { name: "Quote", exact: true }).getAttribute("aria-selected"), "true");
     await page.getByRole("button", { name: "Overview" }).click();
     await page.getByRole("tab", { name: /^Conversation/ }).click();
     await page.getByRole("tabpanel").getByText("Can you do Thursdays instead?").waitFor();
     await page.getByRole("button", { name: "Pipeline", exact: true }).click();
-    await page.getByRole("heading", { level: 1, name: "$4,364 waiting on a yes." }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "$164 waiting on a yes." }).waitFor();
   }],
   ["booking: one step at a time, in the address, with nothing lost and Back returning", STEPS, async (page) => {
     const shown = () => page.evaluate(() => [...document.querySelectorAll("section[id]")].filter((node) => !node.hidden && ["customer", "service", "schedule", "payment", "review"].includes(node.id)).map((node) => node.id));
