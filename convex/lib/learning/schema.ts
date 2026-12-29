@@ -74,13 +74,15 @@ export const learningTables = {
     skipped: v.number(),
     batches: v.number(),
     lastError: v.optional(v.string()),
-    withdrawal: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string(), steps: v.array(v.object({ step: v.string(), target: v.string(), done: v.boolean(), note: v.optional(v.string()) })) })),
+    /** No `by`: the time it was to be kept ended (learning.expireImports). */
+    withdrawal: v.optional(v.object({ at: v.number(), by: v.optional(v.id("members")), reason: v.string(), steps: v.array(v.object({ step: v.string(), target: v.string(), done: v.boolean(), note: v.optional(v.string()) })) })),
     createdAt: v.number(),
     updatedAt: v.number(),
     committedAt: v.optional(v.number()),
   })
     .index("by_company_created", ["companyId", "createdAt"])
-    .index("by_company_status", ["companyId", "status"]),
+    .index("by_company_status", ["companyId", "status"])
+    .index("by_status_retain", ["status", "retainUntil"]),
 
   /** The mapped cells of one staged row. Columns that were not mapped are never stored. */
   historyRows: defineTable({
