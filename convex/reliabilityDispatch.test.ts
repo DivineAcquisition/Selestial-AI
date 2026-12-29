@@ -254,3 +254,19 @@ describe("what stays open about a cleaner who arrived or left", () => {
     expect(await waiting(arrived)).toEqual([]);
   });
 });
+
+describe("one visit, the same words on every screen", () => {
+  it("never says a cleaner is being waited for on a crew that is short with nobody asked", async () => {
+    const s = await crewVisit(["Lena"], 1);
+    await s.t.run(async (ctx) => ctx.db.patch(s.jobId, { requiredCrew: 2 }));
+    await s.t.mutation(internal.dispatch.cover, { jobId: s.jobId });
+    const id = { companyId: s.companyId };
+    const live = (await s.as.query(api.fieldOps.visit, { ...id, jobId: s.jobId })).row;
+    const calendar = (await s.as.query(api.calendar.range, { ...id, from: JOB_START, to: JOB_END })).items.find((item) => item.source.id === s.jobId)!;
+    const detail = await s.as.query(api.details.get, { ...id, ref: { kind: "job", id: s.jobId }, asOf: Date.now() });
+    expect([live.group, live.field.dims.assignment, calendar.statusLabel, detail.status.label]).toEqual(["partially_staffed", "partially_accepted", "Partly staffed · 1 of 2", "Partly staffed · 1 of 2"]);
+    // Dispatch has asked a person to decide. Live Jobs said it was waiting for a cleaner's answer.
+    expect((await s.tasks("needs_decision")).map((task) => task.openQuestion)).toEqual([expect.stringContaining("Decide how to cover it.")]);
+    expect(live.field.next).toEqual({ words: "Decide how to cover the open place.", owner: "you" });
+  });
+});
