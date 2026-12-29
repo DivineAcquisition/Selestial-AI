@@ -120,7 +120,7 @@ export async function createCustomer(input: { company: string; name: string }): 
 /** Stripe's own page, where the Owner signs in to the company's bank and authorizes the charges they approve. Selestial never sees the numbers. */
 export async function openBankPage(input: { company: string; customer: string; attempt: number; back: string }): Promise<{ session: string; url: string; expiresAt: number }> {
   const s = await call<{ id?: unknown; url?: unknown; expires_at?: unknown }>("POST", "checkout/sessions", {
-    mode: "setup", customer: input.customer, currency: "usd", payment_method_types: ["us_bank_account"],
+    mode: "setup", customer: input.customer, currency: "usd", allowed_payment_method_types: ["us_bank_account"],
     payment_method_options: { us_bank_account: { verification_method: "instant", financial_connections: { permissions: ["payment_method"] } } },
     metadata: { selestial_company: input.company }, success_url: `${input.back}&bank=returned`, cancel_url: `${input.back}&bank=canceled`,
   }, `cpay_bank_${input.company}_${input.attempt}`);
@@ -216,7 +216,7 @@ const WITH_CHARGE = { expand: ["latest_charge.balance_transaction"] };
 export async function collect(t: Collect): Promise<Charge> {
   if (!Number.isSafeInteger(t.cents) || t.cents <= 0) throw wrong("charge_mismatch");
   return verifiedCharge(t, await call<RawIntent>("POST", "payment_intents", {
-    amount: t.cents, currency: "usd", customer: t.customer, payment_method: t.bank, payment_method_types: ["us_bank_account"], mandate: t.mandate, off_session: true, confirm: true,
+    amount: t.cents, currency: "usd", customer: t.customer, payment_method: t.bank, allowed_payment_method_types: ["us_bank_account"], mandate: t.mandate, off_session: true, confirm: true,
     description: "Contractor pay", transfer_group: t.run, metadata: { selestial_run: t.run, selestial_company: t.company }, ...WITH_CHARGE,
   }, `cpay_collect_${t.run}`));
 }

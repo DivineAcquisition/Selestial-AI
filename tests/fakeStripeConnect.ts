@@ -105,6 +105,8 @@ export function fakeStripeConnect() {
     world.calls.push({ method, path, key, auth: headers.get("authorization"), version: headers.get("stripe-version"), body });
     if (world.down) throw new TypeError("fetch failed");
     if (method === "POST") {
+      // Stripe stopped taking the older name in this API version (seen in its test mode on December 29, 2026).
+      if ("payment_method_types" in body) return no(400, "parameter_unknown");
       const behavior = world.next.get(path)?.shift() ?? "ok";
       if (behavior === "never") throw new TypeError("fetch failed");
       if (behavior === "refuse") return no(400, "parameter_invalid");
