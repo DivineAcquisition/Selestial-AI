@@ -16,6 +16,7 @@ import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
+import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
@@ -322,9 +323,11 @@ export const overview = ownerQuery({
       .take(2000);
     const sentByMessage = new Set<string>();
     const scheduleDone = new Set<string>();
+    const dueNow = new Map(invoices.map((invoice) => [invoice._id, invoice]));
     for (const row of approvedMessages) {
       if (row.kind === "invoice") sentByMessage.add(row.invoiceId);
-      if (row.stage === "overdue_14") scheduleDone.add(row.invoiceId);
+      const about = dueNow.get(row.invoiceId);
+      if (row.stage === "overdue_14" && about && stepOfNow(row, about)) scheduleDone.add(row.invoiceId);
     }
     const teamPay = await teamPayWaiting(ctx, now, range);
     const expenses = await expensesSummary(ctx, now, range);

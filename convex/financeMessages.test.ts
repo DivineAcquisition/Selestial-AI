@@ -62,6 +62,8 @@ describe("the reminder schedule", () => {
     expect(stageDue(invoice, due + 30 * DAY)).toBe("overdue_14");
     // Issued with two days to pay: it was just sent, so no "3 days before" note.
     expect(stageDue({ ...invoice, issuedAt: due - 2 * DAY }, due - 1 * DAY)).toBeNull();
+    // The same for a balance asked for with two days to pay, however long ago the invoice itself went out.
+    expect(stageDue({ ...invoice, issuedAt: NOW - 30 * DAY, depositCents: 300, balanceRequestedAt: due - 2 * DAY }, due - 1 * DAY)).toBeNull();
     // Paid, or nothing asked for: nothing to remind about.
     expect(stageDue({ ...invoice, totals: { ...invoice.totals, balanceCents: 0 } }, due + 8 * DAY)).toBeNull();
   });
@@ -90,6 +92,54 @@ describe("Selestial prepares, the Owner approves", () => {
     await s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId: s.invoiceId, amountCents: 24000, method: "check", receivedOn: "2027-03-16", reference: null, note: null, confirmedReceived: true, clientKey: "client-key-paid-0001" });
     expect((await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting).toHaveLength(0);
     expect((await sweep(s.t)).setAside).toBe(1);
+  });
+
+  it("gives the balance reminders of its own after the deposit had all of them", async () => {
+    const s = await setup();
+    await readyToEmail(s);
+    // An invoice that began with a deposit. It is asked for, and every reminder about it goes out.
+    await s.t.run(async (ctx) => ctx.db.patch(s.invoiceId, { depositCents: 6000 }));
+    vi.setSystemTime(NOW + 22 * DAY);
+    expect((await sweep(s.t)).prepared).toBe(1);
+    const [deposit] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting;
+    expect(deposit).toMatchObject({ stage: "overdue_14", requestedCents: 6000 });
+    expect(await s.as.mutation(api.financeMessages.approve, { companyId: s.companyId, draftId: deposit.id, bindsTo: deposit.bindsTo! })).toMatchObject({ ok: true });
+    expect((await s.as.query(api.financeMessages.forInvoice, { companyId: s.companyId, invoiceId: s.invoiceId })).scheduleDone).toBe(true);
+
+    // The deposit comes in, the visit is done and the rest is asked for, due in a week.
+    await s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId: s.invoiceId, amountCents: 6000, method: "check", receivedOn: "2027-03-20", reference: null, note: null, confirmedReceived: true, clientKey: "client-key-deposit-01" });
+    await s.as.mutation(api.finance.requestBalance, { companyId: s.companyId, invoiceId: s.invoiceId, dueDate: null });
+    expect((await s.as.query(api.financeMessages.forInvoice, { companyId: s.companyId, invoiceId: s.invoiceId })).scheduleDone).toBe(false);
+
+    const stages: string[] = [];
+    for (const days of [27, 31, 37, 44]) {
+      vi.setSystemTime(NOW + days * DAY);
+      expect((await sweep(s.t)).prepared).toBe(1);
+      expect((await sweep(s.t)).prepared).toBe(0);
+      const { waiting } = await s.as.query(api.financeMessages.queue, { companyId: s.companyId });
+      expect(waiting).toHaveLength(1);
+      expect(waiting[0].requestedCents).toBe(18000);
+      stages.push(waiting[0].stage);
+    }
+    expect(stages).toEqual(["before_due", "overdue_1", "overdue_7", "overdue_14"]);
+    // The last one is still waiting, so the Owner isn't told every reminder went out.
+    const overview = await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" });
+    expect(overview.findings.map((finding: { id: string }) => finding.id)).not.toContain("exhausted");
+  });
+
+  it("sets a waiting reminder about the deposit aside once the balance is asked for", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => ctx.db.patch(s.invoiceId, { depositCents: 6000 }));
+    vi.setSystemTime(NOW + 15 * DAY);
+    await sweep(s.t);
+    const [waiting] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting;
+    expect(waiting.stage).toBe("overdue_7");
+    await s.as.mutation(api.finance.requestBalance, { companyId: s.companyId, invoiceId: s.invoiceId, dueDate: null });
+    expect((await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting).toHaveLength(0);
+    expect(await s.as.mutation(api.financeMessages.approve, { companyId: s.companyId, draftId: waiting.id, bindsTo: waiting.bindsTo! })).toMatchObject({ ok: false, words: "Not sent: The invoice has a new due date." });
+    // The balance's own week-late reminder still comes.
+    vi.setSystemTime(NOW + 31 * DAY);
+    expect((await sweep(s.t)).prepared).toBe(1);
   });
 
   it("prepares nothing when the Owner switched reminders off, and only the Owner can see or approve", async () => {
