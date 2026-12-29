@@ -1,8 +1,8 @@
 /**
  * @vitest-environment edge-runtime
  *
- * The customer pays, and changes the time in the moment before Stripe's answer reaches Selestial. The checkout was
- * already closed as unpaid. The visit is made, so its invoice has to be a live one: half of it is still owed.
+ * Money that arrives in a way nobody planned: just after the customer changed the time, or with the second card on a form
+ * whose first card was declined, when Stripe's notice never comes.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -10,7 +10,7 @@ import { accept, ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe
 import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, start } from "../tests/harness";
 import { chooseOn, DEEP, HALF, offerToo, openDay, shopWith, STANDARD, toCalendar } from "../tests/offerHarness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
 beforeEach(() => {
@@ -24,7 +24,8 @@ afterEach(() => {
   setStripeTransportForTests(null);
 });
 
-it("keeps the invoice of a deposit that arrives just after the time was changed", async () => {
+/** A customer with the card form for their deposit open. */
+async function atTheCard() {
   const stripe = fakeStripe();
   setStripeTransportForTests(stripe.fetch);
   const t = start();
@@ -37,7 +38,12 @@ it("keeps the invoice of a deposit that arrives just after the time was changed"
   await giveDetails(t, token);
   await t.mutation(api.bookingSessions.startPayment, { token, clientKey: "late-notice-key-0000" });
   await soon();
-  stripe.settle([...stripe.state.intents.keys()].at(-1)!, "succeeded");
+  return { t, c, token, stripe, soon, intent: [...stripe.state.intents.keys()].at(-1)! };
+}
+
+it("keeps the invoice of a deposit that arrives just after the time was changed", async () => {
+  const { t, c, token, stripe, soon, intent } = await atTheCard();
+  stripe.settle(intent, "succeeded");
   const { schedule } = await see(t, token);
   const other = (await t.query(api.bookingSessions.slots, { token, date: schedule!.date }))!.find((s) => s.available && s.startsAt !== schedule!.startsAt)!;
   await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: other.startsAt });
@@ -76,4 +82,21 @@ it("gives a deposit to a person when the service changed to one with another pri
   expect(invoices).toMatchObject([{ status: "void", totals: { totalCents: 24000, paidCents: 4000 } }]);
   expect(payments).toMatchObject([{ status: "succeeded", amountCents: 4000 }]);
   expect(tasks.map((task) => task.title)).toContain("Paid booking needs a person: Dana Whitfield");
+});
+
+it("finds out that a second card worked when the first was declined and no notice came", async () => {
+  const { t, c, token, stripe, soon, intent } = await atTheCard();
+  const payment = (await records(t, c.companyId)).payments[0]!;
+  stripe.settle(intent, "declined");
+  await t.action(internal.financeStripe.syncPayment, { paymentId: payment._id });
+  expect((await records(t, c.companyId)).payments[0]!.status).toBe("failed");
+
+  stripe.settle(intent, "succeeded");
+  vi.advanceTimersByTime(25 * 60_000);
+  await t.mutation(internal.financeStripe.reconcile, {});
+  await soon();
+  expect((await see(t, token)).payment.state).toBe("succeeded");
+  const { payments, invoices } = await records(t, c.companyId);
+  expect(payments).toMatchObject([{ status: "succeeded", amountCents: 7000 }]);
+  expect(invoices).toMatchObject([{ totals: { paidCents: 7000 } }]);
 });

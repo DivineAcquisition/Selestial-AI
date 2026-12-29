@@ -923,6 +923,14 @@ export const reconcile = internalMutation({
       if (now - payment.createdAt > 24 * 60 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
       else if (!payment.checkedAt || now - payment.checkedAt > 20 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
     }
+    // A declined card's form stays open for another card. That one is read too for two days, in case it was paid and the notice never came.
+    const declined = await ctx.db
+      .query("payments")
+      .withIndex("by_source_status_updated", (q) => q.eq("source", "stripe").eq("status", "failed").gt("updatedAt", now - 2 * 24 * 60 * MINUTE).lt("updatedAt", now - 20 * MINUTE))
+      .take(200);
+    for (const payment of declined) {
+      if (!payment.automatic && payment.stripe?.paymentIntentId && now - payment.createdAt < 2 * 24 * 60 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
+    }
     for (const status of ["pending", "checking", "sending"] as const) {
       for (const refund of await refundsDue(ctx, "stripe", status, now - 15 * MINUTE, 50)) await ctx.scheduler.runAfter(0, internal.financeStripe.syncRefund, { refundId: refund._id });
     }
