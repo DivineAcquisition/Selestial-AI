@@ -27,6 +27,8 @@ export type ReplyOption = {
   soon?: boolean;
   /** Dispatch asked them to say they are still coming, and they have not answered. */
   asked?: boolean;
+  /** Dispatch asked them something about it (still coming, on the way, where are you) and has no answer yet, so a bare "no" may be to that. */
+  questioned?: boolean;
   /** Which day it is on, when that is today or tomorrow on the company's clock. */
   day?: "today" | "tomorrow";
 };
@@ -77,6 +79,26 @@ function namesAnotherDay(text: string, option: ReplyOption): boolean {
 const YES = /^\s*(yes|yep|yeah|y|sure|ok(ay)?|accept(ed)?|i'?ll take it|i can do it|count me in|i'?m in)\b[\s.!]*$/i;
 const NO = /^\s*(no|nope|n|decline|pass|can'?t|not this time|no thanks)\b[\s.!]*$/i;
 
+/** Only a no, with nothing that says to what. */
+export const bareNo = (text: string) => NO.test(straight(text));
+
+/** Lateness said against the visit's time ("20 min late", "15 minutes behind"), not a time from now ("20 min away"). */
+const LATE_BY = /\b\d{1,3}(?:\.\d)?\s*(?:m|mins?|minutes?|h|hrs?|hours?)\s+(?:late|behind)\b/i;
+
+/**
+ * When they expect to arrive, from when they wrote it, however much later it is read or approved. Before the visit
+ * starts, "20 min late" is twenty minutes past its start. Null when that can't be told: a time before the start isn't
+ * lateness, and with an arrival window "late" could be past either end of it. A person asks then.
+ */
+export function expectedAt(reading: { intent?: ReplyIntent; excerpt: string; receivedAt: number; etaMinutes?: number | null }, job: { startsAt: number; arrivalWindowMinutes?: number }): number | null {
+  if (!reading.etaMinutes) return null;
+  const away = reading.etaMinutes * 60_000;
+  const fromNow = reading.receivedAt + away;
+  if (reading.intent !== "running_late" || reading.receivedAt >= job.startsAt) return fromNow;
+  if (LATE_BY.test(straight(reading.excerpt))) return (job.arrivalWindowMinutes ?? 0) > 0 ? null : job.startsAt + away;
+  return fromNow >= job.startsAt ? fromNow : null;
+}
+
 const EVERY_TIME = /\b\d{1,3}(?:\.\d)?\s*(?:m|mins?|minutes?|h|hrs?|hours?)\b/gi;
 const EVERY_TIME_ONCE = new RegExp(EVERY_TIME.source, "i");
 const HOURS_AND_MINUTES = /\b(\d)\s*(?:h|hr|hrs|hour|hours)\s*(?:and\s*)?(\d{1,2})\s*(?:m|min|mins|minute|minutes)\b/i;
@@ -115,7 +137,7 @@ export const rulesReplyModel: ReplyModel = {
       if (now.length !== 1) return unclear(now.length === 0 ? "Says they are late, but they are not on a visit today." : "Says they are late, but they are on more than one visit.");
       if (eta === null) return unclear("Says they are late but gives no one clear time.");
       if (namesAnotherDay(text, now[0])) return unclear("Says they will be late, but names another day.");
-      return { intent: "running_late", ref: now[0].ref, etaMinutes: eta, clear: true, reason: `Says they are about ${eta} minutes away.`, reader: "rules" };
+      return { intent: "running_late", ref: now[0].ref, etaMinutes: eta, clear: true, reason: `Says they are running late, about ${eta} minutes.`, reader: "rules" };
     }
     if (ON_WAY.test(text) && !out && !CANNOT.test(text)) {
       if (SOMEONE_ELSE.test(text)) return unclear("Mentions being on the way, but it may not be about them.");
@@ -145,6 +167,7 @@ export const rulesReplyModel: ReplyModel = {
       return unclear(offers.length === 0 ? "Says yes, but there is no open offer." : "Says yes, but there is more than one open offer.");
     }
     if (NO.test(text)) {
+      if (offers.length > 0 && jobs.some((option) => option.questioned)) return unclear("Says no, but it could be about the open offer or the visit they were asked about.");
       if (offers.length === 1) return { intent: "decline_offer", ref: offers[0].ref, etaMinutes: null, clear: true, reason: "Says no to the one open offer.", reader: "rules" };
       return unclear("Says no, but it is not clear to what.");
     }
