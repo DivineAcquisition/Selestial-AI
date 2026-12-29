@@ -128,6 +128,10 @@ describe("a role screened by rules the Owner approved", () => {
     const phone = await j.open("visitor", PHONE);
     await applyOnPhone(phone.page, { name: "Dana Reyes", email: "dana@example.test", hours: { Saturday: ["09:00", "16:00"], Sunday: ["09:00", "16:00"] } });
     await sound(phone.page, "the application's last step on a phone");
+    // Every answer is inside its card: a long one goes under its question instead of off the side of the phone.
+    const cut = await phone.page.locator('[data-testid^="review-"]').evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().right > row.closest("section, [class*=rounded-2xl]")!.getBoundingClientRect().right - 8).map((row) => row.getAttribute("data-testid")));
+    expect(cut).toEqual([]);
+    expect(await phone.page.getByTestId("review-phone").innerText()).toMatch(/^\(\d{3}\) \d{3}-\d{4}$/);
     await shot(phone.page, "s3-apply-review-390");
     await phone.page.getByTestId("attest").click();
     await phone.page.getByTestId("submit").click();

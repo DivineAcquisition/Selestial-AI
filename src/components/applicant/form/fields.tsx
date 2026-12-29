@@ -328,5 +328,10 @@ export function answerText(field: Field, value: Answer | undefined): string {
   if (value === undefined || value === "") return "Not answered";
   if (typeof value === "boolean") return field.kind === "consent" ? (value ? "Agreed" : "Did not agree") : value ? "Yes" : "No";
   if (Array.isArray(value)) return (field.kind === "address" ? value.filter(Boolean).join(", ") : field.kind === "hours" ? value.map(hoursWords).join("; ") : value.join(", ")) || "Not answered";
-  return String(value);
+  // Kept as digits, with or without the country's 1. Read back the way people write it.
+  const digits = field.kind === "phone" ? /^\+?1?(\d{3})(\d{3})(\d{4})$/.exec(String(value)) : null;
+  return digits ? `(${digits[1]}) ${digits[2]}-${digits[3]}` : String(value);
 }
+
+/** A question and its answer share a line on a phone only while both fit: the answer goes under it otherwise. */
+export const fitsBeside = (label: string, answer: string) => label.length + answer.length <= 40;
