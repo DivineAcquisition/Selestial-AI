@@ -6,13 +6,16 @@ const b64 = (f, type) => `data:${type};base64,` + fs.readFileSync(path.join(root
 const font = b64('src/fonts/InterVariable.woff2', 'font/woff2');
 const logo = b64('public/brand/selestial-logo-white.svg', 'image/svg+xml');
 
-// Each aura is a colour ramp, light to dark to light, bent into a swirl.
+// Selestial purples only (src/app/globals.css): #6838ef brand, #5126c7 deep,
+// #b39eff and #eee8ff light, #1b0e45 dark. Each ad orders the same ramp differently.
+const P = { mist:'#eee8ff', lilac:'#b39eff', bright:'#7a4ff2', brand:'#6838ef', deep:'#5126c7', night:'#1b0e45' };
+const ramp = (names) => names.split(' ').map((n) => P[n]);
 const auras = {
-  dusk:  ['#f4dcae','#e8a071','#b4527f','#4a2a86','#21124a','#6c4ae0','#d9868f','#f0d8ae'],
-  tide:  ['#cdebe6','#6fb0d6','#3563b4','#1b1d57','#0f1738','#5b3fc0','#b886c4','#f2cfd6'],
-  ember: ['#f8dfa6','#e89a58','#b5493f','#5c1c3c','#24092c','#9a3040','#e07a45','#efd098'],
-  moss:  ['#efe8b8','#9cc596','#3f8b76','#163f3d','#0c201d','#2f6f8f','#8cc3b4','#dcefd2'],
-  iris:  ['#e6dcff','#b79cff','#7a4cf0','#34178a','#1b0c48','#8a3f98','#e59a74','#f6e0b6'],
+  dusk:  ramp('mist lilac brand deep night deep lilac mist'),
+  tide:  ramp('mist lilac bright night night brand lilac mist'),
+  ember: ramp('lilac brand deep night night deep brand lilac'),
+  moss:  ramp('mist lilac brand deep night brand lilac mist'),
+  iris:  ramp('mist lilac brand deep night deep bright mist'),
 };
 
 const ads = [
@@ -30,15 +33,15 @@ function html(ad, w, h) {
 @font-face{font-family:I;src:url(${font}) format('woff2');font-weight:100 900}
 *{margin:0;padding:0;box-sizing:border-box}
 body{width:${w}px;height:${h}px;background:#fbfaf8;font-family:I;font-optical-sizing:auto;overflow:hidden;position:relative;-webkit-font-smoothing:antialiased}
-.panel{position:absolute;left:72px;right:72px;top:72px;height:${panelH}px;border-radius:40px;overflow:hidden;background:#1d1147}
+.panel{position:absolute;left:72px;right:72px;top:72px;height:${panelH}px;border-radius:40px;overflow:hidden;background:#1b0e45}
 .panel canvas{position:absolute;inset:0;width:100%;height:100%}
-.panel:after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 42% 30% at 50% 50%,rgba(20,8,40,.5),transparent)}
+.panel:after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 46% 36% at 50% 50%,rgba(81,38,199,.9),rgba(81,38,199,.55) 45%,rgba(81,38,199,0))}
 .panel img{z-index:1;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:${sq?340:400}px}
 .copy{position:absolute;left:72px;right:56px;top:${72+panelH+(sq?54:80)}px}
 h1{font-size:${sq?86:98}px;line-height:1.04;letter-spacing:-.035em;font-weight:650;color:#0e0e10}
-h1 span{display:block;width:max-content;padding-right:8px;background:linear-gradient(90deg,#b8702f,#8a6a8c 50%,#5b3fd6);-webkit-background-clip:text;color:transparent;padding-bottom:6px}
+h1 span{display:block;width:max-content;padding-right:8px;background:linear-gradient(90deg,#8a63f5,#6838ef 45%,#5126c7);-webkit-background-clip:text;color:transparent;padding-bottom:6px}
 p{margin-top:${sq?18:30}px;font-size:${sq?32:36}px;color:#57565c;letter-spacing:-.01em}
-.cta{display:inline-block;margin-top:52px;background:#0e0e10;color:#fff;font-size:32px;font-weight:550;padding:28px 52px;border-radius:999px;display:${sq?'none':'inline-block'}}
+.cta{display:inline-block;margin-top:52px;background:#6838ef;color:#fff;font-size:32px;font-weight:550;padding:28px 52px;border-radius:999px;display:${sq?'none':'inline-block'}}
 </style>
 <div class="panel"><canvas width="${w-144}" height="${panelH}"></canvas><img src="${logo}"></div>
 <div class="copy"><h1>${ad.lines.join('<br>')}<span>${ad.accent}</span></h1><p>${ad.sub}</p><div class="cta">Book a call</div></div>
