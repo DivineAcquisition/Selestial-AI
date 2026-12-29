@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup } from "../tests/careHarness";
 import { dispatchTestEnv, flush } from "../tests/dispatchHarness";
-import { careLink } from "../tests/retentionHarness";
+import { addMember } from "../tests/harness";
+import { careLink, textsTo } from "../tests/retentionHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
@@ -117,5 +118,31 @@ describe("A complaint holds a recurring plan offer the same way", () => {
     await s.approve((await s.offer())!.approvalId!);
     expect(await s.offer()).toMatchObject({ status: "proposed", result: expect.stringMatching(/must be resolved first/) });
     expect(await s.withSales()).toEqual([]);
+  });
+});
+
+describe("A person has the client's text conversation", () => {
+  let undo: () => void;
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it.each(["assigned to someone on the team", "agent replies paused in it", "answered from the company's own phone app"] as const)("so Retention doesn't text into it: %s", async (how) => {
+    const s = await careSetup();
+    await s.trust();
+    await s.text("Thanks for today!");
+    const conversation = await s.t.run(async (ctx) => (await ctx.db.query("smsConversations").collect()).find((row) => row.companyId === s.companyId)!);
+    if (how === "assigned to someone on the team") {
+      await addMember(s.t, s.as, s.companyId, "maria", "manager");
+      const memberId = await s.t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === s.companyId && row.role === "manager")!._id);
+      await s.as.mutation(api.smsConversations.assign, { companyId: s.companyId, conversationId: conversation._id, memberId });
+    } else if (how === "agent replies paused in it") await s.as.mutation(api.smsConversations.pauseAgents, { companyId: s.companyId, conversationId: conversation._id, paused: true });
+    else await s.t.run((ctx) => ctx.db.patch(conversation._id, { owner: { kind: "external" }, lastExternalAt: Date.now() }));
+    const before = textsTo().length;
+    await s.completed({ scope: "A full clean of the home." });
+    expect(textsTo()).toHaveLength(before);
+    const [action] = (await s.actions()).filter((row) => row.kind === "request_feedback");
+    expect(action).toMatchObject({ status: "blocked" });
   });
 });
