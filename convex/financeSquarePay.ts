@@ -257,6 +257,7 @@ const factsValidator = v.object({
   methodLabel: v.union(v.string(), v.null()),
   problem: v.union(v.string(), v.null()),
   extraPaymentIds: v.array(v.string()),
+  hasRefunds: v.optional(v.boolean()),
 });
 
 export const paymentRead = internalMutation({
@@ -310,6 +311,8 @@ async function applySquarePayment(ctx: MutationCtx, paymentId: Id<"payments">, f
     await recordEvent(ctx, { companyId: payment.companyId, type: EVENT_FOR[status]!, actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: received, provider: "square" } });
   }
   await paymentSettled(ctx, payment, status);
+  // A refund made in Square can be reported before the payment it is on, when there was nothing to take it off yet.
+  if (firstReceipt && facts.hasRefunds) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncDashboardRefunds, { paymentId: payment._id });
 }
 
 /**

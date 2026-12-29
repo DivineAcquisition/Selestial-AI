@@ -79,6 +79,23 @@ async function notice(s: Shop, type: string, object: { id: string; object: strin
 const money = (s: Shop, invoiceId: Id<"invoices">) => s.t.run(async (ctx) => ({ invoice: (await ctx.db.get(invoiceId))!, payments: await ctx.db.query("payments").collect(), refunds: await ctx.db.query("refunds").collect(), events: (await ctx.db.query("events").collect()).map((e) => e.type) }));
 
 describe("Stripe's notices out of order", () => {
+  it("counts a refund made in Stripe even when its notice arrives before the payment's own", async () => {
+    const s = await connected(start());
+    const invoiceId = await issued(s);
+    const { intentId } = await opened(s, invoiceId);
+    // The customer paid and the Owner refunded $90 in Stripe while Selestial could not be reached. The notices then come newest first.
+    stripe.settle(intentId, "succeeded");
+    const refundId = stripe.refundInDashboard(intentId, 9000);
+    await notice(s, "refund.created", { id: refundId, object: "refund", payment_intent: intentId });
+    await soon(s.t);
+    await notice(s, "payment_intent.succeeded", { id: intentId, object: "payment_intent" });
+    await soon(s.t);
+    const got = await money(s, invoiceId);
+    expect(got.payments).toMatchObject([{ status: "succeeded", amountCents: 24000, refundedCents: 9000 }]);
+    expect(got.refunds).toMatchObject([{ amountCents: 9000, status: "succeeded", origin: "stripe_dashboard" }]);
+    expect(got.invoice).toMatchObject({ status: "open", totals: { paidCents: 24000, refundedCents: 9000, balanceCents: 9000 } });
+  });
+
   it("never calls a refund refused while Stripe is still working on it, so it isn't sent a second time", async () => {
     const s = await connected(start());
     const invoiceId = await issued(s);

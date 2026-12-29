@@ -429,6 +429,24 @@ describe("Square refunds", () => {
     expect(refunds.find((r) => r.squareRefundId === counter.id)).toMatchObject({ origin: "square_dashboard", amountCents: 1000, status: "succeeded", reason: "Refunded in Square" });
     expect((await payment(s.t, paymentId)).refundedCents).toBe(6000);
   });
+
+  it("records a refund made in Square even when its notice arrives before the payment's own", async () => {
+    const s = await setup();
+    await connect(s);
+    await chooseSquare(s);
+    const { invoiceId, token } = await issued(s);
+    const { paymentId } = await s.t.mutation(api.pay.start, { token, amountCents: 24000, clientKey: key(11) });
+    await settle(s.t);
+    // Paid and partly refunded at the counter before Selestial heard of either. The notices then come newest first.
+    const paid = square.pay((await payment(s.t, paymentId!)).square!.orderId!);
+    const counter = square.dashboardRefund(paid.id, 9000);
+    await webhook(s.t, event("refund.updated", "MERCHANT1", "refund", counter.id));
+    await settle(s.t);
+    await webhook(s.t, event("payment.updated", "MERCHANT1", "payment", paid.id));
+    await settle(s.t);
+    expect(await payment(s.t, paymentId!)).toMatchObject({ status: "succeeded", amountCents: 24000, refundedCents: 9000 });
+    expect(await invoiceOf(s.t, invoiceId)).toMatchObject({ status: "open", totals: { paidCents: 24000, refundedCents: 9000, balanceCents: 9000 } });
+  });
 });
 
 describe("Losing, ending and switching", () => {

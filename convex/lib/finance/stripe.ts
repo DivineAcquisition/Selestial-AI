@@ -416,6 +416,7 @@ export type RawPaymentIntent = {
         balance_transaction?: string | { fee?: number } | null;
         payment_method_details?: { type?: string; card?: { brand?: string; last4?: string } | null; us_bank_account?: { bank_name?: string | null; last4?: string | null } | null } | null;
         disputed?: boolean;
+        amount_refunded?: number | null;
       }
     | null;
 };
@@ -633,6 +634,8 @@ export type PaymentFacts = {
   method: "card" | "bank_debit";
   problem?: string;
   disputed: boolean;
+  /** What Stripe has given back on the charge so far, wherever the refund was made. */
+  refundedCents?: number;
   /** What Stripe saved the card as, when the payment was made to save one. */
   savedAs?: { customerId: string; paymentMethodId: string };
 };
@@ -668,7 +671,7 @@ export function paymentFacts(intent: RawPaymentIntent): PaymentFacts {
     default:
       status = "awaiting_customer";
   }
-  return { status, receivedCents: intent.amount_received ?? 0, feeCents: typeof fee === "number" ? fee : undefined, methodLabel, method, problem: status === "failed" ? failure : undefined, disputed: charge?.disputed === true, ...(status === "succeeded" && idIn(intent.customer) && idIn(intent.payment_method) ? { savedAs: { customerId: idIn(intent.customer)!, paymentMethodId: idIn(intent.payment_method)! } } : {}) };
+  return { status, receivedCents: intent.amount_received ?? 0, feeCents: typeof fee === "number" ? fee : undefined, methodLabel, method, problem: status === "failed" ? failure : undefined, disputed: charge?.disputed === true, ...(typeof charge?.amount_refunded === "number" && charge.amount_refunded > 0 ? { refundedCents: charge.amount_refunded } : {}), ...(status === "succeeded" && idIn(intent.customer) && idIn(intent.payment_method) ? { savedAs: { customerId: idIn(intent.customer)!, paymentMethodId: idIn(intent.payment_method)! } } : {}) };
 }
 
 export function refundFacts(refund: RawRefund): { status: "pending" | "succeeded" | "failed" | "canceled"; problem?: string } {

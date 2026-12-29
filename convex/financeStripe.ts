@@ -427,6 +427,7 @@ const paymentFactsValidator = v.object({
   method: v.union(v.literal("card"), v.literal("bank_debit")),
   problem: v.optional(v.string()),
   disputed: v.boolean(),
+  refundedCents: v.optional(v.number()),
   savedAs: v.optional(v.object({ customerId: v.string(), paymentMethodId: v.string() })),
 });
 
@@ -534,6 +535,9 @@ async function applyPayment(ctx: MutationCtx, paymentId: Id<"payments">, facts: 
   if (waits && payment.status !== "failed") await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
   if (status === "succeeded" && payment.status !== "succeeded" && payment.authorizationId && !payment.automatic) await cardSaved(ctx, payment, facts.savedAs, facts.methodLabel);
   await paymentSettled(ctx, payment, status, facts.problem);
+  // A refund made in Stripe can be reported before the payment it is on, when there was nothing to take it off yet: it is
+  // read back now, by Stripe's own record of what was returned.
+  if (status === "succeeded" && (facts.refundedCents ?? 0) > payment.refundedCents) await ctx.scheduler.runAfter(0, internal.financeStripe.syncStripeRefunds, { paymentId: payment._id });
 }
 
 /**
