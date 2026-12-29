@@ -9,7 +9,7 @@ import type { Page } from "playwright";
 import { ALPHA, bookingCompany, cleanSpec, connectStripe, editForm, records, saveRules, type BookingCompany } from "../bookingHarness";
 import { flatSpec, HALF, offerToo } from "../offerHarness";
 import { PAY_LATER } from "../payLater";
-import { address, contact, details, enterZip, forward, heading, shot, size, time, world, type World } from "./journey";
+import { address, contact, details, enterZip, forward, heading, range, shot, size, time, world, type World } from "./journey";
 
 let w: World;
 let shop: BookingCompany;
@@ -115,6 +115,7 @@ describe("the size of the home", () => {
   it("takes a studio, and an exact count past the buttons, and shows both again after a reload", async () => {
     const { page } = await w.open();
     await toServices(page, "Studio");
+    await range(page, 0);
     const beds = page.getByRole("radiogroup", { name: "Bedrooms" });
     await beds.getByRole("radio", { name: "Studio" }).click();
     await page.getByRole("radiogroup", { name: "Bathrooms" }).getByRole("radio", { name: "1.5", exact: true }).click();

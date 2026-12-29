@@ -44,6 +44,8 @@ export async function step(page: Page, who: Person): Promise<string> {
       await page.locator("#bk-phone").fill("6175550199", quick);
       await page.getByRole("button", { name: "See my price" }).click(quick);
     } else if (at === "size") {
+      const range = page.getByRole("radiogroup", { name: "Property size" }).getByRole("radio");
+      if ((await range.count()) && !(await page.locator('[role=radio][data-selected=true]').count())) await range.nth(2).click(quick);
       await page.getByRole("radiogroup", { name: "Bedrooms" }).getByRole("radio", { name: who.bedrooms ?? "2", exact: true }).click(quick);
       await page.getByRole("radiogroup", { name: "Bathrooms" }).getByRole("radio", { name: "1", exact: true }).click(quick);
       await page.getByRole("button", { name: /^(Continue|Next)/ }).first().click(quick);

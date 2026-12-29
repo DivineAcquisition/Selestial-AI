@@ -8,7 +8,7 @@ import type { Page } from "playwright";
 
 import { ALPHA, bookingCompany, choosePolicy, connectStripe, editForm, records, saveRules, type BookingCompany } from "../bookingHarness";
 import { alsoOffer, DEEP, ENDING, HALF, offerToo, packageSpec, repeatSpec } from "../offerHarness";
-import { address, contact, details, enterZip, forward, heading, shot, size, time, world, type World } from "./journey";
+import { address, contact, details, enterZip, forward, heading, range, shot, size, time, world, type World } from "./journey";
 
 let w: World;
 let shop: BookingCompany;
@@ -37,6 +37,7 @@ async function toOffers(page: Page, name: string) {
   await page.goto(address(shop));
   await enterZip(page, "02108");
   await contact(page, [name, "Vale"]);
+  await range(page);
   await page.getByRole("button", { name: /^Choose / }).first().waitFor();
 }
 const plansOf = (name: string) =>

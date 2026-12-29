@@ -577,11 +577,11 @@ function SimpleTextPanel({ def, change, which }: Props & { which: "promo" | "out
 
 function SizesPanel({ def, change, data }: Props) {
   return (
-    <Panel title="Size step" description="The size cards come from the services' size bands, so each card always means a price. You can relabel them.">
+    <Panel title="Size step" description="Every home is asked its square feet. You can relabel the ranges.">
       <Inherited title="Size ranges come from Services" href="/app/services" label="Open Services">
-        A card&apos;s range changes only when a service&apos;s bands change.
+        When a service has its own size bands, those are the ranges. Otherwise the usual ones are asked, for the crew to plan by, and they change no price.
       </Inherited>
-      {(data.sizeCards ?? []).length === 0 ? <p className="text-sm text-muted-foreground">The offered services don&apos;t use size cards (they ask for rooms or an exact size, or nothing).</p> : null}
+      {(data.sizeCards ?? []).length === 0 ? <p className="text-sm text-muted-foreground">The offered services don&apos;t use ranges: they ask for an exact size, or nothing.</p> : null}
       {(data.sizeCards ?? []).map((card) => {
         const own = def.sizes.labels.find((l) => l.key === card.key);
         const upsert = (patch: { label?: string; sublabel?: string }) =>
@@ -798,7 +798,7 @@ function BehaviorPanel({ def, change, data }: Props) {
         <Select value={b.agreementId ?? ""} onValueChange={(next) => change((d) => void (d.behavior.agreementId = (next ?? "") || null))} options={data.settings.agreements.map((a) => ({ value: a.id, label: a.label }))} emptyLabel="None" placeholder="None" searchable="auto" />
       </Field>
       <PolicyLinks def={def} change={change} />
-      <Segmented label="Property details are taken" value={b.detailsTiming} options={[{ id: "before_payment", label: "Before payment" }, { id: "after_payment", label: "After payment" }]} onChange={(v) => change((d) => void (d.behavior.detailsTiming = v))} />
+      <Segmented label="Property details are taken" value={b.detailsTiming} options={[{ id: "after_payment", label: "After payment" }, { id: "before_payment", label: "Before payment" }]} onChange={(v) => change((d) => void (d.behavior.detailsTiming = v))} />
       {b.detailsTiming === "after_payment" ? <Notice tone="info" title="Paid bookings wait for their details">A visit is created only once the customer adds them. Until then the booking shows as &ldquo;payment received, details incomplete&rdquo;.</Notice> : null}
       <Field label="Apply a promotion" hint="Only approved promotions on the offered services, inside their dates.">
         <Select value={b.promotionId ?? ""} onValueChange={(next) => change((d) => void (d.behavior.promotionId = (next ?? "") || null))} options={promotions.map((p) => ({ value: p.id, label: `${p.label} (${p.service})${p.approved ? "" : " — not approved"}`, disabled: !p.approved }))} emptyLabel="None" placeholder="None" searchable="auto" />

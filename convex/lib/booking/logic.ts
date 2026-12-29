@@ -20,13 +20,25 @@ import type { PaymentPolicy } from "./schema";
 
 // ── Sizes ───────────────────────────────────────────────────────────────────────────────────────────
 
-export type HomeFacts = { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; units?: number; beds?: number };
+export type HomeFacts = { sizeKey?: string; area?: number; /** The top of the chosen range, when it has one. */ areaTo?: number; /** `area` is the size they typed, not where their range starts. */ exact?: boolean; bedrooms?: number; bathrooms?: number; halfBaths?: number; units?: number; beds?: number };
 
 export type SizeCard = { key: string; label: string; sublabel: string; facts: HomeFacts; customQuote: boolean };
 
 export type SizePlan = {
   /** "cards": illustrated cards. "area": an exact size is asked. "rooms": bedrooms and bathrooms. "none": no size is needed. */
-  area: { kind: "cards"; unit: "sq_ft" | "sq_m"; cards: SizeCard[]; customQuoteFrom: number | null } | { kind: "input"; unit: "sq_ft" | "sq_m" } | null;
+  area:
+    | {
+        kind: "cards";
+        unit: "sq_ft" | "sq_m";
+        cards: SizeCard[];
+        customQuoteFrom: number | null;
+        /** No service here has its own sizes, so these are the usual ones (DEFAULT_SIZES). They change no price. */
+        usual: boolean;
+        /** Services priced by the square foot: the exact size can be typed under the ranges, and prices them exactly. */
+        exactFor: string[];
+      }
+    | { kind: "input"; unit: "sq_ft" | "sq_m" }
+    | null;
   rooms: boolean;
   beds: boolean;
   /** What services priced by the unit count ("room"), and which they are. Required only when every service is one of them. */
@@ -39,13 +51,23 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 const unitWord = (unit: "sq_ft" | "sq_m") => (unit === "sq_ft" ? "sq ft" : "m²");
 
 /**
- * The size step for a set of published services. Cards are the union of every size-band boundary, so any
- * card falls inside exactly one band of every service and prices exactly. A service that prices per
- * square foot needs the real number, so then the size is typed instead.
+ * The square-foot ranges a form asks with when none of its services has its own: 0–999, 1,000–1,500, then every 500 up to
+ * 5,000, and larger. They are the ones Novara Cleaning's own site uses (its src/lib/pricing.ts). Each number starts a range.
+ */
+const DEFAULT_SIZES = [0, 1000, 1501, 2001, 2501, 3001, 3501, 4001, 4501, 5001] as const;
+
+/** Cleaning somewhere people live, whose size the crew plans by. A clean sold by the item, the room or the square foot isn't one. */
+const asksSize = (s: Spec) => (s.category === "residential" || s.category === "short_term_rental") && !["per_unit", "spaces", "per_area"].includes(s.pricing.method);
+
+/**
+ * The size step for a set of published services. Every home is asked its square feet, as a range. The ranges are the
+ * union of the services' own size bands, so a card falls inside exactly one band of each and prices exactly; a form
+ * without any uses the usual ones, which change no price. A service priced per square foot reads the number typed under the
+ * ranges, or the top of the range. A form with nothing else has the number typed instead.
  */
 export function sizePlan(specs: Spec[], labels: Definition["sizes"]["labels"], customQuoteAboveArea: number | null): SizePlan {
   const banded = specs.filter((s) => s.pricing.method === "size_bands") as (Spec & { pricing: Extract<Spec["pricing"], { method: "size_bands" } > })[];
-  const perArea = specs.some((s) => s.pricing.method === "per_area");
+  const byArea = specs.filter((s) => s.pricing.method === "per_area");
   const rooms = specs.some((s) => s.pricing.method === "bed_bath");
   const beds = specs.some((s) => s.str?.enabled === true);
   const counted = specs.filter((s) => s.pricing.method === "per_unit");
@@ -53,10 +75,12 @@ export function sizePlan(specs: Spec[], labels: Definition["sizes"]["labels"], c
   const units = counted.length ? { word: words.length === 1 ? words[0]! : "unit", required: counted.length === specs.length, services: counted.map((s) => s.name) } : null;
   let area: SizePlan["area"] = null;
   const unit = (banded[0]?.pricing.unit ?? (specs.find((s) => s.pricing.method === "per_area")?.pricing as { unit?: "sq_ft" | "sq_m" } | undefined)?.unit) ?? "sq_ft";
-  if (perArea || (banded.length && banded.some((s) => s.pricing.unit !== unit))) {
+  const mixed = [...banded, ...byArea].some((s) => (s.pricing as { unit: string }).unit !== unit);
+  const usual = !banded.length && unit === "sq_ft" && specs.some(asksSize);
+  if (mixed || (byArea.length && !banded.length && !usual)) {
     area = { kind: "input", unit };
-  } else if (banded.length) {
-    const points = new Set<number>();
+  } else if (banded.length || usual) {
+    const points = new Set<number>(usual ? DEFAULT_SIZES : []);
     let top: number | null = null;
     for (const s of banded) {
       let serviceTop = 0;
@@ -76,14 +100,14 @@ export function sizePlan(specs: Spec[], labels: Definition["sizes"]["labels"], c
       const key = `area-${from}-${to ?? "up"}`;
       const own = labels.find((l) => l.key === key);
       const label = from === 0 && to !== null ? `Under ${fmt(to)} ${unitWord(unit)}` : to === null ? `${fmt(from)}+ ${unitWord(unit)}` : `${fmt(from)}–${fmt(to - 1)} ${unitWord(unit)}`;
-      cards.push({ key, label: own?.label || label, sublabel: own?.sublabel ?? "", facts: { sizeKey: key, area: Math.max(from, 1) }, customQuote: false });
+      cards.push({ key, label: own?.label || label, sublabel: own?.sublabel ?? "", facts: { sizeKey: key, area: Math.max(from, 1), ...(to !== null ? { areaTo: to - 1 } : {}) }, customQuote: false });
     }
     if (limit !== null) {
       const key = `area-${limit}-custom`;
       const own = labels.find((l) => l.key === key);
       cards.push({ key, label: own?.label || `${fmt(limit)}+ ${unitWord(unit)}`, sublabel: own?.sublabel ?? "", facts: { sizeKey: key, area: limit }, customQuote: true });
     }
-    area = { kind: "cards", unit, cards: cards.filter((c) => !c.customQuote), customQuoteFrom: limit };
+    area = { kind: "cards", unit, cards: cards.filter((c) => !c.customQuote), customQuoteFrom: limit, usual, exactFor: byArea.map((s) => s.name) };
   }
   return { area, rooms, beds, units, needed: Boolean(area) || rooms || beds || units !== null };
 }
@@ -104,9 +128,23 @@ export function bathroomFacts(value: number): Pick<HomeFacts, "bathrooms" | "hal
   return { bathrooms: full, halfBaths: value - full >= 0.5 ? 1 : 0 };
 }
 
-/** Whether the size facts answer everything the plan asks. */
-export function sizeComplete(plan: SizePlan, home: HomeFacts): boolean {
-  if (plan.area && home.area === undefined) return false;
+/** The card a typed size belongs to: the last one that starts at or below it. */
+export function cardFor(cards: SizeCard[], area: number): SizeCard | undefined {
+  return cards.findLast((card) => card.facts.area! <= area);
+}
+
+/** The square feet a price per square foot counts: the number typed, or the top of the range chosen. None for an open-ended range. */
+const pricedArea = (home: HomeFacts) => (home.exact || home.sizeKey === undefined ? home.area : home.areaTo);
+
+/**
+ * Whether the size facts answer everything the plan asks. `forPrice`: only what a price needs, so a booking started before
+ * its form asked for square feet can still be finished.
+ */
+export function sizeComplete(plan: SizePlan, home: HomeFacts, forPrice = false): boolean {
+  const usual = plan.area?.kind === "cards" && plan.area.usual && !plan.area.exactFor.length;
+  if (plan.area && home.area === undefined && !(forPrice && usual)) return false;
+  // "5,001+" has no top to price a square foot from.
+  if (plan.area?.kind === "cards" && plan.area.exactFor.length && home.sizeKey?.endsWith("-up") && pricedArea(home) === undefined) return false;
   if (plan.rooms && (home.bedrooms === undefined || home.bathrooms === undefined)) return false;
   if (plan.beds && home.beds === undefined) return false;
   if (plan.units?.required && home.units === undefined) return false;
@@ -120,7 +158,8 @@ export function sizeComplete(plan: SizePlan, home: HomeFacts): boolean {
 export function sizeNeedsRequest(plan: SizePlan, home: HomeFacts, customQuoteAboveArea: number | null, spec?: Pick<Spec, "pricing">): boolean {
   if (home.area === undefined || spec?.pricing.method === "spaces") return false;
   if (customQuoteAboveArea !== null && home.area >= customQuoteAboveArea) return true;
-  if (plan.area?.kind === "cards" && plan.area.customQuoteFrom !== null && home.area >= plan.area.customQuoteFrom) return true;
+  // The other services' largest size. One priced by the square foot has its own limit.
+  if (spec?.pricing.method !== "per_area" && plan.area?.kind === "cards" && plan.area.customQuoteFrom !== null && home.area >= plan.area.customQuoteFrom) return true;
   return false;
 }
 
@@ -178,7 +217,8 @@ export type Selection = { serviceKey: string; pairId?: string; firstKey?: string
 export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: Selection | null; postalCode?: string; date?: string; sameDay?: boolean; promotionId?: string | null; /** What a published two-visit offer takes off this visit. */ offer?: QuoteInput["offer"]; /** The second of two visits: not a first clean. */ again?: boolean }): QuoteInput {
   const input: QuoteInput = {};
   const home = facts.home;
-  if (home.area !== undefined && (spec.pricing.method === "size_bands" || spec.pricing.method === "per_area")) input.area = home.area;
+  if (home.area !== undefined && spec.pricing.method === "size_bands") input.area = home.area;
+  if (spec.pricing.method === "per_area" && pricedArea(home) !== undefined) input.area = pricedArea(home);
   if (spec.pricing.method === "bed_bath") {
     if (home.bedrooms !== undefined) input.bedrooms = home.bedrooms;
     if (home.bathrooms !== undefined) input.bathrooms = home.bathrooms;
