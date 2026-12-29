@@ -333,19 +333,29 @@ export const overview = ownerQuery({
       .slice(0, 6)
       .map((invoice) => invoiceRow(invoice, name(invoice.customerId), now));
 
-    const troubled = (
+    const recent = (
       await Promise.all(
-        (["failed", "checking", "succeeded"] as const).map((status) =>
+        (["failed", "checking"] as const).map((status) =>
           ctx.db
             .query("payments")
             .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("updatedAt", now - 30 * DAY))
+            .order("desc")
             .take(300),
         ),
       )
-    )
-      .flat()
-      .filter((p) => (p.status === "succeeded" ? p.dispute !== undefined || (p.source === "square" && Boolean(p.problem)) : true))
-      .filter((p) => p.status !== "failed" || open.some((invoice) => invoice._id === p.invoiceId));
+    ).flat();
+    // A dispute has a deadline, so it is asked for by itself and for as long as it is open. Looked for among the month's
+    // received payments, it was past the first 300 at a busy company and nobody was told.
+    const disputes = await ctx.db
+      .query("payments")
+      .withIndex("by_company_dispute", (q) => q.eq("companyId", ctx.companyId).gte("dispute.status", ""))
+      .order("desc")
+      .take(1000);
+    const troubled = [
+      ...recent.filter((p) => p.status !== "failed" || open.some((invoice) => invoice._id === p.invoiceId)),
+      ...disputes.filter((p) => p.status === "succeeded" && disputeState(p) === "open"),
+      ...arrived.filter((p) => p.status === "succeeded" && p.source === "square" && Boolean(p.problem) && !p.dispute && p.succeededAt! >= now - 30 * DAY),
+    ];
     // A failed attempt that was followed by a successful one is not a problem any more.
     const failedStill = troubled.filter((p) => p.status !== "failed" || !received.some((r) => r.invoiceId === p.invoiceId && r.createdAt > p.createdAt));
 

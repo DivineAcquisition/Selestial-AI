@@ -282,6 +282,21 @@ describe("a dispute that is over", () => {
     expect((await money(s, invoiceId)).refunds).toMatchObject([{ amountCents: 5000, status: "succeeded" }]);
   });
 
+  it("is brought to the Owner while it is open, however many payments the month had and however long the bank takes", async () => {
+    const { s, invoiceId, dispute, asked } = await disputed();
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 350; i += 1) await ctx.db.insert("payments", { companyId: s.companyId, invoiceId, customerId: s.place.customerId, amountCents: 10000, method: "cash", source: "manual", status: "succeeded", clientKey: `busy-${i}`, refundedCents: 0, succeededAt: NOW - 20 * DAY + i * 60_000, createdAt: NOW - 20 * DAY, updatedAt: NOW - 20 * DAY + i * 60_000 });
+    });
+    await dispute("charge.dispute.created", "needs_response");
+    expect(await asked()).toBe(true);
+    // Under review for longer than a month: still the Owner's to know about.
+    await dispute("charge.dispute.updated", "under_review");
+    vi.setSystemTime(Date.now() + 45 * DAY);
+    expect(await asked()).toBe(true);
+    await dispute("charge.dispute.closed", "won");
+    expect(await asked()).toBe(false);
+  });
+
   it("never returns money the bank already took back in a lost one", async () => {
     const { s, paymentId, dispute, asked, refund, shown } = await disputed();
     await dispute("charge.dispute.created", "needs_response");
