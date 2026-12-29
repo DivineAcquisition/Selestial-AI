@@ -3,7 +3,7 @@
 What has to exist before `DEMO_SMS_FROM` can be set. The messages, switches and safeguards are in
 [demo-follow-up.md](demo-follow-up.md). On December 24, 2026 the owner chose the toll-free route: the profile
 and the number (steps 1 and 2) exist, and `DEMO_SMS_FROM` and `DEMO_SMS_PROFILE_ID` are set in production. The verification
-(step 3) is not filed yet, so no text can go.
+(step 3) was filed the same day. No text can go until it is approved.
 
 ## Why a number of its own
 
@@ -26,6 +26,7 @@ The app accepts either (`convex/lib/demo/sequence/telnyxNumber.ts`).
 
 1. Create a messaging profile, **Selestial · call reminders**: United States only, a small daily spend limit, webhook
    `https://api.selestial.io/webhooks/telnyx` (API v2), the address **Check Telnyx** compares with in production. Put nothing else on this profile.
+   Its automatic reply to HELP is the one in the table: the opt-in wording promises an answer.
 2. Buy one toll-free number with SMS and put it on that profile.
 3. File its verification with the text below. The registration number (EIN) and contact are the ones on the approved
    registration; they are read from Telnyx when filing and never kept here.
@@ -34,13 +35,15 @@ The app accepts either (`convex/lib/demo/sequence/telnyxNumber.ts`).
 | --- | --- |
 | Legal name, trade name, website | Divine Agency LLC, doing business as Selestial, `https://www.selestial.io` |
 | Use case | Appointment reminders |
-| Volume | The lowest band |
-| Summary | Selestial sells software to cleaning companies. Someone who books a sales call on our website can choose to get texts about that one appointment: a reminder 15 minutes before with the meeting link, and a notice if the time changes or the call is canceled. No promotional messages. |
-| How people opt in | People book a call at `https://www.selestial.io/book-a-call`. The confirmation page then shows an optional, unticked box: "I agree to receive texts from Selestial about this appointment, including reminders and schedule changes. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional." They tick it, type the mobile number they booked with and press "Text me about this call". The booking form's phone number alone never opts anyone in. The box, the messages and the terms are public at `https://www.selestial.io/sms-opt-in/calls`. |
+| Volume | 100 a month |
+| Summary | Divine Agency LLC operates Selestial, software for cleaning companies. Someone who books a sales call on our website can choose to get texts about that one appointment: a reminder 15 minutes before with the meeting link, and a notice if the time changes or the call is canceled. No promotional messages. |
+| How people opt in (500 characters at most) | After booking at `https://www.selestial.io/book-a-call`, the confirmation page shows an unticked box: "I agree to receive texts from Selestial about this appointment, including reminders and schedule changes. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional." They tick it, type their number and press "Text me about this call". Booking alone never opts anyone in. See `https://www.selestial.io/sms-opt-in/calls` |
 | Opt-in evidence | `https://www.selestial.io/sms-opt-in/calls` (live before filing) |
 | Privacy, terms | `https://www.selestial.io/privacy`, `https://www.selestial.io/terms` |
 | Sample 1 | Selestial: Your call with Malik starts at 2:00 PM EST. Join here: https://meet.google.com/abc-defg-hij Reply STOP to opt out. |
 | Sample 2 | Selestial: Your call with Malik has moved to Wednesday, January 13 at 3:00 PM EST. Check your updated invite. Reply STOP to opt out. |
+| Sample 3 | Selestial: Your call with Malik on Wednesday, January 13 has been canceled. No more reminders for this booking. |
+| HELP reply | Selestial: texts about the sales call you booked. For help, email support@selestial.io. Message and data rates may apply. Reply STOP to opt out. |
 | Links | Yes: the Google Meet address of the person's own call |
 
 ## When it is verified
