@@ -27,7 +27,7 @@ import { reminderPinFor } from "./lib/recruiter/reminderRule";
 import { redactDue } from "./lib/recruiter/retention";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { discoveryOf } from "./lib/recruiter/boundary";
-import { ACTIVE_STAGES, recruiterSettingsValidator, sourceValidator, type Stage } from "./lib/recruiter/schema";
+import { ACTIVE_STAGES, recruiterSettingsValidator, sourceValidator, stageValidator, type Stage } from "./lib/recruiter/schema";
 
 const discoveryValidator = v.union(v.literal("hiring_inbox"), v.literal("label"), v.literal("search"));
 import { DAY, HOUR, recruiterSettings } from "./lib/recruiter/settings";
@@ -318,7 +318,14 @@ export const prepareUrgentOutreach = managerMutation({
 
 // ── Kept on a schedule ───────────────────────────────────────────────────────────────────────────
 
-export const followUps = internalMutation({ args: {}, handler: async (ctx) => followUpSweep(ctx, Date.now()) });
+export const followUps = internalMutation({
+  args: { place: v.optional(v.object({ stage: stageValidator, cursor: v.union(v.string(), v.null()) })) },
+  handler: async (ctx, args): Promise<number> => {
+    const { acted, next } = await followUpSweep(ctx, Date.now(), args.place);
+    if (next) await ctx.scheduler.runAfter(0, internal.recruiter.followUps, { place: next });
+    return acted;
+  },
+});
 export const interviewReminders = internalMutation({
   args: {},
   handler: async (ctx) =>

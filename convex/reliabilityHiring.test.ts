@@ -174,6 +174,28 @@ describe("Reliability: hiring", () => {
 
   // ── Reminders on a busy platform ─────────────────────────────────────────────────────────────
 
+  it("reminds a new applicant however many old unanswered invitations there are", async () => {
+    const s = await setup();
+    await s.allow("recruiter.follow_up", "execute");
+    // Another company's applicants who never answered and were never closed: they stay "invited".
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...company } = (await ctx.db.get(s.companyId))!;
+      const busy = await ctx.db.insert("companies", { ...company, name: "Busy Cleaning" });
+      const { _id: n, _creationTime: c, ...need } = (await ctx.db.get(s.needId))!;
+      const needId = await ctx.db.insert("hiringNeeds", { ...need, companyId: busy });
+      void [_id, _creationTime, n, c];
+      for (let i = 0; i < 510; i += 1) {
+        const applicantId = await ctx.db.insert("applicants", { companyId: busy, name: `Old ${i}`, email: `old${i}@example.test`, createdAt: MONDAY_10AM - 60 * DAY });
+        await ctx.db.insert("applications", { companyId: busy, applicantId, needId, source: "indeed", appliedAt: MONDAY_10AM - 60 * DAY, stage: "invited", invitedAt: MONDAY_10AM - 60 * DAY + i, contact: { status: "direct", address: `old${i}@example.test`, evidence: [] }, facts: [], followUpsSent: 2, nextAction: { what: "Decide", by: "owner" }, createdAt: MONDAY_10AM - 60 * DAY });
+      }
+    });
+    await invited(s);
+    const before = emailsTo(MARIA).length;
+    await later(s.t, 4 * DAY);
+    await flush(s.t);
+    expect(emailsTo(MARIA).length).toBeGreaterThan(before);
+  });
+
   // ── Waiting for sending hours is not a lost message ──────────────────────────────────────────
 
   it("does not tell staff that an applicant email waiting for the company's sending hours is stuck", async () => {
