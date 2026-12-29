@@ -98,12 +98,12 @@ export const day = companyQuery({
     const config = coverageConfig(businessSettingsOf(ctx.company));
     const seesMoney = isManager(ctx.role);
     const once = readOnce(ctx);
-    const visits = [];
-    for (const job of all) {
+    // Side by side: one after another, each visit waits for the last and a busy day takes seconds.
+    const visits = await Promise.all(all.map(async (job) => {
       const row = await liveRow(once, job, now);
       const field = await visitFacts(once, { company: ctx.company, job, row, coverage: config, now, seesMoney });
-      visits.push({ ...row, cancelled: job.status === "cancelled", field });
-    }
+      return { ...row, cancelled: job.status === "cancelled", field };
+    }));
     const crews = await teams(ctx);
     const summary: Summary = summarize(visits.map((v) => ({ execution: v.field.dims.execution, openPlaces: v.openPlaces, quality: v.field.dims.quality.state, attention: v.field.attention })));
     const areas = new Map<string, { id: string; label: string; count: number }>();

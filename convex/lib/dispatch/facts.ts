@@ -253,7 +253,6 @@ export async function readyCleanerFacts(ctx: Db, job: Doc<"jobs">, history: JobH
   // The company's requirement records are read once for every cleaner, not once each.
   const company = (await ctx.db.get(job.companyId))!;
   const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job), jobber: await jobberAround(ctx, job) };
-  const facts: CleanerFacts[] = [];
-  for (const cleaner of cleaners) facts.push(await cleanerFacts(ctx, job, cleaner, history, known));
+  const facts = await Promise.all(cleaners.map((cleaner) => cleanerFacts(ctx, job, cleaner, history, known)));
   return { cleaners, facts };
 }
