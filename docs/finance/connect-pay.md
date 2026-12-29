@@ -59,6 +59,8 @@ Prices were read on December 29, 2026. Look again if Stripe changes them. **Chec
 
 `APP_ORIGIN` is also needed, so Stripe knows where to send people back.
 
+On the sandbox backend, `api.stripe.com` must also be listed in `SANDBOX_ALLOWED_HOSTS` (`docs/environments/02-sandbox.md`), or nothing reaches Stripe.
+
 A restricted key needs write access to Customers, Checkout Sessions, PaymentIntents, Refunds, Transfers and Connect accounts, account links and login links, and read access to the rest of those.
 
 ## Before any real company
@@ -89,11 +91,15 @@ Never reverse a contractor's transfer to cover a bounced charge. If someone reve
 
 Checked against **real Stripe test mode** on December 29, 2026, with this code: one $580 charge, a contractor paid $350 from exactly that charge, $230 returned for one paused midway, and no second charge, payment or return when three workers asked again at once. Also: a charge that bounces for too little money, a closed account and an unauthorized debit, and Stripe refusing more than was left of a charge.
 
+**A whole run on the sandbox backend** (`terrific-avocet-835`), the same day, with a made-up company, two made-up contractors and Stripe's test money. The deployed code and its own timers did the work: $585.80 charged once ($580.00 of pay and a $5.80 fee), the charge cleared in about a minute, the hold was set for 9:00 in New York two bank days later, and $350.00 and $230.00 were paid from exactly that charge. Stripe took $4.69, so $1.11 of the fee was left.
+
+Three things in that run were not the way a person would do it. The bank and the contractors were set up through Stripe's API, because its bank page couldn't connect from the test machine and its contractor page asks a person to prove they aren't a robot. The approval ran the same code as the Owner's button, without the Owner's sign-in. The two-day hold was skipped. The practice company, the helper and the settings were removed afterwards.
+
 `convex/teamPayConnect.test.ts` covers each rule with Stripe replaced. `convex/teamPayConnectFuzz.test.ts` runs it through random failures in random order and checks every dollar; `PAY_FUZZ_RUNS` and `PAY_FUZZ_FROM` widen it. `tests/team-pay/run.mjs` checks the screens.
 
 An independent review on the same day found six defects, all fixed, each with a test: runs that could stop with money in them, a canceled run that could still charge the bank, and debts that weren't recorded.
 
-**Not checked:** a person finishing Stripe's own bank and contractor pages, a dispute after paying (Stripe replaced only), real money, and whether Stripe or the law allows this use.
+**Not checked:** a person finishing Stripe's own bank and contractor pages (both open, with Selestial's name on them), whether contractor accounts made through that page are free, a dispute after paying (Stripe replaced only), real money, and whether Stripe or the law allows this use.
 
 ## Known limits
 
