@@ -15,11 +15,10 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { localParts } from "../availability";
-import { whoIsFree } from "../cleaners/free";
+import { freeAt, teamBetween } from "../cleaners/free";
 import { dispatchSettings } from "../dispatch/settings";
 import { BUSY_WARNING, calendarBusy, isBusy } from "../google/busy";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
-import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { addLocalDays, startOfLocalDay } from "../time";
 
 export type CapacityAnswer = {
@@ -43,8 +42,11 @@ export type CapacityAnswer = {
 };
 
 const HOLD_MINUTES_DEFAULT = 60 * 24;
-/** The visits and the holds one check reads around a time, of each kind: far past what one company has in a day. */
+/** The holds and Jobber visits one read takes, of each kind: far past what one company has in a week. */
 const NEAR_READ = 1000;
+/** The visits one read takes: a week of a team of 200. Kept under what `commitmentsBetween` reads whole. */
+const VISITS_READ = 3000;
+const DAY = 24 * 3_600_000;
 
 /**
  * The place a visit is for, when known: only cleaners Dispatch would ask for it count as free, the ones who work in
@@ -67,28 +69,29 @@ export async function placeOf(ctx: QueryCtx | MutationCtx, postalCode: string, p
   return { postalCode, skills: version?.spec.team.skills ?? [] };
 }
 
-export async function checkCapacity(
-  ctx: QueryCtx | MutationCtx,
-  company: Doc<"companies">,
-  span: { startsAt: number; endsAt: number },
-  crew: number,
-  ignoreBooking?: Id<"bookings">,
-  place?: CapacityPlace,
-): Promise<CapacityAnswer> {
-  const answer = await checkCrew(ctx, company, span, crew, ignoreBooking, place);
-  const busy = isBusy(await calendarBusy(ctx, company._id, span.startsAt, span.endsAt), span);
-  return { ...answer, calendarBusy: busy, calendarNote: busy ? BUSY_WARNING : null };
+type Ctx = QueryCtx | MutationCtx;
+type Time = { startsAt: number; endsAt: number };
+/** What the crew says about a time, before the Owner's own calendar. */
+export type CrewAnswer = Omit<CapacityAnswer, "calendarBusy" | "calendarNote">;
+
+export async function checkCapacity(ctx: Ctx, company: Doc<"companies">, span: Time, crew: number, ignoreBooking?: Id<"bookings">, place?: CapacityPlace): Promise<CapacityAnswer> {
+  const answer = shutThen(company, span, crew) ?? (await crewBetween(ctx, company, span.startsAt, span.endsAt, ignoreBooking)).at(span, crew, place);
+  const note = await calendarNote(ctx, company, span);
+  return { ...answer, calendarBusy: note !== null, calendarNote: note };
 }
 
-async function checkCrew(
-  ctx: QueryCtx | MutationCtx,
-  company: Doc<"companies">,
-  span: { startsAt: number; endsAt: number },
-  crew: number,
-  ignoreBooking?: Id<"bookings">,
-  place?: CapacityPlace,
-  keepMinutes = place ? dispatchSettings(company).travelBufferMinutes : 0,
-): Promise<Omit<CapacityAnswer, "calendarBusy" | "calendarNote">> {
+/** What a person choosing this time is told when the Owner's Google Calendar is busy then. */
+export async function calendarNote(ctx: Ctx, company: Doc<"companies">, span: Time): Promise<string | null> {
+  return isBusy(await calendarBusy(ctx, company._id, span.startsAt, span.endsAt), span) ? BUSY_WARNING : null;
+}
+
+/** Whether Selestial may offer this time on its own: there is crew, and the Owner's Google Calendar isn't busy then. */
+export async function mayOffer(ctx: Ctx, company: Doc<"companies">, span: Time, answer: CrewAnswer): Promise<boolean> {
+  return (answer.state === "fits" || answer.state === "tight") && (await calendarNote(ctx, company, span)) === null;
+}
+
+/** Outside the company's hours, or already past: no crew needs to be looked at. */
+function shutThen(company: Doc<"companies">, span: Time, crew: number): CrewAnswer | null {
   const tz = company.timezone;
   const settings = businessSettingsOf(company);
   const blockers: string[] = [];
@@ -99,65 +102,81 @@ async function checkCrew(
     if (!fits) blockers.push("This time is outside the company's operating hours.");
   }
   if (span.startsAt < Date.now()) blockers.push("This time has already passed.");
-  if (blockers.length) return { state: "closed", freeCleaners: 0, promised: 0, crew, why: blockers[0]!, blockers };
+  return blockers.length ? { state: "closed", freeCleaners: 0, promised: 0, crew, why: blockers[0]!, blockers } : null;
+}
 
-  const near = { startsAt: span.startsAt - keepMinutes * 60_000, endsAt: span.endsAt + keepMinutes * 60_000 };
-  const free = await whoIsFree(ctx, company, span, keepMinutes);
-  let open = free.filter((row) => row.available && row.ready);
-  let elsewhere = false;
-  if (place) {
-    // The online booking counts crew the same way (lib/booking/capacity.ts): a cleaner with no area set works nowhere.
-    const postal = normalizePostalCode(place.postalCode);
-    const serving = [];
-    for (const row of open) {
-      const cleaner = await ctx.db.get(row.cleanerId);
-      if (cleaner && cleaner.serviceAreas.map(normalizePostalCode).includes(postal) && place.skills.every((skill) => cleaner.skills.includes(skill))) serving.push(row);
-    }
-    elsewhere = serving.length < open.length;
-    open = serving;
-  }
-  const freeCleaners = open.length;
+/** `through`: where a read of a very large company was cut short. No time reaching past it is answered as open. */
+export type CrewBetween = { at: (span: Time, crew: number, place?: CapacityPlace) => CrewAnswer; through: number };
 
+/**
+ * The crew check for any time between two instants, from one read of the team, its visits and the times held. Looking through
+ * two weeks for an open time asks it for each one: read again for each, a fully booked team of 30 was more than the backend
+ * lets one call read, and the customer's quote and the lead's page wouldn't open.
+ */
+export async function crewBetween(ctx: Ctx, company: Doc<"companies">, from: number, to: number, ignoreBooking?: Id<"bookings">): Promise<CrewBetween> {
+  const buffer = dispatchSettings(company).travelBufferMinutes;
+  const near = { startsAt: from - buffer * 60_000, endsAt: to + buffer * 60_000 };
+  let through = Number.POSITIVE_INFINITY;
   // Crew still owed to visits in overlapping hours that are not fully staffed. Only visits still ahead are read, so a
   // busy day's cancelled and finished ones never crowd one out.
   const jobs = await ctx.db
     .query("jobs")
-    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "scheduled").gte("startsAt", near.startsAt - 24 * 3_600_000).lt("startsAt", near.endsAt))
-    .take(NEAR_READ);
-  let promised = 0;
-  for (const job of jobs) {
-    if (job.endsAt <= near.startsAt) continue;
-    const assignments = await ctx.db
-      .query("assignments")
-      .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-      .take(20);
-    const staffed = assignments.filter((row) => ACTIVE_ASSIGNMENT.includes(row.status)).length;
-    promised += Math.max(0, (job.requiredCrew ?? 1) - staffed);
-  }
-  promised += await heldCrew(ctx, company, near, ignoreBooking);
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "scheduled").gte("startsAt", near.startsAt - DAY).lt("startsAt", near.endsAt))
+    .take(VISITS_READ);
+  if (jobs.length === VISITS_READ) through = jobs[jobs.length - 1]!.startsAt;
+  const team = await teamBetween(ctx, company, near.startsAt, Math.min(near.endsAt, through), NEAR_READ);
+  if (team.jobberCut) through = Math.min(through, team.jobber.at(-1)?.startsAt ?? near.startsAt);
+  const cleaners = new Map(team.cleaners.map((row) => [row._id, row]));
+  const staffed = new Map<string, number>();
+  for (const list of team.commitments.values()) for (const row of list) staffed.set(row.jobId, (staffed.get(row.jobId) ?? 0) + 1);
+  const short = jobs.map((job) => ({ startsAt: job.startsAt, endsAt: job.endsAt, crew: (job.requiredCrew ?? 1) - (staffed.get(job._id) ?? 0) })).filter((job) => job.crew > 0);
+  const held = await heldBetween(ctx, company, near, ignoreBooking);
+  through = Math.min(through, held.through);
 
-  if (free.length === 0) return { state: "unknown", freeCleaners: 0, promised, crew, why: "No cleaners have set their availability yet, so capacity can't be checked.", blockers: ["Cleaners' availability is not set up."] };
-  const left = freeCleaners - promised;
-  if (left >= crew + 1) return { state: "fits", freeCleaners, promised, crew, why: `${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`, blockers: [] };
-  if (left >= crew) return { state: "tight", freeCleaners, promised, crew, why: `Exactly ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`, blockers: [] };
-  const why =
-    freeCleaners === 0 && elsewhere
-      ? `No cleaner free then works in ${normalizePostalCode(place!.postalCode)}${place!.skills.length ? " with the skills this service needs" : ""}.`
-      : left <= 0
-        ? `No cleaners are free for this time after other commitments${keepMinutes ? ` and the ${keepMinutes} minutes kept between visits` : ""}.`
-        : `Only ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`;
-  if (place?.byPerson && keepMinutes) {
-    const closer = await checkCrew(ctx, company, span, crew, ignoreBooking, place, 0);
-    if (closer.state === "fits" || closer.state === "tight") return { ...closer, state: "tight", close: true, why: `This leaves less than the ${keepMinutes} minutes you keep between visits. Dispatch won't ask a cleaner for it by itself, so offer it from the visit.` };
+  return { at: (span, crew, place) => shutThen(company, span, crew) ?? judge(span, crew, place, place ? buffer : 0), through };
+
+  function judge(span: Time, crew: number, place: CapacityPlace | undefined, keepMinutes: number): CrewAnswer {
+    const around = { startsAt: span.startsAt - keepMinutes * 60_000, endsAt: span.endsAt + keepMinutes * 60_000 };
+    if (around.endsAt > through) return { state: "unknown", freeCleaners: 0, promised: 0, crew, why: "There are too many visits to check this far ahead at once.", blockers: ["There are too many visits to check this far ahead at once."] };
+    const free = freeAt(team, company, span, keepMinutes);
+    let open = free.filter((row) => row.available && row.ready);
+    let elsewhere = false;
+    if (place) {
+      // The online booking counts crew the same way (lib/booking/capacity.ts): a cleaner with no area set works nowhere.
+      const postal = normalizePostalCode(place.postalCode);
+      const serving = open.filter((row) => {
+        const cleaner = cleaners.get(row.cleanerId);
+        return cleaner !== undefined && cleaner.serviceAreas.map(normalizePostalCode).includes(postal) && place.skills.every((skill) => cleaner.skills.includes(skill));
+      });
+      elsewhere = serving.length < open.length;
+      open = serving;
+    }
+    const freeCleaners = open.length;
+    const promised = [...short, ...held.holds].filter((row) => row.startsAt < around.endsAt && around.startsAt < row.endsAt).reduce((sum, row) => sum + row.crew, 0);
+
+    if (free.length === 0) return { state: "unknown", freeCleaners: 0, promised, crew, why: "No cleaners have set their availability yet, so capacity can't be checked.", blockers: ["Cleaners' availability is not set up."] };
+    const left = freeCleaners - promised;
+    if (left >= crew + 1) return { state: "fits", freeCleaners, promised, crew, why: `${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`, blockers: [] };
+    if (left >= crew) return { state: "tight", freeCleaners, promised, crew, why: `Exactly ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`, blockers: [] };
+    const why =
+      freeCleaners === 0 && elsewhere
+        ? `No cleaner free then works in ${normalizePostalCode(place!.postalCode)}${place!.skills.length ? " with the skills this service needs" : ""}.`
+        : left <= 0
+          ? `No cleaners are free for this time after other commitments${keepMinutes ? ` and the ${keepMinutes} minutes kept between visits` : ""}.`
+          : `Only ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`;
+    if (place?.byPerson && keepMinutes) {
+      const closer = judge(span, crew, place, 0);
+      if (closer.state === "fits" || closer.state === "tight") return { ...closer, state: "tight", close: true, why: `This leaves less than the ${keepMinutes} minutes you keep between visits. Dispatch won't ask a cleaner for it by itself, so offer it from the visit.` };
+    }
+    return { state: "full", freeCleaners, promised, crew, why, blockers: [why] };
   }
-  return { state: "full", freeCleaners, promised, crew, why, blockers: [why] };
 }
 
-/** Crew other bookings hold in these hours, taken by the office or Sales, or by a customer on the booking page. */
-async function heldCrew(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, span: { startsAt: number; endsAt: number }, ignoreBooking?: Id<"bookings">): Promise<number> {
+/** Crew other bookings hold between two instants, taken by the office or Sales, or by a customer on the booking page. */
+async function heldBetween(ctx: Ctx, company: Doc<"companies">, span: Time, ignoreBooking?: Id<"bookings">): Promise<{ holds: (Time & { crew: number })[]; through: number }> {
   const now = Date.now();
   // By when they start, not by the day: one that began before midnight can still be running.
-  const from = span.startsAt - 24 * 3_600_000;
+  const from = span.startsAt - DAY;
   const office = await ctx.db
     .query("capacityHolds")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from).lt("startsAt", span.endsAt))
@@ -166,7 +185,8 @@ async function heldCrew(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, 
     .query("bookingHolds")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from).lt("startsAt", span.endsAt))
     .take(NEAR_READ);
-  return [...office.filter((h) => h.bookingId !== ignoreBooking), ...online].filter((h) => h.expiresAt > now && span.startsAt < h.endsAt).reduce((sum, h) => sum + h.crew, 0);
+  const through = Math.min(...[office, online].map((rows) => (rows.length === NEAR_READ ? rows[rows.length - 1]!.startsAt : Number.POSITIVE_INFINITY)));
+  return { holds: [...office.filter((h) => h.bookingId !== ignoreBooking), ...online].filter((h) => h.expiresAt > now).map(({ startsAt, endsAt, crew }) => ({ startsAt, endsAt, crew })), through };
 }
 
 /**
@@ -240,11 +260,8 @@ export async function nearbyDays(ctx: QueryCtx, company: Doc<"companies">, start
   const tz = company.timezone;
   const minuteOfDay = localParts(startsAt, tz).minute;
   const base = startOfLocalDay(startsAt, tz);
-  const out: { startsAt: number; state: CapacityAnswer["state"] }[] = [];
-  for (let i = 1; i <= days; i += 1) {
-    const at = addLocalDays(base, i, tz) + minuteOfDay * 60_000;
-    const answer = await checkCapacity(ctx, company, { startsAt: at, endsAt: at + minutes * 60_000 }, crew);
-    out.push({ startsAt: at, state: answer.state });
-  }
-  return out;
+  const times = Array.from({ length: days }, (_, i) => addLocalDays(base, i + 1, tz) + minuteOfDay * 60_000);
+  if (!times.length) return [];
+  const team = await crewBetween(ctx, company, times[0]!, times[times.length - 1]! + minutes * 60_000);
+  return times.map((at) => ({ startsAt: at, state: team.at({ startsAt: at, endsAt: at + minutes * 60_000 }, crew).state }));
 }

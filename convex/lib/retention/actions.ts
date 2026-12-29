@@ -22,7 +22,7 @@ import { recordEvent, type Actor } from "../events";
 import { cancelStartedPayments, closeOversizedPayments, recompute, REFUND_COUNTS } from "../finance/ledger";
 import { createVisit } from "../jobs/visits";
 import { isOwner, roleOf } from "../roles";
-import { checkCapacity } from "../sales/capacity";
+import { checkCapacity, crewBetween, mayOffer } from "../sales/capacity";
 import { businessSettingsOf } from "../settings/business";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { addLocalDays, clock, dayName, startOfLocalDay } from "../time";
@@ -178,7 +178,9 @@ export async function correctionSlots(ctx: Ctx, company: Doc<"companies">, input
   for (const minute of [9 * 60, 13 * 60]) minuteOptions.add(minute);
   const out: { startsAt: number; endsAt: number; state: "fits" | "tight" }[] = [];
   const base = startOfLocalDay(now, tz);
-  for (let day = 1; day <= (input.days ?? 7) && out.length < 4; day += 1) {
+  const days = input.days ?? 7;
+  const team = await crewBetween(ctx, company, addLocalDays(base, 1, tz), addLocalDays(base, days + 1, tz) + input.minutes * 60_000);
+  for (let day = 1; day <= days && out.length < 4; day += 1) {
     const dayStart = addLocalDays(base, day, tz);
     for (const minute of minuteOptions) {
       const startsAt = dayStart + minute * 60_000;
@@ -187,10 +189,10 @@ export async function correctionSlots(ctx: Ctx, company: Doc<"companies">, input
         const weekday = localParts(startsAt, tz).weekday;
         if (!hours.some((w) => w.weekday === weekday && w.startMinute <= minute && minute + input.minutes <= w.endMinute)) continue;
       }
-      const answer = await checkCapacity(ctx, company, { startsAt, endsAt }, input.crew);
+      const answer = team.at({ startsAt, endsAt }, input.crew);
       // A time on a busy block of the Owner's Google Calendar is not offered (convex/lib/google/busy.ts).
-      if ((answer.state === "fits" || answer.state === "tight") && !answer.calendarBusy) {
-        out.push({ startsAt, endsAt, state: answer.state });
+      if (await mayOffer(ctx, company, { startsAt, endsAt }, answer)) {
+        out.push({ startsAt, endsAt, state: answer.state as "fits" | "tight" });
         break;
       }
     }

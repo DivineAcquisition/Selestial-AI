@@ -25,7 +25,7 @@ import { addDays, cadenceLabel, localInstant, weekdayOf, type Cadence } from "./
 import type { DraftBody } from "./draft";
 import { factOf, known, ONE_TIME, quoteInputFrom } from "./facts";
 import { newLinkId } from "./links";
-import { checkCapacity, placeOf, type CapacityPlace } from "./capacity";
+import { crewBetween, mayOffer, placeOf, type CapacityPlace, type CrewBetween } from "./capacity";
 import { priceBooking, type BookingPricing, type PricedVisit } from "./pricing";
 import { businessSettingsOf } from "../settings/business";
 import { depositFor, salesSettings } from "./settings";
@@ -400,8 +400,13 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
   const notBefore = now + salesSettings(company).booking.minimumNoticeHours * 60 * 60_000;
   const place = await placeOfQuote(ctx, quote);
   const out: { startsAt: number; endsAt: number }[] = [];
+  // A week's crew is read at once, and the second week's only when the first hasn't enough times.
+  let team: CrewBetween | null = null;
   for (let day = 0; day < 14 && out.length < limit; day += 1) {
     const date = addDays(first, day);
+    // A company too big to read a week of at once isn't read further.
+    if (day % 7 === 0 && team && Number.isFinite(team.through)) break;
+    if (day % 7 === 0) team = await crewBetween(ctx, company, localInstant(date, 0, company.timezone), localInstant(addDays(first, day + 7), 0, company.timezone));
     const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
     const windows = hours.length ? hours.filter((window) => window.weekday === weekday) : [{ weekday, startMinute: 9 * 60, endMinute: 17 * 60 }];
     for (const window of windows) {
@@ -409,9 +414,8 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
         const startsAt = localInstant(date, minute, company.timezone);
         if (startsAt <= now || startsAt < notBefore) continue;
         const span = { startsAt, endsAt: startsAt + minutes * 60_000 };
-        const answer = await checkCapacity(ctx, company, span, crew, undefined, place);
         // A time on a busy block of the Owner's Google Calendar is not offered (convex/lib/google/busy.ts).
-        if ((answer.state === "fits" || answer.state === "tight") && !answer.calendarBusy) out.push(span);
+        if (await mayOffer(ctx, company, span, team!.at(span, crew, place))) out.push(span);
       }
     }
   }

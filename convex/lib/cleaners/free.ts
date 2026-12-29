@@ -26,15 +26,26 @@ export const FREE_REASON_WORDS = {
 
 export type FreeAnswer = { cleanerId: Id<"cleaners">; name: string; available: boolean; reason: string | null; ready: boolean; notReady: string[] };
 
-/** `keepMinutes`: the time kept between two jobs, when the answer is for a visit Dispatch will have to staff. */
-export async function whoIsFree(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, span: Span, keepMinutes = 0): Promise<FreeAnswer[]> {
+/** Everything about the team that decides who is free between two instants. Read once, it answers for any time in between. */
+export type Team = Awaited<ReturnType<typeof teamBetween>>;
+export async function teamBetween(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, from: number, to: number, jobberVisits?: number) {
   const cleaners = await companyCleaners(ctx, company._id);
   const facts = await companyFacts(ctx, company);
-  const commitments = await commitmentsBetween(ctx, company, startOfLocalDay(span.startsAt, company.timezone) - DAY, span.endsAt + DAY, false);
-  const time = await companyTime(ctx, company, span.startsAt - DAY);
+  const commitments = await commitmentsBetween(ctx, company, startOfLocalDay(from, company.timezone) - DAY, to + DAY, "later");
+  const time = await companyTime(ctx, company, from - DAY);
   // A training session, an inspection or a Jobber visit takes a cleaner's time too: Dispatch won't ask them then.
-  const events = await calendarEventsAround(ctx, { companyId: company._id, ...span });
-  const { visits: jobber } = await jobberVisitsAround(ctx, company._id, span.startsAt, span.endsAt);
+  const events = await calendarEventsAround(ctx, { companyId: company._id, startsAt: from, endsAt: to });
+  const jobber = await jobberVisitsAround(ctx, company._id, from, to, jobberVisits);
+  return { cleaners, facts, commitments, time, events, jobber: jobber.visits, jobberCut: jobber.limited };
+}
+
+/** `keepMinutes`: the time kept between two jobs, when the answer is for a visit Dispatch will have to staff. */
+export async function whoIsFree(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, span: Span, keepMinutes = 0): Promise<FreeAnswer[]> {
+  return freeAt(await teamBetween(ctx, company, span.startsAt, span.endsAt), company, span, keepMinutes);
+}
+
+/** The same for one time inside what was read. */
+export function freeAt({ cleaners, facts, commitments, time, events, jobber }: Team, company: Doc<"companies">, span: Span, keepMinutes = 0): FreeAnswer[] {
   const keep = keepMinutes * 60_000;
   return cleaners.map((cleaner) => {
     const readiness = readinessOf(cleaner, facts, company, span.startsAt);

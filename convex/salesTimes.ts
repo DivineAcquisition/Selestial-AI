@@ -14,7 +14,7 @@ import type { QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
-import { checkCapacity, placeOf, type CapacityPlace } from "./lib/sales/capacity";
+import { calendarNote, crewBetween, placeOf, type CapacityPlace } from "./lib/sales/capacity";
 import { addDays, localInstant } from "./lib/sales/cadence";
 import type { DraftBody } from "./lib/sales/draft";
 import { bookingDetails, priceBooking } from "./lib/sales/pricing";
@@ -48,10 +48,12 @@ export const day = companyQuery({
     const tz = ctx.company.timezone;
     const times = candidates(settings.hours, args.date, visit.minutes);
     const slots = [];
+    const team = times.length ? await crewBetween(ctx, ctx.company, localInstant(args.date, 0, tz), localInstant(addDays(args.date, 1), 0, tz)) : null;
     for (const { minute } of times) {
       const startsAt = localInstant(args.date, minute, tz);
-      const answer = await checkCapacity(ctx, ctx.company, { startsAt, endsAt: startsAt + visit.minutes * 60_000 }, visit.crew, undefined, visit.place);
-      slots.push({ minute, startsAt, endsAt: startsAt + visit.minutes * 60_000, state: answer.state as SlotState, why: answer.why, calendarNote: answer.calendarNote });
+      const span = { startsAt, endsAt: startsAt + visit.minutes * 60_000 };
+      const answer = team!.at(span, visit.crew, visit.place);
+      slots.push({ minute, ...span, state: answer.state as SlotState, why: answer.why, calendarNote: await calendarNote(ctx, ctx.company, span) });
     }
     return {
       ready: true as const,
@@ -77,13 +79,14 @@ export const overview = companyQuery({
     const settings = businessSettingsOf(ctx.company);
     const tz = ctx.company.timezone;
     const out = [];
+    const team = await crewBetween(ctx, ctx.company, localInstant(args.from, 0, tz), localInstant(addDays(args.from, count), 0, tz));
     for (let i = 0; i < count; i += 1) {
       const date = addDays(args.from, i);
       const sample = sampleTimes(candidates(settings.hours, date, visit.minutes));
       const states: SlotState[] = [];
       for (const { minute } of sample) {
         const startsAt = localInstant(date, minute, tz);
-        states.push((await checkCapacity(ctx, ctx.company, { startsAt, endsAt: startsAt + visit.minutes * 60_000 }, visit.crew, undefined, visit.place)).state);
+        states.push(team.at({ startsAt, endsAt: startsAt + visit.minutes * 60_000 }, visit.crew, visit.place).state);
       }
       out.push({ date, state: dayState(states) });
     }
