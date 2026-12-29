@@ -22,6 +22,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
 import { automaticSettled, cardSaved } from "./lib/finance/savedCard";
+import { FINAL_DISPUTES } from "./lib/finance/invoiceState";
 import { recompute } from "./lib/finance/ledger";
 import { jobCrew, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
 import {
@@ -789,9 +790,6 @@ export const syncRefund = internalAction({
 
 // ── Webhooks ─────────────────────────────────────────────────────────────────────────────────────
 
-/** Stripe's dispute outcomes: nothing after one of these changes the result. */
-const FINAL_DISPUTE_STATUSES: ReadonlySet<string> = new Set(["won", "lost", "warning_closed", "prevented"]);
-
 /**
  * A verified Connect event. Recorded once by its id, so a repeat changes nothing; then the object it
  * names is read back from Stripe. Events for accounts Selestial doesn't know are ignored.
@@ -865,8 +863,8 @@ export const webhookReceived = internalMutation({
       // Stripe may deliver a dispute's events out of order: a late "under_review" must never undo a final
       // "won" or "lost" the company already sees (platform review P4-003).
       const next = event.disputeStatus ?? "needs_response";
-      const settled = payment.dispute && FINAL_DISPUTE_STATUSES.has(payment.dispute.status);
-      if (!settled || FINAL_DISPUTE_STATUSES.has(next)) await ctx.db.patch(payment._id, { dispute: { status: next, amountCents: event.amount ?? payment.amountCents, at: now }, updatedAt: now });
+      const settled = payment.dispute && FINAL_DISPUTES.has(payment.dispute.status);
+      if (!settled || FINAL_DISPUTES.has(next)) await ctx.db.patch(payment._id, { dispute: { status: next, amountCents: event.amount ?? payment.amountCents, at: now }, updatedAt: now });
       if (event.type === "charge.dispute.created") await recordEvent(ctx, { companyId: payment.companyId, type: "payment.disputed", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: event.amount ?? payment.amountCents } });
       return { handled: true };
     }

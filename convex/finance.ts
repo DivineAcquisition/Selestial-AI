@@ -18,7 +18,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings } from "./lib/finance/findings";
-import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { amountRequested, depositOutstanding, disputeState, disputeStopsRefund, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
 import { savedCardView } from "./lib/finance/savedCard";
@@ -552,6 +552,8 @@ function paymentView(payment: Doc<"payments">, timezone: string) {
     refundedCents: payment.refundedCents,
     refundableCents: Math.max(0, refundable),
     dispute: payment.dispute ?? null,
+    /** "open", or how it ended: "kept" (won, or closed without a chargeback) or "lost". */
+    disputeState: disputeState(payment),
     voided: payment.voided ? { at: payment.voided.at, reason: payment.voided.reason } : null,
     createdAt: payment.createdAt,
     succeededAt: payment.succeededAt ?? null,
@@ -1354,7 +1356,7 @@ async function refundFacts(ctx: Ctx, payment: Doc<"payments">, amountCents: numb
     .take(100);
   const inFlight = refunds.filter((r) => REFUND_IN_FLIGHT.includes(r.status)).reduce((s, r) => s + r.amountCents, 0);
   const invoice = (await ctx.db.get(payment.invoiceId))!;
-  return { payment: payment._id, status: payment.status, amount: amountCents, refunded: payment.refundedCents, inFlight, alsoCredit, balance: invoice.totals.balanceCents, disputed: payment.dispute !== undefined };
+  return { payment: payment._id, status: payment.status, amount: amountCents, refunded: payment.refundedCents, inFlight, alsoCredit, balance: invoice.totals.balanceCents, disputed: disputeStopsRefund(payment) !== null };
 }
 
 function refundRoom(payment: Doc<"payments">, inFlight: number): number {
@@ -1379,8 +1381,8 @@ export async function refundPlan(ctx: Ctx, args: { paymentId: Id<"payments">; am
     const blocked =
       payment.status !== "succeeded"
         ? "Only a payment that was received can be refunded."
-        : payment.dispute
-          ? "This payment is disputed. Handle it in your Stripe Dashboard instead."
+        : disputeStopsRefund(payment)
+          ? disputeStopsRefund(payment)
           : payment.source === "square" && !payment.square?.paymentId
             ? "Selestial doesn't have Square's reference for this payment yet. Try again in a few minutes."
           : !Number.isInteger(args.amountCents) || args.amountCents <= 0
@@ -1429,7 +1431,8 @@ export async function startRefund(ctx: MutationCtx & MemberAccess, args: { payme
     const facts = await refundFacts(ctx, payment, args.amountCents, args.alsoCredit);
     await requireSame(args.bindsTo, "refund", facts);
     if (payment.status !== "succeeded") throw userError("Only a payment that was received can be refunded.");
-    if (payment.dispute) throw userError("This payment is disputed. Handle it in your Stripe Dashboard instead.");
+    const disputed = disputeStopsRefund(payment);
+    if (disputed) throw userError(disputed);
     if (payment.source === "square" && !payment.square?.paymentId) throw userError("Selestial doesn't have Square's reference for this payment yet. Try again in a few minutes.");
     if (!Number.isInteger(args.amountCents) || args.amountCents <= 0 || args.amountCents > refundRoom(payment, facts.inFlight)) throw userError("That amount can't be refunded from this payment.");
     const reason = args.reason.trim();

@@ -228,3 +228,49 @@ describe("the sweep that reads back unfinished payments", () => {
     expect((await t.run((ctx) => ctx.db.get(invoiceId)))!).toMatchObject({ status: "paid" });
   });
 });
+
+describe("a dispute that is over", () => {
+  async function disputed() {
+    const s = await connected(start());
+    const invoiceId = await issued(s);
+    const { paymentId, intentId } = await opened(s, invoiceId);
+    stripe.settle(intentId, "succeeded");
+    await notice(s, "payment_intent.succeeded", { id: intentId, object: "payment_intent" });
+    await soon(s.t);
+    const dispute = async (type: string, status: string) => {
+      await notice(s, type, { id: "dp_1", object: "dispute", payment_intent: intentId, status, amount: 24000 } as never);
+      await soon(s.t);
+    };
+    const asked = async () => (await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" })).findings.some((f) => f.id === "disputes");
+    const refund = () => s.as.query(api.finance.refundPreview, { companyId: s.companyId, paymentId, amountCents: 5000, alsoCredit: false });
+    const shown = async () => (await s.as.query(api.finance.invoice, { companyId: s.companyId, invoiceId })).payments[0]!.disputeState;
+    return { s, invoiceId, paymentId, dispute, asked, refund, shown };
+  }
+
+  it.each(["won", "warning_closed"])("lets the Owner refund, and stops asking them to answer it, once it closed as %s", async (outcome) => {
+    const { s, invoiceId, paymentId, dispute, asked, refund, shown } = await disputed();
+    await dispute("charge.dispute.created", outcome === "won" ? "needs_response" : "warning_needs_response");
+    expect(await asked()).toBe(true);
+    expect((await refund()).blocked).toContain("disputed");
+    expect(await shown()).toBe("open");
+    await dispute("charge.dispute.closed", outcome);
+    expect(await asked()).toBe(false);
+    expect(await shown()).toBe("kept");
+    const plan = await refund();
+    expect(plan.blocked).toBeNull();
+    await s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 5000, reason: "Goodwill.", alsoCredit: false, bindsTo: plan.bindsTo, clientKey: "refund-after-0001" });
+    await soon(s.t);
+    expect((await money(s, invoiceId)).refunds).toMatchObject([{ amountCents: 5000, status: "succeeded" }]);
+  });
+
+  it("never returns money the bank already took back in a lost one", async () => {
+    const { s, paymentId, dispute, asked, refund, shown } = await disputed();
+    await dispute("charge.dispute.created", "needs_response");
+    const plan = await refund();
+    await dispute("charge.dispute.closed", "lost");
+    expect(await asked()).toBe(false);
+    expect(await shown()).toBe("lost");
+    expect((await refund()).blocked).toContain("already took this payment back");
+    await expect(s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 5000, reason: "Goodwill.", alsoCredit: false, bindsTo: plan.bindsTo, clientKey: "refund-after-0002" })).rejects.toThrow("already took this payment back");
+  });
+});

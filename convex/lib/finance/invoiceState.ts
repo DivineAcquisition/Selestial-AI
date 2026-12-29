@@ -41,6 +41,22 @@ export const STATE_WORDS: Record<InvoiceState, string> = {
   void: "Void",
 };
 
+/** Stripe's dispute outcomes: nothing after one of these changes the result. */
+export const FINAL_DISPUTES: ReadonlySet<string> = new Set(["won", "lost", "warning_closed", "prevented"]);
+
+/** Where a payment's dispute stands: still to be answered, over with the money kept, or lost and the money taken back. */
+export function disputeState(payment: Pick<Doc<"payments">, "dispute">): "none" | "open" | "kept" | "lost" {
+  const status = payment.dispute?.status;
+  return status === undefined ? "none" : status === "lost" ? "lost" : FINAL_DISPUTES.has(status) ? "kept" : "open";
+}
+
+/** Why a dispute stops a refund, in words. Null when it doesn't: there was none, or it closed and the company kept the money. */
+export function disputeStopsRefund(payment: Pick<Doc<"payments">, "dispute">): string | null {
+  const state = disputeState(payment);
+  if (state === "open") return "This payment is disputed. Handle it in your Stripe Dashboard instead.";
+  return state === "lost" ? "The customer's bank already took this payment back in a dispute, so there is nothing to refund." : null;
+}
+
 type InvoiceLike = Pick<Doc<"invoices">, "status" | "totals" | "depositCents" | "balanceRequestedAt" | "dueAt">;
 
 /** The deposit still to come in, while the invoice is asking for the deposit only. Zero otherwise. */

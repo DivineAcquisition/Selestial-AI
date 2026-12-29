@@ -5,7 +5,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import { shortDate } from "./expenses";
-import { amountRequested, invoiceState } from "./invoiceState";
+import { amountRequested, disputeState, invoiceState } from "./invoiceState";
 
 export type FindingRecord =
   | { kind: "invoice"; id: Id<"invoices">; label: string; detail: string; amountCents: number }
@@ -76,7 +76,7 @@ export function findings(input: FindingInput): Finding[] {
   const out: Finding[] = [];
   const label = (invoice: Doc<"invoices">) => `${invoice.number ?? "Draft"} · ${input.customerName(invoice.customerId)}`;
 
-  const disputed = input.troubledPayments.filter((p) => p.dispute && p.dispute.status !== "won" && p.dispute.status !== "lost");
+  const disputed = input.troubledPayments.filter((p) => disputeState(p) === "open");
   if (disputed.length) {
     out.push({
       id: "disputes",

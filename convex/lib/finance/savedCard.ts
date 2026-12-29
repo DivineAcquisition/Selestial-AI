@@ -21,6 +21,7 @@ import { bookingSettingsOf } from "../booking/settings";
 import { recordEvent, type Actor } from "../events";
 import { sha256 } from "../agreements/hash";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { disputeState } from "./invoiceState";
 import { recompute } from "./ledger";
 import { dollars } from "./money";
 import { invoiceForVisit } from "./planBilling";
@@ -197,7 +198,7 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
     .query("payments")
     .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
     .take(200);
-  if (payments.some((p) => p.dispute && !["won", "warning_closed", "prevented"].includes(p.dispute.status))) return done({ state: "person", why: "The customer disputed a payment on this invoice with their bank." });
+  if (payments.some((p) => ["open", "lost"].includes(disputeState(p)))) return done({ state: "person", why: "The customer disputed a payment on this invoice with their bank." });
   // Once. A declined card is never tried again by itself, and two requests for the same charge are one.
   const tried = payments.filter((p) => p.automatic);
   if (tried.some((p) => !(p.status === "canceled" && p.stripe?.createTries === 0))) return done({ state: "settled", why: "The saved card was already charged, or tried, for this invoice." });
