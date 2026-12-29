@@ -24,6 +24,15 @@ export const HOLD_BANK_DAYS = 2;
 /** About how long Stripe takes to clear a charge to a bank. Shown as an estimate only; the run waits for Stripe's own word. */
 const CLEARS_BANK_DAYS = 4;
 
+/**
+ * Whether what is set up now is what this run was approved with, down to the Stripe account its money is in. Asked in another
+ * account, Stripe would truthfully say it knows no such charge, and a company that was charged would look as if it wasn't.
+ */
+export function sameSetup(c: Pick<NonNullable<Batch["collection"]>, "mode" | "deployment" | "stripeAccount">): boolean {
+  const found = connectPlatform();
+  return found.ok && found.platform.mode === c.mode && found.platform.deployment === c.deployment && found.platform.account === c.stripeAccount;
+}
+
 export const connectIsTest = (): boolean => {
   const found = connectPlatform();
   return found.ok && found.platform.mode === "test";
@@ -145,7 +154,7 @@ export const chargeOf = (plan: Pick<ConnectPlan, "cents" | "fee">): number => pl
 
 /** What the approval is bound to: who approves, which bank is charged how much, and each contractor's own account and amounts. */
 export const connectBinding = (plan: ConnectPlan, owner: string, amounts: string[]) => ({
-  owner, environment: plan.platform ? `${plan.platform.deployment}|${plan.platform.mode}|${plan.platform.maxRunCents}` : "", source: plan.bank ? `${plan.bank.customer}|${plan.bank.id}|${plan.bank.mandate}` : "",
+  owner, environment: plan.platform ? `${plan.platform.deployment}|${plan.platform.mode}|${plan.platform.account}|${plan.platform.maxRunCents}` : "", source: plan.bank ? `${plan.bank.customer}|${plan.bank.id}|${plan.bank.mandate}` : "",
   destinations: plan.payees.map((p) => (p.ok ? `${p.account}:${p.last4}` : `blocked:${p.code}`)).join("|"), amounts: amounts.join("|"), charge: chargeOf(plan), currency: "usd", fees: `${plan.fee.cents}+${plan.fee.payoutCents}+${plan.fee.dueCents}`, month: plan.month, terms: 3,
 });
 
@@ -162,9 +171,9 @@ export function connectConsent(plan: ConnectPlan, company: string, tz: string): 
 /** The approved run's money and accounts, exactly as reviewed. Refused if any part of it is missing. */
 export function connectApproved(plan: ConnectPlan | undefined, startsAt: number): { collection: NonNullable<Batch["collection"]>; payees: { mode: Mode; account: string; last4: string }[] } {
   if (!plan?.gate.ok || !plan.platform || !plan.bank) throw userError("Review the run again.");
-  const { mode, deployment } = plan.platform;
+  const { mode, deployment, account: stripeAccount } = plan.platform;
   return {
-    collection: { mode, deployment, customer: plan.bank.customer, bank: plan.bank.id, mandate: plan.bank.mandate, last4: plan.bank.last4, bankName: plan.bank.name, cents: chargeOf(plan), fee: plan.fee, state: "ready", token: 0, leaseUntil: 0, nextAt: startsAt },
+    collection: { mode, deployment, stripeAccount, customer: plan.bank.customer, bank: plan.bank.id, mandate: plan.bank.mandate, last4: plan.bank.last4, bankName: plan.bank.name, cents: chargeOf(plan), fee: plan.fee, state: "ready", token: 0, leaseUntil: 0, nextAt: startsAt },
     payees: plan.payees.map((p) => { if (!p.ok) throw userError("Review the run again."); return { mode, account: p.account, last4: p.last4 }; }),
   };
 }
