@@ -9,9 +9,8 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 
-import { Answer, Choice, IconTile, PRESS, quietLink, RoundPress, TRACE, Who } from "@/components/app/agreements/look";
+import { Answer, Choice, IconTile, Notice, PRESS, quietLink, RoundPress, TRACE, Who } from "@/components/app/agreements/look";
 import { SmallPaper, type Signing } from "@/components/app/agreements/paper";
-import { Notice } from "@/components/app/agreements/shared";
 import { useCompany } from "@/components/app/company";
 import { ArchiveIcon, ChevronRight, FilesIcon, PenIcon, Plus, Search, ShieldCheck, SignatureIcon, Upload } from "@/components/icons";
 import { buttonClasses } from "@/components/ui/button-variants";

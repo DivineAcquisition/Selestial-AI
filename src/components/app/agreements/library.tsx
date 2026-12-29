@@ -13,8 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/app/agentic";
 import { ListSearch, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
-import { Answer, FOCUS, quietLink, RoundPress, Side, WHITE, Who } from "@/components/app/agreements/look";
-import { Notice } from "@/components/app/agreements/shared";
+import { Answer, FOCUS, Notice, quietLink, RoundPress, Side, WHITE, Who } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { Field, TextInput } from "@/components/app/form";
 import { ChevronRight, FunnelIcon, Lock, Plus, X } from "@/components/icons";

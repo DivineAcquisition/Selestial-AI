@@ -9,8 +9,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
-import { BackLink, BIG, FOCUS, Line, Parts, plainText, RoundPress, Side, WHITE } from "@/components/app/agreements/look";
-import { Notice } from "@/components/app/agreements/shared";
+import { BackLink, BIG, FOCUS, Line, Notice, Parts, plainText, RoundPress, Side, WHITE } from "@/components/app/agreements/look";
 import { templateSays } from "@/components/app/agreements/templates";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";

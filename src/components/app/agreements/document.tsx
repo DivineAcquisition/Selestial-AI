@@ -4,7 +4,7 @@
 import { useMutation } from "convex/react";
 import { useMemo, useState } from "react";
 
-import { Notice } from "@/components/app/agreements/shared";
+import { Notice } from "@/components/app/agreements/look";
 import type { Detail } from "@/components/app/agreements/types";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, useRun } from "@/components/app/form";

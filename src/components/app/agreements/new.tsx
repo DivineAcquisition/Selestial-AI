@@ -8,8 +8,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { Answer, BackLink, BIG, IconTile, plainText, PRESS, quietLink, Side, WHITE, Who } from "@/components/app/agreements/look";
-import { Notice } from "@/components/app/agreements/shared";
+import { Answer, BackLink, BIG, IconTile, Notice, plainText, PRESS, quietLink, Side, WHITE, Who } from "@/components/app/agreements/look";
 import type { Catalog } from "@/components/app/agreements/types";
 import { BringOneIn } from "@/components/app/agreements/upload";
 import { useCompany } from "@/components/app/company";

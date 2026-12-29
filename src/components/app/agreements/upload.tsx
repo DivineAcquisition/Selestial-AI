@@ -8,9 +8,8 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 
-import { Answer, FOCUS, IconTile, plainText, TRACE, WHITE } from "@/components/app/agreements/look";
+import { Answer, FOCUS, IconTile, Notice, plainText, TRACE, WHITE } from "@/components/app/agreements/look";
 import { SmallPaper } from "@/components/app/agreements/paper";
-import { Notice } from "@/components/app/agreements/shared";
 import type { Catalog } from "@/components/app/agreements/types";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";

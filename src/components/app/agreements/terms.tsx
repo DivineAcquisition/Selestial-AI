@@ -7,8 +7,8 @@
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 
-import { Notice } from "@/components/app/agreements/shared";
 import { QuestionField, shown, type Q } from "@/components/app/agreements/question";
+import { Notice } from "@/components/app/agreements/look";
 import type { Detail } from "@/components/app/agreements/types";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";

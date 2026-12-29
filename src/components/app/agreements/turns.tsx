@@ -8,9 +8,8 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { BIG, Choice, Line, plainText, TRACE, WHITE, Who } from "@/components/app/agreements/look";
+import { BIG, Choice, Line, Notice, plainText, TRACE, WHITE, Who } from "@/components/app/agreements/look";
 import { QuestionField, type Q } from "@/components/app/agreements/question";
-import { Notice } from "@/components/app/agreements/shared";
 import type { SideId } from "@/components/app/agreements/sides";
 import { Held, type Answers } from "@/components/app/agreements/terms";
 import type { Detail } from "@/components/app/agreements/types";

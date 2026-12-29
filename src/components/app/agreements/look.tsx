@@ -6,8 +6,9 @@
  * ran out. (docs/design-system/10-violet-glass-cards.md, "Plain white glass")
  */
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
+import { Notice as SharedNotice } from "@/components/app/agreements/shared";
 import { FACES } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "@/components/icons";
@@ -70,6 +71,11 @@ export function RoundPress({ icon: Icon, label, onPress, href, disabled }: { ico
       <Icon className="size-4.5" aria-hidden />
     </OpenButton>
   );
+}
+
+/** A note on the page. What needs care is violet here, never orange (the owner's rule for cards); only what failed is red. */
+export function Notice({ tone, className, ...rest }: ComponentProps<typeof SharedNotice>) {
+  return <SharedNotice tone={tone} className={cn(tone === "warning" && "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15", className)} {...rest} />;
 }
 
 export const quietLink = (className?: string) => buttonClasses({ variant: "outline", size: "lg", className });

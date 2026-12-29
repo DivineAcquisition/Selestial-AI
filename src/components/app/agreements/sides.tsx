@@ -10,8 +10,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { GoogleDocExport } from "@/components/app/agreements/google-doc";
-import { Choice, Line, plainText, Side, Who } from "@/components/app/agreements/look";
-import { Notice } from "@/components/app/agreements/shared";
+import { Choice, Line, Notice, plainText, Side, Who } from "@/components/app/agreements/look";
 import { AllAnswers, FromRecords, SecondLook, WhoSigns, type Answers } from "@/components/app/agreements/terms";
 import type { Detail } from "@/components/app/agreements/types";
 import { useCompany } from "@/components/app/company";
