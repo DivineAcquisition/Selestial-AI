@@ -266,19 +266,25 @@ export type FollowUpPlace = { stage: Stage; cursor: string | null };
  * and says where the next one starts: an application nobody closes stays "invited" for good, so reading only the first
  * few hundred would, once there were that many, leave every newer applicant of every company without a reminder.
  */
-export async function followUpSweep(ctx: MutationCtx, now: number, place?: FollowUpPlace): Promise<{ acted: number; next: FollowUpPlace | null }> {
+export async function followUpSweep(ctx: MutationCtx, place?: FollowUpPlace): Promise<{ applicationIds: Id<"applications">[]; next: FollowUpPlace | null }> {
   const stage = place?.stage ?? AWAITING_FORM[0];
-  let acted = 0;
   const page = await ctx.db
     .query("applications")
     .withIndex("by_stage_invited", (q) => q.eq("stage", stage).gt("invitedAt", 0))
     .paginate({ cursor: place?.cursor ?? null, numItems: FOLLOW_UP_PAGE });
   const after = AWAITING_FORM[AWAITING_FORM.indexOf(stage) + 1];
   const next: FollowUpPlace | null = !page.isDone ? { stage, cursor: page.continueCursor } : after ? { stage: after, cursor: null } : null;
-  for (const application of page.page) {
-    const found = await load(ctx, application._id);
-    if (!found || !found.need || !application.invitedAt) continue;
-    const { applicant, company } = found;
+  return { applicationIds: page.page.map((application) => application._id), next };
+}
+
+/** What the reminder rules say about each of these applicants, done. Returns for how many something was done. */
+export async function followUpSome(ctx: MutationCtx, applicationIds: Id<"applications">[], now: number): Promise<number> {
+  let acted = 0;
+  for (const applicationId of applicationIds) {
+    const found = await load(ctx, applicationId);
+    if (!found) continue;
+    const { application, applicant, company, need } = found;
+    if (!need || !application.invitedAt) continue;
     // The company's own workflow has these reminders. Once it is finished, silence still comes to a person here.
     const own = await claimedRun(ctx, company, application._id, "application.reminders");
     if (own && OPEN_RUNS.includes(own.status)) continue;
@@ -316,5 +322,5 @@ export async function followUpSweep(ctx: MutationCtx, now: number, place?: Follo
     const result = await automate(ctx, application._id);
     if (result) acted += 1;
   }
-  return { acted, next };
+  return acted;
 }

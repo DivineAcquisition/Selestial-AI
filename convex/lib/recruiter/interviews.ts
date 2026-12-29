@@ -307,20 +307,19 @@ export async function sendInterviewReminder(ctx: MutationCtx, interviewId: Id<"i
  * Run on a schedule: booked interviews coming up. Each one's finding is brought up to date, and the
  * reminder goes by itself only where the Owner switched interview reminders on (lib/recruiter/act.ts).
  */
-export async function reminderSweep(ctx: MutationCtx, now: number, step: (applicationId: Id<"applications">) => Promise<void>): Promise<number> {
+export async function reminderSweep(ctx: MutationCtx, now: number, asOf: number, cursor: string | null): Promise<{ applicationIds: Id<"applications">[]; next: string | null }> {
   const upcoming = await ctx.db
     .query("interviews")
-    .withIndex("by_status_start", (q) => q.eq("status", "confirmed").gt("startsAt", now))
-    .take(300);
-  let looked = 0;
-  for (const interview of upcoming) {
-    if (!interview.startsAt || interview.reminderQueuedAt) continue;
+    .withIndex("by_status_start", (q) => q.eq("status", "confirmed").gt("startsAt", asOf))
+    .paginate({ cursor, numItems: 100 });
+  const applicationIds: Id<"applications">[] = [];
+  for (const interview of upcoming.page) {
+    if (!interview.startsAt || interview.startsAt <= now || interview.reminderQueuedAt) continue;
     const company = await ctx.db.get(interview.companyId);
     if (!company || interview.startsAt - now > recruiterSettings(company).interviewReminderHours * HOUR + DAY) continue;
-    await step(interview.applicationId);
-    looked += 1;
+    applicationIds.push(interview.applicationId);
   }
-  return looked;
+  return { applicationIds, next: upcoming.isDone ? null : upcoming.continueCursor };
 }
 
 export async function recordFeedback(ctx: MutationCtx, interviewId: Id<"interviews">, member: Doc<"members">, input: { attended: boolean; notes: string; recommendation: "advance" | "hold" | "do_not_advance" }): Promise<void> {

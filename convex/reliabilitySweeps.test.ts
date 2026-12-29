@@ -456,4 +456,28 @@ describe("one company whose record is broken", () => {
     const [applicationId] = await rows(t, "applications", 1, () => ({ companyId, applicantId: applicantId!, needId: needId!, source: "direct", appliedAt: invitedAt, stage: "invited", contact: { status: "missing", evidence: [] }, facts: [], followUpsSent: 0, invitedAt, createdAt: NOW }) as never);
     return applicationId!;
   };
+
+  it("doesn't stop unfinished applications from being followed up for everyone else", async () => {
+    const t = start();
+    const [alpha, bravo] = await two(t);
+    await invited(t, alpha.companyId, NOW - 21 * DAY);
+    const applicationId = await invited(t, bravo.companyId, NOW - 20 * DAY);
+    broken.companyId = alpha.companyId;
+    await t.mutation(internal.recruiter.followUps, {});
+    await eachAlone(t);
+    expect(await t.run((ctx) => ctx.db.get(applicationId))).toMatchObject({ nextAction: { by: "owner", what: expect.stringContaining("The application link has closed") } });
+  });
+
+  it("looks at every interview coming up, past 300 whose reminder already went", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const [done, waiting] = [await invited(t, companyId, NOW - DAY), await invited(t, companyId, NOW - DAY)];
+    const interview = { companyId, status: "confirmed" as const, reschedules: 0, createdAt: NOW };
+    await rows(t, "interviews", 300, (i) => ({ ...interview, applicationId: done, startsAt: NOW + HOUR + i, reminderQueuedAt: NOW - HOUR }));
+    await rows(t, "interviews", 1, () => ({ ...interview, applicationId: waiting, startsAt: NOW + 3 * HOUR }));
+    reminded.length = 0;
+    await t.mutation(internal.recruiter.interviewReminders, {});
+    await runSteps(t, { "recruiter:interviewReminders": internal.recruiter.interviewReminders });
+    expect(reminded).toEqual([waiting]);
+  });
 });
