@@ -179,7 +179,7 @@ describe("a visit open over the day it belongs to", () => {
     await panel(page).waitFor({ state: "detached" });
     await expect.poll(() => camera(page)).toEqual(before);
     expect(new URL(page.url()).search).toBe("?from=home&service=all");
-    await expect.poll(() => focused(page), "and back to the pin").toContain(v.okafor);
+    await expect.poll(() => focused(page), { message: "and back to the pin" }).toContain(v.okafor);
     // So does a click on the faded page, which does nothing else.
     await pin(page, "Maren Okafor").click();
     await showing(page, "Maren Okafor");
@@ -499,7 +499,7 @@ describe("a visit open over the day it belongs to", () => {
     expect(await focused(page)).toBe("Next visit");
     const last = param(page, "visit")!;
     await page.keyboard.press("Escape");
-    await expect.poll(() => focused(page), "back at the visit it ended on").toBe(last);
+    await expect.poll(() => focused(page), { message: "back at the visit it ended on" }).toBe(last);
     // It is a dialog named for the visit, and the only one.
     await page.keyboard.press("Enter");
     await panel(page).waitFor();
