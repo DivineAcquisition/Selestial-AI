@@ -11,7 +11,7 @@ import { userError } from "../errors";
 import { isOwner, roleOf } from "../roles";
 import { stopWords, stripeReason } from "./achWords";
 
-export const STAGES = ["scheduled", "checking_funds", "processing", "sent", "receipt_confirmed", "needs_attention", "partial", "canceled", "failed", "returned", "unknown"] as const;
+export const STAGES = ["scheduled", "checking_funds", "collecting", "clearing", "processing", "sent", "receipt_confirmed", "needs_attention", "partial", "canceled", "failed", "returned", "unknown"] as const;
 export type Stage = (typeof STAGES)[number];
 /** What the Owner can safely do about it from here. None of these ever sends money. */
 export type SafeAction = "cancel_run" | "check" | "find" | "stop_in_stripe" | "confirm_receipt" | "review_pause" | "review_again" | null;

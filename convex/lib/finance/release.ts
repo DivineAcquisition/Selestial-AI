@@ -63,7 +63,7 @@ export function momentWords(at: number, timezone: string): string {
 
 // ── The gate ─────────────────────────────────────────────────────────────────────────────────────
 
-export type Route = "outside" | "test_provider" | "live_provider";
+export type Route = "outside" | "test_provider" | "live_provider" | "connect";
 
 /**
  * Whether a route may be used here. Outside payment (the Owner pays and records it) always may. The test

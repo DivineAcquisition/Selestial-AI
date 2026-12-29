@@ -186,6 +186,27 @@ export const PAYOUT_STATES = ["reserved", "submitted", "uncertain", "not_found",
 export type PayoutState = (typeof PAYOUT_STATES)[number];
 export const payoutStateValidator = v.union(...PAYOUT_STATES.map((s) => v.literal(s)));
 
+/**
+ * One pay run's money over Stripe Connect. ready: approved, the bank not asked yet. asked: asked, no answer yet.
+ * processing: on its way from the bank. held: cleared, waiting out the bank's time to take it back. paying: contractors
+ * are being paid from it. returning: what wasn't used is going back to the company. done, or failed: nobody was paid.
+ */
+export const COLLECTION_STATES = ["ready", "asked", "processing", "held", "paying", "returning", "done", "failed"] as const;
+export const connectCollectionValidator = v.object({
+  mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), customer: v.string(), bank: v.string(), mandate: v.string(), last4: v.string(), bankName: v.string(),
+  cents: v.number(),
+  state: literals(COLLECTION_STATES),
+  askedAt: v.optional(v.number()), intent: v.optional(v.string()), charge: v.optional(v.string()), clearedAt: v.optional(v.number()),
+  /** Contractors are paid from here on, never before. */
+  payFrom: v.optional(v.number()),
+  feeCents: v.optional(v.number()),
+  /** The bank refused the charge, or took it back. `paidOutCents` is what contractors had already been paid: it stays theirs. */
+  bounced: v.optional(v.object({ at: v.number(), reason: v.string(), paidOutCents: v.number() })),
+  returned: v.optional(v.object({ cents: v.number(), at: v.number(), /** When Stripe was first asked. Absent: it never was, so asking is safe however long ago it was decided. */ askedAt: v.optional(v.number()), ref: v.optional(v.string()), state: v.union(v.literal("asked"), v.literal("pending"), v.literal("succeeded"), v.literal("failed")) })),
+  /** One worker at a time: a later token makes an earlier worker's answer worthless. */
+  token: v.number(), leaseUntil: v.number(), nextAt: v.number(), checkedAt: v.optional(v.number()),
+});
+
 export const financeTables = {
   /** The company's invoice settings. One row per company; absent means the defaults in code. */
   financeSettings: defineTable({
@@ -735,7 +756,9 @@ export const financeTables = {
      */
     provider: v.optional(
       v.object({
-        adapter: v.union(v.literal("test"), v.literal("stripe_ach")),
+        adapter: v.union(v.literal("test"), v.literal("stripe_ach"), v.literal("stripe_connect")),
+        /** For stripe_connect: the contractor's own Stripe account, as it was when the Owner approved. */
+        connect: v.optional(v.object({ mode: v.union(v.literal("test"), v.literal("live")), account: v.string(), last4: v.string() })),
         ach: v.optional(v.object({
           mode: v.union(v.literal("test"), v.literal("live")), account: v.string(),
           recipient: v.string(), bank: v.string(), preference: v.string(), reserveCents: v.number(),
@@ -798,8 +821,10 @@ export const financeTables = {
   /** One reviewed release: the recipients and amounts exactly as the Owner approved them, and how they are paid. */
   payReleaseBatches: defineTable({
     companyId: v.id("companies"),
-    route: v.union(v.literal("outside"), v.literal("test_provider"), v.literal("live_provider")),
+    route: v.union(v.literal("outside"), v.literal("test_provider"), v.literal("live_provider"), v.literal("connect")),
     reserveCents: v.optional(v.number()),
+    /** For a run paid over Stripe Connect: the one charge to the company's bank, and where its money is (convex/connectPay.ts). */
+    collection: v.optional(connectCollectionValidator),
     period: v.object({ from: v.string(), to: v.string() }),
     recipients: v.array(v.object({ cleanerId: v.id("cleaners"), paymentId: v.id("teamPayments"), amountCents: v.number(), operationKey: v.string() })),
     totalCents: v.number(),
@@ -948,6 +973,39 @@ export const financeTables = {
     code: v.optional(v.string()),
     last4: v.optional(v.string()),
     checkedAt: v.number(),
+  }).index("by_company_cleaner", ["companyId", "cleanerId"]),
+
+  /**
+   * The company bank contractor pay is charged to, authorized by an Owner on Stripe's own page (convex/connectPay.ts).
+   * Opaque Stripe IDs, the bank's name and its last four digits. Never an account or routing number.
+   */
+  connectBanks: defineTable({
+    companyId: v.id("companies"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    customer: v.optional(v.string()),
+    /** choosing: Stripe's page was opened. ready: can be charged for a run an Owner approves. stopped: it can't, and `problem` says why. */
+    status: v.union(v.literal("choosing"), v.literal("ready"), v.literal("stopped")),
+    problem: v.optional(v.string()),
+    /** Contractors were paid from a charge the bank later took back. Nothing new runs until an operator records it settled. */
+    owedCents: v.optional(v.number()),
+    bank: v.optional(v.object({ id: v.string(), mandate: v.string(), last4: v.string(), name: v.string(), addedBy: v.id("members"), addedAt: v.number() })),
+    page: v.optional(v.object({ session: v.optional(v.string()), url: v.optional(v.string()), expiresAt: v.optional(v.number()), openedBy: v.id("members") })),
+    attempt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
+  /** A contractor's own Stripe payout account for one company. Stripe holds who they are, their bank and their tax details. */
+  connectPayees: defineTable({
+    companyId: v.id("companies"),
+    cleanerId: v.id("cleaners"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    account: v.optional(v.string()),
+    status: v.union(v.literal("started"), v.literal("ready"), v.literal("blocked")),
+    code: v.optional(v.string()),
+    last4: v.optional(v.string()),
+    page: v.optional(v.object({ url: v.string(), expiresAt: v.number() })),
+    askedAt: v.number(),
+    checkedAt: v.optional(v.number()),
   }).index("by_company_cleaner", ["companyId", "cleanerId"]),
 
   /** When the Owner wants to be reminded to review and pay the team. A reminder never submits anything. */

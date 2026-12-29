@@ -1,0 +1,522 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api, internal } from "./_generated/api";
+import { AFTER, approveAll, DAY, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
+import { connectCompany, paidOut, PAY_KEY, type ConnectCompany } from "../tests/connectPayHarness";
+import type { Behavior } from "../tests/fakeStripeConnect";
+
+vi.setConfig({ testTimeout: 30_000 });
+beforeEach(() => { vi.useFakeTimers({ now: AFTER, toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] }); vi.stubEnv("CONNECT_PAY_COMPANIES", ""); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+const collection = async (s: ConnectCompany, id: Parameters<ConnectCompany["run"]>[0]) => (await s.run(id)).collection!;
+/** What a person would be told, or null when it went through. */
+const refused = (work: Promise<unknown>): Promise<string | null> => work.then(() => null, (e: { data?: { message?: string }; message?: string }) => e.data?.message ?? e.message ?? "refused");
+
+describe("one run, start to finish", () => {
+  it("charges the company's bank once for exactly the pay, waits, then pays each contractor from that charge", async () => {
+    const s = await connectCompany();
+    const p = await s.preview();
+    expect(p.gate).toEqual({ ok: true });
+    expect(p.charge).toMatchObject({ cents: 58000, bank: "CHASE", last4: "6789", clearsOn: "2027-03-15", paysOn: "2027-03-17" });
+    expect(p.lines.join(" ")).toContain("I authorize Selestial to charge $580.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9");
+    expect(p.recipients.map((r) => [r.name, r.method, r.amountCents])).toEqual([["Ana Lopez", "Bank ending 1111", 35000], ["Ben Ortiz", "Bank ending 2222", 23000]]);
+
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(1);
+    expect(s.stripe.posts("payment_intents")[0]).toMatchObject({ key: `cpay_collect_${batchId}`, auth: `Bearer ${PAY_KEY}`, body: { amount: "58000", currency: "usd", off_session: "true", confirm: "true" } });
+    expect((await s.runs())[0].run).toMatchObject({ stage: "collecting", canCancel: true });
+
+    const payFrom = await s.clearAndWait(batchId);
+    // Cleared Tuesday, then two full bank days: Thursday at 9:00 in New York. Not a minute earlier.
+    expect(new Date(payFrom).toISOString()).toBe("2027-03-11T14:00:00.000Z");
+    await s.at(payFrom - MIN);
+    expect(paidOut(s)).toEqual([]);
+    expect((await s.runs())[0].run!.stage).toBe("clearing");
+
+    await s.finish(batchId);
+    const charge = s.stripe.chargeOf().chargeId;
+    expect(paidOut(s)).toEqual([{ to: await s.accountOf(s.ana), cents: 35000, from: charge }, { to: await s.accountOf(s.ben), cents: 23000, from: charge }]);
+    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.posts("refunds")).toHaveLength(0);
+    const [b] = await s.runs();
+    expect(b.run).toMatchObject({ stage: "sent" });
+    expect(b.recipients.map((r) => [r.status, r.transfer!.stage, r.transfer!.action])).toEqual([["started", "sent", "confirm_receipt"], ["started", "sent", "confirm_receipt"]]);
+    // Sent is not received: only the Owner's own word closes it.
+    await s.as.mutation(api.teamPay.confirmPaid, { companyId: s.companyId, paymentId: b.recipients[0].paymentId, paidOn: "2027-03-11", confirmedPaid: true } as never);
+    expect((await s.runs())[0].recipients[0].transfer!.stage).toBe("receipt_confirmed");
+  });
+
+  it("charges a scheduled run when its time comes, and not before", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve({ at: AFTER + 2 * DAY });
+    await s.at(AFTER + 2 * DAY - MIN);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(0);
+    await s.at(AFTER + 2 * DAY + MIN);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(1);
+    expect((await collection(s, batchId)).state).toBe("processing");
+  });
+});
+
+describe("off until it is opened, and never on the wrong key", () => {
+  const cases: [string, () => void][] = [
+    ["unset", () => vi.stubEnv("CONNECT_PAY_KEY", "")],
+    ["not opened for this company", () => vi.stubEnv("CONNECT_PAY_COMPANIES", "some_other_company")],
+    ["the switch is off", () => vi.stubEnv("CONNECT_PAY_SEND", "")],
+    ["the switch is for real money", () => vi.stubEnv("CONNECT_PAY_SEND", "live")],
+    ["the key plans and bookings use", () => vi.stubEnv("STRIPE_SECRET_KEY", PAY_KEY)],
+    ["a live key outside production", () => vi.stubEnv("CONNECT_PAY_KEY", PAY_KEY.replace("test", "live"))],
+    ["test money on the live deployment", () => vi.stubEnv("CONNECT_PAY_LIVE_URL", process.env.CONVEX_CLOUD_URL!)],
+    ["something that isn't a key", () => vi.stubEnv("CONNECT_PAY_KEY", "whsec_nope")],
+  ];
+  it.each(cases)("%s: nothing can be approved and Stripe is never called", async (_, change) => {
+    const s = await connectCompany();
+    const p = await s.preview();
+    change();
+    const calls = s.stripe.world.calls.length;
+    expect((await s.preview()).gate.ok).toBe(false);
+    expect((await s.view()).routes.connect.ok).toBe(false);
+    expect(await refused(s.as.mutation(api.payRelease.release, { ...s.ask(), bindsTo: p.bindsTo, clientKey: "blocked-run-key", confirmed: true }))).toBeTruthy();
+    await runDue(s.t);
+    expect(s.stripe.world.calls).toHaveLength(calls);
+    expect(await s.payments()).toEqual([]);
+  });
+
+  it("refuses a live key from the same Stripe account as Selestial's own income", async () => {
+    const { connectPlatform } = await import("./lib/finance/stripeConnectPay");
+    const key = (account: string) => `sk_live_5${account}${"a".repeat(30)}`;
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://live.convex.cloud"); vi.stubEnv("CONNECT_PAY_LIVE_URL", "https://live.convex.cloud"); vi.stubEnv("SELESTIAL_ENV", "production");
+    vi.stubEnv("STRIPE_SECRET_KEY", key("BillingAccount01"));
+    vi.stubEnv("CONNECT_PAY_KEY", key("BillingAccount01") + "x");
+    const same = connectPlatform();
+    vi.stubEnv("CONNECT_PAY_KEY", key("ContractorPay001"));
+    const own = connectPlatform();
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_older_key_without_its_account");
+    const unknown = connectPlatform();
+    expect(same.ok).toBe(false);
+    expect(unknown.ok).toBe(false);
+    // Only a backend that is production ever takes a live key at all, so this is either right or refused outright.
+    if (!own.ok) expect(own.problem).toBe("bad_key"); else expect(own.platform.mode).toBe("live");
+  });
+});
+
+describe("what must be ready first", () => {
+  it("needs a business bank, connected on Stripe's own page", async () => {
+    const s = await connectCompany({ bank: false });
+    expect((await s.preview()).gate).toMatchObject({ ok: false, words: expect.stringContaining("No company bank is connected") });
+    await s.as.mutation(api.connectPay.openBank, { companyId: s.companyId });
+    await runDue(s.t);
+    expect((await s.setup() as { page: { url: string } }).page.url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+    // Coming back proves nothing: until Stripe says it is finished, nothing changes.
+    await s.as.mutation(api.connectPay.checkBank, { companyId: s.companyId });
+    await runDue(s.t);
+    expect((await s.preview()).gate.ok).toBe(false);
+    s.stripe.finishBank({ holder: "individual" });
+    await s.as.mutation(api.connectPay.checkBank, { companyId: s.companyId });
+    await runDue(s.t);
+    expect((await s.preview()).gate).toMatchObject({ ok: false, words: expect.stringContaining("personal bank account") });
+    await s.connectBank();
+    expect((await s.preview()).gate).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["never set up", null, "Hasn't set up"],
+    ["not finished", { details_submitted: false }, "Started setting up"],
+    ["Stripe needs more", { transfers: "pending" }, "needs something else"],
+    ["payouts off", { payouts_enabled: false }, "needs something else"],
+    ["refused by Stripe", { payouts_enabled: false, reason: "rejected.fraud" }, "can't pay this person"],
+  ] as const)("a contractor who has %s stops the run and says why", async (_, over, words) => {
+    const s = await connectCompany({ payees: false });
+    await s.enroll(s.ana);
+    if (over) await s.enroll(s.ben, over);
+    const p = await s.preview();
+    expect(p.gate).toMatchObject({ ok: false, words: expect.stringContaining("Ben Ortiz") });
+    expect(p.recipients[1].blocked!.words).toContain(words);
+    expect((await s.preview({ who: [s.ana] })).gate).toEqual({ ok: true });
+  });
+
+  it("another company's payout account under this one's contractor is refused", async () => {
+    const s = await connectCompany();
+    const account = s.stripe.world.accounts.get(await s.accountOf(s.ben))!;
+    account.metadata = { selestial_company: "someone_else", selestial_cleaner: s.ben } as never;
+    await s.approve();
+    await runDue(s.t);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(0);
+    expect((await s.runs())[0].run!.stage).toBe("failed");
+  });
+});
+
+describe("the approval is exactly what was reviewed", () => {
+  it.each<[string, (s: ConnectCompany) => Promise<unknown>]>([
+    ["the bank", async (s) => s.connectBank({ last4: "0001" })],
+    ["an amount", async (s) => { await worked(s.t, s.as, s.companyId, s.ana, 10000); await approveAll(s.as, s.companyId); }],
+    ["a payout account's bank", async (s) => s.enroll(s.ana, { last4: "9999" })],
+  ])("refuses it when %s changed since", async (_, change) => {
+    const s = await connectCompany();
+    const p = await s.preview();
+    const asOf = Date.now();
+    await change(s);
+    expect(await refused(s.as.mutation(api.payRelease.release, { ...s.ask({ asOf }), bindsTo: p.bindsTo, clientKey: "changed-since-key", confirmed: true }))).toBeTruthy();
+    expect(s.stripe.posts("payment_intents")).toHaveLength(0);
+  });
+
+  it("makes one run from a double click, and refuses an unticked box", async () => {
+    const s = await connectCompany();
+    const p = await s.preview();
+    const args = { ...s.ask(), bindsTo: p.bindsTo, clientKey: "one-click-key" };
+    expect(await refused(s.as.mutation(api.payRelease.release, { ...args, confirmed: false }))).toContain("Confirm");
+    const [one, two] = [await s.as.mutation(api.payRelease.release, { ...args, confirmed: true }), await s.as.mutation(api.payRelease.release, { ...args, confirmed: true })];
+    expect(two).toMatchObject({ batchId: one.batchId, repeated: true });
+    await runDue(s.t);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(1);
+  });
+
+  it("keeps a second run from paying the same jobs", async () => {
+    const s = await connectCompany();
+    await s.approve();
+    await runDue(s.t);
+    expect((await s.preview()).recipients).toEqual([]);
+    expect(await refused(s.approve())).toBeTruthy();
+  });
+
+  it("refuses more than the run limit", async () => {
+    vi.stubEnv("CONNECT_PAY_MAX_RUN_CENTS", "57999");
+    const s = await connectCompany();
+    expect((await s.preview()).gate).toMatchObject({ ok: false, words: expect.stringContaining("over your limit") });
+  });
+});
+
+describe("a scheduled run is checked again before the bank is charged", () => {
+  it.each<[string, (s: ConnectCompany) => Promise<unknown> | void]>([
+    ["the bank was changed", (s) => s.connectBank({ last4: "0001" })],
+    ["the bank was removed", (s) => s.as.mutation(api.connectPay.removeBank, { companyId: s.companyId })],
+    ["sending was turned off", () => { vi.stubEnv("CONNECT_PAY_SEND", ""); }],
+    ["the company was closed to it", () => { vi.stubEnv("CONNECT_PAY_COMPANIES", ""); }],
+    ["the approver left", (s) => s.t.run((ctx) => ctx.db.patch(s.ownerId, { status: "removed" } as never))],
+    ["the company was suspended", (s) => s.t.run((ctx) => ctx.db.patch(s.companyId, { suspendedAt: Date.now() } as never))],
+    ["a contractor's payout account was restricted", async (s) => s.stripe.finishPayee(await s.accountOf(s.ben), { transfers: "inactive" })],
+    ["a contractor is now an employee", (s) => s.t.run((ctx) => ctx.db.patch(s.ben, { engagement: "employee" }))],
+  ])("%s: nothing is charged and all of it is owed again", async (_, change) => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve({ at: AFTER + DAY });
+    await change(s);
+    await s.at(AFTER + DAY + MIN);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(0);
+    expect((await s.run(batchId)).status).toBe("canceled");
+    expect((await s.payments()).map((p) => p.status)).toEqual(["canceled", "canceled"]);
+    // Nobody is left to tell when the only Owner is the one who left.
+    if (_ !== "the approver left") expect((await s.notices()).length).toBeGreaterThan(0);
+    vi.stubEnv("CONNECT_PAY_COMPANIES", s.companyId);
+  });
+
+  it("gives up after an hour when Stripe can't be asked, and never charges late", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    s.stripe.world.down = true;
+    await later(s.t, 70 * MIN);
+    s.stripe.world.down = false;
+    await later(s.t, 30 * MIN);
+    expect(s.stripe.world.charges.size).toBe(0);
+    expect((await s.run(batchId)).stopped?.code).toBe("missed_window");
+    expect(await s.ready(s.ana)).toBe(35000);
+  });
+});
+
+describe("a lost answer never becomes a second charge or a second payment", () => {
+  it.each<Behavior>(["lost", "never", "error", "wrong"])("charging the bank: %s", async (behavior) => {
+    const s = await connectCompany();
+    s.stripe.world.next.set("payment_intents", [behavior]);
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await later(s.t, 20 * MIN);
+    expect(s.stripe.world.charges.size).toBe(1);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
+    expect(s.stripe.world.balance).toBe(0);
+  });
+
+  it.each<Behavior>(["lost", "never", "error", "wrong"])("paying a contractor: %s", async (behavior) => {
+    const s = await connectCompany();
+    s.stripe.world.next.set("transfers", [behavior]);
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
+    expect(s.stripe.world.balance).toBe(0);
+    expect((await s.payments()).map((p) => p.provider!.state)).toEqual(["submitted", "submitted"]);
+  });
+
+  it("stops asking after 20 hours, even though Stripe never answered", async () => {
+    const s = await connectCompany();
+    s.stripe.world.before = ({ method, path }) => { if (method === "POST" && path === "payment_intents") throw new TypeError("fetch failed"); };
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await later(s.t, 22 * HOUR, HOUR);
+    s.stripe.world.before = null;
+    await later(s.t, 5 * HOUR, HOUR);
+    expect(s.stripe.world.charges.size).toBe(0);
+    expect((await s.run(batchId)).stopped?.code).toBe("never_charged");
+    expect(await s.ready(s.ben)).toBe(23000);
+  });
+
+  it("believes a refusal only when Stripe's list shows nothing", async () => {
+    const s = await connectCompany();
+    s.stripe.world.next.set("payment_intents", ["refuse"]);
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    expect((await s.run(batchId)).stopped?.code).toBe("charge_refused");
+    expect(await s.ready(s.ana)).toBe(35000);
+  });
+
+  it("survives a worker dying after any request, and ignores extra workers", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    // Taken, then nothing: that worker died before asking.
+    await s.t.mutation(internal.connectPay.claim, { batchId });
+    await Promise.all(Array.from({ length: 6 }, () => s.t.action(internal.connectPay.step, { batchId })));
+    expect(s.stripe.world.charges.size).toBe(0);
+    await later(s.t, 10 * MIN);
+    expect(s.stripe.world.charges.size).toBe(1);
+    await s.at(await s.clearAndWait(batchId) + MIN);
+    for (let i = 0; i < 5; i += 1) await Promise.all(Array.from({ length: 4 }, () => s.t.action(internal.connectPay.step, { batchId })));
+    await s.finish(batchId);
+    expect(s.stripe.world.charges.size).toBe(1);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
+  });
+});
+
+describe("the bank doesn't pay", () => {
+  it.each([["insufficient_funds", true], ["account_closed", false], ["debit_not_authorized", false]] as const)("%s: nobody is paid, and everyone is owed again", async (reason, bankStays) => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    s.stripe.refuse(reason);
+    await later(s.t, 10 * MIN);
+    expect((await s.run(batchId)).stopped?.code).toBe(`bounced:${reason}`);
+    expect(paidOut(s)).toEqual([]);
+    expect([await s.ready(s.ana), await s.ready(s.ben)]).toEqual([35000, 23000]);
+    expect((await s.bank())!.status).toBe(bankStays ? "ready" : "stopped");
+    expect((await s.bank())!.owedCents).toBeUndefined();
+    expect((await s.preview()).gate.ok).toBe(bankStays);
+    expect((await s.runs())[0].run!.words).toMatch(/^Nobody was paid\./);
+  });
+
+  it("taken back while it is held: nobody is paid", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    const payFrom = await s.clearAndWait(batchId);
+    s.stripe.dispute();
+    await s.at(payFrom + MIN);
+    await s.finish(batchId);
+    expect(paidOut(s)).toEqual([]);
+    expect(s.stripe.world.balance).toBe(0);
+    expect(await s.ready(s.ana)).toBe(35000);
+  });
+
+  it("taken back after they were paid: they keep it, the company owes it, and nothing new can run", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    s.stripe.dispute();
+    await later(s.t, 2 * DAY, 6 * HOUR);
+    expect(await s.bank()).toMatchObject({ status: "stopped", owedCents: 58000 });
+    expect((await s.payments()).map((p) => p.provider!.state)).toEqual(["submitted", "submitted"]);
+    expect(s.stripe.world.calls.some((c) => c.path.includes("reversal"))).toBe(false);
+    expect((await s.runs())[0].run).toMatchObject({ stage: "needs_attention", words: expect.stringContaining("They keep their pay") });
+    // Connecting another bank doesn't wipe out what is owed.
+    await s.connectBank();
+    await worked(s.t, s.as, s.companyId, s.ana, 10000);
+    await approveAll(s.as, s.companyId);
+    expect((await s.preview({ who: [s.ana] })).gate).toMatchObject({ ok: false, words: expect.stringContaining("Contact Selestial Support") });
+    expect(await refused(s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 1, evidence: "Wire received on March 20, reference 1234" }))).toContain("isn't the amount");
+    await s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 58000, evidence: "Wire received on March 20, reference 1234" });
+    expect((await s.preview({ who: [s.ana] })).gate).toEqual({ ok: true });
+  });
+
+  it("taken back halfway: whoever was paid keeps it, and the rest is owed again and never sent", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    let sent = 0;
+    s.stripe.world.before = ({ method, path }) => { if (method === "POST" && path === "transfers") sent += 1; else if (sent === 1 && path.startsWith("payment_intents/")) { s.stripe.dispute(); s.stripe.world.before = null; } };
+    await s.finish(batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000]);
+    expect(await s.ready(s.ben)).toBe(23000);
+    expect((await s.bank())!.owedCents).toBe(35000);
+  });
+});
+
+describe("what isn't used goes back to the company", () => {
+  it.each<[string, (s: ConnectCompany) => Promise<unknown>]>([
+    ["paused", (s) => s.as.mutation(api.payRelease.pause, { companyId: s.companyId, cleanerId: s.ben, earningIds: [], category: "other", reason: "Checking something first", reviewerId: s.ownerId, reviewOn: "2027-03-12" })],
+    ["restricted by Stripe", async (s) => s.stripe.finishPayee(await s.accountOf(s.ben), { transfers: "inactive" })],
+    ["refused by Stripe", async (s) => { s.stripe.world.next.set("transfers", ["ok", "refuse"]); }],
+  ])("a contractor %s after the charge: the other is paid, theirs is owed again, and exactly their share is returned", async (_, change) => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await change(s);
+    await s.finish(batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000]);
+    expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([23000]);
+    expect(s.stripe.world.balance).toBe(0);
+    expect((await s.paymentOf(s.ben)).status).toBe("canceled");
+    expect((await s.runs())[0].run!.collection!.steps.at(-1)).toMatchObject({ id: "returned", label: "$230.00 back to your bank", done: false });
+  });
+
+  it.each<Behavior>(["lost", "never", "error"])("returns it once when the answer is %s", async (behavior) => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.cancel(batchId);
+    s.stripe.world.next.set("refunds", [behavior]);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([58000]);
+    expect(s.stripe.world.balance).toBe(0);
+  });
+
+  it("still returns it when everything was switched off for two days just as it was due", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.cancel(batchId);
+    const payFrom = await s.clearAndWait(batchId);
+    vi.stubEnv("CONNECT_PAY_SEND", "");
+    await s.at(payFrom + MIN);
+    await later(s.t, 2 * DAY, 3 * HOUR);
+    expect(s.stripe.world.refunds.size).toBe(0);
+    vi.stubEnv("CONNECT_PAY_SEND", "test");
+    await later(s.t, 2 * HOUR, 30 * MIN);
+    expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([58000]);
+    expect(s.stripe.world.balance).toBe(0);
+  });
+
+  it("canceled before the charge: the bank is never asked", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve({ at: AFTER + DAY });
+    await s.cancel(batchId);
+    await s.at(AFTER + 2 * DAY);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(0);
+    expect(await s.ready(s.ana)).toBe(35000);
+  });
+
+  it("canceled while the money is on its way: nobody is paid and all of it goes back, after the same wait", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    expect(await s.cancel(batchId)).toMatchObject({ canceled: 2 });
+    expect(await s.ready(s.ana)).toBe(35000);
+    const payFrom = await s.clearAndWait(batchId);
+    await s.at(payFrom - MIN);
+    expect(s.stripe.world.refunds.size).toBe(0);
+    await s.finish(batchId);
+    expect(paidOut(s)).toEqual([]);
+    expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([58000]);
+    // And the jobs can be paid by a new run, once.
+    const again = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(again.batchId);
+    await s.finish(again.batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
+    expect(s.stripe.world.balance).toBe(0);
+  });
+});
+
+describe("the switch stops everything at once", () => {
+  it("holds a cleared run where it is, and carries on when it is turned back on", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    const payFrom = await s.clearAndWait(batchId);
+    vi.stubEnv("CONNECT_PAY_SEND", "");
+    await s.at(payFrom + MIN);
+    await later(s.t, DAY, 3 * HOUR);
+    expect(paidOut(s)).toEqual([]);
+    vi.stubEnv("CONNECT_PAY_SEND", "test");
+    await s.finish(batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
+  });
+});
+
+describe("one company's money is never another's", () => {
+  it("pays each company's contractors from its own charge only", async () => {
+    const a = await connectCompany();
+    const b = await connectCompany({ t: a.t, stripe: a.stripe, subject: "owner-b", name: "Beta Cleaning" });
+    const [one, two] = [await a.approve(), await b.approve()];
+    await runDue(a.t);
+    const charges = { a: (await collection(a, one.batchId)).charge!, b: (await collection(b, two.batchId)).charge! };
+    expect(charges.a).not.toBe(charges.b);
+    // Only Alpha's money ever arrives. Beta's contractors wait, however much sits in the account.
+    const payFrom = await a.clearAndWait(one.batchId);
+    a.stripe.world.balance += 1_000_000;
+    await a.at(payFrom + DAY);
+    await a.finish(one.batchId);
+    const mine = new Set([await a.accountOf(a.ana), await a.accountOf(a.ben)]);
+    expect(paidOut(a)).toHaveLength(2);
+    expect(paidOut(a).every((p) => mine.has(p.to) && p.from === charges.a)).toBe(true);
+    expect((await collection(b, two.batchId)).state).toBe("processing");
+    expect(await refused(b.as.mutation(api.payRelease.cancelScheduled, { companyId: b.companyId, batchId: one.batchId, reason: "" }))).toBeTruthy();
+    expect(await refused(b.as.query(api.connectPay.setup, { companyId: a.companyId, asOf: Date.now() }))).toBeTruthy();
+  });
+
+  it("every payment ever asked for names the company's own charge", async () => {
+    const s = await connectCompany();
+    s.stripe.world.next.set("transfers", ["never", "lost", "error"]);
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    const charge = s.stripe.chargeOf().chargeId;
+    for (const c of s.stripe.posts("transfers")) expect(c.body).toMatchObject({ source_transaction: charge, transfer_group: batchId });
+  });
+});
+
+describe("who may do it, and what is kept", () => {
+  it("only the Owner, signed in as themselves", async () => {
+    const s = await connectCompany();
+    const p = await s.preview();
+    const acting = s.t.withIdentity({ subject: "owner-a", issuer: "https://clerk.test", email: "owner-a@example.test", emailVerified: true, act: { sub: "staff" } } as never);
+    expect(await refused(acting.mutation(api.payRelease.release, { ...s.ask(), bindsTo: p.bindsTo, clientKey: "acting-as-owner", confirmed: true }))).toBeTruthy();
+    expect(await refused(acting.mutation(api.connectPay.openBank, { companyId: s.companyId }))).toBeTruthy();
+    expect(await refused(s.t.withIdentity({ subject: "nobody" }).query(api.connectPay.setup, { companyId: s.companyId, asOf: Date.now() }))).toBeTruthy();
+    await s.t.run((ctx) => ctx.db.patch(s.ownerId, { role: "manager" }));
+    expect(await refused(s.as.mutation(api.connectPay.openBank, { companyId: s.companyId }))).toBeTruthy();
+    expect(s.stripe.world.charges.size).toBe(0);
+  });
+
+  it("keeps no key, bank number or words of Stripe's anywhere a person or a log could read", async () => {
+    const s = await connectCompany();
+    s.stripe.world.next.set("payment_intents", ["refuse"]);
+    await s.approve();
+    await runDue(s.t);
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    const seen = JSON.stringify([await s.runs(), await s.setup(), await s.preview(), await s.t.run(async (ctx) => [await ctx.db.query("events").collect(), await ctx.db.query("memberNotices").collect()])]);
+    for (const secret of [PAY_KEY, "sk_test", "routing", "110000000", "Stripe's own words", s.stripe.chargeOf().id, s.stripe.chargeOf().chargeId, await s.accountOf(s.ana), (await s.bank())!.bank!.id, (await s.bank())!.bank!.mandate, (await s.bank())!.customer!]) expect(seen).not.toContain(secret);
+  });
+
+  it("notices a payment somebody reversed at Stripe, and says it is owed again", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    const [, ben] = s.stripe.world.transfers.values();
+    ben.amount_reversed = ben.cents;
+    await later(s.t, 2 * DAY, 6 * HOUR);
+    expect((await s.paymentOf(s.ben)).provider!.state).toBe("returned");
+    expect((await s.paymentOf(s.ana)).provider!.state).toBe("submitted");
+    expect((await s.notices()).some((n) => n.dedupeKey.includes("reversed"))).toBe(true);
+  });
+});

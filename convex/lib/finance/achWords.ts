@@ -1,4 +1,5 @@
 /** Company-funded ACH, in words: every code the setup, a run or a transfer can stop on, and the next safe thing to do. */
+import { BANK_WORDS, bankIsStopped, bounceWords, PAYEE_WORDS } from "./connectWords";
 import type { ConfigProblem } from "./stripeAch";
 
 export type Words = { words: string; next: string };
@@ -73,9 +74,16 @@ export const STOP_WORDS: Record<string, Words> = {
   over_contractor_limit: { words: "Someone was owed more than the limit you set for them.", next: "Review and send it yourself, or authorize a higher limit." },
   too_many: { words: "There were too many approved jobs or contractors for one run.", next: "Review and send some of it yourself from Pay run." },
   amounts_changed: { words: "What they are owed changed after you approved.", next: "Review the run again." },
+  bank_changed: { words: "Your company bank changed after you approved.", next: "Review the run again with the bank you have now." },
+  charge_refused: { words: "Stripe didn't accept the charge to your bank.", next: "Check your bank under Set up bank transfers, then review the run again." },
+  never_charged: { words: "Stripe has no record of the charge to your bank.", next: "Review the run again." },
+  payout_refused: { words: "Stripe didn't accept paying them.", next: "They check their payout account, then you review their pay again." },
+  ...BANK_WORDS,
+  ...PAYEE_WORDS,
   ...Object.fromEntries(Object.entries(CONTRACTOR_WORDS)),
 };
-export const stopWords = (code: string): Words => STOP_WORDS[code] ?? { words: "Something changed after you approved.", next: "Review the run again." };
+const bounced = (reason: string): Words => ({ words: `${bounceWords(reason)}, so your bank didn't pay for this run.`, next: bankIsStopped(reason) ? "Connect your bank again, then review the run again." : "Make sure the money is there, then review the run again." });
+export const stopWords = (code: string): Words => (code.startsWith("bounced:") ? bounced(code.slice(8)) : undefined) ?? STOP_WORDS[code] ?? { words: "Something changed after you approved.", next: "Review the run again." };
 
 /** Why an authorized contractor was owed something a payday didn't pay. */
 const LEFT_WORDS: Record<string, string> = {

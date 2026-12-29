@@ -31,6 +31,8 @@ import { autopayProblem } from "./lib/finance/autopay";
 import * as ach from "./lib/finance/stripeAch";
 import { accountWords, contractorWords, stopWords, stripeReason } from "./lib/finance/achWords";
 import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, JOBS_EACH, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, sendable, takeLane, unanswered, UNDO_JOBS, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
+import { connectApproved, connectBinding, connectConsent, connectGate, connectIsTest, connectPlan, connectRecipientStage, connectRunStage, connectSource, connectTimeline, type ConnectPlan } from "./lib/finance/connectRuns";
+import { payeeWords } from "./lib/finance/connectWords";
 import { memberMayUse } from "./lib/areas";
 import { holds, requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
@@ -45,7 +47,7 @@ type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 const SYSTEM: Actor = { kind: "system" };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const routeValidator = v.union(v.literal("outside"), v.literal("test_provider"), v.literal("live_provider"));
+const routeValidator = v.union(v.literal("outside"), v.literal("test_provider"), v.literal("live_provider"), v.literal("connect"));
 
 // ── Reading the period ───────────────────────────────────────────────────────────────────────────
 
@@ -241,7 +243,7 @@ export const view = ownerQuery({
         next: f.nextOn ? { on: f.nextOn, at: localMoment(f.nextOn, time, f.tz), words: momentWords(localMoment(f.nextOn, time, f.tz), f.tz), period: f.settings && f.settings.cadence !== "once" ? periodFor(f.nextOn, f.settings.cadence) : null, cutoffWords: `Jobs through the end of ${addDaysKey(f.nextOn, -1)}, ${f.tz} time` } : null,
       },
       reminder: reminder ? { reminderId: reminder._id, reviewOn: reminder.reviewOn, period: reminder.period } : null,
-      routes: { outside: routeAllowed("outside"), test: routeAllowed("test_provider"), live: achGate(ctx), sandbox: ach.sender(ctx.companyId)?.mode === "test" },
+      routes: { outside: routeAllowed("outside"), test: routeAllowed("test_provider"), live: achGate(ctx), sandbox: ach.sender(ctx.companyId)?.mode === "test", connect: connectGate(ctx), connectSandbox: connectIsTest() },
       methods: TEAM_PAY_METHODS,
     };
   },
@@ -325,6 +327,10 @@ const MONTH = 30 * DAY;
  * the money there already; a scheduled run may be approved ahead of the funds and is checked again when its time comes.
  */
 async function achPlan(ctx: Ctx, f: Pick<Facts, "cleaners" | "cut">, sel: Selection, route: Route, now: number, scheduledFor: number | undefined) {
+  if (route === "connect") {
+    const connect = await connectPlan(ctx, f, sel.recipients.map((r) => ({ cleanerId: r.worker.cleanerId, name: r.worker.name, cents: r.worker.readyCents, jobs: r.items.length })), now, scheduledFor);
+    return { gate: connect.gate, s: null, targets: sel.recipients.map(() => null), funding: null, balance: null, connect };
+  }
   const s = route === "live_provider" ? ach.sender(ctx.companyId) : null;
   if (!s) return { gate: route === "live_provider" ? achGate(ctx) : routeAllowed(route), s: null, targets: sel.recipients.map(() => null), funding: null, balance: null };
   let gate = achGate(ctx);
@@ -353,7 +359,7 @@ async function achPlan(ctx: Ctx, f: Pick<Facts, "cleaners" | "cut">, sel: Select
 }
 type Plan = Awaited<ReturnType<typeof achPlan>>;
 /** What opening a run needs from a plan: a reviewed one, or a payday's under a standing authorization. */
-export type RunPlan = Pick<Plan, "s" | "targets" | "funding">;
+export type RunPlan = Pick<Plan, "s" | "targets" | "funding"> & { connect?: ConnectPlan };
 /** Every transfer, once the gate has passed: none may be missing. */
 const transfersOf = (plan: Pick<Plan, "targets">) => plan.targets.map((t) => { if (!t?.ok) throw userError("Review the run again."); return { ...t.transfer, last4: t.last4 }; });
 
@@ -372,6 +378,7 @@ async function reviewFacts(ctx: Ctx, sel: Selection, plan: Plan, route: Route, s
       currency: "usd",
       fees: `buffer:${s.reserveCents}|limit:${s.maxRunCents}|company_pays`,
     } : {}),
+    ...(plan.connect ? connectBinding(plan.connect, ctx.member._id, sel.recipients.map((r) => r.items.map((i) => `${i.earningId}=${i.owedCents}+${i.lateTipCents}`).join(","))) : {}),
     route,
     period: `${period.from}..${period.to}`,
     scheduledFor,
@@ -393,7 +400,7 @@ export const preview = ownerQuery({
   },
   handler: async (ctx, args) => {
     requireFinance(ctx, "initiate_payments");
-    if (args.route === "live_provider" && ctx.support) throw userError("Selestial Support can't review or send bank transfers. The Owner can.", "not_allowed");
+    if ((args.route === "live_provider" || args.route === "connect") && ctx.support) throw userError("Selestial Support can't review or send bank transfers. The Owner can.", "not_allowed");
     if (!Number.isSafeInteger(args.asOf) || (args.scheduledFor !== undefined && !Number.isSafeInteger(args.scheduledFor)))
       throw userError("Review the payment time.");
     if (args.scheduledLocal && (!DATE.test(args.scheduledLocal.on) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.scheduledLocal.time))) throw userError("Choose a day and a time.");
@@ -402,23 +409,24 @@ export const preview = ownerQuery({
     const sel = selection(f, args.cleanerIds);
     const scheduledFor = chosen ?? args.asOf;
     const plan = await achPlan(ctx, f, sel, args.route, args.asOf, chosen);
-    const { gate, targets, funding, s } = plan;
+    const { gate, targets, funding, s, connect } = plan;
     const total = sel.recipients.reduce((s, r) => s + r.items.reduce((t, i) => t + i.owedCents, 0), 0);
     const people = `${sel.recipients.length} contractor${sel.recipients.length === 1 ? "" : "s"}`;
     return {
       route: args.route,
-      testMode: args.route === "test_provider" || s?.mode === "test",
+      testMode: args.route === "test_provider" || s?.mode === "test" || (args.route === "connect" && connectIsTest()),
       gate,
       recipients: sel.recipients.map((r, i) => {
         const target = targets[i];
-        return { cleanerId: r.worker.cleanerId, name: r.worker.name, method: target?.ok ? `ACH to bank ending ${target.last4}` : r.worker.method?.label ?? null, blocked: target && !target.ok ? contractorWords(target.code) : null, amountCents: r.items.reduce((t, i) => t + i.owedCents, 0), lines: r.items.map((i) => ({ earningId: i.earningId, date: i.date, service: i.service, basis: i.basis, baseCents: i.baseCents, tipCents: i.tipCents, adjustmentCents: i.adjustmentCents, owedCents: i.owedCents, lateTipCents: i.lateTipCents })), warnings: r.worker.warnings };
+        const payee = connect?.payees[i];
+        return { cleanerId: r.worker.cleanerId, name: r.worker.name, method: target?.ok ? `ACH to bank ending ${target.last4}` : payee?.ok ? `Bank ending ${payee.last4}` : r.worker.method?.label ?? null, blocked: target && !target.ok ? contractorWords(target.code) : payee && !payee.ok ? payeeWords(payee.code) : null, amountCents: r.items.reduce((t, i) => t + i.owedCents, 0), lines: r.items.map((i) => ({ earningId: i.earningId, date: i.date, service: i.service, basis: i.basis, baseCents: i.baseCents, tipCents: i.tipCents, adjustmentCents: i.adjustmentCents, owedCents: i.owedCents, lateTipCents: i.lateTipCents })), warnings: r.worker.warnings };
       }),
       excluded: sel.excluded,
       totalCents: total,
       feesCents: s ? null : 0,
-      feesWords: s ? "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial." : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+      feesWords: connect ? "No fee is added to this charge, and nothing is taken from contractor pay." : s ? "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial." : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
       currency: "USD",
-      funding: s ? `${s.mode === "test" ? "Sandbox" : "Your company's"} Stripe balance, account ${ach.suffix(s.account)}` : args.route === "test_provider" ? "Test balance. No real money." : "Paid by you, outside Selestial, the way you usually pay.",
+      funding: connect ? connectSource(connect) : s ? `${s.mode === "test" ? "Sandbox" : "Your company's"} Stripe balance, account ${ach.suffix(s.account)}` : args.route === "test_provider" ? "Test balance. No real money." : "Paid by you, outside Selestial, the way you usually pay.",
       /** The money this run needs from the company's own account. Null for a run that isn't sent by ACH. */
       plan: funding && s ? {
         ...funding,
@@ -427,9 +435,12 @@ export const preview = ownerQuery({
         checkedAt: plan.balance?.ok ? plan.balance.row.checkedAt : null,
         projected: chosen !== undefined,
       } : null,
-      when: { scheduledFor, scheduled: chosen !== undefined, words: momentWords(scheduledFor, f.tz), timezone: f.tz, arrival: s ? "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
+      /** The one charge to the company's bank, and when contractors can expect it. Null for any other way of paying. */
+      charge: connect?.bank ? { cents: total, bank: connect.bank.name, last4: connect.bank.last4, onWords: momentWords(connect.dates.charge, f.tz), clearsOn: localDateKey(connect.dates.clears, f.tz), paysOn: localDateKey(connect.dates.pays, f.tz) } : null,
+      when: { scheduledFor, scheduled: chosen !== undefined, words: momentWords(scheduledFor, f.tz), timezone: f.tz, arrival: connect ? "This is when your bank is charged. Contractors are paid after it clears." : s ? "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
       lines: [
         `${money(total)} to ${people} for ${dayWords(args.from)} to ${dayWords(args.to)}.`,
+        connect ? connectConsent(connect, ctx.company.name, total, f.tz) :
         s ? s.mode === "live" ? "I authorize these ACH transfers from our company's own Stripe balance. Our company pays Stripe's fees. Each transfer can succeed or fail on its own." : "Stripe sandbox only. No real money moves." :
         args.route === "test_provider" ? "Test mode: sent to the test provider only. No real money moves." : "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived.",
       ],
@@ -460,12 +471,12 @@ export const release = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "initiate_payments");
     if (!/^[\w-]{8,80}$/.test(args.clientKey)) throw userError("Reload the page and try again.");
-    if (args.route === "live_provider") refuseImpersonation(ctx.identity);
+    if (args.route === "live_provider" || args.route === "connect") refuseImpersonation(ctx.identity);
     const request = await requestOf(args);
     const repeat = (await ctx.db.query("payReleaseBatches").withIndex("by_company_clientKey", (q) => q.eq("companyId", ctx.companyId).eq("clientKey", args.clientKey)).take(1))[0];
     if (repeat) {
       // The same click sent twice gets the first answer. The same key with anything else in it is refused.
-      if ((repeat.request !== undefined && repeat.request !== request) || (repeat.route === "live_provider" && repeat.bindsTo !== args.bindsTo)) throw userError("This approval was already used for a different run. Review it again.");
+      if ((repeat.request !== undefined && repeat.request !== request) || ((repeat.route === "live_provider" || repeat.route === "connect") && repeat.bindsTo !== args.bindsTo)) throw userError("This approval was already used for a different run. Review it again.");
       return { batchId: repeat._id, repeated: true, recipients: repeat.recipients.length, totalCents: repeat.totalCents };
     }
     if (!args.confirmed) throw userError("Confirm the release.");
@@ -497,11 +508,13 @@ export const release = ownerMutation({
 export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pick<Selection, "recipients">; plan: RunPlan; autopay?: Doc<"payReleaseBatches">["autopay"]; route: Route; period: { from: string; to: string }; scheduledFor: number; bindsTo: string; clientKey: string; request: string; method?: Doc<"teamPayments">["method"]; now: number }) {
   const { sel, plan, route, period, scheduledFor, now } = input;
   const s = plan.s;
+  const connect = route === "connect" ? connectApproved(plan.connect, now) : null;
   const targets = s ? transfersOf(plan) : [];
   const batchId = await ctx.db.insert("payReleaseBatches", {
-    companyId: ctx.companyId, route, period, recipients: [], totalCents: 0, feesCents: s ? undefined : 0, reserveCents: s ? plan.funding!.feeBufferCents : undefined, currency: "usd",
+    companyId: ctx.companyId, route, period, recipients: [], totalCents: 0, feesCents: s || connect ? undefined : 0, reserveCents: s ? plan.funding!.feeBufferCents : undefined, currency: "usd",
     scheduledFor, approvedBy: ctx.member._id, approvedAt: now, bindsTo: input.bindsTo, clientKey: input.clientKey, request: input.request,
     ...(s ? { source: { mode: s.mode, account: s.account, deployment: s.deployment } } : {}),
+    ...(connect ? { collection: connect.collection } : {}),
     ...(input.autopay ? { autopay: input.autopay } : {}),
     status: route === "outside" ? "submitted" : "scheduled",
   });
@@ -525,14 +538,14 @@ export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pic
       amountCents: amount,
       method: route !== "outside" ? "bank_transfer" : input.method!,
       status: "started",
-      note: s ? (s.mode === "live" ? "Company-funded ACH" : "Stripe sandbox. No real money.") : route === "test_provider" ? "Test mode release. No real money." : `Release for ${period.from} to ${period.to}.`,
+      note: s || connect ? ((s ?? connect!.collection).mode === "live" ? "Company-funded ACH" : "Stripe sandbox. No real money.") : route === "test_provider" ? "Test mode release. No real money." : `Release for ${period.from} to ${period.to}.`,
       startedAt: now,
       recordedBy: ctx.member._id,
       clientKey: `${input.clientKey}-${r.worker.cleanerId}`.slice(0, 120),
       createdAt: now,
       updatedAt: now,
       batchId,
-      provider: s ? { adapter: "stripe_ach" as const, ach: targets[recipients.length], ...reserved } : route === "test_provider" ? { adapter: "test" as const, ...reserved } : undefined,
+      provider: s ? { adapter: "stripe_ach" as const, ach: targets[recipients.length], ...reserved } : connect ? { adapter: "stripe_connect" as const, connect: connect.payees[recipients.length], ...reserved } : route === "test_provider" ? { adapter: "test" as const, ...reserved } : undefined,
     });
     for (const { e, owed } of earnings) {
       if (owed.jobCents) await ctx.db.patch(e._id, { status: "payment_started", paymentId, tipsPaidCents: Math.max(e.tipCents, e.tipsPaidCents ?? 0), updatedAt: now });
@@ -543,6 +556,7 @@ export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pic
   const total = recipients.reduce((s, r) => s + r.amountCents, 0);
   if (s && (total !== plan.funding!.contractorPayCents || total + plan.funding!.feeBufferCents > s.maxRunCents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0)))
     throw userError("Payment amounts changed. Review the run again.");
+  if (connect && (total !== connect.collection.cents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0))) throw userError("Payment amounts changed. Review the run again.");
   await ctx.db.patch(batchId, { recipients, totalCents: total });
   await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.released", actor: input.autopay ? SYSTEM : byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId, route, ...(input.autopay ? { autopayRevision: input.autopay.revision, payday: input.autopay.dueOn } : {}), recipients: recipients.length, amountCents: total, scheduledFor, test: route === "test_provider" || s?.mode === "test" } });
   if (route !== "outside") await ctx.scheduler.runAt(scheduledFor, internal.payRelease.dispatch, { batchId });
@@ -568,7 +582,7 @@ export const cancelScheduled = ownerMutation({
 });
 
 export async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatches">, reason: string, actor: Actor, by: Id<"members">): Promise<number> {
-  if (batch.status === "canceled" || batch.undo || (batch.status === "submitted" && batch.route !== "live_provider")) return 0;
+  if (batch.status === "canceled" || batch.undo || (batch.status === "submitted" && batch.route !== "live_provider" && batch.route !== "connect")) return 0;
   let unsent = 0;
   for (const r of batch.recipients) if ((await ctx.db.get(r.paymentId))?.provider?.state === "reserved") unsent += 1;
   if (!unsent) return 0;
@@ -582,7 +596,7 @@ export async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatch
  * Puts back what an ended run never sent: every job and tip owed again, once each. Nothing here can race a transfer,
  * because the run was marked ended first and every request checks that. A few payments a transaction, however large the run.
  */
-async function undoUnsent(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): Promise<void> {
+export async function undoUnsent(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): Promise<void> {
   const batch = (await ctx.db.get(batchId))!;
   if (!batch.undo) return;
   const { state, reason, code, by } = batch.undo;
@@ -605,9 +619,9 @@ const leaveOut = (ctx: MutationCtx, p: Doc<"teamPayments">, code: string) => set
 
 // ── Provider lifecycle ────────────────────────────────────────────────────────
 
-function withState(payment: Doc<"teamPayments">, state: PayoutState, extra: Partial<NonNullable<Doc<"teamPayments">["provider"]>> = {}) {
+export function withState(payment: Doc<"teamPayments">, state: PayoutState, extra: Partial<NonNullable<Doc<"teamPayments">["provider"]>> = {}) {
   const p = payment.provider!;
-  const words = p.adapter === "stripe_ach" ? extra.failure ?? extra.achStatus ?? PAYOUT_WORDS[state] : PAYOUT_WORDS[state];
+  const words = p.adapter !== "test" ? extra.failure ?? extra.achStatus ?? PAYOUT_WORDS[state] : PAYOUT_WORDS[state];
   return { ...p, ...extra, state, history: [...p.history, { at: Date.now(), state, words }].slice(-30) };
 }
 
@@ -616,7 +630,7 @@ function withState(payment: Doc<"teamPayments">, state: PayoutState, extra: Part
  * exactly as Team Pay's own cancel does. A payment the Owner already confirmed paid keeps its record; the jobs
  * are owed again and the return is on its history, so nobody is silently paid twice or not at all.
  */
-async function settleNotPaid(ctx: MutationCtx, paymentId: Id<"teamPayments">, state: "failed" | "returned" | "canceled", reason: string, actor: Actor, code?: string) {
+export async function settleNotPaid(ctx: MutationCtx, paymentId: Id<"teamPayments">, state: "failed" | "returned" | "canceled", reason: string, actor: Actor, code?: string) {
   const payment = (await ctx.db.get(paymentId))!;
   const now = Date.now();
   if (payment.provider && STATE_RANK[payment.provider.state] >= STATE_RANK[state] && payment.provider.state !== "arrived" && payment.provider.state !== "submitted") return;
@@ -646,6 +660,10 @@ export const dispatch = internalMutation({
     if (!batch || batch.status === "canceled") return;
     if (batch.route === "live_provider") {
       if (batch.status === "scheduled" && batch.scheduledFor <= Date.now()) await pump(ctx, batch.companyId);
+      return;
+    }
+    if (batch.route === "connect") {
+      if (batch.status === "scheduled") await ctx.scheduler.runAfter(0, internal.connectPay.step, { batchId: batch._id });
       return;
     }
     if (batch.route !== "test_provider" || !routeAllowed("test_provider").ok) return;
@@ -711,7 +729,7 @@ async function pump(ctx: MutationCtx, companyId: Id<"companies">): Promise<void>
 export const pumpAch = internalMutation({ args: { companyId: v.id("companies") }, handler: async (ctx, args) => pump(ctx, args.companyId) });
 
 /** Stops a run before any transfer was requested: everything in it is owed again, and the Owner is told why. */
-async function stopRun(ctx: MutationCtx, batch: Batch, code: string, shortfallCents?: number): Promise<void> {
+export async function stopRun(ctx: MutationCtx, batch: Batch, code: string, shortfallCents?: number): Promise<void> {
   const reason = `${stopWords(code).words} Nothing was sent.`;
   const now = Date.now();
   await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: now, by: batch.approvedBy, reason }, undo: { state: "failed", reason, code, at: now }, stopped: { code, at: now, ...(shortfallCents ? { shortfallCents } : {}) } });
@@ -727,23 +745,40 @@ async function runProblem(ctx: MutationCtx, batch: Batch): Promise<string | null
   if (!ach.enabled(s)) return "sending_off";
   if (batch.route !== "live_provider" || !batch.source || batch.source.account !== s.account || batch.source.mode !== s.mode || batch.source.deployment !== s.deployment) return "setup_changed";
   if (batch.totalCents + (batch.reserveCents ?? 0) > s.maxRunCents) return "over_limit";
+  return (await approvalProblem(ctx, batch)) ?? autopayProblem(ctx, batch);
+}
+
+/** What must still be true of any approved run before its money moves: its time, the company, and the Owner who approved it. */
+export async function approvalProblem(ctx: MutationCtx, batch: Batch): Promise<string | null> {
   if (batch.scheduledFor > Date.now() || Date.now() - batch.scheduledFor > WINDOW) return "missed_window";
+  return accessProblem(ctx, batch);
+}
+
+async function accessProblem(ctx: MutationCtx, batch: Batch): Promise<string | null> {
   const company = await ctx.db.get(batch.companyId);
   if (!company || company.suspendedAt || company.billingLockedAt || company.closingAt || company.deletedAt) return "company_locked";
   const owner = await ctx.db.get(batch.approvedBy);
   if (!owner || owner.companyId !== batch.companyId || owner.status !== "active" || !holds(roleOf(owner.role), "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance")) return "owner_access";
-  return autopayProblem(ctx, batch);
+  return null;
 }
 
 /** What must still be true of one contractor: the approved amounts, their bank and Stripe's answer about it, no pause, their tax form. */
 async function recipientProblem(ctx: MutationCtx, p: Payment, batch: Batch): Promise<string | null> {
   const s = ach.sender(p.companyId)!;
+  return owedProblem(ctx, p, batch, async (cleaner) => {
+    const target = await contractorTarget(ctx, s, cleaner, await payoutOf(ctx, p.companyId, p.cleanerId), Date.now());
+    if (!target.ok) return target.code;
+    return ach.binding(target.transfer) !== ach.binding(p.provider?.ach ?? null) || target.last4 !== p.provider?.ach?.last4 ? "method_changed" : null;
+  });
+}
+
+/** The same for any way of paying: the approved amounts, `payable` for that way, their tax form and no pause since. */
+export async function owedProblem(ctx: MutationCtx, p: Payment, batch: Batch, payable: (cleaner: Doc<"cleaners">) => Promise<string | null>): Promise<string | null> {
   const row = batch.recipients.find((r) => r.paymentId === p._id);
   const cleaner = await ctx.db.get(p.cleanerId);
   if (!row || !cleaner || cleaner.companyId !== p.companyId || p.companyId !== batch.companyId || batch.approvedBy !== p.recordedBy || row.cleanerId !== p.cleanerId || row.amountCents !== p.amountCents || row.operationKey !== p.provider?.operationKey) return "amounts_changed";
-  const target = await contractorTarget(ctx, s, cleaner, await payoutOf(ctx, p.companyId, p.cleanerId), Date.now());
-  if (!target.ok) return target.code;
-  if (ach.binding(target.transfer) !== ach.binding(p.provider?.ach ?? null) || target.last4 !== p.provider?.ach?.last4) return "method_changed";
+  const blocked = await payable(cleaner);
+  if (blocked) return blocked;
   const company = (await ctx.db.get(p.companyId))!;
   // Only this contractor's own rows: a run of 50 reads each of them in one transaction.
   const { readiness } = await cleanerReadiness(ctx, company, cleaner, Date.now());
@@ -830,7 +865,7 @@ async function startRun(ctx: MutationCtx, batch: Batch, balance: { ok: true; bal
 }
 
 /** Tells the Owner once when some of a run went and some didn't. The run's own screen says which. */
-async function notePartial(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): Promise<void> {
+export async function notePartial(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): Promise<void> {
   const batch = (await ctx.db.get(batchId))!;
   await achAlert(ctx, batch.companyId, `run:${batchId}:partial`, "Part of a pay run wasn't sent", "Some transfers in your pay run were not sent. Their pay is owed again. The rest go on as you approved.");
 }
@@ -1118,6 +1153,11 @@ export const checkPayout = ownerMutation({
       else throw userError("It hasn't been sent, so there is nothing to check.");
       return { state: payment.provider.state };
     }
+    if (payment.provider?.adapter === "stripe_connect") {
+      if (!payment.batchId || payment.provider.state === "reserved") throw userError("It hasn't been sent, so there is nothing to check.");
+      await ctx.scheduler.runAfter(0, internal.connectPay.look, { batchId: payment.batchId });
+      return { state: payment.provider.state };
+    }
     return reconcileOne(ctx, args.paymentId);
   },
 });
@@ -1259,7 +1299,8 @@ export const batches = ownerQuery({
     const out = [];
     for (const b of rows) {
       const recipients = [];
-      const live = b.route === "live_provider";
+      const connect = b.route === "connect";
+      const live = b.route === "live_provider" || connect;
       const checking = live && b.status === "scheduled" && lane?.work === b._id;
       for (const r of b.recipients) {
         const p = await ctx.db.get(r.paymentId);
@@ -1268,15 +1309,17 @@ export const batches = ownerQuery({
         recipients.push({
           paymentId: r.paymentId, name: c?.name ?? "Cleaner", amountCents: r.amountCents, status: p?.status ?? "canceled", paidOn: p?.paidOn ?? null,
           payout: provider ? { state: provider.state, words: PAYOUT_WORDS[provider.state], ref: provider.ref && !ctx.support ? ach.suffix(provider.ref) : null, history: provider.history } : null,
-          transfer: live ? { ...recipientStage(p, b, checking), requestedAt: provider?.submittedAt ?? null, checkedAt: provider?.lastCheckedAt ?? null, estimatedFeeCents: provider?.estimatedFeeCents ?? null } : null,
+          transfer: live ? { ...(connect ? connectRecipientStage(p, b) : recipientStage(p, b, checking)), requestedAt: provider?.submittedAt ?? null, checkedAt: provider?.lastCheckedAt ?? null, estimatedFeeCents: provider?.estimatedFeeCents ?? null } : null,
         });
       }
       const scheduledWords = momentWords(b.scheduledFor, ctx.company.timezone);
       const approver = await ctx.db.get(b.approvedBy);
       out.push({
-        batchId: b._id, route: b.route, testMode: b.source?.mode === "test" || b.route === "test_provider", period: b.period, status: b.status, totalCents: b.totalCents, scheduledFor: b.scheduledFor, scheduledWords, approvedAt: b.approvedAt, recipients,
+        batchId: b._id, route: b.route, testMode: b.source?.mode === "test" || b.collection?.mode === "test" || b.route === "test_provider", period: b.period, status: b.status, totalCents: b.totalCents, scheduledFor: b.scheduledFor, scheduledWords, approvedAt: b.approvedAt, recipients,
         run: live ? {
-          ...runStage(b, recipients.map((r) => r.transfer!.stage), checking, scheduledWords),
+          ...(connect ? connectRunStage(b, recipients.map((r) => r.transfer!.stage), scheduledWords, ctx.company.timezone) : runStage(b, recipients.map((r) => r.transfer!.stage), checking, scheduledWords)),
+          /** Where the company's own money is, step by step. Null for a run not paid over Stripe Connect. */
+          collection: connect ? connectTimeline(b) : null,
           canCancel: !b.undo && recipients.some((r) => r.payout?.state === "reserved"),
           approvedBy: approver?.name ?? "An Owner", autopay: b.autopay ? { payday: b.autopay.dueOn, revision: b.autopay.revision } : null, startedAt: b.startedAt ?? null, bufferCents: b.reserveCents ?? 0, availableCents: b.availableCents ?? null, shortfallCents: b.stopped?.shortfallCents ?? null,
           next: b.stopped ? stopWords(b.stopped.code).next : null,

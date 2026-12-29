@@ -720,6 +720,12 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
     .take(MAX_ROWS);
   for (const row of enrolled) await ctx.db.delete(row._id);
+  // Their own Stripe payout account for this company is only pointed at from here. Stripe keeps what the law has it keep.
+  const payee = await ctx.db
+    .query("connectPayees")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  for (const row of payee) await ctx.db.delete(row._id);
   const requirements = await ctx.db
     .query("workerRequirements")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
