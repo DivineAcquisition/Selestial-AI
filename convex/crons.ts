@@ -255,6 +255,8 @@ crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.j
 
 // Company Knowledge: Test what Selestial knows answers are deleted after 30 days (convex/knowledgePreview.ts).
 crons.interval("knowledge test answers expire", { hours: 6 }, internal.knowledgePreview.purgeOld, {});
+// History files for measuring decisions are removed when their "kept until" day passes (convex/learning.ts).
+crons.interval("history files past their keeping time are removed", { hours: 24 }, internal.learning.expireImports, {});
 // Company Knowledge: review dates that passed open "Due for review"; expired entries leave the index (convex/knowledgeMaintenance.ts).
 crons.interval("knowledge review dates and expiry", { hours: 24 }, internal.knowledgeMaintenance.sweep, {});
 // Company Knowledge: an erasure of a client or cleaner whose step failed starts again from its last page (convex/knowledgeErasure.ts).

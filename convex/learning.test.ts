@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, refusal, start, type T } from "../tests/harness";
 import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { AREA } from "../tests/harness";
 import { mockOutbox } from "./lib/messaging/provider";
@@ -159,6 +159,39 @@ describe("history-only import", () => {
     expect(row.status).toBe("withdrawn");
     expect(row.withdrawal!.steps.every((s) => s.done)).toBe(true);
     expect(JSON.stringify(row.withdrawal!.steps)).toMatch(/fitting on company records is not allowed/);
+  });
+
+  it("removes a file once the day it is kept until has passed, whatever state it was left in", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-kept", "Brightway Home Cleaning");
+    const other = await company(t, "owner-kept-2", "Harbor Maids");
+    const DAY = 86_400_000;
+    const imported = (await importFile(t, as, companyId, quoteRows(5))) as Id<"historyImports">;
+    const { importId: staged } = await as.mutation(api.learning.stageImport, { companyId, source: "highlevel", entity: "quote", fileName: "later.csv", header: QUOTE_HEADER, mapping: QUOTE_MAPPING, dateOrder: "mdy", authority: "Our own HighLevel export, never imported.", retainMonths: 1 });
+    await as.mutation(api.learning.addRows, { companyId, importId: staged, start: 0, rows: quoteRows(3) });
+    const theirs = (await importFile(t, other.as, other.companyId, quoteRows(4))) as Id<"historyImports">;
+    // Nothing is due: nothing is touched.
+    expect(await t.mutation(internal.learning.expireImports, {})).toBe(0);
+    // A month on, only the file kept for a month goes.
+    vi.setSystemTime(Date.now() + 31 * DAY);
+    expect(await t.mutation(internal.learning.expireImports, {})).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await importRow(t, staged as Id<"historyImports">))!.status).toBe("withdrawn");
+    expect(await records(t, companyId)).toHaveLength(5);
+    // Just this company's file reaches its day; the other company's is kept.
+    await t.run((ctx) => ctx.db.patch(imported, { retainUntil: Date.now() }));
+    expect(await t.mutation(internal.learning.expireImports, {})).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const row = (await importRow(t, imported))!;
+    expect(row.withdrawal).toMatchObject({ reason: "The time it was to be kept ended." });
+    expect(row.withdrawal!.by).toBeUndefined();
+    expect(row.withdrawal!.steps.every((step) => step.done)).toBe(true);
+    expect(await records(t, companyId)).toHaveLength(0);
+    expect(await t.run(async (ctx) => (await ctx.db.query("historyRows").collect()).filter((cells) => cells.companyId === companyId).length)).toBe(0);
+    expect(await records(t, other.companyId)).toHaveLength(4);
+    expect((await importRow(t, theirs))!.status).toBe("committed");
+    // Once removed it isn't looked at again.
+    expect(await t.mutation(internal.learning.expireImports, {})).toBe(0);
   });
 
   it("lets only the Owner bring in history, and only managers read it", async () => {
