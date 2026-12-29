@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BOARD_KINDS, boardOf, BOARDS, onBoard, placedAt, STAGE_OF, standing, type DealFacts } from "./board";
+import { BOARD_KINDS, boardOf, BOARDS, onBoard, placedAt, sinceMilestone, STAGE_OF, standing, type DealFacts } from "./board";
 import { MILESTONES, PLACES, SEGMENTS, STAGES } from "./schema";
 
 const deal = (patch: Partial<DealFacts> = {}): DealFacts => ({ segment: "office", stage: "new", ...patch });
@@ -45,6 +45,17 @@ describe("the two pipelines", () => {
     expect(at({ segment: "residential", stage: "quoting", milestone: "booking_requested", booking: "cancelled" })).toBe("ready");
     expect(at({ stage: "quoting", milestone: "proposal_sent", offer: "withdrawn" })).toBe("ready");
     expect(at({ stage: "quoting", milestone: "changes_requested", offer: "withdrawn" })).toBe("ready");
+  });
+
+  it("say what the milestone doesn't know, so a card never argues with its stage", () => {
+    const said = (patch: Partial<DealFacts>) => sinceMilestone(deal({ stage: "quoting", ...patch }));
+    expect(said({ milestone: "agreement_pending", offer: "accepted", signed: true })).toBe("Agreement signed");
+    expect(said({ milestone: "agreement_pending", offer: "accepted" })).toBeNull();
+    expect(said({ milestone: "proposal_sent", offer: "withdrawn" })).toBe("Proposal withdrawn");
+    expect(said({ milestone: "booking_requested", booking: "cancelled" })).toBe("Booking canceled");
+    // A new quote after the canceled booking is what happened last.
+    expect(said({ milestone: "quote_sent", booking: "cancelled" })).toBeNull();
+    expect(said({ stage: "won", milestone: "service_activated", offer: "accepted", signed: true })).toBeNull();
   });
 
   it("send a parked deal back to where it had got to", () => {

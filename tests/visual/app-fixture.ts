@@ -263,7 +263,7 @@ const pipelineList = {
     deal(10, "Bluebird Daycare, nightly", "commercial", "quoting", { milestone: "pricing_pending", milestoneWords: "Pricing pending", estimateCents: 240000, nextAction: "Choose the price", nextActionAt: NOW + 24 * HOUR, ...byPerson }, { walkthrough: "done" }),
     deal(11, "Atlas Fitness, 5 nights", "commercial", "quoting", { milestone: "changes_requested", milestoneWords: "Changes requested", estimateCents: 310000, followUps: "paused", nextAction: "Send a version with 3 nights", nextActionAt: NOW + 24 * HOUR, ...byPerson }, { offer: "changes" }),
     deal(12, "Summit Law, 2 floors", "office", "quoting", { milestone: "agreement_pending", milestoneWords: "Agreement pending", estimateCents: 285000, nextAction: "Wait for their signature", ...byPerson }, { offer: "accepted" }),
-    deal(13, "Harbor View HOA, lobby and gym", "commercial", "quoting", { milestone: "agreement_pending", milestoneWords: "Agreement pending", estimateCents: 190000, stillNeeded: ["access", "a first day"], nextAction: "Collect the fob", ...byPerson }, { offer: "accepted", signed: true }),
+    deal(13, "Harbor View HOA, lobby and gym", "commercial", "quoting", { milestone: "agreement_pending", milestoneWords: "Agreement signed", estimateCents: 190000, stillNeeded: ["access", "a first day"], nextAction: "Collect the fob", ...byPerson }, { offer: "accepted", signed: true }),
     deal(14, "Pine Street Clinic, weeknights", "commercial", "won", { milestoneWords: "Service started", estimateCents: 260000, ...byPerson }),
   ],
   last30: { quotes: 12, proposalsSent: 4, proposalsAccepted: 2, bookingsConfirmed: 9, bookingsWaiting: 3 },

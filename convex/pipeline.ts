@@ -22,7 +22,7 @@ import { literals } from "./lib/statuses";
 import { openTask } from "./lib/taskState";
 import { quiet } from "./lib/sales/quiet";
 import { entryProblem, handBackConversation, setStage, takeOverConversation, view } from "./lib/sales/agentOpportunity";
-import { boardOf, BOARDS, onBoard, placedAt, STAGE_OF, standing, type DealFacts, type Offer } from "./lib/sales/board";
+import { boardOf, BOARDS, onBoard, placedAt, sinceMilestone, STAGE_OF, standing, type DealFacts, type Offer } from "./lib/sales/board";
 import { MILESTONES, placeValidator, segmentValidator, STAGES, type Place } from "./lib/sales/schema";
 import { cents, optionalText, text } from "./lib/text";
 
@@ -112,7 +112,7 @@ async function describe(ctx: Reader, row: Doc<"salesOpportunities">, walkthrough
     walkthroughAt,
     stillNeeded,
     milestone: row.milestone ?? null,
-    milestoneWords: row.milestone ? MILESTONE_WORDS[row.milestone] : null,
+    milestoneWords: sinceMilestone(facts) ?? (row.milestone ? MILESTONE_WORDS[row.milestone] : null),
     customer: customer?.name ?? null,
     owner: owner?.name ?? null,
     nextAction: row.nextAction ?? null,

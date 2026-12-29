@@ -61,6 +61,10 @@ describe("the pipelines people see", () => {
         const token = sent.url!.split("/c/proposal/")[1]!;
         return { proposalId: saved.proposalId, token, page: (await t.query(api.proposals.publicView, { token }))! };
       };
+      // Withdrawn before they answer: it goes back to the bid, says so, and a person may move it again.
+      const early = await send();
+      await as.mutation(api.proposals.withdraw, { companyId, proposalId: early.proposalId, reason: "Wrong floor count" });
+      expect(await board(id)).toMatchObject({ place: "ready", held: null, milestoneWords: "Proposal withdrawn" });
       const first = await send();
       expect((await board(id)).place).toBe("sent");
       // The client holds it: nobody's hand says otherwise, though it can still be lost.
@@ -77,7 +81,7 @@ describe("the pipelines people see", () => {
       const agreementId = await as.mutation(api.proposals.prepareAgreement, { companyId, setupId });
       expect((await board(id)).place).toBe("agreement");
       await t.run((ctx) => ctx.db.patch(agreementId, { workflow: "signed" }));
-      expect(await board(id)).toMatchObject({ place: "startup", stillNeeded: ["billing", "access", "a first day"] });
+      expect(await board(id)).toMatchObject({ place: "startup", milestoneWords: "Agreement signed", stillNeeded: ["billing", "access", "a first day"] });
       await as.mutation(api.proposals.markStep, { companyId, setupId, step: "billing", done: true });
       await as.mutation(api.proposals.markStep, { companyId, setupId, step: "access", siteKey: "s1", done: true });
       expect((await board(id)).stillNeeded).toEqual(["a first day"]);

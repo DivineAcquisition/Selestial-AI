@@ -90,6 +90,15 @@ function onRecord(deal: DealFacts): Place {
   return stage === "new" ? "new" : "details";
 }
 
+/** What its milestone doesn't know: these happen on the proposal, the booking or the agreement, and the milestone stays as it was. */
+export function sinceMilestone(deal: DealFacts): string | null {
+  if (deal.stage === "won" || deal.stage === "lost") return null;
+  if (deal.offer === "accepted") return deal.signed ? "Agreement signed" : null;
+  if (deal.offer === "withdrawn" && (deal.milestone === "proposal_sent" || deal.milestone === "changes_requested")) return "Proposal withdrawn";
+  if (deal.booking === "cancelled" && deal.milestone && YES.includes(deal.milestone)) return "Booking canceled";
+  return null;
+}
+
 /** Why only a live record may move it, or null. */
 function heldBy({ stage, offer, booking }: DealFacts): string | null {
   if (stage === "won" || stage === "lost") return null;
