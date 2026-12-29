@@ -46,12 +46,44 @@ export function afterCancelling(invoice: Parameters<typeof sharesOf>[0], jobId: 
 }
 
 /**
+ * A cancelled visit with an invoice of its own: one task says what the customer has paid and what the invoice still asks for.
+ * Nothing is voided, credited or refunded by itself, because some companies keep a deposit or charge for a late cancellation.
+ */
+async function ownInvoiceLeft(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  const invoice = (await ctx.db
+    .query("invoices")
+    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+    .take(20)).find((row) => row.status !== "void" && row.status !== "draft");
+  if (!invoice) return;
+  const held = invoice.totals.paidCents - invoice.totals.refundedCents + invoice.totals.processingCents;
+  const left = Math.max(0, invoice.totals.balanceCents - invoice.totals.processingCents);
+  if (held <= 0 && left <= 0) return;
+  const key = `visit-money:${job._id}`;
+  if (await liveTaskByKey(ctx, job.companyId, key)) return;
+  const name = (await ctx.db.get(job.customerId))?.name ?? "a customer";
+  const number = invoice.number ?? "";
+  await openTask(ctx, {
+    companyId: job.companyId,
+    agent: "sales",
+    title: `${name}'s visit was cancelled and ${held > 0 ? "is paid for" : "its invoice is still open"}`.slice(0, 200),
+    nextAction: held > 0
+      ? `They have paid ${dollars(held)} on invoice ${number}${left > 0 ? `, and it still shows ${dollars(left)} left` : ""}. Check your cancellation terms, then refund what you owe them${left > 0 ? " and credit what they no longer owe" : ""}.`
+      : `Invoice ${number} still asks for ${dollars(left)}. Void it, or leave it if your terms charge for this cancellation.`,
+    dueAt: Date.now() + 24 * 60 * 60_000,
+    completionCondition: "The invoice shows only what the customer still owes, and anything you don't keep was refunded.",
+    about: { table: "jobs", id: job._id },
+    key,
+    actor: { kind: "system" },
+  });
+}
+
+/**
  * One of several visits bought together was cancelled. Nothing is credited or refunded by itself: one task says exactly
  * what the visit's share is. The other visit keeps its own price, its time and its crew.
  */
 export async function purchaseVisitCancelled(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
   const purchase = job.purchase;
-  if (!purchase) return;
+  if (!purchase) return ownInvoiceLeft(ctx, job);
   const invoice = purchase.invoiceId ? await ctx.db.get(purchase.invoiceId) : null;
   const money = invoice && invoice.status !== "void" ? afterCancelling(invoice, job._id) : null;
   if (!money || (money.creditCents === 0 && money.refundCents === 0)) return;

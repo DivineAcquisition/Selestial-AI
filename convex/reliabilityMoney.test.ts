@@ -379,3 +379,73 @@ describe("doing at once everything a page lists", () => {
     expect((await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting).toEqual([]);
   });
 });
+
+describe("a visit cancelled after its invoice went out", () => {
+  const tasks = (s: Shop) => s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => row.companyId === s.companyId && row.key?.startsWith("visit-money:")));
+  async function booked(s: Shop, options: { depositCents?: number } = {}) {
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 24000 });
+    const { invoiceId } = await s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId });
+    const detail = await s.as.query(api.finance.invoice, { companyId: s.companyId, invoiceId });
+    if (options.depositCents) await s.as.mutation(api.finance.saveDraft, { companyId: s.companyId, invoiceId, revision: 0, lines: detail.lines, depositCents: options.depositCents, memo: null });
+    await s.as.mutation(api.finance.issueInvoice, { companyId: s.companyId, invoiceId, revision: options.depositCents ? 1 : 0, dueDate: null });
+    return { jobId, invoiceId };
+  }
+  const paid = (s: Shop, invoiceId: Id<"invoices">, amountCents: number) => s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId, amountCents, method: "zelle", receivedOn: "2027-03-01", reference: null, note: null, confirmedReceived: true, clientKey: `client-key-${(keys += 1)}-0000` });
+
+  // A visit bought together with another already said this (lib/booking/purchase.ts); one bought alone said nothing to anybody.
+  it("tells a person the customer has paid for it, once, and moves no money by itself", async () => {
+    const s = await connected(start());
+    const { jobId, invoiceId } = await booked(s);
+    await paid(s, invoiceId, 24000);
+    await s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId, reason: "The client is moving out." });
+    await soon(s.t);
+    expect(await tasks(s)).toMatchObject([{ title: expect.stringContaining("was cancelled and is paid for"), nextAction: expect.stringMatching(/^They have paid \$240\.00 on invoice .+\. Check your cancellation terms, then refund what you owe them/), about: { table: "jobs", id: jobId } }]);
+    expect((await s.t.run((ctx) => ctx.db.get(invoiceId)))!.totals).toMatchObject({ paidCents: 24000, refundedCents: 0, creditedCents: 0 });
+  });
+
+  it("tells a person the invoice still asks for the money when only a deposit was paid, or nothing", async () => {
+    const s = await connected(start());
+    const withDeposit = await booked(s, { depositCents: 8000 });
+    await paid(s, withDeposit.invoiceId, 8000);
+    const unpaid = await booked(s);
+    for (const { jobId } of [withDeposit, unpaid]) await s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId, reason: "The client is moving out." });
+    expect((await tasks(s)).map((row) => row.nextAction)).toEqual([
+      expect.stringMatching(/^They have paid \$80\.00 on invoice .+, and it still shows \$160\.00 left\./),
+      expect.stringMatching(/^Invoice .+ still asks for \$240\.00\. Void it/),
+    ]);
+  });
+
+  it("says nothing when there is no invoice, or everything paid was already returned", async () => {
+    const s = await connected(start());
+    const bare = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 24000 });
+    const voided = await booked(s);
+    const { bindsTo } = await s.as.query(api.finance.voidPreview, { companyId: s.companyId, invoiceId: voided.invoiceId });
+    await s.as.mutation(api.finance.voidInvoice, { companyId: s.companyId, invoiceId: voided.invoiceId, reason: "Made for the wrong visit.", bindsTo });
+    for (const jobId of [bare, voided.jobId]) await s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId, reason: "The client is moving out." });
+    expect(await tasks(s)).toEqual([]);
+  });
+});
+
+describe("deposits paid, with the rest not asked for", () => {
+  it("puts finished visits first and apart from visits still ahead", async () => {
+    const s = await connected(start());
+    const made = [];
+    for (let i = 0; i < 2; i += 1) {
+      const jobId = await dispatchJob(s.as, s.companyId, s.place, { priceCents: 24000 });
+      const { invoiceId } = await s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId });
+      const detail = await s.as.query(api.finance.invoice, { companyId: s.companyId, invoiceId });
+      await s.as.mutation(api.finance.saveDraft, { companyId: s.companyId, invoiceId, revision: 0, lines: detail.lines, depositCents: 8000, memo: null });
+      await s.as.mutation(api.finance.issueInvoice, { companyId: s.companyId, invoiceId, revision: 1, dueDate: null });
+      await s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId, amountCents: 8000, method: "zelle", receivedOn: "2027-03-01", reference: null, note: null, confirmedReceived: true, clientKey: `client-key-${(keys += 1)}-0000` });
+      made.push({ jobId, invoiceId });
+    }
+    const found = async () => (await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" })).findings.filter((row) => row.id.startsWith("balance"));
+    // Nothing to collect yet: said, and not as something that needs the Owner.
+    expect(await found()).toMatchObject([{ id: "balance_ahead", tone: "info", title: "2 deposits paid for visits still ahead" }]);
+    await s.t.run((ctx) => ctx.db.patch(made[0]!.jobId, { status: "completed" }));
+    expect(await found()).toMatchObject([
+      { id: "balance", tone: "warning", title: "1 finished visit with the balance not requested", totalCents: 16000, records: [{ id: made[0]!.invoiceId }] },
+      { id: "balance_ahead", title: "1 deposit paid for a visit still ahead", records: [{ id: made[1]!.invoiceId }] },
+    ]);
+  });
+});

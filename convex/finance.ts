@@ -379,7 +379,15 @@ export const overview = ownerQuery({
     }
     const teamPay = await teamPayWaiting(ctx, now, range);
     const expenses = await expensesSummary(ctx, now, range);
+    const visitOf = new Map<string, "ahead" | "cancelled">();
+    for (const invoice of invoices) {
+      if (invoiceState(invoice, now) !== "deposit_paid") continue;
+      const states = await Promise.all((invoice.coveredJobIds ?? (invoice.jobId ? [invoice.jobId] : [])).map(async (jobId) => (await ctx.db.get(jobId))?.status));
+      if (states.some((state) => state && state !== "completed" && state !== "cancelled")) visitOf.set(invoice._id, "ahead");
+      else if (states.length && states.every((state) => state === "cancelled")) visitOf.set(invoice._id, "cancelled");
+    }
     const found = findings({
+      visitOf,
       expenses: expenses.findings,
       sentByMessage,
       scheduleDone,
