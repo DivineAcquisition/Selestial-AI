@@ -22,7 +22,7 @@ export const screen = (page: Page): Promise<Screen> =>
     if (shown(document.querySelector("#bk-line1"))) return "details";
     if (shown(document.querySelector('[data-stand-in^="stripe"]'))) return "card";
     if (/Review and reserve|Price breakdown|Payment details/i.test(text)) return "checkout";
-    if (/Loading|This is taking longer/.test(text) || text.trim().length < 5) return "loading";
+    if (/Loading|This is taking longer|didn't finish loading/.test(text) || text.trim().length < 5) return "loading";
     return "unknown";
   });
 
@@ -108,7 +108,7 @@ export async function finish(page: Page, who: Person, steps = 45): Promise<{ how
     trail.push(await step(page, who));
   }
   const words = await page.locator("body").innerText().catch(() => "?");
-  throw new Error(`${who.email} never finished.\nTrail: ${trail.slice(-16).join(" > ")}\nOn screen:\n${words.slice(0, 1400)}`);
+  throw new Error(`${who.email} never finished.\nTrail: ${trail.slice(-16).join(" > ")}\nOn screen, at ${page.url()}:\n${words.slice(0, 1400)}`);
 }
 
 /** The same walk every time for the same seed. */

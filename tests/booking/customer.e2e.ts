@@ -417,6 +417,10 @@ describe("paying Beta Bright by Square", () => {
     expect(got.payments[0]).toMatchObject({ status: "succeeded", amountCents: 4000, square: { merchantId: "MERCHANT-BETA", locationId: "MERCHANT-BETA-LOC1" } });
     expect(got.invoices[0]!.totals).toMatchObject({ totalCents: 14000, paidCents: 4000, balanceCents: 10000 });
     expect(got.jobs).toHaveLength(1);
+    // Another visit starts at the ZIP code, not at "you are back from paying in another tab".
+    await page.getByRole("button", { name: "Book another visit" }).click();
+    await page.getByLabel("Your ZIP code").waitFor();
+    expect(new URL(page.url()).search).toBe("");
   });
 
   it("finishes in a browser that keeps nothing: Square opens beside the booking, and a lost page explains itself", async () => {

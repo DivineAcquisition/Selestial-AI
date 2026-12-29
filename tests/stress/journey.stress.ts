@@ -335,6 +335,38 @@ describe("a company that sells every newer offer", () => {
 });
 
 describe("a page whose own code never arrives", () => {
+  it("comes back by itself, or with one press, whichever piece of it is lost once", async () => {
+    map();
+    const first = await w.open();
+    const scripts = new Set<string>();
+    first.page.on("request", (request) => { if (request.resourceType() === "script" && request.url().includes("/_next/static/")) scripts.add(request.url()); });
+    await first.page.goto(address(nova));
+    await enterZip(first.page, "02108");
+    await contact(first.page, ["Every", "Piece"]);
+    await range(first.page);
+    await first.page.waitForTimeout(1_000);
+    expect(scripts.size).toBeGreaterThan(5);
+    const kept = await first.context.storageState();
+    const bad = await crowd([...scripts], 6, async (lost) => {
+      const { page, context } = await w.open({ viewport: PHONE });
+      await context.addInitScript((items) => { for (const { name, value } of items) if (!localStorage.getItem(name)) localStorage.setItem(name, value); }, kept.origins[0]?.localStorage ?? []);
+      let left = 1;
+      await context.route(lost, (route) => (left-- > 0 ? route.abort() : route.fallback()));
+      await page.goto(address(nova));
+      const again = page.getByRole("button", { name: /^Reload the page/ });
+      for (let i = 0; i < 60 && (await screen(page).catch(() => "loading")) !== "size"; i += 1) {
+        if (await again.isVisible().catch(() => false)) await again.click({ timeout: 1_000 }).catch(() => undefined);
+        await page.waitForTimeout(500);
+      }
+      expect(await screen(page)).toBe("size");
+      expect(await page.locator("body").innerText()).not.toContain("Selestial support");
+      await context.close();
+    });
+    expect(bad).toEqual([]);
+    // What the browser says about a piece it couldn't load is what this check is about.
+    w.problems.splice(0, w.problems.length, ...w.problems.filter((words) => !/ChunkLoadError|Failed to load chunk/.test(words)));
+  }, 300_000);
+
   it("shows a way to load it again, and keeps what was typed", async () => {
     map();
     const { page, context } = await w.open({ viewport: PHONE });
