@@ -10,6 +10,7 @@ import { DEFAULT_SMS_QUIET, SMS_CATEGORIES, preferenceView, smsOn } from "../../
 import { entitlementsOf } from "../../convex/lib/billing/entitlements";
 import { CHAT_MODELS, DEFAULT_CHAT_MODEL, MAKER_NAMES } from "../../convex/lib/ai/chatModels";
 import { healthOf, noticeOf } from "../../convex/lib/integrationHealth";
+import { standing, type DealFacts } from "../../convex/lib/sales/board";
 import type { IntegrationId } from "../../convex/lib/integrations";
 
 export const NOW = Date.UTC(2026, 11, 14, 15, 0); // Monday 9:00 in Chicago
@@ -241,20 +242,29 @@ const integrationsOverview = {
 };
 
 // Sales › Pipeline (convex/pipeline.ts list): invented deals across every stage. Estimates are in cents.
-const deal = (n: number, title: string, segment: string, stage: string, extra: Record<string, unknown> = {}) => ({
+// Each deal stands where the server's own rule puts it (convex/lib/sales/board.ts): `facts` is what happened to it.
+const deal = (n: number, title: string, segment: DealFacts["segment"], stage: DealFacts["stage"], extra: Record<string, unknown> = {}, facts: Partial<DealFacts> = {}) => ({
   _id: id("opp", n), title, segment, stage, milestone: null, milestoneWords: null, customer: title.split(",")[0], owner: "Rae Owner",
-  nextAction: null, nextActionAt: null, estimateCents: null, followUps: "on", source: "Website", draftId: null, agent: true, nextBy: null, updatedAt: NOW - n * HOUR, ...extra,
+  nextAction: null, nextActionAt: null, estimateCents: null, followUps: "on", source: "Website", draftId: null, agent: true, nextBy: null, updatedAt: NOW - n * HOUR,
+  ...standing({ segment, stage, milestone: extra.milestone as DealFacts["milestone"], ...facts }), walkthroughAt: null, stillNeeded: [], ...extra,
 });
+const byPerson = { agent: false, owner: "Jo Park" };
 const pipelineList = {
   opportunities: [
     deal(1, "Priya Shah, biweekly home clean", "residential", "quoting", { milestone: "quote_sent", milestoneWords: "Quote sent", estimateCents: 16400, nextAction: "Follow up if no reply", nextActionAt: NOW + 20 * HOUR, nextBy: "Sales" }),
-    deal(2, "Northwind Offices, 3 floors", "office", "quoting", { milestone: "proposal_sent", milestoneWords: "Proposal sent", estimateCents: 420000, nextAction: "Call if no answer by Friday", nextActionAt: NOW + 4 * 24 * HOUR, agent: false, owner: "Jo Park" }),
+    deal(2, "Northwind Offices, 3 floors", "office", "quoting", { milestone: "proposal_sent", milestoneWords: "Proposal sent", estimateCents: 420000, nextAction: "Call if no answer by Friday", nextActionAt: NOW + 96 * HOUR, ...byPerson }, { offer: "sent" }),
     deal(3, "Dana Reed, move-out clean", "residential", "qualifying", { nextAction: "Ask for square footage", nextActionAt: NOW + 2 * HOUR, nextBy: "Sales" }),
     deal(4, "Lakeview Dental Group, weekly", "commercial", "new", { source: "Phone", nextAction: "Call to qualify", nextActionAt: NOW - 3 * HOUR, agent: false }),
     deal(5, "Harbor Lofts unit 4B, turnovers", "str", "new", { source: "Referral", nextAction: "Reply with turnover checklist", nextActionAt: NOW + 6 * HOUR }),
     deal(6, "Marcus Reed, standard clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 14000 }),
     deal(7, "Okafor household, deep clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 26000 }),
     deal(8, "Elm Street duplex", "residential", "lost", { estimateCents: 18000, followUps: "paused" }),
+    deal(9, "Riverside Church, hall and offices", "commercial", "qualifying", { walkthroughAt: NOW + 48 * HOUR, nextAction: "Bring the floor plan", ...byPerson }, { walkthrough: "open" }),
+    deal(10, "Bluebird Daycare, nightly", "commercial", "quoting", { milestone: "pricing_pending", milestoneWords: "Pricing pending", estimateCents: 240000, nextAction: "Choose the price", nextActionAt: NOW + 24 * HOUR, ...byPerson }, { walkthrough: "done" }),
+    deal(11, "Atlas Fitness, 5 nights", "commercial", "quoting", { milestone: "changes_requested", milestoneWords: "Changes requested", estimateCents: 310000, followUps: "paused", nextAction: "Send a version with 3 nights", nextActionAt: NOW + 24 * HOUR, ...byPerson }, { offer: "changes" }),
+    deal(12, "Summit Law, 2 floors", "office", "quoting", { milestone: "agreement_pending", milestoneWords: "Agreement pending", estimateCents: 285000, nextAction: "Wait for their signature", ...byPerson }, { offer: "accepted" }),
+    deal(13, "Harbor View HOA, lobby and gym", "commercial", "quoting", { milestone: "agreement_pending", milestoneWords: "Agreement pending", estimateCents: 190000, stillNeeded: ["access", "a first day"], nextAction: "Collect the fob", ...byPerson }, { offer: "accepted", signed: true }),
+    deal(14, "Pine Street Clinic, weeknights", "commercial", "won", { milestoneWords: "Service started", estimateCents: 260000, ...byPerson }),
   ],
   last30: { quotes: 12, proposalsSent: 4, proposalsAccepted: 2, bookingsConfirmed: 9, bookingsWaiting: 3 },
 };
