@@ -13,6 +13,7 @@ import { fakeStripe } from "../tests/fakeStripe";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { setAutumnTransportForTests } from "./lib/billing/autumn";
 import { NOT_ALLOWED } from "./lib/errors";
 import { setStripeTransportForTests, signForTests } from "./lib/finance/stripe";
 
@@ -348,6 +349,54 @@ describe("cancellation and retention offers", () => {
     expect((await view(s, flowId)).detail).toEqual({ question: "What wasn’t working reliably?", answer: "Texts to cleaners went out twice." });
     expect(flow.plan.endsAt).toBeNull();
     expect(await notices(t, s.companyId, "cancel_scheduled")).toHaveLength(0);
+  });
+
+  it("a cancellation or a reactivation billing made without answering is read back as made, never as failed", async () => {
+    const t = start();
+    const s = await subscribed(t);
+    const flowId = await open(s);
+    await s.as.mutation(api.cancellation.answer, { companyId: s.companyId, flowId, step: "reason", code: "not_reliable" });
+    billing.state.loseAnswer.push("/v1/billing.update");
+    await s.as.mutation(api.billing.cancelPlan, { companyId: s.companyId, flowId });
+    await settle(t);
+    const flow = await view(s, flowId);
+    expect(flow).toMatchObject({ outcome: "canceled", plan: { endsAt: expect.any(Number) } });
+    expect(flow.cancel).toMatchObject({ stage: "done", problem: null });
+    expect(await notices(t, s.companyId, "cancel_scheduled")).toHaveLength(1);
+
+    billing.state.loseAnswer.push("/v1/billing.update");
+    const kept = await s.as.mutation(api.billing.resumePlan, { companyId: s.companyId });
+    await settle(t);
+    expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId: kept })).toMatchObject({ stage: "done", problem: null });
+    expect(await notices(t, s.companyId, "reactivated")).toHaveLength(1);
+
+    // Billing never got this one: it says so, and the plan goes on.
+    billing.state.failOnce.push("/v1/billing.update");
+    const lost = await s.as.mutation(api.billing.cancelPlan, { companyId: s.companyId });
+    await settle(t);
+    expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId: lost })).toMatchObject({ stage: "failed", problem: expect.stringMatching(/could not be reached/) });
+    expect(await t.run(async (ctx) => (await ctx.db.query("billingAccounts").first())!.subscription.endsAt)).toBeNull();
+  });
+
+  it("a cancellation nobody can confirm yet says so, and the plan shows what billing has once it answers", async () => {
+    const t = start();
+    const s = await subscribed(t);
+    billing.state.loseAnswer.push("/v1/billing.update");
+    const intentId = await s.as.mutation(api.billing.cancelPlan, { companyId: s.companyId });
+    // Billing took the change, and stops answering before it can be read back.
+    const update = billing.fetch;
+    setAutumnTransportForTests((async (input: string, init?: RequestInit) => {
+      const answer = update(input, init);
+      if (String(input).endsWith("/v1/billing.update")) billing.state.outage = "server";
+      return answer;
+    }) as typeof fetch);
+    await t.finishInProgressScheduledFunctions();
+    vi.runOnlyPendingTimers();
+    await t.finishInProgressScheduledFunctions();
+    expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId })).toMatchObject({ stage: "failed", problem: expect.stringMatching(/we don’t know yet whether this went through/) });
+    billing.state.outage = "none";
+    await settle(t);
+    expect(await t.run(async (ctx) => (await ctx.db.query("billingAccounts").first())!.subscription.endsAt)).toEqual(expect.any(Number));
   });
 
   it("ends access at the period end with one notice, after one cancellation notice", async () => {

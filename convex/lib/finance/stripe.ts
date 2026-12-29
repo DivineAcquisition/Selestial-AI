@@ -14,6 +14,9 @@
  *               happened. The caller marks the record "checking" and asks again with the SAME
  *               Idempotency-Key, which Stripe answers with the original result for 24 hours, or looks
  *               the object up. A write is never retried under a new key.
+ *               `asked`: Stripe answered 409, or that the key was already used with other words (the customer's
+ *               email or the company's name changed between two tries). It has this request from an earlier try,
+ *               done or still being done, so it is never a refusal: the object is looked up by its own mark.
  *
  * Settings on the Convex deployment: STRIPE_SECRET_KEY (sk_test_… or sk_live_…, or a restricted rk_
  * key), STRIPE_PUBLISHABLE_KEY (pk_…, for the pay page) and STRIPE_CONNECT_WEBHOOK_SECRET (whsec_… of
@@ -57,7 +60,8 @@ export function setStripeTransportForTests(next: typeof fetch | null): void {
 export type Answer<T> =
   | { kind: "ok"; data: T }
   | { kind: "refused"; status: number; code: string | null; message: string; /** On a declined card: the bank's reason, the network's advice, and the payment Stripe made for it. */ declineCode?: string; adviceCode?: string; intentId?: string }
-  | { kind: "unavailable"; status: number | null; message: string };
+  /** `asked`: Stripe has this request from an earlier try, so it is never a refusal. */
+  | { kind: "unavailable"; status: number | null; message: string; asked?: true };
 
 type Params = Record<string, unknown>;
 
@@ -113,8 +117,10 @@ async function call<T>(method: "GET" | "POST" | "DELETE", path: string, params: 
   let code: string | null = null;
   let message = "Stripe declined the request.";
   const more: { declineCode?: string; adviceCode?: string; intentId?: string } = {};
+  let asked = response.status === 409;
   try {
-    const parsed = (await response.json()) as { error?: { code?: unknown; message?: unknown; decline_code?: unknown; advice_code?: unknown; payment_intent?: { id?: unknown } } };
+    const parsed = (await response.json()) as { error?: { type?: unknown; code?: unknown; message?: unknown; decline_code?: unknown; advice_code?: unknown; payment_intent?: { id?: unknown } } };
+    if (parsed.error?.type === "idempotency_error") asked = true;
     if (typeof parsed.error?.code === "string") code = parsed.error.code.slice(0, 80);
     if (typeof parsed.error?.message === "string") message = parsed.error.message.slice(0, 300);
     if (typeof parsed.error?.decline_code === "string") more.declineCode = parsed.error.decline_code.slice(0, 80);
@@ -123,6 +129,7 @@ async function call<T>(method: "GET" | "POST" | "DELETE", path: string, params: 
   } catch {
     // Keep the plain words.
   }
+  if (asked) return { kind: "unavailable", status: response.status, message: "Stripe already has this request from an earlier try.", asked };
   return { kind: "refused", status: response.status, code, message, ...more };
 }
 
@@ -421,6 +428,7 @@ export type RawPaymentIntent = {
         balance_transaction?: string | { fee?: number } | null;
         payment_method_details?: { type?: string; card?: { brand?: string; last4?: string; /** Seconds. Until when a hold can be captured. */ capture_before?: number | null } | null; us_bank_account?: { bank_name?: string | null; last4?: string | null } | null } | null;
         disputed?: boolean;
+        amount_refunded?: number | null;
       }
     | null;
 };
@@ -490,18 +498,23 @@ export function listTransfersByGroup(payoutId: string) {
   return call<{ data: { id: string; amount: number; reversed?: boolean }[] }>("GET", "/v1/transfers", { transfer_group: payoutId, limit: 3 });
 }
 
+const CHARGE_UNREAD = "Stripe could not say which invoice a charge paid.";
+
 /**
  * The plan invoice a charge on Selestial's own account paid. Older API versions put it on the charge; newer ones
- * only link it through the invoice payment of the charge's payment intent. Null when neither names one.
+ * only link it through the invoice payment of the charge's payment intent. Null when neither names one. Stripe not
+ * answering is thrown, never taken for "none": the webhook that asked then fails, and Stripe sends its event again.
  */
 export async function invoiceOfCharge(chargeId: string, paymentIntentId?: string): Promise<string | null> {
   const charge = await call<{ id: string; invoice?: string | { id?: string } | null; payment_intent?: string | null }>("GET", `/v1/charges/${encodeURIComponent(chargeId)}`, {});
+  if (charge.kind === "unavailable") throw new Error(CHARGE_UNREAD);
   if (charge.kind !== "ok") return null;
   const direct = typeof charge.data.invoice === "string" ? charge.data.invoice : (charge.data.invoice?.id ?? null);
   if (direct) return direct;
   const intent = paymentIntentId ?? charge.data.payment_intent ?? null;
   if (!intent) return null;
   const payments = await call<{ data: { invoice?: string | { id?: string } | null }[] }>("GET", "/v1/invoice_payments", { payment: { type: "payment_intent", payment_intent: intent }, limit: 1 });
+  if (payments.kind === "unavailable") throw new Error(CHARGE_UNREAD);
   if (payments.kind !== "ok") return null;
   const row = payments.data.data[0]?.invoice;
   return typeof row === "string" ? row : (row?.id ?? null);
@@ -705,6 +718,8 @@ export type PaymentFacts = {
   method: "card" | "bank_debit";
   problem?: string;
   disputed: boolean;
+  /** What Stripe has given back on the charge so far, wherever the refund was made. */
+  refundedCents?: number;
   /** What Stripe saved the card as, when the payment was made to save one. */
   savedAs?: { customerId: string; paymentMethodId: string };
 };
@@ -743,7 +758,7 @@ export function paymentFacts(intent: RawPaymentIntent): PaymentFacts {
     default:
       status = "awaiting_customer";
   }
-  return { status, receivedCents: intent.amount_received ?? 0, feeCents: typeof fee === "number" ? fee : undefined, methodLabel, method, problem: status === "failed" ? failure : undefined, disputed: charge?.disputed === true, ...(status === "succeeded" && idIn(intent.customer) && idIn(intent.payment_method) ? { savedAs: { customerId: idIn(intent.customer)!, paymentMethodId: idIn(intent.payment_method)! } } : {}) };
+  return { status, receivedCents: intent.amount_received ?? 0, feeCents: typeof fee === "number" ? fee : undefined, methodLabel, method, problem: status === "failed" ? failure : undefined, disputed: charge?.disputed === true, ...(typeof charge?.amount_refunded === "number" && charge.amount_refunded > 0 ? { refundedCents: charge.amount_refunded } : {}), ...(status === "succeeded" && idIn(intent.customer) && idIn(intent.payment_method) ? { savedAs: { customerId: idIn(intent.customer)!, paymentMethodId: idIn(intent.payment_method)! } } : {}) };
 }
 
 /** What Stripe says about a hold, in Selestial's words. Everything a hold's record is decided from comes through here. */

@@ -26,15 +26,20 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
   const turnover = useMutation(api.proposals.scheduleTurnover);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // One step at a time: a second press while the first is being saved does nothing.
+  const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<Record<string, { date: string; time: string; deadline: string }>>({});
   if (data === undefined) return <Skeleton className="h-[60vh] rounded-2xl" />;
   const { setup, agreement } = data;
   const run = (work: () => Promise<string>) => {
+    if (busy) return;
+    setBusy(true);
     setError(null);
     setDone(null);
     work()
       .then(setDone)
-      .catch((caught: unknown) => setError(messageOf(caught)));
+      .catch((caught: unknown) => setError(messageOf(caught)))
+      .finally(() => setBusy(false));
   };
   const minutes = (time: string) => {
     const [h, m] = time.split(":").map(Number);
@@ -57,7 +62,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
           </ul>
           <div className="mt-3 flex gap-2">
             {!agreement ? (
-              <Button size="sm" onClick={() => run(async () => (await prepare({ companyId, setupId }), "Agreement prepared. Review, approve and send it for signature."))}>
+              <Button size="sm" disabled={busy} onClick={() => run(async () => (await prepare({ companyId, setupId }), "Agreement prepared. Review, approve and send it for signature."))}>
                 Prepare agreement
               </Button>
             ) : (
@@ -72,7 +77,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
             <ReadyLine label="Invoice terms" state={setup.billing === "done" ? "done" : "waiting"} detail={data.content ? `${data.content.terms.invoiceFrequency}${data.content.terms.netDays !== null ? (data.content.terms.fixedFee ? ` Each invoice is due in ${data.content.terms.netDays} days` : `, due in ${data.content.terms.netDays} days`) : ""}.` : null} />
           </ul>
           <div className="mt-3">
-            <Button size="sm" variant={setup.billing === "done" ? "outline" : "primary"} onClick={() => run(async () => (await mark({ companyId, setupId, step: "billing", done: setup.billing !== "done" }), "Billing updated."))}>
+            <Button size="sm" variant={setup.billing === "done" ? "outline" : "primary"} disabled={busy} onClick={() => run(async () => (await mark({ companyId, setupId, step: "billing", done: setup.billing !== "done" }), "Billing updated."))}>
               {setup.billing === "done" ? "Mark not set up" : "Billing contact and terms confirmed"}
             </Button>
           </div>
@@ -103,7 +108,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
                   <ReadyLine label="Schedule" state={site.schedule === "done" ? "done" : site.ready ? "waiting" : "blocked"} detail={site.schedule === "done" ? (site.perTurnover ? "Turnovers are being booked." : "Recurring service started.") : site.blockers.join(" ") || "Ready to start."} />
                 </ul>
                 <div className="flex flex-wrap items-end gap-2">
-                  <Button size="sm" variant="outline" onClick={() => run(async () => (await mark({ companyId, setupId, step: "access", siteKey: site.key, done: site.access !== "done" }), "Access updated."))}>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => run(async () => (await mark({ companyId, setupId, step: "access", siteKey: site.key, done: site.access !== "done" }), "Access updated."))}>
                     {site.access === "done" ? "Access not confirmed" : "Access confirmed"}
                   </Button>
                   {!site.plan ? (
@@ -124,7 +129,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
                       ) : null}
                       <Button
                         size="sm"
-                        disabled={!site.ready || !f.date}
+                        disabled={busy || !site.ready || !f.date}
                         onClick={() =>
                           run(async () => {
                             if (site.perTurnover) {

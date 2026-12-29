@@ -225,12 +225,30 @@ export const hourly = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())), at: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ digests: number; reminders: number }> => {
     const now = args.at ?? Date.now();
-    let digests = 0;
-    let reminders = 0;
     const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: 50 });
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.notifications.hourly, { cursor: page.continueCursor, at: now });
-    for (const company of page.page) {
-      if (company.suspendedAt !== undefined) continue;
+    const companyIds = page.page.map((company) => company._id);
+    if (!companyIds.length) return { digests: 0, reminders: 0 };
+    try {
+      return await ctx.runMutation(internal.notifications.hourlyFor, { companyIds, at: now });
+    } catch {
+      // One company's trouble stays its own: each is tried again in a step of its own, where its error is seen.
+      for (const companyId of companyIds) await ctx.scheduler.runAfter(0, internal.notifications.hourlyFor, { companyIds: [companyId], at: now });
+      return { digests: 0, reminders: 0 };
+    }
+  },
+});
+
+/** These companies' weekly summary, if it is time for it, and their approvals about to run out. */
+export const hourlyFor = internalMutation({
+  args: { companyIds: v.array(v.id("companies")), at: v.number() },
+  handler: async (ctx, args): Promise<{ digests: number; reminders: number }> => {
+    const now = args.at;
+    let digests = 0;
+    let reminders = 0;
+    for (const companyId of args.companyIds) {
+      const company = await ctx.db.get(companyId);
+      if (!company || company.suspendedAt !== undefined) continue;
       const local = localParts(now, company.timezone);
       // Monday, 7:00 to 7:59 company time.
       if (local.weekday === 1 && Math.floor(local.minute / 60) === 7) {

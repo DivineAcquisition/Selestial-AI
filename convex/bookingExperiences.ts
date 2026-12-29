@@ -28,6 +28,7 @@ import { VARIABLE_BY_KEY } from "./lib/agreements/variables";
 import { allow } from "./lib/rateLimit";
 import { canEmail } from "./lib/booking/mailbox";
 import { queueBookingMessage } from "./lib/booking/messages";
+import { messageByKey } from "./lib/messaging/outbox";
 import { blockersOf, catalogOf, FIX_LINKS, readiness, offerNotes } from "./lib/booking/readiness";
 import { capabilitiesValidator } from "./lib/booking/capabilities";
 import { bookingAgreementValidator, paymentPolicyValidator, referralRuleValidator, sameDayValidator } from "./lib/booking/schema";
@@ -905,11 +906,15 @@ export const sendRecovery = managerMutation({
       if (!existing) return { status: "not_sent" as const, problem: "Reminders to finish a booking count as marketing email, and this person hasn't given permission for it, so nothing was sent." };
       await ctx.db.patch(session._id, { customerId: existing._id });
     }
-    const message = await queueBookingMessage(ctx, { sessionId: session._id, purpose: "booking_recovery", dedupeKey: `booking:${session._id}:recovery`, actor: byMember(ctx) });
+    // One refused before (no permission yet, say) never went: once that is put right it can be sent, under a key of its own.
+    const key = `booking:${session._id}:recovery`;
+    const refused = (await messageByKey(ctx, ctx.companyId, key))?.status === "not_sent";
+    const message = await queueBookingMessage(ctx, { sessionId: session._id, purpose: "booking_recovery", dedupeKey: refused ? `${key}:${Date.now()}` : key, actor: byMember(ctx) });
+    if (!message || message.status === "not_sent") return { status: "not_sent" as const, problem: message?.problem ?? null };
     // Counts as a change, so a reminder waiting for quiet hours to end is not dropped by the stale sweep (platform review P2-079).
     await ctx.db.patch(session._id, { recoveryOfferedAt: Date.now(), updatedAt: Date.now() });
     await funnel(ctx, (await ctx.db.get(session._id))!, "recovery_offered");
-    return { status: message?.status ?? "not_sent", problem: message?.problem ?? null };
+    return { status: message.status, problem: message.problem ?? null };
   },
 });
 

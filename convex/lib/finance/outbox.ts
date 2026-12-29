@@ -147,6 +147,9 @@ async function protectionClaim(ctx: MutationCtx, message: Doc<"messages">, invoi
   return url ? { url } : { problem: "Private links aren't set up, so there was no link to send." };
 }
 
+/** How a message approved from Finance's drafts is named (convex/financeMessages.ts). */
+export const FINANCE_DRAFT = "finance:";
+
 /**
  * At the moment of sending: the invoice must still be one this message is true about, and the pay link
  * is made now. Returns words for why it can't go, or what to send and as whom.
@@ -167,6 +170,11 @@ export async function customerClaim(
   }
   const protection = message.purpose === "payment_protection" ? await protectionClaim(ctx, message, invoice) : null;
   if (protection && "problem" in protection) return protection;
+  // The Owner approved these words for one amount and one due date. While they waited, a payment, a credit or a new date can
+  // make them wrong, so they don't go: the Owner sees why, and reviews a new message.
+  const draftId = message.dedupeKey.startsWith(FINANCE_DRAFT) ? ctx.db.normalizeId("financeMessages", message.dedupeKey.slice(FINANCE_DRAFT.length)) : null;
+  const draft = draftId ? await ctx.db.get(draftId) : null;
+  if (draft && (draft.basis.requestedCents !== amountRequested(invoice) || draft.basis.dueAt !== (invoice.dueAt ?? null))) return { problem: "What's owed changed after this was approved and before it went, so it wasn't sent. Prepare a new one to send the right amount." };
   const token = await payToken(invoice);
   if (message.body.includes("{link}") && !token) return { problem: "Pay links aren't set up, so there was no link to send." };
   const body = (token ? message.body.replaceAll("{link}", payUrl(token)) : message.body).replaceAll("{protect}", protection?.url ?? "");

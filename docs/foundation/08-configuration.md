@@ -290,6 +290,8 @@ the code has a safe default.
 |---|---|---|---|
 | `STRIPE_SECRET_KEY` | Selestial's Stripe platform key (Connect) | Secret | Prod `sk_live_`; test backend `sk_test_` (live keys are ignored there) |
 | `STRIPE_PUBLISHABLE_KEY` | Served by Convex to the pay page | Public | Prod; test `pk_test_` |
+| `CONNECT_PAY_KEY` | Contractor pay's own Stripe account (docs/finance/connect-pay.md). Never the key above, and live only from a different Stripe account | Secret | Unset: off |
+| `CONNECT_PAY_COMPANIES`, `CONNECT_PAY_SEND`, `CONNECT_PAY_LIVE_URL`, `CONNECT_PAY_MAX_RUN_CENTS` | Who contractor pay is open to, its on switch, the one deployment for real money, and the most one run can charge | Setting | Unset: off |
 | `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` | Verify Stripe webhooks | Secret | Per backend |
 | `BOOKING_AUTOMATIC_CHARGES` | `live` lets companies' live Stripe accounts save and charge a customer's card with their permission (docs/booking/00-architecture.md, section 13). Anything else: test accounts only | Setting | Optional; unset until it was checked against Stripe |
 | `PAYMENT_HOLDS` | Card holds before a visit (docs/finance/payment-protection.md). `test`: companies on Stripe test accounts. `live`: live accounts too, and only with `BOOKING_AUTOMATIC_CHARGES=live`. Unset: off everywhere | Setting | Optional; unset until the sandbox step in that document is done |

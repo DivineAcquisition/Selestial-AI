@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { company, NOW, refusal, start, withLinkSecret } from "../tests/harness";
 import { publish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { blankSpec } from "./lib/services/spec";
 
 const DAY = 86_400_000;
 
-async function setup() {
-  const t = start();
+async function setup(limits = false) {
+  const t = start(limits);
   const owner = await company(t, "owner-a", "Alpha Cleaning");
   const { as, companyId } = owner;
   const board = async (id: Id<"salesOpportunities">) => (await as.query(api.pipeline.list, { companyId })).opportunities.find((row) => row._id === id)!;
@@ -29,6 +29,34 @@ describe("the pipelines people see", () => {
     vi.setSystemTime(NOW);
   });
   afterEach(() => vi.useRealTimers());
+
+  it("keep a deal under way however many others came and went since, under Convex's limits", async () => {
+    const { t, as, companyId, board } = await setup(true);
+    const waiting = await as.mutation(api.pipeline.create, { companyId, title: "Northwind Offices, 3 floors", segment: "office" });
+    /** Deals like that one, each with a client and a workspace of its own, changed after it. */
+    const more = async (count: number, stage: "new" | "lost") => {
+      for (let from = 0; from < count; from += 100)
+        await t.run(async (ctx) => {
+          const like = Object.fromEntries(Object.entries((await ctx.db.get(waiting))!).filter(([name]) => name !== "_id" && name !== "_creationTime")) as Omit<Doc<"salesOpportunities">, "_id" | "_creationTime">;
+          for (let i = from; i < Math.min(from + 100, count); i += 1) {
+            const at = NOW + (i + 1) * 1000;
+            const customerId = await ctx.db.insert("customers", { companyId, name: `Client ${stage} ${i}`, kind: "home", status: "active", createdAt: at });
+            const opportunityId = await ctx.db.insert("salesOpportunities", { ...like, title: `Deal ${i}`, customerId, stage, createdAt: at, updatedAt: at });
+            await ctx.db.insert("salesDrafts", { companyId, mode: "booking", segment: "residential", bookingKind: "one_time", opportunityId, customerId, body: {}, revision: 1, status: "open", createdAt: at, updatedAt: at });
+          }
+        });
+    };
+    await more(320, "lost");
+    expect(await board(waiting)).toMatchObject({ place: "new", title: "Northwind Offices, 3 floors" });
+    await more(499, "new");
+    const full = await as.query(api.pipeline.list, { companyId });
+    expect(full.opportunities).toHaveLength(500 + 300);
+    expect(full.more).toBeNull();
+    expect(full.opportunities.at(-1)!._id).toBe(waiting);
+    // One more than the board holds: it says so instead of leaving one out in silence.
+    await as.mutation(api.pipeline.create, { companyId, title: "One more", segment: "office" });
+    expect((await as.query(api.pipeline.list, { companyId })).more).toBe(500);
+  }, 60_000);
 
   it("take an office from a question to its first shift, each stage from what happened", async () => {
     await withLinkSecret(async () => {

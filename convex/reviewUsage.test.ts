@@ -176,6 +176,27 @@ describe("Usage metering and message billing", () => {
     expect(autumnLeft(s)).toBe(0);
   });
 
+  it.each(["at once", "bought before Stripe's id was kept"])("takes them back by the id Stripe gives that invoice, which isn't the one Autumn gives it (%s)", async (when) => {
+    const s = await billed(0);
+    const intentId = await s.as.mutation(api.messagingFunds.startTopUp, { companyId: s.companyId, cents: 2_500 });
+    await settleAll(s.t);
+    await s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId });
+    await settleAll(s.t);
+    const invoice = billing.customerFor(`company_${s.companyId}`).invoices.at(-1)!;
+    expect(invoice.stripe_id).not.toBe(invoice.id);
+    if (when !== "at once") {
+      await s.t.run(async (ctx) => {
+        const row = (await ctx.db.query("messagingTopUps").first())!;
+        await ctx.db.patch(row._id, { stripeInvoiceId: undefined });
+      });
+      await s.t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    }
+    for (const eventId of ["evt_refund_stripe", "evt_refund_stripe"]) await s.t.mutation(internal.messagingFunds.paymentEventReceived, { invoiceId: invoice.stripe_id!, eventId, kind: "refund", cents: 2_500 });
+    await settleAll(s.t);
+    expect(autumnLeft(s)).toBe(0);
+    expect(await s.t.run((ctx) => ctx.db.query("messagingTopUps").collect())).toMatchObject([{ status: "refunded", clawedBack: 250_000 }]);
+  });
+
   it("tells the Owner messages wait for funds, even after a limit hold was reported the same day", async () => {
     process.env.EMAIL_PROVIDER = "mock";
     mockEmailOutbox.length = 0;

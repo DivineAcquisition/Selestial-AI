@@ -318,6 +318,25 @@ describe("T11: lost answers and repeated notices", () => {
     expect((await tasks(b)).map((task) => task.key)).toEqual([`hold-taken:${hold._id}`]);
   });
 
+  it("never asks the customer for what the bank still holds, and asks once it doesn't", async () => {
+    const b = await held();
+    await b.to(b.startsAt);
+    stripe.state.holds.captureRefused = "This charge exceeds your transaction limit.";
+    await finishVisit(b);
+    for (let i = 0; i < 3; i += 1) await b.soon();
+    // Closed and reviewed, with the money still held: closing a visit asks for the rest of a deposit, but not this one.
+    expect(await b.hold()).toMatchObject({ block: { reason: "collect_refused" } });
+    expect((await b.invoice()).balanceRequestedAt).toBeUndefined();
+    const drafts = () => b.t.run((ctx) => ctx.db.query("financeMessages").collect());
+    expect(await drafts()).toEqual([]);
+    stripe.state.holds.captureRefused = null;
+    await b.c.as.mutation(api.paymentHolds.release, { companyId: b.c.companyId, holdId: (await b.hold())!._id, reason: "They pay by link.", askByLink: true });
+    for (let i = 0; i < 3; i += 1) await b.soon();
+    expect((await b.invoice()).balanceRequestedAt).toEqual(expect.any(Number));
+    expect(amountRequested(await b.invoice())).toBe(22500);
+    expect((await drafts()).length).toBeLessThanOrEqual(1);
+  });
+
   it("asks a person when Stripe refuses to collect, and doesn't keep trying", async () => {
     const b = await held();
     await b.to(b.startsAt);

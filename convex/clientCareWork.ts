@@ -228,14 +228,14 @@ export const sweep = internalMutation({
 
 /** The rest of one list, after the row at `after` (its queuedAt or nextCheckAt). */
 export const sweepFrom = internalMutation({
-  args: { list: v.union(v.literal("running"), v.literal("queued"), v.literal("checks")), after: v.number(), now: v.number() },
-  handler: async (ctx, args) => ({ done: await sweepList(ctx, args.list, args.now, args.after) }),
+  args: { list: v.union(v.literal("running"), v.literal("queued"), v.literal("checks")), after: v.number(), afterCreation: v.optional(v.number()), now: v.number() },
+  handler: async (ctx, args) => ({ done: await sweepList(ctx, args.list, args.now, { at: args.after, creation: args.afterCreation ?? 0 }) }),
 });
 
 const READ_CAP = 1000;
 const BUDGET = { running: 100, queued: 100, checks: 50 } as const;
 
-async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks", now: number, after: number | null): Promise<number> {
+async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks", now: number, from: { at: number; creation: number } | null): Promise<number> {
   const companies = new Map<string, Doc<"companies"> | null>();
   const companyOf = async (id: Id<"companies">) => {
     if (!companies.has(id)) companies.set(id, await ctx.db.get(id));
@@ -244,14 +244,18 @@ async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks"
   const stopped = (company: Doc<"companies"> | null, suspendedToo: boolean) => !company || company.pausedAgents.includes("customer-care") || (suspendedToo && company.suspendedAt !== undefined);
   let read = 0;
   let done = 0;
-  const more = async (at: number) => {
-    await ctx.scheduler.runAfter(0, internal.clientCareWork.sweepFrom, { list, after: at, now });
+  // A step that stops carries on from the row it did not reach, that row included. Starting after its time skipped it, and
+  // with the same paused companies' rows ahead of it every time, it was never looked at.
+  const more = async (at: number, creation: number) => {
+    await ctx.scheduler.runAfter(0, internal.clientCareWork.sweepFrom, { list, after: at, afterCreation: creation, now });
   };
+  const passed = (at: number, creation: number) => from !== null && at === from.at && creation < from.creation;
   if (list === "checks") {
-    const rows = ctx.db.query("careRequests").withIndex("by_check", (q) => q.gt("nextCheckAt", after ?? 0).lte("nextCheckAt", now));
+    const rows = ctx.db.query("careRequests").withIndex("by_check", (q) => (from === null ? q.gt("nextCheckAt", 0) : q.gte("nextCheckAt", from.at)).lte("nextCheckAt", now));
     for await (const request of rows) {
+      if (passed(request.nextCheckAt!, request._creationTime)) continue;
       if (++read > READ_CAP) {
-        await more(request.nextCheckAt!);
+        await more(request.nextCheckAt!, request._creationTime);
         break;
       }
       if (stopped(await companyOf(request.companyId), true)) continue;
@@ -262,12 +266,13 @@ async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks"
   }
   const rows = ctx.db.query("careRuns").withIndex("by_status_queued", (q) => {
     const status = q.eq("status", list);
-    const from = after === null ? status : status.gt("queuedAt", after);
-    return list === "queued" ? from.lt("queuedAt", now - 2 * MINUTE) : from;
+    const onward = from === null ? status : status.gte("queuedAt", from.at);
+    return list === "queued" ? onward.lt("queuedAt", now - 2 * MINUTE) : onward;
   });
   for await (const run of rows) {
+    if (passed(run.queuedAt, run._creationTime)) continue;
     if (++read > READ_CAP) {
-      await more(run.queuedAt);
+      await more(run.queuedAt, run._creationTime);
       break;
     }
     if (list === "running") {

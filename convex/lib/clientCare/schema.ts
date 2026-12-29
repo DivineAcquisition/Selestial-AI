@@ -100,6 +100,8 @@ export const pendingValidator = v.object({
   /** After this, the question is followed up once, then handed to a person. */
   expiresAt: v.number(),
   reminded: v.boolean(),
+  /** How many times it was asked again because their answer couldn't be read. A person takes it after once. */
+  again: v.optional(v.number()),
 });
 export type Pending = typeof pendingValidator.type;
 

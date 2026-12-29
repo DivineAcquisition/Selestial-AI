@@ -69,7 +69,7 @@ function declines(text: string): boolean {
 }
 
 /** A yes with nothing attached. "Yes, but not the windows" and "can you do $100" are answers a person has to read. */
-function accepts(text: string): boolean {
+export function accepts(text: string): boolean {
   const words = plainQuotes(text).replace(/\b(?:not|don't|can't|won't)\s+(?:\w+\s+){0,3}(?:go ahead|book|schedule)\b/gi, " ");
   return ACCEPT.test(words) && !/\b(?:but|only if|if you|as long as|except|without)\b|\$\s?\d/i.test(words);
 }

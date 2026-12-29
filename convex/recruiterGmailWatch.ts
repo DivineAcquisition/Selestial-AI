@@ -75,16 +75,20 @@ export const notified = internalMutation({
 
 /** Daily: renew each Gmail inbox's watch before it lapses (Gmail's last seven days). */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { cursor: v.optional(v.string()), renewed: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
     if (!pubsubTopic()) return 0;
-    const rows = await ctx.db.query("mailboxConnections").take(5000);
-    let renewed = 0;
-    for (const row of rows) {
-      if (row.provider !== "gmail" || row.status !== "connected" || (row.watchExpiresAt ?? 0) > Date.now() + 2 * DAY) continue;
+    const page = await ctx.db
+      .query("mailboxConnections")
+      .withIndex("by_status", (q) => q.eq("status", "connected"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    let renewed = args.renewed ?? 0;
+    for (const row of page.page) {
+      if (row.provider !== "gmail" || (row.watchExpiresAt ?? 0) > Date.now() + 2 * DAY) continue;
       await ctx.scheduler.runAfter(renewed * 1000, internal.recruiterGmailWatch.ensure, { connectionId: row._id });
       renewed += 1;
     }
-    return renewed;
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.recruiterGmailWatch.sweep, { cursor: page.continueCursor, renewed });
+    return renewed - (args.renewed ?? 0);
   },
 });

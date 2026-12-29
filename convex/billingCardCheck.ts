@@ -371,6 +371,9 @@ export const run = internalAction({
     if (!HOLDABLE.includes(method.type)) return set("skipped", { problem: `The saved payment method (${method.type}) can't take a hold.` });
 
     const answer = await authorizePlatformCard({ customerId: row.stripeCustomerId, paymentMethodId: method.id, methodType: method.type, checkId: row._id, companyId: row.companyId, cents: row.cents, onSession: row.strict === true });
+    // The Owner changed the card between two tries, so the same key asked for another hold. Stripe refuses that for good: the
+    // Owner starts again now, instead of after hours of asking. A first hold nobody read drops off within 7 days.
+    if (answer.kind === "unavailable" && answer.asked && answer.status !== 409) return set("unverified", { problem: answer.message });
     // Sent, and Stripe's answer was lost: the same key again later is the same hold.
     if (answer.kind === "unavailable") return set("pending", { retry: true, problem: answer.message });
     if (answer.kind === "refused") {

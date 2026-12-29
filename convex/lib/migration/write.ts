@@ -25,7 +25,7 @@ import type { Schedule } from "../services/spec";
 import { optionalEmail, optionalText, text } from "../text";
 import { cleanAddress } from "../../properties";
 import { addressComplete, addressKey, customerNameOf, firstEmail, firstPhone, isOptOut, nameKey, type Category } from "./rules";
-import { phoneKeyOf } from "../compliance/recipients";
+import { normalAddress, phoneKeyOf } from "../compliance/recipients";
 
 export type WriteCtx = MutationCtx & MemberAccess;
 export type Outcome = { outcome: "created" | "updated" | "linked" | "skipped" | "failed"; table?: string; id?: string; reason?: string };
@@ -193,10 +193,10 @@ async function propertyOfParent(ctx: WriteCtx, row: Doc<"migrationRows">, custom
  */
 async function keepOptOuts(ctx: WriteCtx, values: Record<string, string>, migration: Doc<"migrations">, actor: Actor, email?: string, phone?: string) {
   const where = migration.source === "spreadsheet" || !migration.source ? "imported file" : `${migration.source.replace("_", " ")} export`;
-  const digits = (phone ?? "").replace(/\D/g, "");
-  const e164 = digits.length === 10 ? `+1${digits}` : digits.length === 11 && digits.startsWith("1") ? `+${digits}` : null;
   const stop = async (channel: "email" | "sms", scope: "all" | "marketing", word: string) => {
-    const address = channel === "email" ? email?.toLowerCase() : e164;
+    // The address a message would go to, read the same way as when one is sent. Read another way, a number written with an
+    // extension lost its opt-out while Selestial could still text it.
+    const address = normalAddress(channel, channel === "email" ? email : phone);
     if (!address) return;
     await addSuppression(ctx, { companyId: ctx.companyId, channel, address, scope, reason: "manual", note: `Opted out in the ${where} ("${word.slice(0, 40)}").`, at: Date.now(), actor });
   };
@@ -631,7 +631,15 @@ export async function writeRow(ctx: WriteCtx, migration: Doc<"migrations">, row:
   if (row.result) return null;
   const choice = choiceFor(row);
   if (choice === null || row.state === "error" || row.state === "held") return null;
-  if (choice === "skip") return { outcome: "skipped", reason: row.decision ? "You chose to skip it." : (row.notes[0] ?? "Skipped.") };
+  if (choice === "skip") {
+    // Left out as a record, not as a request: the same person often has a second row or is already a client, and this row
+    // can be the only one that says they opted out. An address that can't be read has nothing to keep.
+    if (row.kind === "customers") {
+      const values = effective(row);
+      await keepOptOuts(ctx, values, migration, actor, firstEmail(values.email), firstPhone(values.phone));
+    }
+    return { outcome: "skipped", reason: row.decision ? "You chose to skip it." : (row.notes[0] ?? "Skipped.") };
+  }
   // Imported before under the same key: what it became, whatever kind of record that was. A person's own choice wins.
   const prior = choice === "create" || (choice === "keep_existing" && !row.decision) ? await linked(ctx, migration, row) : null;
   try {

@@ -40,6 +40,12 @@ export async function settleSetupPurchase(ctx: MutationCtx, companyId: Id<"compa
     await ctx.db.patch(setup._id, { attempt: { ...attempt, state: "failed", note: next.note.slice(0, 300), closedAt: now } });
     return;
   }
+  if (next.kind === "ended") {
+    // The purchase has nothing left to follow, so setup offers the plans again. The same plan bought later is its own purchase.
+    await ctx.db.patch(setup._id, { attempt: undefined });
+    await event("setup.plan_ended_before_build");
+    return;
+  }
   await event("setup.access_verified", { minutes: Math.round((now - attempt.createdAt) / 60_000), builds: next.kind === "build" });
   if (next.kind === "resume") {
     await ctx.db.patch(setup._id, { attempt: { ...attempt, state: "resume", note: next.note, verifiedAt: now } });

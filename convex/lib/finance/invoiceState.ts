@@ -41,6 +41,27 @@ export const STATE_WORDS: Record<InvoiceState, string> = {
   void: "Void",
 };
 
+/** Stripe's dispute outcomes: nothing after one of these changes the result. */
+export const FINAL_DISPUTES: ReadonlySet<string> = new Set(["won", "lost", "warning_closed", "prevented"]);
+
+/**
+ * Where a payment's dispute stands: still to be answered, over with the money kept, or lost and the money taken back. Stripe
+ * calls a dispute "prevented" both when the bank blocked it and when it was settled by refunding the customer
+ * (docs.stripe.com/disputes/get-started/prevention), so where that money is, only Stripe's Dashboard says.
+ */
+export function disputeState(payment: Pick<Doc<"payments">, "dispute">): "none" | "open" | "kept" | "lost" | "prevented" {
+  const status = payment.dispute?.status;
+  return status === undefined ? "none" : status === "lost" || status === "prevented" ? status : FINAL_DISPUTES.has(status) ? "kept" : "open";
+}
+
+/** Why a dispute stops a refund, in words. Null when it doesn't: there was none, or it closed and the company kept the money. */
+export function disputeStopsRefund(payment: Pick<Doc<"payments">, "dispute">): string | null {
+  const state = disputeState(payment);
+  if (state === "open") return "This payment is disputed. Handle it in your Stripe Dashboard instead.";
+  if (state === "prevented") return "Stripe stopped a dispute on this payment, and may have refunded the customer to do it. Check it in your Stripe Dashboard, and refund it there if it is still owed.";
+  return state === "lost" ? "The customer's bank already took this payment back in a dispute, so there is nothing to refund." : null;
+}
+
 type InvoiceLike = Pick<Doc<"invoices">, "status" | "totals" | "depositCents" | "balanceRequestedAt" | "dueAt" | "protection">;
 
 /** The deposit still to come in, while the invoice is asking for the deposit only. Zero otherwise. */

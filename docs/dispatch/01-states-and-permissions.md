@@ -40,8 +40,9 @@ awaiting completion review · closed.
 ## The no-check-in steps
 
 "Not checked in" is not a no-show. With the default policy, counted from the later of the **end** of the arrival
-window and the latest ETA the cleaner gave (`arrival.ts`). A new ETA starts all three over from it, and a step that ran
-late moves the ones after it, so the cleaner always gets the whole wait after being asked:
+window and the latest ETA the cleaner gave (`arrival.ts`), and for someone who took the visit after that window closed,
+from when they took it. A new ETA starts all three over from it, and a step that ran late moves the ones after it, so
+the cleaner always gets the whole wait after being asked:
 
 1. +10 min: the cleaner is texted a link to check in, send an ETA or say they cannot come, under "Send reminders and
    confirmations". They count as asked only once the provider took the text.

@@ -1894,6 +1894,17 @@ await check("payments setup: a save button is off until its form changes, and sa
   same(await save.isDisabled(), true, "Save right after saving");
 });
 
+await check("payments setup: asking for the rest when a visit is closed has a switch of its own, on until it is turned off", async (page) => {
+  await page.goto(`${base}?screen=payments-setup`);
+  const rest = page.getByRole("checkbox", { name: /^Ask for the rest when a visit is closed/ });
+  await rest.waitFor();
+  same(await rest.isChecked(), true, "the switch before anybody touched it");
+  if (shots) await page.locator("form").filter({ has: rest }).screenshot({ path: path.join(shots, "ask-for-the-rest.png") });
+  await rest.click();
+  await page.locator("form").filter({ has: rest }).getByRole("button", { name: "Save" }).click();
+  await settles(async () => (await calls(page)).map((c) => [c.name, c.args.requestBalance, c.args.remindersOn]), [["financeMessages:saveReminders", false, true]], "what Save sends");
+});
+
 await check("expense categories: a new category saved twice is kept as one, and typing during a save is kept", async (page) => {
   await page.addInitScript(() => {
     window.__afterCall = {

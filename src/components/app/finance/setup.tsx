@@ -219,11 +219,12 @@ function Reminders({ data }: { data: Settings }) {
   const save = useMutation(api.financeMessages.saveReminders);
   const { busy, error, run } = useRun();
   const [on, setOn] = useState(data.settings.remindersOn);
+  const [balance, setBalance] = useState(data.settings.requestBalance);
   const [replyTo, setReplyTo] = useState(data.settings.replyTo ?? "");
   // What was last saved here, so words the server tidies on save are not taken for a new edit.
   const [savedAs, setSavedAs] = useState<string | null>(null);
-  const now = JSON.stringify([on, replyTo]);
-  const dirty = now !== (savedAs ?? JSON.stringify([data.settings.remindersOn, data.settings.replyTo ?? ""]));
+  const now = JSON.stringify([on, balance, replyTo]);
+  const dirty = now !== (savedAs ?? JSON.stringify([data.settings.remindersOn, data.settings.requestBalance, data.settings.replyTo ?? ""]));
   const leave = useUnsavedWarning(dirty, undefined, "invoice reminders");
   return (
     <Section title="Invoices and reminders to customers" description="Selestial prepares; you approve every message before it goes">
@@ -232,7 +233,7 @@ function Reminders({ data }: { data: Settings }) {
         onSubmit={(event) => {
           event.preventDefault();
           void run(async () => {
-            await save({ companyId, remindersOn: on, replyTo: replyTo || null });
+            await save({ companyId, remindersOn: on, requestBalance: balance, replyTo: replyTo || null });
             setSavedAs(now);
           });
         }}
@@ -242,6 +243,13 @@ function Reminders({ data }: { data: Settings }) {
           <span>
             Prepare payment reminders on a schedule
             <span className="block text-xs text-muted-foreground">3 days before the due date, then 1, 7 and 14 days late. After that, Selestial flags the invoice for you instead.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2.5 text-sm text-strong">
+          <Checkbox checked={balance} onCheckedChange={(checked) => setBalance(checked)} className="mt-0.5" />
+          <span>
+            Ask for the rest when a visit is closed
+            <span className="block text-xs text-muted-foreground">After a deposit, the pay link asks for the balance as soon as the visit is closed. Selestial prepares the message and you approve it. An open concern or a dispute leaves it to you, and a saved card is charged instead when the customer agreed to that.</span>
           </span>
         </label>
         <Field label="Replies go to" hint="Leave empty to use your own email. Emails go out under your company's name.">

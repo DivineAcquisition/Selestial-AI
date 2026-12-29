@@ -16,6 +16,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { noticeBody, noticePlan, queueMoveNotice } from "./lib/calendar/customerNotice";
+import { atSiteClock } from "./lib/commercial/facilities";
 import { dispatchPolicy } from "./lib/dispatch/policy";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
 import { forVisit } from "./lib/dispatch/residential";
@@ -101,10 +102,12 @@ export const previewVisit = companyQuery({
     const customer = await ctx.db.get(job.customerId);
     const timezone = ctx.company.timezone;
     const rules = await forVisit(ctx, ctx.company, job);
+    // What the client was told, and is told now, is on the clock of the visit's own address.
+    const site = await atSiteClock(ctx, ctx.company, job);
     const commitments: string[] = [];
     if (job.arrivalWindowMinutes) commitments.push(`The ${job.arrivalWindowMinutes}-minute arrival window moves with the visit.`);
     if (plan.hardDeadlineAt !== null) commitments.push(`It must be finished by ${dayName(plan.hardDeadlineAt, timezone)} at ${clock(plan.hardDeadlineAt, timezone)}${property?.kind === "short_term_rental" ? ", before the next guest" : ""}.`);
-    commitments.push(`The client was told ${dayName(job.startsAt, timezone)} at ${clock(job.startsAt, timezone)}.`);
+    commitments.push(`The client was told ${dayName(job.startsAt, site.timezone)} at ${clock(job.startsAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}.`);
     const series = await seriesOf(ctx, job, move.startsAt);
     const notice = customer ? await noticePlan(ctx, customer) : null;
     return {
@@ -119,7 +122,7 @@ export const previewVisit = companyQuery({
             : { assignmentId: row.assignmentId, name: row.name, kind: "ended" as const, optional: true, words: `${row.name} can't work the new time (${row.reason}). Their place reopens and they are texted unless you tell them yourself.` },
         ),
       ],
-      customerNotice: notice ? { ready: notice.ready, words: notice.ready ? `${notice.words}: “${noticeBody(ctx.company, job, job.startsAt, move.startsAt)}”` : `Not possible: ${notice.words}` } : { ready: false, words: "The visit has no client on record." },
+      customerNotice: notice ? { ready: notice.ready, words: notice.ready ? `${notice.words}: “${await noticeBody(ctx, ctx.company, job, job.startsAt, move.startsAt)}”` : `Not possible: ${notice.words}` } : { ready: false, words: "The visit has no client on record." },
       travel: dispatchPolicy(rules).driveTime
         ? `${dispatchSettings(rules).travelBufferMinutes} minutes and about the drive are kept between a cleaner's visits at homes. Where an address isn't on the map, only the minutes are.`
         : `${dispatchSettings(rules).travelBufferMinutes} minutes are kept between a cleaner's visits. Drive times between properties are not looked up, so whether a cleaner can get there in time is not checked beyond that.`,

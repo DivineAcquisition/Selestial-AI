@@ -105,7 +105,7 @@ export const highlevelTables = {
     /** The earliest message read, from the history choice. */
     readFrom: v.number(),
     /** The 30-day import, run once after activation. */
-    history: v.optional(v.object({ state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")), cursor: v.optional(v.number()), read: v.number(), startedAt: v.number(), finishedAt: v.optional(v.number()) })),
+    history: v.optional(v.object({ state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")), cursor: v.optional(v.number()), read: v.number(), startedAt: v.number(), /** When it last moved forward or was started again. */ at: v.optional(v.number()), finishedAt: v.optional(v.number()) })),
     syncCursor: v.optional(v.number()),
     /**
      * The last sync stopped part way through its window (it read its pages): the next one carries on from the cursor

@@ -23,7 +23,7 @@ import type { Agent } from "../../statuses";
 import { forDisplay } from "../messageDesign";
 import { actionOf, AGENT_LABELS, RECORD_TYPES, triggerOf, type ActionDef, type RecordKind } from "./catalog";
 import { stepWords } from "./describe";
-import { aiPart, carryOut, RECORD_PERMISSION, taskFor, wordsFor, type AiPart, type Words } from "./effects";
+import { aiPart, carryOut, RECORD_PERMISSION, statedIn, stillTrue, taskFor, wordsFor, type AiPart, type Words } from "./effects";
 import { advance, stopAnswer, windowOpens } from "./engine";
 import { loadRecord, type Loaded } from "./records";
 import { actorFor, attentionTask, CHANGED, closeAttention, contextOf, count, DAY, finish, HOUR, keep, MINUTE, needsPerson, note, OFF_WORDS, ON_HOLD, park, rearm, revisionOf, schedule, settleRun, STOPPED, SYSTEM, watch, type Evidence, type Run } from "./runs";
@@ -34,6 +34,9 @@ import { stepById, type Definition, type StepOf } from "./types";
 const RECHECK = 15 * MINUTE;
 const WRITING = 10 * MINUTE;
 const DECIDE_WITHIN = 3 * DAY;
+
+/** Why a message is prepared again: a day, a time or a date in it is not the record's any more. */
+const WHAT_IT_SAYS = "What this message says about the record";
 
 type Env = { company: Doc<"companies">; workflow: Doc<"customWorkflows">; run: Run; def: Definition; record: RecordKind; loaded: Loaded; now: number };
 
@@ -176,7 +179,8 @@ async function perform(ctx: MutationCtx, env: Env, step: StepOf<"action">, appro
     if ("problem" in made) return settleRun(ctx, run, opKey, { kind: "failed", words: made.problem });
     words = made.words;
   }
-  return decide(ctx, { ...env, run: { ...run, pending: { ...pending, ...(words ? { words } : {}) } } }, step, action, words, may.kind === "ask" ? may.why : null, approvedBy ?? pending.approvedBy);
+  const states = words ? (pending.states ?? (await statedIn(ctx, company, action, loaded, words))) : undefined;
+  return decide(ctx, { ...env, run: { ...run, pending: { ...pending, ...(words ? { words, states } : {}) } } }, step, action, words, may.kind === "ask" ? may.why : null, approvedBy ?? pending.approvedBy);
 }
 
 function askReason(env: Env, step: StepOf<"action">, agentAsks: string | null): string | null {
@@ -289,6 +293,9 @@ export async function atSend(ctx: MutationCtx, message: Doc<"messages">): Promis
   const amountFact = RECORD_TYPES[env.record].amount;
   const amount = amountFact ? env.loaded.facts[amountFact] : undefined;
   if (run.pending.amountCents !== undefined && amount !== run.pending.amountCents) return no(CHANGED, "The amount changed after this message was prepared, so it did not go and is prepared again.");
+  const step = stepById(env.def, run.pending.stepId);
+  const action = step?.kind === "action" ? actionOf(step.action) : undefined;
+  if (action && !(await stillTrue(ctx, env.company, action, env.loaded, run.pending.words, run.pending.states))) return no(CHANGED, `${WHAT_IT_SAYS} changed after this message was prepared, so it did not go and is prepared again.`);
   const opens = windowOpens(env.def.settings.window, env.now, env.company.timezone);
   if (opens === null) return no("workflow_window", "This workflow's sending hours never open.");
   if (opens > env.now) return { ok: false, code: "window", problem: "Waiting for your workflow's sending hours", retryAt: opens };
@@ -401,6 +408,12 @@ export async function decided(ctx: MutationCtx, approval: Doc<"approvals">, deci
     // The amount they approved is not the amount any more. What went out would not be what they saw: it is prepared again and asked again.
     await rearm(ctx, run, "The amount changed after it was approved, so it is asked again.", evidence);
     return say(false, "The amount changed since this was prepared. You'll be asked again with the new amount.");
+  }
+  const action = actionOf(step.action);
+  if (action && !(await stillTrue(ctx, env.company, action, env.loaded, run.pending.words, run.pending.states))) {
+    // They read a day or a time the record no longer has. The same as an amount that changed: prepared again, asked again.
+    await rearm(ctx, run, `${WHAT_IT_SAYS} changed before it was approved, so it is asked again.`, evidence);
+    return say(false, `${WHAT_IT_SAYS} changed since this was prepared. You'll be asked again with it as it is now.`);
   }
   await note(ctx, run, { stepId: step.id, kind: "approved", words: `${who} approved it.`, at: now, opKey, ...evidence });
   const kept = { ...run.pending, approvedBy: member?._id };

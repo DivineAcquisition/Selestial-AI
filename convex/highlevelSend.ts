@@ -19,6 +19,7 @@ import { conversationAt, highlevelEmailRoute, salesStepsBack } from "./lib/quo/r
 import { recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
 import { MESSAGE_CHANGES } from "./lib/statuses";
+import { fateKnown } from "./messaging";
 
 const WINDOW_BEFORE_MS = 30_000;
 const WINDOW_AFTER_MS = 2 * 60_000;
@@ -193,6 +194,7 @@ export const settleReconciled = internalMutation({
       const row = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", where.connection._id).eq("messageId", args.highlevelMessageId)).first();
       if (row && row.origin !== "selestial") await ctx.db.patch(row._id, { origin: "selestial", processing: "skipped" });
     }
+    await fateKnown(ctx, message._id);
     return null;
   },
 });
@@ -204,6 +206,7 @@ export const notSent = internalMutation({
     if (!message || message.status !== "unconfirmed") return null;
     await ctx.db.patch(message._id, { status: "not_sent", problem: "Checked with HighLevel: the conversation has no record of this text, so it wasn't sent. It isn't sent again on its own; a person can send it if it's still needed." });
     await recordEvent(ctx, { companyId: message.companyId, type: "message.not_sent", actor: SYSTEM, subject: { table: "companies", id: message.companyId }, data: { messageId: message._id, reason: "reconciled_absent" } });
+    await fateKnown(ctx, message._id);
     return null;
   },
 });
