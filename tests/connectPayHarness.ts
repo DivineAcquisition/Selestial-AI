@@ -88,7 +88,18 @@ export async function connectCompany(options: { t?: T; stripe?: FakeStripeConnec
     }
     throw new Error("The run never finished.");
   };
-  return { t, as, companyId, ownerId, ana, ben, stripe, connectBank, enroll, accountOf, preview, approve, ask, payments, paymentOf, run, runs, view, ready, setup, bank, notices, cancel, at, clearAndWait, finish };
+  const sweep = async () => { await t.mutation(internal.connectPay.sweep, {}); await runDue(t); };
+  /** Loses every step waiting to run, as Convex may lose an action: it runs one at most once. */
+  const loseSteps = () => t.run(async (ctx) => {
+    for (const f of await ctx.db.system.query("_scheduled_functions").collect()) if (f.state.kind === "pending" && f.name.includes("connectPay")) await ctx.scheduler.cancel(f._id);
+  });
+  /** What Selestial's own staff would be told now. */
+  const incidents = async () => {
+    const { detectorFor } = await import("../convex/lib/operations/detectors");
+    const check = detectorFor("contractor_pay");
+    return t.run(async (ctx) => (await Promise.all((await check.scan(ctx, Date.now())).map((r) => check.evaluate(ctx, r, Date.now())))).flatMap((f) => (f ? [f.kind] : [])));
+  };
+  return { sweep, loseSteps, incidents, t, as, companyId, ownerId, ana, ben, stripe, connectBank, enroll, accountOf, preview, approve, ask, payments, paymentOf, run, runs, view, ready, setup, bank, notices, cancel, at, clearAndWait, finish };
 }
 export type ConnectCompany = Awaited<ReturnType<typeof connectCompany>>;
 

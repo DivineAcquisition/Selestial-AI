@@ -278,4 +278,7 @@ crons.interval("old security events are deleted", { hours: 24 }, internal.securi
 // The company's own workflows: a run whose moment passed without its job, after an outage or a failed step, is looked at again.
 crons.interval("custom workflows: runs whose moment passed", { minutes: 15 }, internal.workflowRuns.sweep, {});
 
+// Contractor pay over Stripe Connect: a run whose next step was lost is taken up again, so no company's money is ever left waiting.
+crons.interval("contractor pay: runs that should have moved", { minutes: 5 }, internal.connectPay.sweep, {});
+
 export default crons;

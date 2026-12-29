@@ -101,11 +101,11 @@ export function connectConsent(plan: ConnectPlan, company: string, cents: number
 }
 
 /** The approved run's money and accounts, exactly as reviewed. Refused if any part of it is missing. */
-export function connectApproved(plan: ConnectPlan | undefined, now: number): { collection: NonNullable<Batch["collection"]>; payees: { mode: Mode; account: string; last4: string }[] } {
+export function connectApproved(plan: ConnectPlan | undefined, startsAt: number): { collection: NonNullable<Batch["collection"]>; payees: { mode: Mode; account: string; last4: string }[] } {
   if (!plan?.gate.ok || !plan.platform || !plan.bank) throw userError("Review the run again.");
   const { mode, deployment } = plan.platform;
   return {
-    collection: { mode, deployment, customer: plan.bank.customer, bank: plan.bank.id, mandate: plan.bank.mandate, last4: plan.bank.last4, bankName: plan.bank.name, cents: plan.cents, state: "ready", token: 0, leaseUntil: 0, nextAt: now },
+    collection: { mode, deployment, customer: plan.bank.customer, bank: plan.bank.id, mandate: plan.bank.mandate, last4: plan.bank.last4, bankName: plan.bank.name, cents: plan.cents, state: "ready", token: 0, leaseUntil: 0, nextAt: startsAt },
     payees: plan.payees.map((p) => { if (!p.ok) throw userError("Review the run again."); return { mode, account: p.account, last4: p.last4 }; }),
   };
 }
@@ -154,7 +154,7 @@ export function connectRunStage(batch: Batch, stages: readonly Stage[], schedule
   if (batch.status === "canceled") return { stage: "canceled", words: "Canceled before your bank was charged." };
   if (batch.status === "scheduled") return { stage: "scheduled", words: `Charges your bank ${scheduledWords}` };
   const undone = batch.undo ? "Canceled. " : "";
-  if (c.state === "asked") return { stage: "collecting", words: `${undone}Asking your bank for ${money(c.cents)}.` };
+  if (c.state === "asked") return { stage: "collecting", words: undone ? `${undone}Selestial is making sure your bank wasn't charged.` : `Asking your bank for ${money(c.cents)}.` };
   if (c.state === "processing") return { stage: "collecting", words: `${undone}${money(c.cents)} is on its way from your bank. This usually takes about ${CLEARS_BANK_DAYS} business days.${undone ? " It goes back to you once it clears." : ""}` };
   if (c.state === "held") return { stage: "clearing", words: undone ? `${undone}Your money cleared and goes back to your bank after ${dateWords(c.payFrom!, tz)}.` : `Your money cleared. Contractors are paid ${dateWords(c.payFrom!, tz)}.` };
   if (count("unknown") || count("returned")) return { stage: "needs_attention", words: `${out} of ${stages.length} paid. Something needs a look.` };
@@ -173,7 +173,7 @@ export function connectTimeline(batch: Batch): { cents: number; bank: string; pa
   if (c.bounced) steps.push({ id: "bounced", label: c.clearedAt ? "Bank took it back" : "Bank refused", at: c.bounced.at, done: true, words: `${bounceWords(c.bounced.reason)}.` });
   if (!c.bounced || c.clearedAt) steps.splice(1, 0, { id: "cleared", label: "Money cleared", at: c.clearedAt ?? null, done: c.clearedAt !== undefined, words: null });
   if (!c.bounced && !batch.undo) steps.push({ id: "paid", label: "Contractors paid", at: null, done: past(["returning", "done"]), words: null });
-  if (c.returned) steps.push({ id: "returned", label: `${money(c.returned.cents)} back to your bank`, at: c.returned.at, done: c.returned.state === "succeeded", words: c.returned.state === "failed" ? "Stripe couldn't return it. Selestial has to send it another way." : c.returned.state === "succeeded" ? null : "On its way back." });
+  if (c.returned) steps.push({ id: "returned", label: `${money(c.returned.cents + (c.returnedBefore ?? 0))} back to your bank`, at: c.returned.at, done: c.returned.state === "succeeded", words: c.returned.state === "failed" ? "Stripe couldn't return it. Selestial has to send it another way." : c.returned.state === "succeeded" ? null : "On its way back." });
   else if (batch.undo && !c.bounced && c.intent) steps.push({ id: "returned", label: "Back to your bank", at: null, done: false, words: null });
   return { cents: c.cents, bank: `${c.bankName} ending ${c.last4}`, payFrom: c.payFrom ?? null, steps };
 }

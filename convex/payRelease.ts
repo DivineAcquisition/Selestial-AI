@@ -508,7 +508,7 @@ export const release = ownerMutation({
 export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pick<Selection, "recipients">; plan: RunPlan; autopay?: Doc<"payReleaseBatches">["autopay"]; route: Route; period: { from: string; to: string }; scheduledFor: number; bindsTo: string; clientKey: string; request: string; method?: Doc<"teamPayments">["method"]; now: number }) {
   const { sel, plan, route, period, scheduledFor, now } = input;
   const s = plan.s;
-  const connect = route === "connect" ? connectApproved(plan.connect, now) : null;
+  const connect = route === "connect" ? connectApproved(plan.connect, scheduledFor) : null;
   const targets = s ? transfersOf(plan) : [];
   const batchId = await ctx.db.insert("payReleaseBatches", {
     companyId: ctx.companyId, route, period, recipients: [], totalCents: 0, feesCents: s || connect ? undefined : 0, reserveCents: s ? plan.funding!.feeBufferCents : undefined, currency: "usd",
@@ -581,14 +581,19 @@ export const cancelScheduled = ownerMutation({
   },
 });
 
+/** A run over Stripe Connect that ended before its bank was ever asked has nothing left to follow. */
+const neverCharged = (batch: Doc<"payReleaseBatches">) => (batch.collection?.state === "ready" ? { collection: { ...batch.collection, state: "failed" as const, leaseUntil: 0 } } : {});
+
 export async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatches">, reason: string, actor: Actor, by: Id<"members">): Promise<number> {
   if (batch.status === "canceled" || batch.undo || (batch.status === "submitted" && batch.route !== "live_provider" && batch.route !== "connect")) return 0;
   let unsent = 0;
   for (const r of batch.recipients) if ((await ctx.db.get(r.paymentId))?.provider?.state === "reserved") unsent += 1;
   if (!unsent) return 0;
   const now = Date.now();
-  await ctx.db.patch(batch._id, { undo: { state: "canceled", reason, ...(actor.kind === "member" ? { by } : {}), at: now }, ...(batch.status === "scheduled" ? { status: "canceled" as const, canceled: { at: now, by, reason } } : {}) });
+  await ctx.db.patch(batch._id, { undo: { state: "canceled", reason, ...(actor.kind === "member" ? { by } : {}), at: now }, ...(batch.status === "scheduled" ? { status: "canceled" as const, canceled: { at: now, by, reason }, ...neverCharged(batch) } : {}) });
   await undoUnsent(ctx, batch._id);
+  // The company's money may already be on its way: whatever isn't paid out has to go back.
+  if (batch.route === "connect" && batch.status === "submitted") await ctx.scheduler.runAfter(0, internal.connectPay.look, { batchId: batch._id });
   return unsent;
 }
 
@@ -732,7 +737,7 @@ export const pumpAch = internalMutation({ args: { companyId: v.id("companies") }
 export async function stopRun(ctx: MutationCtx, batch: Batch, code: string, shortfallCents?: number): Promise<void> {
   const reason = `${stopWords(code).words} Nothing was sent.`;
   const now = Date.now();
-  await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: now, by: batch.approvedBy, reason }, undo: { state: "failed", reason, code, at: now }, stopped: { code, at: now, ...(shortfallCents ? { shortfallCents } : {}) } });
+  await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: now, by: batch.approvedBy, reason }, undo: { state: "failed", reason, code, at: now }, stopped: { code, at: now, ...(shortfallCents ? { shortfallCents } : {}) }, ...neverCharged(batch) });
   await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.release_stopped", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, code, ...(shortfallCents ? { shortfallCents } : {}) } });
   await achAlert(ctx, batch.companyId, `run:${batch._id}:stopped`, "A pay run didn't send", `${stopWords(code).words} Nothing was sent and everyone's pay is owed again. ${stopWords(code).next}`);
   await undoUnsent(ctx, batch._id);
@@ -1154,7 +1159,7 @@ export const checkPayout = ownerMutation({
       return { state: payment.provider.state };
     }
     if (payment.provider?.adapter === "stripe_connect") {
-      if (!payment.batchId || payment.provider.state === "reserved") throw userError("It hasn't been sent, so there is nothing to check.");
+      if (!payment.batchId || (payment.provider.state === "reserved" && (await ctx.db.get(payment.batchId))?.status !== "submitted")) throw userError("It hasn't been sent, so there is nothing to check.");
       await ctx.scheduler.runAfter(0, internal.connectPay.look, { batchId: payment.batchId });
       return { state: payment.provider.state };
     }

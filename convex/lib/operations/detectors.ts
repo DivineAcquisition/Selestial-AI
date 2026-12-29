@@ -901,7 +901,7 @@ const messagingAttention: Detector = {
 
 /**
  * Contractor pay over Stripe Connect (convex/connectPay.ts). The first two are money that is really out of place in the
- * account Selestial keeps for it, so a person has to act; the third is a charge nobody can yet say happened.
+ * account Selestial keeps for it, so a person has to act; the third is a run that should have moved and hasn't.
  */
 const contractorPay: Detector = {
   check: "contractor_pay",
@@ -909,7 +909,7 @@ const contractorPay: Detector = {
   async scan(ctx) {
     const banks = (await ctx.db.query("connectBanks").withIndex("by_owed", (q) => q.gt("owedCents", 0)).take(100)).map((row) => ref("connectBanks", row._id));
     const runs = [];
-    for (const state of ["asked", "returning"] as const) runs.push(...(await ctx.db.query("payReleaseBatches").withIndex("by_collection_state", (q) => q.eq("collection.state", state)).take(100)));
+    for (const state of ["asked", "processing", "held", "paying", "returning"] as const) runs.push(...(await ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state)).take(100)));
     return [...banks, ...runs.map((row) => ref("payReleaseBatches", row._id))];
   },
   async evaluate(ctx, source, now) {
@@ -921,10 +921,12 @@ const contractorPay: Detector = {
     const run = await load(ctx, "payReleaseBatches", source);
     const c = run?.collection;
     if (!run || !c) return null;
-    if (c.state === "returning" && c.returned?.state === "failed")
+    if (c.state === "returning" && c.returned?.state === "failed" && !c.bounced)
       return { key: `contractor_pay_return_failed:${run._id}`, kind: "contractor_pay_return_failed", area: "billing", companyId: run.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "Money collected for contractor pay wasn't returned", impact: `${centsText(c.returned.cents)} belongs to this company and is still in Selestial's contractor pay account.`, nextAction: "Check the charge's refunds in Stripe. If none is there, return it by hand and tell the company (docs/finance/connect-pay.md).", source, since: c.returned.at, attempts: 1 };
-    if (c.state === "asked" && c.askedAt !== undefined && now - c.askedAt > HOUR)
-      return { key: `contractor_pay_unanswered:${run._id}`, kind: "contractor_pay_unanswered", area: "billing", companyId: run.companyId, provider: "stripe", severity: "medium", state: "recovering", title: "A contractor pay charge has no answer from Stripe", impact: "The company's bank may or may not have been charged. Nobody is paid until it is known, and it is never charged twice.", nextAction: "Check Stripe's status page. If Stripe is fine, look for the charge by the run's ID (docs/finance/connect-pay.md).", source, since: c.askedAt, attempts: 1 };
+    // Money that should have moved: no answer about the charge for an hour, about ten bank days on its way, or two days past the day contractors were due.
+    const since = c.state === "asked" ? c.askedAt! + HOUR : c.state === "processing" ? c.askedAt! + 14 * DAY : c.state === "held" || c.state === "paying" ? (c.payFrom ?? now) + 2 * DAY : c.state === "returning" ? c.returned!.at + 10 * DAY : now;
+    if (now > since)
+      return { key: `contractor_pay_stuck:${run._id}`, kind: "contractor_pay_stuck", area: "billing", companyId: run.companyId, provider: "stripe", severity: c.state === "asked" ? "medium" : "high", state: c.state === "asked" ? "recovering" : "needs_staff", title: "A contractor pay run isn't moving", impact: c.state === "asked" ? "The company's bank may or may not have been charged. Nobody is paid until it is known, and it is never charged twice." : `${centsText(c.cents)} was collected for this run and it hasn't finished.`, nextAction: "Check that CONNECT_PAY_SEND and CONNECT_PAY_KEY are still set, and Stripe's status page. Then look for the run's ID in Stripe (docs/finance/connect-pay.md).", diagnostics: `state=${c.state}`, source, since, attempts: 1 };
     return null;
   },
 };

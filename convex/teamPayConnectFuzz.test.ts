@@ -25,10 +25,24 @@ describe("whatever goes wrong, in any order", () => {
     const early: string[] = [];
     world.before = ({ method, path }) => { if (method === "POST" && path === "transfers" && Date.now() < payFrom) early.push(path); };
     let disputed = false;
+    /** A worker that dies right after asking: Stripe acts, and nobody writes it down. Sometimes Stripe is slow as well. */
+    const dying = { on: false, slow: 0 };
+    const watchEarly = world.before;
+    world.before = async (call) => {
+      await watchEarly?.(call);
+      if (dying.slow && call.method === "GET") vi.advanceTimersByTime(dying.slow);
+      if (!dying.on || call.method !== "POST") return;
+      dying.on = false;
+      await s.t.run(async (ctx) => { const b = (await ctx.db.get(batchId))!; await ctx.db.patch(batchId, { collection: { ...b.collection!, token: b.collection!.token + 1 } }); });
+    };
     for (let i = 0; i < 60; i += 1) {
       const event = roll();
       const c = (await s.run(batchId)).collection!;
       payFrom = c.payFrom ?? Infinity;
+      dying.slow = pick([0, 0, 1500, 20_000]);
+      if (roll() < 0.15) dying.on = true;
+      if (roll() < 0.1) await s.loseSteps();
+      await s.sweep();
       if (event < 0.12) world.down = !world.down;
       else if (event < 0.2) await s.cancel(batchId).catch(() => null);
       else if (event < 0.27) vi.stubEnv("CONNECT_PAY_SEND", process.env.CONNECT_PAY_SEND ? "" : "test");
@@ -42,7 +56,8 @@ describe("whatever goes wrong, in any order", () => {
     // Everything back to normal, and time to finish.
     world.down = false; vi.stubEnv("CONNECT_PAY_SEND", "test"); world.next.clear();
     if (world.charges.size) s.stripe.clear();
-    await later(s.t, 12 * 24 * HOUR, 6 * HOUR);
+    dying.on = false; dying.slow = 0;
+    for (let i = 0; i < 12; i += 1) { await s.sweep(); await later(s.t, 24 * HOUR, 6 * HOUR); }
     await runDue(s.t);
 
     const run = await s.run(batchId);

@@ -202,7 +202,9 @@ export const connectCollectionValidator = v.object({
   feeCents: v.optional(v.number()),
   /** The bank refused the charge, or took it back. `paidOutCents` is what contractors had already been paid: it stays theirs. */
   bounced: v.optional(v.object({ at: v.number(), reason: v.string(), paidOutCents: v.number() })),
-  returned: v.optional(v.object({ cents: v.number(), at: v.number(), /** When Stripe was first asked. Absent: it never was, so asking is safe however long ago it was decided. */ askedAt: v.optional(v.number()), ref: v.optional(v.string()), state: v.union(v.literal("asked"), v.literal("pending"), v.literal("succeeded"), v.literal("failed")) })),
+  returned: v.optional(v.object({ /** Which return this is: a later one, after a payment was reversed at Stripe, has its own key. */ n: v.number(), cents: v.number(), at: v.number(), /** When Stripe was first asked. Absent: it never was, so asking is safe however long ago it was decided. */ askedAt: v.optional(v.number()), ref: v.optional(v.string()), state: v.union(v.literal("asked"), v.literal("pending"), v.literal("succeeded"), v.literal("failed")) })),
+  /** What earlier returns of this run already sent back. */
+  returnedBefore: v.optional(v.number()),
   /** One worker at a time: a later token makes an earlier worker's answer worthless. */
   token: v.number(), leaseUntil: v.number(), nextAt: v.number(), checkedAt: v.optional(v.number()),
 });
@@ -862,7 +864,7 @@ export const financeTables = {
     .index("by_company_clientKey", ["companyId", "clientKey"])
     .index("by_company_status", ["companyId", "status", "scheduledFor"])
     .index("by_company_approved", ["companyId", "approvedAt"])
-    .index("by_collection_state", ["collection.state"]),
+    .index("by_collection", ["collection.state", "collection.nextAt"]),
 
   /**
    * Recurring autopay, one per company: where it stands and the next payday. `nextAt` is indexed, so a payday is found

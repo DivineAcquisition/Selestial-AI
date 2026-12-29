@@ -9,7 +9,7 @@
  * The key is this feature's own (CONNECT_PAY_KEY). It is never the key plans, bookings or partner payouts use, and a live
  * one must belong to a different Stripe account, so contractor pay never sits beside Selestial's own income.
  */
-import { isNonProduction } from "../environment";
+import { environment, isNonProduction } from "../environment";
 import { accountInStripeKey, formEncode } from "./stripe";
 import { AchError } from "./stripeAch";
 
@@ -44,6 +44,8 @@ export function connectPlatform(): { ok: true; platform: Platform } | { ok: fals
     const [own, other] = [accountInStripeKey(found.key), accountInStripeKey(billing)];
     if (!own || (billing && (!other || other === own))) return no("shared_key");
   }
+  // Test money never touches the backend that holds real pay records: a job "paid" with it could never be owed again.
+  if (found.mode === "test" && environment() === "production") return no("wrong_deployment");
   // One deployment is named as the live one. Test money is refused there, and real money everywhere else.
   if ((found.mode === "live") !== (process.env.CONNECT_PAY_LIVE_URL === deployment)) return no("wrong_deployment");
   const limit = Number(process.env.CONNECT_PAY_MAX_RUN_CENTS ?? DEFAULT_MAX_RUN_CENTS);
@@ -175,10 +177,16 @@ export async function openPayeeAccount(account: string): Promise<{ url: string; 
 
 export type Payee = { ok: true; last4: string } | { ok: false; code: string };
 
+type RawPayee = { id?: unknown; metadata?: { selestial_company?: unknown; selestial_cleaner?: unknown }; details_submitted?: unknown; payouts_enabled?: unknown; capabilities?: { transfers?: unknown }; requirements?: { disabled_reason?: unknown } | null; external_accounts?: { data?: { object?: unknown; last4?: unknown; default_for_currency?: unknown }[] } };
+
 /** Whether Stripe says this contractor can be paid now. The account carries both Selestial IDs, so another one is refused. */
 export async function readPayee(input: { company: string; cleaner: string; account: string }): Promise<Payee> {
-  const a = await call<{ id?: unknown; metadata?: { selestial_company?: unknown; selestial_cleaner?: unknown }; details_submitted?: unknown; payouts_enabled?: unknown; capabilities?: { transfers?: unknown }; requirements?: { disabled_reason?: unknown } | null; external_accounts?: { data?: { object?: unknown; last4?: unknown; default_for_currency?: unknown }[] } }>(
-    "GET", `accounts/${encodeURIComponent(input.account)}`);
+  const a = await call<RawPayee>("GET", `accounts/${encodeURIComponent(input.account)}`).catch((error: unknown) => {
+    // Stripe says there is no such account, or it isn't one of ours. That is an answer, not a missing one.
+    if (error instanceof AchError && error.kind === "refused" && (error.code === "resource_missing" || error.code === "account_invalid")) return null;
+    throw error;
+  });
+  if (!a) return { ok: false, code: "payee_mismatch" };
   if (a.id !== input.account || a.metadata?.selestial_company !== input.company || a.metadata?.selestial_cleaner !== input.cleaner) return { ok: false, code: "payee_mismatch" };
   if (a.details_submitted !== true) return { ok: false, code: "payee_unfinished" };
   if (String(a.requirements?.disabled_reason ?? "").startsWith("rejected")) return { ok: false, code: "payee_rejected" };
@@ -285,19 +293,19 @@ export async function findPaid(run: string, payments: readonly Pay[]): Promise<M
 
 // ── Giving back what wasn't used ─────────────────────────────────────────────────────────────────
 
-export type Return = { run: string; intent: string; cents: number };
+export type Return = { run: string; n: number; intent: string; cents: number };
 export type Returned = { ref: string; state: "pending" | "succeeded" | "failed" };
-type RawRefund = { id?: unknown; object?: unknown; amount?: unknown; currency?: unknown; payment_intent?: unknown; status?: unknown; metadata?: { selestial_run?: unknown } };
+type RawRefund = { id?: unknown; object?: unknown; amount?: unknown; currency?: unknown; payment_intent?: unknown; status?: unknown; metadata?: { selestial_run?: unknown; selestial_return?: unknown } };
 
 function verifiedReturn(t: Return, r: RawRefund): Returned {
-  if (r.object !== "refund" || typeof r.id !== "string" || r.amount !== t.cents || r.currency !== "usd" || id(r.payment_intent) !== t.intent || r.metadata?.selestial_run !== t.run) throw wrong("return_mismatch");
+  if (r.object !== "refund" || typeof r.id !== "string" || r.amount !== t.cents || r.currency !== "usd" || id(r.payment_intent) !== t.intent || r.metadata?.selestial_run !== t.run || r.metadata?.selestial_return !== String(t.n)) throw wrong("return_mismatch");
   return { ref: r.id, state: r.status === "succeeded" ? "succeeded" : r.status === "failed" || r.status === "canceled" ? "failed" : "pending" };
 }
 /** Sends what a run collected and didn't pay out back to the company's bank. */
 export async function giveBack(t: Return): Promise<Returned> {
-  return verifiedReturn(t, await call<RawRefund>("POST", "refunds", { payment_intent: t.intent, amount: t.cents, metadata: { selestial_run: t.run } }, `cpay_return_${t.run}`));
+  return verifiedReturn(t, await call<RawRefund>("POST", "refunds", { payment_intent: t.intent, amount: t.cents, metadata: { selestial_run: t.run, selestial_return: String(t.n) } }, `cpay_return_${t.run}_${t.n}`));
 }
 export async function findReturn(t: Return): Promise<Returned | null> {
-  const row = only((await every<RawRefund>("refunds", { payment_intent: t.intent })).filter((r) => r.metadata?.selestial_run === t.run));
+  const row = only((await every<RawRefund>("refunds", { payment_intent: t.intent })).filter((r) => r.metadata?.selestial_run === t.run && r.metadata?.selestial_return === String(t.n)));
   return row ? verifiedReturn(t, row) : null;
 }

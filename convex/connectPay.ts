@@ -94,8 +94,9 @@ export const openBank = ownerMutation({
     const page = { openedBy: ctx.member._id, expiresAt: now + 5 * MINUTE };
     const attempt = (row?.attempt ?? 0) + 1;
     if (kept) await ctx.db.patch(kept._id, { page, attempt, updatedAt: now, ...(kept.bank ? {} : { problem: undefined }) });
-    // A bank from test mode is never carried into real pay: it starts again. What a company owes is kept either way.
-    else if (row) await ctx.db.replace(row._id, { companyId: ctx.companyId, mode, status: "choosing", page, attempt, updatedAt: now, ...(row.owedCents && row.mode === mode ? { owedCents: row.owedCents } : {}) });
+    // A bank from test mode is never carried into real pay: it starts again. Real records are never replaced by test ones.
+    else if (row?.mode === "live") throw userError("Bank transfers aren't open for your company right now.");
+    else if (row) await ctx.db.replace(row._id, { companyId: ctx.companyId, mode, status: "choosing", page, attempt, updatedAt: now });
     else await ctx.db.insert("connectBanks", { companyId: ctx.companyId, mode, status: "choosing", page, attempt, updatedAt: now });
     await ctx.scheduler.runAfter(0, internal.connectPay.bankPage, { companyId: ctx.companyId, attempt });
     return null;
@@ -199,6 +200,20 @@ export const settleOwed = internalMutation({
     if (args.evidence.trim().length < 20) throw userError("Say how and when it was settled, and the reference.");
     await ctx.db.patch(row._id, { owedCents: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: args.companyId, type: "team_pay.owed_settled", actor: SYSTEM, subject: { table: "companies", id: args.companyId }, data: { cents: args.cents, evidence: args.evidence.trim().slice(0, 300) } });
+    return null;
+  },
+});
+
+/** For an operator, once money a run didn't use was returned to the company by hand, because Stripe wouldn't. Moves no money. */
+export const settleReturn = internalMutation({
+  args: { batchId: v.id("payReleaseBatches"), cents: v.number(), evidence: v.string() },
+  handler: async (ctx, args) => {
+    const batch = await ctx.db.get(args.batchId);
+    const c = batch?.collection;
+    if (!batch || c?.state !== "returning" || c.returned?.state !== "failed" || c.returned.cents !== args.cents) throw userError("That isn't an amount this run still has to return.");
+    if (args.evidence.trim().length < 20) throw userError("Say how and when it was returned, and the reference.");
+    await ctx.db.patch(batch._id, { collection: { ...c, state: "done", returned: { ...c.returned, state: "succeeded", ref: "by_hand" }, nextAt: Date.now() + DAY, leaseUntil: 0 } });
+    await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.returned_by_hand", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, cents: args.cents, evidence: args.evidence.trim().slice(0, 300) } });
     return null;
   },
 });
@@ -313,6 +328,8 @@ const LEASE = 2 * MINUTE;
 const ASK_FOR = 20 * HOUR;
 /** A business bank has two days to take a charge back, but a late one can still come. It is looked for this long. */
 const WATCH_FOR = 65 * DAY;
+/** Nothing more to look at. Far enough off that a run left at it is never picked up again. */
+const NEVER = Date.UTC(9999, 0, 1);
 
 type Paying = stripe.Pay & { paymentId: Id<"teamPayments">; cleanerId: Id<"cleaners"> };
 type Work = { token: number; t: stripe.Collect } & (
@@ -320,7 +337,7 @@ type Work = { token: number; t: stripe.Collect } & (
   | { do: "collect"; askedAt: number; ask: boolean; giveUp: boolean }
   | { do: "read"; intent: string; paid: Paying[] }
   | { do: "pay"; intent: string; pay: Paying; again: boolean; ask: boolean; giveUp: boolean }
-  | { do: "return"; back: stripe.Return; first: boolean; ask: boolean; giveUp: boolean }
+  | { do: "return"; intent: string; back: stripe.Return; first: boolean; ask: boolean; giveUp: boolean }
 );
 type Todo = Work extends infer W ? (W extends Work ? Omit<W, "token" | "t"> : never) : never;
 
@@ -331,6 +348,8 @@ async function paymentsOf(ctx: MutationCtx, batch: Batch): Promise<Payment[]> {
   for (const r of batch.recipients) rows.push((await ctx.db.get(r.paymentId))!);
   return rows;
 }
+/** What of this return really left for the company's bank. One Stripe refused, or never made, didn't. */
+const wentBack = (c: Collection) => (c.returnedBefore ?? 0) + (c.returned?.ref !== undefined && c.returned.state !== "failed" ? c.returned.cents : 0);
 const outCents = (rows: readonly Payment[]) => rows.filter((p) => wentOut(p) && p.provider!.state !== "returned").reduce((sum, p) => sum + p.amountCents, 0);
 
 /** What must still be true before the company's bank is charged: Selestial's setup, the approval, the bank, and everyone in the run. */
@@ -393,17 +412,30 @@ export const claim = internalMutation({
     if (!found.ok || found.platform.mode !== c.mode || found.platform.deployment !== c.deployment) return wait(HOUR);
     const sending = stripe.connectSending(c.mode);
     const since = (at: number) => ({ ask: sending, giveUp: now - at > ASK_FOR });
-    if (c.state === "asked") return take({ do: "collect", askedAt: c.askedAt!, ...since(c.askedAt!) });
+    if (c.state === "asked") {
+      // Asked, with no answer. It is only asked again while the Owner still wants it and that bank is still theirs to charge:
+      // otherwise Stripe is only searched, so a charge that was made is found and given back.
+      const bank = usableBank(await bankRow(ctx, batch.companyId), c.mode);
+      const wanted = !batch.undo && bank.ok && bank.bank.id === c.bank;
+      const { ask, giveUp } = since(c.askedAt!);
+      return take({ do: "collect", askedAt: c.askedAt!, ask: ask && wanted, giveUp });
+    }
     if (c.state === "processing" || c.state === "held") return take({ do: "read", intent: c.intent!, paid: [] });
+    const payments = await paymentsOf(ctx, batch);
+    const watch = () => take({ do: "read", intent: c.intent!, paid: payments.filter((p) => p.provider?.ref && p.provider.state !== "returned").map((p) => payOf(batch, c, p)) });
     if (c.state === "returning") {
       const back = c.returned!;
-      if (back.state === "failed") return null;
+      // A person has to return it now. The charge is still watched: a bank that takes it back changes who is owed.
+      if (back.state === "failed") return watch();
       const first = back.askedAt === undefined;
       if (first && !sending) return wait(HOUR);
-      return take({ do: "return", back: { run: batchId, intent: c.intent!, cents: back.cents }, first, ...since(back.askedAt ?? now) }, { returned: { ...back, askedAt: back.askedAt ?? now } });
+      return take({ do: "return", intent: c.intent!, back: { run: batchId, n: back.n, intent: c.intent!, cents: back.cents }, first, ...since(back.askedAt ?? now) }, { returned: { ...back, askedAt: back.askedAt ?? now } });
     }
-    const payments = await paymentsOf(ctx, batch);
-    if (c.state === "done") return now - (c.clearedAt ?? now) > WATCH_FOR || c.bounced ? null : take({ do: "read", intent: c.intent!, paid: payments.filter((p) => p.provider?.ref && p.provider.state !== "returned").map((p) => payOf(batch, c, p)) });
+    if (c.state === "done") {
+      if (!c.bounced && now - (c.clearedAt ?? now) <= WATCH_FOR) return watch();
+      await ctx.db.patch(batchId, { collection: { ...c, nextAt: NEVER } });
+      return null;
+    }
 
     // paying: first the one whose answer was lost, then the next in line.
     const lost = payments.find((p) => p.provider!.state === "uncertain" && !p.provider!.ref);
@@ -418,8 +450,8 @@ export const claim = internalMutation({
       await leaveOut(ctx, batch, next, code);
       return wait(0);
     }
-    const left = c.cents - outCents(payments);
-    if (left > 0 && !c.bounced) return wait(0, { state: "returning", returned: { cents: left, at: now, state: "asked" } });
+    const left = c.cents - outCents(payments) - wentBack(c);
+    if (left > 0 && !c.bounced) return wait(0, { state: "returning", returnedBefore: wentBack(c), returned: { n: (c.returned?.n ?? 0) + 1, cents: left, at: now, state: "asked" } });
     return wait(DAY, { state: "done" });
   },
 });
@@ -453,6 +485,8 @@ export const authorizeCharge = internalMutation({
       return false;
     }
     await ctx.db.patch(batch._id, { status: "submitted", startedAt: now, collection: { ...c, state: "asked", askedAt: now, leaseUntil: now + LEASE, nextAt: now + LEASE } });
+    // The lease runs from now, so what picks the run up again if this worker dies does too.
+    await ctx.scheduler.runAfter(LEASE + 1000, internal.connectPay.step, { batchId: batch._id });
     await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.bank_charged", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, cents: c.cents, last4: c.last4 } });
     return true;
   },
@@ -469,6 +503,7 @@ export const authorizePay = internalMutation({
     const now = Date.now();
     await ctx.db.patch(p._id, { provider: withState(p, "uncertain", { submittedAt: now, achStatus: "Asked Stripe to pay it. Waiting for the answer." }), updatedAt: now });
     await ctx.db.patch(batch._id, { collection: { ...batch.collection, leaseUntil: now + LEASE, nextAt: now + LEASE } });
+    await ctx.scheduler.runAfter(LEASE + 1000, internal.connectPay.step, { batchId: batch._id });
     return true;
   },
 });
@@ -480,6 +515,8 @@ const answerValidator = v.union(
   v.object({ kind: v.literal("paid"), paymentId: v.id("teamPayments"), ref: v.string() }),
   v.object({ kind: v.literal("not_paid"), paymentId: v.id("teamPayments"), code: v.string() }),
   v.object({ kind: v.literal("returned"), ref: v.optional(v.string()), state: v.union(v.literal("pending"), v.literal("succeeded"), v.literal("failed")) }),
+  /** It was asked for a day ago and Stripe's whole list shows it was never made, so it is asked for afresh. */
+  v.object({ kind: v.literal("return_again") }),
   v.object({ kind: v.literal("unknown") }),
 );
 type Answer = typeof answerValidator.type;
@@ -524,7 +561,16 @@ export const step = internalAction({
     }
     if (work.do === "collect") return say(await charging(false, work.askedAt, work.ask, work.giveUp));
     if (work.do === "return") {
-      const answer = await once({ find: () => stripe.findReturn(work.back), ask: () => stripe.giveBack(work.back), first: work.first, may: work.ask, giveUp: work.giveUp });
+      const made = work.first ? null : await stripe.findReturn(work.back).catch(() => undefined);
+      if (made === undefined) return say(UNKNOWN);
+      if (made) return say({ kind: "returned", ...made });
+      // The bank may have taken the money back meanwhile. Then there is nothing to return, and the company may owe.
+      const charge = await stripe.readCollect(t, work.intent).catch(() => null);
+      if (!charge) return say(UNKNOWN);
+      if (charge.state === "bounced") return say({ kind: "charge", charge, reversed: [] });
+      if (work.giveUp) return say({ kind: "return_again" });
+      if (!work.ask) return say(UNKNOWN);
+      const answer = await once({ find: () => stripe.findReturn(work.back), ask: () => stripe.giveBack(work.back), first: true, may: true, giveUp: false });
       return say(!answer ? UNKNOWN : "made" in answer ? { kind: "returned", ...answer.made } : { kind: "returned", state: "failed" });
     }
     // Everything else starts from whether the company's money is really there.
@@ -566,8 +612,12 @@ export const record = internalMutation({
         if (c.state === "asked" && since > 30 * MINUTE) await achAlert(ctx, batch.companyId, `run:${batchId}:charge_unknown`, "A pay run is waiting for Stripe", "Stripe hasn't confirmed the charge to your bank. Selestial keeps looking for it and never charges you twice.");
         return go(since > HOUR ? HOUR : 5 * MINUTE, { checkedAt: c.checkedAt });
       }
+      case "return_again":
+        return go(0, { returned: { ...c.returned!, n: c.returned!.n + 1, askedAt: undefined } });
       case "not_charged":
         await ctx.db.patch(batchId, { collection: { ...c, state: "failed", leaseUntil: 0, checkedAt: now } });
+        // Canceled by the Owner already: everyone is owed again, and now it is certain the bank wasn't charged.
+        if (batch.undo) return;
         return stopRun(ctx, (await ctx.db.get(batchId))!, answer.code);
       case "charge": {
         const { charge, reversed } = answer;
@@ -582,6 +632,11 @@ export const record = internalMutation({
         }
         if (c.state === "held") return now >= c.payFrom! ? go(0, { ...known, state: "paying" }) : go(Math.min(c.payFrom! - now, DAY), known);
         for (const paymentId of reversed) await takenBack(ctx, batch, paymentId);
+        if (reversed.length) {
+          // That money is back in Selestial's account and it is the company's, so it goes back to them.
+          const left = c.cents - outCents(await paymentsOf(ctx, batch)) - wentBack(c);
+          return c.state === "done" ? go(0, { ...known, state: "paying" }) : go(DAY, { ...known, returned: { ...c.returned!, cents: left } });
+        }
         return go(now - (c.clearedAt ?? now) < 10 * DAY ? DAY : 7 * DAY, known);
       }
       case "paid": {
@@ -615,13 +670,17 @@ async function bounce(ctx: MutationCtx, batch: Batch, c: Collection, reason: str
   const paidOutCents = outCents(payments.filter((p) => p.provider!.ref));
   const asked = payments.some((p) => p.provider!.state === "uncertain" && !p.provider!.ref);
   const bounced = { at: now, reason, paidOutCents };
-  const backCents = c.returned && c.returned.state !== "failed" ? c.returned.cents : 0;
+  const backCents = wentBack(c);
+  // A return that was never made isn't owed to anyone any more: there is no money left to send.
+  const kept = { ...c, returned: c.returned?.ref !== undefined && c.returned.state !== "failed" ? c.returned : undefined };
   const code = `bounced:${reason}`;
   await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.bank_bounced", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, reason, cents: c.cents, paidOutCents } });
   const bank = await bankRow(ctx, batch.companyId);
+  // The record of what is owed outlives the bank it came from, and even the company's own setup.
+  if (!bank && paidOutCents + backCents) await ctx.db.insert("connectBanks", { companyId: batch.companyId, mode: c.mode, status: "stopped", problem: "bank_problem", owedCents: paidOutCents + backCents, attempt: 0, updatedAt: now });
   if (bank) await ctx.db.patch(bank._id, { ...(bankIsStopped(reason) && bank.bank?.id === c.bank ? { status: "stopped" as const, problem: "bank_problem" } : {}), ...(paidOutCents + backCents ? { owedCents: (bank.owedCents ?? 0) + paidOutCents + backCents } : {}), updatedAt: now });
-  if (!paidOutCents && !asked) {
-    await ctx.db.patch(batch._id, { collection: { ...c, bounced, state: "failed", leaseUntil: 0, checkedAt: now } });
+  if (!paidOutCents && !asked && !backCents) {
+    await ctx.db.patch(batch._id, { collection: { ...kept, bounced, state: "failed", leaseUntil: 0, checkedAt: now } });
     // Already canceled by the Owner: everyone is owed again, and there is nothing to send back.
     if (!batch.undo) await stopRun(ctx, (await ctx.db.get(batch._id))!, code);
     return;
@@ -629,7 +688,7 @@ async function bounce(ctx: MutationCtx, batch: Batch, c: Collection, reason: str
   await ctx.db.patch(batch._id, { undo: batch.undo ?? { state: "failed", reason: `${stopWords(code).words} Not sent.`, code, at: now } });
   await undoUnsent(ctx, batch._id);
   await achAlert(ctx, batch.companyId, `run:${batch._id}:bounced`, "Your bank took back a pay run's money", `${bounceWords(reason)}. Contractors already paid keep their pay. Contact Selestial Support to settle it. No new run can start until then.`);
-  return go(asked ? 0 : DAY, { ...c, bounced, state: asked ? "paying" : "done" });
+  return go(asked ? 0 : DAY, { ...kept, bounced, state: asked ? "paying" : "done" });
 }
 
 async function oweMore(ctx: MutationCtx, batch: Batch, c: Collection, cents: number) {
@@ -645,6 +704,25 @@ async function takenBack(ctx: MutationCtx, batch: Batch, paymentId: Id<"teamPaym
   await settleNotPaid(ctx, p._id, "returned", "It was taken back out of their payout account. Their pay is owed again.", SYSTEM, "reversed");
   await achAlert(ctx, batch.companyId, `payment:${p._id}:reversed`, "A contractor's pay was taken back", "Stripe shows that a payment was reversed. Their pay is owed again. Contact Selestial Support before paying them again.");
 }
+
+/**
+ * Every few minutes: any run that should have moved and didn't is picked up again. A step is an action, which Convex runs at
+ * most once, so one that is lost would otherwise leave a company's money where it is. Taking a step twice changes nothing.
+ */
+export const sweep = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const late = Date.now() - 5 * MINUTE;
+    let found = 0;
+    for (const state of ["ready", "asked", "processing", "held", "paying", "returning", "done"] as const) {
+      for (const batch of await ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state).lt("collection.nextAt", late)).take(50)) {
+        await ctx.scheduler.runAfter(0, internal.connectPay.step, { batchId: batch._id });
+        found += 1;
+      }
+    }
+    return found;
+  },
+});
 
 /** The Owner's "check status": the same step, sooner. It never asks for anything a scheduled one wouldn't. */
 export const look = internalMutation({

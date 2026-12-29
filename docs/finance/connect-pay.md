@@ -26,8 +26,10 @@ This replaced Stripe Global Payouts as the way forward on December 29, 2026, by 
 | `held` | Cleared | Waits until 9:00 in New York, 2 bank days after the day it cleared, then is read once more |
 | `paying` | Contractors are being paid, one at a time | Before each: the charge still stands, Stripe says they can be paid, nothing about them changed |
 | `returning` | Someone wasn't paid, so their share goes back | One refund to the company's bank |
-| `done` | Finished | The charge is still looked at for 65 days, in case the bank takes it back late |
+| `done` | Finished | The charge is still looked at for 65 days, in case the bank takes it back late. If someone reverses a contractor's payment at Stripe, that money goes back to the company too |
 | `failed` | The bank refused, or Stripe did. Nobody was paid | All of it is owed again |
+
+Every five minutes a sweep picks up any run that should have moved and didn't, so a lost step never leaves money waiting. If the Owner cancels, or removes the bank, while a charge has no answer, the bank is never asked again: Stripe is only searched, and a charge that did go through is found and given back.
 
 If the bank takes the money back **after** contractors were paid, they keep it. The company owes that amount, no new run can start, and staff get a high-severity incident.
 
@@ -38,7 +40,7 @@ If the bank takes the money back **after** contractors were paid, they keep it. 
 | `CONNECT_PAY_KEY` | A secret or restricted key of a Stripe account used **only** for contractor pay. Refused if it is `STRIPE_SECRET_KEY`. A live one is also refused if it belongs to the same Stripe account, or if that can't be told |
 | `CONNECT_PAY_COMPANIES` | The company IDs it is open to, separated by commas. Unset: nobody |
 | `CONNECT_PAY_SEND` | `test` or `live`, matching the key. Unset (the default) stops every charge, payment and return at once. Reading carries on |
-| `CONNECT_PAY_LIVE_URL` | The exact URL of the one deployment that may use real money. A test key is refused there, and a live key everywhere else |
+| `CONNECT_PAY_LIVE_URL` | The exact URL of the one deployment that may use real money. A test key is refused there and on the production backend, and a live key everywhere else |
 | `CONNECT_PAY_MAX_RUN_CENTS` | The most one run can charge. Default $10,000 |
 
 `APP_ORIGIN` is also needed, so Stripe knows where to send people back.
@@ -60,8 +62,10 @@ A restricted key needs write access to Customers, Checkout Sessions, PaymentInte
 | Staff incident | What to do |
 | --- | --- |
 | A bank took back contractor pay after it was paid | Agree with the company how it settles. Then run `connectPay:settleOwed` with the company, the exact cents and the evidence. It moves no money and opens the company to new runs |
-| A company's money wasn't returned | Look at the charge's refunds in Stripe. If none is there, return it by hand and tell the company |
-| A charge has no answer | Check Stripe's status. Then search PaymentIntents for `metadata.selestial_run` with the run's ID. Selestial links it by itself once Stripe answers |
+| A company's money wasn't returned | Look at the charge's refunds in Stripe. If none is there, and the charge wasn't disputed, return it by hand and tell the company. Then run `connectPay:settleReturn` with the run, the exact cents and the evidence |
+| A contractor pay run isn't moving | Check `CONNECT_PAY_SEND` and `CONNECT_PAY_KEY` are still set, and Stripe's status. Then search PaymentIntents for `metadata.selestial_run` with the run's ID. Selestial carries on by itself once Stripe answers |
+
+A company can't be deleted while a run is unfinished or it owes money. Neither can be waived.
 
 To stop everything: unset `CONNECT_PAY_SEND`. A run already cleared waits where it is and carries on when it is set again.
 
@@ -73,6 +77,8 @@ Checked against **real Stripe test mode** on December 29, 2026, with this code: 
 
 `convex/teamPayConnect.test.ts` covers each rule with Stripe replaced. `convex/teamPayConnectFuzz.test.ts` runs it through random failures in random order and checks every dollar; `PAY_FUZZ_RUNS` and `PAY_FUZZ_FROM` widen it. `tests/team-pay/run.mjs` checks the screens.
 
+An independent review on the same day found six defects, all fixed, each with a test: runs that could stop with money in them, a canceled run that could still charge the bank, and debts that weren't recorded.
+
 **Not checked:** a person finishing Stripe's own bank and contractor pages, a dispute after paying (Stripe replaced only), real money, and whether Stripe or the law allows this use.
 
 ## Known limits
@@ -80,4 +86,5 @@ Checked against **real Stripe test mode** on December 29, 2026, with this code: 
 - Only banks that can be confirmed at once on Stripe's page. Test deposits that take days aren't offered.
 - Only business bank accounts. A personal one can take a charge back for 60 days.
 - Stripe is read on a schedule, not told by a webhook, so a change can take a few hours to show. "Check with Stripe" asks at once.
+- Only a contractor payment reversed in full at Stripe is noticed. One reversed in part isn't.
 - Once Stripe has the pay, the time to reach a contractor's bank is Stripe's.
