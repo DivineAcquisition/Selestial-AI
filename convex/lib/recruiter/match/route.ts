@@ -40,6 +40,7 @@ import { sendStanding, standingFor } from "./agreement";
 import { openingsOf } from "./capacity";
 import { askMissing } from "./clarify";
 import { ACTIVATE, coveredBy, officeWords, policyFor, policyProblem, STANDING_OFFER, type PolicyProblem } from "./policy";
+import { nothingApplied } from "./evaluate";
 import { LIVE_ROUTE, type RouteState } from "./schema";
 import { syncSearch } from "./search";
 import { basisFor, isStale, latestEvaluation, matchOf, screenByRules } from "./store";
@@ -262,6 +263,7 @@ async function decide(ctx: MutationCtx, x: Loaded): Promise<RouteState> {
   if (own.contradictions.length && !cleared("contradiction")) return review("contradiction", own.contradictions.join(" "));
   if (match.requirement === "none") return review("no_requirements", "The role requires nothing, so there is nothing to offer on.");
   if (match.notAsked.length) return review("not_asked", "The application didn't ask everything the role requires.");
+  if (nothingApplied(match)) return review("nothing_applied", "Nothing the role requires could be checked.");
   if (match.requirement === "review") return review("person_check", "The role leaves something to a person.");
   if (match.requirement === "unknown") return missing(ctx, { ...x, route }, evaluation);
   if (match.requirement !== "met") return review("unclear", "The result isn't clear.");
@@ -407,7 +409,13 @@ async function onboard(ctx: MutationCtx, x: Loaded): Promise<RouteState> {
     if (readiness.blockers.length) return at({ ...exception("service", "owner", `Not cleared for ${service.replace(/_/g, " ")} work yet.`, `${who} isn't cleared for ${need.title}`, `Everything general is done. For ${service.replace(/_/g, " ")} work they still need: ${readiness.blockers.map((row) => row.label).join(", ")}.`, "The requirement was met or changed"), extra });
   }
   const policy = await policyFor(ctx, need);
-  const problem = policy ? await policyProblem(ctx, company, need, policy, "activate", now) : { code: "ended", kind: "stopped" as const, words: "The role's hiring path was ended." };
+  // The approval has to be one that covers this person, as for an offer: one given after they applied says it adds nobody.
+  const covered = policy ? coveredBy(policy, application, await sessionOf(ctx, application)) : false;
+  const problem = !policy
+    ? { code: "ended", kind: "stopped" as const, words: "The role's hiring path was ended." }
+    : !covered
+      ? { code: "not_covered", kind: "stopped" as const, words: "The role's hiring path was approved again after they applied, so it doesn't cover them." }
+      : await policyProblem(ctx, company, need, policy, "activate", now);
   const { left } = await openingsOf(ctx, need, now, application._id);
   const over = left <= 0 ? { code: "over", kind: "stopped" as const, words: "The role has fewer openings now than people starting." } : null;
   const stopped = problem ?? over;

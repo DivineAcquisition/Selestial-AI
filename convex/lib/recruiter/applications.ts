@@ -14,6 +14,7 @@ import { revokeApplicationLinks } from "./links";
 import { ACTIVE_STAGES, STAGE_CHANGES, type ClosureReason, type Stage } from "./schema";
 import { DAY, recruiterSettings } from "./settings";
 import { refresh } from "./findings";
+import { withdrawStanding } from "./match/agreement";
 import { lookAgain } from "./match/route";
 
 export const RECRUITER: Actor = { kind: "agent", agent: "recruiter" };
@@ -126,6 +127,8 @@ export async function closeApplication(ctx: MutationCtx, application: Doc<"appli
     closure: { reason, note: options.note, by: options.by, at: Date.now() },
     retainUntil: reason === "hired" ? undefined : await retainUntil(ctx, application.companyId),
   });
+  // Hired is the one ending that leaves onboarding as it is: it has already finished (lib/recruiter/handoff.ts).
+  if (reason !== "hired") await endOnboarding(ctx, application, actor, "closed");
   await lookAgain(ctx, application._id);
 }
 
@@ -133,17 +136,23 @@ export async function closeApplication(ctx: MutationCtx, application: Doc<"appli
 export async function withdrawApplication(ctx: MutationCtx, application: Doc<"applications">, actor: Actor, how: string): Promise<void> {
   if (!isActive(application)) return;
   await endWork(ctx, application, `The applicant withdrew (${how}).`, actor);
-  await endOnboarding(ctx, application, actor);
+  await endOnboarding(ctx, application, actor, "withdrew");
   await setStage(ctx, application, "withdrawn", actor, { nextAction: undefined, questionSince: undefined, hold: undefined, retainUntil: await retainUntil(ctx, application.companyId) });
   await lookAgain(ctx, application._id);
 }
 
+/** What ended someone's onboarding before it finished, in the words a person reads. */
+const ONBOARDING_ENDED = {
+  withdrew: { why: "The new hire withdrew.", title: (name: string) => `${name} withdrew after accepting` },
+  closed: { why: "The application was closed.", title: (name: string) => `${name}'s application was closed after they accepted` },
+};
+
 /**
- * A new hire who withdrew after accepting: their onboarding stops (its hand-off is cancelled and its portal link
+ * A new hire who withdrew after accepting, or whose application a person closed then: their onboarding stops (its hand-off is cancelled and its portal link
  * closed, so onboarding reminders stop), and a person decides about the worker record, since ending an engagement is
  * a personnel decision (platform review P2-039: onboarding reminders kept going to someone who took another job).
  */
-async function endOnboarding(ctx: MutationCtx, application: Doc<"applications">, actor: Actor): Promise<void> {
+async function endOnboarding(ctx: MutationCtx, application: Doc<"applications">, actor: Actor, how: keyof typeof ONBOARDING_ENDED): Promise<void> {
   const handoff = await ctx.db
     .query("onboardingHandoffs")
     .withIndex("by_company_application", (q) => q.eq("companyId", application.companyId).eq("applicationId", application._id))
@@ -151,12 +160,13 @@ async function endOnboarding(ctx: MutationCtx, application: Doc<"applications">,
   if (!handoff || handoff.status !== "open") return;
   await ctx.db.patch(handoff._id, { status: "cancelled" });
   const link = handoff.portalLinkId ? await ctx.db.get(handoff.portalLinkId) : null;
-  if (link) await revokePortalLink(ctx, link, "The new hire withdrew.", actor);
+  if (link) await revokePortalLink(ctx, link, ONBOARDING_ENDED[how].why, actor);
+  await withdrawStanding(ctx, handoff, ONBOARDING_ENDED[how].why);
   const cleaner = await ctx.db.get(handoff.cleanerId);
   await openTask(ctx, {
     companyId: application.companyId,
     agent: "recruiter",
-    title: `${cleaner?.name ?? "A new hire"} withdrew after accepting`,
+    title: ONBOARDING_ENDED[how].title(cleaner?.name ?? "A new hire"),
     nextAction: "Their onboarding has stopped. End their worker record in Cleaners › Personnel, or keep it if they may come back.",
     dueAt: Date.now() + 2 * DAY,
     completionCondition: "A person decided what happens to the worker record.",
