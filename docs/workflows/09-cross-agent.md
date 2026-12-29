@@ -24,6 +24,8 @@ A feedback request that is out is not a concern.
 | Submitting it to Approvals | `submitAction` (`lib/retention/actions.ts`) | It stays with a person, does not go to Approvals, and the case says why. |
 | Sending it, after approval | `carryOut` | Nothing is sent. The offer goes back to *proposed*, kept with the reason. This check comes before the evidence check, so the reason given is the concern. |
 
+A recurring plan offer (`lib/retention/growth.ts`), which Retention hands to Sales, is held the same way at the same points.
+
 A held offer is not lost. Once the concern is resolved, a person submits the same offer again from the case drawer.
 It goes back to Approvals and is checked again before it is sent. Before this change, a held offer was *blocked*.
 The case then read "already under way", and for 90 days "asked in the last 90 days", so the offer could never go.

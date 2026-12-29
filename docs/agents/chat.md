@@ -45,6 +45,10 @@ When a run started by an event or a daily sweep did something, or asked for an a
 **Updates** thread. A run that only looked and found nothing stays quiet. There is one post per run, updated as the
 run moves on. Every manager who may use the agent reads its Updates thread. Writing there starts a new chat.
 
+Work that came of a person's own chat (another agent asked for part of it, a follow-up later) is answered in that chat,
+to that person alone, whether it was done, needs their approval or couldn't be finished. The agent that asked isn't started
+again by the answer: it reads it in the conversation when the person writes next.
+
 ## Records
 
 - **Tables.** `agentThreads` (chat or feed), `agentThreadMessages`, `agentChatFiles` (who uploaded each picture)

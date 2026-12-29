@@ -186,7 +186,18 @@ export async function grantEarlyBonus(ctx: MutationCtx, companyId: Id<"companies
   return true;
 }
 
-export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"companies">; env: AutumnEnv; projection: Projection; now: number }): Promise<"claimed" | "switch_confirmed" | "ended" | null> {
+/**
+ * Whether the first payment after a free trial is on Autumn's record. The plan stays active, and not past due, from the
+ * moment the trial ends: Stripe writes the invoice then and charges it about an hour later, so the plan alone says nothing
+ * about it. When no paid invoice can be read a day after the trial (RESERVE_MS), the plan still active and not past due is
+ * taken as the answer: a card that failed would show as past due by then.
+ */
+function firstPaymentSeen(invoices: Doc<"billingAccounts">["invoices"], trialEndedAt: number, now: number): boolean {
+  if (now >= trialEndedAt + RESERVE_MS) return true;
+  return invoices.some((invoice) => invoice.status === "paid" && invoice.cents > 0 && ((invoice.planIds ?? []).length === 0 || invoice.planIds!.includes(AUTUMN.earlyPlan)) && invoice.createdAt >= trialEndedAt - PERIOD_SLACK_MS);
+}
+
+export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"companies">; env: AutumnEnv; projection: Projection; invoices: Doc<"billingAccounts">["invoices"]; now: number }): Promise<"claimed" | "switch_confirmed" | "ended" | null> {
   const { projection, now } = input;
   const row = await offerFor(ctx, input.companyId, input.env);
   // A place claimed before the bonus existed gets it on the next sync.
@@ -207,6 +218,8 @@ export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"
         } else await ctx.db.insert("earlyOffers", { companyId: input.companyId, env: input.env, reservedAt: now, offerVersion: FOUNDING_OFFER.version, ...hold });
         return null;
       }
+      // The trial is over and its first payment isn't in yet: the place stays held, and nothing is said to be paid.
+      if (row?.state === "reserved" && trialWas !== undefined && !firstPaymentSeen(input.invoices, trialWas, now)) return null;
       // The first plan payment succeeded. Autumn's subscription start is used when it is plausible for a
       // purchase that just happened; otherwise now. After a free trial the 12 months count from the trial's end,
       // the first paid period. Not yet exercised against Autumn: that `started_at` is the start of the first paid period.

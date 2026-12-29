@@ -221,6 +221,18 @@ describe("what a person decided about the run's own suggestion", { timeout: 30_0
     expect(await s.pending()).toHaveLength(1);
   });
 
+  it("changed on a crew that already has one of its cleaners: the open place is theirs all the same", async () => {
+    const s = await suggested();
+    await s.t.run((ctx) => ctx.db.patch(s.jobId, { requiredCrew: 2 }));
+    const rosa = await s.as.mutation(api.assignments.offer, { companyId: s.companyId, jobId: s.jobId, cleanerId: s.cleaners.Rosa, respondBy: Date.now() + HOUR, payCents: 5000 });
+    await s.as.mutation(api.assignments.recordAnswer, { companyId: s.companyId, assignmentId: rosa, answer: "accepted" });
+    await s.decide("changed");
+    await s.checks();
+    // Dispatch went on to suggest the next cleaner to someone who had just said they would ask one themselves.
+    expect(await s.pending()).toEqual([]);
+    expect(await s.says()).toEqual(["You changed Dispatch's proposal to offer this visit to Lena. Offer the visit yourself, or hand it back to Dispatch."]);
+  });
+
   it("not decided in time: it waits for a person", async () => {
     const s = await suggested();
     vi.setSystemTime(Date.now() + 25 * HOUR);

@@ -34,7 +34,7 @@ import { payToken, payUrl } from "./lib/finance/payLinks";
 import { agreementGate, signedAtCurrentVersion } from "./lib/booking/agreementGate";
 import { isManager, isOwner } from "./lib/roles";
 import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence";
-import { checkCapacity, expireHolds, holdCapacity, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
+import { checkCapacity, expireHolds, holdCapacity, keepHold, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
 import type { DraftBody } from "./lib/sales/draft";
 import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
@@ -54,7 +54,7 @@ import { cancelStartedPayments } from "./finance";
 import { optionalText } from "./lib/text";
 import { setMilestone } from "./sales";
 import { agentBookingConfirmed } from "./lib/sales/agentBooking";
-import { SALES, view, type Opp } from "./lib/sales/agentOpportunity";
+import { bookedAnotherWay, SALES, view, type Opp } from "./lib/sales/agentOpportunity";
 import { internalMutation } from "./_generated/server";
 import { customerFacingName } from "./lib/booking/settings";
 import { greetingName } from "./lib/greeting";
@@ -200,7 +200,7 @@ export const request = companyMutation({
     // The time: held now in the same transaction as the check, or carried as a proposal.
     if (!proposed) {
       // Only cleaners who serve this place count, as in the times offered for it (salesTimes.ts).
-      const place = await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit);
+      const place = { ...(await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit)), byPerson: true };
       const held = await holdCapacity(ctx, ctx.company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, place });
       if (!held.ok) throw userError(`${held.answer.why} Choose another time, or send it as a proposed date.`);
       await patchRequirement(ctx, booking, "schedule", { state: "held", holdId: held.holdId });
@@ -319,9 +319,10 @@ async function startAgreement(ctx: MemberCtx, booking: Doc<"bookings">, pricing:
 // ── Confirming ───────────────────────────────────────────────────────────────────────────────────
 
 /** The place a booking's crew must serve: its property's ZIP code and the skills its first visit's service needs. */
-async function bookingPlace(ctx: MutationCtx, booking: Doc<"bookings">): Promise<CapacityPlace | undefined> {
+async function bookingPlace(ctx: MutationCtx, booking: Doc<"bookings">, byPerson = false): Promise<CapacityPlace | undefined> {
   const property = await ctx.db.get(booking.propertyId);
-  return property ? placeOf(ctx, property.address.postalCode, { versionId: booking.first?.versionId ?? booking.versionId }) : undefined;
+  // A booking somebody at the company made keeps the time they chose (lib/sales/capacity.ts byPerson).
+  return property ? { ...(await placeOf(ctx, property.address.postalCode, { versionId: booking.first?.versionId ?? booking.versionId })), byPerson: byPerson || booking.createdBy !== undefined } : undefined;
 }
 
 /**
@@ -365,7 +366,7 @@ async function refreshStatus(ctx: MutationCtx, bookingId: Id<"bookings">, by?: A
 
 async function confirm(ctx: MutationCtx, booking: Doc<"bookings">, actor: Actor) {
   const now = Date.now();
-  await releaseHolds(ctx, booking.companyId, booking._id, "consumed");
+  await keepHold(ctx, booking.companyId, booking._id, booking.slot.startsAt);
   await ctx.db.patch(booking._id, {
     status: "confirmed",
     problem: undefined,
@@ -444,10 +445,13 @@ export const handoff = internalMutation({
           if (invoice && !invoice.jobId) await ctx.db.patch(invoice._id, { jobId: first.jobId });
         }
       }
+      // The visit holds the crew from here.
+      await releaseHolds(ctx, booking.companyId, booking._id, "consumed");
       await ctx.db.patch(booking._id, { handoff: { state: "done", attempts }, updatedAt: Date.now() });
       await setMilestoneSystem(ctx, booking, "service_activated");
       const customer = (await ctx.db.get(booking.customerId))!;
       const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
+      await bookedAnotherWay(ctx, { companyId: company._id, customerIds: [customer._id], words: `The office booked a visit for ${customer.name} on ${when}`, except: booking.opportunityId, actor: { kind: "system" } });
       const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
       await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${await customerFacingName(ctx, company)} for ${when}. Anything we should know about pets, parking or getting in? If your plans change, just reply.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
     } catch (caught) {
@@ -494,7 +498,7 @@ export const setTime = companyMutation({
     const booking = await owned(ctx, args.bookingId);
     if (booking.status === "confirmed" || booking.status === "cancelled") throw userError("Move a confirmed visit from Dispatch.");
     const length = booking.slot.endsAt - booking.slot.startsAt;
-    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew, place: await bookingPlace(ctx, booking) });
+    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew, place: await bookingPlace(ctx, booking, true) });
     if (!held.ok) throw userError(held.answer.why);
     await ctx.db.patch(booking._id, { slot: { ...booking.slot, startsAt: args.startsAt, endsAt: args.startsAt + length, proposed: false }, requirements: { ...booking.requirements, schedule: { state: "held", holdId: held.holdId } }, problem: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "booking.time_set", actor: byMember(ctx), subject: { table: "bookings", id: booking._id } });
@@ -688,21 +692,24 @@ export async function afterSalesDecision(ctx: MutationCtx & MemberAccess, approv
 
 /** Expires lapsed holds, marks bookings whose time lapsed, and retries handoffs to Dispatch. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
-    await expireHolds(ctx, now);
-    for (const state of ["pending", "failed"] as const) {
-      const rows = await ctx.db
-        .query("bookings")
-        .withIndex("by_handoff", (q) => q.eq("handoff.state", state).lt("updatedAt", now - 60_000))
-        .take(50);
-      for (const booking of rows) {
-        if (booking.handoff.attempts < HANDOFF_TRIES) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
-        // Out of tries before anyone was ever told (bookings that stalled before the alert existed): one more try, which tells a person if it fails.
-        else if (booking.status === "confirmed" && !(await ctx.db.query("tasks").withIndex("by_company_key", (q) => q.eq("companyId", booking.companyId).eq("key", `booking-handoff:${booking._id}`)).first())) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
-      }
+  // A booking out of tries, or cancelled before its handoff, keeps its place in these lists: they are read to the end, a page at a time.
+  args: { state: v.optional(v.union(v.literal("pending"), v.literal("failed"))), cursor: v.optional(v.string()), asOf: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<null> => {
+    const now = args.asOf ?? Date.now();
+    const state = args.state ?? "pending";
+    if (args.state === undefined) await expireHolds(ctx, now);
+    const page = await ctx.db
+      .query("bookings")
+      .withIndex("by_handoff", (q) => q.eq("handoff.state", state).lt("updatedAt", now - 60_000))
+      .paginate({ cursor: args.cursor ?? null, numItems: 50 });
+    for (const booking of page.page) {
+      if (booking.status !== "confirmed") continue;
+      if (booking.handoff.attempts < HANDOFF_TRIES) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
+      // Out of tries before anyone was ever told (bookings that stalled before the alert existed): one more try, which tells a person if it fails.
+      else if (!(await ctx.db.query("tasks").withIndex("by_company_key", (q) => q.eq("companyId", booking.companyId).eq("key", `booking-handoff:${booking._id}`)).first())) await ctx.scheduler.runAfter(0, internal.bookings.handoff, { bookingId: booking._id });
     }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.bookings.sweep, { state, cursor: page.continueCursor, asOf: now });
+    else if (state === "pending") await ctx.scheduler.runAfter(0, internal.bookings.sweep, { state: "failed", asOf: now });
     return null;
   },
 });

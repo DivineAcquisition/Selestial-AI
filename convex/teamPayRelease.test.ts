@@ -3,6 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { inParts } from "../src/lib/app/in-parts";
 import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -76,6 +77,41 @@ async function release(s: S, cleanerIds: Id<"cleaners">[], route: "outside" | "t
 
 const paymentsOf = (s: S) => s.t.run((ctx) => ctx.db.query("teamPayments").collect());
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+
+/** Copies of Ana's job from the week, each with its pay in this state, for whoever and whenever. */
+async function copies(s: S, cleanerId: Id<"cleaners">, count: number, status: "calculated" | "needs_review" | "approved" | "payment_started" | "paid", at: (i: number) => number, extra: { tipCents?: number; tipsPaidCents?: number } = {}) {
+  const without = <R extends { _id: unknown; _creationTime: unknown }>({ _id, _creationTime, ...rest }: R) => (void [_id, _creationTime], rest);
+  for (let from = 0; from < count; from += 250)
+    await s.t.run(async (ctx) => {
+      const like = (await ctx.db.query("earnings").withIndex("by_company_cleaner", (q) => q.eq("companyId", s.companyId).eq("cleanerId", s.c1)).first())!;
+      const job = without((await ctx.db.get(like.jobId))!);
+      for (let i = from; i < Math.min(from + 250, count); i += 1) {
+        const jobId = await ctx.db.insert("jobs", { ...job, startsAt: at(i), endsAt: at(i) + 2 * HOUR });
+        await ctx.db.insert("earnings", { ...without(like), jobId, cleanerId, status, jobStartsAt: at(i), totalCents: 1000, approved: { ...like.approved!, totalCents: 1000 }, ...extra });
+      }
+    });
+}
+
+describe("what Team Pay reads at once", () => {
+  it.each(["review", "all"] as const)("opens under Convex's limits with thousands of jobs waiting to be reviewed and paid: %s", async (filter) => {
+    const s = await setup(true);
+    for (const status of ["calculated", "needs_review"] as const) await copies(s, s.c1, 500, status, (i) => JOB - i * 60_000);
+    for (const status of ["approved", "payment_started"] as const) await copies(s, s.c2, 1490, status, (i) => JOB - i * 60_000);
+    // Paid, with a tip that came after.
+    await copies(s, s.c2, 1490, "paid", (i) => JOB - i * 60_000, { tipCents: 700, tipsPaidCents: 0 });
+    const team = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter });
+    // Ana's, Ben's and Cam's jobs from the week were approved before.
+    expect(team.counts).toMatchObject({ review: 1000, approved: 1493, started: 1490, paid: 1490 });
+    expect(team.owed.find((row) => row.cleanerId === s.c2)).toMatchObject({ cleaner: "Ben Ortiz", cents: 23000 + 1490 * 1000 + 1490 * 700 });
+  }, 60_000);
+
+  it("lists a tip that came late for a job after the period, and says why it isn't paid with it", async () => {
+    const s = await setup();
+    await copies(s, s.c2, 1, "paid", () => JOB + 7 * 24 * HOUR - HOUR, { tipCents: 700, tipsPaidCents: 0 });
+    const items = (await s.view()).contractors.find((row) => row.cleanerId === s.c2)!.items;
+    expect(items.map((item) => [item.date, item.owedCents, item.state, item.why])).toEqual([["2027-03-02", 23000, "ready", null], ["2027-03-09", 700, "excluded", "After this pay period."]]);
+  });
+});
 
 describe("Team Pay release", () => {
   it("journey 6: period and eligible amounts, a pause, resume without reselecting, and the reviewed total", async () => {
@@ -247,6 +283,63 @@ describe("Team Pay release", () => {
     expect((await s.view()).contractors.find((w) => w.cleanerId === s.c2)!.readyCents).toBe(23000);
     // An unknown payout is ignored.
     expect(await s.t.mutation(internal.payRelease.applyProviderEvent, { eventId: "evt_3", type: "payout.paid", operationKey: "nope" })).toMatchObject({ applied: false, why: "unknown_payout" });
+  });
+
+  it("adds up the period and what is owed however many jobs a busy company has paid and approved", async () => {
+    const s = await setup();
+    // Ana's job this week is paid. Before it, 700 jobs were paid since December, and 450 more of Ben's wait for payment.
+    await s.t.run(async (ctx) => {
+      const rows = await ctx.db.query("earnings").collect();
+      const [ana, ben] = [s.c1, s.c2].map((id) => rows.find((row) => row.cleanerId === id)!);
+      await ctx.db.patch(ana!._id, { status: "paid", tipsPaidCents: 0 });
+      const { _id: a, _creationTime: b, ...paid } = ana!;
+      void [a, b];
+      for (let i = 0; i < 700; i += 1) await ctx.db.insert("earnings", { ...paid, status: "paid", tipsPaidCents: 0, jobStartsAt: JOB - 80 * 24 * HOUR + i * 2 * HOUR });
+      const { _id: c, _creationTime: d, ...approved } = ben!;
+      void [c, d];
+      for (let i = 0; i < 450; i += 1) await ctx.db.insert("earnings", { ...approved, approved: { ...approved.approved!, at: AFTER - 72 * HOUR }, jobStartsAt: JOB - 60 * 24 * HOUR + i * 2 * HOUR });
+    });
+    expect((await s.view()).totals).toMatchObject({ periodCents: 70000, readyCents: 451 * 23000 });
+    const team = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "approved" });
+    expect(team.counts.approved).toBe(452);
+    expect(team.totals.approvedUnpaidCents).toBe(451 * 23000 + 12000);
+    expect(team.owed).toMatchObject([{ cleanerId: s.c2, cents: 451 * 23000, count: 451 }, { cleanerId: s.c3, cents: 12000 }]);
+    const money = await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" });
+    expect(money.teamPay).toMatchObject({ approvedCount: 452, approvedUnpaidCents: 451 * 23000 + 12000 });
+    // What the Owner is told to do about it names the same money, not the first fifty jobs of it.
+    expect(money.findings.find((f) => f.id === "team_unpaid")).toMatchObject({ totalCents: 450 * 23000, noticed: expect.stringMatching(/^450 jobs for 1 cleaner/) });
+  });
+
+  it("records one payment for everything a cleaner is owed, as its preview says, past fifty jobs", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...ben } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.c2)!;
+      void [_id, _creationTime];
+      for (let i = 0; i < 59; i += 1) await ctx.db.insert("earnings", { ...ben, jobStartsAt: JOB - 30 * 24 * HOUR + i * 2 * HOUR });
+    });
+    const sheet = await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c2 });
+    const earningIds = sheet.rows.filter((row) => row.owedCents > 0).map((row) => row.id);
+    expect(earningIds).toHaveLength(60);
+    const preview = await s.as.query(api.teamPay.paymentPreview, { companyId: s.companyId, cleanerId: s.c2, earningIds });
+    expect(preview).toMatchObject({ blocked: null, totalCents: 60 * 23000 });
+    await s.as.mutation(api.teamPay.recordPayment, { companyId: s.companyId, cleanerId: s.c2, earningIds, method: "zelle", stage: "paid", paidOn: "2027-03-09", reference: null, note: null, confirmedPaid: true, bindsTo: preview.bindsTo, clientKey: "sixty-jobs-0001" });
+    expect(await paymentsOf(s)).toMatchObject([{ amountCents: 60 * 23000, status: "paid" }]);
+    expect((await s.as.query(api.teamPay.cleaner, { companyId: s.companyId, cleanerId: s.c2 })).owedCents).toBe(0);
+  });
+
+  it("approves every job the page offers to approve at once", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, approved, ...ben } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.c2)!;
+      void [_id, _creationTime, approved];
+      for (let i = 0; i < 150; i += 1) await ctx.db.insert("earnings", { ...ben, status: "calculated", jobStartsAt: JOB - 30 * 24 * HOUR + i * 2 * HOUR });
+    });
+    const { rows } = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" });
+    expect(rows).toHaveLength(150);
+    // As the page sends them (components/app/finance/team-pay.tsx).
+    const parts = await inParts(rows.map((row) => ({ earningId: row.id, bindsTo: row.bindsTo! })), 100, (items) => s.as.mutation(api.teamPay.approveMany, { companyId: s.companyId, items }));
+    expect(parts.map((part) => part.approved)).toEqual([100, 50]);
+    expect((await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" })).rows).toEqual([]);
   });
 
   it("keeps the live route closed and the test route off unless turned on, and only the Owner may see or release", async () => {

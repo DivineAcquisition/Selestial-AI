@@ -19,19 +19,22 @@ import { queueMessage } from "./lib/messaging/outbox";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
 import { SCOPE_LIMIT } from "./lib/booking/summary";
 import { withdrawOpenOffers } from "./lib/dispatch/assignmentState";
-import { coverJob } from "./lib/dispatch/workflow";
+import { afterWorkChanged, coverJob } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
 import { rememberCancelledDay } from "./lib/clients/plans";
 import { cancelVisit, createVisit, createVisitArgs } from "./lib/jobs/visits";
 import { byMember, recordEvent } from "./lib/events";
 import { enqueueRun } from "./lib/retention/runs";
 import { copyVisitPhotos } from "./googleDrive";
+import { onVisitEnded } from "./lib/quality/requests";
 import { onReturned } from "./lib/quality/workflow";
 import { businessSettingsOf, checkArea, checkHours } from "./lib/settings/business";
 import { visitFinished } from "./lib/finance/savedCard";
+import { bookedAnotherWay } from "./lib/sales/agentOpportunity";
 import { ACTIVE_ASSIGNMENT, assertChange, JOB_CHANGES, jobStatusValidator, type JobStatus } from "./lib/statuses";
 import { liveTaskByKey, setTaskState } from "./lib/taskState";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
+import { clock, dayName } from "./lib/time";
 
 export { coverageOf, type Coverage };
 export { createVisitArgs };
@@ -95,7 +98,12 @@ export const get = companyQuery({
 export const create = companyMutation({
   fullPlan: true,
   args: createVisitArgs,
-  handler: async (ctx, args) => createVisit(ctx, byMember(ctx), args),
+  handler: async (ctx, args) => {
+    const jobId = await createVisit(ctx, byMember(ctx), args);
+    const [job, customer] = [(await ctx.db.get(jobId))!, await ctx.db.get(args.customerId)];
+    await bookedAnotherWay(ctx, { companyId: ctx.companyId, customerIds: [args.customerId], words: `The office booked a visit for ${customer?.name ?? "the customer"} on ${dayName(job.startsAt, ctx.company.timezone)} at ${clock(job.startsAt, ctx.company.timezone)}`, actor: byMember(ctx) });
+    return jobId;
+  },
 });
 
 /**
@@ -216,6 +224,8 @@ export const edit = companyMutation({
     if (patch.requiredCrew !== undefined && staffing({ ...job, ...patch }, assignments).open === 0) {
       await withdrawOpenOffers(ctx, ctx.company, job, assignments, byMember(ctx), "The visit needs fewer cleaners now.");
     }
+    // Nobody is asked to approve, or approves, an offer for work or pay that is no longer the visit's.
+    if (["service", "scope", "skills", "price"].some((field) => changed.includes(field))) await afterWorkChanged(ctx, job);
     // More places, or fewer, changes what Dispatch still has to fill.
     await coverJob(ctx, job._id);
     return { changed };
@@ -230,6 +240,7 @@ async function change(ctx: MutationCtx & MemberAccess, job: Doc<"jobs">, to: Job
   if (to === "completed") await enqueueRun(ctx, { companyId: ctx.companyId, kind: "service_completed", key: `completed:${job._id}`, jobId: job._id });
   // What the customer agreed to have charged once the work is done is looked at now (lib/finance/savedCard.ts).
   if (to === "completed") await visitFinished(ctx, (await ctx.db.get(job._id))!);
+  if (to === "completed") await onVisitEnded(ctx, job, "closed");
   // Its photos are final now: they go to the Owner's Drive photos folder, when one is chosen.
   if (to === "completed") await copyVisitPhotos(ctx, job);
 }

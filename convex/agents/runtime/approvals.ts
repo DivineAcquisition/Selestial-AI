@@ -29,6 +29,8 @@ export type CarriedOut = { ok: boolean; detail: string };
 
 /** Why an approved preview was not carried out: what it would change is no longer what the person saw. */
 export const STALE_APPROVAL = "This was changed after the approval was asked for, so nothing was changed, to keep the newer edits. Ask again to see the new preview.";
+/** The same, for a message or an offer: what it says, or what it answers, is no longer how things stand. */
+export const STALE_SEND = "What this rests on changed after the approval was asked for (a newer message, a visit that moved, or a new price), so nothing was sent. Ask again to see it as it is now.";
 /** Why an approval was not carried out: the person it would reach is not the one the approval was asked for. */
 export const RECIPIENT_CHANGED = "The recipient changed after the approval was asked for, so nothing was sent. Ask again to see who it goes to now.";
 /** Why an approval was not carried out: the tool it names is not the one it was proposed with (a registry change). */
@@ -129,7 +131,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     // The person approved the hold; only what can never happen stops it now.
     if (review.refuse) return refuse(review.refuse);
     // An approved preview applies only while what it would change is what the person saw.
-    if (step.bindsTo !== undefined && review.bindsTo !== undefined && review.bindsTo.slice(0, 200) !== step.bindsTo) return refuse(STALE_APPROVAL);
+    if (step.bindsTo !== undefined && review.bindsTo !== undefined && review.bindsTo.slice(0, 200) !== step.bindsTo) return refuse(tool.risk === "external_send" ? STALE_SEND : STALE_APPROVAL);
     // And only to the recipient and amount the person saw.
     if (step.recipientKey !== undefined && recipientKey(review.recipient) !== step.recipientKey) return refuse(RECIPIENT_CHANGED);
     if (step.amountCents !== undefined && review.amountCents !== undefined && review.amountCents !== step.amountCents) return refuse(STALE_APPROVAL);

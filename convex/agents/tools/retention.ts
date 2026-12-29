@@ -6,7 +6,8 @@
  * holds, or a serious concern, gets no message from the agent.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import { carryOut, careChannel, prepareAction } from "../../lib/retention/actions";
+import { stableHash } from "../../lib/chat/fields";
+import { carryOut, careChannel, prepareAction, stampFor } from "../../lib/retention/actions";
 import { openCase, openCasesFor, RETENTION } from "../../lib/retention/cases";
 import { NEVER_OFFERED } from "../../lib/retention/returnOfferRule";
 import { runCaseTool } from "../../lib/retention/tools";
@@ -87,7 +88,8 @@ async function checkInReview(ctx: ToolCtx, input: Record<string, unknown>): Prom
   // again when an approval is carried out, so an approved message can't carry one either.
   const pricing = await objectivePricingProblem(ctx, body);
   if (pricing) return refuse(summary, pricing);
-  return { summary, recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "retentionCases", row._id) || isRunEntity(ctx.run, "customers", customer._id) };
+  // Bound as a prepared case message is (lib/retention/actions.ts stampFor): the case, its visit, and what the customer last wrote.
+  return { summary, recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "retentionCases", row._id) || isRunEntity(ctx.run, "customers", customer._id), bindsTo: stableHash(await stampFor(ctx, row, { kind: "message", message: { channel, body } })) };
 }
 
 export const RETENTION_TOOLS: AgentTool[] = [

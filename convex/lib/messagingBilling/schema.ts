@@ -51,6 +51,8 @@ export const messagingTables = {
     intentId: v.optional(v.id("billingIntents")),
     /** Autumn's or Stripe's invoice for it, when known: the key refunds and disputes are matched on. */
     invoiceId: v.optional(v.string()),
+    /** Stripe's own id for that invoice, when `invoiceId` is Autumn's: Stripe's refunds and disputes name this one. */
+    stripeInvoiceId: v.optional(v.string()),
     invoiceUrl: v.optional(v.string()),
     memberId: v.optional(v.id("members")),
     problem: v.optional(v.string()),
@@ -63,6 +65,7 @@ export const messagingTables = {
   })
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_invoice", ["invoiceId"])
+    .index("by_stripe_invoice", ["stripeInvoiceId"])
     .index("by_intent", ["intentId"]),
 
   messagingCharges: defineTable({

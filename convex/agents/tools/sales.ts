@@ -13,8 +13,10 @@ import { planFollowUp } from "../../lib/sales/agentFollowUps";
 import { load, SALES, view, type Opp } from "../../lib/sales/agentOpportunity";
 import { LIVE_QUOTES, openTimes, priceOpportunity, quoteService, quoteTotal, reviewReason, saveAgentQuote } from "../../lib/sales/agentQuotes";
 import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../../lib/sales/agentSchema";
+import { stableHash } from "../../lib/chat/fields";
 import { knownFirstName } from "../../lib/greeting";
 import { asksIfAutomated, threadState } from "../../lib/messaging/smsVoice";
+import { conversationAt } from "../../lib/quo/route";
 import { LIMITS, salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
@@ -120,7 +122,7 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
   // As on the templates' path (lib/sales/words.ts closer): the first text says how to stop them.
   if (voice.thread === "first" && channel === "sms" && ctx.approvedBy === undefined && !/\breply stop\b/i.test(words.join(" "))) return refuse("Customer message", 'This is the first text to them. End it with "Reply STOP to opt out."');
   const first = knownFirstName(customer.name) ?? "the customer";
-  const review: Review = { summary: summary(first), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "salesOpportunities", opportunity._id) };
+  const review: Review = { summary: summary(first), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "salesOpportunities", opportunity._id), bindsTo: await answeredOn(ctx, opportunity, customer) };
   // Before the Owner has seen any of Sales's work, every message waits for them, whatever the level (lib/sales/actions.ts routeAction).
   if (salesSettings(ctx.company).firstBatchDecidedAt === null) {
     review.propose = "The Owner reviews Sales's first messages before any goes out on its own.";
@@ -138,6 +140,17 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
     }
   }
   return review;
+}
+
+/**
+ * What a message to this customer rests on, as Sales's own drafts are held to it (lib/sales/actions.ts staleReason):
+ * what they last wrote, what someone at the company answered since, and the quote at its price. A quote saved, then
+ * sent, is the same quote; one replaced, accepted or closed is not.
+ */
+async function answeredOn(ctx: ToolCtx, opportunity: Opp, customer: Doc<"customers">): Promise<string> {
+  const quote = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
+  const texts = opportunity.agent.channel === "sms" && customer.phone ? await conversationAt(ctx, ctx.run.companyId, customer.phone) : null;
+  return stableHash([opportunity.lastInboundAt ?? 0, texts?.lastExternalAt ?? 0, quote ? [quote._id, quoteTotal(quote), LIVE_QUOTES.includes(quote.status) ? "open" : quote.status] : null]);
 }
 
 async function writeAndSend(ctx: ToolCtx, opportunity: Opp, input: { kind: ActionKind; subject?: string; body?: string; quoteId?: Doc<"salesQuotes">["_id"]; permission: string; summary: string; reason: string }) {
@@ -350,7 +363,8 @@ export const SALES_TOOLS: AgentTool[] = [
       if (readiness.booking) return refuse("Booking", `There is already a booking (${readiness.booking.status}).`);
       if (!readiness.ready || !readiness.slot || !readiness.quote) return refuse("Booking", `Not ready to book: ${readiness.blockers[0] ?? "something is missing"}.`);
       const when = whenWords(readiness.slot, ctx.company.timezone);
-      return customerSend(ctx, opportunity, [String(input.body)], (first) => `Book ${first} for ${when} and send the confirmation`);
+      const review = await customerSend(ctx, opportunity, [String(input.body)], (first) => `Book ${first} for ${when} and send the confirmation`);
+      return review.bindsTo ? { ...review, bindsTo: stableHash([review.bindsTo, readiness.slot.startsAt, readiness.slot.endsAt]) } : review;
     },
     async execute(ctx, input) {
       const opportunity = (await opportunityOf(ctx, input.opportunityId))!;

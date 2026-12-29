@@ -52,6 +52,7 @@ const REFUSAL_CLASS: Record<string, RefusalClass> = {
   canceled: "canceled",
   // This message, as written, can't go.
   no_address: "policy",
+  address_changed: "policy",
   too_long: "policy",
   frequency: "policy",
   // Waiting, retried by itself.

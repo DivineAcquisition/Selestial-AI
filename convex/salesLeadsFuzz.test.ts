@@ -172,7 +172,8 @@ describe("a sales lead, in any order", () => {
     await pass(60 * DAY);
     const { row, followUps } = await check("end");
     if (OPEN.includes(row.stage) && row.milestone !== "deferred" && row.followUps !== "paused") expect(row.nextBy, `${where("end")}two months later it is still "${row.nextAction}" (${row.stage}, ${row.milestone}; reminders ${followUps.map((f) => `${f.purpose}${f.attempt}:${f.status}`)})`).toBe("owner");
-    if (row.milestone === "deferred") expect(row.deferredUntil ?? 0, `${where("end")}deferred to a day long gone`).toBeGreaterThan(Date.now());
+    // A date that has gone is somebody's: the person who has the conversation, or the one it was given to.
+    if (row.milestone === "deferred" && row.followUps !== "paused" && row.nextBy !== "owner") expect(row.deferredUntil ?? 0, `${where("end")}deferred to a day long gone`).toBeGreaterThan(Date.now());
     if (process.env.FUZZ_OUT) (await import("node:fs")).appendFileSync(process.env.FUZZ_OUT, `${seed}\t${row.stage}/${row.milestone}\t${done.length}\n`);
   }, 120_000);
 });

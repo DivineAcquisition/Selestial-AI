@@ -16,6 +16,7 @@ import { emailProvider } from "../messaging/email";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { startingState } from "../messaging/planning";
 import { checkSend, type PolicyCode } from "../messaging/policy";
+import { waitingOn } from "../inbox/events";
 import { notifyMembers } from "../notify/route";
 import { settingsOf } from "./managed";
 
@@ -42,19 +43,15 @@ export function cleanMessageId(value: string | undefined | null): string | null 
 
 /** Messages of this company waiting for its sender, newest first. */
 export async function managedWaiting(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Doc<"messages">[]> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_company_queued", (q) => q.eq("companyId", companyId))
-    .order("desc")
-    .take(500);
-  return recent.filter((m) => m.status === "held" && m.refusal === MANAGED_WAITING);
+  return waitingOn(ctx, companyId, MANAGED_WAITING);
 }
 
 /** Hands each waiting message back to the sender, which decides again as things stand now (permissions, suppression, relevance). */
 export async function resumeManagedWaiting(ctx: MutationCtx, companyId: Id<"companies">): Promise<number> {
   const waiting = await managedWaiting(ctx, companyId);
   for (const [i, message] of waiting.entries()) {
-    await ctx.db.patch(message._id, { status: "queued", refusal: undefined, problem: undefined });
+    // Still held until the sender takes it, so one that waited too long to be true closes there (lib/messaging/heldAge.ts).
+    await ctx.db.patch(message._id, { refusal: undefined, problem: undefined });
     await ctx.scheduler.runAfter(i * 1000, internal.messaging.deliver, { messageId: message._id });
   }
   return waiting.length;

@@ -106,4 +106,51 @@ describe("Sales and a person in the same text conversation", () => {
     await flush(s.t);
     expect(sales()).toBe(sent);
   });
+
+  // Before the repair a returned lead kept "Someone at your company is texting with ..." for good, and nothing was planned.
+  it("carries on with the quote's reminders once the conversation is returned to the agents", async () => {
+    const { s, lead, human, conversation, sales } = await setup(true);
+    await lead("House cleaning please, 3 bed 2 bath in 78701");
+    const sent = sales();
+    await human("Hi, it's Dana. Any questions, just ask me.");
+    const planned = async () => (await s.followUps()).filter((row) => row.status === "scheduled").map((row) => row.purpose);
+    expect(await planned()).toEqual([]);
+    expect((await s.opportunities())[0]).toMatchObject({ milestone: "quote_sent", nextAction: expect.stringContaining("Sales waits until the conversation is returned") });
+    await s.as.mutation(api.smsConversations.returnToAgents, { companyId: s.companyId, conversationId: (await conversation())._id });
+    await flush(s.t);
+    expect(sales()).toBe(sent);
+    expect(await planned()).toEqual(["quote"]);
+    expect((await s.opportunities())[0]).toMatchObject({ nextBy: "customer", nextAction: expect.stringContaining("accept, decline or ask about the quote") });
+  });
+
+  it("asks a person what is next when they answered details Sales never read", async () => {
+    const { s, lead, human, conversation, sales } = await setup(true);
+    await lead("Hi, I need a house cleaning quote");
+    await human("Hey, this is Dana the owner. When works?");
+    await lead("3 bed 2 bath in 78701");
+    const sent = sales();
+    await human("Great, I'll send you a price tonight");
+    await s.as.mutation(api.smsConversations.returnToAgents, { companyId: s.companyId, conversationId: (await conversation())._id });
+    await flush(s.t);
+    expect(sales()).toBe(sent);
+    expect((await s.opportunities())[0]).toMatchObject({ nextBy: "owner", nextAction: expect.stringContaining("You answered") });
+  });
+
+  it("checks back on the date a lead asked for once the conversation is returned to the agents", async () => {
+    const { s, lead, human, conversation } = await setup(true);
+    await lead("House cleaning please, 3 bed 2 bath in 78701");
+    await lead("next month maybe");
+    await human("No problem, talk then!");
+    expect((await s.followUps()).filter((row) => row.status === "scheduled")).toEqual([]);
+    await s.as.mutation(api.smsConversations.returnToAgents, { companyId: s.companyId, conversationId: (await conversation())._id });
+    await flush(s.t);
+    const [opportunity] = await s.opportunities();
+    expect(opportunity).toMatchObject({ milestone: "deferred", nextBy: "sales" });
+    const [planned, ...more] = (await s.followUps()).filter((row) => row.status === "scheduled");
+    expect(more).toEqual([]);
+    expect(planned).toMatchObject({ purpose: "deferred" });
+    // On that date, or the end of that night's quiet hours.
+    expect(planned!.dueAt - opportunity!.deferredUntil!).toBeGreaterThanOrEqual(0);
+    expect(planned!.dueAt - opportunity!.deferredUntil!).toBeLessThan(12 * 60 * 60_000);
+  });
 });

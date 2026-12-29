@@ -404,7 +404,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   }
   if (level === "propose" || hold) {
     const why = hold ?? "The owner asked to approve this first.";
-    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(input), bindsTo: review.bindsTo, amountCents: review.amountCents, recipientKey: recipientKey(review.recipient) });
+    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(review.frozen ?? input), bindsTo: review.bindsTo, amountCents: review.amountCents, recipientKey: recipientKey(review.recipient) });
     const approvalId = await requestApproval(ctx, {
       companyId: run.companyId,
       action: tool.action!,

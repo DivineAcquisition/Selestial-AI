@@ -21,7 +21,7 @@ import { recordEvent, type Actor } from "../events";
 import { queueMessage } from "../messaging/outbox";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { clock } from "../time";
-import { arrivalClock, arrivalEndsAt, reachedBy, sameEta, type ArrivalClock } from "./arrival";
+import { arrivalClock, arrivalEndsAt, reachedBy, sameEta, startedFrom, type ArrivalClock } from "./arrival";
 import { endAssignment } from "./assignmentState";
 import { requiredCrew } from "./crew";
 import { openCoverageRequest } from "./coverage";
@@ -30,7 +30,7 @@ import { handOff } from "./handoffs";
 import { photoCadence, sendPhotoLink } from "./focusLinks";
 import { liveLink } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
-import { answered, askBeforeVisit, askCleaner, latestText, missingCheckIn, questionFor, reconfirmKey, SEND_REMINDER, withdrawPrompts, type Asked, type PromptKind, type Said } from "./prompts";
+import { answered, askBeforeVisit, askCleaner, delayKey, delayUpdateKey, latestText, missingCheckIn, noCheckInKey, questionFor, reconfirmKey, SEND_REMINDER, withdrawPrompts, type Asked, type PromptKind, type Said } from "./prompts";
 import { elapsed, forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
 import { driveBetween, pointOf } from "./travel";
@@ -47,8 +47,7 @@ export const DECLARE_NO_SHOW = "dispatch.declare_no_show";
 /** A cleaner can check in from this long before the start. Earlier than that is refused as a mistake. */
 export const EARLY_CHECK_IN_MINUTES = 120;
 
-export const noCheckInKey = (assignmentId: Id<"assignments">) => `dispatch.no_check_in:${assignmentId}`;
-export const delayKey = (assignmentId: Id<"assignments">) => `dispatch.delay:${assignmentId}`;
+export { delayKey, noCheckInKey };
 
 type Loaded = { assignment: Doc<"assignments">; job: Doc<"jobs">; company: Doc<"companies">; cleaner: Doc<"cleaners"> };
 
@@ -100,7 +99,8 @@ export async function carryOutReminder(ctx: MutationCtx, approval: Doc<"approval
   const cleaner = assignment ? await ctx.db.get(assignment.cleanerId) : null;
   if (!assignment || !job || !company || !cleaner || assignment.companyId !== approval.companyId) detail = "Not carried out. The assignment no longer exists.";
   else if (assignment.status !== "accepted") detail = `Not carried out. ${cleaner.name} is no longer assigned to this visit.`;
-  else if (job.status !== "scheduled" || job.startsAt <= now) detail = "Not carried out. The visit has already started or is no longer scheduled.";
+  // A teammate who checked in early started the visit, not this cleaner's day: they are still reminded until its start.
+  else if ((job.status !== "scheduled" && job.status !== "in_progress") || job.startsAt <= now) detail = "Not carried out. The visit has already started or is no longer scheduled.";
   else if (assignment.checkIn) detail = `Not carried out. ${cleaner.name} has already checked in.`;
   else if (company.pausedAgents.includes("dispatch")) detail = "Not carried out. Dispatch is paused, so it sent nothing.";
   else {
@@ -181,8 +181,8 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
     await ctx.db.patch(job._id, { status: "in_progress" });
     await recordEvent(ctx, { companyId: company._id, type: "job.in_progress", actor, subject: { table: "jobs", id: job._id }, data: { from: "scheduled", by: "check_in" } });
   }
-  const waiting = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
-  if (waiting) await setTaskState(ctx, waiting, "done", { outcome: `${cleaner.name} checked in at ${clock(now, company.timezone)}.`, closedAt: now, withPersonSince: null }, DISPATCH);
+  // Nobody is looking for them any more, and a draft telling the client when they will arrive is out of date.
+  for (const key of [noCheckInKey(assignment._id), delayUpdateKey(assignment, job)]) await settle(ctx, company._id, key, `${cleaner.name} checked in at ${clock(now, company.timezone)}.`, DISPATCH);
 
   // The before-photos link, unless the watch already sent it shortly before the start: whichever is first sends it.
   await sendPhotoLink(ctx, { company, job: (await ctx.db.get(job._id))!, assignment: (await ctx.db.get(assignment._id))!, cleaner }, "before", SYSTEM);
@@ -305,8 +305,6 @@ export async function reportDelay(ctx: MutationCtx, assignmentId: Id<"assignment
   return recordEta(ctx, loaded, { etaAt: Date.now() + input.etaMinutes * MINUTE, reason }, actor);
 }
 
-const delayUpdateKey = (assignment: Doc<"assignments">, job: Doc<"jobs">) => `customer_care.delay:${assignment._id}:${job.startsAt}`;
-
 /** Closes a task the latest ETA answered. */
 async function settle(ctx: MutationCtx, companyId: Id<"companies">, key: string, outcome: string, actor: Actor) {
   const task = await liveTaskByKey(ctx, companyId, key);
@@ -341,7 +339,10 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
   const updateKey = delayUpdateKey(assignment, job);
   if (pastWindow) {
     const customer = await ctx.db.get(job.customerId);
-    const question = `${cleaner.name} expects to arrive about ${eta} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta, crew: requiredCrew(job) })}" Send it, or call them.`;
+    // The office reads its own clock; the draft is for the client, on theirs.
+    const site = await atSiteClock(ctx, company, job);
+    const theirs = `${clock(etaAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}`;
+    const question = `${cleaner.name} expects to arrive about ${eta} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta: theirs, crew: requiredCrew(job) })}" Send it, or call them.`;
     const existing = await liveTaskByKey(ctx, company._id, updateKey);
     // The draft a person sends always names the latest ETA, never the first one.
     if (existing) await setTaskState(ctx, existing, "needs_decision", { openQuestion: question.slice(0, 1000), dueAt: Math.max(windowEndsAt, now) }, DISPATCH, { sameStatus: true });
@@ -365,6 +366,14 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
   return { etaAt, affected: affected.length, pastWindow };
 }
 
+/** The ETA said back to the cleaner who gave it, on the clock of the visit's own address, as the rest of their page is. */
+export async function etaWords(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, assignmentId: Id<"assignments">, etaAt: number): Promise<string> {
+  const assignment = await ctx.db.get(assignmentId);
+  const job = assignment ? await ctx.db.get(assignment.jobId) : null;
+  const site: { timezone: string; zone?: string } = job ? await atSiteClock(ctx, company, job) : company;
+  return `${whenWords(etaAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}`;
+}
+
 // ── Leaving a job ────────────────────────────────────────────────────────────────────────────────
 
 async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show", reason: string, actor: Actor) {
@@ -380,10 +389,6 @@ async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show
   await openCoverageRequest(ctx, { job, from: assignment, cause, detail: `${reason}${deadline}`.slice(0, 1000), actor });
   if (!dropped && cleaner.phone) {
     await queueMessage(ctx, { companyId: company._id, purpose: "assignment_ended", cleaner, jobId: job._id, assignmentId: assignment._id, body: endedSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `ended:${assignment._id}`, actor: SYSTEM });
-  }
-  for (const key of [noCheckInKey(assignment._id), delayKey(assignment._id), reconfirmKey(assignment._id)]) {
-    const task = await liveTaskByKey(ctx, company._id, key);
-    if (task) await setTaskState(ctx, task, "done", { outcome: dropped ? `${cleaner.name} said they cannot attend. Cover is being arranged.` : `Recorded as a no-show. Cover is being arranged.`, closedAt: Date.now(), withPersonSince: null }, DISPATCH);
   }
   await coverJob(ctx, job._id);
   await reportWhenEveryoneHas(ctx, company, job, actor);
@@ -414,7 +419,7 @@ export function noShowConditions(assignment: Doc<"assignments">, job: Doc<"jobs"
   if (!asked) missing.push("the cleaner has not been asked yet");
   else if (!reached) missing.push("the text asking them did not reach them");
   if (assignment.contact?.alertedAt === undefined || (asked && assignment.contact.alertedAt < assignment.contact.contactedAt!)) missing.push("the operator has not been alerted yet");
-  if (now < steps.noShowAt) missing.push(steps.moved ? "the cleaner has not had the full wait since they were asked" : `${policy.noShowAfterMinutes} minutes have not passed since ${steps.deadlineAt > steps.windowEndsAt ? "their ETA" : "the arrival window closed"}`);
+  if (now < steps.noShowAt) missing.push(steps.moved ? "the cleaner has not had the full wait since they were asked" : `${policy.noShowAfterMinutes} minutes have not passed since ${steps.deadlineAt === steps.windowEndsAt ? "the arrival window closed" : steps.deadlineAt === steps.etaAt ? "their ETA" : "they took the visit"}`);
   return { met: missing.length === 0, missing, reached };
 }
 
@@ -447,7 +452,7 @@ async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPo
   const { job, company, cleaner } = loaded;
   let assignment = loaded.assignment;
   if (assignment.checkIn) return;
-  const planned = arrivalClock(job, { late: assignment.late }, policy);
+  const planned = arrivalClock(job, { late: assignment.late, respondedAt: assignment.respondedAt }, policy);
   if (now < planned.contactAt) return;
 
   const question = await missingCheckIn(ctx, loaded);
@@ -455,7 +460,7 @@ async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPo
   if (assignment.contact?.contactedAt === undefined) {
     asked = await askCleaner(ctx, loaded, question, {
       summary: `Ask ${cleaner.name} about the missing check-in for the visit on ${whenWords(job.startsAt, company.timezone)}`,
-      reason: `${cleaner.name} has not checked in. ${planned.etaAt !== null && planned.etaAt >= planned.windowEndsAt ? `Their ETA was ${clock(planned.etaAt, company.timezone)}` : `The arrival window closed at ${clock(planned.windowEndsAt, company.timezone)}`}, and your wait before asking is ${policy.contactAfterMinutes} minutes.`,
+      reason: `${cleaner.name} has not checked in. ${planned.etaAt !== null && planned.etaAt >= planned.deadlineAt ? `Their ETA was ${clock(planned.etaAt, company.timezone)}` : planned.deadlineAt > planned.windowEndsAt ? `They took the visit at ${clock(planned.deadlineAt, company.timezone)}` : `The arrival window closed at ${clock(planned.windowEndsAt, company.timezone)}`}, and your wait before asking is ${policy.contactAfterMinutes} minutes.`,
       ifWaiting: `Nobody asks ${cleaner.name}. You are told at ${clock(planned.alertAt, company.timezone)} if there is still no check-in, and Dispatch cannot treat this as a no-show.`,
       decideBy: Math.max(planned.noShowAt, now + policy.noShowAfterMinutes * MINUTE),
     });
@@ -487,7 +492,7 @@ async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPo
   const task = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
   if (task) {
     const since = Math.round((now - steps.deadlineAt) / MINUTE);
-    const words = `${cleaner.name} still has not checked in, ${since} minutes after ${steps.deadlineAt > steps.windowEndsAt ? `the ETA they gave (${clock(steps.deadlineAt, company.timezone)})` : "the arrival window closed"}. ${askedWords(asked)} Confirm the no-show to start cover, or record that they are coming.`;
+    const words = `${cleaner.name} still has not checked in, ${since} minutes after ${startedFrom(steps, (at) => clock(at, company.timezone))}. ${askedWords(asked)} Confirm the no-show to start cover, or record that they are coming.`;
     await setTaskState(ctx, task, "needs_decision", { openQuestion: words.slice(0, 1000), dueAt: now }, DISPATCH, { sameStatus: true });
   }
 }

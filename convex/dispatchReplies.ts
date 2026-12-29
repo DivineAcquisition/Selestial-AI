@@ -22,7 +22,7 @@ import { managerMutation } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { cannotAttend, confirmAttendance, EARLY_DEPARTURE_MINUTES, recordDeparture, reportDelay } from "./lib/dispatch/live";
 import { reachedBy } from "./lib/dispatch/arrival";
-import { REPLY_INTENTS, replyModel, type ReplyOption } from "./lib/dispatch/replyReader";
+import { bareNo, expectedAt, REPLY_INTENTS, replyModel, type ReplyOption } from "./lib/dispatch/replyReader";
 import { arrivalWords } from "./lib/dispatch/sms";
 import { DISPATCH } from "./lib/dispatch/workflow";
 import { notFound, userError } from "./lib/errors";
@@ -43,15 +43,20 @@ const FITS: Record<ReplyOption["kind"], ReadonlySet<string>> = { offer: new Set(
 
 type Option = ReplyOption & { assignmentId: Id<"assignments"> };
 
-/** Whether a text asking them to say they are still coming reached them, and they have not answered since. */
-async function wasAskedToReconfirm(ctx: QueryCtx | MutationCtx, row: Doc<"assignments">, job: Doc<"jobs">): Promise<boolean> {
-  if (row.reconfirmed || row.departed || row.checkIn || job.startsAt <= Date.now()) return false;
-  const texts = await ctx.db
-    .query("messages")
-    .withIndex("by_company_assignment", (q) => q.eq("companyId", row.companyId).eq("assignmentId", row._id))
-    .order("desc")
-    .take(50);
-  return texts.some((text) => text.purpose === "reconfirm" && reachedBy(text));
+/** Which questions about a visit reached them and have no answer yet: to say they are still coming, and any at all. */
+async function openQuestions(ctx: QueryCtx | MutationCtx, row: Doc<"assignments">, job: Doc<"jobs">): Promise<{ asked: boolean; questioned: boolean }> {
+  if (row.checkIn) return { asked: false, questioned: false };
+  const texts = (
+    await ctx.db
+      .query("messages")
+      .withIndex("by_company_assignment", (q) => q.eq("companyId", row.companyId).eq("assignmentId", row._id))
+      .order("desc")
+      .take(50)
+  ).filter(reachedBy);
+  const asked = !row.reconfirmed && !row.departed && job.startsAt > Date.now() && texts.some((text) => text.purpose === "reconfirm");
+  // Later than the last thing they said about it: leaving, or a time.
+  const said = Math.max(row.departed?.at ?? 0, row.late?.reportedAt ?? 0);
+  return { asked, questioned: asked || texts.some((text) => (text.purpose === "departure_check" || text.purpose === "check_in_nudge") && (text.sentAt ?? 0) > said) };
 }
 
 /** "today" or "tomorrow" on the company's clock, so "can't make it tomorrow" is read against the right visit. */
@@ -92,7 +97,7 @@ async function optionsFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">
         service: job.serviceType,
         area: property ? `${property.address.city} ${property.address.postalCode}` : "area not on file",
         // Late for, or on the way to: only a visit around now that they have not arrived at.
-        ...(status === "accepted" ? { soon: !row.checkIn && job.startsAt - EARLY_DEPARTURE_MINUTES * 60_000 <= now, asked: await wasAskedToReconfirm(ctx, row, job) } : {}),
+        ...(status === "accepted" ? { soon: !row.checkIn && job.startsAt - EARLY_DEPARTURE_MINUTES * 60_000 <= now, ...(await openQuestions(ctx, row, job)) } : {}),
         state: status === "offered" ? `Offer open, answer due ${clock(row.respondBy, company.timezone)}.` : row.checkIn ? "Checked in." : row.departed ? "Already said they are on the way." : row.late ? `Already said they are late, ETA ${clock(row.late.etaAt, company.timezone)}.` : "Not checked in yet.",
       });
     }
@@ -109,7 +114,7 @@ export const context = internalQuery({
     if (!company) return null;
     const options = await optionsFor(ctx, company, reading.cleanerId);
     // Which visit each label stood for, so the answer is applied only to what was shown (never given to the reader).
-    return { companyId: reading.companyId, text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state, soon, asked, day }) => ({ ref, kind, when, service, area, state, soon, asked, ...(day ? { day } : {}) })), shown: options.map((option) => option.assignmentId) };
+    return { companyId: reading.companyId, text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state, soon, asked, questioned, day }) => ({ ref, kind, when, service, area, state, soon, asked, questioned, ...(day ? { day } : {}) })), shown: options.map((option) => option.assignmentId) };
   },
 });
 
@@ -136,7 +141,7 @@ const answerValidator = v.object({
 });
 
 /** What a reading proposes, in words a person can check. */
-function proposalWords(reading: Pick<Doc<"replyReadings">, "intent" | "etaMinutes">, visit: string): string {
+function proposalWords(reading: Pick<Doc<"replyReadings">, "intent" | "etaMinutes">, visit: string, expected: string | null): string {
   switch (reading.intent) {
     case "accept_offer":
       return `take the offer for ${visit}`;
@@ -147,7 +152,7 @@ function proposalWords(reading: Pick<Doc<"replyReadings">, "intent" | "etaMinute
     case "confirm_attendance":
       return `record that they are still coming to ${visit}`;
     case "running_late":
-      return `record that they are running about ${reading.etaMinutes} minutes late for ${visit}`;
+      return `record that they are running about ${reading.etaMinutes} minutes late for ${visit}${expected ? `, expected about ${expected}` : ""}`;
     case "cannot_attend":
       return `take them off ${visit}, because they say they cannot come, and start cover`;
     default:
@@ -167,6 +172,11 @@ async function carryOut(ctx: MutationCtx, reading: Doc<"replyReadings">, actor: 
   const assignment = reading.assignmentId ? await ctx.db.get(reading.assignmentId) : null;
   if (!assignment || assignment.companyId !== reading.companyId || assignment.cleanerId !== reading.cleanerId) return { ok: false, words: "The visit is no longer one this cleaner is on." };
   const data = { via: "text", readingId: reading._id };
+  // The time they gave runs from when they wrote it, not from when a person got to it.
+  const job = await ctx.db.get(assignment.jobId);
+  const etaAt = job ? expectedAt(reading, job) : null;
+  const left = etaAt === null ? undefined : Math.round((etaAt - Date.now()) / 60_000);
+  if (left !== undefined && left < 1) return { ok: false, words: `The time they gave, about ${clock(etaAt!, timezone)}, has already passed. Ask them for a new one.` };
   try {
     if (reading.intent === "accept_offer" || reading.intent === "decline_offer") {
       const result = await answerOffer(ctx, assignment, reading.intent === "accept_offer" ? "accepted" : "declined", actor, data);
@@ -175,7 +185,7 @@ async function carryOut(ctx: MutationCtx, reading: Doc<"replyReadings">, actor: 
       return { ok: true, words: result.status === "accepted" ? "Recorded as accepted. Their job link was texted to them." : "Recorded as declined. Dispatch looks for the next cleaner." };
     }
     if (reading.intent === "on_the_way") {
-      const result = await recordDeparture(ctx, assignment._id, { etaMinutes: reading.etaMinutes ?? undefined, words: `By text: "${reading.excerpt.slice(0, 200)}"` }, actor, "text");
+      const result = await recordDeparture(ctx, assignment._id, { etaMinutes: left, words: `By text: "${reading.excerpt.slice(0, 200)}"` }, actor, "text");
       return { ok: true, words: `Recorded as on the way${result.etaAt === null ? "" : `, expected about ${clock(result.etaAt, timezone)}`}.${result.pastWindow ? " That is past the arrival window, so telling the customer is now a task." : ""}` };
     }
     if (reading.intent === "confirm_attendance") {
@@ -183,8 +193,8 @@ async function carryOut(ctx: MutationCtx, reading: Doc<"replyReadings">, actor: 
       return { ok: true, words: "Recorded as still coming." };
     }
     if (reading.intent === "running_late") {
-      if (!reading.etaMinutes) return { ok: false, words: "No time was given." };
-      const result = await reportDelay(ctx, assignment._id, { etaMinutes: reading.etaMinutes, reason: `By text: "${reading.excerpt.slice(0, 200)}"` }, actor);
+      if (left === undefined) return { ok: false, words: "It is not clear when they expect to arrive. Ask them for a time." };
+      const result = await reportDelay(ctx, assignment._id, { etaMinutes: left, reason: `By text: "${reading.excerpt.slice(0, 200)}"` }, actor);
       return { ok: true, words: `Recorded as running late, expected about ${clock(result.etaAt, timezone)}.${result.pastWindow ? " That is past the arrival window, so telling the customer is now a task." : ""}` };
     }
     if (reading.intent === "cannot_attend") {
@@ -228,15 +238,19 @@ export const decide = internalMutation({
     const timed = etaMinutes !== null && etaMinutes >= 1 && etaMinutes <= 480;
     // The reader's answer is held to what the record allows, whatever it said: a time for lateness, a visit around now
     // for leaving, and a question that was asked for a yes to it.
+    const about = option ? await ctx.db.get(option.assignmentId) : null;
+    const visitOf = about ? await ctx.db.get(about.jobId) : null;
+    const expected = visitOf ? expectedAt({ ...reading, intent, etaMinutes }, visitOf) : null;
+    const heldFor = intent === "running_late" && timed && expected === null ? "Says they will be late, but it is not clear when they will arrive." : intent === "decline_offer" && bareNo(reading.excerpt) && options.some((row) => row.questioned) ? "Says no, but it could be about the open offer or the visit they were asked about." : null;
     const held = intent === "running_late" ? timed : intent === "on_the_way" ? (etaMinutes === null || timed) && option?.soon === true : intent === "confirm_attendance" ? option?.asked === true && !options.some((row) => row.kind === "offer") : true;
-    const clear = args.answer.clear && fits && sameList && held;
+    const clear = args.answer.clear && fits && sameList && held && heldFor === null;
     const now = Date.now();
     const task = reading.taskId ? await ctx.db.get(reading.taskId) : null;
 
     if (!clear || !option) {
       await ctx.db.patch(reading._id, { status: "unclear", reader: args.answer.reader, intent: args.answer.intent, reason: args.answer.reason.slice(0, 300), decidedAt: now });
       if (task && task.status === "needs_decision") {
-        const why = !sameList ? "Their visits changed while the text was being read." : args.answer.reason;
+        const why = !sameList ? "Their visits changed while the text was being read." : (heldFor ?? args.answer.reason);
         await setTaskState(ctx, task, "needs_decision", { openQuestion: `${name} texted: "${reading.excerpt}". Dispatch could not tell for certain what to do (${why}). Nothing was changed. Reply to them, or record what they meant on the visit.`.slice(0, 1000), dueAt: task.dueAt }, DISPATCH, { sameStatus: true });
       }
       return null;
@@ -245,6 +259,7 @@ export const decide = internalMutation({
     await ctx.db.patch(reading._id, { status: "proposed", reader: args.answer.reader, intent: args.answer.intent, assignmentId: option.assignmentId, etaMinutes: args.answer.etaMinutes ?? undefined, reason: args.answer.reason.slice(0, 300), decidedAt: now });
     const proposed = (await ctx.db.get(reading._id))!;
     const visit = await visitWords(ctx, option.assignmentId, company.timezone);
+    const at = expected === null ? null : clock(expected, company.timezone);
     const authority = await authorityFor(ctx, company._id, ACT_ON_REPLY);
     const may = DISPATCH_MAY.has(args.answer.intent) && authority.kind === "level" && (authority.level === "execute_and_report" || authority.level === "execute");
     if (may) {
@@ -253,17 +268,17 @@ export const decide = internalMutation({
       await recordEvent(ctx, { companyId: company._id, type: done.ok ? "dispatch.reply_applied" : "dispatch.reply_not_applied", actor: DISPATCH, subject: { table: "assignments", id: option.assignmentId }, data: { intent: args.answer.intent, reader: args.answer.reader, readingId: reading._id } });
       if (done.ok && authority.kind === "level") await reportAction(ctx, { companyId: company._id, agent: "dispatch", action: ACT_ON_REPLY, level: authority.level, subject: { table: "assignments", id: option.assignmentId }, ref: reading._id, stage: "completed", kind: args.answer.intent, data: { cleanerId: proposed.cleanerId ?? null } });
       if (done.ok) {
-        await settleTask(ctx, proposed, `Dispatch read "${reading.excerpt}" as: ${proposalWords(proposed, visit)}. ${done.words}`, DISPATCH);
+        await settleTask(ctx, proposed, `Dispatch read "${reading.excerpt}" as: ${proposalWords(proposed, visit, at)}. ${done.words}`, DISPATCH);
         return null;
       }
       if (task && task.status === "needs_decision") {
-        await setTaskState(ctx, task, "needs_decision", { openQuestion: `${name} texted: "${reading.excerpt}". Dispatch read it as: ${proposalWords(proposed, visit)}, but it could not be recorded: ${done.words} Nothing was changed.`.slice(0, 1000), dueAt: task.dueAt }, DISPATCH, { sameStatus: true });
+        await setTaskState(ctx, task, "needs_decision", { openQuestion: `${name} texted: "${reading.excerpt}". Dispatch read it as: ${proposalWords(proposed, visit, at)}, but it could not be recorded: ${done.words} Nothing was changed.`.slice(0, 1000), dueAt: task.dueAt }, DISPATCH, { sameStatus: true });
       }
       return null;
     }
     if (task && task.status === "needs_decision") {
       const who = args.answer.intent === "accept_offer" ? "Taking a job by text always needs a person." : "Your Playbook has Dispatch propose this.";
-      await setTaskState(ctx, task, "needs_decision", { openQuestion: `${name} texted: "${reading.excerpt}". Dispatch reads it as: ${proposalWords(proposed, visit)} (${args.answer.reason}). ${who} Apply it, or dismiss it and reply to them.`.slice(0, 1000), dueAt: task.dueAt }, DISPATCH, { sameStatus: true });
+      await setTaskState(ctx, task, "needs_decision", { openQuestion: `${name} texted: "${reading.excerpt}". Dispatch reads it as: ${proposalWords(proposed, visit, at)} (${args.answer.reason}). ${who} Apply it, or dismiss it and reply to them.`.slice(0, 1000), dueAt: task.dueAt }, DISPATCH, { sameStatus: true });
     }
     return null;
   },

@@ -45,6 +45,8 @@ const base: AttentionInput = {
   assignment: "accepted",
   openPlaces: 0,
   awaitingApproval: false,
+  offersOut: 0,
+  coverWithPerson: false,
   arrivalProblems: [],
   undecidedIssues: [],
   quality: "not_submitted",
@@ -66,6 +68,18 @@ describe("needs attention and the next step", () => {
     expect(nextActionOf({ ...failed, reviewClosable: true })?.owner).toBe("you");
     const issue = { ...base, execution: "in_progress" as const, undecidedIssues: [{ category: "extra_work", urgency: "routine", owner: "sales" as const }] };
     expect(nextActionOf({ ...issue, reviewClosable: false })).toEqual({ words: "Respond to the crew's issue.", owner: "sales" });
+  });
+
+  it("says someone was asked only while an offer is out, and that you decide once Dispatch asked you to", () => {
+    const partly = { ...base, openPlaces: 1, assignment: "partially_accepted" as const, reviewClosable: true };
+    expect(nextActionOf({ ...partly, offersOut: 1 })).toEqual({ words: "Waiting for the offered cleaner to answer.", owner: "dispatch" });
+    // One of two accepted, and nobody holds the other place: there is no answer to wait for.
+    expect(nextActionOf(partly)).toEqual({ words: "Find a cleaner for the open place.", owner: "dispatch" });
+    expect(nextActionOf({ ...partly, coverWithPerson: true })).toEqual({ words: "Decide how to cover the open place.", owner: "you" });
+    // The same once the rest of the crew has checked in.
+    const underway = { ...partly, execution: "in_progress" as const, coverWithPerson: true };
+    expect(attentionOf(underway)).toEqual([{ code: "staffing", words: "1 place has no cleaner on a visit that is under way." }]);
+    expect(nextActionOf(underway)?.owner).toBe("you");
   });
 
   it("counts the summary so the figures overlap rather than add up", () => {

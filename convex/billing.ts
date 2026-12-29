@@ -40,7 +40,7 @@ import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onb
 import { settleSetupPurchase } from "./lib/setup/continue";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
-import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
+import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, holdsBackNext, monthStart } from "./lib/billing/autoTopUp";
 import { cardReadable, cardStatus } from "./lib/billing/card";
 import { createPlatformPortalSession, stripeConfig } from "./lib/finance/stripe";
 import { portalConfiguration, stripePortalUrl } from "./lib/billing/portal";
@@ -263,6 +263,26 @@ export const sweep = internalMutation({
 
 // ── Keeping Selestial's copy of Autumn's record ──────────────────────────────────────────────────
 
+/** How long after a read was put aside Autumn is read again: long enough that a burst of webhooks ends in one more read. */
+const REREAD_MS = 2_000;
+
+/**
+ * Whether this read of Autumn was overtaken. Several run at once (a webhook, the Owner's return, a purchase's own check),
+ * and each takes a moment to finish. One started before the read already stored may show the plan as it was before the
+ * purchase, and what follows a plan going away (an offer that ends, the Owner told) isn't undone by the next read. So it
+ * is put aside, and Autumn is read once more in case it was the newer one after all.
+ */
+async function supersededRead(ctx: MutationCtx, args: { companyId: Id<"companies">; env: Doc<"billingAccounts">["env"]; readAt?: number }): Promise<boolean> {
+  const account = await accountFor(ctx, args.companyId, args.env);
+  const now = Date.now();
+  if (!account || args.readAt === undefined || account.readAt === undefined || args.readAt >= account.readAt || account.readAt > now) return false;
+  if (account.rereadAt === undefined || account.rereadAt <= now) {
+    await ctx.db.patch(account._id, { rereadAt: now + REREAD_MS });
+    await ctx.scheduler.runAfter(REREAD_MS, internal.billing.syncCompany, { companyId: args.companyId });
+  }
+  return true;
+}
+
 export const storeAccount = internalMutation({
   args: {
     companyId: v.id("companies"),
@@ -274,8 +294,11 @@ export const storeAccount = internalMutation({
     /** The card on file as Stripe just reported it (null: none). Left out when Stripe couldn't say, so the stored copy stays. */
     card: v.optional(v.union(v.null(), storedCardValidator)),
     stripeCustomerId: v.optional(v.string()),
+    /** When this read of Autumn was started. */
+    readAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    if (await supersededRead(ctx, args)) return;
     const reported = JSON.parse(args.projection) as Projection;
     // An Enterprise plan counts only while its contract does (convex/enterprise.ts); an ended contract's plan is no plan.
     const enterprise = billingState().connected ? await enterpriseSynced(ctx, args.companyId, reported.autumnPlanId ?? null) : { counts: true };
@@ -286,7 +309,7 @@ export const storeAccount = internalMutation({
     let account = await accountFor(ctx, args.companyId, args.env);
     const before = account ? { plan: account.plan, endsAt: account.subscription.endsAt } : null;
     const ledger = args.ledger ? (JSON.parse(args.ledger) as Doc<"billingAccounts">["ledger"]) : undefined;
-    const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}), ...(args.card !== undefined ? { card: args.card } : {}), ...(args.stripeCustomerId ? { stripeCustomerId: args.stripeCustomerId } : {}) };
+    const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, ...(args.readAt !== undefined ? { readAt: args.readAt } : {}), syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}), ...(args.card !== undefined ? { card: args.card } : {}), ...(args.stripeCustomerId ? { stripeCustomerId: args.stripeCustomerId } : {}) };
     if (account) await ctx.db.patch(account._id, fields);
     else {
       const id = await ctx.db.insert("billingAccounts", { companyId: args.companyId, env: args.env, customerId: args.customerId, controls: DEFAULT_CONTROLS, alertsSent: { period: "", percents: [] }, notices: [], invoices, ...fields });
@@ -310,8 +333,12 @@ export const storeAccount = internalMutation({
     if (low !== undefined && projection.credits && projection.credits.remaining > 0 && projection.credits.remaining < low) await notify(ctx, account, "low_balance", `Fewer than ${low.toLocaleString("en-US")} credits are left. AI work pauses at zero; buy a top-up or wait for the monthly reset.`);
     if (projection.subscription.pastDue) await notify(ctx, account, "past_due", "The last payment for this plan did not go through. Update the payment method in Plan & usage to keep the plan.");
     await usageAlerts(ctx, account);
-    if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, now);
+    if (billingState().connected) {
+      await noteSettledTopUps(ctx, account, now);
+      await maybeAutoTopUp(ctx, account, projection, now);
+    }
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
+    await nameStripeInvoices(ctx, args.companyId, invoices);
     await settleHostedPlans(ctx, args.companyId, args.env, projection, rawInvoices, (await ctx.db.get(account._id))!, now);
     // A plan start that was waiting for a card goes on to its $1.00 check once the card is here (convex/billingCardCheck.ts).
     if (billingState().connected) await resumeCardWaits(ctx, { companyId: args.companyId, env: args.env, account, now });
@@ -324,7 +351,7 @@ export const storeAccount = internalMutation({
     if (billingState().connected && projection.plan) await openTeamSetup(ctx, { companyId: args.companyId, env: args.env, trialRunning: typeof projection.subscription.trialEndsAt === "number" && projection.subscription.trialEndsAt > now, now });
     // The early-user offer: a place is claimed only here, once Autumn shows the $199 plan paid and active.
     if (billingState().connected) {
-      const offer = await onAccountSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
+      const offer = await onAccountSynced(ctx, { companyId: args.companyId, env: args.env, projection, invoices, now });
       if (offer) await recordEvent(ctx, { companyId: args.companyId, type: `billing.early_offer_${offer}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
       // Founding Access: the Owner hears once that the claim is verified. The notice is kept once by its key,
       // so a duplicate or out-of-order webhook that re-runs this sends nothing twice.
@@ -351,6 +378,24 @@ export const storeAccount = internalMutation({
     if (projection.messaging && projection.messaging.remaining > 0) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: args.companyId });
   },
 });
+
+/**
+ * Messaging top-ups get Stripe's id for their invoice as soon as Autumn's list shows it, beside Autumn's own: a refund or
+ * a dispute comes from Stripe and names only that one (convex/messagingFunds.ts paymentEvent).
+ */
+async function nameStripeInvoices(ctx: MutationCtx, companyId: Id<"companies">, invoices: Doc<"billingAccounts">["invoices"]): Promise<void> {
+  const stripeIdOf = new Map(invoices.filter((row) => row.stripeId !== undefined).map((row) => [row.id, row.stripeId!]));
+  if (!stripeIdOf.size) return;
+  const topUps = await ctx.db
+    .query("messagingTopUps")
+    .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
+    .order("desc")
+    .take(24);
+  for (const row of topUps) {
+    const stripeInvoiceId = row.stripeInvoiceId === undefined && row.invoiceId !== undefined ? stripeIdOf.get(row.invoiceId) : undefined;
+    if (stripeInvoiceId) await ctx.db.patch(row._id, { stripeInvoiceId });
+  }
+}
 
 /** Whether an accepted retention offer still has discounted renewals to come (convex/cancellation.ts). */
 export async function discountRunning(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, env: Doc<"billingIntents">["env"], now: number): Promise<boolean> {
@@ -442,7 +487,8 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
       continue;
     }
     const closing = intent.stage !== "done";
-    await ctx.db.patch(intent._id, { invoiceId: invoice.id, paidAt: intent.paidAt ?? now, reconcile: undefined, ...(closing ? { stage: "done" as const, url: undefined, problem: undefined, unconfirmed: undefined } : {}), updatedAt: now });
+    const stripeInvoiceId = intent.stripeInvoiceId ?? stripeInvoiceOf(invoice) ?? undefined;
+    await ctx.db.patch(intent._id, { invoiceId: invoice.id, ...(stripeInvoiceId ? { stripeInvoiceId } : {}), paidAt: intent.paidAt ?? now, reconcile: undefined, ...(closing ? { stage: "done" as const, url: undefined, problem: undefined, unconfirmed: undefined } : {}), updatedAt: now });
     await funnelStep(ctx, { ...intent, paidAt: now }, "payment_verified", { match: how.get(intent._id) ?? "unique" });
     if (closing) await recordEvent(ctx, { companyId, type: `billing.${intent.kind}_done`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null, source: "autumn" } });
     if (closing && intent.stage === "failed") await funnelStep(ctx, intent, "recovered");
@@ -783,6 +829,35 @@ export const noteCheckout = ownerMutation({
   },
 });
 
+/** A purchase still being sent this long after its last step has nobody working on it, and holds nothing back. */
+const SENDING_MS = 30 * MINUTE;
+
+/**
+ * One plan start at a time. A start with no page of its own (Recruiter Free, a grant, or hosted checkout off) isn't found
+ * by hostedOnItsWay: confirmed beside another one and waiting for the same card, both were sent once it came, with two
+ * holds, and whichever arrived last was the plan. One still waiting for its card was never sent, so the plan confirmed
+ * now takes its place. One further along is finished first.
+ */
+async function onePlanStart(ctx: MutationCtx, intent: Doc<"billingIntents">): Promise<void> {
+  const now = Date.now();
+  const rows = await ctx.db
+    .query("billingIntents")
+    .withIndex("by_company_created", (q) => q.eq("companyId", intent.companyId).gt("createdAt", now - 24 * 60 * MINUTE))
+    .order("desc")
+    .take(40);
+  const others = rows.filter((row) => row.env === intent.env && row.kind === "plan_change" && row._id !== intent._id && row.hosted === undefined);
+  if (others.some((row) => row.stage === "checking_card" || (row.stage === "submitting" && now - row.updatedAt < SENDING_MS))) throw userError("Another plan is already being started. Nothing was charged here. Wait a moment for billing to confirm it, then check your plan before choosing a different one.");
+  for (const row of others) {
+    if (row.stage !== "card_needed") continue;
+    const words = "You chose another plan, so this one wasn't started. Nothing was charged.";
+    await ctx.db.patch(row._id, { stage: "failed", url: undefined, problem: words, updatedAt: now });
+    await releaseReserved(ctx, row, { early: true, now });
+    if (row.offer === "founding_partner") await activationFailed(ctx, row, words);
+    await recordEvent(ctx, { companyId: row.companyId, type: "billing.plan_change_failed", actor: { kind: "system" }, subject: { table: "billingIntents", id: row._id }, data: { planId: row.planId ?? null, replaced: true } });
+    await funnelStep(ctx, row, "failed");
+  }
+}
+
 /** The Owner confirms the exact charge and date they were shown. */
 export const confirmIntent = ownerMutation({
   args: {
@@ -807,6 +882,7 @@ export const confirmIntent = ownerMutation({
     // Two tabs reviewed the same thing: whichever confirmed first is the purchase.
     const elsewhere = await hostedOnItsWay(ctx, { companyId: ctx.companyId, env: intent.env, kind: intent.kind, now: Date.now(), except: intent._id });
     if (elsewhere) throw userError("A checkout for this is already open. Nothing was charged here. Finish it, or start over from Open purchases in Billing.");
+    if (intent.kind === "plan_change" && !intent.atRenewal) await onePlanStart(ctx, intent);
     const payingAccount = await accountFor(ctx, ctx.companyId, intent.env);
     if (args.expectedMethod !== undefined && args.expectedMethod !== methodKey(payingAccount?.card, Date.now())) throw userError("Your payment method changed while you were reviewing this. Nothing was charged. Check the method shown before you pay.");
     // The embedded form is for a first card: a returning customer's pack is charged to the card they already saved.
@@ -1021,6 +1097,10 @@ export const intentUnknown = internalMutation({
     if (attempts >= UNKNOWN_RETRY.length) {
       await ctx.db.patch(intent._id, { stage: "failed", unconfirmed: true, problem: UNCONFIRMED, updatedAt: now });
       await recordEvent(ctx, { companyId: intent.companyId, type: `billing.${intent.kind}_failed`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null, unconfirmed: true } });
+      if (intent.automatic) {
+        const account = await accountFor(ctx, intent.companyId, intent.env);
+        if (account) await notify(ctx, account, "auto_top_up_failed", "We couldn't confirm an automatic credit top-up with billing, so it may or may not have been charged. It shows under open purchases in Billing, and no other one is bought while we check.");
+      }
       return false;
     }
     await ctx.db.patch(intent._id, { attempts: attempts + 1, problem: UNCONFIRMED_SO_FAR, updatedAt: now });
@@ -1036,7 +1116,7 @@ export const intentFor = internalQuery({
     if (!intent) return null;
     const account = await accountFor(ctx, intent.companyId, intent.env);
     const company = await ctx.db.get(intent.companyId);
-    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
+    return { intent, plan: account?.plan ?? null, autumnPlanId: account?.autumnPlanId ?? null, ending: !!account?.subscription.endsAt, changing: !!account?.subscription.scheduledPlan, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
   },
 });
 
@@ -1158,9 +1238,15 @@ export const runIntent = internalAction({
     // The customer must exist in Autumn before anything is attached to it.
     if (!(await syncAccount(ctx, intent.companyId))) return intent.stage === "submitting" && (intent.attempts ?? 0) > 0 ? unknown() : failed({ kind: "unavailable" });
 
-    // A move down is decided on the plan billing just reported, not the copy from before: one that ended meanwhile has no
-    // renewal to wait for, and sending the smaller plan then would buy it today.
-    if (intent.atRenewal) plan = (await ctx.runQuery(internal.billing.intentFor, { intentId: intent._id }))?.plan ?? null;
+    // Decided on the plan billing just reported, not the copy from before. A move down whose plan ended meanwhile has no
+    // renewal to wait for, and sending the smaller plan then would buy it today; a plan start whose company got another
+    // plan meanwhile would replace that one.
+    let onAutumnPlan = found.autumnPlanId;
+    if (intent.kind === "plan_change" && (intent.atRenewal || intent.stage === "submitting")) {
+      const fresh = await ctx.runQuery(internal.billing.intentFor, { intentId: intent._id });
+      plan = fresh?.plan ?? null;
+      onAutumnPlan = fresh?.autumnPlanId ?? null;
+    }
 
     if (intent.kind === "portal") {
       // Stripe's billing portal for the company's own Stripe customer on Selestial's account, opened by Selestial with
@@ -1187,7 +1273,16 @@ export const runIntent = internalAction({
         await syncAccount(ctx, intent.companyId);
         return;
       }
-      return failed(answer as never);
+      if (answer.kind !== "unavailable") return failed(answer as never);
+      // The answer was lost, so Autumn may have made the change all the same: its own record says whether it did. If that
+      // can't be read either, it is read once more in a minute, so the page doesn't go on showing the plan as it was.
+      if (!(await syncAccount(ctx, intent.companyId))) {
+        await ctx.scheduler.runAfter(MINUTE, internal.billing.syncCompany, { companyId: intent.companyId });
+        return answered("failed", { problem: "Billing didn’t answer, so we don’t know yet whether this went through. Nothing was charged. Your plan shows what billing has in a few minutes: check it before trying again." });
+      }
+      const after = await ctx.runQuery(internal.billing.intentFor, { intentId: intent._id });
+      const took = intent.kind === "cancel" ? !after?.plan || after.ending : !!after?.plan && !after.ending && !after.changing;
+      return took ? answered("done") : failed(answer as never);
     }
 
     // The early-user price is Autumn's own plan; the intent still names the app's plan (Operate).
@@ -1198,6 +1293,9 @@ export const runIntent = internalAction({
     const downgrade = plan !== null && toPlan !== null && plan !== toPlan && !isUpgrade(plan, toPlan);
     // Read from billing just now: a move down whose larger plan has ended or changed would start a plan today, so it isn't sent.
     if (intent.atRenewal && !downgrade) return answered("failed", { problem: "Your plan changed since you asked for this, so nothing was scheduled and nothing was charged. Check your plan and choose again." });
+    // The other way round: a plan the Owner chose to start now is never turned into a move down, and a free start never
+    // takes the place of a plan the company has since. A purchase already sent once may have gone through, so it says less.
+    if (intent.stage === "submitting" && !intent.atRenewal && (downgrade || (intent.offer === "recruiter_free" && plan !== null && onAutumnPlan !== target))) return answered("failed", { problem: (intent.attempts ?? 0) > 0 ? "Your plan changed while this was being confirmed, so it wasn't sent again. Check your plan and your invoices before choosing again." : "This company already has a larger plan, so this one wasn't started and nothing was charged. Check your plan and choose again." });
     // Two trials confirmed side by side (Launch and Operate): the second is never sent once the other plan has started.
     if (intent.kind === "plan_change" && intent.trialDays && toPlan && plan !== toPlan && isFullPlan(plan)) return answered("failed", { problem: `This company already started ${PLANS[plan!].name}, so a second free trial wasn't started. Nothing was charged. Choose the plan again to see its price.` });
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";
@@ -1406,8 +1504,35 @@ export const autoTopUpConfirm = internalMutation({
   },
 });
 
-/** Automatic top-ups still running, or done so recently that the balance may not show them yet. */
-const AUTO_TOP_UP_SETTLING = 15 * MINUTE;
+/**
+ * This company's automatic top-ups that matter now: `used` this calendar month, and whether an earlier one holds back the
+ * next (lib/billing/autoTopUp.ts). They are read from before the month too, back to the Owner's agreement: one opened as
+ * the month turned, or never paid, still counts in the new one.
+ */
+async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billingAccounts">, now: number): Promise<{ used: number; holding: "busy" | "owed" | null }> {
+  const month = monthStart(now);
+  const rows = await automaticSince(ctx, account, now);
+  const holds = rows.map((row) => holdsBackNext(row, { now, window: OPEN_PURCHASE_WINDOW, month }));
+  return { used: rows.filter((row) => row.stage === "done" && row.createdAt >= month).length, holding: holds.includes("owed") ? "owed" : holds.includes("busy") ? "busy" : null };
+}
+
+async function automaticSince(ctx: QueryCtx | MutationCtx, account: Doc<"billingAccounts">, now: number): Promise<Doc<"billingIntents">[]> {
+  const since = Math.min(monthStart(now), now - OPEN_PURCHASE_WINDOW, account.controls.autoTopUp.authorizedAt ?? now);
+  const rows = await ctx.db
+    .query("billingIntents")
+    .withIndex("by_company_created", (q) => q.eq("companyId", account.companyId).gte("createdAt", since))
+    .collect();
+  return rows.filter((row) => row.automatic && row.env === account.env);
+}
+
+/** Automatic top-ups that couldn't be charged and whose invoice billing now lists as paid, or closed with nothing left to charge. */
+async function noteSettledTopUps(ctx: MutationCtx, account: Doc<"billingAccounts">, now: number): Promise<void> {
+  if (!account.controls.autoTopUp.enabled) return;
+  const settled = new Set(account.invoices.filter((invoice) => ["paid", "void", "uncollectible"].includes(invoice.status)).map((invoice) => invoice.stripeId));
+  for (const row of await automaticSince(ctx, account, now)) {
+    if (row.stage === "payment_needed" && row.settledAt === undefined && row.stripeInvoiceId !== undefined && settled.has(row.stripeInvoiceId)) await ctx.db.patch(row._id, { settledAt: now });
+  }
+}
 
 /**
  * After billing sync: buys one approved credit pack when the Owner's automatic top-up says to, within the limits they
@@ -1433,16 +1558,9 @@ async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">,
   }
   const member = await ctx.db.get(policy.authorizedBy);
   if (!member || member.companyId !== account.companyId) return;
-  const recent = await ctx.db
-    .query("billingIntents")
-    .withIndex("by_company_created", (q) => q.eq("companyId", account.companyId).gte("createdAt", monthStart(now)))
-    .collect();
-  const automatic = recent.filter((row) => row.automatic && row.env === account.env);
-  const busy = automatic.some((row) => row.stage === "previewing" || row.stage === "submitting" || row.stage === "awaiting_confirmation" || (row.stage === "done" && now - row.updatedAt < AUTO_TOP_UP_SETTLING));
-  if (busy) return;
-  // A top-up that couldn't be paid stops the next until the Owner deals with it: no retry loop on a failing card.
-  if (automatic.some((row) => row.stage === "payment_needed")) return;
-  const used = automatic.filter((row) => row.stage === "done").length;
+  // One still on its way, unconfirmed or unpaid stops the next: nothing is bought twice, and a failing card isn't tried in a loop.
+  const { used, holding } = await automaticTopUps(ctx, account, now);
+  if (holding) return;
   if (used >= Math.min(policy.maxPerMonth, AUTO_TOP_UP_MAX_PER_MONTH)) return;
   const intentId = await ctx.db.insert("billingIntents", { companyId: account.companyId, env: account.env, kind: "top_up", planId: pack.planId, quantity: pack.credits, memberId: member._id, stage: "previewing", automatic: true, createdAt: now, updatedAt: now });
   await recordEvent(ctx, { companyId: account.companyId, type: "billing.auto_top_up_started", actor: { kind: "system" }, subject: { table: "billingIntents", id: intentId }, data: { credits: pack.credits, below: policy.belowCredits, remaining } });
@@ -1492,11 +1610,7 @@ export const creditAutoTopUp = ownerQuery({
     if (!account) return null;
     const policy = account.controls.autoTopUp;
     const now = Date.now();
-    const intents = await ctx.db
-      .query("billingIntents")
-      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gte("createdAt", monthStart(now)))
-      .collect();
-    const automatic = intents.filter((row) => row.automatic && row.env === state.env);
+    const { used, holding } = await automaticTopUps(ctx, account, now);
     const member = policy.authorizedBy ? await ctx.db.get(policy.authorizedBy) : null;
     return {
       enabled: policy.enabled,
@@ -1506,8 +1620,8 @@ export const creditAutoTopUp = ownerQuery({
       wording: policy.enabled ? (policy.wording ?? null) : null,
       authorizedAt: policy.enabled ? (policy.authorizedAt ?? null) : null,
       authorizedBy: policy.enabled && member ? member.name : null,
-      usedThisMonth: automatic.filter((row) => row.stage === "done").length,
-      waitingForPayment: automatic.some((row) => row.stage === "payment_needed"),
+      usedThisMonth: used,
+      waitingForPayment: holding === "owed",
       packs: isFreeAutumnPlan(account.autumnPlanId) ? [] : topUpPacks().map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents })),
       hasPlan: !!account.plan && !isFreeAutumnPlan(account.autumnPlanId),
       cardValid: cardStatus(account.card, now) === "valid",
@@ -1735,8 +1849,8 @@ export const openPurchases = ownerQuery({
 /**
  * The purchase an Owner just came back from a payment page for (?purchase=<id>), and whether billing has
  * confirmed it. Returning from the payment page proves nothing: this answers "confirmed" only once Autumn's own
- * record closed the purchase (the plan is active, or its paid invoice is there). An id from another company, or
- * one that isn't an id at all, answers null.
+ * record closed the purchase (the plan is active, or its paid invoice is there). An id from another company, one that
+ * isn't an id at all, and a visit where nothing was bought (Stripe's billing portal, the page that adds a card) answer null.
  */
 export const returning = ownerQuery({
   whileLocked: true,
@@ -1745,6 +1859,8 @@ export const returning = ownerQuery({
     const id = ctx.db.normalizeId("billingIntents", args.purchase.slice(0, 64));
     const row = id ? await ctx.db.get(id) : null;
     if (!row || row.companyId !== ctx.companyId) return null;
+    // The portal and the card page return here too. They finish without a payment, so there is none to call confirmed.
+    if (row.kind !== "plan_change" && row.kind !== "top_up" && row.kind !== "messaging_top_up") return null;
     const plan = verifiedPlan(ctx.company);
     const now = Date.now();
     const hostedView = row.hosted ? await checkoutView(ctx, row, await accountFor(ctx, ctx.companyId, row.env), false, now) : null;

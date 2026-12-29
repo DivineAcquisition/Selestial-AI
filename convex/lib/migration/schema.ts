@@ -157,7 +157,10 @@ export const migrationTables = {
         leaseUntil: v.number(),
       }),
     ),
-  }).index("by_company", ["companyId"]),
+  })
+    .index("by_company", ["companyId"])
+    /** Undos under way, so one that stopped is found however many migrations there are. */
+    .index("by_undo", ["undo.status", "undo.leaseUntil"]),
 
   migrationFiles: defineTable({
     companyId: v.id("companies"),

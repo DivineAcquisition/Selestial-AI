@@ -84,7 +84,14 @@ async function say(ctx: Ctx, w: W, key: string, permission: string, body: string
 
 /** Asks the client one question and waits for the answer. Only what is missing or ambiguous is asked. */
 async function ask(ctx: Ctx, w: W, kind: Pending["kind"], question: string, options: Pending["options"], body: string) {
-  const pending: Pending = { kind, question, options, askedAt: w.now, expiresAt: w.now + DAY, reminded: false };
+  // The same question with the same choices, again, because their answer couldn't be read: asked once more, then a person's.
+  const before = w.request.pending;
+  const again = before?.kind === kind && before.question === question && before.options.map((o) => o.label).join("|") === options.map((o) => o.label).join("|") ? (before.again ?? 0) + 1 : 0;
+  if (again > 1) {
+    const request = await moveRequest(ctx, w.request, { clear: ["pending"] });
+    return handOff(ctx, { ...w, request }, "owner", `Care asked "${question}" and couldn't tell what ${w.request.authority.name} meant: "${w.text.replace(/\s+/g, " ").slice(0, 160)}"`, passedOn(w, "the team"), true);
+  }
+  const pending: Pending = { kind, question, options, askedAt: w.now, expiresAt: w.now + DAY, reminded: false, ...(again ? { again } : {}) };
   const request = await moveRequest(ctx, w.request, { status: "in_progress", pending, nextCheckAt: pending.expiresAt, nextAction: `Waiting for ${w.request.authority.name} to answer: ${question}` });
   await addEntry(ctx, request, { kind: "asked", text: question });
   return say(ctx, { ...w, request }, `ask:${kind}:${w.now}`, "care.acknowledge", body, { awaitsClient: true }, `Ask ${w.request.authority.name}: ${question}`);
@@ -209,30 +216,81 @@ export async function keepAsIs(ctx: Ctx, company: Doc<"companies">, requestId: I
 /** Morning or afternoon wasn't said: a cleaning visit at "2" is in the afternoon, at "9" in the morning. */
 const spokenMinute = (clock: number) => (clock < 7 * 60 ? clock + 12 * 60 : clock);
 
+/** Whether an answer could be to this question at all, so one that names a time never goes to a question about a price. */
+export function couldAnswer(pending: Pending, answer: Answer): boolean {
+  const names = answer.day !== undefined || answer.days !== undefined || answer.minute !== undefined || answer.clock !== undefined || answer.part !== undefined;
+  switch (pending.kind) {
+    case "confirm":
+      return Boolean(answer.yes || answer.no);
+    case "choose_time":
+      return names || answer.choice !== undefined || Boolean(answer.pick || answer.yes || answer.fine || answer.no || answer.refuses);
+    case "details":
+      return names;
+    case "which_visit":
+      return names || answer.choice !== undefined || Boolean(answer.pick);
+    case "which_scope":
+      return answer.choice !== undefined || answer.scope !== undefined;
+    case "which_change":
+      return answer.choice !== undefined || answer.cancel !== undefined;
+  }
+}
+
+type Timed = { startsAt: number; option: Pending["options"][number] };
+
+/** The options on the day and at the time an answer names. */
+function fitting(answer: Answer, times: Timed[], tz: string): { fits: Timed[]; onDay: (row: Timed) => boolean } {
+  const at = (row: Timed) => localParts(row.startsAt, tz);
+  const onDay = (row: Timed) => (answer.days ? answer.days.includes(at(row).day) : !answer.day || at(row).day === answer.day);
+  return { onDay, fits: times.filter((row) => onDay(row) && (answer.part ? at(row).minute < 720 === (answer.part === "morning") : answer.minute === undefined || at(row).minute === answer.minute)) };
+}
+
 /**
  * Which of the times Care offered an answer takes, or undefined when it takes none of them. The message names the times
  * and never asks for a number, so what they say is read as a time first: "1 pm" is one o'clock, not the first choice.
  */
 function takenTime(answer: Answer, options: Pending["options"], tz: string): Pending["options"][number] | undefined {
-  if (answer.no || answer.refuses) return undefined;
-  const at = (o: Pending["options"][number]) => localParts(o.startsAt!, tz);
-  const times = options.filter((o) => o.startsAt !== undefined);
-  const byClock = answer.clock === undefined ? [] : times.filter((o) => at(o).minute % 720 === answer.clock);
-  if (byClock.length === 1) return byClock[0];
-  if (answer.choice !== undefined) return options[answer.choice - 1];
+  if (answer.no || answer.refuses || answer.unsure) return undefined;
+  const times = options.flatMap((option) => (option.startsAt === undefined ? [] : [{ startsAt: option.startsAt, option }]));
+  const { fits, onDay } = fitting(answer, times, tz);
+  const byClock = answer.clock === undefined ? [] : times.filter((row) => onDay(row) && localParts(row.startsAt, tz).minute % 720 === answer.clock);
+  if (byClock.length === 1) return byClock[0].option;
+  if (answer.choice !== undefined) {
+    const chosen = times.find((row) => row.option === options[answer.choice! - 1]);
+    return chosen && onDay(chosen) ? chosen.option : undefined;
+  }
   if (answer.clock !== undefined) return undefined;
-  const fits = times.filter((o) => (!answer.day || at(o).day === answer.day) && (answer.part ? at(o).minute < 720 === (answer.part === "morning") : answer.minute === undefined || at(o).minute === answer.minute));
   if (answer.pick === "earlier" || answer.pick === "later") {
-    const inOrder = [...fits].sort((a, b) => a.startsAt! - b.startsAt!);
-    return answer.pick === "earlier" ? inOrder[0] : inOrder.at(-1);
+    const inOrder = [...fits].sort((a, b) => a.startsAt - b.startsAt);
+    return (answer.pick === "earlier" ? inOrder[0] : inOrder.at(-1))?.option;
   }
   // "Either work?" "Yes": the first one offered, and the message that follows says which it was.
-  return answer.day || answer.minute !== undefined || answer.pick || answer.yes || answer.fine ? fits[0] : undefined;
+  return answer.day || answer.days || answer.minute !== undefined || answer.pick || answer.yes || answer.fine ? fits[0]?.option : undefined;
+}
+
+/** Which of the visits Care listed an answer names: by its number, its day or its time. Only when exactly one fits. */
+async function namedVisit(ctx: Ctx, answer: Answer, options: Pending["options"], tz: string): Promise<Pending["options"][number] | undefined> {
+  if (answer.no || answer.refuses || answer.unsure) return undefined;
+  if (answer.choice !== undefined) return options[answer.choice - 1];
+  const times: Timed[] = [];
+  for (const option of options) {
+    const job = option.jobId ? await ctx.db.get(option.jobId) : null;
+    if (job) times.push({ startsAt: job.startsAt, option });
+  }
+  if (answer.pick === "earlier" || answer.pick === "later") {
+    const inOrder = [...times].sort((a, b) => a.startsAt - b.startsAt);
+    return (answer.pick === "earlier" ? inOrder[0] : inOrder.at(-1))?.option;
+  }
+  if (answer.day === undefined && answer.minute === undefined && answer.clock === undefined) return undefined;
+  let { fits } = fitting(answer, times, tz);
+  // "Tuesday" about a visit that was already done is the last Tuesday, not the next one.
+  if (!fits.length && answer.weekdayOnly) fits = fitting({ ...answer, day: undefined }, times, tz).fits.filter((row) => localParts(row.startsAt, tz).weekday === answer.weekday);
+  if (answer.clock !== undefined) fits = fits.filter((row) => localParts(row.startsAt, tz).minute % 720 === answer.clock);
+  return fits.length === 1 ? fits[0].option : undefined;
 }
 
 async function answered(ctx: Ctx, w: W, answer: Answer): Promise<boolean> {
   const pending = w.request.pending!;
-  const option = pending.kind === "choose_time" ? takenTime(answer, pending.options, w.company.timezone) : answer.choice !== undefined ? pending.options[answer.choice - 1] : pending.options.find((o) => (o.startsAt !== undefined && answer.day && localParts(o.startsAt, w.company.timezone).day === answer.day && (answer.minute === undefined || localParts(o.startsAt, w.company.timezone).minute === answer.minute)) || (answer.scope && o.scope === answer.scope) || (answer.cancel && o.cancel === answer.cancel));
+  const option = pending.kind === "choose_time" ? takenTime(answer, pending.options, w.company.timezone) : pending.kind === "which_visit" ? await namedVisit(ctx, answer, pending.options, w.company.timezone) : answer.choice !== undefined ? pending.options[answer.choice - 1] : pending.options.find((o) => (o.startsAt !== undefined && answer.day && localParts(o.startsAt, w.company.timezone).day === answer.day && (answer.minute === undefined || localParts(o.startsAt, w.company.timezone).minute === answer.minute)) || (answer.scope && o.scope === answer.scope) || (answer.cancel && o.cancel === answer.cancel));
   const done = async (patch: Parameters<typeof moveRequest>[2]) => {
     const request = await moveRequest(ctx, w.request, { ...patch, material: true, clear: ["pending", "waiting"], status: "in_progress" });
     await addEntry(ctx, request, { kind: "received", text: `${w.request.authority.name} answered: ${option?.label ?? "(in their own words)"}` });
@@ -242,7 +300,8 @@ async function answered(ctx: Ctx, w: W, answer: Answer): Promise<boolean> {
   if (pending.kind === "confirm") {
     // The yes is to exactly the price that was quoted; it is checked again before anything changes.
     const quoted = pending.options[0];
-    if (answer.yes) return done({ ask: { ...w.request.ask, ...(quoted?.key.startsWith("extra:") ? { accepted: { at: w.now, cents: Number(quoted.key.split(":")[2]), addOnId: quoted.key.split(":")[1] } } : {}) } });
+    // "Sure, but not this time" is no yes to a price: they are asked again.
+    if (answer.yes && !answer.refuses) return done({ ask: { ...w.request.ask, ...(quoted?.key.startsWith("extra:") ? { accepted: { at: w.now, cents: Number(quoted.key.split(":")[2]), addOnId: quoted.key.split(":")[1] } } : {}) } });
     if (answer.no) {
       await closeRequest(ctx, w.request, `${w.request.authority.name} said no when asked to confirm.`);
       return true;
@@ -250,6 +309,7 @@ async function answered(ctx: Ctx, w: W, answer: Answer): Promise<boolean> {
     return false;
   }
   if (!option) {
+    if (answer.unsure) return false;
     if (pending.kind === "choose_time") {
       const offered = [...new Set(pending.options.map((o) => (o.startsAt === undefined ? undefined : localParts(o.startsAt, w.company.timezone).day)))];
       const minute = answer.minute ?? (answer.clock === undefined ? undefined : spokenMinute(answer.clock));
@@ -259,10 +319,14 @@ async function answered(ctx: Ctx, w: W, answer: Answer): Promise<boolean> {
         return true;
       }
       // A day or time named instead of one of those offered: the request is worked again with it. A time alone is that day's.
-      const day = answer.day ?? (minute !== undefined && offered.length === 1 ? offered[0] : undefined);
+      const day = answer.day ?? answer.days?.[0] ?? (minute !== undefined && offered.length === 1 ? offered[0] : undefined);
       if (day || minute !== undefined) return done({ ask: { ...w.request.ask, when: { ...(day ? { day } : {}), ...(answer.weekday !== undefined ? { weekday: answer.weekday } : {}), ...(minute !== undefined ? { minute } : {}), words: "their answer" } } });
     }
-    if (pending.kind === "details" && (answer.day || answer.minute !== undefined)) return done({ ask: { ...w.request.ask, when: { day: answer.day, weekday: answer.weekday, minute: answer.minute, words: "their answer" } } });
+    if (pending.kind === "details" && !answer.refuses) {
+      const day = answer.day ?? answer.days?.[0];
+      const minute = answer.minute ?? (answer.clock === undefined ? undefined : spokenMinute(answer.clock));
+      if (day || minute !== undefined) return done({ ask: { ...w.request.ask, when: { day, weekday: answer.weekday, minute, words: "their answer" } } });
+    }
     if (pending.kind === "which_change" && answer.cancel) return done({ ask: { ...w.request.ask, cancel: answer.cancel } });
     if (pending.kind === "which_scope" && answer.scope) return done({ ask: { ...w.request.ask, scope: answer.scope } });
     return false;

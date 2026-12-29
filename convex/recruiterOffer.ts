@@ -303,12 +303,16 @@ export const startFree = ownerMutation({
 
 // ── The month-one move to $49, and abandoned checkouts ───────────────────────────────────────────
 
-/** Hourly (convex/crons.ts). Each step is idempotent. */
+/**
+ * Hourly (convex/crons.ts). Each step is idempotent. A company stays "claimed" for its whole first month, after its move
+ * was confirmed too, so those are read to the end a page at a time: a bounded read never got past the first of them.
+ */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { env: v.optional(v.union(v.literal("sandbox"), v.literal("production"))), cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<void> => {
     const now = Date.now();
-    for (const env of ["sandbox", "production"] as const) {
+    const env = args.env ?? "sandbox";
+    if (args.cursor === undefined) {
       // Free starts nobody finished give their place back.
       for (const row of await ctx.db
         .query("recruiterFreePlaces")
@@ -324,17 +328,20 @@ export const sweep = internalMutation({
           await recordEvent(ctx, { companyId: row.companyId, type: "billing.recruiter_intro_released", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { reason: "expired" } });
         }
       }
-      for (const row of await ctx.db
-        .query("recruiterIntros")
-        .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "claimed"))
-        .take(200)) {
-        if (row.switchConfirmedAt || (row.switchNextAt ?? 0) > now) continue;
-        const account = await accountFor(ctx, row.companyId, env);
-        if (!account || account.autumnPlanId !== AUTUMN.recruiterIntroPlan || account.subscription.endsAt !== null) continue;
-        await ctx.db.patch(row._id, { switchRequestedAt: row.switchRequestedAt ?? now, switchNextAt: now + SWITCH_VERIFY_MS, updatedAt: now });
-        await ctx.scheduler.runAfter(0, internal.recruiterOffer.scheduleSwitch, { introId: row._id });
-      }
     }
+    const claimed = await ctx.db
+      .query("recruiterIntros")
+      .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "claimed"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const row of claimed.page) {
+      if (row.switchConfirmedAt || (row.switchNextAt ?? 0) > now) continue;
+      const account = await accountFor(ctx, row.companyId, env);
+      if (!account || account.autumnPlanId !== AUTUMN.recruiterIntroPlan || account.subscription.endsAt !== null) continue;
+      await ctx.db.patch(row._id, { switchRequestedAt: row.switchRequestedAt ?? now, switchNextAt: now + SWITCH_VERIFY_MS, updatedAt: now });
+      await ctx.scheduler.runAfter(0, internal.recruiterOffer.scheduleSwitch, { introId: row._id });
+    }
+    if (!claimed.isDone) await ctx.scheduler.runAfter(0, internal.recruiterOffer.sweep, { env, cursor: claimed.continueCursor });
+    else if (env === "sandbox") await ctx.scheduler.runAfter(0, internal.recruiterOffer.sweep, { env: "production" });
   },
 });
 

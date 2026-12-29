@@ -544,7 +544,7 @@ export const price = companyQuery({
     const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null, details);
     const detailState = property ? detailsCheck(segmentOfKind(property.kind), details, pricing) : null;
     // Free crew for this place: a cleaner who works in its ZIP, with the service's skills (as the times offered, salesTimes.ts).
-    const place = property ? await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit) : undefined;
+    const place = property ? { ...(await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit)), byPerson: true } : undefined;
     const capacity = pricing.startsAt !== null && pricing.endsAt !== null && pricing.crew !== null ? await checkCapacity(ctx, ctx.company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew, draft.bookingId, place) : null;
     const lead = pricing.first ?? pricing.visit;
     const needs = bookingNeeds(body, {

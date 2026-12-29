@@ -19,7 +19,7 @@ import { SYSTEM, load, syncTask, type Opp } from "./agentOpportunity";
 import { stopFollowUps } from "./agentFollowUps";
 import { checkCapacity, liveHold } from "./capacity";
 import { factOf, known } from "./facts";
-import { quoteTotal } from "./agentQuotes";
+import { openTimes, placeOfQuote, quoteTotal } from "./agentQuotes";
 import { formatCents } from "../services/words";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -70,7 +70,9 @@ export async function bookingReadiness(ctx: Ctx, company: Doc<"companies">, oppo
 
   // 3. A time, inside the company's hours, with capacity. Once booked, the booking's own hold says.
   const slot = booking ? { startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt } : (opportunity.timing?.slot ?? null);
-  if (!slot) items.push({ key: "time", label: "Time and capacity", state: "todo", detail: "No time has been chosen yet.", by: "customer" });
+  // Nobody is asked to choose from a page with no times on it: that is a person's to settle.
+  if (!slot && quote?.status === "accepted" && !(await openTimes(ctx, company, quote, 1)).length) items.push({ key: "time", label: "Time and capacity", state: "blocked", detail: "No time in the next two weeks is open for this visit. Agree a time with the customer.", by: "owner" });
+  else if (!slot) items.push({ key: "time", label: "Time and capacity", state: "todo", detail: "No time has been chosen yet.", by: "customer" });
   else if (booking) {
     const hold = await liveHold(ctx, company._id, booking._id);
     const state = booking.requirements.schedule.state;
@@ -80,7 +82,7 @@ export async function bookingReadiness(ctx: Ctx, company: Doc<"companies">, oppo
   } else if (slot.startsAt <= now) items.push({ key: "time", label: "Time and capacity", state: "blocked", detail: `${whenWords(slot, tz)} has already passed. Choose another time.`, by: "customer" });
   else {
     const crew = (quote?.snapshot as { crew?: number | null } | null)?.crew ?? 1;
-    const answer = await checkCapacity(ctx, company, slot, crew);
+    const answer = await checkCapacity(ctx, company, slot, crew, undefined, quote ? await placeOfQuote(ctx, quote) : undefined);
     // A time on a busy block of the Owner's Google Calendar waits for the Owner rather than going ahead on its own.
     if ((answer.state === "fits" || answer.state === "tight") && answer.calendarBusy) items.push({ key: "time", label: "Time and capacity", state: "blocked", detail: `${whenWords(slot, tz)} has crew, but your Google Calendar shows a busy time then. Confirm the time with the customer, or choose another.`, by: "owner" });
     else if (answer.state === "fits" || answer.state === "tight") items.push({ key: "time", label: "Time and capacity", state: "done", detail: `${whenWords(slot, tz)} is open. It is held when the booking is requested.`, by: null });

@@ -650,6 +650,48 @@ async function recheckMeta(ctx: MutationCtx, step: Step, now: number) {
   await ctx.scheduler.runAfter(0, internal.marketingExecution.dispatch, { actionId: step._id });
 }
 
+/** How many running campaigns the sweep checks against their limits itself. The rest are each checked in a step of their own. */
+const WATCH_HERE = 3;
+
+/**
+ * Every active ad-spend authorization, a page at a time, however many companies advertise. What a campaign spent is added up
+ * from its whole record, so a step that did it for many of them could ask for more than one step may read, and then
+ * nobody's limits were kept.
+ */
+async function watchSpending(ctx: MutationCtx, cursor: string | null, here: number): Promise<void> {
+  const live = await ctx.db.query("marketingAdAuthorizations").withIndex("by_state_end", (q) => q.eq("state", "active")).paginate({ cursor, numItems: 100 });
+  if (!live.isDone) await ctx.scheduler.runAfter(0, internal.marketingExecution.watchMore, { cursor: live.continueCursor });
+  for (const [i, { campaignId }] of live.page.entries()) {
+    if (i >= here) {
+      await ctx.scheduler.runAfter(0, internal.marketingExecution.keepLimits, { campaignId });
+      continue;
+    }
+    try {
+      await ctx.runMutation(internal.marketingExecution.keepLimits, { campaignId });
+    } catch {
+      // Tried again in a step of its own, where its error is seen and stops nobody else's.
+      await ctx.scheduler.runAfter(0, internal.marketingExecution.keepLimits, { campaignId });
+    }
+  }
+}
+
+export const watchMore = internalMutation({
+  args: { cursor: v.string() },
+  handler: async (ctx, args): Promise<void> => watchSpending(ctx, args.cursor, 0),
+});
+
+/** One running campaign against its Owner's emergency stop and limits: past one, it is paused at once. */
+export const keepLimits = internalMutation({
+  args: { campaignId: v.id("marketingCampaigns") },
+  handler: async (ctx, args): Promise<void> => {
+    const campaign = await ctx.db.get(args.campaignId);
+    const why = campaign ? await emergencyFor(ctx, campaign, Date.now()) : null;
+    if (!campaign || !why) return;
+    const paused = await systemPause(ctx, campaign._id, "emergency", `Paused at once: ${why}`, { kind: "system" });
+    if (paused.ok) await recordEvent(ctx, { companyId: campaign.companyId, type: "marketing.emergency_pause", actor: { kind: "system" }, subject: { table: "marketingCampaigns", id: campaign._id }, data: { why: why.slice(0, 200) } });
+  },
+});
+
 export const sweep = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -682,16 +724,7 @@ export const sweep = internalMutation({
       if (campaign?.execution?.state === "active") await systemPause(ctx, campaign._id, "emergency", "Its ad-spend authorization ended, so it was paused.", { kind: "system" });
     }
     // The Owner's emergency stop, and the monthly and total limits, against what Google last reported.
-    const live = await ctx.db.query("marketingAdAuthorizations").withIndex("by_state_end", (q) => q.eq("state", "active")).take(200);
-    for (const auth of live) {
-      const campaign = await ctx.db.get(auth.campaignId);
-      if (!campaign) continue;
-      const why = await emergencyFor(ctx, campaign, now);
-      if (why) {
-        const paused = await systemPause(ctx, campaign._id, "emergency", `Paused at once: ${why}`, { kind: "system" });
-        if (paused.ok) await recordEvent(ctx, { companyId: campaign.companyId, type: "marketing.emergency_pause", actor: { kind: "system" }, subject: { table: "marketingCampaigns", id: campaign._id }, data: { why: why.slice(0, 200) } });
-      }
-    }
+    await watchSpending(ctx, null, WATCH_HERE);
     // A pause nobody confirmed: asked for again until the platform says it is paused. The Owner is told, with the way in.
     const unconfirmed = await ctx.db.query("marketingCampaigns").withIndex("by_pause_wanted", (q) => q.gt("execution.pauseWantedAt", 0).lte("execution.pauseWantedAt", now - PAUSE_AGAIN_MS)).take(50);
     for (const campaign of unconfirmed) {

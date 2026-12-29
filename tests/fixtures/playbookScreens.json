@@ -5003,6 +5003,7 @@
    "paymentProvider": "stripe",
    "paymentTermsDays": 7,
    "remindersOn": true,
+   "requestBalance": true,
    "replyTo": null,
    "revision": 0,
    "taxLabel": "Sales tax",

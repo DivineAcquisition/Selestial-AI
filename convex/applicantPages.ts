@@ -7,7 +7,7 @@
  * Reads change nothing: opening a link submits nothing and accepts nothing. A page for a link that has
  * expired or been revoked says so and shows none of the applicant's answers.
  */
-import { discardUpload, freshUpload } from "./lib/uploads";
+import { deleteStored, discardUpload, freshUpload } from "./lib/uploads";
 import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
@@ -203,7 +203,7 @@ export const removeFile = applicantMutation({
     const file = await ctx.db.get(args.attachmentId);
     if (!file || file.companyId !== ctx.companyId || file.applicationId !== ctx.application._id) notFound();
     await ctx.db.delete(file._id);
-    await ctx.storage.delete(file.storageId);
+    await deleteStored(ctx, file.storageId);
     return null;
   },
 });

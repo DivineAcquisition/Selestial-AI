@@ -1289,13 +1289,14 @@ export const dismissReminder = ownerMutation({
   },
 });
 
-/** Hourly: opens the review reminder when a review day's time has come. It never selects, approves or pays. */
+/** Hourly: opens the review reminder when a review day's time has come, a page of companies at a time. It never selects, approves or pays. */
 export const remindSweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const rows = await ctx.db.query("payReleaseSettings").take(500);
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => {
+    const page = await ctx.db.query("payReleaseSettings").paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.payRelease.remindSweep, { cursor: page.continueCursor });
     let opened = 0;
-    for (const row of rows) {
+    for (const row of page.page) {
       if (row.cadence === "manual") continue;
       const company = await ctx.db.get(row.companyId);
       if (!company) continue;

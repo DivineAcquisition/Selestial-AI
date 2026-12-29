@@ -4,15 +4,20 @@
  * request, the visit, the plan or the policy changed since. Visit moves are made by Dispatch's reschedule, so a new
  * time Dispatch cannot cover is refused there. The client's own words are returned as untrusted data.
  */
-import type { Id } from "../../_generated/dataModel";
-import { visitsInScope } from "../../lib/clientCare/context";
+import type { Doc, Id } from "../../_generated/dataModel";
+import { stableHash } from "../../lib/chat/fields";
+import { mayDo, visitsInScope } from "../../lib/clientCare/context";
+import { changeRules, timing } from "../../lib/clientCare/policy";
 import { CARE, entriesOf, isOpen, type Request } from "../../lib/clientCare/requests";
 import type { StepKind } from "../../lib/clientCare/schema";
 import { carryOut, prepareStep } from "../../lib/clientCare/steps";
 import { conversationState } from "../../lib/clientCare/workflows";
 import { knownFirstName } from "../../lib/greeting";
 import { asksIfAutomated, threadState } from "../../lib/messaging/smsVoice";
+import { planMove } from "../../lib/dispatch/reschedule";
 import { whenWords } from "../../lib/dispatch/workflow";
+import { checkCapacity } from "../../lib/sales/capacity";
+import { businessSettingsOf, checkArea, checkHours } from "../../lib/settings/business";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { complaintOwnedBy } from "../../lib/workflows/ownership";
 import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
@@ -42,7 +47,56 @@ async function clientReview(ctx: ToolCtx, request: Request | null, words: string
   };
   const problem = await sendProblem(ctx, { channel: request.conversation.channel, to: request.conversation.address, recipient: { kind: "customer", id: request.customerId }, category: "operational", words, voice });
   if (problem) return refuse(summary, problem);
-  return { summary, recipient: request.conversation.address, recipientOnRecord: isRunEntity(ctx.run, "careRequests", request._id) };
+  return { summary, recipient: request.conversation.address, recipientOnRecord: isRunEntity(ctx.run, "careRequests", request._id), bindsTo: await answeredOn(ctx, request) };
+}
+
+/**
+ * What an answer rests on: what the client asked, as Care's own steps count it (`version`), and when their next visits
+ * are. An answer approved after either changed would tell them something that is no longer so.
+ */
+async function answeredOn(ctx: ToolCtx, request: Request): Promise<string> {
+  const customer = await ctx.db.get(request.customerId);
+  const visits = customer ? await visitsInScope(ctx, customer, request.authority, ctx.now) : [];
+  return stableHash([request.version, ...visits.slice(0, 3).map((job) => [job._id, job.startsAt, job.endsAt, job.arrivalWindowMinutes ?? 0])]);
+}
+
+/**
+ * A move the way Care's own workflow makes one (lib/clientCare/workflows.ts): by someone who may ask for it, inside the
+ * change notice, in the company's hours and area, at a time Dispatch can cover. No notice set, or a person deciding: it
+ * is theirs to allow.
+ */
+async function moveReview(ctx: ToolCtx, request: Request | null, input: Record<string, unknown>): Promise<Review> {
+  const no = (why: string) => refuse("Reschedule", why);
+  const job = await own(ctx, "jobs", input.jobId);
+  if (!request || !job || job.customerId !== request.customerId) return no("That visit is not this client's.");
+  const move = { startsAt: Number(input.startsAt), endsAt: Number(input.endsAt) };
+  if (move.endsAt <= move.startsAt || move.startsAt <= ctx.now) return no("Choose a future time that ends after it starts.");
+  if (!mayDo(request.authority, "change_visit", job.propertyId)) return no("The person who wrote may not change visits for this client. Hand it to the owner.");
+  if (job.migration?.held) return no("This visit came from the previous system and is still held for review. Hand it to the owner.");
+  const planned = await plannedMove(ctx, job, move);
+  if (!planned.ok) return no(planned.why);
+  const review = await clientReview(ctx, request, [], `Move the visit on ${whenWords(job.startsAt, ctx.company.timezone)} to ${whenWords(move.startsAt, ctx.company.timezone)}`);
+  if (review.refuse) return review;
+  const notice = timing(await changeRules(ctx, ctx.company, request.customerId, job.propertyId), job.startsAt, ctx.now);
+  if (!notice.ok && notice.late && ctx.approvedBy === undefined) return no(`${notice.words} The office decides a change this close: hand it to the owner.`);
+  return { ...review, ...(notice.ok ? {} : { propose: notice.words }), bindsTo: stableHash([request.version, planned.version]) };
+}
+
+/** Whether the visit can move there now, and the state of it the move was checked against. */
+async function plannedMove(ctx: ToolCtx, job: Doc<"jobs">, move: { startsAt: number; endsAt: number }): Promise<{ ok: true; version: string } | { ok: false; why: string }> {
+  try {
+    const settings = businessSettingsOf(ctx.company);
+    const property = await ctx.db.get(job.propertyId);
+    if (property) checkArea(settings, property);
+    checkHours(settings, move, ctx.company.timezone);
+  } catch (error) {
+    const words = (error as { data?: { message?: unknown } }).data?.message;
+    return { ok: false, why: typeof words === "string" ? words : "That time is outside the company's hours." };
+  }
+  const capacity = await checkCapacity(ctx, ctx.company, move, Math.max(1, job.requiredCrew ?? 1));
+  if (capacity.state !== "fits" && capacity.state !== "tight") return { ok: false, why: `Dispatch can't cover that time: ${capacity.why}` };
+  const { plan } = await planMove(ctx, ctx.company, job, move);
+  return plan.problems.length ? { ok: false, why: plan.problems[0] } : { ok: true, version: plan.version };
 }
 
 async function step(ctx: ToolCtx, requestId: unknown, kind: StepKind, permission: string, summary: string, payload: Record<string, unknown>, body?: string) {
@@ -118,14 +172,14 @@ export const CARE_TOOLS: AgentTool[] = [
     risk: "external_send",
     action: "care.reschedule_visit",
     input: { type: "object", properties: { requestId: idField("care request"), jobId: idField("visit"), startsAt: { type: "number", integer: true }, endsAt: { type: "number", integer: true } } },
-    async review(ctx, input) {
-      const request = await openRequestOf(ctx, input.requestId);
+    review: async (ctx, input) => moveReview(ctx, await openRequestOf(ctx, input.requestId), input),
+    async execute(ctx, input) {
+      const move = { startsAt: Number(input.startsAt), endsAt: Number(input.endsAt) };
       const job = await own(ctx, "jobs", input.jobId);
-      if (!request || !job || job.customerId !== request.customerId) return refuse("Reschedule", "That visit is not this client's.");
-      if (Number(input.endsAt) <= Number(input.startsAt) || Number(input.startsAt) <= ctx.now) return refuse("Reschedule", "Choose a future time that ends after it starts.");
-      return clientReview(ctx, request, [], `Move the visit on ${whenWords(job.startsAt, ctx.company.timezone)} to ${whenWords(Number(input.startsAt), ctx.company.timezone)}`);
+      const planned = job ? await plannedMove(ctx, job, move) : { ok: false as const, why: "The visit is no longer on record." };
+      if (!planned.ok) return { ok: false, why: planned.why };
+      return step(ctx, input.requestId, "reschedule", "care.reschedule_visit", "Move the visit", { jobId: input.jobId as Id<"jobs">, ...move, moveVersion: planned.version });
     },
-    execute: (ctx, input) => step(ctx, input.requestId, "reschedule", "care.reschedule_visit", "Move the visit", { jobId: input.jobId as Id<"jobs">, startsAt: Number(input.startsAt), endsAt: Number(input.endsAt) }),
   }),
 
   defineTool({

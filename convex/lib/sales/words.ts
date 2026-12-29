@@ -79,13 +79,13 @@ export function serviceQuestion(name: string, voice: Voice, services: string[], 
   return `${opener(name, voice)}${voice.firstContact ? "Thanks for getting in touch. " : ""}${spaced(answered)}Which service are you looking for?${list}${closer(voice)}`;
 }
 
-export function quoteMessage(name: string, voice: Voice, input: { service: string; totalCents: number; per: string; estimate: boolean; validUntil: string; depositCents?: number; ongoing?: { cents: number; cadence: string } | null; lead?: string | null }): string {
+export function quoteMessage(name: string, voice: Voice, input: { service: string; totalCents: number; per: string; estimate: boolean; validUntil: string; depositCents?: number; ongoing?: { cents: number; cadence: string } | null; lead?: string | null; tax?: string | null }): string {
   // Recurring service: the first visit's price, then each visit after it, so neither is mistaken for the other.
   const price = input.ongoing
     ? `${input.estimate ? "an estimate of " : ""}${formatCents(input.totalCents)} for the first visit, then ${formatCents(input.ongoing.cents)} per visit, ${input.ongoing.cadence.toLowerCase()}`
     : `${input.estimate ? "an estimate of " : ""}${formatCents(input.totalCents)} per ${input.per}`;
   const deposit = input.depositCents ? ` A deposit of ${formatCents(input.depositCents)} holds your booking.` : "";
-  return `${opener(name, voice)}${spaced(input.lead)}Your quote for ${input.service} is ready: ${price}.${deposit} You can review what's included and accept it here: {link} It stays open until ${input.validUntil}. Any questions, just reply.${closer(voice)}`;
+  return `${opener(name, voice)}${spaced(input.lead)}Your quote for ${input.service} is ready: ${price}${input.tax ? `, plus ${input.tax.toLowerCase()}` : ""}.${deposit} You can review what's included and accept it here: {link} It stays open until ${input.validUntil}. Any questions, just reply.${closer(voice)}`;
 }
 
 export function answerMessage(name: string, voice: Voice, answer: string, next: string | null): string {

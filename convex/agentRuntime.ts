@@ -13,6 +13,7 @@ import { isLive, MEMORY_CHARS, MEMORY_KINDS, remember, verificationOf } from "./
 import { toolFor, AGENT_TOOLS } from "./agents/runtime/registry";
 import { redact } from "./agents/runtime/redact";
 import { companyKilled, dayOf, eventsOnByDefault, globallyPaused, runtimeOffered, settingsOf } from "./agents/runtime/settings";
+import { privateTo } from "./agents/chat/feed";
 import { toolCtx } from "./agents/runtime/gate";
 import { areaBuilders } from "./lib/builders";
 import { check, InputError } from "./lib/chat/fields";
@@ -161,15 +162,12 @@ const runSummary = (run: Doc<"agentRuns">) => ({
 });
 
 /**
- * A run started from someone's own chat with an agent carries that conversation (docs/agents/chat.md: chats are private
- * to the person). Only that person and the Owner see its words; everyone else sees that it happened and what it did.
+ * A run started from someone's own chat with an agent, and what came of it, carries that conversation (docs/agents/chat.md:
+ * chats are private to the person). Only that person and the Owner see its words; everyone else sees that it happened and
+ * what it did.
  */
 async function privateChat(ctx: QueryCtx & { member: Doc<"members">; role: Parameters<typeof isOwner>[0] }, run: Doc<"agentRuns">): Promise<boolean> {
-  const ref = run.trigger.ref;
-  if (ref?.table !== "agentThreads" || isOwner(ctx.role)) return false;
-  const threadId = ctx.db.normalizeId("agentThreads", ref.id);
-  const thread = threadId ? await ctx.db.get(threadId) : null;
-  return !thread || thread.memberId !== ctx.member._id;
+  return !isOwner(ctx.role) && (await privateTo(ctx, run));
 }
 const PRIVATE_GOAL = "A private chat with this agent. Only the person who chatted and the Owner see its words.";
 
@@ -291,12 +289,16 @@ export const editProposal = ownerMutation({
     }
     const company = (await ctx.db.get(ctx.companyId))!;
     let summary = approval.summary;
+    let seen: Partial<Doc<"agentRunSteps">> = {};
     if (tool.review) {
       const review = await tool.review(toolCtx(ctx, company, run, `edit:${approval._id}`), input);
       if (review.refuse) throw userError(review.refuse);
       summary = review.summary;
+      // The Owner has just read it as it is now, so the approval is bound to that and not to how it stood when it was asked.
+      seen = { bindsTo: review.bindsTo?.slice(0, 200), amountCents: review.amountCents };
+      if (review.frozen) input = review.frozen;
     }
-    await ctx.db.patch(step._id, { frozenInput: JSON.stringify(input), input: redact(input) });
+    await ctx.db.patch(step._id, { frozenInput: JSON.stringify(input), input: redact(input), ...seen });
     await ctx.db.patch(approval._id, { summary: summary.slice(0, 1000), authorizes: `Exactly this, once, as edited by the Owner: ${summary}`.slice(0, 2000) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "agent_runtime.proposal_edited", actor: byMember(ctx), subject: { table: "agentRuns", id: run._id }, data: { fields: Object.keys(args.changes).join(",") } });
     return { summary };

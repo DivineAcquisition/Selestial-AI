@@ -118,15 +118,18 @@ async function skipWaiting(ctx: MutationCtx, companyId: Id<"companies">, why: st
 
 /** Every 15 minutes, for each company that turned it on. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx): Promise<number> => {
-    const grants = await ctx.db.query("marketingMetaGrants").withIndex("by_capability_status", (q) => q.eq("capability", "conversions").eq("status", "connected")).take(500);
+  // Every connected company, a page at a time; what is due to be sent is looked at once, with the first page.
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => {
+    const grants = await ctx.db.query("marketingMetaGrants").withIndex("by_capability_status", (q) => q.eq("capability", "conversions").eq("status", "connected")).paginate({ cursor: args.cursor ?? null, numItems: 100 });
     let queued = 0;
-    for (const grant of grants) {
+    for (const grant of grants.page) {
       if (!grant.sending?.on || !mayDeliver(grant)) continue;
       await ctx.scheduler.runAfter(queued * 500, internal.marketingConversions.collect, { grantId: grant._id });
       queued += 1;
     }
+    if (!grants.isDone) await ctx.scheduler.runAfter(0, internal.marketingConversions.sweep, { cursor: grants.continueCursor });
+    if (args.cursor !== undefined) return queued;
     const due = await ctx.db.query("marketingConversionEvents").withIndex("by_state_next", (q) => q.eq("state", "queued").lte("nextAt", Date.now())).take(100);
     for (const row of due) await ctx.scheduler.runAfter(0, internal.marketingConversions.send, { eventRowId: row._id });
     // A sender that died: Meta keeps one event per id, so asking again is safe.
