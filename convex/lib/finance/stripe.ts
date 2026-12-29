@@ -486,18 +486,23 @@ export function listTransfersByGroup(payoutId: string) {
   return call<{ data: { id: string; amount: number; reversed?: boolean }[] }>("GET", "/v1/transfers", { transfer_group: payoutId, limit: 3 });
 }
 
+const CHARGE_UNREAD = "Stripe could not say which invoice a charge paid.";
+
 /**
  * The plan invoice a charge on Selestial's own account paid. Older API versions put it on the charge; newer ones
- * only link it through the invoice payment of the charge's payment intent. Null when neither names one.
+ * only link it through the invoice payment of the charge's payment intent. Null when neither names one. Stripe not
+ * answering is thrown, never taken for "none": the webhook that asked then fails, and Stripe sends its event again.
  */
 export async function invoiceOfCharge(chargeId: string, paymentIntentId?: string): Promise<string | null> {
   const charge = await call<{ id: string; invoice?: string | { id?: string } | null; payment_intent?: string | null }>("GET", `/v1/charges/${encodeURIComponent(chargeId)}`, {});
+  if (charge.kind === "unavailable") throw new Error(CHARGE_UNREAD);
   if (charge.kind !== "ok") return null;
   const direct = typeof charge.data.invoice === "string" ? charge.data.invoice : (charge.data.invoice?.id ?? null);
   if (direct) return direct;
   const intent = paymentIntentId ?? charge.data.payment_intent ?? null;
   if (!intent) return null;
   const payments = await call<{ data: { invoice?: string | { id?: string } | null }[] }>("GET", "/v1/invoice_payments", { payment: { type: "payment_intent", payment_intent: intent }, limit: 1 });
+  if (payments.kind === "unavailable") throw new Error(CHARGE_UNREAD);
   if (payments.kind !== "ok") return null;
   const row = payments.data.data[0]?.invoice;
   return typeof row === "string" ? row : (row?.id ?? null);

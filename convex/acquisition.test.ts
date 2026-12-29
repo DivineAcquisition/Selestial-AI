@@ -346,6 +346,33 @@ describe("Selestial's acquisition tracking", () => {
       expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund")).toHaveLength(1);
     });
 
+    it("records a refund that arrives before the payment it refunds, once the payment is known", async () => {
+      const { t, companyId } = await paying();
+      await onPlan(t, companyId, "recruiter");
+      const refund = { id: "evt_early", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_1", invoice: "in_late", amount_refunded: 3900, currency: "usd" } } };
+      const body = JSON.stringify(refund);
+      const signature = await signForTests(SECRET, body, Math.floor(Date.now() / 1000));
+      expect((await t.fetch("/webhooks/stripe-billing", { method: "POST", headers: { "stripe-signature": signature, "content-type": "application/json" }, body })).status).toBe(200);
+      await t.finishInProgressScheduledFunctions();
+      expect(await rows(t, "revenueEvents")).toEqual([]);
+      // Stripe doesn't send it again: it was answered 200.
+      await deliver(t, paidEvent(companyId, { id: "in_late", amount_paid: 3900 }));
+      expect((await rows(t, "revenueEvents")).map((row) => [row.kind, row.amountCents])).toEqual([["first_payment", 3900], ["refund", 3900]]);
+    });
+
+    it("asks Stripe to send a refund again when its invoice couldn't be read, instead of losing it", async () => {
+      const { t, companyId } = await paying();
+      await onPlan(t, companyId, "recruiter");
+      await deliver(t, paidEvent(companyId, { id: "in_down", amount_paid: 3900 }));
+      chargeInvoices.set("pi_for_ch_down", "in_down");
+      const refund = { id: "evt_ref_down", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_down", payment_intent: "pi_for_ch_down", amount_refunded: 3900, currency: "usd" } } };
+      stripeDown = true;
+      expect(await deliver(t, refund)).toBe(500);
+      stripeDown = false;
+      expect(await deliver(t, refund)).toBe(200);
+      expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund").map((row) => row.amountCents)).toEqual([3900]);
+    });
+
     it("counts the first payment after a free trial as the first payment, though its invoice was written an hour before it was charged", async () => {
       const { t, companyId } = await paying();
       const ends = NOW - 60 * 60_000;

@@ -42,6 +42,8 @@ import { onFirstPayment, onPlanEnded } from "./prospects";
 const MINUTE = 60_000;
 /** Autumn's record can trail Stripe's event by a little: the plan is asked for again this many times. */
 const PLAN_RECHECKS = [1, 5, 15, 60].map((m) => m * MINUTE);
+/** Waits before a refund of a payment not recorded here yet is looked at again: past the last PLAN_RECHECKS, then a day on. */
+const REFUND_RECHECKS = [5, 30, 120, 24 * 60].map((m) => m * MINUTE);
 
 // ── Registration ────────────────────────────────────────────────────────────────────────────────
 
@@ -331,15 +333,24 @@ async function oneOffProduct(ctx: MutationCtx, companyId: Id<"companies">, invoi
 
 /** A verified charge.refunded: kept against the invoice it refunds, never as a negative purchase. */
 export const refundSeen = internalMutation({
-  args: { eventId: v.string(), invoiceId: v.string(), refundedCents: v.number(), currency: v.string(), at: v.number() },
+  /** `attempt`: this refund was seen before its payment was, and is looked at again. */
+  args: { eventId: v.string(), invoiceId: v.string(), refundedCents: v.number(), currency: v.string(), at: v.number(), attempt: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const state = billingState();
     if (!state.connected) return "billing_off";
+    // Messaging funds have their own record of what was bought, matched on its own (convex/messagingFunds.ts), applied once per event.
+    if (args.attempt) await ctx.scheduler.runAfter(0, internal.messagingFunds.paymentEventReceived, { invoiceId: args.invoiceId, eventId: args.eventId, kind: "refund", cents: Math.round(args.refundedCents) });
     const paid = await ctx.db
       .query("revenueEvents")
       .withIndex("by_env_ref_kind", (q) => q.eq("env", state.env).eq("ref", args.invoiceId))
       .first();
-    if (!paid || paid.kind === "refund") return "unmatched";
+    if (!paid || paid.kind === "refund") {
+      // Stripe's events arrive in any order, and a payment is recorded only once it was read back from Stripe. This one was
+      // answered, so it isn't sent again: it is kept going here until its payment is known.
+      const attempt = args.attempt ?? 0;
+      if (attempt < REFUND_RECHECKS.length) await ctx.scheduler.runAfter(REFUND_RECHECKS[attempt], internal.acquisition.refundSeen, { ...args, attempt: attempt + 1 });
+      return "unmatched";
+    }
     // Stripe reports the charge's total refunded so far: each event adds only what is new since the last one.
     const cumulative = Math.max(0, Math.round(args.refundedCents));
     const ref = `refund:${args.invoiceId}:${cumulative}`;
