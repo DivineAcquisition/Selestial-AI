@@ -175,4 +175,15 @@ describe("bringing a pin into view", () => {
     expect(now.y).toBeCloseTo(from.y, 3);
     expect(pin.x - now.x).toBeCloseTo(600 / 2 - 72, 3);
   });
+
+  it("counts the part a panel covers as hidden, and brings the pin out from under it", () => {
+    const covered = { ...box, right: 250 };
+    // At 400 of 600 across it shows on the bare map, and is under a panel over the last 250.
+    expect(broughtIn(away(100, 0), middle, 13, box)).toBeNull();
+    const now = worldPixel(broughtIn(away(100, 0), middle, 13, covered)!, 13);
+    expect(worldPixel(away(100, 0), 13).x - now.x + 600 / 2).toBeCloseTo(600 - 250 - 72, 3);
+    expect(broughtIn(away(-100, 0), middle, 13, covered)).toBeNull();
+    // Covered all over, there is nowhere to bring it to, so the map stays put.
+    expect(broughtIn(away(100, 0), middle, 13, { ...box, right: 560 })).toBeNull();
+  });
 });

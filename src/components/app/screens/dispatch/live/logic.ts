@@ -325,18 +325,22 @@ export function pointAt(pixel: { x: number; y: number }, zoom: number): { lat: n
 }
 
 /**
- * Where the middle of the map has to be for a point to be well inside it, moving no further than that takes. Null when
- * the point already shows.
+ * Where the middle of the map has to be for a point to be well inside the part of it that shows, moving no further than
+ * that takes. `right` is how much of the map's right side something covers. Null when the point already shows, or when
+ * next to nothing of the map does.
  */
-export function broughtIn(point: { lat: number; lng: number }, middle: { lat: number; lng: number }, zoom: number, box: { w: number; h: number }): { lat: number; lng: number } | null {
+export function broughtIn(point: { lat: number; lng: number }, middle: { lat: number; lng: number }, zoom: number, box: { w: number; h: number; right?: number }): { lat: number; lng: number } | null {
+  if (box.w - (box.right ?? 0) < 96) return null;
   const from = worldPixel(middle, zoom);
   const to = worldPixel(point, zoom);
-  const shift = (away: number, size: number) => {
-    if (Math.abs(away) <= size / 2 - 28) return 0;
-    const room = Math.max(0, size / 2 - 72);
-    return away - Math.sign(away) * room;
+  const shift = (away: number, size: number, covered = 0) => {
+    const at = away + size / 2;
+    const end = size - covered;
+    if (at >= 28 && at <= end - 28) return 0;
+    const inside = end <= 144 ? end / 2 : Math.min(Math.max(at, 72), end - 72);
+    return at - inside;
   };
-  const [x, y] = [shift(to.x - from.x, box.w), shift(to.y - from.y, box.h)];
+  const [x, y] = [shift(to.x - from.x, box.w, box.right), shift(to.y - from.y, box.h)];
   return x || y ? pointAt({ x: from.x + x, y: from.y + y }, zoom) : null;
 }
 

@@ -7,9 +7,8 @@
  *
  * Markers are HTML buttons in an OverlayView (no map ID is needed), so each has a shape, a label for screen
  * readers and a keyboard focus. Background updates redraw markers in place; the view is only fitted when the
- * day changes or a person asks, so an update never moves the map or drops the selection. A visit opened beside the map
- * keeps the middle of the map where it was, brings its own pin into view if the narrower map would hide it, and puts the
- * map back once it is closed, unless a person has moved it since.
+ * day changes or a person asks, so an update never moves the map or drops the selection. A visit that opens over the map
+ * brings its own pin out from under the panel, no further than that takes, and closing it puts the map back.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -146,8 +145,9 @@ type Props = {
   maps: MapsApi;
   visits: MapVisit[];
   selected: string | null;
-  /** `keyboard` when it was chosen with the keyboard, so the keyboard can follow it. */
-  onSelect: (jobId: string, keyboard: boolean) => void;
+  onSelect: (jobId: string) => void;
+  /** How much of the window's right side the open visit covers, in pixels. Null where it covers the map whichever way it is moved. */
+  covered: number | null;
   layers: Layers;
   coverage: CoverageLayer;
   teamOf: (visit: MapVisit) => { name: string; color: string } | null;
@@ -164,7 +164,7 @@ type LatLng = { lat: number; lng: number };
 export type Camera = { day: string; center: LatLng; zoom: number };
 const US_CENTER = { lat: 39.5, lng: -98.35 };
 
-export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, teamOf, clockOf, fitKey, camera, className, children }: Props) {
+export function VisitMap({ maps, visits, selected, onSelect, covered, layers, coverage, teamOf, clockOf, fitKey, camera, className, children }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<GMap | null>(null);
   const overlay = useRef<OverlayViewBase | null>(null);
@@ -240,7 +240,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
         if (rest.current && fitted.current) camera.current = { day: fitted.current, center: rest.current, zoom: created.getZoom() ?? 11 };
       }),
     ];
-    // The room for the map changes when a visit opens beside it. Its middle stays its middle.
+    // The list beside it can be hidden, and the window resized. Its middle stays its middle.
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       if (box.clientWidth === size.w && box.clientHeight === size.h) return;
       size = { w: box.clientWidth, h: box.clientHeight };
@@ -272,8 +272,8 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
     if (box) map.fitBounds(box, 56);
   }, [map, fitKey, points]);
 
-  // A visit that is opened is brought into view without changing the zoom, and only as far as it takes: when it is chosen,
-  // and when the map is made narrower for it. Never on an update, so the map stays where a person puts it meanwhile.
+  // A visit that is opened is brought into the part of the map that shows, without changing the zoom and only as far as it
+  // takes: when it is chosen, and when the map changes size. Never on an update.
   const pins = useRef(visits);
   useEffect(() => void (pins.current = visits), [visits]);
   useEffect(() => {
@@ -293,13 +293,13 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
     const middle = map.getCenter();
     const scale = map.getZoom();
     const box = element.current;
-    if (!point || !middle || scale === undefined || !box) return;
+    if (covered === null || !point || !middle || scale === undefined || !box) return;
     const at = { lat: middle.lat(), lng: middle.lng() };
-    const to = broughtIn(point, at, scale, { w: box.clientWidth, h: box.clientHeight });
+    const to = broughtIn(point, at, scale, { w: box.clientWidth, h: box.clientHeight, right: Math.max(0, box.getBoundingClientRect().right - (window.innerWidth - covered)) });
     if (!to) return;
     before.current ??= at;
     go(to);
-  }, [map, selected, room, reduce]);
+  }, [map, selected, room, reduce, covered]);
 
   // Coverage circles, as configured. Straight-line radii; ZIP lists are described, not drawn.
   useEffect(() => {
@@ -373,7 +373,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
           onMouseLeave={() => setHover((h) => (h === key ? null : h))}
           onFocus={() => setHover(key)}
           onBlur={() => setHover((h) => (h === key ? null : h))}
-          onClick={(event) => (many ? setOpenStack((o) => (o === key ? null : key)) : onSelect(first.jobId, event.detail === 0))}
+          onClick={() => (many ? setOpenStack((o) => (o === key ? null : key)) : onSelect(first.jobId))}
           className={cn(
             "relative -translate-x-1/2 -translate-y-1/2 rounded-full p-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
             isSelected && "bg-brand-50 shadow-[0_0_0_7px_rgb(104_56_239/0.22)] ring-3 ring-brand-950",
@@ -403,8 +403,8 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
                 <li key={v.jobId}>
                   <button
                     type="button"
-                    onClick={(event) => {
-                      onSelect(v.jobId, event.detail === 0);
+                    onClick={() => {
+                      onSelect(v.jobId);
                       setOpenStack(null);
                     }}
                     className={cn("flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", v.jobId === selected && "bg-brand-950")}
@@ -442,7 +442,8 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
   }
 
   return (
-    <div className={cn("relative overflow-hidden", className)}>
+    // Focusing a pin near the edge would scroll this box under the map. It has nowhere to scroll to.
+    <div className={cn("relative overflow-hidden", className)} onScroll={(event) => event.currentTarget.scrollTo(0, 0)}>
       <div ref={element} className="absolute inset-0" role="region" aria-label="Map of the day's visits. Every visit is also in the list." />
       {pane ? createPortal(<>{markers}</>, pane) : null}
       <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-2">

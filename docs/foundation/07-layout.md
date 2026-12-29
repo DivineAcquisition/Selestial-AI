@@ -21,7 +21,6 @@ Added November 21, 2026, with the layout refinement pass.
 | Chat button lift | `--app-dock-lift` | How much of the bottom a sticky bar covers right now (`useDockLift`, `StickyBar`). The button rises above it. |
 | Chat button clearance | `--app-dock-clearance` | Room under every page's last row so the button never sits on it. |
 | Chat panel | `--app-panel-width` | Width of the chat panel while open. From 1280px the page makes room for it instead of sitting under it. |
-| Docked record | `--app-inspector-width` | Width of a record docked at the right edge (Live Jobs' open visit). The page pads itself by it, and the Chat button sits beside it. |
 
 The page (`<main>`) is a size container named `main`. **A layout chooses its columns from the room left
 after the sidebar and any open panel, not from the screen width**: use `@4xl/main:grid-cols-…`, not

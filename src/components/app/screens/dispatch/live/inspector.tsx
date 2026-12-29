@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * One visit beside the day it belongs to (Dispatch › Live Jobs). The first screen answers who and where, how it stands,
+ * One visit over the day it belongs to (Dispatch › Live Jobs). The first screen answers who and where, how it stands,
  * what is next with who owns it, and who has arrived; the four sections under it hold the rest. Choosing another visit
  * swaps what it shows without closing it: the header stays where it is, and everything typed, revealed or loaded for the
  * last visit goes with it.
  *
- * The frame is the same docked beside the map and in the sheet on a phone (../live-jobs.tsx). There is one subscription,
- * api.fieldOps.visit for the open visit; until it answers, the day's own row for that visit is shown, never another's.
+ * It is drawn in one sheet over the page, from the right or, on a phone, from the bottom (../live-jobs.tsx). There is
+ * one subscription, api.fieldOps.visit for the open visit; until it answers, the day's own row for that visit is shown,
+ * never another's.
  */
 import { Component, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
@@ -76,7 +77,7 @@ export function VisitInspector({ ref, ...props }: Props) {
   );
 }
 
-/** A visit that can't be opened says so in its own place. The day beside it carries on. Another visit starts clean. */
+/** A visit that can't be opened says so in its own place. The day behind it carries on. Another visit starts clean. */
 class Guard extends Component<{ jobId: string; fallback: (retry: () => void) => ReactNode; children: ReactNode }, { failed: string | null; jobId: string }> {
   state = { failed: null as string | null, jobId: this.props.jobId };
   static getDerivedStateFromError() {

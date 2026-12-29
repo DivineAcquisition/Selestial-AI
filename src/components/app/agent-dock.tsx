@@ -20,8 +20,7 @@ export function agentForPath(pathname: string): Agent | null {
 /**
  * The bottom corner of every page: a way into Chat, addressed to the agent whose page this is, with how many conversations
  * and updates have something new. It opens Chat and nothing else; what needs a decision is in Home and Approvals. It sits
- * above any bar fixed to the bottom and any save bar stuck there, beside a record docked at the right edge, and inside the
- * phone's safe area. Chat doesn't show it.
+ * above any bar fixed to the bottom and any save bar stuck there, and inside the phone's safe area. Chat doesn't show it.
  */
 export function AgentChatDock() {
   const { companyId, role, limited } = useCompany();
@@ -34,7 +33,7 @@ export function AgentChatDock() {
   // From an agent's page, that agent. Anywhere else, what is new is in the list; with nothing new, a new conversation.
   const href = here ? hrefFor({ to: here }) : unread ? chatLink({ kind: "history" }) : hrefFor();
   return (
-    <div className="pointer-events-none fixed right-[calc(var(--app-dock-offset)+var(--app-inspector-width,0px))] bottom-[calc(var(--app-dock-offset)+max(var(--app-bottom-bar),var(--app-dock-lift))+env(safe-area-inset-bottom))] z-floating flex">
+    <div className="pointer-events-none fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+max(var(--app-bottom-bar),var(--app-dock-lift))+env(safe-area-inset-bottom))] z-floating flex">
       <Link
         href={href}
         onClick={() => page && drafts.pages.set(page.path, page.label)}

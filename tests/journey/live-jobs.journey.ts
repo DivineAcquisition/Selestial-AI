@@ -1,5 +1,5 @@
 /**
- * Dispatch › Live Jobs with a visit open beside the day, in a real browser over the app's real server functions
+ * Dispatch › Live Jobs with a visit open over the day, in a real browser over the app's real server functions
  * (docs/field/00-architecture.md, "The open visit"). The town on the map is made up (mocks/town-map.ts); the pins, the
  * choosers, the panel, the phone's sheet and every action are the app's own. Texts go to the mock provider.
  *
@@ -23,10 +23,11 @@ const DESK = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const at = (minutes: number) => JOB_START + minutes * MINUTE;
 const LIVE = "/app/agents/dispatch/live-jobs";
+const MAP = '[aria-label^="Map of the day"]';
 type S = Awaited<ReturnType<typeof setup>>;
 type Visits = Record<"okafor" | "brandt" | "halcyon" | "turnover" | "common" | "lin" | "tomorrow", Id<"jobs">>;
 
-describe("a visit open beside the day it belongs to", () => {
+describe("a visit open over the day it belongs to", () => {
   let j: Journey;
   let s: S;
   let v: Visits;
@@ -133,13 +134,14 @@ describe("a visit open beside the day it belongs to", () => {
     }, Date.now() - Math.round(performance.timeOrigin + performance.now()));
     if (map) await page.addInitScript(() => void ((window as unknown as { __mapsKey: string }).__mapsKey = "made-up-town"));
     await page.goto(`${LIVE}${search}`);
-    await page.getByRole("heading", { name: "Live Jobs", level: 1 }).waitFor({ timeout: 30_000 });
+    // By what it is, not by role: with a visit open the page behind it is hidden from assistive technology, as it should be.
+    await page.locator("h1", { hasText: "Live Jobs" }).waitFor({ timeout: 30_000 });
     return page;
   }
   const panel = (page: Page) => page.locator("[data-visit-panel]");
   const name = (page: Page) => panel(page).getByRole("heading", { level: 2 }).first();
   const showing = async (page: Page, customer: string) => {
-    await expect.poll(() => name(page).textContent().catch(() => null)).toBe(customer);
+    await expect.poll(() => name(page).textContent({ timeout: 500 }).catch(() => null)).toBe(customer);
     await panel(page).locator('[data-visit-state="ready"]').waitFor();
   };
   const pin = (page: Page, words: string) => page.locator(`button[data-pins][aria-label*="${words}"]`);
@@ -153,6 +155,11 @@ describe("a visit open beside the day it belongs to", () => {
     await pin(page, "Maren Okafor").waitFor();
     expect(await panel(page).count(), "nothing opens by itself").toBe(0);
     await shot(page, "live-jobs-closed-1440", false);
+    // The map is the page's largest thing, and stays as large with a visit open: the visit is over it, not beside it.
+    const town = page.locator(MAP);
+    const size = (await town.boundingBox())!;
+    expect(size.width).toBeGreaterThan(800);
+    expect(size.height).toBeGreaterThan(780);
     // Where a person leaves the map is where they find it again.
     await page.getByRole("button", { name: "Zoom in" }).click();
     await wait(150);
@@ -164,30 +171,39 @@ describe("a visit open beside the day it belongs to", () => {
     expect(param(page, "visit")).toBe(v.okafor);
     expect(param(page, "from"), "what else is in the address stays").toBe("home");
     await shot(page, "live-jobs-from-a-pin-1440", false);
-    expect(await focused(page), "a click leaves the keyboard where it was").toContain(v.okafor);
+    expect(await focused(page), "the keyboard goes to the visit").toBe("Maren Okafor");
+    const during = (await town.boundingBox())!;
+    expect([during.width, during.height]).toEqual([size.width, size.height]);
+    expect(await page.locator('[data-slot="sheet-backdrop"]').evaluate((element) => getComputedStyle(element).backgroundColor), "the page behind is faded, not hidden").toBe("rgba(26, 18, 48, 0.34)");
     await page.keyboard.press("Escape");
     await panel(page).waitFor({ state: "detached" });
     await expect.poll(() => camera(page)).toEqual(before);
     expect(new URL(page.url()).search).toBe("?from=home&service=all");
+    await expect.poll(() => focused(page), "and back to the pin").toContain(v.okafor);
+    // So does a click on the faded page, which does nothing else.
+    await pin(page, "Maren Okafor").click();
+    await showing(page, "Maren Okafor");
+    await page.mouse.click(700, 160);
+    await panel(page).waitFor({ state: "detached" });
 
-    // A pin near the edge is brought in only as far as it takes, and the map goes back afterwards.
+    // A pin the panel would cover is brought out from under it, only as far as it takes, and the map goes back afterwards.
     await pin(page, "2 visits at one property").click();
     const chooser = page.getByRole("dialog", { name: "Visits at this property" });
     await chooser.getByRole("button", { name: /Common areas/ }).click();
     await showing(page, "Birchline Rentals");
     expect(await panel(page).innerText()).toContain("Common areas, 2:00 PM to 3:30 PM");
-    const [box, mark] = [await page.getByRole("region", { name: /Map of the day/ }).boundingBox(), await pin(page, "2 visits at one property").boundingBox()];
-    expect(mark!.x > box!.x && mark!.x + mark!.width < box!.x + box!.width, "the open visit's pin shows beside its panel").toBe(true);
+    await page.waitForTimeout(300);
+    const [side, mark] = [(await panel(page).boundingBox())!, (await pin(page, "2 visits at one property").boundingBox())!];
+    expect(mark.x > size.x && mark.x + mark.width < side.x, "the open visit's pin shows beside its panel").toBe(true);
     await page.keyboard.press("Escape");
     await expect.poll(() => camera(page)).toEqual(before);
-    // The chooser is on top, so Escape puts it away first and nothing else.
-    await pin(page, "Maren Okafor").click();
+    // Escape puts the chooser away and leaves the keyboard on its pin.
+    await panel(page).waitFor({ state: "detached" });
     await pin(page, "2 visits at one property").click();
     await chooser.waitFor();
     await page.keyboard.press("Escape");
     await chooser.waitFor({ state: "detached" });
-    await showing(page, "Maren Okafor");
-    await page.keyboard.press("Escape");
+    await expect.poll(() => focused(page)).toContain(v.common);
 
     // The same facts from the map's list, the board, the list and a link, each with one panel.
     const facts = async () => (await panel(page).innerText()).replace(/^\d+ of \d+$/m, "").replace(/\s+/g, " ");
@@ -196,6 +212,7 @@ describe("a visit open beside the day it belongs to", () => {
     const said = await facts();
     for (const view of ["Board", "List"]) {
       await page.keyboard.press("Escape");
+      await panel(page).waitFor({ state: "detached" });
       await page.getByRole("tab", { name: view, exact: true }).click();
       await card(page, v.okafor).click();
       await showing(page, "Maren Okafor");
@@ -208,8 +225,10 @@ describe("a visit open beside the day it belongs to", () => {
     await page.reload();
     await showing(page, "Maren Okafor");
     expect(await facts(), "the same link opens the same visit").toBe(said);
-    expect(await page.getByRole("tab", { name: "List", exact: true }).getAttribute("aria-selected")).toBe("true");
+    expect(await page.locator('[role="tab"]', { hasText: /^List$/ }).getAttribute("aria-selected")).toBe("true");
     // Not on the map, so found in the list.
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "detached" });
     await card(page, v.lin).click();
     await showing(page, "Odette Lin");
     // Leaving and coming back finds the visit still open.
@@ -234,7 +253,8 @@ describe("a visit open beside the day it belongs to", () => {
       if (slow && route.request().postData()?.includes(v.brandt)) await wait(1500);
       await route.continue().catch(() => undefined);
     });
-    await card(page, v.brandt).click();
+    const step = (which: "Previous visit" | "Next visit") => panel(page).getByRole("button", { name: which });
+    await step("Previous visit").click();
     await expect.poll(() => name(page).textContent()).toBe("Theo Brandt");
     expect(await panel(page).locator('[data-visit-state="loading"]').count()).toBe(1);
     const early = await panel(page).innerText();
@@ -245,7 +265,7 @@ describe("a visit open beside the day it belongs to", () => {
     await showing(page, "Theo Brandt");
     expect(await panel(page).innerText()).toContain("Keys are with the concierge.");
     // Back and forth faster than anything can answer: the last one chosen is the one shown, in full and alone.
-    for (const jobId of [v.okafor, v.brandt, v.halcyon, v.okafor, v.brandt, v.okafor]) await card(page, jobId).click({ noWaitAfter: true });
+    for (const which of ["Next visit", "Previous visit", "Previous visit", "Next visit", "Next visit"] as const) await step(which).click({ noWaitAfter: true });
     await showing(page, "Maren Okafor");
     slow = false;
     expect(await panel(page).innerText()).not.toMatch(/concierge|exam room|Brandt/);
@@ -262,14 +282,15 @@ describe("a visit open beside the day it belongs to", () => {
     await scroller.evaluate((element) => element.scrollTo(0, 520));
     const reading = () => panel(page).getByText("Mirrors and fixtures").evaluate((element) => Math.round(element.getBoundingClientRect().top));
     const place = await reading();
-    await card(page, v.lin).focus();
+    const held = panel(page).getByRole("button", { name: "Next visit" });
+    await held.focus();
     // Rosa checks in, and a different visit starts.
     vi.setSystemTime(at(24));
     await s.t.mutation(api.links.checkInJob, { token: tokens.Rosa });
     await s.t.run((ctx) => ctx.db.patch(v.turnover, { status: "in_progress" }));
     await expect.poll(() => panel(page).innerText()).toContain("2 of 2 on site");
     expect(await name(page).textContent(), "another visit starting opens nothing").toBe("Maren Okafor");
-    expect(await focused(page), "and takes the keyboard nowhere").toBe(v.lin);
+    expect(await focused(page), "and takes the keyboard nowhere").toBe("Next visit");
     expect(await panel(page).getByRole("tab", { name: "Progress" }).getAttribute("aria-selected")).toBe("true");
     expect(Math.abs((await reading()) - place), "what was being read stays where it was").toBeLessThanOrEqual(1);
     // Activity has it in order, with what is still expected below.
@@ -322,20 +343,19 @@ describe("a visit open beside the day it belongs to", () => {
     await showing(page, "Halcyon Dental");
     await step("Next visit").click();
     await showing(page, "Theo Brandt");
-    await step("Previous visit").click().catch(() => undefined);
-    await card(page, v.brandt).waitFor();
     // Back to seeing it in the list.
     await page.goto(`${LIVE}?view=list&attention=1&visit=${v.okafor}`);
     await panel(page).getByRole("button", { name: "Clear filters" }).click();
     await card(page, v.okafor).waitFor();
-    expect(param(page, "attention")).toBeNull();
+    await expect.poll(() => param(page, "attention")).toBeNull();
     expect(param(page, "visit")).toBe(v.okafor);
     expect(await panel(page).getByText("Outside current filters.").count()).toBe(0);
-    // Another day is another set of visits.
-    await page.getByRole("button", { name: "Next day" }).click();
+    // The day is changed on the page, so the visit is closed first, and stays closed.
+    await page.keyboard.press("Escape");
     await panel(page).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Next day" }).click();
+    await expect.poll(() => param(page, "day")).toBe("2027-03-03");
     expect(param(page, "visit")).toBeNull();
-    expect(param(page, "day")).toBe("2027-03-03");
     // A link to a visit on another day opens it, says which day, and leads there with it still open.
     await page.goto(`${LIVE}?view=list&visit=${v.tomorrow}`);
     await showing(page, "Priya Raman");
@@ -373,7 +393,9 @@ describe("a visit open beside the day it belongs to", () => {
       expect(await page.content()).not.toMatch(/Secret Customer|Hidden Way/);
       await card(page, v.okafor).waitFor();
     }
-    // Choosing another starts clean, and closing works from here too.
+    // Closing works from here too, and choosing another starts clean.
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "detached" });
     await card(page, v.okafor).click();
     await showing(page, "Maren Okafor");
     // Access taken away while a visit is open takes what was on the screen with it.
@@ -422,7 +444,7 @@ describe("a visit open beside the day it belongs to", () => {
     await panel(page).getByRole("button", { name: "They said they can’t come" }).click();
     await panel(page).getByLabel("Note").fill("Called me, the car is");
     const ask = panel(page).getByRole("group", { name: "What you typed here isn’t saved." });
-    const ways = [() => card(page, v.brandt).click(), () => page.keyboard.press("Escape"), () => panel(page).getByRole("button", { name: "Close the visit" }).click(), () => page.getByRole("button", { name: "Next day" }).click()];
+    const ways = [() => panel(page).getByRole("button", { name: "Next visit" }).click(), () => page.keyboard.press("Escape"), () => panel(page).getByRole("button", { name: "Close the visit" }).click(), () => page.mouse.click(700, 160)];
     for (const leave of ways) {
       await leave();
       await ask.waitFor();
@@ -434,11 +456,10 @@ describe("a visit open beside the day it belongs to", () => {
       expect(await panel(page).getByLabel("Note").inputValue()).toBe("Called me, the car is");
       expect(await focused(page)).toBe("Note");
     }
-    // Looking at another section or view, or an update, keeps it.
+    // Looking at another section keeps it.
     await panel(page).getByRole("tab", { name: "Activity" }).click();
-    await page.getByRole("tab", { name: "Board", exact: true }).click();
     expect(await panel(page).getByLabel("Note").inputValue()).toBe("Called me, the car is");
-    await card(page, v.brandt).click();
+    await panel(page).getByRole("button", { name: "Previous visit" }).click();
     await panel(page).getByRole("button", { name: "Discard it" }).click();
     await showing(page, "Theo Brandt");
     expect(j.bridge.calls.some((call) => call.name === "dispatchOps:recordCannotAttend")).toBe(false);
@@ -455,11 +476,11 @@ describe("a visit open beside the day it belongs to", () => {
   it("works by keyboard alone, and without a map", async () => {
     const page = await open("", { map: false });
     await page.getByText("The map is not set up on this site").waitFor();
-    // The keyboard follows a visit it opens, and comes back to the same card.
+    // The keyboard goes to the visit it opens, stays in it, and comes back to the same card.
     await card(page, v.brandt).focus();
     await page.keyboard.press("Enter");
     await showing(page, "Theo Brandt");
-    expect(await focused(page)).toBe("Theo Brandt");
+    await expect.poll(() => focused(page)).toBe("Theo Brandt");
     await page.keyboard.press("Tab");
     expect(await focused(page)).toBe("See the offer");
     for (let i = 0; i < 12 && (await focused(page)) !== "Visit"; i += 1) await page.keyboard.press("Tab");
@@ -469,19 +490,26 @@ describe("a visit open beside the day it belongs to", () => {
     expect(await focused(page)).toBe("Activity");
     await page.keyboard.press("Escape");
     await panel(page).waitFor({ state: "detached" });
-    expect(await focused(page)).toBe(v.brandt);
+    await expect.poll(() => focused(page)).toBe(v.brandt);
     // Previous and Next keep the keyboard on themselves, at the ends too.
     await page.keyboard.press("Enter");
+    await showing(page, "Theo Brandt");
     await panel(page).getByRole("button", { name: "Next visit" }).focus();
     for (let i = 0; i < 8; i += 1) await page.keyboard.press("Enter");
     expect(await focused(page)).toBe("Next visit");
     const last = param(page, "visit")!;
     await page.keyboard.press("Escape");
-    expect(await focused(page), "back at the visit it ended on").toBe(last);
-    // It is a labelled region beside a live page, not a dialog over it.
+    await expect.poll(() => focused(page), "back at the visit it ended on").toBe(last);
+    // It is a dialog named for the visit, and the only one.
     await page.keyboard.press("Enter");
-    expect(await page.getByRole("complementary", { name: "Visit details" }).count()).toBe(1);
-    expect(await page.locator('[role="dialog"]').count()).toBe(0);
+    await panel(page).waitFor();
+    expect(await page.getByRole("dialog").count()).toBe(1);
+    expect(await panel(page).getAttribute("aria-labelledby")).toBe(await name(page).getAttribute("id"));
+    for (let i = 0; i < 24; i += 1) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(40);
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))), "the keyboard stays in the visit").toBe(true);
+    }
     expect(j.problems).toEqual([]);
   });
 
@@ -536,8 +564,7 @@ describe("a visit open beside the day it belongs to", () => {
     await record.waitFor();
     await expect.poll(dialogs).toBe(1);
     expect(await name(page).isVisible()).toBe(false);
-    await page.keyboard.press("Tab");
-    expect(await record.evaluate((element) => element.contains(document.activeElement)), "the keyboard is in the record").toBe(true);
+    await expect.poll(() => record.evaluate((element) => element.contains(document.activeElement)), { message: "the keyboard is in the record" }).toBe(true);
     await page.keyboard.press("Escape");
     await record.waitFor({ state: "detached" });
     await showing(page, "Halcyon Dental");
@@ -555,12 +582,11 @@ describe("a visit open beside the day it belongs to", () => {
       await showing(wide, "Maren Okafor");
       await wide.waitForTimeout(400);
       await sound(wide, label);
-      const [side, town] = [(await panel(wide).boundingBox())!, (await wide.getByRole("region", { name: /Map of the day/ }).boundingBox())!];
-      expect(side.x + side.width, `${label}: flush with the edge`).toBe(width);
-      expect(town.x + town.width, `${label}: the map ends where the visit begins`).toBeLessThan(side.x);
-      expect(town.width, `${label}: the map is still a map`).toBeGreaterThan(240);
-      const dock = await wide.locator("[data-chat-launcher]").boundingBox();
-      if (dock) expect(dock.x + dock.width, `${label}: Chat is beside it, not on it`).toBeLessThan(side.x);
+      const [side, town, mark] = [(await panel(wide).boundingBox())!, (await wide.locator(MAP).boundingBox())!, (await pin(wide, "Maren Okafor").boundingBox())!];
+      expect([side.width, side.height, side.x + side.width], `${label}: the whole height, flush with the edge`).toEqual([480, height, width]);
+      expect(town.x + town.width, `${label}: the map runs on under the visit`).toBeGreaterThan(side.x + 200);
+      expect(town.width, `${label}: the map is large`).toBeGreaterThan(width < 1024 ? 750 : 660);
+      expect(mark.x > town.x && mark.x + mark.width < side.x, `${label}: the visit's pin shows`).toBe(true);
       await shot(wide, `live-jobs-open-${width}`, false);
       await wide.close();
     }

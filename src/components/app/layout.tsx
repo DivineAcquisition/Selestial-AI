@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 
 // ── Measurements ────────────────────────────────────────────────────────────────────────────────────
 
-type Variable = "--app-chrome-height" | "--app-toolbar-height" | "--app-bottom-bar" | "--app-dock-lift" | "--app-panel-width" | "--app-inspector-width";
+type Variable = "--app-chrome-height" | "--app-toolbar-height" | "--app-bottom-bar" | "--app-dock-lift" | "--app-panel-width";
 
 const reported = new Map<Variable, Map<symbol, number>>();
 
