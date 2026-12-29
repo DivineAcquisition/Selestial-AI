@@ -529,6 +529,22 @@ describe("a visit open beside the day it belongs to", () => {
     await showing(page, "Halcyon Dental");
     await expect.poll(() => name(page).isVisible()).toBe(true);
     expect(await panel(page).getByRole("tab", { name: "Progress" }).getAttribute("aria-selected")).toBe("true");
+    // With the record's own sheet really over the page (one that names no record, so it says so): still one at a time.
+    expect(j.problems).toEqual([]);
+    await page.evaluate(() => window.history.pushState(null, "", `${location.pathname}${location.search}&open=job:nosuchrecord1`));
+    const record = page.getByRole("dialog").filter({ hasText: /This record (cannot be opened|couldn’t load)/ });
+    await record.waitFor();
+    await expect.poll(dialogs).toBe(1);
+    expect(await name(page).isVisible()).toBe(false);
+    await page.keyboard.press("Tab");
+    expect(await record.evaluate((element) => element.contains(document.activeElement)), "the keyboard is in the record").toBe(true);
+    await page.keyboard.press("Escape");
+    await record.waitFor({ state: "detached" });
+    await showing(page, "Halcyon Dental");
+    await expect.poll(dialogs).toBe(1);
+    expect(param(page, "visit"), "closing the record closes only the record").toBe(v.halcyon);
+    expect(await page.evaluate(() => Boolean(document.activeElement?.closest("[data-visit-panel]")))).toBe(true);
+    j.problems.length = 0;
     await page.keyboard.press("Escape");
     await expect.poll(dialogs).toBe(0);
     await expect.poll(() => focused(page)).toBe(v.halcyon);
