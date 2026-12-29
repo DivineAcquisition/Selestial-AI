@@ -68,6 +68,20 @@ function answered(value: unknown): Result & { words?: string } {
   return v.ok === false ? { ok: false, why: v.why ?? "That didn't work. Please try again." } : { ok: true, ...(v.words ? { words: v.words } : {}) };
 }
 
+/** A card the backend took, or why it didn't. */
+const taken = (r: { ok: true; value: unknown } | { ok: false; why: string }): Result => {
+  if (!r.ok) return r;
+  const v = r.value as { ok?: boolean; refused?: string };
+  return v.ok ? { ok: true } : { ok: false, why: v.refused ?? "The card couldn't be used. Please try again." };
+};
+
+/** A card form that opened, or why it didn't, in the server's own words. */
+function opened(r: { ok: true; value: unknown } | { ok: false; why: string }): Result & { formId?: string } {
+  if (!r.ok) return r;
+  const v = r.value as { formId?: string; refused?: string };
+  return v.formId ? { ok: true, formId: v.formId } : { ok: false, why: v.refused ?? "The card form couldn't be opened. Please try again." };
+}
+
 /** Mutations for a session, worded for the customer. `start` and `sign` go through Selestial's server. */
 export function useSessionActions(token: string | null, server: { start: (postalCode: string) => Promise<Result & { token?: string }>; sign: (args: { token: string; signerName: string; drawn?: string; contentHash: string }) => Promise<Result>; failed?: (token: string, kind: FailureKind) => void }): BookingActions {
   const setLocation = useMutation(api.bookingSessions.setLocation);
@@ -82,9 +96,16 @@ export function useSessionActions(token: string | null, server: { start: (postal
   const acknowledgePolicies = useMutation(api.bookingSessions.acknowledgePolicies);
   const joinWaitlist = useMutation(api.bookingSessions.joinWaitlist);
   const allowAutopay = useMutation(api.bookingSessions.allowAutopay);
+  const agreeHold = useMutation(api.bookingSessions.agreeHold);
+  const arrangePayment = useMutation(api.bookingSessions.arrangePayment);
+  const startCardForm = useMutation(api.bookingSessions.startCardForm);
+  const openHoldCard = useMutation(api.bookingSessions.openHoldCard);
+  const cardReturned = useMutation(api.bookingSessions.cardReturned);
   const confirm = useMutation(api.bookingSessions.confirm);
   const startPayment = useMutation(api.bookingSessions.startPayment);
   const checkPayment = useMutation(api.bookingSessions.checkPayment);
+  const paySquareCard = useMutation(api.bookingSessions.paySquareCard);
+  const cardEntered = useMutation(api.bookingSessions.cardEntered);
   const paymentReturned = useMutation(api.bookingSessions.paymentReturned);
   const simulatePayment = useMutation(api.bookingSessions.simulatePayment);
   const updateAccess = useMutation(api.bookingSessions.updateAccess);
@@ -145,6 +166,11 @@ export function useSessionActions(token: string | null, server: { start: (postal
       acknowledgePolicies: async (ids) => ok(await attempt(() => acknowledgePolicies({ token: t, ids }))),
       joinWaitlist: async (email) => ok(await attempt(() => joinWaitlist({ token: t, email }))),
       allowAutopay: async (allow, hash) => ok(await attempt(() => allowAutopay({ token: t, allow, hash }))),
+      agreeHold: async (allow, hash) => ok(await attempt(() => agreeHold({ token: t, allow, hash }))),
+      arrangePayment: async (on) => ok(await attempt(() => arrangePayment({ token: t, on }))),
+      startCardForm: async (key) => opened(await attempt(() => startCardForm({ token: t, clientKey: key }), failed)),
+      openHoldCard: async (key) => opened(await attempt(() => openHoldCard({ token: t, clientKey: key }), failed)),
+      cardReturned: async (formId) => void (await attempt(() => cardReturned({ token: t, formId: formId as Id<"cardForms"> }))),
       confirm: async () => {
         const r = await attempt(() => confirm({ token: t }), failed);
         if (!r.ok) return r;
@@ -168,6 +194,8 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const v = r.value as { ok: boolean; why?: string };
         return v.ok ? { ok: true } : { ok: false, why: v.why ?? "This checkout can't be used any more. Reload the page." };
       },
+      paySquareCard: async (paymentId, source) => taken(await attempt(() => paySquareCard({ token: t, paymentId: paymentId as Id<"payments">, source }))),
+      cardEntered: async (formId, source) => taken(await attempt(() => cardEntered({ token: t, formId: formId as Id<"cardForms">, source }))),
       paymentReturned: async (paymentId) => {
         const result = await attempt(() => paymentReturned({ token: t, paymentId: paymentId as Id<"payments"> }));
         return { ok: result.ok && "ok" in result.value && result.value.ok };
@@ -199,7 +227,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
       stopCard: async () => ok(await attempt(() => stopCard({ token: t }))),
       requestChange: async (kind, message) => ok(await attempt(() => requestChange({ token: t, kind, message }))),
     };
-  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange, askCreditCode, enterCreditCode, applyCredit, enterReferral, shareCode, stopCard]);
+  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, agreeHold, arrangePayment, startCardForm, openHoldCard, cardReturned, cardEntered, confirm, startPayment, checkPayment, paySquareCard, paymentReturned, simulatePayment, updateAccess, requestChange, askCreditCode, enterCreditCode, applyCredit, enterReferral, shareCode, stopCard]);
 }
 
 export type SurfaceProps = {

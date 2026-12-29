@@ -14,7 +14,7 @@ How each part works is in `00-architecture.md`, sections 10 to 15. This is the s
 | Credit | Yes | Never used on a request | Email connected, so codes can be sent |
 | Referrals | Yes | Not counted for a request | A promotion approved in Services, if new customers get one |
 
-Square takes today's payment for all of these. It can't save a card here, so later amounts go by pay link.
+Square takes today's payment for all of these. It keeps a card only for a hold the customer agreed to (docs/finance/payment-protection.md), so other later amounts go by pay link.
 
 ## Setting up
 
@@ -46,7 +46,7 @@ mode, on a connected account:
 ## Turning it off
 
 - **One company:** turn the switch off in Booking rules. New customers stop seeing it at once.
-- **Every company:** add the names to `BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`, `credits`, `referrals`).
+- **Every company:** add the names to `BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`, `credits`, `referrals`, `holds`).
 - **What was already bought carries on.** Paid bookings are confirmed, even when the payment arrives after the switch. Plans keep their
   visits and are paused or ended in Clients. Finished work is still invoiced. Credit already used stays used.
 - **Going back to the site before this:** promote the older site and leave the backend as it is, the usual way

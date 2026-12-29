@@ -6,12 +6,14 @@
  * idempotency key is answered with the first answer. It can also lose an answer the ways a network can:
  * before Square acted, or after Square acted and before the answer arrived.
  */
+import { SQUARE_CARD_SCOPES, SQUARE_SCOPES } from "../convex/lib/finance/square";
+
 type Money = { amount: number; currency: string };
 type Location = { id: string; name: string; status: "ACTIVE" | "INACTIVE"; currency: string; capabilities: string[] };
 type Merchant = { id: string; business_name: string; country: string; locations: Location[]; revoked: boolean; refreshToken: string; accessTokens: Set<string> };
 type Order = { id: string; location_id: string; reference_id: string; state: "DRAFT" | "OPEN" | "CANCELED"; line_items: { name: string; base_price_money: Money }[]; tenders: { id: string; payment_id: string }[]; total: number; merchant: string };
 type Link = { id: string; version: number; order_id: string; url: string; description: string; merchant: string; redirect_url: string };
-type Payment = { id: string; status: "COMPLETED" | "APPROVED" | "PENDING" | "FAILED" | "CANCELED"; order_id: string; location_id: string; amount: number; currency: string; fee: number | null; refunded: number; refund_ids: string[]; merchant: string };
+type Payment = { id: string; status: "COMPLETED" | "APPROVED" | "PENDING" | "FAILED" | "CANCELED"; order_id: string; location_id: string; amount: number; currency: string; fee: number | null; refunded: number; refund_ids: string[]; merchant: string; reference_id?: string; customer_id?: string; note?: string; until?: number; version?: number; approved?: number; label?: { card_brand: string; last_4: string } };
 type Refund = { id: string; status: "PENDING" | "COMPLETED" | "REJECTED" | "FAILED"; payment_id: string; amount: number; merchant: string; reason: string };
 
 export type Loss = { path: RegExp; when: "before" | "after"; times?: number };
@@ -28,6 +30,13 @@ export function fakeSquare() {
     replies: new Map<string, { status: number; body: unknown; asked: string }>(),
     calls: [] as { method: string; path: string; key: string | null; token: string | null }[],
     losses: [] as Loss[],
+    /** What a connection may do. A company that connected before cards were kept has no customer permissions. */
+    scopes: [...SQUARE_SCOPES, ...SQUARE_CARD_SCOPES] as string[],
+    customers: new Map<string, { id: string; merchant: string; reference_id: string }>(),
+    /** Kept cards. `answers`: what the bank says to the next payments with one, in order; after them it is approved. */
+    cards: new Map<string, { id: string; merchant: string; customer_id: string; card_brand: string; last_4: string; enabled: boolean }>(),
+    usedSources: new Set<string>(),
+    holds: { answers: [] as string[], hours: 168, refuseLower: false, refuseComplete: null as string | null },
     /** New refunds start in this state. */
     refundStatus: "COMPLETED" as Refund["status"],
     /** Access tokens expire this long after they are issued. */
@@ -58,12 +67,20 @@ export function fakeSquare() {
       ...(p.fee !== null ? { processing_fee: [{ type: "INITIAL", amount_money: { amount: p.fee, currency: p.currency } }] } : {}),
       receipt_url: `https://squareup.com/receipt/preview/${p.id}`,
       source_type: "CARD",
-      card_details: { status: p.status === "FAILED" ? "FAILED" : "CAPTURED", card: { card_brand: "VISA", last_4: "1111" } },
+      card_details: { status: p.status === "FAILED" ? "FAILED" : p.status === "APPROVED" ? "AUTHORIZED" : "CAPTURED", card: p.label ?? { card_brand: "VISA", last_4: "1111" } },
+      ...(p.reference_id ? { reference_id: p.reference_id } : {}),
+      ...(p.customer_id ? { customer_id: p.customer_id } : {}),
+      ...(p.until !== undefined ? { delayed_until: iso(p.until), delay_action: "CANCEL", approved_money: { amount: p.approved ?? p.amount, currency: p.currency }, capabilities: state.holds.refuseLower ? [] : ["EDIT_AMOUNT_UP", "EDIT_AMOUNT_DOWN"], version_token: `v${p.version ?? 1}-${p.id}` } : {}),
       refund_ids: p.refund_ids,
     };
   }
   const refundBody = (r: Refund) => ({ id: r.id, status: r.status, payment_id: r.payment_id, amount_money: { amount: r.amount, currency: "USD" }, reason: r.reason });
   const linkBody = (l: Link) => ({ id: l.id, version: l.version, order_id: l.order_id, url: l.url, long_url: `${l.url}?long=1`, description: l.description });
+
+  /** Square cancels an approved payment nobody completed in time. */
+  function expireHolds() {
+    for (const p of state.payments.values()) if (p.status === "APPROVED" && p.until !== undefined && p.until <= Date.now()) p.status = "CANCELED";
+  }
 
   function handle(method: string, path: string, body: Record<string, unknown> | null, token: string | null, client: string | null): { status: number; body: unknown } {
     let match: RegExpMatchArray | null;
@@ -99,6 +116,76 @@ export function fakeSquare() {
     }
     const merchant = merchantFor(token);
     if (!merchant) return unauthorized;
+    if (method === "POST" && path === "/oauth2/token/status") return { status: 200, body: { scopes: state.scopes, merchant_id: merchant.id, client_id: "sandbox-sq0idb-fake" } };
+    const allowed = (scope: string) => state.scopes.includes(scope);
+    const noScope = { status: 403, body: { errors: [{ category: "AUTHENTICATION_ERROR", code: "INSUFFICIENT_SCOPES", detail: "The merchant has not given your application sufficient permissions to do that." }] } };
+    const declined = (code: string) => ({ status: 400, body: { errors: [{ category: "PAYMENT_METHOD_ERROR", code, detail: `Authorization error: '${code}'` }] } });
+    expireHolds();
+    if (method === "POST" && path === "/v2/customers") {
+      if (!allowed("CUSTOMERS_WRITE")) return noScope;
+      if (String(body!.email_address ?? "").endsWith(".con")) return { status: 400, body: { errors: [{ code: "INVALID_EMAIL_ADDRESS", detail: "Invalid email address." }] } };
+      const row = { id: next("CUS"), merchant: merchant.id, reference_id: String(body!.reference_id ?? "") };
+      state.customers.set(row.id, row);
+      return { status: 200, body: { customer: row } };
+    }
+    if (method === "POST" && path === "/v2/cards") {
+      if (!allowed("CUSTOMERS_WRITE")) return noScope;
+      const wanted = body!.card as { customer_id: string };
+      const source = String(body!.source_id);
+      const paid = state.payments.get(source);
+      if (!state.customers.has(wanted.customer_id)) return { status: 404, body: { errors: [{ code: "CUSTOMER_NOT_FOUND", detail: "No such customer." }] } };
+      if (paid ? paid.merchant !== merchant.id || paid.status !== "COMPLETED" : !source.startsWith("cnon:") || state.usedSources.has(source)) return { status: 400, body: { errors: [{ code: paid ? "SOURCE_EXPIRED" : "CARD_TOKEN_USED", detail: "The source can't be used." }] } };
+      if (/declined/.test(source)) return declined("GENERIC_DECLINE");
+      if (!paid) state.usedSources.add(source);
+      const card = { id: next("ccof"), merchant: merchant.id, customer_id: wanted.customer_id, card_brand: "VISA", last_4: paid?.label?.last_4 ?? /(\d{4})$/.exec(source)?.[1] ?? "1111", enabled: true };
+      state.cards.set(card.id, card);
+      return { status: 200, body: { card } };
+    }
+    if (method === "POST" && (match = path.match(/^\/v2\/cards\/([^/]+)\/disable$/))) {
+      const card = state.cards.get(match[1]);
+      if (!card || card.merchant !== merchant.id) return notFound;
+      card.enabled = false;
+      return { status: 200, body: { card } };
+    }
+    if (method === "POST" && path === "/v2/payments") {
+      const amount = body!.amount_money as Money;
+      const source = String(body!.source_id);
+      const card = state.cards.get(source);
+      const location = merchant.locations.find((l) => l.id === body!.location_id);
+      if (!location || location.status !== "ACTIVE") return { status: 400, body: { errors: [{ code: "INVALID_LOCATION", detail: "The location can't take payments." }] } };
+      if (card ? !card.enabled || card.merchant !== merchant.id || card.customer_id !== body!.customer_id : !source.startsWith("cnon:") || state.usedSources.has(source)) return { status: 404, body: { errors: [{ code: card ? "CARD_NOT_FOUND" : "CARD_TOKEN_USED", detail: "The source can't be used." }] } };
+      const hold = body!.autocomplete === false;
+      const no = card ? state.holds.answers.shift() : /declined/.test(source) ? "GENERIC_DECLINE" : undefined;
+      const order = next("ORD");
+      const row: Payment = { id: next("PAY"), status: no && no !== "APPROVE" ? "FAILED" : hold ? "APPROVED" : "COMPLETED", order_id: order, location_id: location.id, amount: amount.amount, currency: amount.currency, fee: hold ? null : Math.round(amount.amount * 0.029) + 30, refunded: 0, merchant: merchant.id, refund_ids: [], reference_id: String(body!.reference_id ?? ""), customer_id: String(body!.customer_id ?? ""), ...(hold ? { until: Date.now() + state.holds.hours * 3_600_000, version: 1 } : {}), label: { card_brand: "VISA", last_4: card?.last_4 ?? /(\d{4})$/.exec(source)?.[1] ?? "1111" } };
+      state.orders.set(order, { id: order, location_id: location.id, reference_id: "", state: "OPEN", line_items: [], tenders: [{ id: row.id, payment_id: row.id }], total: amount.amount, merchant: merchant.id });
+      state.payments.set(row.id, row);
+      if (row.status === "FAILED") return declined(no!);
+      if (!card) state.usedSources.add(source);
+      return { status: 200, body: { payment: paymentBody(row) } };
+    }
+    if (method === "GET" && path === "/v2/payments") return { status: 200, body: { payments: [...state.payments.values()].filter((p) => p.merchant === merchant.id).map(paymentBody) } };
+    if ((match = path.match(/^\/v2\/payments\/([^/]+?)(\/complete|\/cancel)?$/)) && method !== "GET") {
+      const p = state.payments.get(match[1]);
+      if (!p || p.merchant !== merchant.id) return notFound;
+      const wrong = (code: string, detail: string) => ({ status: 400, body: { errors: [{ code, detail }] } });
+      const version = match[2] ? body?.version_token : (body!.payment as { version_token?: string }).version_token;
+      if (version && version !== `v${p.version ?? 1}-${p.id}`) return wrong("VERSION_MISMATCH", "The payment changed.");
+      // As its Sandbox answers: completing one that is completed answers with the same payment.
+      if (match[2] === "/complete" && p.status === "COMPLETED") return { status: 200, body: { payment: paymentBody(p) } };
+      if (p.status !== "APPROVED") return wrong("BAD_REQUEST", `The payment is ${p.status}.`);
+      if (match[2] === "/cancel") p.status = "CANCELED";
+      else if (match[2] === "/complete") {
+        if (state.holds.refuseComplete) return wrong("GENERIC_DECLINE", state.holds.refuseComplete);
+        Object.assign(p, { status: "COMPLETED", fee: Math.round(p.amount * 0.029) + 30 });
+      } else {
+        if (state.holds.refuseLower) return wrong("AMOUNT_TOO_LOW", "This payment's amount can't be changed.");
+        const wanted = ((body!.payment as { amount_money: Money }).amount_money).amount;
+        Object.assign(p, { amount: wanted, approved: wanted });
+      }
+      p.version = (p.version ?? 1) + 1;
+      return { status: 200, body: { payment: paymentBody(p) } };
+    }
     if (method === "GET" && path === "/v2/merchants/me") return { status: 200, body: { merchant: { id: merchant.id, business_name: merchant.business_name, country: merchant.country, currency: "USD", status: "ACTIVE" } } };
     if (method === "GET" && path === "/v2/locations") return { status: 200, body: { locations: merchant.locations.map((l) => ({ ...l, merchant_id: merchant.id })) } };
     if (method === "POST" && path === "/v2/online-checkout/payment-links") {
@@ -239,6 +326,12 @@ export function fakeSquare() {
       payment.refund_ids.push(refund.id);
       payment.refunded += amount;
       return refund;
+    },
+    /** What the seller's account really shows for payments that waited: reserved now, taken, and let go. */
+    holdBooks(merchantId?: string) {
+      expireHolds();
+      const all = [...state.payments.values()].filter((p) => p.until !== undefined && (!merchantId || p.merchant === merchantId));
+      return { reserved: all.filter((p) => p.status === "APPROVED").map((p) => p.amount), taken: all.filter((p) => p.status === "COMPLETED").map((p) => p.amount), released: all.filter((p) => p.status === "CANCELED").length };
     },
     lose(loss: Loss) {
       state.losses.push({ times: 1, ...loss });

@@ -144,6 +144,7 @@ export const subjectValidator = v.union(
   // Finance: the company's own money (convex/lib/finance/schema.ts).
   v.object({ table: v.literal("invoices"), id: v.id("invoices") }),
   v.object({ table: v.literal("payments"), id: v.id("payments") }),
+  v.object({ table: v.literal("paymentHolds"), id: v.id("paymentHolds") }),
   v.object({ table: v.literal("refunds"), id: v.id("refunds") }),
   v.object({ table: v.literal("invoiceCredits"), id: v.id("invoiceCredits") }),
   v.object({ table: v.literal("stripeAccounts"), id: v.id("stripeAccounts") }),

@@ -11,6 +11,7 @@
  * Drafts are shared by people and Chat. Every save names the revision it started from; a different
  * revision is refused with who saved and when, and nothing is overwritten unless the person chooses to.
  */
+import { holdsReady } from "./lib/finance/holds";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -329,6 +330,8 @@ export const rules = companyQuery({
       paymentMinCents: online.minCents,
       /** Whether a customer's card can be saved and charged later, and what stands in the way. */
       savedCards: await savedCardState(ctx, ctx.companyId),
+      /** Whether a card can be held for a visit now, and in plain words why not (lib/finance/holds.ts). */
+      holds: await holdsReady(ctx, ctx.company, online.provider).then((state) => (state.ready ? { ready: true, code: null, why: null } : { ready: false, code: state.code as string, why: state.why })),
       areaCounts: { listed: business.serviceAreas.length, excluded: business.excludedAreas.length, radii: business.radii.length },
       handle: settings.handle ?? null,
       profile: { ...settings.profile, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },

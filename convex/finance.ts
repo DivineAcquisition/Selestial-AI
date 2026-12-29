@@ -20,6 +20,10 @@ import { requireFinance } from "./lib/finance/authority";
 import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings, type FindingInput } from "./lib/finance/findings";
+import { capabilityOn } from "./lib/booking/capabilities";
+import { settingsRow as bookingSettingsRow } from "./lib/booking/settings";
+import { holdForInvoice, holdsReady, look } from "./lib/finance/holds";
+import { HOLD_HISTORY, invoiceHold } from "./lib/finance/holdStaff";
 import { amountRequested, depositOutstanding, disputeState, disputeStopsRefund, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
@@ -434,9 +438,10 @@ export const overview = ownerQuery({
   },
 });
 
-const FINANCE_EVENT = /^(?:(?:invoice|payment|refund|credit|stripe|square|finance_settings|collection|team_payment|tip)\.|expense\.(?:recorded|filed_by_rule|edited|voided|repaid|imported)$)/;
+const FINANCE_EVENT = /^(?:(?:invoice|payment|payment_hold|refund|credit|stripe|square|finance_settings|collection|team_payment|tip)\.|expense\.(?:recorded|filed_by_rule|edited|voided|repaid|imported)$)/;
 
 const EVENT_WORDS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(HOLD_HISTORY).map(([name, words]) => [`payment_hold.${name}`, words])),
   "invoice.created": "Draft invoice created",
   "invoice.issued": "Invoice issued",
   "invoice.shared": "Pay link shared",
@@ -680,6 +685,10 @@ export const invoice = ownerQuery({
       termsDueDate: localDateKey(dueAfterDays(now, settings.paymentTermsDays, tz), tz),
       /** The customer agreed to have the rest charged to the card they paid with (lib/finance/savedCard.ts). */
       savedCard: await savedCardView(ctx, invoice, rows.payments),
+      /** The hold on the customer's card for this visit, with what may be done about it (lib/finance/holds.ts). */
+      hold: await invoiceHold(ctx, invoice),
+      /** The customer can be asked for a hold on a private page: one visit still to come, and the company can place one now. */
+      canProtect: invoice.status === "open" && job?.status === "scheduled" && job.startsAt > now && (invoice.coveredJobIds?.length ?? 1) < 2 && invoice.totals.balanceCents > 0 && capabilityOn(await bookingSettingsRow(ctx, ctx.companyId), "holds") && (await holdsReady(ctx, ctx.company, settings.paymentProvider)).ready,
       /** An online booking the customer left at its payment. Recording that much finishes it: its visits are made and confirmed to them. */
       unfinishedBooking: await unfinishedBooking(ctx, invoice),
       /** Several visits bought together: each one's share of this invoice, tax included. Empty for one visit. */
@@ -1083,6 +1092,7 @@ export const requestBalance = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
     const invoice = await owned(ctx, args.invoiceId);
+    if (invoice.protection) throw userError("The rest is a card hold's to collect, after the finished visit is reviewed. To ask for it another way, release the hold on this invoice first.");
     if (invoice.status !== "open" || !inDepositStage(invoice)) throw userError("This invoice isn't waiting to request its balance.");
     const now = Date.now();
     const tz = ctx.company.timezone;
@@ -1134,6 +1144,9 @@ export const voidInvoice = ownerMutation({
     if (reason.length > LIMITS.reason) throw userError("Keep the reason under 500 characters.");
     await ctx.db.patch(invoice._id, { status: "void", voided: { at: Date.now(), by: ctx.member._id, reason }, updatedAt: Date.now() });
     await cancelStartedPayments(ctx, invoice._id);
+    // Nothing is owed on it any more, so nothing stays held on the customer's card for it.
+    const hold = await holdForInvoice(ctx, invoice);
+    if (hold) await look(ctx, hold._id, byMember(ctx));
     await releaseForInvoice(ctx, ctx.companyId, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: invoice.status === "draft" ? "invoice.discarded" : "invoice.voided", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.totalCents } });
     return { already: false };

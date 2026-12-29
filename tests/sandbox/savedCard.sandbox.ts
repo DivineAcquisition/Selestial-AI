@@ -6,7 +6,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { setStripeTransportForTests } from "../../convex/lib/finance/stripe";
 import { ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, giveDetails, records, saveRules, see, startBooking, toAccepted, type BookingCompany } from "../bookingHarness";
 import { start, type T } from "../harness";
-import { until, wayOut } from "./provider";
+import { takesCards, until, wayOut, type TestAccount } from "./provider";
 
 const KEY = process.env.STRIPE_TEST_KEY ?? "sk_test_added_by_the_proxy";
 const QUARTER = { id: "quarter", label: "Deposit", kind: "deposit_percent" as const, percent: 25, balanceTerms: "Invoiced after the visit" };
@@ -28,8 +28,8 @@ beforeAll(async () => {
   // What Stripe says, not what the key looks like: a proxy may be adding another one.
   const balance = await stripe<{ livemode?: boolean; error?: { message: string } }>("GET", "/v1/balance", {}, "");
   if (balance.livemode !== false) throw new Error(`Stripe doesn't answer in test mode (${balance.error ? "the key was refused" : "this is a live key"}). Nothing was made.`);
-  const accounts = await stripe<{ data: { id: string; charges_enabled: boolean }[] }>("GET", "/v1/accounts", { limit: "50" }, "");
-  account = process.env.STRIPE_TEST_ACCOUNT ?? accounts.data.find((row) => row.charges_enabled)?.id ?? "";
+  const accounts = await stripe<{ data: TestAccount[] }>("GET", "/v1/accounts", { limit: "50" }, "");
+  account = process.env.STRIPE_TEST_ACCOUNT ?? accounts.data.find(takesCards)?.id ?? "";
   if (!account) throw new Error("No connected test account can take payments. Finish one test onboarding, or set STRIPE_TEST_ACCOUNT.");
 });
 beforeEach(() => {

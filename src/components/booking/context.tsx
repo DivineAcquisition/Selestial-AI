@@ -34,10 +34,24 @@ export type BookingActions = {
   joinWaitlist: (email: string) => Promise<Result>;
   /** The box to have the rest charged to today's card, ticked or not, for exactly the words shown. */
   allowAutopay: (allow: boolean, hash: string) => Promise<Result>;
+  /** The box for a temporary hold before the visit, ticked or not, for exactly the words shown. */
+  agreeHold: (allow: boolean, hash: string) => Promise<Result>;
+  /** They would rather arrange payment with the company: the booking becomes a request. False brings it back. */
+  arrangePayment: (on: boolean) => Promise<Result>;
+  /** Opens Stripe's form to save a card with nothing paid. The same key names the same form. */
+  startCardForm: (clientKey: string) => Promise<Result & { formId?: string }>;
+  /** After booking: the form for another card, or to approve a hold the bank asked about. */
+  openHoldCard: (clientKey: string) => Promise<Result & { formId?: string }>;
+  /** Back from a card form: Stripe is asked now. */
+  cardReturned: (formId: string) => Promise<void>;
   confirm: () => Promise<Result>;
   startPayment: () => Promise<Result & { paymentId?: string }>;
   /** Asked just before a card is charged or Square opens: may this attempt still be paid? */
   checkPayment: (paymentId: string) => Promise<Result>;
+  /** The card typed into Square's own form, as its one-time token: paid with, and kept for the hold. */
+  paySquareCard: (paymentId: string, source: string) => Promise<Result>;
+  /** The same with nothing to pay today, or for another card later. */
+  cardEntered: (formId: string, source: string) => Promise<Result>;
   paymentReturned: (paymentId: string) => Promise<{ ok: boolean }>;
   simulatePayment: () => Promise<Result>;
   updateAccess: (notes: string) => Promise<Result>;
@@ -87,4 +101,10 @@ export function copyOf(def: Definition, step: StepId) {
 
 export function sectionOn(def: Definition, step: StepId, section: string): boolean {
   return copyOf(def, step).sections.some((s) => s.id === section && !s.hidden);
+}
+
+/** Who is paying, for the provider's own check of the card. Only what they typed on this booking. */
+export function buyerOf(view: SessionView | null | undefined): { givenName?: string; familyName?: string; email?: string } {
+  const contact = view?.contact;
+  return contact ? { givenName: contact.firstName, familyName: contact.lastName, email: contact.email } : {};
 }
