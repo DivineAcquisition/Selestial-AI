@@ -127,4 +127,20 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await runSteps(t, { "foundingPartners:sweep": internal.foundingPartners.sweep });
     expect(await asked(t, "foundingPartners:endPlan")).toEqual([{ grantId }]);
   });
+
+  it("finishes a released partner payout past the ones whose batch is still a draft", async () => {
+    const t = start();
+    const { partnerId, draft, released } = await t.run(async (ctx) => {
+      const by = await ctx.db.insert("staff", { email: "staff@example.com", name: "Sam", role: "admin", status: "active", addedAt: NOW, addedBy: "test" } as never);
+      const partnerId = await ctx.db.insert("partners", { userId: "u", issuer: "i", email: "p@example.com", name: "Pat", kind: "individual", channels: [], country: "US", code: "pat", source: "external", status: "active", approvedForPayout: true, termsVersion: 1, payoutsEnabled: true, payoutDetailsSubmitted: true, createdAt: NOW, updatedAt: NOW });
+      const batch = { preparedBy: by, createdAt: NOW - 3 * DAY };
+      return { partnerId, draft: await ctx.db.insert("partnerPayoutBatches", { ...batch, status: "draft", period: "2027-01" }), released: await ctx.db.insert("partnerPayoutBatches", { ...batch, status: "released", period: "2027-02", releasedAt: NOW - 2 * DAY }) };
+    });
+    const payout = { partnerId, cents: 7475, status: "reserved" as const, stripeAccountId: "acct_1", attempts: 0, createdAt: NOW - 3 * DAY };
+    await rows(t, "partnerPayouts", 100, (i) => ({ ...payout, batchId: draft, idempotencyKey: `draft-${i}`, updatedAt: NOW - 3 * DAY }));
+    const [payoutId] = await rows(t, "partnerPayouts", 1, () => ({ ...payout, batchId: released, idempotencyKey: "released", updatedAt: NOW - 2 * DAY }));
+    await t.mutation(internal.partners.sweepPayouts, {});
+    await runSteps(t, { "partners:sweepPayouts": internal.partners.sweepPayouts });
+    expect(await asked(t, "partners:sendPayout")).toEqual([{ payoutId }]);
+  });
 });
