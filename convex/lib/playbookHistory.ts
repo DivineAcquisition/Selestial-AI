@@ -15,7 +15,7 @@ export const PLAYBOOK_EVENTS: Record<PlaybookAgent, readonly string[]> = {
   retention: ["retention.settings_changed"],
   quality: ["quality.settings_changed"],
   care: ["care.setup_saved"],
-  dispatch: ["company.dispatch_policy_changed", "company.dispatch_settings_changed"],
+  dispatch: ["company.dispatch_policy_changed", "company.dispatch_settings_changed", "company.residential_playbook_applied", "company.residential_playbook_changed", "company.residential_playbook_turned_off"],
   recruiter: ["recruiter.playbook_changed"],
   marketing: ["marketing.setup_confirmed", "marketing.setup_changed"],
 };

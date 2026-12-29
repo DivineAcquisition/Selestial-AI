@@ -43,6 +43,7 @@ const SCREENS = [
   ["live-run", "/app/clients", "live-run"],
   ["quiet-drawings", "/app/clients", "quiet-drawings"],
   ["pipeline", "/app/agents/sales/pipeline", "pipeline"],
+  ["pipeline-commercial", "/app/agents/sales/pipeline", "pipeline", "pipeline=commercial"],
   ["dispatch-board", "/app/agents/dispatch/dispatch-board", "dispatch-board"],
   // Dispatch › Schedule: the day as lanes, and the same week as a grid.
   ["schedule-lanes", "/app/agents/dispatch/schedule", "schedule-lanes", "dock=1"],

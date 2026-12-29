@@ -9,6 +9,7 @@
  * The order of calculation (CALCULATION_ORDER) is fixed and shown to owners in the same words.
  */
 import { addOnWord, areaWord, formatCents, formatMillicents, scheduleLabel } from "./words";
+import { chosenSpaces, scopeFor, type ChosenSpace } from "./spaces";
 import type { AddOn, Adjustment, Modifiers, Pricing, Schedule, SizeBand, Spec } from "./spec";
 
 export const ENGINE_VERSION = 1;
@@ -37,6 +38,8 @@ export type QuoteInput = {
   halfBaths?: number;
   /** For per-unit pricing: rooms, units, loads, windows, turnovers. */
   units?: number;
+  /** For a focused clean: the spaces chosen, and how many of each. */
+  spaces?: ChosenSpace[];
   /** For hourly per cleaner: the expected labor-minutes. Defaults to the service's estimate. */
   laborMinutes?: number;
   /** For hourly per crew: the expected minutes on the clock. Defaults to the service's estimate. */
@@ -68,6 +71,12 @@ export type QuoteInput = {
    * and rounding still come from the service.
    */
   propertyPrice?: PropertyPrice;
+  /**
+   * What an Owner's published two-visit offer takes off this visit (lib/booking/pairs.ts). Selestial adds it from the
+   * form's published version; it is never taken from what a person or a model typed. Used instead of a promotion, on the
+   * cleaning amount, inside the service's discount limit and above its minimum.
+   */
+  offer?: { label: string; discount: Adjustment };
 };
 
 export type PropertyPrice = {
@@ -122,6 +131,8 @@ export type Quote = {
   outcome: Outcome;
   /** Why the price is not firm. */
   reasons: string[];
+  /** The visit's date is the only thing this estimate waits for: with one, the same inputs give a firm price. */
+  awaitingDate?: boolean;
   /** Null when there is no price to give (incomplete, or walkthrough with no starting price). */
   totalCents: number | null;
   /** "visit", "turnover", "job" or "month" (recurring packages are charged per calendar month). */
@@ -260,7 +271,7 @@ export function visitsByMonth(dates: string[]): { month: string; visits: number 
 
 // ── Base price and time per method ──────────────────────────────────────────────────────────────────
 
-type Base = { cents: number | null; laborMinutes: number; crewSize?: number; label: string; detail: string; per?: string; missing: string[]; walkthrough: string[]; estimate: string[]; hourly: boolean };
+type Base = { cents: number | null; laborMinutes: number; crewSize?: number; label: string; detail: string; per?: string; missing: string[]; walkthrough: string[]; estimate: string[]; hourly: boolean; /** A focused clean's own lines, one per space. They add up to `cents`. */ parts?: { key: string; label: string; detail: string; cents: number }[]; /** The part of the price and the time a condition changes, when that isn't all of it. */ conditionOn?: { cents: number; minutes: number } };
 
 function findBand(bands: SizeBand[], area: number): SizeBand | null {
   return bands.find((band) => area >= band.from && (band.to === null || area < band.to)) ?? null;
@@ -347,6 +358,23 @@ function base(spec: Spec, input: QuoteInput): Base {
       const cents = p.baseCents + units * p.unitCents;
       const detail = `${p.baseCents ? `${formatCents(p.baseCents)} + ` : ""}${units} ${p.unitWord}${units === 1 ? "" : "s"} × ${formatCents(p.unitCents)}${input.units < p.minimumUnits ? ` (minimum ${p.minimumUnits})` : ""}`;
       return { ...none, cents, laborMinutes: p.baseLaborMinutes + units * p.laborMinutesPerUnit, label: "Base price", detail };
+    }
+    case "spaces": {
+      const unknown = (input.spaces ?? []).find((row) => row.quantity > 0 && !p.spaces.some((space) => space.id === row.id));
+      const rows = chosenSpaces(spec, input.spaces);
+      const missing = [...(unknown ? [`A known space (${unknown.id})`] : []), ...(rows.length ? [] : ["At least one space to clean"])];
+      if (missing.length) return { ...none, missing, cents: null, laborMinutes: 0, label: "Base price", detail: "" };
+      const sum = (pick: (row: (typeof rows)[number]) => number, only: (row: (typeof rows)[number]) => boolean = () => true) => rows.filter(only).reduce((total, row) => total + row.quantity * pick(row), 0);
+      const changes = (row: (typeof rows)[number]) => row.space.conditionApplies;
+      return {
+        ...none,
+        cents: sum((row) => row.space.unitCents),
+        laborMinutes: sum((row) => row.space.laborMinutes),
+        label: "Chosen spaces",
+        detail: rows.map((row) => `${row.quantity} × ${row.space.label.toLowerCase()} at ${formatCents(row.space.unitCents)}`).join(" + "),
+        parts: rows.map((row) => ({ key: `space:${row.space.id}`, label: row.space.label, detail: `${row.quantity} × ${formatCents(row.space.unitCents)}`, cents: row.quantity * row.space.unitCents })),
+        conditionOn: { cents: sum((row) => row.space.unitCents, changes), minutes: sum((row) => row.space.laborMinutes, changes) },
+      };
     }
     case "recurring_package": {
       const facts = scheduleFacts(p.schedule);
@@ -445,6 +473,7 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
   const missing = [...b.missing];
   const walkthrough = [...b.walkthrough];
   const estimate = [...b.estimate];
+  let needsDate = false;
   const per = b.per ?? spec.visitWord;
   const isPackage = spec.pricing.method === "recurring_package";
 
@@ -471,7 +500,7 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
   const crew = Math.max(1, Math.round(b.crewSize ?? input.crewSize ?? spec.team.crewSize));
   const timePercent = input.timePercent ?? 100;
   let coreMinutes = b.laborMinutes;
-  if (level) coreMinutes *= 1 + level.timePercent / 100;
+  if (level) coreMinutes += ((b.conditionOn?.minutes ?? coreMinutes) * level.timePercent) / 100;
   const firstApplies = m.firstClean.enabled && input.firstVisit === true && !isPackage;
   if (firstApplies) coreMinutes *= 1 + m.firstClean.timePercent / 100;
   coreMinutes = (coreMinutes * timePercent) / 100;
@@ -548,7 +577,7 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     warnings.push({ code: "turnover_window", severity: "critical", message: `About ${hoursWords(elapsedMinutes)} on site, but checkout ${spec.str!.checkoutTime} to check-in ${spec.str!.checkinTime} leaves ${hoursWords(strFacts.windowMinutes)}. Add a cleaner.` });
   }
 
-  const includedScope = spec.included.map((item) => item.label);
+  const includedScope = scopeFor(spec, input.spaces).map((item) => item.label);
   const schedule = input.schedule ? scheduleFacts(input.schedule) : isPackage && spec.pricing.method === "recurring_package" && spec.pricing.basis === "schedule" ? scheduleFacts(spec.pricing.schedule) : null;
 
   const p = spec.pricing;
@@ -558,7 +587,8 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     for (const reason of walkthrough) if (outcome === "walkthrough") warnings.push({ code: "walkthrough", severity: "warning", message: reason });
     if (missing.length) warnings.push({ code: "missing_info", severity: "critical", message: `A firm price needs: ${missing.join(", ")}.` });
     if (spec.illustrative) warnings.push({ code: "illustrative", severity: "warning", message: "Some amounts are illustrative (from a template or import) and have not been confirmed for your market." });
-    return { engineVersion: ENGINE_VERSION, outcome, reasons, totalCents, per, visits, lines, cleaningCents, includedScope, extras, time, schedule, str: strFacts, warnings, missing };
+    const awaitingDate = outcome === "estimate" && needsDate && estimate.length === 1;
+    return { engineVersion: ENGINE_VERSION, outcome, reasons, ...(awaitingDate ? { awaitingDate } : {}), totalCents, per, visits, lines, cleaningCents, includedScope, extras, time, schedule, str: strFacts, warnings, missing };
   };
 
   if (missing.length) return finish("incomplete", null, 0, missing.map((what) => `Missing: ${what}`));
@@ -576,7 +606,8 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     lines.push({ key: "base", kind: "base", label: b.label, detail: priced.detail, amountCents: baseCents });
   } else {
     baseCents = b.cents ?? 0;
-    lines.push({ key: "base", kind: "base", label: b.label, detail: b.detail, amountCents: baseCents });
+    if (b.parts) for (const part of b.parts) lines.push({ key: part.key, kind: "base", label: part.label, detail: part.detail, amountCents: part.cents });
+    else lines.push({ key: "base", kind: "base", label: b.label, detail: b.detail, amountCents: baseCents });
   }
 
   // Recurring packages: the monthly price, extras per visit shown separately, promotions only.
@@ -609,8 +640,9 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
   if (level && level.id !== levels[0]?.id) {
     if (b.hourly) lines.push({ key: "condition", kind: "info", label: `Condition: ${level.label}`, detail: `Hourly service: the time is ${trimNumber(level.timePercent)}% longer, and the price follows the time.`, amountCents: 0 });
     else if (level.pricePercent) {
-      const amount = percentOf(baseCents, level.pricePercent);
-      lines.push({ key: "condition", kind: "adjustment", label: `Condition: ${level.label}`, detail: `${trimNumber(level.pricePercent)}% of the base price`, amountCents: amount });
+      const on = b.conditionOn?.cents ?? baseCents;
+      const amount = percentOf(on, level.pricePercent);
+      if (amount) lines.push({ key: "condition", kind: "adjustment", label: `Condition: ${level.label}`, detail: `${trimNumber(level.pricePercent)}% of ${on === baseCents ? "the base price" : formatCents(on)}`, amountCents: amount });
       serviceCents += amount;
     }
   }
@@ -671,7 +703,10 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     const amount = percentOf(cleaningCents, demand.percent);
     lines.push({ key: "demand", kind: "fee", label: "Demand", detail: `${trimNumber(demand.percent)}% because ${demand.why}`, amountCents: amount });
     fees += amount;
-  } else if (m.demand.enabled && !input.date) estimate.push("No date was given, so demand pricing could not be checked.");
+  } else if (m.demand.enabled && !input.date) {
+    needsDate = true;
+    estimate.push("No date was given, so demand pricing could not be checked.");
+  }
 
   // 9. Discounts, on the cleaning amount only.
   const recurringOption = input.schedule && m.recurring.enabled ? m.recurring.options.find((o) => o.schedule === input.schedule) : undefined;
@@ -733,7 +768,8 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
   return finish(estimate.length ? "estimate" : "firm", total, cleaningCents, estimate);
 }
 
-function applicablePromotion(m: Modifiers, input: QuoteInput): { promotion: Modifiers["promotions"][number] | null; note: string | null } {
+function applicablePromotion(m: Modifiers, input: QuoteInput): { promotion: Pick<Modifiers["promotions"][number], "label" | "discount"> | null; note: string | null } {
+  if (input.offer) return { promotion: input.offer, note: null };
   if (!input.promotionId) return { promotion: null, note: null };
   const promotion = m.promotions.find((p) => p.id === input.promotionId);
   if (!promotion) return { promotion: null, note: "That promotion is not on this service." };
@@ -828,6 +864,20 @@ export function checkSpec(spec: Spec): Problem[] {
       if (!p.unitWord.trim()) blocker("pricing.unitWord", "required", "Say what one unit is, for example room or load.");
       needPrice("pricing.unitCents", p.unitCents);
       break;
+    case "spaces": {
+      if (!p.spaces.length) blocker("pricing.spaces", "required", "Add at least one space a customer can choose.");
+      const seen = new Set<string>();
+      p.spaces.forEach((space, i) => {
+        if (seen.has(space.id)) blocker(`pricing.spaces.${i}`, "duplicate", `Two spaces share the id ${space.id}.`);
+        seen.add(space.id);
+        if (!space.label.trim()) blocker(`pricing.spaces.${i}`, "required", "Every space needs a name.");
+        needPrice(`pricing.spaces.${i}`, space.unitCents);
+        if (space.section && !spec.included.some((item) => item.section?.trim().toLowerCase() === space.section!.trim().toLowerCase())) warn(`pricing.spaces.${i}`, "required", `"${space.label}" uses the tasks under "${space.section}", and the scope has none there. List them, so the customer and the crew see what it covers.`);
+        const twice = spec.addOns.find((addOn) => addOn.label.trim().toLowerCase() === space.label.trim().toLowerCase());
+        if (twice) blocker(`addOns.${twice.id}`, "duplicate", `"${space.label}" is a space customers choose and also an extra, so it could be charged twice. Remove the extra.`);
+      });
+      break;
+    }
     case "recurring_package":
       needPrice("pricing.monthlyCents", p.monthlyCents);
       if (p.basis === "included" && p.includedVisits < 1) blocker("pricing.includedVisits", "required", "A package with included visits needs at least one.");
@@ -887,6 +937,10 @@ export function priceSummary(spec: Spec): string {
       return `From ${formatCents(p.baseCents)} per ${word}, by bedrooms and bathrooms`;
     case "per_unit":
       return `${formatCents(p.unitCents)} per ${p.unitWord}${p.baseCents ? ` plus ${formatCents(p.baseCents)}` : ""}`;
+    case "spaces": {
+      const lowest = Math.min(...p.spaces.map((space) => space.unitCents));
+      return p.spaces.length ? `From ${formatCents(lowest)} per space${spec.modifiers.minimumCents ? `, ${formatCents(spec.modifiers.minimumCents)} minimum` : ""}` : "Priced by the spaces chosen";
+    }
     case "recurring_package":
       return `${formatCents(p.monthlyCents)} per calendar month`;
     case "custom_quote":
@@ -910,6 +964,8 @@ export function startingCents(spec: Spec): number | null {
       return p.bands.reduce<number | null>((min, b) => (min === null || b.amountCents < min ? b.amountCents : min), null);
     case "custom_quote":
       return p.fromCents;
+    case "spaces":
+      return p.spaces.length ? Math.max(Math.min(...p.spaces.map((space) => space.unitCents)), spec.modifiers.minimumCents ?? 0) : null;
     default:
       return null;
   }
@@ -933,6 +989,8 @@ export function usualLaborMinutes(spec: Spec): number {
       return p.baseLaborMinutes;
     case "per_unit":
       return p.baseLaborMinutes + p.laborMinutesPerUnit * Math.max(1, p.minimumUnits);
+    case "spaces":
+      return p.spaces[0]?.laborMinutes ?? 0;
     case "recurring_package":
       return p.laborMinutesPerVisit;
     case "custom_quote":

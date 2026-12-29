@@ -2,12 +2,13 @@
 
 /** Location and contact, then the property's size: the first two steps of the reference flow. */
 import { CheckCircle, House, MapPin } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { BATHROOM_CHOICES, BEDROOM_CHOICES, bathroomFacts, bookingEmailDisclosure } from "../../../convex/lib/booking/logic";
+import { BATHROOM_CHOICES, bathroomFacts, bathroomsOf, BEDROOM_CHOICES, bookingEmailDisclosure, ROOM_LIMITS, waitlistWords } from "../../../convex/lib/booking/logic";
 import { bookingPostalCode } from "../../../convex/lib/booking/area";
+import { SIZE_SUBTITLE } from "../../../convex/lib/booking/definition";
 import { copyOf, sectionOn, useBooking } from "./context";
 import { BottomBar, Editable, Field, focusField, HomeSizePlan, Notice, Pill, SelectedMark, StepHeading } from "./parts";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
@@ -186,6 +187,7 @@ export function LocationStep() {
                 Change ZIP code
               </button>
             ) : null}
+            {outOfArea && view?.waitlist && !requestOpen ? <Waitlist key={view.postalCode} /> : null}
             {outOfArea && !requestOpen && def.behavior.outOfArea === "request" ? (
               <button
                 type="button"
@@ -256,6 +258,142 @@ export function LocationStep() {
   );
 }
 
+const roomChip = (active: boolean) => cn("h-11 rounded-lg border text-sm font-semibold", active ? "border-[var(--bk-brand)] bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)]" : "border-[color:var(--bk-hairline)] bg-white hover:border-[rgb(var(--bk-brand-rgb)/0.5)]");
+
+/**
+ * Bedrooms or bathrooms: the usual counts as buttons, and any other as a number the customer types. Nothing is priced as
+ * "6 or more": a larger home gives its own count, which the server prices or hands to the team.
+ */
+function RoomCount({ id, label, choices, words, value, onChange, half, max, columns }: { id: string; label: string; choices: readonly number[]; words?: (n: number) => string; value: number | undefined; onChange: (n: number | undefined) => void; half?: boolean; max: number; columns: string }) {
+  const listed = value === undefined || choices.includes(value);
+  const [more, setMore] = useState(!listed);
+  const [typed, setTyped] = useState(listed ? "" : String(value));
+  const open = more || !listed;
+  const type = (raw: string) => {
+    const text = raw.replace(half ? /[^\d.]/g : /\D/g, "").slice(0, 4);
+    setTyped(text);
+    const n = Number(text);
+    onChange(text && Number.isFinite(n) && n <= max && Number.isInteger(half ? n * 2 : n) ? n : undefined);
+  };
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium">{label}</legend>
+      <RadioButtonGroup aria-label={label} className={cn("grid gap-2", columns)}>
+        {choices.map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={!open && value === n} onClick={() => { setMore(false); onChange(n); }} className={roomChip(!open && value === n)}>
+            {words?.(n) ?? n}
+          </button>
+        ))}
+        <button type="button" role="radio" aria-checked={open} onClick={() => { setMore(true); onChange(undefined); focusField(id); }} className={roomChip(open)}>
+          More
+        </button>
+      </RadioButtonGroup>
+      {open ? (
+        <div className="mt-3">
+          <Field id={id} label={`How many ${label.toLowerCase()}?`} required help={half ? "Count a half bath as 0.5." : undefined}>
+            <input id={id} className="bk-input text-center text-lg" inputMode={half ? "decimal" : "numeric"} value={typed} onChange={(e) => type(e.target.value)} />
+          </Field>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/** A home past what is priced online: about how large, a few words if they like, and the team takes it from there. */
+function QuoteRequest({ unit, from, area, others }: { unit: "sq_ft" | "sq_m" | null; from: number | null; area: number | undefined; others: (() => void) | null }) {
+  const { def, view, actions, company } = useBooking();
+  const [size, setSize] = useState(area && area !== from ? String(area) : "");
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const word = unit === "sq_m" ? "square meters" : "square feet";
+  return (
+    <form
+      className="bk-card mx-auto mb-6 max-w-xl space-y-4 p-5 text-left bk-rise @3xl:p-6"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        const result = await actions.askForQuote({ ...(size ? { area: Number(size) } : {}), ...(notes.trim() ? { notes } : {}) });
+        setBusy(false);
+        if (!result.ok) setError(result.why);
+      }}
+    >
+      <Editable id="content:request" label="the request message">
+        <h2 data-editable-text className="text-lg font-semibold">{def.content.requestTitle}</h2>
+        <p data-editable-text className="text-sm text-[color:var(--bk-muted-text)]">{def.content.requestBody}</p>
+      </Editable>
+      {unit ? (
+        <Field id="bk-quote-area" label={`About how many ${word}? (optional)`}>
+          <input id="bk-quote-area" className="bk-input" inputMode="numeric" value={size} onChange={(e) => setSize(e.target.value.replace(/\D/g, "").slice(0, 7))} />
+        </Field>
+      ) : null}
+      <Field id="bk-quote-notes" label="Anything the team should know? (optional)">
+        <textarea id="bk-quote-notes" className="bk-input resize-none" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </Field>
+      <p className="text-sm text-[color:var(--bk-muted-text)]">
+        {company.name} replies to {view?.contact?.email ?? "you"}. No time is reserved and nothing is charged.
+      </p>
+      {error ? <Notice tone="bad" title={error} /> : null}
+      <button type="submit" disabled={busy} className="bk-btn h-12 w-full text-base">
+        {busy ? "Sending…" : "Ask for a quote"}
+      </button>
+      {others ? (
+        <button type="button" onClick={others} className="mx-auto block min-h-11 text-sm font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
+          See what can be booked online
+        </button>
+      ) : null}
+    </form>
+  );
+}
+
+/** Outside the area: an email to hear when that changes. Not a question and not a booking, so nobody has to answer it. */
+function Waitlist() {
+  const { view, actions, company } = useBooking();
+  const [email, setEmail] = useState(view?.contact?.email ?? "");
+  const [state, setState] = useState<"idle" | "busy" | "joined">("idle");
+  const [error, setError] = useState<string | null>(null);
+  if (state === "joined") return <Notice tone="good" title="You're on the list">{waitlistWords(company.name, view?.postalCode ?? "")}</Notice>;
+  const join = async () => {
+    if (state === "busy") return;
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError("Enter an email address like name@example.com.");
+      return focusField("bk-waitlist");
+    }
+    setState("busy");
+    setError(null);
+    const result = await actions.joinWaitlist(email.trim());
+    setState(result.ok ? "joined" : "idle");
+    if (!result.ok) setError(result.why);
+  };
+  // Drawn inside the contact form, so it is a group with its own button: a form in a form sends the outer one.
+  return (
+    <div role="group" aria-label="Waitlist" className="space-y-3 rounded-lg border border-[color:var(--bk-hairline)] p-4 text-left">
+      <Field id="bk-waitlist" label={`Hear when ${view?.postalCode} is served`} help={waitlistWords(company.name, view?.postalCode ?? "")} error={error}>
+        <input
+          id="bk-waitlist"
+          type="email"
+          className="bk-input"
+          autoComplete="email"
+          inputMode="email"
+          aria-invalid={Boolean(error)}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            void join();
+          }}
+        />
+      </Field>
+      <button type="button" disabled={state === "busy"} onClick={() => void join()} className="bk-btn-outline h-11 w-full">
+        {state === "busy" ? "Saving…" : "Join the waitlist"}
+      </button>
+    </div>
+  );
+}
+
 export function SizeStep() {
   const { def, view, actions, next, back } = useBooking();
   const copy = copyOf(def, "size").copy;
@@ -263,16 +401,18 @@ export function SizeStep() {
   const home = view?.home ?? {};
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [area, setArea] = useState(home.area && !home.sizeKey ? String(home.area) : "");
+  const [area, setArea] = useState(home.area && (!home.sizeKey || home.exact) ? String(home.area) : "");
   const [bedrooms, setBedrooms] = useState<number | undefined>(home.bedrooms);
-  const [baths, setBaths] = useState<number | undefined>(home.bathrooms !== undefined ? home.bathrooms + (home.halfBaths ? 0.5 : 0) : undefined);
+  const [baths, setBaths] = useState<number | undefined>(bathroomsOf(home));
   const [beds, setBeds] = useState(home.beds !== undefined ? String(home.beds) : "");
 
+  const more = useRef<HTMLDivElement>(null);
   const [units, setUnits] = useState(home.units !== undefined ? String(home.units) : "");
 
   if (!plan) return null;
-  const typed = plan.area?.kind === "input" || plan.rooms || plan.beds || plan.units !== null;
   const cards = plan.area?.kind === "cards" ? plan.area : null;
+  const exact = cards?.exactFor.length ? cards.exactFor : null;
+  const typed = plan.area?.kind === "input" || exact !== null || plan.rooms || plan.beds || plan.units !== null;
 
   const save = async (facts: Parameters<typeof actions.setHome>[0], advance: boolean) => {
     setBusy(true);
@@ -280,21 +420,29 @@ export function SizeStep() {
     const result = await actions.setHome(facts);
     setBusy(false);
     if (!result.ok) return setError(result.why);
-    if (advance) next();
+    // Past what is priced online: the short request is right here, not a price and a calendar.
+    if (advance && !result.oversize) next();
   };
+  const oversize = view?.oversize === true;
+  // A focused clean, say, can still be booked for a home of any size.
+  const bookable = view?.offers.some((o) => o.outcomeFor.kind !== "request" && o.outcomeFor.kind !== "unavailable");
 
   const roomsReady = !plan.rooms || (bedrooms !== undefined && baths !== undefined);
-  const areaReady = !plan.area || (cards ? Boolean(home.sizeKey) : Number(area) > 0);
+  // "5,001+" says too little for a price per square foot.
+  const open = exact !== null && home.sizeKey?.endsWith("-up") === true;
+  const areaReady = !plan.area || (cards && !(open && !area) ? Boolean(home.sizeKey) || Number(area) > 0 : Number(area) > 0);
   const bedsReady = !plan.beds || Number(beds) > 0;
   const unitsReady = !plan.units?.required || Number(units) > 0;
   const ready = roomsReady && areaReady && bedsReady && unitsReady;
   const pickCard = async (key: string) => {
-    // A card alone answers everything: go straight on, as the reference does.
+    // A card alone answers everything: go straight on, as the reference does. Otherwise on to what else is asked here.
+    setArea("");
     await save({ sizeKey: key }, !typed);
+    if (typed) more.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
   const finish = async () => {
     const facts: Parameters<typeof actions.setHome>[0] = {};
-    if (plan.area?.kind === "input") facts.area = Number(area);
+    if ((plan.area?.kind === "input" || exact) && Number(area) > 0) facts.area = Number(area);
     if (plan.rooms && bedrooms !== undefined && baths !== undefined) Object.assign(facts, { bedrooms }, bathroomFacts(baths));
     if (plan.beds) facts.beds = Number(beds);
     if (plan.units && Number(units) > 0) facts.units = Number(units);
@@ -303,23 +451,25 @@ export function SizeStep() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 @3xl:px-6 @3xl:py-12">
-      <StepHeading id="copy:size" title={copy.title} subtitle={copy.subtitle} icon={<House className="h-7 w-7 @3xl:h-8 @3xl:w-8" aria-hidden weight="duotone" />} />
+      {oversize ? <QuoteRequest unit={plan.area?.unit ?? null} from={cards?.customQuoteFrom ?? null} area={home.area} others={bookable ? next : null} /> : null}
+      <StepHeading id="copy:size" title={oversize ? "Or change the size." : copy.title} subtitle={cards?.usual && !exact && copy.subtitle === SIZE_SUBTITLE ? "Choose the range that matches. An estimate is fine." : copy.subtitle} icon={<House className="h-7 w-7 @3xl:h-8 @3xl:w-8" aria-hidden weight="duotone" />} />
       {cards ? (
         <Editable id="sizes" label="size labels">
-          <RadioButtonGroup aria-label="Property size" className="mb-6 grid grid-cols-1 gap-3 @3xl:grid-cols-3 @3xl:gap-5">
+          {/* Many ranges sit two to a row on a phone, so the whole list is one short scroll. */}
+          <RadioButtonGroup aria-label="Property size" className={cn("mb-6 grid gap-3 @3xl:grid-cols-3 @3xl:gap-5", cards.cards.length > 5 ? "grid-cols-2" : "grid-cols-1")}>
             {cards.cards.map((card, index) => {
               const selected = home.sizeKey === card.key;
               return (
-                <button key={card.key} type="button" role="radio" aria-checked={selected} data-selected={selected} disabled={busy} onClick={() => void pickCard(card.key)} className="bk-select-card p-4 text-center @3xl:p-5">
+                <button key={card.key} type="button" role="radio" aria-checked={selected} data-selected={selected} disabled={busy} onClick={() => void pickCard(card.key)} className={cn("bk-select-card text-center @3xl:p-5", cards.cards.length > 5 ? "px-2 py-3" : "p-4")}>
                   {selected ? <SelectedMark /> : null}
-                  {def.theme.showIllustrations ? <HomeSizePlan index={index} total={cards.cards.length} selected={selected} /> : null}
-                  <span className="mb-1 block text-lg font-bold @3xl:text-xl">{card.label}</span>
-                  {card.sublabel ? <span className="block text-sm text-[color:var(--bk-brand-text)]">{card.sublabel}</span> : null}
+                  {def.theme.showIllustrations ? <HomeSizePlan index={index} total={cards.cards.length} selected={selected} small={cards.cards.length > 5} /> : null}
+                  <span className={cn("mb-1 block text-center font-bold @3xl:text-xl", cards.cards.length > 5 ? "text-sm @lg:text-lg" : "text-lg")}>{card.label}</span>
+                  {card.sublabel ? <span className="block text-center text-sm text-[color:var(--bk-brand-text)]">{card.sublabel}</span> : null}
                 </button>
               );
             })}
           </RadioButtonGroup>
-          {cards.customQuoteFrom !== null ? (
+          {cards.customQuoteFrom !== null && !oversize ? (
             <div className="bk-card mb-6 bg-[var(--bk-muted)] p-5 text-center @3xl:p-6">
               <p className="mb-3 text-base font-medium text-[color:var(--bk-brand-text)] @3xl:text-lg">{def.sizes.customQuoteTitle}</p>
               <button type="button" disabled={busy} onClick={() => void save({ sizeKey: `area-${cards.customQuoteFrom}-custom` }, true)} className="inline-flex h-10 items-center gap-2 rounded-[calc(var(--bk-radius)*0.75)] bg-[var(--bk-ink)] px-5 text-sm font-semibold text-white hover:opacity-90">
@@ -328,6 +478,14 @@ export function SizeStep() {
             </div>
           ) : null}
         </Editable>
+      ) : null}
+      <div ref={more} />
+      {exact ? (
+        <div className="bk-card mx-auto mb-6 max-w-xl p-5 @2xl:p-6">
+          <Field id="bk-area" label={open ? "How many square feet?" : "Know the exact size? (optional)"} required={open} help={`${exact.join(" and ")} ${exact.length > 1 ? "are" : "is"} priced by the square foot. ${open ? "" : "Without a number, the largest size in your range is used."}`}>
+            <input id="bk-area" className="bk-input text-center text-lg" inputMode="numeric" placeholder="Square feet" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, "").slice(0, 7))} />
+          </Field>
+        </div>
       ) : null}
       {plan.area?.kind === "input" ? (
         <div className="bk-card mx-auto mb-6 max-w-md p-5">
@@ -338,26 +496,8 @@ export function SizeStep() {
       ) : null}
       {plan.rooms ? (
         <div className="bk-card mx-auto mb-6 max-w-xl space-y-5 p-5 @2xl:p-6">
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Bedrooms</legend>
-            <RadioButtonGroup aria-label="Bedrooms" className="grid grid-cols-6 gap-2">
-              {BEDROOM_CHOICES.map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={bedrooms === n} onClick={() => setBedrooms(n)} className={cn("h-11 rounded-lg border text-sm font-semibold", bedrooms === n ? "border-[var(--bk-brand)] bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)]" : "border-[color:var(--bk-hairline)] bg-white hover:border-[rgb(var(--bk-brand-rgb)/0.5)]")}>
-                  {n === 6 ? "6+" : n}
-                </button>
-              ))}
-            </RadioButtonGroup>
-          </fieldset>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Bathrooms</legend>
-            <RadioButtonGroup aria-label="Bathrooms" className="grid grid-cols-4 gap-2 @2xl:grid-cols-8">
-              {BATHROOM_CHOICES.map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={baths === n} onClick={() => setBaths(n)} className={cn("h-11 rounded-lg border text-sm font-semibold", baths === n ? "border-[var(--bk-brand)] bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)]" : "border-[color:var(--bk-hairline)] bg-white hover:border-[rgb(var(--bk-brand-rgb)/0.5)]")}>
-                  {n}
-                </button>
-              ))}
-            </RadioButtonGroup>
-          </fieldset>
+          <RoomCount id="bk-bedrooms" label="Bedrooms" choices={BEDROOM_CHOICES} words={(n) => (n === 0 ? "Studio" : String(n))} value={bedrooms} onChange={setBedrooms} max={ROOM_LIMITS.bedrooms} columns="grid-cols-4 @2xl:grid-cols-7" />
+          <RoomCount id="bk-bathrooms" label="Bathrooms" choices={BATHROOM_CHOICES} value={baths} onChange={setBaths} half max={ROOM_LIMITS.bathrooms} columns="grid-cols-4 @2xl:grid-cols-8" />
         </div>
       ) : null}
       {plan.beds ? (
@@ -383,7 +523,7 @@ export function SizeStep() {
         </div>
       ) : null}
       <BottomBar onBack={back ?? undefined} onContinue={typed ? () => void finish() : home.sizeKey ? next : undefined} continueLabel={copy.button || "Continue"} disabled={!ready} busy={busy} />
-      {view && view.requestWords && home.area ? (
+      {view && view.requestWords && home.area && !oversize ? (
         <div className="mx-auto mt-4 max-w-xl">
           <Pill tone="muted">{view.requestWords}</Pill>
         </div>

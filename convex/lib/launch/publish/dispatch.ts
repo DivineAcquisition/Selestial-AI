@@ -33,7 +33,7 @@ export async function publishRules(env: Env): Promise<Outcome> {
   }
   const texts = Boolean(await textingProvider(ctx, ctx.companyId, null));
   return {
-    state: "done", how: same ? "reused" : "changed", words: same ? "Already set the way you want." : "Saved.", links: [{ label: "Open Dispatch's Playbook", href: "/app/agents/dispatch/playbook" }],
+    state: "done", how: same ? "reused" : "changed", words: same ? "Already set the way you want." : "Saved.", links: [{ label: "Open Dispatch's Playbook", href: "/app/agents/dispatch/playbook" }, ...(d.lines.includes("residential") && !company.residentialPlaybook?.on ? [{ label: "Look at the Residential playbook", href: "/app/agents/dispatch/playbook#homes" }] : [])],
     facts: [{ label: "Time to answer an offer", value: `${nextSettings.offerWindowMinutes} minutes` }, { label: "Between visits", value: `${nextSettings.travelBufferMinutes} minutes` }, { label: "Reminder before a visit", value: `${d.dispatch.reminderLeadMinutes} minutes` }, { label: "Offers to cleaners", value: texts ? "Texting is connected" : "Wait for a texting number" }],
     live: { published: true, running: texts, ...(texts ? {} : { why: "Offers to cleaners go by text, and texting isn't connected yet. The plan works without it." }) },
     ...(same ? {} : { undo: [...(item.undo ?? []), { how: "changed" as const, table: "companies", id: ctx.companyId, before: { dispatch: company.dispatch ?? null, dispatchPolicy: company.dispatchPolicy ?? null, after: { dispatch: nextSettings, dispatchPolicy: nextPolicy } } }], log: { what: "changed" as const, words: "Dispatch's rules were saved." } }),

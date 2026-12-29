@@ -99,10 +99,12 @@ export function byWords(at: number, now: number, timezone: string): string {
  * The acknowledgment. No findings, fault, refunds or re-clean time: Quality and Retention own those. A serious concern
  * names no time either: the Owner contacts the client directly.
  */
-export function acknowledgmentWords(voice: Voice, input: { serious: boolean; visit: string | null; promise: number; now: number; timezone: string }): string {
+export function acknowledgmentWords(voice: Voice, input: { serious: boolean; noShow?: boolean; visit: string | null; promise: number; now: number; timezone: string }): string {
   return input.serious
     ? compose(voice, "I'm very sorry. I've passed this straight to the owner, who will contact you directly.")
-    : compose(voice, `I'm sorry it wasn't right${input.visit ? ` after your visit on ${input.visit}` : ""}. I've passed it to our team to review, and I'll update you by ${byWords(input.promise, input.now, input.timezone)}.`);
+    : input.noShow
+      ? compose(voice, `I'm so sorry, that's not ok. I've asked the team what happened, and I'll update you by ${byWords(input.promise, input.now, input.timezone)}.`)
+      : compose(voice, `I'm sorry it wasn't right${input.visit ? ` after your visit on ${input.visit}` : ""}. I've passed it to our team to review, and I'll update you by ${byWords(input.promise, input.now, input.timezone)}.`);
 }
 
 /** A promised update while the review is still running. */

@@ -3,12 +3,14 @@
  * versioned score with each part explained (or "Not enough history"), suggestions that rest on records,
  * and disputes about records, which a person decides. Office does not see performance.
  *
- * The score is not used to rank people or to decide who is offered work.
+ * The score is not used to rank people or to decide who is offered work. Where an Owner's Residential playbook weighs
+ * two of the records behind it, the page says so.
  */
 import { v } from "convex/values";
 
 import { owned } from "./lib/access";
 import { areaBuilders } from "./lib/builders";
+import { weighsRecords } from "./lib/dispatch/residential";
 import { performanceFor, recommendationsFor, DEFINITIONS, GRACE_MINUTES, MINIMUM, PERIOD_DAYS, SCORE_VERSION, WEIGHTS, type MeasureKey } from "./lib/cleaners/performance";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -44,7 +46,7 @@ export const forCleaner = managerQuery({
         weights: WEIGHTS,
         minimum: MINIMUM,
         graceMinutes: GRACE_MINUTES,
-        words: `Not used to rank people or decide who is offered work. Reliability ${WEIGHTS.reliability} points, punctuality ${WEIGHTS.punctuality}, answering offers ${WEIGHTS.responsiveness}. A part counts only with at least ${MINIMUM.punctuality} records; with fewer than ${MINIMUM.reliability} accepted jobs there is no score. Completion is shown, not scored.`,
+        words: `Not used to rank people or decide who is offered work.${weighsRecords(ctx.company) ? " Your Residential playbook does weigh two of the same records, offers accepted and check-ins on time, among cleaners who all qualify." : ""} Reliability ${WEIGHTS.reliability} points, punctuality ${WEIGHTS.punctuality}, answering offers ${WEIGHTS.responsiveness}. A part counts only with at least ${MINIMUM.punctuality} records; with fewer than ${MINIMUM.reliability} accepted jobs there is no score. Completion is shown, not scored.`,
       },
       score: performance.score,
       /** When this was worked out: the records are read live, so it is as of this moment. */

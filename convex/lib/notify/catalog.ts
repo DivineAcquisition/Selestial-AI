@@ -38,7 +38,7 @@ export const CATEGORY_INFO: Record<NoticeCategory, CategoryInfo> = {
   escalations: { label: "Urgent operations", about: "When a visit is at risk and Dispatch can't fix it on its own, a customer raises a serious concern, a customer case needs your decision, or a commitment to a customer is overdue.", defaultOn: true, unsubscribable: true },
   activity: { label: "What your agents did", about: "One recap a day of what agents did on their own when set to Act and notify me. Also how customer cases ended, and customer payments that failed.", defaultOn: true, unsubscribable: true },
   digest: { label: "Weekly summary", about: "Monday morning: last week's visits, payments and decisions from your records, and what's waiting on you.", defaultOn: true, unsubscribable: true },
-  product: { label: "Product news", about: "New features and changes to Selestial. A few times a year.", defaultOn: false, unsubscribable: true },
+  product: { label: "Product news", about: "An email when Selestial makes a major update. Every change is on the updates page, week by week.", defaultOn: false, unsubscribable: true },
 };
 
 /** Whether this person may turn this category off. */

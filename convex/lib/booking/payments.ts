@@ -15,28 +15,26 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { cancelStartedPayments } from "../../finance";
-import { closeUnpaidCheckout } from "./checkout";
+import { extendHolds } from "./capacity";
+import { closeUnpaidCheckout, moneyMoving, partlyPaid } from "./checkout";
 import { userError } from "../errors";
 import { recordEvent } from "../events";
-import { amountRequested } from "../finance/invoiceState";
-import { recompute } from "../finance/ledger";
-import { emptyTotals } from "../finance/ledger";
-import { cleanLines } from "../finance/money";
-import { newPublicId } from "../finance/payLinks";
-import { invoiceNumber, settingsOf, settingsRow } from "../finance/settings";
 import { startSquareAttempt } from "../../financeSquarePay";
+import { amountRequested } from "../finance/invoiceState";
 import { onlinePaymentState } from "../finance/provider";
 import { linkOrigin } from "../dispatch/links";
 import { returnOrigin } from "../invitations";
 import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
-import type { InvoiceLine } from "../finance/schema";
 import { allow } from "../rateLimit";
 import { ensureCustomer, ensureProperty } from "./handoff";
+import { bookingInvoice } from "./invoice";
 import { funnel } from "./funnel";
-import { matchesAcceptedPrice } from "./logic";
-import { customerName, finishReason, load } from "./session";
-import { liveTaskByKey, openTask } from "../taskState";
+import { matchesAccepted, matchesAcceptedPrice } from "./logic";
+import { termsAccepted } from "./sameDay";
+import { grant } from "../finance/savedCard";
+import { autopayOffer, customerName, finishReason, load, policiesPending, type Loaded } from "./session";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 
 const MINUTE = 60_000;
 /** How long a paid customer's time stays theirs while they finish their details. */
@@ -46,20 +44,17 @@ const DETAILS_CHASE = 30 * MINUTE;
 
 const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> = { residential: "home", recurring: "home", campaign: "home", commercial: "commercial", short_term_rental: "short_term_rental" };
 
-/** The engine's lines as invoice lines. A line that takes money off is a discount line, as Finance requires. */
-export function invoiceLines(quote: NonNullable<Doc<"bookingSessions">["quote"]>, serviceName: string, taxable: boolean): InvoiceLine[] {
-  const lines: InvoiceLine[] = [];
-  let i = 0;
-  for (const line of quote.lines) {
-    if (line.kind === "billed_later" || line.amountCents === 0) continue;
-    i += 1;
-    const discount = line.amountCents < 0;
-    // More than one of an extra says how many on the invoice too ("2 × $25.00 per oven"), as the customer's review does.
-    const many = line.kind === "add_on" && line.detail && !line.detail.startsWith("1 × ") ? ` (${line.detail})` : "";
-    const label = line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : `${line.label}${many}`;
-    lines.push({ id: `bk${i}`, kind: discount ? "discount" : line.kind === "add_on" ? "item" : "service", description: label.slice(0, 190), quantity: 1, unitCents: line.amountCents, amountCents: line.amountCents, taxable, ...(line.kind === "base" ? { serviceId: quote.serviceKey } : {}) });
-  }
-  return cleanLines(lines);
+/**
+ * Why a visit booked for today can't be paid for any more, or null. The cutoff was checked when the time was chosen and
+ * when its terms were accepted; what was accepted in time is still theirs while it is held. A rule that was turned off,
+ * a service taken out of it, new words, or a start that has passed stop it here.
+ */
+function sameDayStop(session: Doc<"bookingSessions">, L: Loaded): string | null {
+  const time = session.schedule;
+  if (!time?.sameDay) return null;
+  const rule = L.settings.scheduling.sameDay;
+  if (!rule || !session.selection || !rule.serviceKeys.includes(session.selection.serviceKey) || time.startsAt <= Date.now()) return "Today can't be booked any more, so nothing was charged. Please choose another day.";
+  return termsAccepted(L, time, session.sameDayAccepted) ? null : "The terms for a same-day visit changed, so nothing was charged. Please read and accept them first.";
 }
 
 /**
@@ -87,14 +82,20 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   if (already && already.status !== "void" && already.totals.processingCents > 0) return { refused: "Your payment is being processed. There's nothing more to pay now." };
   const company = (await ctx.db.get(session.companyId))!;
   const L = await load(ctx, session, company);
+  if (await partlyPaid(ctx, session)) return { refused: `Part of this booking was already paid. Please contact ${L.settings.profile.displayName || company.name} to finish it.` };
   const quote = session.quote;
   if (!quote || quote.outcome !== "firm" || quote.grandTotalCents === null) throw userError("There's no firm price to pay yet.");
-  if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
   if (session.inArea === false) throw userError(`We don't currently serve ${session.address ? "this address" : session.postalCode}, so nothing was charged.`);
   if (session.inArea !== true) throw userError("We're still checking that we serve this address, so nothing can be paid yet.");
   if (finishReason(session, L, quote)) throw userError("This booking is sent as a request, so nothing is paid online.");
+  if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
+  if (!matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt, session.followUp?.startsAt)) return { refused: "The arrival time changed. Review and accept it before paying." };
   if (quote.dueNowCents <= 0) throw userError("Nothing needs to be paid now.");
-  if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
+  const today = sameDayStop(session, L);
+  if (today) return { refused: today };
+  if (policiesPending(session, L)) throw userError("Please acknowledge the policies first.");
+  if (await planPending(ctx, session, L)) return { refused: "Please read and agree to the plan's terms before paying." };
+  if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : quote.pair ? "Choose a time for both visits first." : "Choose a time first.");
   if (session.agreementState === "pending") throw userError("Please sign the agreement first.");
   if (L.def.behavior.detailsTiming === "before_payment" && session.answersState !== "complete") throw userError("Please finish the property details first.");
   if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
@@ -117,51 +118,17 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const fresh = (await ctx.db.get(session._id))!;
   const now = Date.now();
 
-  // The invoice: reused while it still says exactly this; otherwise a new one (the old one voided with a reason).
-  let invoice = fresh.invoiceId ? await ctx.db.get(fresh.invoiceId) : null;
-  const deposit = quote.dueNowCents < quote.grandTotalCents ? quote.dueNowCents : undefined;
-  if (invoice && (invoice.status !== "open" || invoice.propertyId !== (propertyId ?? undefined) || invoice.totals.totalCents !== quote.grandTotalCents || invoice.depositCents !== deposit)) {
-    await closeUnpaidCheckout(ctx, fresh, "The booking's price changed before payment.");
-    invoice = null;
+  const invoice = await bookingInvoice(ctx, fresh, L, quote, { customerId, propertyId });
+
+  // Ticked, for exactly these words: the card is saved with this payment for the rest of this booking and nothing else.
+  const offer = fresh.autopay && online.provider === "stripe" ? await autopayOffer(ctx, L, quote, fresh.schedule?.date) : null;
+  if (fresh.autopay && !quote.plan && offer?.hash !== fresh.autopay.hash) {
+    await ctx.db.patch(session._id, { autopay: undefined });
+    if (offer) return { refused: "The amount charged later changed. Please read and tick it again, or pay without it." };
   }
-  if (!invoice) {
-    const row = L.offered.find((r) => r.service.key === quote.serviceKey)!;
-    const fin = settingsOf(await settingsRow(ctx, company._id));
-    const taxable = fin.taxableServiceIds.includes(quote.serviceKey) && (fin.taxRateBps ?? 0) > 0;
-    const lines = invoiceLines(quote, row.spec.name, taxable);
-    const finRow = await settingsRow(ctx, company._id);
-    const number = invoiceNumber(fin);
-    if (finRow) await ctx.db.patch(finRow._id, { nextInvoiceNumber: fin.nextInvoiceNumber + 1 });
-    else await ctx.db.insert("financeSettings", { companyId: company._id, taxableServiceIds: [], paymentTermsDays: fin.paymentTermsDays, allowPartialPayments: fin.allowPartialPayments, nextInvoiceNumber: fin.nextInvoiceNumber + 1, invoicePrefix: fin.invoicePrefix, revision: 0, updatedAt: now });
-    const invoiceId = await ctx.db.insert("invoices", {
-      companyId: company._id,
-      customerId,
-      ...(propertyId ? { propertyId } : {}),
-      number,
-      status: "open",
-      lines,
-      taxRateBps: taxable ? (fin.taxRateBps ?? 0) : 0,
-      ...(taxable ? { taxLabel: fin.taxLabel } : {}),
-      totals: emptyTotals(),
-      ...(deposit !== undefined ? { depositCents: deposit } : {}),
-      dueAt: fresh.schedule?.startsAt ?? now,
-      memo: `Online booking${fresh.schedule ? ` for ${new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(fresh.schedule.startsAt))}` : ""}.${quote.policy?.balanceTerms && deposit !== undefined ? ` ${quote.policy.balanceTerms}` : ""}`.slice(0, 500),
-      revision: 1,
-      publicId: newPublicId(),
-      issuedAt: now,
-      bookingSessionId: session._id,
-      createdAt: now,
-      updatedAt: now,
-    });
-    invoice = await recompute(ctx, invoiceId);
-    // Never charge a different amount than the customer accepted.
-    if (invoice.totals.totalCents !== quote.grandTotalCents || amountRequested(invoice) !== quote.dueNowCents) {
-      await ctx.db.patch(invoiceId, { status: "void", voided: { at: now, reason: "The invoice didn't match the booking's accepted price." }, updatedAt: now });
-      throw userError("The price couldn't be confirmed. Nothing was charged. Please reload and try again.");
-    }
-    await recordEvent(ctx, { companyId: company._id, type: "invoice.issued", actor: { kind: "system" }, subject: { table: "invoices", id: invoiceId }, data: { amountCents: invoice.totals.totalCents, number, depositCents: deposit ?? null, source: "booking" } });
-    await ctx.db.patch(session._id, { invoiceId });
-  }
+  // A plan paid by link keeps no card.
+  const saves = offer && fresh.autopay && (!quote.plan || quote.plan.collect === "card") ? offer : null;
+  const authorizationId = saves && fresh.autopay ? await grant(ctx, { companyId: company._id, customerId, scope: { kind: quote.plan ? "plan" : "booking", sessionId: session._id }, offer: saves, account: { accountId: account!.accountId!, livemode: account!.livemode }, at: fresh.autopay.at }) : undefined;
 
   const paymentId =
     online.provider === "square"
@@ -176,6 +143,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
           status: "awaiting_customer",
           clientKey,
           stripe: { accountId: account!.accountId!, livemode: account!.livemode, createTries: 0 },
+          ...(authorizationId ? { authorizationId } : {}),
           refundedCents: 0,
           createdAt: now,
           updatedAt: now,
@@ -184,11 +152,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   // A Square attempt records its own start (financeSquarePay.startSquareAttempt).
   if (online.provider === "stripe") await recordEvent(ctx, { companyId: company._id, type: "payment.started", actor: { kind: "system" }, subject: { table: "payments", id: paymentId }, data: { amountCents: quote.dueNowCents, source: "booking" } });
   // The time stays held while the customer is paying.
-  const holdId = fresh.schedule?.holdId;
-  if (holdId) {
-    const hold = await ctx.db.get(holdId);
-    if (hold && hold.status === "held") await ctx.db.patch(holdId, { expiresAt: Math.max(hold.expiresAt, now + 20 * MINUTE), updatedAt: now });
-  }
+  await extendHolds(ctx, company._id, session._id, now + 20 * MINUTE);
   await ctx.db.patch(session._id, { paymentId, paymentState: "started", payBeforeTime: undefined, updatedAt: now });
   await funnel(ctx, (await ctx.db.get(session._id))!, "payment_started", { amountCents: quote.dueNowCents });
   if (online.provider === "stripe") await ctx.scheduler.runAfter(0, internal.financeStripe.createIntent, { paymentId });
@@ -216,16 +180,26 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const invoice = await ctx.db.get(session.invoiceId);
   if (session.paymentId !== paymentId || payment.invoiceId !== session.invoiceId || !invoice || invoice.status !== "open") return { ok: false, why: "This checkout was replaced by a newer one. Reload the page to continue." };
   if (session.inArea !== true) return stop("The service area for this booking changed, so nothing was charged. Check your ZIP code and address.");
-  if (!quote || !matchesAcceptedPrice(quote, session.accepted ?? null) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price or the amount due today changed, so nothing was charged. Please review and accept it.");
+  if (!quote || !matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt, session.followUp?.startsAt) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price or the amount due today changed, or your time moved, so nothing was charged. Please review and accept it.");
+  const L = await load(ctx, session, (await ctx.db.get(session.companyId))!);
+  const today = sameDayStop(session, L);
+  if (today) return stop(today);
+  if (policiesPending(session, L)) return stop("Please acknowledge the policies before paying.");
+  if (await planPending(ctx, session, L)) return stop("The plan's terms changed, so nothing was charged. Please read and agree to them first.");
   if (session.capacityState !== "held") return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
   if (session.agreementState === "pending") return stop("Please sign the agreement before paying.");
   const online = await onlinePaymentState(ctx, session.companyId);
   if (online.provider !== (payment.square ? "square" : "stripe") || !online.ready) return stop("This company's online payments changed, so nothing was charged. Please start the payment again.");
   // Square's own page takes a few minutes: the time stays held for the customer who is on their way to it.
-  const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
   // Never past two hours from when it was chosen, however often this is asked: a time can't be kept by not paying.
-  if (hold?.status === "held") await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, Math.min(hold.createdAt + 120 * MINUTE, Date.now() + 20 * MINUTE)), updatedAt: Date.now() });
+  await extendHolds(ctx, session.companyId, session._id, Date.now() + 20 * MINUTE, 120 * MINUTE);
   return { ok: true };
+}
+
+/** A plan starts only on terms the customer agreed to exactly as they read now. */
+async function planPending(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded): Promise<boolean> {
+  if (!session.quote?.plan) return false;
+  return (await autopayOffer(ctx, L, session.quote, session.schedule?.date))?.hash !== session.autopay?.hash || !session.autopay;
 }
 
 /** The booking page Square returns the customer to: an allowed Selestial address on a booking path, or nothing. */
@@ -259,8 +233,46 @@ async function paidTwice(ctx: MutationCtx, session: Doc<"bookingSessions">, paym
   });
 }
 
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+/** Money the company recorded doesn't cover what is due yet: the card form is closed, and a task says what is missing. */
+async function partRecorded(ctx: MutationCtx, session: Doc<"bookingSessions">, invoice: Doc<"invoices">): Promise<void> {
+  await cancelStartedPayments(ctx, invoice._id);
+  const [paid, left] = [invoice.totals.paidCents, amountRequested(invoice)];
+  const nextAction = `${dollars(paid)} of the ${dollars(paid + left)} due was recorded, so the visit isn't booked yet. When you have the other ${dollars(left)}, record it on invoice ${invoice.number ?? ""} in Revenue and the visit is booked by itself. Or void the payment there if it was a mistake.`;
+  const key = `booking-cash:${session._id}`;
+  const task = await liveTaskByKey(ctx, session.companyId, key);
+  if (task) await ctx.db.patch(task._id, { nextAction });
+  else
+    await openTask(ctx, {
+      companyId: session.companyId,
+      agent: "sales",
+      title: `Online booking is only partly paid: ${customerName(session) || "a customer"}`.slice(0, 200),
+      nextAction,
+      dueAt: Date.now() + 4 * 60 * MINUTE,
+      completionCondition: "The rest of what is due is recorded, or the payment is voided.",
+      about: { table: "bookingSessions", id: session._id },
+      key,
+      actor: { kind: "system" },
+    });
+}
+
+/** The company took back a payment it had recorded, before there was a visit: the booking is where the customer left it. */
+async function recordTakenBack(ctx: MutationCtx, session: Doc<"bookingSessions">, invoice: Doc<"invoices">): Promise<void> {
+  if (session.jobId || !["active", "needs_attention"].includes(session.status) || amountRequested(invoice) === 0) return;
+  // Money that came online is Finance's to refund. It is never forgotten because another record was wrong.
+  const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
+  if (payment && payment.source !== "manual" && ["succeeded", "processing"].includes(payment.status)) return;
+  const now = Date.now();
+  await ctx.db.patch(session._id, { status: "active", confirmationState: "open", paymentId: undefined, paymentState: "pending", timeToConfirm: undefined, updatedAt: now });
+  for (const key of ["booking-cash", "booking-recovery", "booking-time", "booking-details"]) {
+    const task = await liveTaskByKey(ctx, session.companyId, `${key}:${session._id}`);
+    if (task) await setTaskState(ctx, task, "done", { outcome: "The recorded payment was voided, so there is nothing to book yet.", closedAt: now }, { kind: "system" });
+  }
+  if (invoice.totals.paidCents > 0) await partRecorded(ctx, (await ctx.db.get(session._id))!, invoice);
+}
+
 /**
- * Finance recorded a change to a payment on a booking's invoice. The booking follows the money: a
+ * Finance recorded a change to a payment on a booking's invoice, online or by hand. The booking follows the money: a
  * succeeded payment is finalized (in its own step, so this never slows the payment record down).
  */
 export async function bookingPaymentChanged(ctx: MutationCtx, payment: Doc<"payments">): Promise<void> {
@@ -269,16 +281,19 @@ export async function bookingPaymentChanged(ctx: MutationCtx, payment: Doc<"paym
   const session = await ctx.db.get(invoice.bookingSessionId);
   if (!session || session.companyId !== payment.companyId) return;
   const now = Date.now();
+  if (payment.status === "voided") return recordTakenBack(ctx, session, invoice);
+  // Cash can come in parts. The booking is paid for once they add up to what is due.
+  if (payment.status === "succeeded" && payment.source === "manual" && session.status === "active" && !moneyMoving(session) && amountRequested(invoice) > 0) return partRecorded(ctx, session, invoice);
   if (payment.status === "succeeded") {
     // The deposit is in, whichever attempt brought it: any other card form or Square page for this booking is closed, so
     // it can't be paid a second time (a deposit leaves the invoice open, so Finance doesn't do this itself).
     if (session.status !== "confirmed") await cancelStartedPayments(ctx, payment.invoiceId, payment._id);
-    if (session.paymentState === "succeeded" && session.paymentId && session.paymentId !== payment._id && payment.createdAt < (session.confirmedAt ?? now + 1)) await paidTwice(ctx, session, payment);
+    // What the company recorded itself is never a second payment by mistake: it is the rest, and no more than was owed.
+    if (payment.source !== "manual" && session.paymentState === "succeeded" && session.paymentId && session.paymentId !== payment._id && payment.createdAt < (session.confirmedAt ?? now + 1)) await paidTwice(ctx, session, payment);
     if (session.paymentState !== "succeeded") {
       await ctx.db.patch(session._id, { paymentState: "succeeded", paymentId: payment._id, updatedAt: now });
       // They paid for this time: it isn't given away while they type an address.
-      const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
-      if (hold?.status === "held" && hold.expiresAt > now) await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, now + PAID_HOLD), updatedAt: now });
+      await extendHolds(ctx, session.companyId, session._id, now + PAID_HOLD);
       await funnel(ctx, (await ctx.db.get(session._id))!, "payment_verified", { amountCents: payment.amountCents });
       await recordEvent(ctx, { companyId: session.companyId, type: "booking.payment_received", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { amountCents: payment.amountCents } });
     }

@@ -93,7 +93,7 @@ export type TaskDefinition = {
 
 const RECRUITER_APPLICANT = ["application_invitation", "application_follow_up", "information_request", "applicant_reply", "urgent_outreach", "hiring_offer", "application_decline", "onboarding_reminder"] as const;
 const RECRUITER_INTERVIEW = ["interview_invitation", "interview_confirmation", "interview_reminder"] as const;
-const DISPATCH_MESSAGES = ["offer", "backup_offer", "assignment_confirmed", "reminder", "before_photos", "after_photos", "checklist_link", "check_in_nudge", "offer_withdrawn", "assignment_ended", "availability_check", "idle_check_in"] as const;
+const DISPATCH_MESSAGES = ["offer", "backup_offer", "assignment_confirmed", "reminder", "before_photos", "after_photos", "checklist_link", "check_in_nudge", "reconfirm", "departure_check", "offer_withdrawn", "assignment_ended", "availability_check", "idle_check_in"] as const;
 const SALES_CONVERSATION = ["sales_reply", "sales_quote", "sales_follow_up", "proposal_sent", "missed_call_reply"] as const;
 const SALES_BOOKING = ["booking_confirmation", "booking_request_received", "booking_confirmed", "booking_request", "booking_recovery", "signature_request", "assessment_link"] as const;
 

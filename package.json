@@ -16,7 +16,8 @@
     "test:load": "k6 run tests/load/public.k6.js",
     "sandbox:agents": "node tests/collab/build.mjs",
     "test:agents:browser": "node tests/collab/run.mjs",
-    "learning:eval": "node scripts/learning-eval.mjs"
+    "learning:eval": "node scripts/learning-eval.mjs",
+    "release:notes": "node scripts/release-notes.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

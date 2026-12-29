@@ -773,7 +773,7 @@ async function ledgerOf(ctx: QueryCtx, partnerId: Id<"partners">) {
 function figures(ledger: Awaited<ReturnType<typeof ledgerOf>>, now: number) {
   return balances(
     ledger.commissions.map((c) => ({ cents: c.cents, reversedCents: c.reversedCents, availableAt: c.availableAt, payoutStatus: c.payoutStatus })),
-    ledger.adjustments.filter((a) => a.cents !== 0).map((a) => ({ cents: a.cents, reversal: a.kind === "reversal", payoutStatus: a.payoutStatus })),
+    ledger.adjustments.filter((a) => a.cents !== 0).map((a) => ({ cents: a.cents, reversal: a.kind === "reversal" || a.kind === "reinstatement", payoutStatus: a.payoutStatus })),
     now,
   );
 }
@@ -791,11 +791,14 @@ export const overview = signedInQuery({
       .withIndex("by_partner", (q) => q.eq("partnerId", partner._id))
       .order("desc")
       .take(200);
-    const payouts = await ctx.db
+    const prepared = await ctx.db
       .query("partnerPayouts")
       .withIndex("by_partner", (q) => q.eq("partnerId", partner._id))
       .order("desc")
       .take(50);
+    // A draft batch staff cancelled was never a payout to the partner: shown, it reads as money that failed to arrive.
+    const payouts = [];
+    for (const row of prepared) if ((await ctx.db.get(row.batchId))?.status !== "canceled") payouts.push(row);
     const totals = figures(ledger, now);
     const check = payoutCheck(rules, { availableCents: totals.availableCents, status: partner.status, approvedForPayout: partner.approvedForPayout, country: partner.country, payoutsEnabled: partner.payoutsEnabled, held: Boolean(partner.hold), globalHold: Boolean(row?.globalHold) });
     return {
@@ -821,7 +824,8 @@ export const overview = signedInQuery({
           ordinal: c.ordinal,
           eligibleCents: c.eligibleCents,
           cents: c.cents,
-          reversedCents: c.reversedCents + ledger.adjustments.filter((a) => a.commissionId === c._id && a.kind === "reversal").reduce((s, a) => s - a.cents, 0),
+          // What is still reversed: a won dispute gave its share back.
+          reversedCents: c.reversedCents + ledger.adjustments.filter((a) => a.commissionId === c._id && (a.kind === "reversal" || a.kind === "reinstatement")).reduce((s, a) => s - a.cents, 0),
           earnedAt: c.earnedAt,
           availableAt: c.availableAt,
           state: c.payoutStatus ?? (c.reversedCents >= c.cents ? "reversed" : c.availableAt <= now ? "available" : "pending"),

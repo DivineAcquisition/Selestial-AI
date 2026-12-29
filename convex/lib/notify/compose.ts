@@ -963,6 +963,9 @@ async function siteShort(ctx: MutationCtx, ref: string | undefined, c: Context):
   });
 }
 
+/** The texts that show what was already tried, and the word for each. */
+const ESCALATION_TEXTS: Partial<Record<Doc<"messages">["purpose"], string>> = { assignment_confirmed: "Confirmed with", reconfirm: "Asked to reconfirm:", reminder: "Reminded", departure_check: "Asked if on the way:", check_in_nudge: "Asked" };
+
 /** What Dispatch already did about this visit, from the texts it recorded. */
 async function dispatchEscalation(ctx: MutationCtx, ref: string | undefined, kind: "no_check_in" | "no_show", c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("assignments", ref) : null;
@@ -979,11 +982,11 @@ async function dispatchEscalation(ctx: MutationCtx, ref: string | undefined, kin
       .withIndex("by_company_assignment", (q) => q.eq("companyId", assignment.companyId).eq("assignmentId", assignment._id))
       .take(50)
   )
-    .filter((m) => m.purpose === "reminder" || m.purpose === "check_in_nudge" || m.purpose === "assignment_confirmed")
+    .filter((m) => ESCALATION_TEXTS[m.purpose] !== undefined)
     .sort((a, b) => a.queuedAt - b.queuedAt);
   const first = cleaner?.name.split(" ")[0] ?? "the cleaner";
   const tried = texts.map((m) => {
-    const what = m.purpose === "check_in_nudge" ? "Asked" : m.purpose === "reminder" ? "Reminded" : "Confirmed with";
+    const what = ESCALATION_TEXTS[m.purpose]!;
     const at = timeOf(m.sentAt ?? m.queuedAt, c.timezone);
     const delivered = m.status === "delivered" || m.status === "sent";
     return { text: `${what} ${first} by text at ${at}${delivered ? "." : ` (${m.status === "failed" ? "it didn't arrive" : "not sent"}).`}`, state: (delivered ? "done" : "failed") as "done" | "failed" };

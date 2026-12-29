@@ -18,6 +18,8 @@ import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAs
 import { cleanerJobberSpans } from "../jobber/busy";
 import { issueLink, revokeAssignmentLinks } from "./links";
 import { dispatchPolicy } from "./policy";
+import { endPrompts } from "./prompts";
+import { forVisit } from "./residential";
 import { confirmedSms, endedSms, withdrawnSms } from "./sms";
 import { coverJob } from "./workflow";
 
@@ -46,6 +48,7 @@ export async function endAssignment(
     subject: { table: "assignments", id: assignment._id },
     data: { from: assignment.status, jobId: assignment.jobId, cleanerId: assignment.cleanerId, ...extra.data },
   });
+  if (assignment.status === "accepted") await endPrompts(ctx, assignment);
   // The offer is answered either way, so its link is done. Anything but an acceptance closes the job link too.
   await revokeAssignmentLinks(ctx, assignment, to === "accepted" ? "The offer was answered." : extra.endReason ?? `The assignment is ${to}.`, actor, to === "accepted" ? "offer" : undefined);
 }
@@ -106,7 +109,8 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
   }
 
   const job = await ctx.db.get(assignment.jobId);
-  const company = await ctx.db.get(assignment.companyId);
+  const own = await ctx.db.get(assignment.companyId);
+  const company = own && job ? await forVisit(ctx, own, job) : null;
   const cleaner = await ctx.db.get(assignment.cleanerId);
   // A place still open on a visit that has started (the rest of the crew checked in) can still be taken until the
   // visit would end (platform review P2-024).

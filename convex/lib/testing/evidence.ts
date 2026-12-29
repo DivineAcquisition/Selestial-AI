@@ -29,7 +29,10 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/notifications.test.ts",
     "convex/reviewGovernance.test.ts"
   ],
-  "dispatch.declare_no_show": [],
+  "dispatch.declare_no_show": [
+    "convex/dispatchArrival.test.ts",
+    "convex/dispatchReadiness.test.ts"
+  ],
   "dispatch.request_urgent_hire": [
     "convex/intelligence/intelligence.test.ts"
   ],
@@ -38,8 +41,8 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/agents/noLimits.test.ts",
     "convex/authority.test.ts",
     "convex/controls.test.ts",
-    "convex/isolation.test.ts",
-    "convex/linkAudit.test.ts"
+    "convex/dispatchArrival.test.ts",
+    "convex/dispatchPlaybook.test.ts"
   ],
   "dispatch.act_on_cleaner_reply": [
     "convex/dispatchReplies.test.ts",

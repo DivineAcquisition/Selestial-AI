@@ -1,0 +1,16 @@
+{
+  "site": [{ "sha": "1111111111", "on": "2030-01-08" }],
+  "backend": [
+    { "sha": "1111111111", "on": "2030-01-09" },
+    { "sha": "2222222222", "on": "2030-01-10", "rolledBackOn": "2030-01-10" }
+  ],
+  "items": {
+    "pr:101": {
+      "availableOn": "2030-01-09",
+      "audience": "everyone who takes bookings on their website",
+      "note": "Booked twice in a row on a production test workspace",
+      "settingsChecked": true
+    },
+    "pr:102": { "hold": "The Owner wants to tell pilot companies first" }
+  }
+}

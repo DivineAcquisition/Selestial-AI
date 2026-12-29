@@ -12,8 +12,9 @@ read and write are checked elsewhere.
 | `app.selestial.io` | `APP_ORIGIN` | The signed-in workspace (`/app`), the sign-in pages (`/login`, `/signup`, `/auth/...`, `/forgot-password`, `/reset-password`) and invitations (`/invite/...`). Its root opens `/app`. |
 | `link.selestial.io` | `LINK_ORIGIN` | The link pages sent in texts (`/c`). Nothing else. |
 | `admin.selestial.io` | `ADMIN_ORIGIN` | The Selestial staff console (`/staff`): Operations, requests, trust records, companies, staff. No sales pages. Its root opens `/staff`. |
-| `hq.selestial.io` | `HQ_ORIGIN` | HQ: Selestial running its own business. Sales today (`/sales`); its own dashboard and agents later ([HQ](../hq/00-architecture.md)). Staff only. Its root opens `/sales`. |
+| `hq.selestial.io` | `HQ_ORIGIN` | HQ: Selestial running its own business. Sales (`/sales`) and product news (`/releases`) today; its own dashboard and agents later ([HQ](../hq/00-architecture.md)). Staff only. Its root opens `/sales`. |
 | `docs.selestial.io` | `DOCS_ORIGIN` | The documentation: `/using-selestial`, `/developers`, `/walkthroughs`, `/changelog`, the Markdown copies (`<page>.md`), its own `/llms.txt` (the docs index) and `/llms-full.txt`. Its root opens `/using-selestial`. Indexable. Until the setting exists the same paths are served on whichever host is asked (docs/docs-hub/00-architecture.md). |
+| `updates.selestial.io` | `UPDATES_ORIGIN` | What changed in Selestial, week by week. Its root shows `/updates`, and `/2026-12-28` the week that began that Monday. Not set yet: until the name answers and the setting is there, the page is at `/updates` on the public site ([release notes](../releases/00-runbook.md)) |
 | `status.selestial.io` | `STATUS_ORIGIN` | Not built. Answers "Not available yet." |
 
 Each setting holds an origin, such as `https://app.selestial.io`. Host names are never written in the

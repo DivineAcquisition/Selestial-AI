@@ -24,7 +24,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CentsField, Disclosure, EmailInput, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 
-type Policy = { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string };
+type Policy = { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string; offerAutopay?: boolean };
 type Agreement = { id: string; label: string; templateId: Id<"agreementTemplates">; standing: Record<string, string | number | boolean> };
 
 const PAY_KINDS: Option<Policy["kind"]>[] = [
@@ -107,6 +107,8 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
     handle: rules.handle ?? "",
     profile: { displayName: rules.profile.displayName, phone: rules.profile.phone ?? "", email: rules.profile.email ?? "", website: rules.profile.website ?? "", logo: rules.profile.logo as Id<"_storage"> | undefined, brandColor: rules.profile.brandColor, accentColor: rules.profile.accentColor, mailingAddress: rules.profile.mailingAddress ?? "" },
     scheduling: rules.scheduling,
+    capabilities: rules.capabilities,
+    referrals: rules.referrals as RulesData["referrals"],
     policies: rules.paymentPolicies as Policy[],
     agreements: rules.agreements as Agreement[],
     revision: rules.revision,
@@ -219,6 +221,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               ))}
             </div>
           </Disclosure>
+          {state.scheduling.mode === "capacity" ? <SameDayRule value={state.scheduling.sameDay} services={rules.services} notice={state.scheduling.noticeHours} onChange={(sameDay) => set({ scheduling: { ...state.scheduling, sameDay } })} /> : null}
           <div className="space-y-1 text-sm text-muted-foreground">
             <p>
               <span className="font-medium text-strong">Service area: </span>
@@ -265,7 +268,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             <Notice tone="warning" title="Customers aren't asked to pay right now">{state.scheduling.mode === "request" ? "Preferred times skip payment. Choose “Open times, held for them” to take a payment when customers book." : "There are no open times to hold, so every booking is a request. Add working hours to a ready cleaner, or take paid bookings without one, above."}</Notice>
           ) : null}
           {rules.forms
-            .filter((f) => [f.published && f.liveInstant ? f.livePolicyId : null, f.instant ? f.policyId : null].some((id) => id !== null && !rules.paymentPolicies.some((p) => p.id === id)))
+            .filter((f) => [...(f.published && f.liveInstant ? f.livePolicies : []), ...f.policies].some((id) => !rules.paymentPolicies.some((p) => p.id === id)))
             .map((f) => (
               <Notice key={f.id} tone="warning" title={`${f.name} uses a payment policy that no longer exists`}>
                 {f.published ? "Customers can't finish booking on it. " : ""}
@@ -307,10 +310,19 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 {policyExample(p)}
               </Consequence>
               {(p.kind === "deposit_fixed" && p.cents !== undefined && p.cents < rules.paymentMinCents) ? <p role="alert" className="text-sm text-destructive-foreground">{`The least ${rules.paymentProvider === "square" ? "Square" : "Stripe"} takes online is $${(rules.paymentMinCents / 100).toFixed(2)}.`}</p> : null}
-              {JSON.stringify(rules.paymentPolicies.find((x) => x.id === p.id)) !== JSON.stringify(p) && rules.forms.some((f) => f.published && f.livePolicyId === p.id) ? (
+              {JSON.stringify(rules.paymentPolicies.find((x) => x.id === p.id)) !== JSON.stringify(p) && rules.forms.some((f) => f.published && f.livePolicies.includes(p.id)) ? (
                 <p className="text-sm font-medium text-warning-foreground">Saving this changes what customers pay right away on your published forms that use it. Anyone part-way through booking is asked to accept the new amount first. Payments already made stay as they are.</p>
               ) : null}
               <PolicyForms policyId={p.id} saved={rules.paymentPolicies.some((x) => x.id === p.id)} forms={rules.forms} canChange={can} />
+              {(p.kind === "deposit_percent" || p.kind === "deposit_fixed") && state.capabilities.auto_balance ? (
+                <CheckboxRow
+                  checked={p.offerAutopay === true}
+                  onCheckedChange={(on) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, offerAutopay: on || undefined } : x)) })}
+                  title="Offer to charge the rest to their card"
+                  description="Customers see a box they can tick when they pay the deposit. If they leave it empty, they get a pay link as usual."
+                  bordered
+                />
+              ) : null}
               {p.kind !== "full" ? (
                 <Field label="How the rest is collected" hint="Shown to customers word for word.">
                   <TextInput value={p.balanceTerms} maxLength={200} placeholder="Invoiced after the visit." onChange={(e) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, balanceTerms: e.target.value } : x)) })} />
@@ -321,6 +333,71 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
           <button type="button" onClick={() => set({ policies: [...state.policies, { id: uid("pay"), label: "Deposit", kind: "deposit_percent", percent: 25, balanceTerms: "Invoiced after the visit." }] })} className={buttonVariants({ variant: "outline", size: "xs" })}>
             <Plus aria-hidden /> Add a payment policy
           </button>
+
+          <h3 className="pt-2 font-medium text-strong">More than one visit</h3>
+          <p className="text-sm text-muted-foreground">Each is its own switch. Turning one off stops new sales at once; what customers already bought carries on.</p>
+          <CheckboxRow
+            checked={state.capabilities.pairs === true}
+            onCheckedChange={(pairs) => set({ capabilities: { ...state.capabilities, pairs } })}
+            title="Two visits sold together"
+            description="A first visit and a second one within the days you set, on one invoice. Both times are held together, and neither is confirmed without the other. Add the offer on a form, under Services."
+            bordered
+          />
+
+          <CheckboxRow
+            checked={state.capabilities.auto_balance === true}
+            onCheckedChange={(auto_balance) => set({ capabilities: { ...state.capabilities, auto_balance } })}
+            title="Charge the rest after the visit"
+            description="For customers who agree to it when they pay a deposit. Their saved card is charged once, after you review the finished visit. A declined card goes to the pay link. Choose it on each deposit above."
+            bordered
+          />
+          <CheckboxRow
+            checked={state.capabilities.plans === true}
+            onCheckedChange={(plans) => set({ capabilities: { ...state.capabilities, plans } })}
+            title="Recurring visits and monthly plans"
+            description="Customers can start a plan online for the services you choose on a form. Their first visit is booked, their agreement is kept word for word, and the plan appears in Clients, where you pause, change or end it."
+            bordered
+          />
+          {(state.capabilities.auto_balance || state.capabilities.plans) && !rules.savedCards.ready ? <Notice tone="warning" title="Cards can't be saved yet">{rules.savedCards.why}</Notice> : null}
+
+          <h3 className="pt-2 font-medium text-strong">Credit and referrals</h3>
+          <CheckboxRow
+            checked={state.capabilities.credits === true}
+            onCheckedChange={(credits) => set({ capabilities: { ...state.capabilities, credits } })}
+            title="Customers can use their credit"
+            description="Credit you give on a client's Billing tab, or a referral earned. They type back a code sent to the email on their record before they see or use any of it."
+            bordered
+          />
+          {state.capabilities.credits && !rules.canEmail ? <Notice tone="warning" title="Email isn't connected">Codes can&apos;t be sent, so credit isn&apos;t offered on your pages yet.</Notice> : null}
+          <CheckboxRow
+            checked={state.capabilities.referrals === true}
+            onCheckedChange={(referrals) => set({ capabilities: { ...state.capabilities, referrals } })}
+            title="Referrals"
+            description="Customers get a public link to share after they book. It counts once for each new customer, never for themselves. It is apart from your campaigns and says nothing about who shared it."
+            bordered
+          />
+          {state.capabilities.referrals ? (
+            <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3">
+              <Field label="Credit for whoever referred them" hint="Given once, after the new customer's first visit is finished and you have reviewed it. $0 gives none.">
+                <CentsField cents={state.referrals.rewardCents} onCents={(cents) => set({ referrals: { ...state.referrals, rewardCents: cents ?? 0 } })} />
+              </Field>
+              {state.referrals.rewardCents > 0 ? (
+                <Field label="Days they have to use it" hint="0 means it doesn't end.">
+                  <StoredNumberField number={state.referrals.rewardDays ?? 0} onNumber={(days) => set({ referrals: { ...state.referrals, rewardDays: days || undefined } })} suffix="days" />
+                </Field>
+              ) : null}
+              {state.referrals.rewardCents > 0 && !state.capabilities.credits ? <Notice tone="warning" title="Rewards can't be used online yet">Turn on “Customers can use their credit” so they can spend what they earn.</Notice> : null}
+              <Field label="Discount for the new customer" hint="An approved promotion from Services. It follows its own dates and limits there, and isn't added to another promotion: the larger one counts.">
+                <Select
+                  value={state.referrals.friendPromotionId ?? ""}
+                  onValueChange={(id) => set({ referrals: { ...state.referrals, friendPromotionId: id || undefined } })}
+                  options={rules.promotions.map((p) => ({ value: p.id, label: p.label }))}
+                  emptyLabel="None"
+                  placeholder="None"
+                />
+              </Field>
+            </div>
+          ) : null}
 
           <h3 className="pt-2 font-medium text-strong">Booking agreements</h3>
           {rules.templates.length === 0 ? <Notice tone="info" title="No approved customer templates">Approve a customer agreement template in Company Agreements first.</Notice> : null}
@@ -349,6 +426,8 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                   handle: state.handle || undefined,
                   profile: { displayName: state.profile.displayName, phone: state.profile.phone || undefined, email: state.profile.email || undefined, website: state.profile.website || undefined, logo: state.profile.logo, brandColor: state.profile.brandColor, accentColor: state.profile.accentColor, mailingAddress: state.profile.mailingAddress || undefined },
                   scheduling: state.scheduling,
+                  capabilities: state.capabilities,
+                  referrals: state.referrals,
                   paymentPolicies: state.policies,
                   agreements: state.agreements,
                 });
@@ -366,16 +445,60 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
   );
 }
 
+type SameDay = NonNullable<RulesData["scheduling"]["sameDay"]>;
+const clockOf = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Visits for the same day: off until the Owner chooses the services, the cutoff and the words customers accept. */
+function SameDayRule({ value, services, notice, onChange }: { value: SameDay | undefined; services: RulesData["services"]; notice: number; onChange: (next: SameDay | undefined) => void }) {
+  const chosen = services.filter((s) => value?.serviceKeys.includes(s.key));
+  const free = chosen.filter((s) => !s.rush);
+  return (
+    <Disclosure title="Same-day visits" summary={value ? `${chosen.length} service${chosen.length === 1 ? "" : "s"} until ${new Date(`2000-01-01T${clockOf(value.cutoffMinute)}:00`).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Off"}>
+      <div className="grid gap-3">
+        <CheckboxRow
+          checked={value !== undefined}
+          onCheckedChange={(on) => onChange(on ? { serviceKeys: [], cutoffMinute: 12 * 60, noticeHours: 3, terms: "", termsVersion: 0 } : undefined)}
+          title="Let customers book for today"
+          description="Only as a time a cleaner can really be held for. Today is never sold as a request."
+          bordered
+        />
+        {value ? (
+          <>
+            <div className="grid gap-1.5">
+              <p className="text-sm font-medium text-strong">Services that can be booked for today</p>
+              {services.map((s) => (
+                <CheckboxRow key={s.key} checked={value.serviceKeys.includes(s.key)} onCheckedChange={(on) => onChange({ ...value, serviceKeys: on ? [...value.serviceKeys, s.key] : value.serviceKeys.filter((key) => key !== s.key) })} title={s.name} description={s.rush ? "Adds its rush charge from Services, once." : "No rush charge set in Services, so today costs the same."} />
+              ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Today closes at" hint="On your company's clock.">
+                <input type="time" className={textInputClass} value={clockOf(value.cutoffMinute)} onChange={(e) => { const [h, m] = e.target.value.split(":").map(Number); if (Number.isFinite(h) && Number.isFinite(m)) onChange({ ...value, cutoffMinute: h * 60 + m || 24 * 60 }); }} />
+              </Field>
+              <Field label="Notice for today" hint={value.noticeHours === undefined ? `Empty: your usual ${notice} hours, which may leave nothing today.` : "Only for today. Every other day keeps your usual notice."}>
+                <StoredNumberField min={0} suffix="hours" number={value.noticeHours ?? null} onNumber={(n) => { const next = { ...value }; if (n === null || n === undefined) delete next.noticeHours; else next.noticeHours = n; onChange(next); }} />
+              </Field>
+            </div>
+            <Field label="What customers accept" hint="Shown beside a box they tick. Say how the charge and changes work. Don't promise a refund you don't give.">
+              <TextArea value={value.terms} maxLength={600} rows={3} onChange={(e) => onChange({ ...value, terms: e.target.value })} />
+            </Field>
+            {free.length ? <p className="text-sm text-muted-foreground">To charge more for today, turn on the rush charge for {free.map((s) => s.name).join(", ")} in <Link href="/app/services" className="font-medium text-brand-300 hover:underline">Services</Link>.</p> : null}
+          </>
+        ) : null}
+      </div>
+    </Disclosure>
+  );
+}
+
 /** Which forms use a payment policy, and one press to use it on every form that books instantly. A policy alone charges nobody. */
 function PolicyForms({ policyId, saved, forms, canChange }: { policyId: string; saved: boolean; forms: RulesData["forms"]; canChange: boolean }) {
   const { companyId } = useCompany();
   const apply = useMutation(api.bookingExperiences.applyPaymentPolicy);
   const { busy, error, run } = useRun();
   if (!saved) return <p className="text-sm text-muted-foreground">Save the booking rules, then choose which forms use this.</p>;
-  const live = forms.filter((f) => f.published && f.liveInstant && f.livePolicyId === policyId);
+  const live = forms.filter((f) => f.published && f.liveInstant && f.livePolicies.includes(policyId));
   const underWay = live.reduce((sum, f) => sum + f.underWay, 0);
   const older = live.reduce((sum, f) => sum + f.onOlderVersions, 0);
-  const using = forms.filter((f) => f.policyId === policyId);
+  const using = forms.filter((f) => f.policies.includes(policyId));
   const others = forms.filter((f) => f.instant && f.policyId !== policyId);
   const unpublished = using.filter((f) => !f.published || f.draftDiffers);
   return (

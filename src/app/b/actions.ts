@@ -54,12 +54,15 @@ function why(error: unknown): string {
 
 export type Attribution = { source: string; medium: string; campaign: string; referrer: string; landing: string; content?: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid"; platformId?: string };
 
-export async function startBooking(input: { handle: string; slug: string; postalCode: string; attribution: Attribution }): Promise<{ ok: true; token: string } | { ok: false; why: string }> {
+/** What a link to the page named. Only these words are ever read from an address, and the server checks each one. */
+export type Wanted = { service?: string; size?: string; every?: string; ref?: string };
+
+export async function startBooking(input: { handle: string; slug: string; postalCode: string; attribution: Attribution; wanted?: Wanted }): Promise<{ ok: true; token: string } | { ok: false; why: string }> {
   const c = client();
   if (!c) return { ok: false, why: "Online booking isn't available right now. Please contact the company." };
   try {
     const { key } = await visitor(c.secret);
-    const result = await c.client.mutation(api.bookingPublic.start, { secret: c.secret, handle: input.handle, slug: input.slug, postalCode: input.postalCode, attribution: input.attribution, visitorKey: key });
+    const result = await c.client.mutation(api.bookingPublic.start, { secret: c.secret, handle: input.handle, slug: input.slug, postalCode: input.postalCode, attribution: input.attribution, visitorKey: key, ...(input.wanted ? { wanted: input.wanted } : {}) });
     if ("refused" in result) return { ok: false, why: result.refused as string };
     return { ok: true, token: result.token };
   } catch (error) {

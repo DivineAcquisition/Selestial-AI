@@ -44,7 +44,7 @@ export function ruleFor(action: string, company: Doc<"companies">): Rule | null 
       return { words: d.broadcastEnabled ? `Asks ${d.broadcastSize} cleaners at once; the first to accept gets it.` : "Asking several cleaners at once is switched off in the playbook, so this never runs.", href: AGENT_PLAYBOOK.dispatch };
     }
     case "dispatch.send_reminder":
-      return { words: `Reminders go ${minutes(dispatch().reminderLeadMinutes)} before the start.`, href: AGENT_PLAYBOOK.dispatch };
+      return { words: `Reminders go ${minutes(dispatch().reminderLeadMinutes)} before the start${company.residentialPlaybook?.on ? "; visits at homes follow your Residential playbook" : ""}.`, href: AGENT_PLAYBOOK.dispatch };
     case "dispatch.declare_no_show": {
       const d = dispatch();
       return { words: `Asks the cleaner after ${d.contactAfterMinutes} min, alerts you after ${d.alertAfterMinutes} min, and only then considers a no-show at ${d.noShowAfterMinutes} min.`, href: AGENT_PLAYBOOK.dispatch };

@@ -9,7 +9,9 @@
  * A plain-words request to stop ("stop texting me") stops texts too, and a person checks it.
  * Anything else from someone on record becomes a task for a person to read. Nothing acts on its words.
  */
+import { straightQuotes } from "./lib/text";
 import { keepInboundMedia } from "./lib/inbox/media";
+import { REMOVE_ME } from "./lib/messaging/customerWords";
 import type { InboundMedia } from "./lib/messaging/telnyx";
 import { salesInboundSms, salesOptedOut } from "./lib/sales/inbound";
 import { v } from "convex/values";
@@ -46,7 +48,7 @@ const STOP_WORDS = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "
 const HELP_WORDS = new Set(["HELP", "INFO"]);
 // "YES" is not a START word: Telnyx doesn't lift its own block on it, and a "yes" to an offer must never undo a STOP.
 const START_WORDS = new Set(["START", "UNSTOP"]);
-const PLAIN_STOP = /\b(stop (texting|messaging|contacting|sending)|(don'?t|do not) (text|message|contact)|remove me|unsubscribe me|no more (texts|messages))\b/i;
+const PLAIN_STOP = /\b(stop (texting|messaging|contacting|sending)|(don'?t|do not) (text|message|contact)|remove me|unsubscribe me|no more (texts|messages)|quit (texting|messaging|contacting)|(take|remove) (me|us|my number) (off|from) (your|the|this|any|all)(?! (?:gate|door|building|visitor))( \w+)? (list|lists|texts?|messages?))\b/i;
 /**
  * A message that is nothing but a request to stop, said politely or at a little more length ("please stop",
  * "stop texting me", "stop these texts please"). It is an opt-out in its own right, never only a task.
@@ -56,12 +58,13 @@ const JUST_STOP = /^(please |pls |plz )?(stop|unsubscribe|opt out|optout)( (it|t
 
 export type InboundKind = "stop" | "help" | "start" | "plain_stop" | "ignored";
 
-export function classify(body: string): InboundKind {
+export function classify(written: string): InboundKind {
+  const body = straightQuotes(written);
   const word = body.trim().replace(/[.!]+$/, "").replace(/\s+/g, " ").toUpperCase();
   if (STOP_WORDS.has(word)) return "stop";
   if (HELP_WORDS.has(word)) return "help";
   if (START_WORDS.has(word)) return "start";
-  if (PLAIN_STOP.test(body)) return "plain_stop";
+  if (PLAIN_STOP.test(body) || REMOVE_ME.test(body)) return "plain_stop";
   // Punctuation aside, the whole message asks to stop.
   if (JUST_STOP.test(body.trim().replace(/[.,!?;:'"]+/g, " ").replace(/\s+/g, " ").trim())) return "plain_stop";
   return "ignored";
@@ -288,7 +291,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       await withdrawChannel(ctx, { companyId, recipient: asRecipient(person), channel: "sms", source: "text_reply", recordedBy: byRecipient, stopKeyword: true, evidence: "Asked in their own words to stop texts.", actor: SYSTEM, at });
     }
     await reviewTask(ctx, companyId, from, people, suppression);
-    await salesOptedOut(ctx, companyId, people);
+    await salesOptedOut(ctx, companyId, people, args.body);
     await file("opt_out", (await liveTaskByKey(ctx, companyId, `consent.review:${from}`))?._id);
     return { kind, replied: false };
   }

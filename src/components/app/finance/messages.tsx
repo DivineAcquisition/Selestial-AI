@@ -15,6 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { moment, usd } from "@/lib/app/finance";
+import { inParts } from "@/lib/app/in-parts";
 import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
@@ -196,7 +197,7 @@ function SendAllBody({ drafts, blocked, onClose }: { drafts: Draft[]; blocked: D
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="default" disabled={busy || drafts.length === 0} onClick={() => run(async () => setResults((await approveAll({ companyId, items: drafts.map((d) => ({ draftId: d.id, bindsTo: d.bindsTo! })) })).results))}>
+        <Button variant="default" disabled={busy || drafts.length === 0} onClick={() => run(async () => setResults((await inParts(drafts.map((d) => ({ draftId: d.id, bindsTo: d.bindsTo! })), 50, (items) => approveAll({ companyId, items }))).flatMap((part) => part.results)))}>
           <SendIcon aria-hidden />
           Send {drafts.length}
         </Button>

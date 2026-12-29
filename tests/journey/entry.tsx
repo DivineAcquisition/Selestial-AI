@@ -10,6 +10,7 @@ import { AppGate } from "@/components/app/gate";
 import { MotionPreferences } from "@/components/motion/preferences";
 
 import { usePathname, useSearchParams, Redirect } from "./mocks/next-navigation";
+import { townMap } from "./mocks/town-map";
 
 type Module = { default: React.ComponentType<{ children?: React.ReactNode; params?: Promise<Record<string, string>>; searchParams?: Promise<Record<string, string>> }> };
 const ROOT = "../../src/app/(product)/app";
@@ -144,4 +145,5 @@ function App() {
   );
 }
 
+townMap();
 createRoot(document.getElementById("root")!).render(<App />);

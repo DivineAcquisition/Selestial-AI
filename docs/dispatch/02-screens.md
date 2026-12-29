@@ -39,8 +39,8 @@ time) · `hardDeadlineAt` · `requiredCrew` and `acceptedCrew` (separate) · `op
 
 `timezone` (every time is on the company's clock), `travelBufferMinutes`, the job rows, and per ready
 cleaner: weekly `windows`, `timeOff`, and `commitments` (accepted and offered, with role).
-Not there yet: travel time between properties (no geocoding exists), and expected duration is only the
-job's own start and end.
+Expected duration is only the job's own start and end. The drive between two homes is counted only under the
+Residential playbook (`05-residential-playbook.md`).
 
 ## Live Jobs
 
@@ -48,6 +48,13 @@ Per crew member `arrival` is one of `not_due`, `due`, `checked_in`, `late_with_e
 `cleaner_asked`, `operator_alerted`, `no_show_suspected`. A confirmed no-show is not a state of someone
 on the crew: it is in `noShows`. Also `drops`, `affectedLaterJobs` for a late cleaner, checklist counts,
 photo counts against what is required, open reports, and each text's delivery.
+
+Per crew member also `acceptedAt`, `reconfirmed`, `departed`, `departureFlaggedAt`, `steps` (when each no-check-in step
+comes due, and where asking them stands) and `next` (what Dispatch does about them next, and exactly when). One visit's
+detail (`fieldOps.visit`) adds `said` (every message to the crew and, apart, the customer, with its state and why it
+waited or didn't go; never a link, and pay only for the Owner), `waiting` (tasks a person has to decide), `review` (texts
+waiting for approval) and `hold` (why texts about visits are not going). `visit.extras` and `visit.repeats` name the extras booked
+and how often the visit comes round, never a price. How the screen uses them: `docs/field/00-architecture.md`, "The open visit".
 
 ## Action Links and the job record
 
@@ -86,7 +93,7 @@ opened". A text's `delivered` means the provider confirmed the handset got it, a
   current version (`jobs.checklistTemplate` records which), so a change never alters a checklist a
   cleaner already has.
 - **Live Jobs actions:** `dispatchOps.askCleaner` texts a cleaner who has not checked in, at most once a
-  quarter hour. `dispatchOps.recordCannotAttend` records a drop-out a person was told about; it opens
+  quarter hour. One that never left (no live link, texting not set up) does not count, so it can be tried again. `dispatchOps.recordCannotAttend` records a drop-out a person was told about; it opens
   the place and cover exactly as the cleaner's own link would.
 - **Photos** in the review are read through `dispatchViews.jobPhotos` (the company's own access check).
   Each address is signed and works for 30 to 40 minutes (`convex/lib/dispatch/photoLinks.ts`, served at `/photos/<id>`); screens pass their current minute so it refreshes. A deployment without `ACTION_LINK_SECRET` or `CONVEX_SITE_URL` falls back to the stored file's own address and marks it `expiring: false`.
@@ -112,8 +119,8 @@ never an instruction. `DISPATCH_MODEL=claude` with `ANTHROPIC_API_KEY` uses Clau
 low effort, server-side refusal fallback); anything else, or any failure, uses the rules reader, which
 answers only when one visit and the words leave no doubt.
 
-The reading is checked against the record as it is now. A clear "running late" (with a time), "can't
-come" or "no" to an offer is carried out by Dispatch only when the Owner sets "Act on a cleaner's text"
+The reading is checked against the record as it is now. A clear "on my way" (with or without a time), "still coming"
+when they were asked, "running late" (with a time), "can't come" or "no" to an offer is carried out by Dispatch only when the Owner sets "Act on a cleaner's text"
 to Execute and report (it starts on Propose). Taking a job by text always needs a person. Anything
 unclear changes nothing. A person applies or dismisses a reading on the reply task; applying runs the
 same functions as the cleaner's link, so every check runs again. One number gets at most ten readings

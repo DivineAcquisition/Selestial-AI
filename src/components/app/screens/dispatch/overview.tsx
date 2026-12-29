@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { ReadinessPanel } from "./readiness";
+import { Guard, Unavailable } from "@/components/app/settings/guard";
 import { GroupBadge, Incomplete, Staffing, type JobRow } from "./shared";
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -217,6 +219,7 @@ export function DispatchOverviewScreen() {
             </Panel>
           ) : null}
         </section>
+          {today ? <Guard fallback={() => <Unavailable what="Ready for the next two weeks" />}><ReadinessPanel from={today} /></Guard> : null}
           <Panel title={`Tasks with Dispatch · ${withDispatch.length}`}>
             <TaskList list={withDispatch} empty={overview.paused ? "Dispatch is paused and is working on nothing." : "Dispatch has no open task of its own."} now={now} timezone={timezone} onOpen={(taskId) => open({ kind: "task", id: taskId })} />
           </Panel>

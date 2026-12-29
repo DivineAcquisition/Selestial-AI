@@ -124,7 +124,7 @@ export type PayoutStatus = "reserved" | "processing" | "transferred" | "paid" | 
 /** A commission as the ledger holds it. `reversedCents` is what was reversed before it entered a payout. */
 export type LedgerCommission = { cents: number; reversedCents: number; availableAt: number; payoutStatus?: PayoutStatus };
 /** Any other ledger line: a reversal after payout (negative), a reinstatement, a staff adjustment or write-off. */
-export type LedgerAdjustment = { cents: number; reversal?: boolean; payoutStatus?: PayoutStatus };
+export type LedgerAdjustment = { cents: number; /** A reversal, or the reinstatement that undoes one. */ reversal?: boolean; payoutStatus?: PayoutStatus };
 
 export type Balances = {
   /** Earned but still in the hold period. */
@@ -135,7 +135,7 @@ export type Balances = {
   processingCents: number;
   /** Sent to the partner's Stripe account (transferred) or on to their bank (paid). */
   paidCents: number;
-  /** Total reversed by refunds and disputes, shown for transparency; already reflected in the figures above. */
+  /** Still reversed by refunds and lost disputes (a won one gives its share back), shown for transparency; already reflected in the figures above. */
   reversedCents: number;
 };
 

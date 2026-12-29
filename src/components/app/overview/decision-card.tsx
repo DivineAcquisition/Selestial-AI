@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { AgentAvatar } from "@/components/app/agent";
+import { agentTint } from "@/components/app/agent-panel";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
@@ -88,7 +89,7 @@ export function DecisionCard({
             <span className="block">{decision.department} · waiting on you</span>
           </span>
         </span>
-        <Badge variant={due.late ? "error" : due.soon ? "warning" : "outline"} size="sm">
+        <Badge variant={due.late ? "error" : "outline"} size="sm" style={due.soon && !due.late ? agentTint(decision.agent, true) : undefined}>
           <Clock aria-hidden />
           {due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}
         </Badge>

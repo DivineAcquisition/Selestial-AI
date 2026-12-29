@@ -24,7 +24,7 @@ import { Boundary } from "./lib/learning/harness";
 import { HISTORY_ENTITIES, HISTORY_FIELDS, preview, readRow, reconstructQuotes, resolveLinks, SOURCE_PATTERN, type ImportSettings, type StoredRecord } from "./lib/learning/history";
 import { measureAreas } from "./lib/learning/agents";
 import { ACTIONS, baselinePolicy, candidatePolicy, type QuoteDecision, type QuoteSnapshot } from "./lib/learning/quoteFollowUp";
-import { CORRECTION_SCOPES } from "./lib/learning/schema";
+import { CORRECTION_SCOPES, IMPORT_STATUSES } from "./lib/learning/schema";
 import { literals } from "./lib/statuses";
 
 /** Rows per file: a larger history is split into several files, each previewed on its own. */
@@ -272,19 +272,51 @@ export const withdrawImport = ownerMutation({
   handler: async (ctx, args) => {
     const row = await ownImport(ctx, ctx.companyId, args.importId);
     if (row.status === "withdrawn") throw userError("This file was already withdrawn.");
-    const plan = withdrawalPlan(`history:${row._id}`, [{ kind: "history_record", id: row._id, sourceKeys: [`history:${row._id}`], deletable: true }]);
-    const steps = [
-      { step: "stop", target: "Import and rollback runs for this file", done: true },
-      { step: "remove", target: "Staged rows of this file", done: false },
-      { step: "remove", target: "History records from this file (records it corrected go back to the earlier file's values)", done: false },
-      { step: "invalidate", target: "Previews and reports: they are computed when read, so none is kept", done: true },
-      ...plan.review.map((r) => ({ step: "review", target: r.kind, done: true, note: r.note })),
-      { step: "review", target: "Datasets and model versions: none uses company records (fitting on company records is not allowed)", done: true, note: COMPANY_RECORD_FITTING.why },
-    ];
-    await ctx.db.patch(row._id, { status: "withdrawn", withdrawal: { at: Date.now(), by: ctx.member._id, reason: args.reason.trim().slice(0, 500) || "Withdrawn by the Owner.", steps }, updatedAt: Date.now() });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "learning.history_withdrawn", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { importId: row._id } });
-    await ctx.scheduler.runAfter(0, internal.learning.runBatch, { importId: row._id });
+    await startWithdrawal(ctx, row, { by: ctx.member._id, reason: args.reason.trim().slice(0, 500) || "Withdrawn by the Owner." });
     return { status: "withdrawn" as const };
+  },
+});
+
+/** Stops the file and starts removing it. Without `by`, because the time it was to be kept ended. */
+async function startWithdrawal(ctx: MutationCtx, row: Doc<"historyImports">, input: { by?: Id<"members">; reason: string }): Promise<void> {
+  const plan = withdrawalPlan(`history:${row._id}`, [{ kind: "history_record", id: row._id, sourceKeys: [`history:${row._id}`], deletable: true }]);
+  const steps = [
+    { step: "stop", target: "Import and rollback runs for this file", done: true },
+    { step: "remove", target: "Staged rows of this file", done: false },
+    { step: "remove", target: "History records from this file (records it corrected go back to the earlier file's values)", done: false },
+    { step: "invalidate", target: "Previews and reports: they are computed when read, so none is kept", done: true },
+    ...plan.review.map((r) => ({ step: "review", target: r.kind, done: true, note: r.note })),
+    { step: "review", target: "Datasets and model versions: none uses company records (fitting on company records is not allowed)", done: true, note: COMPANY_RECORD_FITTING.why },
+  ];
+  const now = Date.now();
+  await ctx.db.patch(row._id, { status: "withdrawn", withdrawal: { at: now, ...(input.by ? { by: input.by } : {}), reason: input.reason, steps }, updatedAt: now });
+  await recordEvent(ctx, { companyId: row.companyId, type: input.by ? "learning.history_withdrawn" : "learning.history_expired", actor: input.by ? { kind: "member", memberId: input.by } : { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { importId: row._id } });
+  await ctx.scheduler.runAfter(0, internal.learning.runBatch, { importId: row._id });
+}
+
+/** Files looked at in one run. More wait for the next page, started at once. */
+const EXPIRE_BATCH = 25;
+
+/**
+ * Daily: a file whose "kept until" day has passed is removed, the same way as one the Owner withdraws, whatever state it
+ * was left in: imported, never imported, or rolled back (its rows are still staged).
+ */
+export const expireImports = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const now = Date.now();
+    let started = 0;
+    for (const status of IMPORT_STATUSES) {
+      if (status === "withdrawn" || started >= EXPIRE_BATCH) continue;
+      const due = await ctx.db
+        .query("historyImports")
+        .withIndex("by_status_retain", (q) => q.eq("status", status).lte("retainUntil", now))
+        .take(EXPIRE_BATCH - started);
+      for (const row of due) await startWithdrawal(ctx, row, { reason: "The time it was to be kept ended." });
+      started += due.length;
+    }
+    if (started >= EXPIRE_BATCH) await ctx.scheduler.runAfter(0, internal.learning.expireImports, {});
+    return started;
   },
 });
 

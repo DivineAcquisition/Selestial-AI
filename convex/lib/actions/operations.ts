@@ -317,7 +317,7 @@ export const SET_DISPATCH_RULES = defineAction({
       ok: true,
       preview: {
         summary: "Change Dispatch's rules",
-        lines: [...lines, "It applies to offers, reminders and check-in follow-ups from the moment you approve; nothing already sent is changed."],
+        lines: [...lines, ...(company.residentialPlaybook?.on ? ["Visits at homes follow your Residential playbook for anything it sets, so this changes only the rest."] : []), "It applies to offers, reminders and check-in follow-ups from the moment you approve; nothing already sent is changed."],
         effects: settingsEffects(["Offers and reminders to cleaners", "Check-in follow-ups and alerts"]),
         bindsTo: stableHash({ before: { settings: company.dispatch ?? null, policy: company.dispatchPolicy ?? null }, settings: change.value.settings ?? null, policy: change.value.policy ?? null }),
       },

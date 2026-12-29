@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { decide, HOST_ROLES, HOST_SETTINGS, hostMap, hostName, hrefFor, indexable, parseOrigin, publicOrigin, roleOfHost, roleOfPath, type HostMap } from "./hosts";
+import { AUTH, safeNext, withNext } from "./auth/routes";
+import { decide, HOST_ROLES, HOST_SETTINGS, hostMap, hostName, hrefFor, indexable, parseOrigin, partnersPage, publicOrigin, roleOfHost, roleOfPath, type HostMap } from "./hosts";
 
 const SETTINGS = {
   NEXT_PUBLIC_SITE_ORIGIN: "https://www.example.test",
@@ -90,7 +91,7 @@ describe("which host a path belongs to", () => {
     expect(roleOfPath("/legal/privacy")).toBe("public");
     for (const path of ["/staff", "/staff/requests", "/staff/operations/billing"]) expect(roleOfPath(path)).toBe("admin");
     expect(roleOfPath("/staffing")).toBe("public");
-    for (const path of ["/sales", "/sales/contacts/abc", "/sales/settings/booking"]) expect(roleOfPath(path)).toBe("hq");
+    for (const path of ["/sales", "/sales/contacts/abc", "/sales/settings/booking", "/releases", "/releases/settings"]) expect(roleOfPath(path)).toBe("hq");
     expect(roleOfPath("/salesperson")).toBe("public");
     for (const path of ["/app", "/app/approvals", "/app/agents/dispatch/schedule", "/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/auth/check-email", "/invite/abc.def", "/sign-in", "/sign-in/factor-one", "/sign-up"]) expect(roleOfPath(path)).toBe("app");
     for (const path of ["/c", "/c/offer/abc", "/c/job/abc/photos", "/n/unsubscribe", "/g/unsubscribe", "/p/unsubscribe", "/apply/acme", "/apply/acme/cleaner", "/apply/acme/cleaner/embed"]) expect(roleOfPath(path)).toBe("link");
@@ -461,6 +462,30 @@ describe("the founding host", () => {
   });
 });
 
+describe("the updates host", () => {
+  const U = hostMap({ ...SETTINGS, UPDATES_ORIGIN: "https://updates.example.test" });
+  it("shows every week at its root and one week at its Monday", () => {
+    expect(get("updates.example.test", "/", U)).toEqual({ kind: "rewrite", to: "/updates", noindex: false });
+    expect(get("updates.example.test", "/2026-12-28", U)).toEqual({ kind: "rewrite", to: "/updates/2026-12-28", noindex: false });
+    expect(indexable("updates.example.test", U)).toBe(true);
+  });
+  it("keeps one address per page, whichever host it is asked for on", () => {
+    expect(get("updates.example.test", "/updates/2026-12-28", U, "?a=1")).toEqual(goesTo("https://updates.example.test/2026-12-28?a=1"));
+    for (const host of ["www.example.test", "app.example.test", "docs.example.test", "hq.example.test", "beta.example.test"]) expect(get(host, "/updates", U), host).toEqual(goesTo("https://updates.example.test/"));
+    expect(hrefFor("/updates/2026-12-28#note", U)).toBe("https://updates.example.test/2026-12-28#note");
+  });
+  it("sends everything else to the host it belongs to, and never replays a form", () => {
+    expect(get("updates.example.test", "/app/agents/sales/pipeline", U)).toEqual(goesTo("https://app.example.test/app/agents/sales/pipeline"));
+    expect(get("updates.example.test", "/changelog", U, "?audience=developers")).toEqual(goesTo("https://docs.example.test/changelog?audience=developers"));
+    expect(get("updates.example.test", "/privacy", U)).toEqual(goesTo("https://www.example.test/privacy"));
+    expect(decide({ host: "updates.example.test", pathname: "/updates", method: "POST" }, U).kind).toBe("not_found");
+  });
+  it("before its address is set, the pages are read wherever they are asked for", () => {
+    expect(get("www.example.test", "/updates/2026-12-28")).toEqual(serves(false));
+    expect(hrefFor("/updates", FULL)).toBe("/updates");
+  });
+});
+
 describe("the partners host", () => {
   const P = hostMap({ ...SETTINGS, PARTNERS_ORIGIN: "https://partners.example.test" });
   it("shows the program page at its root and portal pages at their short address", () => {
@@ -472,6 +497,16 @@ describe("the partners host", () => {
     expect(get("partners.example.test", "/partners/join", P, "?a=1")).toEqual(goesTo("https://partners.example.test/join?a=1"));
     expect(get("www.example.test", "/partners/dashboard", P)).toEqual(goesTo("https://partners.example.test/dashboard"));
     expect(get("www.example.test", "/partners", P)).toEqual(goesTo("https://partners.example.test/"));
+  });
+  it("signs a partner in and comes back to the page they asked for, from its short address or its long one", () => {
+    for (const shown of ["/dashboard", "/partners/dashboard"]) {
+      const login = new URL(withNext(AUTH.login, partnersPage(shown)), "https://partners.example.test");
+      expect(login.search).toBe("?next=%2Fpartners%2Fdashboard");
+      const back = safeNext(login.searchParams.get("next"))!;
+      expect(get("app.example.test", back, P)).toEqual(goesTo("https://partners.example.test/dashboard"));
+    }
+    expect(partnersPage("/")).toBe("/partners");
+    expect(partnersPage("/payouts/setup/return")).toBe("/partners/payouts/setup/return");
   });
   it("sends sign-in to the workspace host and serves referral links only on the partners host", () => {
     expect(get("partners.example.test", "/login", P, "?next=%2Fpartners%2Fdashboard")).toEqual(goesTo("https://app.example.test/login?next=%2Fpartners%2Fdashboard"));

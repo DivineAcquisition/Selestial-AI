@@ -16,7 +16,9 @@ import { conversationAt, ensureConversation, highlevelEmailRoute, smsRouteFor } 
 import { sendThroughHighLevel } from "./lib/highlevel/send";
 import { sendThroughQuo } from "./lib/quo/send";
 import { readProfile } from "./lib/compliance/profile";
+import { overtaken } from "./lib/dispatch/atSend";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
+import { afterPromptSent } from "./lib/dispatch/prompts";
 import { afterSalesMessage, salesClaim } from "./lib/sales/outbox";
 import { jobberClaim } from "./jobberActions";
 import { customerClaim } from "./lib/finance/outbox";
@@ -61,6 +63,7 @@ import { fingerprint } from "./lib/messaging/fingerprint";
 import { applyPlatformReceipt } from "./platformSms";
 import { applyDemoReceipt } from "./lib/demo/sequence/inbound";
 import { applyGrowthReceipt } from "./lib/growth/inbound";
+import { applyReleaseReceipt } from "./lib/releases/receipts";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
 import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/providerBreaker";
@@ -68,6 +71,7 @@ import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/id
 import { applyGrantReceipt } from "./lib/foundingPartners/grants";
 import { atSend } from "./lib/workflows/custom/runner";
 import { heldTooLong, TOO_LATE_WORDS } from "./lib/messaging/heldAge";
+import { isCode } from "./lib/messaging/codes";
 import { heldFor, ON_HOLD } from "./lib/workflows/held";
 
 const MAX_ATTEMPTS = 3;
@@ -103,7 +107,7 @@ export const admitSend = internalMutation({
   handler: async (ctx, args): Promise<boolean> => {
     const message = await ctx.db.get(args.messageId);
     if (!message || message.status !== "sending") return false;
-    if (message.purpose === "verification_code" || message.reconcile) return true;
+    if (isCode(message) || message.reconcile) return true;
     const now = Date.now();
     if (tryingFor(message, now) > MAX_HOLD_MS) return true;
     const admission = await admitToProvider(ctx, args.provider, now);
@@ -177,6 +181,13 @@ export const claim = internalMutation({
         return null;
       }
     }
+    // A text to a cleaner about a visit is asked whether it is still true: they may have checked in, or sent a new ETA.
+    const stale = message.reconcile ? null : await overtaken(ctx, message);
+    if (stale) {
+      await ctx.db.patch(message._id, { status: "not_sent", problem: stale, refusal: "overtaken", holdReason: undefined });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "overtaken" } });
+      return null;
+    }
     // Prepared under a built-in workflow the company put on hold: it waits, with its words kept, until that is resumed.
     const onHold = await heldFor(ctx, message);
     if (onHold) {
@@ -192,9 +203,9 @@ export const claim = internalMutation({
     // after the message was planned stops it here. A refusal is final; only "not yet" holds it again.
     // Messages to applicants are asked this too, and then also pass the Recruiter's own gate below.
     // A verification code is only ever queued from the person's own link, at their request (lib/cleaners/outbox.ts).
-    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (message.purpose === "verification_code" && message.cleanerId !== undefined) || message.purpose === "texting_test" || message.purpose === "email_test" });
+    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (isCode(message) && (message.cleanerId !== undefined || message.bookingSessionId !== undefined)) || message.purpose === "texting_test" || message.purpose === "email_test" });
     // Allowed now, or asked to wait longer: either way a held message whose moment has passed closes here instead.
-    const waitedTooLong = message.status === "held" && !message.reconcile && message.purpose !== "verification_code" && (answer.ok || answer.retryAt !== undefined) && heldTooLong(message, Date.now());
+    const waitedTooLong = message.status === "held" && !message.reconcile && !isCode(message) && (answer.ok || answer.retryAt !== undefined) && heldTooLong(message, Date.now());
     if (waitedTooLong) {
       await ctx.db.patch(message._id, { status: "not_sent", problem: TOO_LATE_WORDS, refusal: "too_late", holdReason: undefined });
       await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "too_late" } });
@@ -205,7 +216,7 @@ export const claim = internalMutation({
       // A sign-in code is only useful now, and its code travels only in this call: it is never held for later.
       // A check with the provider is never held for later (the replay window would pass): a person decides again.
       if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${answer.words}`);
-      if (answer.retryAt !== undefined && message.purpose !== "verification_code") {
+      if (answer.retryAt !== undefined && !isCode(message)) {
         // An owner's pause is a hold of its own: resuming sends exactly these (companies.resumeMessaging).
         await ctx.db.patch(message._id, { status: "held", problem: answer.words, refusal: answer.code, ...(answer.code === "messaging_paused" ? { holdReason: "messaging_paused" as const, heldAt: message.heldAt ?? Date.now() } : {}) });
         await ctx.scheduler.runAt(answer.retryAt, internal.messaging.deliver, { messageId: message._id });
@@ -270,7 +281,7 @@ export const claim = internalMutation({
       body = checked.body;
     }
     // A sign-in code travels only in the scheduled call, never in the stored message. Without it, nothing goes.
-    if (message.purpose === "verification_code") {
+    if (isCode(message)) {
       if (!args.code) {
         // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${"The sign-in code wasn't available when this was due to go, so nothing was sent. Ask for a new code."}`);
@@ -372,7 +383,7 @@ export const claim = internalMutation({
         return null;
       }
     }
-    if (message.bookingSessionId) {
+    if (message.bookingSessionId && !isCode(message)) {
       // A message to a customer about their booking: still true now, with a fresh private link made only now.
       const booking = await bookingClaim(ctx, message);
       if ("problem" in booking) {
@@ -651,6 +662,7 @@ export const settle = internalMutation({
       await logStep(ctx, message, { type: "message.sent", data: { purpose: message.purpose, attempt: message.attempts } });
       if (result.delivered) await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
       if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "accepted");
+      await afterPromptSent(ctx, (await ctx.db.get(message._id))!);
       await sendRest(ctx, message._id);
       // A delivery report that arrived before this settled is applied now instead of being lost.
       if (message.earlyReceipt && !result.delivered) {
@@ -702,11 +714,11 @@ export const settle = internalMutation({
       return null;
     }
     // The provider is paused for everyone: this waits for it with the rest, and the attempt isn't counted against it.
-    if (breaker?.open && result.retryable && !message.reconcile && message.purpose !== "verification_code" && tryingFor(message, now) <= MAX_HOLD_MS) {
+    if (breaker?.open && result.retryable && !message.reconcile && !isCode(message) && tryingFor(message, now) <= MAX_HOLD_MS) {
       await holdForOutage(ctx, message, breaker.probeAt ?? now + 60_000);
       return null;
     }
-    if (result.retryable && message.attempts < MAX_ATTEMPTS && message.purpose !== "verification_code") {
+    if (result.retryable && message.attempts < MAX_ATTEMPTS && !isCode(message)) {
       // The hold stays for the next try of the same message: a retry is never a second charge.
       await ctx.db.patch(message._id, { status: "queued", problem: result.problem });
       await ctx.scheduler.runAfter(message.attempts * 30_000, internal.messaging.deliver, { messageId: message._id });
@@ -904,6 +916,8 @@ export async function applyReceipt(ctx: MutationCtx, args: { provider: string; e
   if (!message && (await applyPlatformReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, providerCost: args.providerCost }))) return "platform" as const;
   // A Founding Partner invitation (convex/foundingPartners.ts): its delivery is shown to staff on the grant.
   if (!message && args.provider === "resend" && (await applyGrantReceipt(ctx, { providerMessageId: args.providerMessageId, outcome: args.outcome }))) return "platform" as const;
+  // Selestial's product news (convex/releaseWorker.ts): its own rows, apart from every company's messages.
+  if (!message && (await applyReleaseReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome }))) return "platform" as const;
   if (!message) {
     // Out of order: the report beat the send's own answer, which is what records the provider's id. Kept, and
     // applied when that send settles (a later retry of this report would be a duplicate and dropped).

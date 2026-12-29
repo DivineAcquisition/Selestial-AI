@@ -54,6 +54,7 @@
     "coverage": [],
     "crew": [
      {
+      "acceptedAt": 1803902400006,
       "affectedLaterJobs": [],
       "arrival": "checked_in",
       "assignmentId": "000000000000000010072assignments",
@@ -62,6 +63,8 @@
       "cleanerId": "000000000000000000010022cleaners",
       "completion": null,
       "contactStage": null,
+      "departed": null,
+      "departureFlaggedAt": null,
       "hasPhone": true,
       "late": null,
       "messages": [
@@ -89,10 +92,13 @@
        }
       ],
       "name": "Lena",
+      "next": null,
       "noShowNotYet": null,
       "payCents": 8000,
       "phone": "+15550101010",
-      "role": "lead"
+      "reconfirmed": null,
+      "role": "lead",
+      "steps": null
      }
     ],
     "customer": "Dana Whitfield",
@@ -172,6 +178,7 @@
     "photos": {
      "after": 0,
      "before": 0,
+     "perCleaner": false,
      "requiredAfter": 0,
      "requiredBefore": 0
     },
@@ -273,6 +280,7 @@
     "photos": {
      "after": 0,
      "before": 0,
+     "perCleaner": false,
      "requiredAfter": 0,
      "requiredBefore": 0
     },
@@ -305,6 +313,7 @@
     "coverage": [],
     "crew": [
      {
+      "acceptedAt": 1803902400013,
       "affectedLaterJobs": [],
       "arrival": "not_due",
       "assignmentId": "000000000000000010123assignments",
@@ -313,14 +322,32 @@
       "cleanerId": "000000000000000000010032cleaners",
       "completion": null,
       "contactStage": null,
+      "departed": null,
+      "departureFlaggedAt": null,
       "hasPhone": true,
       "late": null,
       "messages": [],
       "name": "Rosa",
+      "next": {
+       "at": 1804006800000,
+       "key": "reminder",
+       "words": "Dispatch texts the reminder"
+      },
       "noShowNotYet": null,
       "payCents": 8000,
       "phone": "+15550102020",
-      "role": null
+      "reconfirmed": null,
+      "role": null,
+      "steps": {
+       "alertAt": 1804015200000,
+       "ask": "not_due",
+       "askWhy": null,
+       "askedAt": null,
+       "contactAt": 1804014600000,
+       "deadlineAt": 1804014000000,
+       "moved": false,
+       "noShowAt": 1804016400000
+      }
      }
     ],
     "customer": "Marcus Lee",
@@ -393,6 +420,7 @@
     "photos": {
      "after": 0,
      "before": 0,
+     "perCleaner": false,
      "requiredAfter": 0,
      "requiredBefore": 0
     },
@@ -502,6 +530,7 @@
     "photos": {
      "after": 0,
      "before": 0,
+     "perCleaner": false,
      "requiredAfter": 0,
      "requiredBefore": 0
     },
@@ -702,6 +731,7 @@
    }
   ],
   "asOf": 1804005600000,
+  "hold": null,
   "progress": {
    "areas": [],
    "checklist": [
@@ -814,6 +844,7 @@
     "why": null
    }
   },
+  "review": [],
   "row": {
    "acceptedCrew": 1,
    "arrivalEndsAt": 1804003200000,
@@ -827,6 +858,7 @@
    "coverage": [],
    "crew": [
     {
+     "acceptedAt": 1803902400006,
      "affectedLaterJobs": [],
      "arrival": "checked_in",
      "assignmentId": "000000000000000010072assignments",
@@ -835,6 +867,8 @@
      "cleanerId": "000000000000000000010022cleaners",
      "completion": null,
      "contactStage": null,
+     "departed": null,
+     "departureFlaggedAt": null,
      "hasPhone": true,
      "late": null,
      "messages": [
@@ -862,10 +896,13 @@
       }
      ],
      "name": "Lena",
+     "next": null,
      "noShowNotYet": null,
      "payCents": 8000,
      "phone": "+15550101010",
-     "role": "lead"
+     "reconfirmed": null,
+     "role": "lead",
+     "steps": null
     }
    ],
    "customer": "Dana Whitfield",
@@ -945,6 +982,7 @@
    "photos": {
     "after": 0,
     "before": 0,
+    "perCleaner": false,
     "requiredAfter": 0,
     "requiredBefore": 0
    },
@@ -956,6 +994,32 @@
    "status": "in_progress",
    "task": null
   },
+  "said": [
+   {
+    "assignmentId": "000000000000000010072assignments",
+    "at": 1803902400002,
+    "body": "Alpha Cleaning: job offer. standard, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Solo job. Est. pay $80.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+    "channel": "sms",
+    "id": "000000000000000000010076messages",
+    "name": "Lena",
+    "state": "delivered",
+    "to": "cleaner",
+    "what": "Job offer",
+    "why": null
+   },
+   {
+    "assignmentId": "000000000000000010072assignments",
+    "at": 1803902400008,
+    "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+    "channel": "sms",
+    "id": "000000000000000000010090messages",
+    "name": "Lena",
+    "state": "delivered",
+    "to": "cleaner",
+    "what": "Assignment confirmed",
+    "why": null
+   }
+  ],
   "visit": {
    "accessInstructions": null,
    "address": {
@@ -967,9 +1031,20 @@
    },
    "customer": "Dana Whitfield",
    "customerAccess": null,
+   "extras": [],
    "instructions": null,
    "mapSource": "census",
-   "parking": null
-  }
+   "parking": null,
+   "repeats": null
+  },
+  "waiting": [
+   {
+    "dueAt": 1804008000000,
+    "owner": "dispatch",
+    "question": "Lena reports: \"The back bedroom is locked and the customer is not answering\". They say work can continue. Decide what happens next and record it, so the cleaner sees the decision. You could text the client: \"Hi Dana, it's Alpha Cleaning. Lena's at the door but can't get in. Everything ok? Can you let them in, or give us a call?\"",
+    "taskId": "000000000000000000000010184tasks",
+    "title": "Lena: can't get into the property (Tue, Mar 2, 10:00 AM)"
+   }
+  ]
  }
 }

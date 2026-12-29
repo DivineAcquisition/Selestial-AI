@@ -92,12 +92,13 @@ const needsPair = (area: AreaRule) => area.photos || area.confirm;
  * Why one more photo is refused, or null. A photo that fills something still required is always taken. Any other is
  * taken only while the visit keeps room for everything still required.
  */
-export function photoRefusal(target: PhotoTarget, visit: { photos: readonly Photo[]; items: readonly { _id: string; requiresPhoto: boolean }[]; areas: readonly AreaRule[]; before: number; after: number }): string | null {
+export function photoRefusal(target: PhotoTarget, visit: { photos: readonly Photo[]; /** This cleaner's own, where before and after photos are asked of each cleaner. */ own?: readonly Photo[]; items: readonly { _id: string; requiresPhoto: boolean }[]; areas: readonly AreaRule[]; before: number; after: number }): string | null {
   const { photos } = visit;
+  const counted = visit.own ?? photos;
   const ofItem = (id: string) => photos.filter((p) => p.kind === "item" && p.checklistItemId === id).length;
   const ofArea = (key: string, kind: "before" | "after") => photos.filter((p) => p.kind === kind && p.areaKey === key).length;
-  const ofKind = (kind: PhotoTarget["kind"]) => photos.filter((p) => p.kind === kind).length;
-  const general = (kind: "before" | "after" | "issue") => photos.filter((p) => p.kind === kind && !p.areaKey).length;
+  const ofKind = (kind: PhotoTarget["kind"]) => counted.filter((p) => p.kind === kind).length;
+  const general = (kind: "before" | "after" | "issue") => counted.filter((p) => p.kind === kind && !p.areaKey).length;
 
   let fills = false;
   if (target.kind === "item") {

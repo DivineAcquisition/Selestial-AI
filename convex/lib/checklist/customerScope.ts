@@ -11,8 +11,11 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { activeVersions, scopeAt, seed } from "../commercial/contracts";
 import { stillExcluded } from "../commercial/scope";
+import { chosenScope } from "../dispatch/templates";
+import { cadenceLabel, type Cadence } from "../sales/cadence";
 import { PROPERTY_TASKS_HEADING } from "../services/propertyPrices";
 import type { Spec } from "../services/spec";
+import { scheduleLabel } from "../services/words";
 import { groupAreas } from "./areas";
 import { jobChecklist } from "./records";
 
@@ -86,6 +89,19 @@ export async function bookedExtras(ctx: Ctx, job: Doc<"jobs">): Promise<string[]
   return version ? extraWords(version.spec, await chosenExtras(ctx, job)) : [];
 }
 
+/** How often this visit comes round, as its plan says it, or null for a visit that is not part of a series. */
+export async function visitRepeats(ctx: Ctx, job: Doc<"jobs">): Promise<string | null> {
+  const plan = job.planId ? await ctx.db.get(job.planId) : null;
+  if (plan) return plan.companyId === job.companyId && plan.kind === "recurring" && plan.cadence ? scheduleLabel(plan.cadence) : null;
+  const planned = await plannedVisit(ctx, job);
+  if (!planned) return null;
+  const version = await ctx.db
+    .query("recurringPlanVersions")
+    .withIndex("by_plan_version", (q) => q.eq("planId", planned.plan._id).eq("version", planned.visit.version))
+    .first();
+  return version ? cadenceLabel(version.cadence as Cadence) : null;
+}
+
 /** Whether the visit still carries the service's own scope, not one a person typed for it. The property's own tasks are the office's note and are left aside. */
 function keepsServiceScope(job: Doc<"jobs">, spec: Spec): boolean {
   const own = job.serviceSnapshot!.scope.trim();
@@ -112,11 +128,12 @@ const listed = (rows: readonly { section?: string; label: string }[]) => groupAr
 export async function customerScope(ctx: Ctx, job: Doc<"jobs">): Promise<CustomerScope> {
   const version = await bookedVersion(ctx, job);
   const added = version ? extraWords(version.spec, await chosenExtras(ctx, job)) : [];
+  const chosen = await chosenScope(ctx, job);
   if (version && !job.recovery) {
     const contract = await contractTasks(ctx, job);
     if (contract?.length) return { kind: "list", areas: listed(contract), added, excluded: stillExcluded(version.spec.excluded, [...contract.map((row) => row.label), ...added]) };
     if (!contract && version.spec.included.length && keepsServiceScope(job, version.spec)) {
-      return { kind: "list", areas: listed(version.spec.included.map((item) => ({ section: item.section, label: item.label }))), added, excluded: stillExcluded(version.spec.excluded, added) };
+      return { kind: "list", areas: listed(version.spec.included.filter((item) => !chosen || chosen(item.section)).map((item) => ({ section: item.section, label: item.label }))), added, excluded: stillExcluded(version.spec.excluded, added) };
     }
   }
   return {

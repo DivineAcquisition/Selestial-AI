@@ -76,6 +76,7 @@ import { objectiveTables } from "./lib/objectives/schema";
 import { researchTables } from "./lib/research/schema";
 import { mcpTables } from "./lib/mcp/schema";
 import { providerTables } from "./lib/providers/schema";
+import { releaseTables } from "./lib/releases/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { customWorkflowTables } from "./lib/workflows/custom/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
@@ -186,6 +187,8 @@ export const proposalValidator = v.union(
   }),
   /** Text the before-service reminder to the cleaner on this assignment. */
   v.object({ kind: v.literal("send_reminder"), assignmentId: v.id("assignments") }),
+  /** Text the cleaner on this assignment one question about it. Checked again, in full, when approved (lib/dispatch/prompts.ts). */
+  v.object({ kind: v.literal("ask_cleaner"), assignmentId: v.id("assignments"), question: v.union(v.literal("missing_check_in"), v.literal("reconfirm"), v.literal("departure")), cycleAt: v.number() }),
   // Recruiter (convex/lib/recruiter/approvals.ts carries these out).
   /** Email the application link to the applicant at the address recorded on the application. */
   v.object({ kind: v.literal("send_invitation"), applicationId: v.id("applications") }),
@@ -307,7 +310,42 @@ export const dispatchPolicyValidator = v.object({
   weeklyHoursMark: v.optional(v.number()),
   /** Text the before-photo link after check-in. */
   sendBeforePhotoLink: v.optional(v.boolean()),
+  // Added with the Residential playbook. What each does, and its default (off), is in convex/lib/dispatch/policy.ts.
+  reminderEnabled: v.optional(v.boolean()),
+  reconfirmLeadMinutes: v.optional(v.number()),
+  departureLeadMinutes: v.optional(v.number()),
+  departureFlagMinutes: v.optional(v.number()),
+  skipElapsed: v.optional(v.boolean()),
+  sendAfterPhotoLink: v.optional(v.boolean()),
+  photosPerCleaner: v.optional(v.boolean()),
+  texts: v.optional(v.object({ reconfirm: v.optional(v.string()), reminder: v.optional(v.string()), departure: v.optional(v.string()), checkInNudge: v.optional(v.string()) })),
+  ranking: v.optional(v.union(v.literal("familiar"), v.literal("weighted"))),
+  weights: v.optional(v.object({ proximity: v.number(), rating: v.number(), workload: v.number(), reliability: v.number() })),
+  driveTime: v.optional(v.boolean()),
 });
+
+/**
+ * The Residential playbook as the Owner applied and edited it (convex/lib/dispatch/residential.ts). It lies over the
+ * company's own rules for visits at homes only; the rules underneath are never changed by it, so turning it off is a
+ * full undo. Every save is kept in the Playbook's history.
+ */
+export const residentialPlaybookValidator = v.object({
+  /** Off: homes run on the company's own rules. What was set is kept, to look at or turn on again. */
+  on: v.boolean(),
+  revision: v.number(),
+  appliedAt: v.number(),
+  updatedAt: v.number(),
+  updatedBy: v.id("members"),
+  settings: v.object({ offerWindowMinutes: v.number(), travelBufferMinutes: v.number() }),
+  policy: dispatchPolicyValidator,
+  /** When each message step was last switched on. A visit whose time for it had already passed by then is not sent it. */
+  since: v.optional(v.object({ reconfirm: v.optional(v.number()), reminder: v.optional(v.number()), departure: v.optional(v.number()) })),
+});
+
+/** How a cleaner told us: their link, a text, their own sign-in, or a person recording it for them. */
+export const cleanerSaidViaValidator = v.union(v.literal("link"), v.literal("text"), v.literal("my_work"), v.literal("office"));
+
+export const promptValidator = v.object({ cycleAt: v.number(), approvalId: v.optional(v.id("approvals")) });
 
 export const checkInValidator = v.object({
   at: v.number(),
@@ -513,6 +551,8 @@ export default defineSchema({
     controlsRevision: v.optional(v.number()),
     dispatch: v.optional(dispatchSettingsValidator),
     dispatchPolicy: v.optional(dispatchPolicyValidator),
+    /** The Residential playbook, once an Owner applies it. Read through convex/lib/dispatch/residential.ts only. */
+    residentialPlaybook: v.optional(residentialPlaybookValidator),
     /**
      * The owner's rule for a cleaner callout, written only by publishing the "Cover a cleaner callout" workflow
      * (convex/lib/dispatch/coverRule.ts). Read by Dispatch's cover sequence only while `workflows.enabled`.
@@ -975,6 +1015,11 @@ export default defineSchema({
     /** The service plan that booked this visit, and the day of the series it is. */
     planId: v.optional(v.id("servicePlans")),
     planDate: v.optional(v.string()),
+    /**
+     * One of several visits a customer bought at once on a booking page: the booking, which visit of how many, and the
+     * one invoice that bills them all. Its price is its share of that invoice (lib/booking/purchase.ts).
+     */
+    purchase: v.optional(v.object({ sessionId: v.id("bookingSessions"), invoiceId: v.optional(v.id("invoices")), name: v.string(), visit: v.number(), of: v.number() })),
     /** Cancelled because a person skipped it (a plan's visit), kept apart from a cancellation. */
     skipped: v.optional(v.boolean()),
     /**
@@ -1039,11 +1084,23 @@ export default defineSchema({
     contact: v.optional(
       v.object({
         stage: v.union(v.literal("contacted"), v.literal("operator_alerted"), v.literal("no_show_suspected")),
-        contactedAt: v.number(),
+        /** When the text asking them was handed to the provider. Absent: nobody has asked them, whatever the stage. */
+        contactedAt: v.optional(v.number()),
         alertedAt: v.optional(v.number()),
         suspectedAt: v.optional(v.number()),
       }),
     ),
+    /**
+     * Questions put to this cleaner that wait for a person's decision (lib/dispatch/prompts.ts). `cycleAt` names what is
+     * being asked about, so a new ETA asks afresh. What was sent is on the messages, never here.
+     */
+    prompts: v.optional(v.object({ missing_check_in: v.optional(promptValidator), reconfirm: v.optional(promptValidator), departure: v.optional(promptValidator) })),
+    // What the cleaner said before arriving. Each is its own fact with its own time: accepting is not reconfirming, being
+    // on the way is not arriving, and neither says anything about a teammate.
+    reconfirmed: v.optional(v.object({ at: v.number(), via: cleanerSaidViaValidator })),
+    departed: v.optional(v.object({ at: v.number(), via: cleanerSaidViaValidator, /** The time they gave, when they gave one. */ etaAt: v.optional(v.number()) })),
+    /** Nobody had said they were on their way shortly before the start, and the office was told. Not lateness, not a no-show. */
+    departureFlaggedAt: v.optional(v.number()),
     reminderQueuedAt: v.optional(v.number()),
     completion: v.optional(v.object({ submittedAt: v.number(), incomplete: v.boolean(), note: v.optional(v.string()) })),
     /** The job's start when this was offered, so an answer about an old time is not held against a new one. */
@@ -1194,6 +1251,9 @@ export default defineSchema({
       v.literal("after_photos"),
       v.literal("checklist_link"),
       v.literal("check_in_nudge"),
+      /** The day before: are you still coming? And shortly before: are you on your way? (lib/dispatch/prompts.ts) */
+      v.literal("reconfirm"),
+      v.literal("departure_check"),
       v.literal("offer_withdrawn"),
       v.literal("assignment_ended"),
       v.literal("operator_alert"),
@@ -1234,6 +1294,8 @@ export default defineSchema({
       v.literal("booking_confirmation"),
       v.literal("booking_request_received"),
       v.literal("booking_recovery"),
+      /** The code a customer asked for to use their credit on a booking (convex/lib/booking/credit.ts). */
+      v.literal("booking_code"),
       // Sales, to customers: booking requests and confirmations, proposals, signing and assessments (convex/lib/sales/outbox.ts).
       v.literal("booking_request"),
       v.literal("booking_confirmed"),
@@ -1609,7 +1671,7 @@ export default defineSchema({
     receivedAt: v.number(),
     status: v.union(v.literal("reading"), v.literal("proposed"), v.literal("applied"), v.literal("unclear"), v.literal("dismissed"), v.literal("not_applied")),
     reader: v.optional(v.string()),
-    intent: v.optional(v.union(v.literal("accept_offer"), v.literal("decline_offer"), v.literal("running_late"), v.literal("cannot_attend"), v.literal("other"))),
+    intent: v.optional(v.union(v.literal("accept_offer"), v.literal("decline_offer"), v.literal("on_the_way"), v.literal("running_late"), v.literal("cannot_attend"), v.literal("confirm_attendance"), v.literal("other"))),
     assignmentId: v.optional(v.id("assignments")),
     etaMinutes: v.optional(v.number()),
     reason: v.optional(v.string()),
@@ -1726,6 +1788,8 @@ export default defineSchema({
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─
   ...tutorialTables,
   ...docsTables,
+  // ── Release notes: product news, its approvals and its delivery (convex/lib/releases/schema.ts) ─
+  ...releaseTables,
   ...searchVisibilityTables,
   ...formVerificationTables,
   // ── Operations: incidents, their history, and when each monitoring check last ran (convex/lib/operations) ─

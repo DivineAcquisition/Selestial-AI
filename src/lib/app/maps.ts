@@ -23,6 +23,7 @@ export interface GMap {
   setZoom(zoom: number): void;
   panTo(point: LatLngLiteral): void;
   setCenter(point: LatLngLiteral): void;
+  getCenter(): { lat(): number; lng(): number } | undefined;
   getBounds(): { contains(point: LatLngLiteral): boolean } | null | undefined;
   addListener(event: string, handler: () => void): Listener;
 }

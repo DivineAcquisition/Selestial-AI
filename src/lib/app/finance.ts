@@ -96,3 +96,17 @@ export function parseMoney(input: string): number | null {
 export function moneyInput(cents: number): string {
   return (cents / 100).toFixed(2);
 }
+
+/** An online booking the customer left at its payment, as its invoice tells it (convex/finance.ts invoice). */
+export type UnfinishedBooking = { neededCents: number; times: number[]; detailsMissing: boolean };
+
+/** What recording this much does to an online booking the customer left at its payment. */
+export function bookingLines(booking: UnfinishedBooking, cents: number | null, timezone: string, now = Date.now()): string[] {
+  const intro = "The customer started this booking online and didn't finish paying for it.";
+  const two = booking.times.length > 1;
+  if (cents === null || cents < booking.neededCents) return [intro, `It is booked once ${usd(booking.neededCents)} is recorded. With less, it waits for the rest.`];
+  if (booking.times.some((at) => at <= now)) return [intro, "The time they chose has passed, so no visit is made yet. You'll get a task to agree a new time with them."];
+  if (booking.detailsMissing) return [intro, `Their ${two ? "visits are" : "visit is"} booked as soon as they add the details that are still missing.`];
+  const times = booking.times.map((at) => moment(at, timezone, true)).join(" and ");
+  return [intro, `This books their ${two ? "visits" : "visit"} on ${times}, and sends them the confirmation.`, `If ${two ? "either time" : "that time"} was taken meanwhile, you'll get a task to agree another.`];
+}

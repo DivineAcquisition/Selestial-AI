@@ -29,6 +29,7 @@ import { clock, dayName } from "../time";
 import { localParts, overlaps } from "../availability";
 import { assess, DISPATCH_RULES, type CleanerFacts, type JobFacts } from "./eligibility";
 import { calendarEventsAround, cleanerEvents } from "./facts";
+import { forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -175,7 +176,8 @@ export async function recurringCoverage(ctx: Ctx, company: Doc<"companies">, ask
   }
 
   const settings = businessSettingsOf(company);
-  const buffer = dispatchSettings(company).travelBufferMinutes;
+  // The rules this visit would be offered under: a home may have its own (residential.ts), with its own travel time.
+  const buffer = dispatchSettings(ask.propertyId ? await forVisit(ctx, company, { propertyId: ask.propertyId }) : company).travelBufferMinutes;
   const facility = ask.propertyId ? await facilityOf(ctx, company._id, ask.propertyId) : null;
   const preferred = new Set((ask.preferredCleanerIds ?? []).map(String));
   const nobodySaid = !cleaners.some((row) => (facts.windows.get(row._id) ?? []).length > 0);

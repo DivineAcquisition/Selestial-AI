@@ -12,9 +12,10 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { jobCoverageRequests, openCoverageRequest } from "../../lib/dispatch/coverage";
 import { DISPATCH_RULES } from "../../lib/dispatch/eligibility";
 import { jobAssignments } from "../../lib/dispatch/facts";
-import { offerProblem, placeOffer } from "../../lib/dispatch/offers";
+import { exactWindow, offerProblem, placeOffer } from "../../lib/dispatch/offers";
 import { money } from "../../lib/dispatch/pay";
 import { dispatchPolicy } from "../../lib/dispatch/policy";
+import { forVisit } from "../../lib/dispatch/residential";
 import { dispatchSettings } from "../../lib/dispatch/settings";
 import { runTool, type ToolName } from "../../lib/dispatch/tools";
 import { candidatesFor, currentCoverAction, jobApprovals, RUN_BACKUP, whenWords } from "../../lib/dispatch/workflow";
@@ -67,7 +68,8 @@ async function planOffer(ctx: ToolCtx, action: string, jobId: unknown, cleanerId
   const staff = staffing(job, assignments);
   const pending = (await jobApprovals(ctx, job)).filter((row) => row.status === "pending");
   if (staff.offersOut + pending.length >= staff.open) return { ok: false, why: "Every open place on this visit already has an offer or a proposal." };
-  const windowMinutes = action === RUN_BACKUP ? dispatchPolicy(ctx.company).backupOfferWindowMinutes : dispatchSettings(ctx.company).offerWindowMinutes;
+  const rules = await forVisit(ctx, ctx.company, job);
+  const windowMinutes = action === RUN_BACKUP ? dispatchPolicy(rules).backupOfferWindowMinutes : dispatchSettings(rules).offerWindowMinutes;
   const respondBy = Math.min(Date.now() + windowMinutes * MINUTE, job.startsAt);
   const problem = await offerProblem(ctx, { company: ctx.company, job, cleaner, respondBy, payCents: candidate.pay.payCents, rules: DISPATCH_RULES });
   if (problem) return { ok: false, why: problem };
@@ -100,10 +102,10 @@ function offerTool(name: string, action: string, description: string): AgentTool
     async execute(ctx, input) {
       const plan = await planOffer(ctx, action, input.jobId, input.cleanerId);
       if (!plan.ok) return { ok: false, why: plan.why };
-      const { job, cleaner, payCents, respondBy } = plan.planned;
+      const { job, cleaner, payCents, respondBy, windowMinutes } = plan.planned;
       const backup = action === RUN_BACKUP;
       const request = backup ? (await ctx.db.query("coverageRequests").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).collect()).find((row) => row.status === "open" || row.status === "unresolved") : undefined;
-      const assignmentId = await placeOffer(ctx, { company: ctx.company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES }, DISPATCH, { action, via: "agent_runtime" }, { kind: backup ? "backup" : action === "dispatch.request_acceptance" ? "initial" : "replacement", coverageRequestId: request?._id });
+      const assignmentId = await placeOffer(ctx, { company: ctx.company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES }, DISPATCH, { action, via: "agent_runtime" }, { kind: backup ? "backup" : action === "dispatch.request_acceptance" ? "initial" : "replacement", coverageRequestId: request?._id, windowMinutes: exactWindow(windowMinutes, (await forVisit(ctx, ctx.company, job)) !== ctx.company) });
       return { ok: true, summary: `Offered the visit to ${cleaner.name}.`, result: { assignmentId, respondBy } };
     },
   });

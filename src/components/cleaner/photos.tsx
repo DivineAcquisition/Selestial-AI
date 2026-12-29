@@ -60,6 +60,8 @@ export type PhotoPickerProps = {
   areaKey?: string;
   photos: Detail["photos"]["before"];
   required?: number;
+  /** The required ones are asked of each cleaner, so only this cleaner's own count. */
+  each?: boolean;
   locked: boolean;
   /** What the photos are of, for the button's own name and each picture's words. */
   of?: string;
@@ -70,7 +72,7 @@ export type PhotoPickerProps = {
 };
 
 /** The photos of one thing, with what is still sending, and the button that adds more. */
-export function PhotoPicker({ kind, itemId, areaKey, photos, required, locked, of, add = "Add photos", tile, testId = kind }: PhotoPickerProps) {
+export function PhotoPicker({ kind, itemId, areaKey, photos, required, each, locked, of, add = "Add photos", tile, testId = kind }: PhotoPickerProps) {
   const actions = useVisitActions();
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [removeProblem, setRemoveProblem] = useState<string | null>(null);
@@ -109,12 +111,13 @@ export function PhotoPicker({ kind, itemId, areaKey, photos, required, locked, o
     }
   };
 
-  const short = required ? Math.max(0, required - photos.length) : 0;
+  const counted = each ? photos.filter((entry) => entry.mine).length : photos.length;
+  const short = required ? Math.max(0, required - counted) : 0;
   return (
     <>
       {required ? (
         <p className="text-sm text-muted-foreground" data-testid={`${testId}-count`}>
-          {photos.length} received{short > 0 ? `, ${short} more needed` : ""}
+          {each ? `${counted} of yours` : counted} received{short > 0 ? `, ${short} more needed${each ? " from you" : ""}` : ""}
         </p>
       ) : null}
       {photos.length > 0 ? (
@@ -179,12 +182,13 @@ export function PhotoPicker({ kind, itemId, areaKey, photos, required, locked, o
 }
 
 /** Photos of the visit as a whole. The photos of one area are with that area. */
-export function Photos({ title, photos, required, ...rest }: PhotoPickerProps & { title: string }) {
+export function Photos({ title, photos, required, each, ...rest }: PhotoPickerProps & { title: string }) {
   const own = photos.filter((entry) => !entry.areaKey);
-  const elsewhere = photos.length - own.length;
+  const elsewhere = photos.filter((entry) => entry.areaKey && (!each || entry.mine)).length;
   return (
     <Card title={title}>
-      <PhotoPicker {...rest} photos={own} required={required ? Math.max(0, required - elsewhere) : undefined} />
+      <PhotoPicker {...rest} photos={own} required={required ? Math.max(0, required - elsewhere) : undefined} each={each} />
+      {each && required ? <p className="text-xs text-muted-foreground">Each cleaner on this visit adds their own.</p> : null}
       {elsewhere > 0 ? <p className="text-xs text-muted-foreground">{elsewhere === 1 ? "1 more is with its area and counts too." : `${elsewhere} more are with their areas and count too.`}</p> : null}
     </Card>
   );

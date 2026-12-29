@@ -3,6 +3,7 @@
  * checks that protect a cleaner's time. `offerProblem` says why an offer cannot be made, in words a
  * person can read; `placeOffer` records it.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { atSiteClock } from "../commercial/facilities";
@@ -12,6 +13,7 @@ import { requiredCrew, staffing } from "./crew";
 import { assess, type Rules } from "./eligibility";
 import { cleanerFacts, jobAssignments, jobFacts, jobHistory, type JobHistory } from "./facts";
 import { issueLink } from "./links";
+import { offerMiles } from "./rankingFacts";
 import { offerSms } from "./sms";
 
 export type OfferRequest = {
@@ -54,6 +56,13 @@ export async function offerProblem(ctx: QueryCtx | MutationCtx, request: OfferRe
   return null;
 }
 
+/**
+ * The window to keep on an offer, when the owner chose it: under their callout rule or the Residential playbook a
+ * ten-minute window for cover is ten minutes. Everyone else's offers work as they always have, with at least fifteen
+ * minutes from when the text went (delivery.ts).
+ */
+export const exactWindow = (windowMinutes: number, chosen: boolean): number | undefined => (chosen ? windowMinutes : undefined);
+
 export type OfferKind = NonNullable<Doc<"assignments">["offerKind"]>;
 
 /**
@@ -70,7 +79,7 @@ export async function placeOffer(
     kind?: OfferKind;
     coverageRequestId?: Id<"coverageRequests">;
     /** The cleaner had accepted an earlier time for this job, and is asked again for the new one. */ moved?: boolean;
-    /** The answer window to keep, for an offer under an owner's callout rule (lib/dispatch/coverRule.ts). */
+    /** The answer window to keep with the offer (exactWindow): it runs from when the text went, is never made longer (delivery.ts), and the offer ends the moment it is over. */
     windowMinutes?: number;
   } = {},
 ): Promise<Id<"assignments">> {
@@ -109,9 +118,12 @@ export async function placeOffer(
     jobId: job._id,
     assignmentId,
     link,
-    body: offerSms({ company: await atSiteClock(ctx, company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: kind === "backup", moved: options.moved === true }),
+    body: offerSms({ company: await atSiteClock(ctx, company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: kind === "backup", moved: options.moved === true, miles: await offerMiles(ctx, company, job, cleaner._id) }),
     dedupeKey: `offer:${assignmentId}`,
     actor,
   });
+  // Ended at its deadline exactly, not at the next five-minute sweep, so the next cleaner is asked as soon as the window
+  // the owner chose is over. The sweep stays as the safety net.
+  if (options.windowMinutes !== undefined) await ctx.scheduler.runAt(respondBy + 1, internal.assignments.expireOne, { assignmentId });
   return assignmentId;
 }

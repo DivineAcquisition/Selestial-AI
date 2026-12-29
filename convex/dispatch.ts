@@ -10,6 +10,7 @@ import { owned } from "./lib/access";
 import { authorityFor } from "./lib/authority";
 import { companyMutation, companyQuery, ownerMutation } from "./lib/builders";
 import { coverageOf, staffing } from "./lib/dispatch/crew";
+import { forVisit } from "./lib/dispatch/residential";
 import { checkedSettings, DISPATCH_LIMITS, dispatchSettings } from "./lib/dispatch/settings";
 import { candidatesFor, coverAction, coverJob, coverKey, holdForPerson, jobApprovals, withoutCrew } from "./lib/dispatch/workflow";
 import { notAllowed, userError } from "./lib/errors";
@@ -33,15 +34,16 @@ export const cover = internalMutation({
  * step, so one job's trouble never holds up another. A long list continues where it left off.
  */
 export const sweep = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const now = Date.now();
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", "scheduled").gt("startsAt", now).lt("startsAt", now + (FURTHEST_DAYS + 1) * DAY))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
     for (const job of page.page) await ctx.scheduler.runAfter(0, internal.dispatch.cover, { jobId: job._id });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatch.sweep, { cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatch.sweep, { cursor: page.continueCursor, now });
     return page.page.length;
   },
 });
@@ -93,7 +95,7 @@ export const candidates = companyQuery({
       pendingApprovalId: pending?._id ?? null,
       /** The cleaner the pending proposal names, if there is one. */
       proposedCleanerId: pending?.proposal?.kind === "offer_assignment" ? pending.proposal.cleanerId : null,
-      settings: dispatchSettings(ctx.company),
+      settings: dispatchSettings(await forVisit(ctx, ctx.company, job)),
       candidates: askable.candidates.map((candidate, index) => ({
         cleanerId: candidate.cleanerId as (typeof found.cleaners)[number]["_id"],
         name: candidate.name,
@@ -101,6 +103,11 @@ export const candidates = companyQuery({
         reasons: candidate.reasons,
         priorVisitsForCustomer: candidate.priorVisitsForCustomer,
         otherVisitsThatDay: candidate.otherVisitsThatDay,
+        /**
+         * How the weighted order came out for them, part by part, when this visit uses it (lib/dispatch/ranking.ts). It is
+         * worked out from performance records, which only Owners and Managers see (convex/cleanerPerformance.ts).
+         */
+        weighed: isManager(ctx.role) ? (candidate.rank ?? null) : null,
         pay: showPay && candidate.pay.ok ? { payCents: candidate.pay.payCents, basis: candidate.pay.basis } : null,
       })),
       excluded: askable.excluded.map((entry) => ({

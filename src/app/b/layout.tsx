@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { BookingProviders } from "@/components/booking/live";
+import { RELOAD_SCRIPT } from "@/components/booking/reload";
 
 /**
  * Customer booking pages, on the link host. No sign-in: a published page anyone may open, and a private
@@ -25,5 +26,10 @@ export const metadata: Metadata = {
 };
 
 export default function BookingLayout({ children }: { children: React.ReactNode }) {
-  return <BookingProviders>{children}</BookingProviders>;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: RELOAD_SCRIPT }} />
+      <BookingProviders>{children}</BookingProviders>
+    </>
+  );
 }

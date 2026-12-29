@@ -15,7 +15,7 @@ export const STATE: Record<AgentState, { label: string; dot: string; icon: Lucid
   // The record says an agent holds open work, not that it is running something this second (convex/overview.ts agentWork).
   working: { label: "Open work", dot: "bg-success", icon: CircleDashed },
   waiting: { label: "Waiting on a response", dot: "bg-info", icon: Hourglass },
-  needs_you: { label: "Needs your decision", dot: "bg-warning", icon: Hand },
+  needs_you: { label: "Needs your decision", dot: "bg-brand-500", icon: Hand },
   paused: { label: "Paused", dot: "bg-muted-foreground", icon: PauseCircleIcon },
   clear: { label: "Nothing open", dot: "bg-success/50", icon: CheckCircle2 },
   not_built: { label: "Not built yet", dot: "bg-border", icon: null },

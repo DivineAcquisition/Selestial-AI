@@ -324,6 +324,9 @@ describe("recurring plans", () => {
     expect(visits[0]!.job?.priceCents).toBe(29000);
     expect(visits[1]!.job?.priceCents).toBe(16650);
     expect(visits.map((v) => v.date).slice(0, 3)).toEqual(["2027-03-02", "2027-03-16", "2027-03-30"]);
+    // Live Jobs says how often the visit comes round, from the plan that made it.
+    const drawer = await as.query(api.fieldOps.visit, { companyId, jobId: visits[0]!.job!._id });
+    expect(drawer.visit.repeats).toMatch(/^Every 2 weeks on Tuesday/);
     // Staffing is Dispatch's: a planned visit is not claimed as covered.
     expect(visits[1]!.staffing).not.toBe("covered");
     // Running the sweep again makes nothing twice.

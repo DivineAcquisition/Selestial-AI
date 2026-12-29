@@ -22,7 +22,7 @@ export const screen = (page: Page): Promise<Screen> =>
     if (shown(document.querySelector("#bk-line1"))) return "details";
     if (shown(document.querySelector('[data-stand-in^="stripe"]'))) return "card";
     if (/Review and reserve|Price breakdown|Payment details/i.test(text)) return "checkout";
-    if (/Loading|This is taking longer/.test(text) || text.trim().length < 5) return "loading";
+    if (/Loading|This is taking longer|didn't finish loading/.test(text) || text.trim().length < 5) return "loading";
     return "unknown";
   });
 
@@ -44,6 +44,8 @@ export async function step(page: Page, who: Person): Promise<string> {
       await page.locator("#bk-phone").fill("6175550199", quick);
       await page.getByRole("button", { name: "See my price" }).click(quick);
     } else if (at === "size") {
+      const range = page.getByRole("radiogroup", { name: "Property size" }).getByRole("radio");
+      if ((await range.count()) && !(await page.locator('[role=radio][data-selected=true]').count())) await range.nth(2).click(quick);
       await page.getByRole("radiogroup", { name: "Bedrooms" }).getByRole("radio", { name: who.bedrooms ?? "2", exact: true }).click(quick);
       await page.getByRole("radiogroup", { name: "Bathrooms" }).getByRole("radio", { name: "1", exact: true }).click(quick);
       await page.getByRole("button", { name: /^(Continue|Next)/ }).first().click(quick);
@@ -92,13 +94,21 @@ export async function step(page: Page, who: Person): Promise<string> {
 /** Carries on until the booking is confirmed or sent. Throws with the trail when it never gets there. */
 export async function finish(page: Page, who: Person, steps = 45): Promise<{ how: Screen; trail: string[] }> {
   const trail: string[] = [];
+  let waited = 0;
   for (let i = 0; i < steps; i += 1) {
     const at = await screen(page).catch(() => "loading" as const);
     if (at === "confirmed" || at === "sent") return { how: at, trail };
+    // A connection that dropped while the page was loading leaves it waiting: like a person, it waits and presses Reload.
+    if (at === "loading" && trail.slice(-3).every((was) => was === "loading") && trail.length > 2) {
+      const again = page.getByRole("button", { name: "Reload the page" });
+      if (await again.waitFor({ timeout: 500 }).then(() => true, () => false)) await again.click({ timeout: 2_000 }).catch(() => undefined);
+      waited += 1;
+      if (waited < 60) i -= 1;
+    }
     trail.push(await step(page, who));
   }
   const words = await page.locator("body").innerText().catch(() => "?");
-  throw new Error(`${who.email} never finished.\nTrail: ${trail.slice(-16).join(" > ")}\nOn screen:\n${words.slice(0, 1400)}`);
+  throw new Error(`${who.email} never finished.\nTrail: ${trail.slice(-16).join(" > ")}\nOn screen, at ${page.url()}:\n${words.slice(0, 1400)}`);
 }
 
 /** The same walk every time for the same seed. */

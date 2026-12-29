@@ -124,15 +124,17 @@ export function StepHeading({ id, title, subtitle, icon, size = "md", eyebrow }:
 
 // ── Mobile bottom bar ───────────────────────────────────────────────────────────────────────────
 
-export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, busy, form }: { onBack?: () => void; onContinue?: () => void; /** Sends this form instead of calling `onContinue`. */ form?: string; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; busy?: boolean }) {
+export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, priceNote, busy, form }: { onBack?: () => void; onContinue?: () => void; /** Sends this form instead of calling `onContinue`. */ form?: string; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; /** What is due today, beside the total. */ priceNote?: string | null; busy?: boolean }) {
   const { bar } = useBooking();
   if (!bar || (!onBack && !onContinue && !form)) return null;
   return createPortal(
     <div className="border-t border-[color:var(--bk-hairline)] bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(var(--bk-brand-rgb)/0.18)] backdrop-blur-xl">
       {priceCents !== undefined && priceCents !== null ? (
-        <div className="flex items-baseline justify-between px-4 pt-2 text-[13px]">
-          <span className="text-[color:var(--bk-muted-text)]">{priceLabel ?? "Total"}</span>
-          <span className="font-semibold tabular-nums">${(priceCents / 100).toFixed(2)}</span>
+        <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-[13px]">
+          <span className="text-[color:var(--bk-muted-text)]">
+            {priceLabel ?? "Total"} <span className="font-semibold tabular-nums text-[color:var(--bk-ink)]">${(priceCents / 100).toFixed(2)}</span>
+          </span>
+          {priceNote ? <span className="text-right font-medium tabular-nums">{priceNote}</span> : null}
         </div>
       ) : null}
       <div className="flex gap-2 p-3">
@@ -189,7 +191,7 @@ const GRIDS: Array<readonly [number, number]> = [
   [4, 3],
 ];
 
-export function HomeSizePlan({ index, total, selected }: { index: number; total: number; selected: boolean }) {
+export function HomeSizePlan({ index, total, selected, small = false }: { index: number; total: number; selected: boolean; small?: boolean }) {
   const t = total <= 1 ? 1 : index / Math.max(1, total - 1);
   const [cols, rows] = GRIDS[Math.min(index, GRIDS.length - 1)];
   const lot = { x: 16, y: 8, w: 128, h: 86 };
@@ -206,7 +208,7 @@ export function HomeSizePlan({ index, total, selected }: { index: number; total:
   for (let c = 1; c < cols; c += 1) interior.push(`M ${x + c * cellW} ${y} V ${y + h}`);
   for (let r = 1; r < rows; r += 1) interior.push(`M ${x} ${y + r * cellH} H ${x + w}`);
   return (
-    <svg viewBox="0 0 160 108" className="mx-auto h-[4.75rem] w-full max-w-[11rem]" style={{ color: selected ? "var(--bk-brand)" : "rgb(var(--bk-brand-rgb) / 0.75)" }} aria-hidden>
+    <svg viewBox="0 0 160 108" className={cn("mx-auto w-full max-w-[11rem] @3xl:h-[4.75rem]", small ? "h-12" : "h-[4.75rem]")} style={{ color: selected ? "var(--bk-brand)" : "rgb(var(--bk-brand-rgb) / 0.75)" }} aria-hidden>
       <rect x={lot.x} y={lot.y} width={lot.w} height={lot.h} rx="6" fill="none" stroke="#e9e7ee" strokeWidth="1" strokeDasharray="3 3" />
       <rect x={x} y={y} width={w} height={h} rx="1.5" fill="currentColor" opacity={selected ? 0.2 : 0.1} />
       <path d={[`M ${x} ${y + h}`, `V ${y}`, `H ${x + w}`, `V ${y + h}`, `H ${doorX + door}`, `M ${doorX} ${y + h}`, `H ${x}`].join(" ")} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />

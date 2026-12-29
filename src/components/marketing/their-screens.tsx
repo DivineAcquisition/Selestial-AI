@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type BookingStep, type SeenTab } from "@/lib/marketing/screens";
 import { defaultDefinition } from "../../../convex/lib/booking/definition";
 import { price, quoteInputFor, sizePlan, stepsFor } from "../../../convex/lib/booking/logic";
+import { describeOutcome } from "../../../convex/lib/booking/outcome";
 import { bookingSummary } from "../../../convex/lib/booking/summary";
 import { candidateStarts, slotOf } from "../../../convex/lib/booking/capacity";
 import { SCHEDULING_DEFAULTS } from "../../../convex/lib/booking/settings";
@@ -224,6 +225,8 @@ function bookingView(step: BookingStep): SessionView {
   // From her time onward she has chosen the clean and a time is held.
   const chosen = step === "time" || booked;
   const { firstName, lastName, email, phone, postalCode } = BOOKING.customer;
+  // The same words the live page's server gives for a time that is held with nothing due today.
+  const outcome = describeOutcome({ reason: null, pendingDate: false, reserves: chosen, quote: { outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, balanceTerms: "" } });
   return {
     status: booked ? "confirmed" : "active",
     test: false,
@@ -231,6 +234,7 @@ function bookingView(step: BookingStep): SessionView {
     steps: stepsFor(BOOKING_DEFINITION, { mode: BOOKING_DEFINITION.behavior.mode, sizeNeeded: plan.needed, outOfArea: false, request: false, pays: false }),
     request: false,
     requestWords: null,
+    outcome: chosen ? outcome : null,
     outOfArea: false,
     postalCode,
     contact: { firstName, lastName, email, phone, textOk: false, textVersion: null },
@@ -238,6 +242,10 @@ function bookingView(step: BookingStep): SessionView {
     home,
     offers: [
       {
+        id: BOOKING.service.key,
+        pair: null,
+        plan: null,
+        firsts: [],
         serviceKey: BOOKING.service.key,
         serviceName: spec.name,
         summary: spec.summary,
@@ -256,7 +264,12 @@ function bookingView(step: BookingStep): SessionView {
         fromCents: null,
         reasons: priced.quote.reasons,
         missing: priced.quote.missing,
+        pendingDate: false,
+        outcomeFor: outcome,
         request: null,
+        spaces: [],
+        needs: [],
+        savings: null,
       },
     ],
     selection: chosen ? { serviceKey: BOOKING.service.key, addOns: [], answers } : null,
@@ -266,7 +279,9 @@ function bookingView(step: BookingStep): SessionView {
     eligible: { ok: true },
     summary: chosen ? bookingSummary(spec, { home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }) : null,
     payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null, belowMinimum: false, paidCents: 0 },
-    confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked },
+    confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked, visits: booked ? [{ visit: 1, of: 1, startsAt: BOOKING.when.startsAt, endsAt: BOOKING.when.startsAt + 2 * HOUR }] : [], money: null, signed: null, savedCard: null, share: null },
+    credit: null,
+    referral: null,
     versionNotice: null,
   } as unknown as SessionView;
 }

@@ -4,12 +4,15 @@
  *
  * Filter: ready for work, not already asked for this visit, has the skills, works in the area, said they
  * can work then, not on time off, and not holding a job that overlaps or sits closer than the company's
- * time between jobs. Rank: has cleaned for this customer before, then the lighter day, then by name.
- * No distance is invented: travel is only the time the company keeps between jobs.
+ * time between jobs. Rank: has cleaned for this customer before, then the lighter day, then by name; or, when
+ * the Owner chose it, by weights among cleaners alike in who knows the customer (ranking.ts).
+ * No distance is invented: travel is the time the company keeps between jobs, plus the drive only where the
+ * company asked for it and both addresses are on the map (travel.ts).
  */
 import { localParts, overlaps, withinWeeklyWindows, type Span, type WeeklyWindow } from "../availability";
 import type { CleanerStatus } from "../statuses";
 import type { PayAnswer } from "./pay";
+import type { Rank } from "./ranking";
 
 export type JobFacts = {
   span: Span;
@@ -18,6 +21,8 @@ export type JobFacts = {
   postalCode: string;
   timezone: string;
   travelBufferMinutes: number;
+  /** The company also keeps the estimated drive between two properties. Two visits at one property then need no time between them. */
+  driveTime?: boolean;
   /** Cleaners to ask first when they qualify: the cleaner the customer had, kept from a migration or set on the plan. Never a bypass of any check. */
   preferredCleanerIds?: string[];
   /**
@@ -43,7 +48,12 @@ export type CleanerFacts = {
   windows: WeeklyWindow[];
   timeOff: Span[];
   /** Other jobs this cleaner has an offer on or has accepted. */
-  held: (Span & { /** At this job's property: no time is needed to travel between them. */ samePlace?: boolean })[];
+  held: (Span & {
+    /** At this job's property: no time is needed to travel between them. */
+    samePlace?: boolean;
+    /** Estimated minutes to drive between the two, read only when the company keeps it. Null when either is not on the map. */
+    driveMinutes?: number | null;
+  })[];
   /** Calendar events this cleaner is on (training, an inspection, a meeting…): they cannot be in two places. */
   events?: (Span & { kind: string })[];
   /** Requirements that block work and are not met for this job's service, by name (lib/cleaners/readiness.ts). */
@@ -96,6 +106,19 @@ const ENDED_WORDS: Record<Ended, string> = {
   unreachable: "could not be reached: the offer message for this visit was not delivered",
 };
 
+/** Why one of these other jobs leaves too little time to get to this one, or null when each leaves enough. */
+export function tooClose(held: CleanerFacts["held"], job: Pick<JobFacts, "span" | "travelBufferMinutes" | "driveTime" | "splitShifts">): string | null {
+  for (const other of held) {
+    if (other.samePlace && (job.splitShifts || job.driveTime)) continue;
+    const drive = job.driveTime ? (other.driveMinutes ?? 0) : 0;
+    const needed = job.travelBufferMinutes + drive;
+    if (needed <= 0 || !overlaps(other, { startsAt: job.span.startsAt - needed * 60_000, endsAt: job.span.endsAt + needed * 60_000 })) continue;
+    if (!job.driveTime) return `has another job within ${job.travelBufferMinutes} minutes of this one`;
+    return `has another job within ${needed} minutes of this one: ${job.travelBufferMinutes} kept between jobs${other.driveMinutes == null ? ". The drive isn't counted, because an address isn't on the map" : ` and about ${drive} to drive there`}`;
+  }
+  return null;
+}
+
 /** The first rule this cleaner fails for this job, or null when they can be asked. */
 export function assess(cleaner: CleanerFacts, job: JobFacts, rules: Rules = DISPATCH_RULES): Exclusion | null {
   if (cleaner.status !== "ready") return { code: "not_ready", reason: "is not marked ready for work" };
@@ -118,12 +141,9 @@ export function assess(cleaner: CleanerFacts, job: JobFacts, rules: Rules = DISP
   if (event?.kind === "jobber_visit") return { code: "calendar_event", reason: "is on a visit in Jobber then" };
   if (event) return { code: "calendar_event", reason: event.kind === "unavailable" ? "is marked unavailable on the Calendar then" : `is booked into ${event.kind === "inspection" ? "an inspection" : `a ${event.kind}`} on the Calendar then` };
   if (cleaner.held.some((other) => overlaps(other, job.span))) return { code: "already_booked", reason: "already has an offer or a job that overlaps this one" };
-  if (rules.travelBuffer && job.travelBufferMinutes > 0) {
-    const buffer = job.travelBufferMinutes * 60000;
-    const padded = { startsAt: job.span.startsAt - buffer, endsAt: job.span.endsAt + buffer };
-    if (cleaner.held.some((other) => !(job.splitShifts && other.samePlace) && overlaps(other, padded))) {
-      return { code: "too_close", reason: `has another job within ${job.travelBufferMinutes} minutes of this one` };
-    }
+  if (rules.travelBuffer) {
+    const close = tooClose(cleaner.held, job);
+    if (close) return { code: "too_close", reason: close };
   }
   if (rules.pay && !cleaner.pay.ok) return { code: "no_pay", reason: cleaner.pay.reason };
   return null;
@@ -143,6 +163,8 @@ export type Candidate = {
   preferred?: boolean;
   /** Their place on the building's team. */
   siteRole?: "regular" | "backup";
+  /** How the weighted order came out for them, when the company uses it. */
+  rank?: Rank;
 };
 export type Excluded = { cleanerId: string; name: string } & Exclusion;
 
@@ -159,6 +181,32 @@ function fitReasons(cleaner: CleanerFacts, job: JobFacts, sameDay: number): stri
   if (cleaner.priorVisitsForCustomer > 0) reasons.push(`has taken ${times(cleaner.priorVisitsForCustomer, "visit", "visits")} for this customer before`);
   reasons.push(sameDay === 0 ? "has no other visits that day" : `has ${times(sameDay, "other visit", "other visits")} that day`);
   return reasons;
+}
+
+/** What a person or the building already settled: its own crew, then the customer's usual cleaner, then its backups. */
+const settled = (a: Candidate, b: Candidate) => {
+  const site = (row: Candidate) => (row.siteRole === "regular" ? 2 : row.preferred ? 1 : 0);
+  return site(b) - site(a) || Number(b.siteRole === "backup") - Number(a.siteRole === "backup") || Number(b.preferred ?? false) - Number(a.preferred ?? false);
+};
+const otherwise = (a: Candidate, b: Candidate) => a.otherVisitsThatDay - b.otherVisitsThatDay || a.name.localeCompare(b.name) || a.cleanerId.localeCompare(b.cleanerId);
+
+/**
+ * The same candidates in the weighted order. Whoever is first by a person's or the building's choice stays first, then
+ * whoever cleaned this home (when that is asked for) or for this customer; the weights order only those alike in that.
+ */
+export function orderByRank(candidates: Candidate[], ranks: ReadonlyMap<string, Rank>): Candidate[] {
+  const knows = (count: number | undefined) => Number((count ?? 0) > 0);
+  return candidates
+    .map((row) => (ranks.has(row.cleanerId) ? { ...row, rank: ranks.get(row.cleanerId)! } : row))
+    .sort(
+      (a, b) =>
+        settled(a, b) ||
+        knows(b.priorVisitsAtProperty) - knows(a.priorVisitsAtProperty) ||
+        knows(b.priorVisitsForCustomer) - knows(a.priorVisitsForCustomer) ||
+        Number(b.rank !== undefined) - Number(a.rank !== undefined) ||
+        (b.rank?.points ?? 0) - (a.rank?.points ?? 0) ||
+        otherwise(a, b),
+    );
 }
 
 /** Everyone who can be asked, best first, and everyone who cannot with the reason. */
@@ -187,18 +235,7 @@ export function rankCleaners(cleaners: CleanerFacts[], job: JobFacts, rules: Rul
       pay: cleaner.pay,
     });
   }
-  const site = (row: Candidate) => (row.siteRole === "regular" ? 2 : row.preferred ? 1 : 0);
-  candidates.sort(
-    (a, b) =>
-      site(b) - site(a) ||
-      Number(b.siteRole === "backup") - Number(a.siteRole === "backup") ||
-      Number(b.preferred ?? false) - Number(a.preferred ?? false) ||
-      (b.priorVisitsAtProperty ?? 0) - (a.priorVisitsAtProperty ?? 0) ||
-      b.priorVisitsForCustomer - a.priorVisitsForCustomer ||
-      a.otherVisitsThatDay - b.otherVisitsThatDay ||
-      a.name.localeCompare(b.name) ||
-      a.cleanerId.localeCompare(b.cleanerId),
-  );
+  candidates.sort((a, b) => settled(a, b) || (b.priorVisitsAtProperty ?? 0) - (a.priorVisitsAtProperty ?? 0) || b.priorVisitsForCustomer - a.priorVisitsForCustomer || otherwise(a, b));
   excluded.sort((a, b) => a.name.localeCompare(b.name) || a.cleanerId.localeCompare(b.cleanerId));
   return { candidates, excluded };
 }

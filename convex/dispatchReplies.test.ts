@@ -124,4 +124,149 @@ describe("Dispatch: reading a cleaner's text back", () => {
     expect(await read("no thanks", [offer])).toMatchObject({ intent: "decline_offer", clear: true });
     expect(await read("how much does it pay?", [offer])).toMatchObject({ intent: "other", clear: false });
   });
+
+  const JOB: ReplyOption = { ref: "V1", kind: "job", when: "Tue, Mar 2 at 10:00 AM", day: "today", service: "standard", area: "Austin", state: "Not checked in yet." };
+  const said = (body: string, option: ReplyOption = JOB) => rulesReplyModel.read({ text: body, options: [option] });
+
+  it.each([
+    "My kid is sick but I'll still be there",
+    "The client is sick, should I still go?",
+    "I can't make it before 10",
+    "I can\u2019t go in, nobody is answering the door",
+    "Maria can't make it, I'll do it alone",
+    "I might not be able to make it",
+    "If I can't make it I'll let you know",
+    "can't make it tomorrow",
+    "I can't work Friday",
+    "I'm sick of this traffic",
+    "Is there an emergency number?",
+    "I can't do it without the key",
+  ])("never takes a cleaner off the visit, and asks a person, for \"%s\"", async (body) => {
+    expect(await said(body)).toMatchObject({ clear: false });
+  });
+
+  it.each(["I can't make it today", "so sorry I can't make it today, my kid is sick", "Sorry can't come", "I won't be able to make it", "I'm not able to come", "I\u2019m sick", "calling in sick today", "I have a family emergency", "I can't make it Tuesday"])("still reads \"%s\" as not coming", async (body) => {
+    expect(await said(body)).toMatchObject({ intent: "cannot_attend", clear: true });
+  });
+
+  it("reads tomorrow against a visit tomorrow", async () => {
+    expect(await said("can't make it tomorrow", { ...JOB, day: "tomorrow" })).toMatchObject({ intent: "cannot_attend", clear: true });
+    expect(await said("can't make it today", { ...JOB, day: "tomorrow" })).toMatchObject({ clear: false });
+  });
+
+  it.each([
+    ["Running 20 min late, my kid is sick", 20],
+    ["running late, 1 hour 30 minutes", 90],
+    ["stuck in traffic, 10-15 min", 15],
+  ])("reads \"%s\" as %i minutes late", async (body, minutes) => {
+    expect(await said(body)).toMatchObject({ intent: "running_late", etaMinutes: minutes, clear: true });
+  });
+
+  // Having left is not being late. Past the arrival window, recording it records the delay as well ("tells leaving from being late" below).
+  it("reads \"on my way, be there in 25 minutes\" as having left, 25 minutes out", async () => {
+    expect(await said("on my way, be there in 25 minutes")).toMatchObject({ intent: "on_the_way", etaMinutes: 25, clear: true });
+  });
+
+  it.each(["The client says she's running 30 minutes late", "I won't be late, 10 min away", "On my way, be there 15 min early", "Last job ran 45 min behind, be there in 20 min", "running late, an hour and 20 minutes", "I'll be 30 min late tomorrow"])("records no delay, and asks a person, for \"%s\"", async (body) => {
+    expect(await said(body)).toMatchObject({ clear: false });
+  });
+
+  it("tells the reader which visit is today and which is tomorrow", async () => {
+    process.env.DISPATCH_MODEL = "mock";
+    const s = await setup();
+    await accepted(s);
+    vi.setSystemTime(JOB_START - 24 * HOUR);
+    await text(s, PHONES.Lena, "can't make it tomorrow");
+    await flush(s.t);
+    expect(mockReply.seen.at(-1)!.options.map((option) => option.day)).toEqual(["tomorrow"]);
+  });
+});
+
+describe("Dispatch: reading 'on my way' and 'still coming'", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+    mockReply.answer = null;
+  });
+  afterEach(() => {
+    delete process.env.DISPATCH_MODEL;
+    undo();
+  });
+  const row = (s: S, id: string) => s.t.run(async (ctx) => (await ctx.db.get(id as never)) as never as { departed?: { etaAt?: number; via: string }; late?: { etaAt: number }; reconfirmed?: { via: string }; status: string });
+
+  it("tells leaving from being late, and asks a person when it could be about more than one visit", async () => {
+    const job: ReplyOption = { ref: "V1", kind: "job", when: "Tue at 10:00 AM", service: "standard", area: "Austin", state: "Not checked in yet.", soon: true };
+    const tomorrow: ReplyOption = { ...job, ref: "V2", soon: false };
+    const offer: ReplyOption = { ...job, ref: "V3", kind: "offer" };
+    const read = (t: string, options: ReplyOption[] = [job]) => rulesReplyModel.read({ text: t, options });
+    for (const words of ["On my way", "omw!", "heading there now", "just left home"]) expect(await read(words), words).toMatchObject({ intent: "on_the_way", ref: "V1", etaMinutes: null, clear: true });
+    expect(await read("OMW, 15 minutes away")).toMatchObject({ intent: "on_the_way", etaMinutes: 15, clear: true });
+    expect(await read("be there in 20 min")).toMatchObject({ intent: "on_the_way", etaMinutes: 20 });
+    expect(await read("on my way but running late, 25 min")).toMatchObject({ intent: "running_late", etaMinutes: 25 });
+    expect(await read("not on my way yet")).toMatchObject({ clear: false });
+    // Tomorrow's visit is not one anyone is on the way to today; two today can't be told apart.
+    expect(await read("On my way", [job, tomorrow])).toMatchObject({ intent: "on_the_way", ref: "V1", clear: true });
+    expect(await read("running 15 min late", [job, tomorrow])).toMatchObject({ intent: "running_late", ref: "V1", clear: true });
+    expect(await read("On my way", [job, { ...job, ref: "V4" }])).toMatchObject({ clear: false, reason: "Says they are on the way, but it is not clear to which visit." });
+    // A yes answers the question only when nothing else is open to say yes to.
+    expect(await read("Yes", [{ ...tomorrow, asked: true }])).toMatchObject({ intent: "confirm_attendance", ref: "V2", clear: true });
+    expect(await read("yes I'll be there", [{ ...tomorrow, asked: true }])).toMatchObject({ intent: "confirm_attendance" });
+    expect(await read("Yes", [{ ...tomorrow, asked: true }, offer])).toMatchObject({ clear: false });
+    expect(await read("Yes", [tomorrow])).toMatchObject({ clear: false });
+    expect(await read("no", [{ ...tomorrow, asked: true }])).toMatchObject({ clear: false });
+  });
+
+  it("records a plain answer only: a yes with anything else beside it is for a person", async () => {
+    const job: ReplyOption = { ref: "V1", kind: "job", when: "Tue at 10:00 AM", service: "standard", area: "Austin", state: "Not checked in yet.", soon: true };
+    const asked: ReplyOption = { ...job, soon: false, asked: true, day: "tomorrow" };
+    const read = (t: string, option: ReplyOption) => rulesReplyModel.read({ text: t, options: [option] });
+    for (const words of ["Yes", "Yes!", "ok 👍", "Sure thing", "confirmed", "yes, I’ll be there", "Yes I'm still coming", "Yep, all good, see you tomorrow!", "still good for tomorrow", "Okay thanks"]) expect(await read(words, asked), words).toMatchObject({ intent: "confirm_attendance", ref: "V1", clear: true });
+    for (const words of ["ok but my car broke down", "Yes but only if I can bring my kid", "Yeah no", "Yes I quit", "y'all have the wrong number", "Ok stop texting me", "Sure, find someone else", "Yes but not tomorrow", "ok let me check", "Ok I'll let you know", "yes maybe", "Yes if my sitter comes", "Yes, Maria is coming instead", "Yes cancel it", "Ok not feeling well", "yes, what is the pay?", "Yes?"]) expect(await read(words, asked), words).toMatchObject({ clear: false });
+    for (const words of ["On my way", "I’m on my way!", "ok on my way now", "Hi, just left home", "leaving now", "omw to the house", "On my way to you, thanks", "heading over, see you soon", "I just left the last job", "be there in 20"]) expect(await read(words, job), words).toMatchObject({ intent: "on_the_way", etaMinutes: null, clear: true });
+    for (const [words, eta] of [["on my way, 20 min", 20], ["10 min away", 10], ["omw, about 15 minutes out", 15], ["On my way, should be there in 25 mins", 25], ["I'm like 10 min away", 10], ["leaving now, be there in 1 hour", 60]] as const) expect(await read(words, job), words).toMatchObject({ intent: "on_the_way", etaMinutes: eta, clear: true });
+    for (const words of ["Maria is on the way", "My sister is on the way", "heading out of town", "omw to the hospital", "On my way to urgent care", "on my way but flat tire", "on the way out, can someone cover", "I was on my way but had an accident", "on my way back home, nobody answered", "I left home my keys", "is the key on the way?", "on my way?"]) expect(await read(words, job), words).toMatchObject({ clear: false });
+    expect(await read("Maria is running 20 min late", job)).toMatchObject({ clear: false });
+    expect(await read("Running 20 min late, traffic is bad", job)).toMatchObject({ intent: "running_late", etaMinutes: 20, clear: true });
+    const started = Date.now();
+    for (const piece of ["i'm ", "just ", "about ", "on my way ", "will ", "yes "]) await read(piece.repeat(400), job);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("records leaving with its time, treats only a time past the window as a delay, and never says it for a teammate", async () => {
+    const s = await setup();
+    const a = await accepted(s);
+    await s.allow("dispatch.act_on_cleaner_reply", "execute_and_report");
+    vi.setSystemTime(JOB_START - 20 * 60_000);
+    await text(s, PHONES.Lena, "OMW, 15 minutes away");
+    await flush(s.t);
+    expect(await row(s, a.assignmentId)).toMatchObject({ departed: { via: "text", etaAt: expect.any(Number) } });
+    expect((await row(s, a.assignmentId)).late).toBeUndefined();
+    expect((await s.tasks("needs_decision")).map((task) => task.title)).toEqual([]);
+
+    // A new time, past the start: the departure stands, and now it is a delay with a draft for the customer.
+    vi.setSystemTime(JOB_START - 5 * 60_000);
+    await text(s, PHONES.Lena, "be there in 25 min");
+    await flush(s.t);
+    const after = await row(s, a.assignmentId);
+    expect(Math.round((after.late!.etaAt - JOB_START) / 60_000)).toBe(20);
+    expect((await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision" })).some((task) => task.title.startsWith("Tell Dana Whitfield"))).toBe(true);
+    const events = await s.as.query(api.events.forSubject, { companyId: s.companyId, subject: { table: "assignments", id: a.assignmentId } });
+    expect(events.filter((event) => event.type === "assignment.departed")).toHaveLength(1);
+    expect(events.filter((event) => event.type === "assignment.checked_in")).toHaveLength(0);
+  });
+
+  it("holds a model to what was asked and what is around now", async () => {
+    const s = await setup();
+    const a = await accepted(s);
+    await s.allow("dispatch.act_on_cleaner_reply", "execute_and_report");
+    process.env.DISPATCH_MODEL = "mock";
+    // Nobody asked them to reconfirm, and it is the day before, so neither is recorded whatever the reader says.
+    for (const intent of ["confirm_attendance", "on_the_way"] as const) {
+      mockReply.answer = () => ({ intent, ref: "V1", etaMinutes: null, clear: true, reason: "sure of it", reader: "mock" });
+      await text(s, PHONES.Lena, `test ${intent}`);
+      await flush(s.t);
+    }
+    const now = await row(s, a.assignmentId);
+    expect([now.reconfirmed, now.departed]).toEqual([undefined, undefined]);
+  });
 });

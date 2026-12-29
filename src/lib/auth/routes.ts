@@ -31,7 +31,7 @@ export const AFTER_SIGN_IN = "/app";
 export const NEXT_PARAM = "next";
 
 /** The only places a "next" may point: the workspace, the staff console, HQ, an invitation, the partner portal, and connecting an assistant. */
-const ALLOWED_PREFIXES = ["/app", "/work", "/staff", "/sales", "/invite/", "/partners", "/connect-assistant"] as const;
+const ALLOWED_PREFIXES = ["/app", "/work", "/staff", "/sales", "/releases", "/invite/", "/partners", "/connect-assistant"] as const;
 
 /**
  * A destination from the address bar is never trusted. It is used only when it is a plain path

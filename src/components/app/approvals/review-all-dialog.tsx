@@ -275,7 +275,7 @@ function GroupRow({ group, now, timezone, selected, onSelect, note, children }: 
             <span className="block text-xs text-muted-foreground">
               {group.department} · {late ? "Deadline passed" : `First deadline ${whenLabel(group.earliestDeadline, now, timezone)}`}
             </span>
-            {note ? <span className="mt-0.5 block text-xs text-warning-foreground">{note}</span> : null}
+            {note ? <span className="mt-0.5 block text-xs font-medium text-state-selected-ink">{note}</span> : null}
           </span>
         </span>
         <span className="flex items-center gap-1.5">

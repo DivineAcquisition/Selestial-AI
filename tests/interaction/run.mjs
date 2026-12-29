@@ -783,7 +783,11 @@ await check("record a payment: focus starts in the amount and returns to the but
   await amount.fill("200");
   truthy(await dialog.getByText("That's more than the $180.00 owed.").isVisible(), "an amount over what is owed should be refused in words");
   same(await amount.getAttribute("aria-invalid"), "true", "the amount is marked invalid");
+  // The invoice of an online booking left at its payment: what the amount does to the booking is said before it is recorded.
+  await amount.fill("40");
+  truthy(await dialog.getByText("It is booked once $90.00 is recorded. With less, it waits for the rest.").isVisible(), "too little should say the booking waits");
   await amount.fill("120.50");
+  truthy(await dialog.getByText("This books their visit on Mar 2, 9:00 AM, and sends them the confirmation.").isVisible(), "enough should say the visit is booked");
   const record = dialog.getByRole("button", { name: "Record $120.50" });
   same(await record.isDisabled(), true, "Record before confirming the money arrived");
   await dialog.getByRole("checkbox").click();
@@ -2152,6 +2156,8 @@ const { checkSupport } = await import("./check-support.mjs");
 await checkSupport({ check, base, shots });
 const { checkSupportEmail } = await import("./check-support-email.mjs");
 await checkSupportEmail({ check, base, shots });
+const { checkReleases } = await import("./check-releases.mjs");
+await checkReleases({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

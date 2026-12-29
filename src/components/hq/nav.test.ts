@@ -33,12 +33,14 @@ describe("HQ's navigation", () => {
     expect(activeHqItem("/sales/settings")?.label).toBe("Sales settings");
     expect(activeHqItem("/sales/settings/booking")?.label).toBe("Booking connections");
     expect(activeHqItem("/sales/unknown")).toBeNull();
+    expect(activeHqItem("/releases/abc")?.label).toBe("Release notes");
+    expect(activeHqItem("/releases/settings")?.label).toBe("News settings");
   });
 
   it("draws for the Growth role what it can open, and everything for an admin", () => {
     const labels = (role: "admin" | "growth") => navFor(viewer(role)).flatMap((group) => group.items.map((item) => item.label));
     expect(labels("admin")).toHaveLength(HQ_NAV.flatMap((group) => group.items).length);
     expect(labels("growth")).toEqual(expect.arrayContaining(["Overview", "Booked calls", "Contacts", "Inbox"]));
-    for (const hidden of ["Ad tracking", "Revenue", "Partners"]) expect(labels("growth")).not.toContain(hidden);
+    for (const hidden of ["Ad tracking", "Revenue", "Partners", "Release notes", "News settings"]) expect(labels("growth")).not.toContain(hidden);
   });
 });

@@ -121,7 +121,7 @@ export async function choosePolicy(c: BookingCompany, policy: PaymentPolicy | nu
   });
 }
 
-type CompanyInput = { owner: string; account: string; name: string; handle: string; color: string; phone: string; spec?: Spec; areas?: string[]; cleaners?: number; everyDay?: boolean };
+type CompanyInput = { owner: string; account: string; name: string; handle: string; color: string; phone: string; spec?: Spec; areas?: string[]; cleaners?: number; everyDay?: boolean; /** The payment before the address, as a new form has it. Off: the Owner wants the details first. */ payFirst?: boolean };
 export async function bookingCompany(t: T, input: CompanyInput): Promise<BookingCompany> {
   const { as, companyId } = await company(t, input.owner, input.account);
   await t.run(async (ctx) => ctx.db.patch(companyId, { plan: "operate" }));
@@ -140,6 +140,12 @@ export async function bookingCompany(t: T, input: CompanyInput): Promise<Booking
   await saveCoverage({ as, companyId }, { serviceAreas: ["02108", "02109"], excludedAreas: ["02110"] });
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name: "Home cleaning" });
   await choosePayLater(t, experienceId);
+  if (!input.payFirst) {
+    await t.run(async (ctx) => {
+      const { draft } = (await ctx.db.get(experienceId))!;
+      await ctx.db.patch(experienceId, { draft: { ...draft, behavior: { ...draft.behavior, detailsTiming: "before_payment" } } });
+    });
+  }
   const base = { as, companyId, experienceId, serviceKey, handle: input.handle, name: input.name };
   await publishForm(base);
   const got = await as.query(api.bookingExperiences.get, { companyId, experienceId });

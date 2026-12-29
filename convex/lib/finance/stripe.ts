@@ -393,6 +393,8 @@ export type RawAccount = {
 };
 
 export type RawPaymentIntent = {
+  customer?: string | { id: string } | null;
+  payment_method?: string | { id: string } | null;
   id: string;
   status: "requires_payment_method" | "requires_confirmation" | "requires_action" | "processing" | "requires_capture" | "canceled" | "succeeded";
   amount: number;
@@ -506,6 +508,8 @@ export function createPaymentIntent(input: {
   amountCents: number;
   description: string;
   receiptEmail?: string;
+  /** The customer agreed to later charges: Stripe saves what they pay with to this customer on the company's account. */
+  saveTo?: string;
 }) {
   return call<RawPaymentIntent>(
     "POST",
@@ -514,11 +518,46 @@ export function createPaymentIntent(input: {
       amount: input.amountCents,
       currency: "usd",
       automatic_payment_methods: { enabled: true },
+      ...(input.saveTo ? { customer: input.saveTo, setup_future_usage: "off_session" } : {}),
       description: input.description,
       receipt_email: input.receiptEmail,
       metadata: { selestial_payment: input.paymentId, selestial_invoice: input.invoiceId, selestial_company: input.companyId },
     },
     // The same key on every try for this payment: Stripe answers a repeat with the first result.
+    { account: input.accountId, idempotencyKey: `selestial-payment-${input.paymentId}` },
+  );
+}
+
+/** A customer on the company's own Stripe account, to keep the card one customer agreed to have charged later. */
+export function createConnectedCustomer(input: { accountId: string; authorizationId: string; companyId: string; name: string; email?: string }) {
+  return call<{ id: string }>(
+    "POST",
+    "/v1/customers",
+    { name: input.name, email: input.email, metadata: { selestial_authorization: input.authorizationId, selestial_company: input.companyId } },
+    { account: input.accountId, idempotencyKey: `selestial-customer-${input.authorizationId}` },
+  );
+}
+
+/**
+ * Charges a saved card with nobody at the page (Stripe's off-session payment). A bank that wants the cardholder refuses
+ * it instead of asking. The payment's own request key goes with every try, so a lost answer is never a second charge.
+ */
+export function chargeSavedCard(input: { accountId: string; paymentId: string; invoiceId: string; companyId: string; amountCents: number; description: string; receiptEmail?: string; customerId: string; paymentMethodId: string }) {
+  return call<RawPaymentIntent>(
+    "POST",
+    "/v1/payment_intents",
+    {
+      amount: input.amountCents,
+      currency: "usd",
+      customer: input.customerId,
+      payment_method: input.paymentMethodId,
+      off_session: "true",
+      confirm: "true",
+      description: input.description,
+      receipt_email: input.receiptEmail,
+      metadata: { selestial_payment: input.paymentId, selestial_invoice: input.invoiceId, selestial_company: input.companyId, selestial_automatic: "true" },
+      expand: ["latest_charge.balance_transaction"],
+    },
     { account: input.accountId, idempotencyKey: `selestial-payment-${input.paymentId}` },
   );
 }
@@ -588,7 +627,11 @@ export type PaymentFacts = {
   method: "card" | "bank_debit";
   problem?: string;
   disputed: boolean;
+  /** What Stripe saved the card as, when the payment was made to save one. */
+  savedAs?: { customerId: string; paymentMethodId: string };
 };
+
+const idIn = (value: string | { id: string } | null | undefined) => (typeof value === "string" ? value : value?.id);
 
 export function paymentFacts(intent: RawPaymentIntent): PaymentFacts {
   const charge = typeof intent.latest_charge === "object" && intent.latest_charge ? intent.latest_charge : null;
@@ -619,7 +662,7 @@ export function paymentFacts(intent: RawPaymentIntent): PaymentFacts {
     default:
       status = "awaiting_customer";
   }
-  return { status, receivedCents: intent.amount_received ?? 0, feeCents: typeof fee === "number" ? fee : undefined, methodLabel, method, problem: status === "failed" ? failure : undefined, disputed: charge?.disputed === true };
+  return { status, receivedCents: intent.amount_received ?? 0, feeCents: typeof fee === "number" ? fee : undefined, methodLabel, method, problem: status === "failed" ? failure : undefined, disputed: charge?.disputed === true, ...(status === "succeeded" && idIn(intent.customer) && idIn(intent.payment_method) ? { savedAs: { customerId: idIn(intent.customer)!, paymentMethodId: idIn(intent.payment_method)! } } : {}) };
 }
 
 export function refundFacts(refund: RawRefund): { status: "pending" | "succeeded" | "failed" | "canceled"; problem?: string } {

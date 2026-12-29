@@ -29,6 +29,7 @@ crons.interval("dispatch watches the day of service", { minutes: 5 }, internal.d
 // and payments a customer started and abandoned are stopped. Nothing is ever charged or refunded again here.
 crons.interval("finance reconciles payments with Stripe", { minutes: 10 }, internal.financeStripe.reconcile, {});
 crons.interval("finance reconciles payments with Square", { minutes: 10 }, internal.financeSquarePay.reconcile, {});
+crons.interval("finance collects agreed balances a finished visit's own run missed", { hours: 1 }, internal.financeAutopay.sweep, {});
 crons.interval("finance refreshes Square authorizations", { hours: 12 }, internal.financeSquare.sweep, {});
 // Finance: Selestial prepares the payment reminders each open invoice is due for. It prepares only; a person approves every send.
 crons.interval("finance prepares payment reminders", { hours: 1 }, internal.financeMessages.sweep, {});
@@ -95,6 +96,7 @@ crons.interval("expire agreement signing requests", { minutes: 30 }, internal.ag
 crons.daily("remind about agreement renewals and expiries", { hourUTC: 13, minuteUTC: 11 }, internal.agreementRenewals.sweep, {});
 // Service plans keep their visits booked about four weeks ahead.
 crons.daily("service plans book their visits ahead", { hourUTC: 10, minuteUTC: 47 }, internal.servicePlans.bookAll, {});
+crons.daily("service plans charged by the month bill the month that begins", { hourUTC: 13, minuteUTC: 23 }, internal.servicePlans.billMonths, {});
 // Property prices: two weeks before a review or end date the Owner gets a task; past an end date it is marked ended.
 crons.daily("remind about property price review and end dates", { hourUTC: 12, minuteUTC: 23 }, internal.propertyPrices.sweep, {});
 crons.daily("remove abandoned agreement uploads", { hourUTC: 8, minuteUTC: 29 }, internal.agreementFiles.cleanup, {});
@@ -121,6 +123,10 @@ crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteU
 // Booked sales calls (docs/sales/demo-follow-up.md): late or interrupted messages, calls with no outcome recorded, and old records.
 crons.interval("demo follow-up: settle due messages", { minutes: 5 }, internal.demoSequence.sweep, {});
 crons.daily("demo follow-up: delete old records", { hourUTC: 8, minuteUTC: 41 }, internal.demoSequence.purge, {});
+// Product news (docs/releases/00-runbook.md): reads the public changelog for what is approved, drafts the digests an admin
+// asked for, and settles sends that lost their worker. With nothing approved and no digest turned on it does nothing.
+crons.interval("release notes: check what is approved, draft digests, settle sends", { minutes: 5 }, internal.releaseWorker.tick, {});
+crons.daily("release notes: delete old delivery addresses", { hourUTC: 8, minuteUTC: 53 }, internal.releaseWorker.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghlTracking.sweep, {});
 // Prospector's watches (docs/prospector/07-watches.md): the ones an Owner turned on, when their next look is due.
@@ -178,6 +184,7 @@ crons.daily("renew gmail push watches", { hourUTC: 9, minuteUTC: 41 }, internal.
 crons.interval("cleaners follow-ups", { minutes: 30 }, internal.cleanerFollowUps.sweep, {});
 crons.interval("cleaners requirements that expire", { minutes: 60 }, internal.requirements.expireDue, {});
 // Booking Experiences: holds that ended, and sessions customers walked away from.
+crons.daily("referrals: thank whoever sent a customer whose visit is settled", { hourUTC: 14, minuteUTC: 11 }, internal.bookingOps.settleReferrals, {});
 crons.interval("bookings let go of ended holds", { minutes: 5 }, internal.bookingOps.sweep, {});
 
 // A migration import whose background step stopped picks up from its last checkpoint (convex/migration.ts).
@@ -256,6 +263,8 @@ crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.j
 
 // Company Knowledge: Test what Selestial knows answers are deleted after 30 days (convex/knowledgePreview.ts).
 crons.interval("knowledge test answers expire", { hours: 6 }, internal.knowledgePreview.purgeOld, {});
+// History files for measuring decisions are removed when their "kept until" day passes (convex/learning.ts).
+crons.interval("history files past their keeping time are removed", { hours: 24 }, internal.learning.expireImports, {});
 // Company Knowledge: review dates that passed open "Due for review"; expired entries leave the index (convex/knowledgeMaintenance.ts).
 crons.interval("knowledge review dates and expiry", { hours: 24 }, internal.knowledgeMaintenance.sweep, {});
 // Company Knowledge: an erasure of a client or cleaner whose step failed starts again from its last page (convex/knowledgeErasure.ts).

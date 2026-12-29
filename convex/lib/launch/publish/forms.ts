@@ -191,7 +191,7 @@ export async function pathCheck(ctx: Access | MutationCtx, page: Doc<"bookingExp
         postalCode: zip, inArea: true, contact: { firstName: "Sample", lastName: "Customer", email: "sample@example.com", phone: "+14105550100", textOk: false },
         address: { line1: "1 Sample St", city: "Sample City", region: states[0] ?? "MD", postalCode: zip }, home: { ...area, bedrooms: 2, bathrooms: 1 },
         answers: answers as never, accessAnswered: L.def.behavior.questions.filter((q) => q.purpose === "access").map((q) => q.id),
-        selection: { serviceKey: row.service.key, ...(row.spec.pricing.method === "per_unit" ? { units: Math.max(1, row.spec.pricing.minimumUnits) } : {}), addOns: [], answers: neutralAnswers(row.spec) as never },
+        selection: { serviceKey: row.service.key, ...(row.spec.pricing.method === "per_unit" ? { units: Math.max(1, row.spec.pricing.minimumUnits) } : {}), ...(row.spec.pricing.method === "spaces" ? { spaces: row.spec.pricing.spaces.slice(0, 1).map((space) => ({ id: space.id, quantity: 1 })) } : {}), addOns: [], answers: neutralAnswers(row.spec) as never },
       });
       session = await recalc(ctx, id);
       L = await load(ctx, session, company);

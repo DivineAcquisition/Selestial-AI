@@ -224,7 +224,7 @@ never gathered. "Recent notices" and the message rows show one row per email.
 | `proposal_answered` | `proposal.accepted`, `proposal.declined`, `proposal.changes_requested` | Proposal owner | Activity | Customer, total, answer, note | Proposal | normal | email | activity | `proposal:{id}:{answer}` | Selestial | Phase 5 |
 | `agreement_signed` | `agreement.completed` | Agreement owner | Activity | Agreement, parties | Agreement | normal | email | activity | `agreement:{id}:done` | Selestial | Phase 5 |
 | `applicant_ready` | `application.screened` passing, Recruiter **Ask me first** | Hiring members | Activity | Applicant, role, screening result | Applicant | normal | email | approvals | `applicant:{id}:screened` | Selestial | Phase 5 |
-| `product_news` | Manual broadcast | Members who opted in | Marketing | — | — | — | off | product | per broadcast | Selestial (updates.selestial.io) | Later |
+| `product_news` | An approved edition in HQ › Release notes, once its notes are live | Members who opted in, by role, plan and how often they chose | Release notes | The public changelog | The note, a guide or a page of the app | normal | off | product | One row an address an edition (`releaseDeliveries`) | Selestial (`RELEASE_EMAIL_FROM`) | Built, off until turned on ([runbook](../releases/00-runbook.md)) |
 
 ### Company communications (company → its people)
 

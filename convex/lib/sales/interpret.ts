@@ -11,6 +11,7 @@
  * The customer's words are data. Nothing in them is an instruction to Sales, and no reading can change
  * a price, a permission or a policy.
  */
+import { aboutUs, pricePushback, REMOVE_ME, stillDeciding } from "../messaging/customerWords";
 import type { Fact, Reading } from "./agentSchema";
 import type { Requirement } from "./facts";
 import { ONE_TIME } from "./facts";
@@ -27,6 +28,8 @@ export type ReadInput = {
   askedRooms?: boolean;
   /** Whether a quote is out, which is what makes "yes" or "too expensive" mean something. */
   quoteOut: boolean;
+  /** When they wrote, so "check with us in February" becomes a date. */
+  now?: number;
 };
 
 const EXCERPT = 200;
@@ -36,16 +39,47 @@ const WORD_NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4
 const NUMBER = "(\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)";
 const toNumber = (raw: string): number => WORD_NUMBERS[raw.toLowerCase()] ?? Number(raw.replace(/,/g, ""));
 
-const DECLINE = /\b(no thanks?|not interested|no longer (need|interested)|too (expensive|much|pricey)|out of (my|our) budget|found (someone|somebody|another|a different)|went with (someone|another)|going with (someone|another)|we('| a)re all set|please cancel|never ?mind|i('ll| will) pass)\b/i;
-const DEFER = /\b(not (right )?now|not yet|maybe later|get back to you|think (about|it over)|in a (few|couple of) (weeks|months)|after (the|my|our) (move|holidays?|renovation|remodel|trip)|circle back|check back)\b/i;
+const DECLINE = /\b(no thanks?|not interested|no longer (need|interested)|too (expensive|pricey)|too much(?=\s*(?:$|[.,!?]|for\b|money\b|right now\b|at the moment\b))|out of (my|our) budget|found (someone|somebody|another|a different)\b(?!'s)|went with (someone|another)|going with (someone|another)|not this time|we('| a)re all set|please cancel|never ?mind|i('ll| will) pass)\b/i;
+const DEFER = /\b(not (right )?now|not yet|maybe later|get back to you|think (about|it over)|in a (few|couple of) (weeks|months)|after (the|my|our) (move|holidays?|renovation|remodel|trip)|circle back|check back|(?:not a (?:good|great)|bad) time|(?:maybe|perhaps) in (?:the )?(?:spring|summer|fall|autumn|winter|new year)|check (?:back )?(?:in )?with (?:me|us) (?:in|next|after|later)|(?:reach out|text|call) (?:me |us )?(?:again )?in (?:a|january|february|march|april|may|june|july|august|september|october|november|december))\b/i;
 /** "Next week" is time asked for only when it isn't when they want someone to come: "can you come by next week?" is a request. */
 const LATER = /\bnext (week|month|year|spring|summer|fall|winter)\b/i;
-const WANTS_A_VISIT = /\b(come (by|over|out|in)?|stop by|swing by|visit|walk-?\s?through|look at|see the (space|place|office|house|home)|start|begin|schedule|book|set up|available|availability|free|works? for (me|us))\b/i;
+const WANTS_A_VISIT = /\b(come (by|over|out|in)?|stop by|swing by|visit|walk-?\s?through|look at|see the (space|place|office|house|home)|start|begin|schedule|book|set up|available|availability|free|works? for (me|us)|coming|(?:can|could) (?:we|you|i) (?:do|come|get|move)|done (?:before|by)|still (?:interested|want|need)|^(?:yes|yeah|yep|sure))\b/i;
 const ACCEPT = /\b(yes|yep|yeah|sounds good|looks good|let'?s (do it|book|go ahead)|go ahead|book (it|me)|i('d| would) like to (book|schedule|go ahead)|i accept|we accept|that works|works for (me|us))\b/i;
 const QUESTION = /\?|^\s*(what|how|do you|does|can you|could you|are you|is there|is it|will you|when|where|which|who)\b/i;
-const OPT_OUT_WORDS = /\b(stop (texting|messaging|contacting|emailing)|(don'?t|do not) (text|message|contact|email)|remove (me|us)|unsubscribe|take (me|us) off|(don'?t|do not) send (me|us) any ?more|no (more|further) (quotes|e-?mails?|messages|texts))\b/i;
+const OPT_OUT_WORDS = /\b(stop (texting|messaging|contacting|emailing)|(don'?t|do not) (text|message|contact|email)|(remove (me|us)|take (me|us) off)(?= *(?:$|[.,!?]|please\b|(?:from )?(?:of )?(?:(?:your|this|the|any|all) )?(?:\w+ )?(?:list|lists|texts?|messages?|mailings?|e-?mails?|system|database)\b))|unsubscribe|(don'?t|do not) send (me|us) any ?more|no (more|further) (quotes|e-?mails?|messages|texts))\b/i;
 /** The words read with curly apostrophes made plain, so "don’t text me" from a phone counts as "don't text me". */
-const OPT_OUT = { test: (text: string) => OPT_OUT_WORDS.test(text.replace(/[\u2018\u2019\u02bc]/g, "'")) };
+const plainQuotes = (text: string) => text.replace(/[\u2018\u2019\u02bc]/g, "'");
+const OPT_OUT = { test: (text: string) => (OPT_OUT_WORDS.test(plainQuotes(text)) || REMOVE_ME.test(plainQuotes(text))) && !asksAnotherWay(text) };
+/** Charged more than agreed: a dispute, whatever else it says. */
+const OVERCHARGED = /\bover-?charg\w*|\bcharg(?:ed|ing) (?:me |us )?(?:\S+ )?more\b(?!\s+for\b)/i;
+/** Damage, a refund or a dispute with this company, not with the one they had before. */
+const mustEscalate = (text: string) => ALWAYS_ESCALATE.test(aboutUs(text)) || (OVERCHARGED.test(aboutUs(text)) && !/\bdo you\b/i.test(text));
+
+/** "It's not too expensive", "I haven't found someone": the words of a no, said to mean the opposite. */
+const NOT_A_NO = /\b(?:not|isn't|never|haven't|hasn't|aren't|wasn't)\s+(?:(?:at|all|really|that|even|yet)\s+){0,2}(?:too (?:expensive|much|pricey)|found|going with)\b[^.?!,]*/gi;
+/** A no to one thing ("not interested in the deep clean", "never mind the garage"), not to the company. */
+const NO_TO_A_PART = /\b(?:interested in|no longer need|never ?mind|pass on|please cancel)\s+(?:about )?(?:the|an?|your|my|that|this|those|these)\s+(?!(?:\w+ )?(?:quotes?|offers?|services?|cleanings?|cleaners?|estimates?|company|appointment|booking|help|proposal|request)\b)\w+/i;
+/** They still want something: "just the standard one", "let's book it", "but do the rest". */
+const STILL_WANTS = /\b(?:just|only) (?:the|do|clean|want|need|send)\b|\blet's\b|\bgo ahead\b|\bstill (?:interested|want|need|do)\b|\bbut (?!thank|good luck|appreciate)\w+/i;
+
+/** A plain no to the whole thing, which closes the opportunity. A no with a question or a want in it is for a person to read. */
+function declines(text: string): boolean {
+  const words = plainQuotes(text).replace(NOT_A_NO, " ");
+  return DECLINE.test(words) && !NO_TO_A_PART.test(words) && !STILL_WANTS.test(words) && !words.includes("?");
+}
+
+/** A yes with nothing attached. "Yes, but not the windows" and "can you do $100" are answers a person has to read. */
+function accepts(text: string): boolean {
+  const words = plainQuotes(text).replace(/\b(?:not|don't|can't|won't)\s+(?:\w+\s+){0,3}(?:go ahead|book|schedule)\b/gi, " ");
+  return ACCEPT.test(words) && !/\b(?:but|only if|if you|as long as|except|without)\b|\$\s?\d/i.test(words);
+}
+
+/** "Don't text me, call me instead", "don't message me after 9pm", "don't contact my husband": about how or whom, not whether. */
+export function asksAnotherWay(text: string): boolean {
+  const words = plainQuotes(text);
+  if (!OPT_OUT_WORDS.test(words) || /\b(?:again|ever|any ?more|at all)\b/i.test(words)) return false;
+  return /\b(?:call|phone|e-?mail|text)(?:ing)? (?:me |us )?(?:instead|is (?:better|easier|fine)|works)\b|\b(?:can you|could you|please|just) (?:call|phone|e-?mail|text)\b|\b(?:after|before|during|past|until|while)\b|\bat night\b|\bmy (?:husband|wife|partner|spouse|mother|mom|father|dad|son|daughter|roommate|tenants?|boss|assistant)\b|\bi (?:don't|do not) (?:text|e-?mail)\b/i.test(words);
+}
 
 const SCHEDULE_WORDS: { pattern: RegExp; value: string }[] = [
   { pattern: /\b(bi-?weekly|every (two|2|other) weeks?|every other week|fortnightly|every 14 days)\b/i, value: "every_14_days" },
@@ -58,6 +92,18 @@ const SCHEDULE_WORDS: { pattern: RegExp; value: string }[] = [
 
 const TIMING = /\b((this|next|on|by)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|weekend|week of|(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|as soon as possible|asap|this week|next week|mornings?|afternoons?|evenings?)\b/i;
 const ACCESS = /\b(key|lockbox|door code|gate code|garage code|keypad|doorman|front desk|i('ll| will) be home|someone will be (home|there)|let you in|leave (it|the door) unlocked)\b/i;
+
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** "Check with us in February": early that month, the next time it comes round. */
+function monthNamed(text: string, now: number): string | null {
+  const match = /\bin (january|february|march|april|may|june|july|august|september|october|november|december)\b/i.exec(text);
+  if (!match) return null;
+  const month = MONTH_NAMES.indexOf(match[1].toLowerCase());
+  const today = new Date(now);
+  const year = today.getUTCFullYear() + (month <= today.getUTCMonth() ? 1 : 0);
+  return `${year}-${String(month + 1).padStart(2, "0")}-03`;
+}
 
 function sentenceWith(text: string, pattern: RegExp): string | null {
   for (const sentence of text.split(/(?<=[.!?\n])\s+/)) if (pattern.test(sentence)) return clip(sentence);
@@ -105,6 +151,18 @@ export function readByRule(input: ReadInput): Reading {
   if (bedrooms) add({ key: "bedrooms", value: toNumber(bedrooms.value), excerpt: bedrooms.excerpt });
   const bathrooms = find(text, new RegExp(`${NUMBER}\\s*[- ]?(?:bath(?:room)?s?|ba)\\b`, "i"));
   if (bathrooms) add({ key: "bathrooms", value: toNumber(bathrooms.value), excerpt: bathrooms.excerpt });
+  // "3 and 2", "2/1": bedrooms, then bathrooms, when that is what was asked or a home is described that way ("standard clean 3/2").
+  const pair = facts.some((fact) => fact.key === "bedrooms" || fact.key === "bathrooms")
+    ? null
+    : ((input.askedRooms ? new RegExp(`^\\s*(${NUMBER}\\s*(?:and|&|,|/|x|by)?\\s*${NUMBER})(?=\\s*(?:$|[.,!;]|plus\\b|with\\b|and\\b))`, "i").exec(text) : null) ??
+      /\b(?:clean(?:ing)?|house|home|apartment|apt|condo|place|a)\s+(([1-9])\s*\/\s*([1-9](?:\.5)?))(?![\d/])/i.exec(text) ??
+      /\b(([1-9])\s*\/\s*([1-9](?:\.5)?))\s+(?:house|home|apartment|apt|condo|place)\b/i.exec(text));
+  if (pair) {
+    add({ key: "bedrooms", value: toNumber(pair[2]), excerpt: clip(pair[1]) });
+    add({ key: "bathrooms", value: toNumber(pair[3]), excerpt: clip(pair[1]) });
+  }
+  // What is left once the rooms are read: "2/1" isn't February 1 as well.
+  const undated = pair ? text.replace(pair[1], " ") : text;
   const area = find(text, /(\d[\d,]{2,6})\s*(?:sq\.?\s*f(?:ee|oo)?t\.?|square\s*f(?:ee|oo)t|sqft|sf|m²|square met(?:er|re)s?)/i);
   if (area) add({ key: "area", value: toNumber(area.value), excerpt: area.excerpt });
   const beds = find(text, new RegExp(`${NUMBER}\\s*beds\\b(?!room)`, "i"));
@@ -118,7 +176,9 @@ export function readByRule(input: ReadInput): Reading {
   // A postal code: five digits standing alone, never part of a size or a phone number.
   const postal = /(?:^|[^\d,.$])(\d{5})(?:-\d{4})?(?!\s*(?:sq|sf|square|m²)|\d|,\d)/i.exec(text);
   if (postal) add({ key: "postalCode", value: postal[1], excerpt: clip(postal[0].replace(/^[^\d]/, "")) });
-  for (const row of SCHEDULE_WORDS) {
+  // "Weekly or every other week?" and "once or twice a month" haven't chosen one yet.
+  const weighing = /\bor\b/i.test(text) && (SCHEDULE_WORDS.filter((row) => row.pattern.test(text)).length > 1 || /\bonce or twice\b/i.test(text));
+  for (const row of weighing ? [] : SCHEDULE_WORDS) {
     const match = row.pattern.exec(text);
     if (match) {
       add({ key: "schedule", value: row.value, excerpt: clip(match[0]) });
@@ -130,19 +190,14 @@ export function readByRule(input: ReadInput): Reading {
     const option = requirement.options?.find((row) => new RegExp(`\\b${row.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text));
     if (option) add({ key: requirement.key, value: option.value, excerpt: clip(new RegExp(`\\b${option.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").exec(text)![0]) });
   }
-  const timing = sentenceWith(text, TIMING);
-  if (timing) add({ key: "timing", value: timing, excerpt: timing });
+  const timing = sentenceWith(undated, TIMING);
+  // "Give me till the weekend" is when they will decide, not when they want us.
+  if (timing && !stillDeciding(text)) add({ key: "timing", value: timing, excerpt: timing });
   const access = sentenceWith(text, ACCESS);
   if (access) add({ key: "access", value: access, excerpt: access });
 
   const open = input.lastAsked ? input.requirements.find((row) => row.key === input.lastAsked) : undefined;
   if (open && !facts.some((fact) => fact.key === open.key)) add(directAnswer(text, open));
-
-  const rooms = input.askedRooms && facts.length === 0 ? new RegExp(`^\\s*(${NUMBER}\\s*(?:and|&|,|/|x|by)?\\s*${NUMBER})\\s*[.!]?\\s*$`, "i").exec(text) : null;
-  if (rooms) {
-    add({ key: "bedrooms", value: toNumber(rooms[2]), excerpt: clip(rooms[1]) });
-    add({ key: "bathrooms", value: toNumber(rooms[3]), excerpt: clip(rooms[1]) });
-  }
 
   const questions = text
     .split(/(?<=[.!?\n])\s+/)
@@ -151,14 +206,15 @@ export function readByRule(input: ReadInput): Reading {
     .slice(0, 3);
 
   let intent: Reading["intent"] = facts.length > 0 ? "provide_info" : "other";
-  if (ALWAYS_ESCALATE.test(text)) intent = "complaint";
+  if (mustEscalate(text)) intent = "complaint";
   else if (OPT_OUT.test(text)) intent = "opt_out";
-  else if (DECLINE.test(text)) intent = "decline";
-  else if (DEFER.test(text) || (LATER.test(text) && !WANTS_A_VISIT.test(text))) intent = "defer";
-  else if (input.quoteOut && ACCEPT.test(text) && questions.length === 0) intent = "accept";
+  else if (declines(text)) intent = "decline";
+  else if ((DEFER.test(text) && !/\bstill (?:reading|looking|reviewing|going over)\b|\bsend (?:me|us)\b/i.test(text)) || (LATER.test(text) && !WANTS_A_VISIT.test(text))) intent = "defer";
+  else if (input.quoteOut && accepts(text) && questions.length === 0) intent = "accept";
   else if (questions.length > 0 || QUESTION.test(text)) intent = facts.length > 0 ? "provide_info" : "question";
 
-  return { intent, facts, questions, reader: "rules" };
+  const date = intent === "defer" && input.now !== undefined ? monthNamed(text, input.now) : null;
+  return { intent, facts, questions, ...(date ? { date } : {}), reader: "rules" };
 }
 
 const INTENTS: readonly Reading["intent"][] = ["provide_info", "question", "accept", "decline", "defer", "opt_out", "complaint", "other"];
@@ -197,8 +253,10 @@ export function checked(reading: Reading, input: ReadInput): Reading {
   }
   let intent: Reading["intent"] = INTENTS.includes(reading.intent) ? reading.intent : "other";
   // These two are never left to a reader's judgment: the words themselves decide.
-  if (ALWAYS_ESCALATE.test(input.text)) intent = "complaint";
+  if (mustEscalate(input.text)) intent = "complaint";
   else if (OPT_OUT.test(input.text)) intent = "opt_out";
+  // "Too expensive" about a quote is worth one question; it isn't a no yet (agent.ts asks it once).
+  else if (input.quoteOut && (pricePushback(input.text) || stillDeciding(input.text)) && intent !== "question") intent = facts.length > 0 ? "provide_info" : "other";
   if (intent === "accept" && !input.quoteOut) intent = facts.length > 0 ? "provide_info" : "other";
   const questions = (Array.isArray(reading.questions) ? reading.questions : []).filter((row): row is string => typeof row === "string" && row.trim() !== "").map(clip).slice(0, 3);
   const date = typeof reading.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(reading.date) ? reading.date : undefined;

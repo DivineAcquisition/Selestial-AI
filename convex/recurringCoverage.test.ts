@@ -10,6 +10,7 @@ import { collabEnv, HOUR, team, world, ZIP, type World } from "../tests/collabHa
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { recurringCoverage } from "./lib/dispatch/recurring";
+import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
 
 let restore: () => void;
 beforeEach(() => void (restore = collabEnv()));
@@ -64,4 +65,19 @@ it("still says a date isn't confirmed when there is more than it can read", asyn
   await team(s);
   await visits(s, await place(s, ELSEWHERE), 410, THURSDAY - 3 * HOUR, false);
   expect((await thursdays(s)).dates[0]).toMatchObject({ state: "unverified", why: "There was more on the schedule than one check reads, so this date isn't confirmed." });
+});
+
+it("keeps the travel time the Residential playbook sets for homes, as an offer for the visit would", async () => {
+  const s = await world();
+  const { maya } = await team(s);
+  // Maya's earlier visit ends 45 minutes before: enough on the company's own rules, not on the playbook's for homes.
+  await s.t.run(async (ctx) => {
+    const startsAt = THURSDAY - 2.75 * HOUR;
+    const jobId = await ctx.db.insert("jobs", { companyId: s.companyId, customerId: s.customerId, propertyId: s.propertyId, serviceType: "standard", scope: "A visit", requiredSkills: [], startsAt, endsAt: startsAt + 2 * HOUR, status: "scheduled", createdAt: Date.now() });
+    await ctx.db.insert("assignments", { companyId: s.companyId, jobId, cleanerId: maya, status: "accepted", scope: "A visit", payCents: 5000, offeredAt: Date.now(), respondBy: Date.now(), jobStartsAt: startsAt });
+  });
+  const check = () => s.t.run(async (ctx) => (await recurringCoverage(ctx, (await ctx.db.get(s.companyId))!, { postalCode: ZIP, propertyId: s.propertyId, skills: [], startDate: "2027-03-04", weekdays: [4], minute: 540, durationMinutes: 180, visits: 1, crew: 2, timezone: "America/New_York" })).options[0]!.dates[0]!);
+  expect(await check()).toMatchObject({ state: "covered" });
+  await s.t.run((ctx) => ctx.db.patch(s.companyId, { residentialPlaybook: { on: true, revision: 1, appliedAt: Date.now(), updatedAt: Date.now(), updatedBy: s.owner._id, ...RESIDENTIAL_PRESET } }));
+  expect(await check()).toMatchObject({ state: "short", short: 1, conflicts: [expect.objectContaining({ name: "Maya" })] });
 });

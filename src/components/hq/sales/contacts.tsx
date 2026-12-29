@@ -128,7 +128,7 @@ function NewContact({ open, onClose }: { open: boolean; onClose: () => void }) {
         >
           {duplicate ? (
             <div className="rounded-xl border border-info/35 bg-info/8 p-3 text-sm">
-              This person is already on record, so no second contact was made. The new source is noted on their record.{" "}
+              This person is already on record, so no second contact was made. The new source{form.note.trim() ? " and your note are" : " is"} on their record.{form.consentSms || form.consentEmail ? " Consent was not changed: record it there." : ""}{" "}
               <Link className="font-medium text-strong underline underline-offset-4" href={`/sales/contacts/${duplicate}`}>
                 Open their record
               </Link>

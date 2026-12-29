@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readByRule, withholdAccess } from "./read";
+import { checkedReading, readByRule, withholdAccess } from "./read";
 
 // Wednesday, November 25, 2026, 10:00 in Chicago.
 const NOW = Date.UTC(2026, 10, 25, 16, 0);
@@ -78,8 +78,19 @@ describe("Care's rules reader", () => {
     expect(read("I need to move Wednesday's cleaning").intents[0].ask.when).toBeUndefined();
     expect(read("I'd like to reschedule Friday for Monday").intents[0].ask).toMatchObject({ target: { weekday: 5 }, when: { weekday: 1 } });
     expect(read("Yes please").answer).toMatchObject({ yes: true });
+    expect(read("Not the whole plan, just Tuesday").answer).toMatchObject({ cancel: "skip_visit" });
+    expect(read("Don't cancel everything").answer?.cancel).toBeUndefined();
+    expect(read("Please don't cancel Friday")).toMatchObject({ intents: [], keeps: { declined: true, target: { weekday: 5 } } });
+    expect(read("Never mind, please cancel Friday").keeps).toBeUndefined();
     expect(read("Just that one visit").answer).toMatchObject({ cancel: "skip_visit" });
     expect(read("The whole plan").answer).toMatchObject({ cancel: "end_plan" });
     expect(read("Monday at 9am works").answer).toMatchObject({ weekday: 1, minute: 540 });
+  });
+
+  it("never cancels on a model's word alone", () => {
+    const text = "We won't be home on Friday";
+    const rules = read(text);
+    const model = { ...rules, intents: [{ category: "cancellation" as const, ask: {}, words: "won't be home on Friday" }], reader: "claude" };
+    expect(checkedReading(model, rules, text).intents).toEqual([]);
   });
 });

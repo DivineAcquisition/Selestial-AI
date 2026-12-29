@@ -476,6 +476,14 @@ function ReviewForm({ review, approvedBefore }: { review: Review; approvedBefore
             <Select value={d.escalationMemberId ?? null} emptyLabel="The Owner" disabled={!isOwner} options={review.members.map((row) => ({ value: row.id, label: row.name }))} onValueChange={(value) => set((next) => void (value ? (next.escalationMemberId = value) : delete next.escalationMemberId))} />
           </Field>
         </div>
+        {d.lines.includes("residential") ? (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Clean homes? Dispatch has a ready set of rules for them: a day-before check with each cleaner, a reminder, an &ldquo;on your way?&rdquo; and what happens when nobody arrives. See everything it would send first. Nothing changes until you turn it on.{" "}
+            <Link href="/app/agents/dispatch/playbook#homes" className="text-strong underline">
+              Look at the Residential playbook
+            </Link>
+          </p>
+        ) : null}
         {!review.support.inboxes.length ? (
           <p className="text-xs text-muted-foreground">
             Rather use your own inbox?{" "}

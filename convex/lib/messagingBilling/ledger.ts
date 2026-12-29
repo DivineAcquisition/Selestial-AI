@@ -66,6 +66,8 @@ const ACTIVITY: Partial<Record<Message["purpose"], string>> = {
   after_photos: "After-photo request to a cleaner",
   checklist_link: "Checklist link to a cleaner",
   check_in_nudge: "Check-in reminder to a cleaner",
+  reconfirm: "Reconfirmation request to a cleaner",
+  departure_check: "On-the-way question to a cleaner",
   offer_withdrawn: "Offer withdrawn notice to a cleaner",
   assignment_ended: "Assignment ended notice to a cleaner",
   application_invitation: "Application invitation",
@@ -88,6 +90,7 @@ const ACTIVITY: Partial<Record<Message["purpose"], string>> = {
   booking_confirmation: "Online booking confirmation",
   booking_request_received: "Online booking request received",
   booking_recovery: "Online booking reminder",
+  booking_code: "Code to use credit on a booking",
 };
 
 export function agentLabel(agent: string): string {

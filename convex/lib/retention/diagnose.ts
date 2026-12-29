@@ -14,6 +14,7 @@
  * always (the permission catalog's person-only list).
  */
 
+import { straightQuotes } from "../text";
 import type { Doc } from "../../_generated/dataModel";
 import { REGISTRY } from "../ai/registry";
 import { areasIn, cleanAreas, seriousReason } from "./cases";
@@ -46,7 +47,8 @@ const BILLING = /\b(charg\w*|invoice\w*|bill(?:ed|ing)?|overcharg\w*|refund\w*|p
 
 /** The customer's words, read by rule: which areas they name and what kind of problem they describe. */
 export function readWords(words: string | undefined): { areas: string[]; scheduling: boolean; billing: boolean } {
-  return { areas: areasIn(words), scheduling: SCHEDULING.test(words ?? ""), billing: BILLING.test(words ?? "") };
+  const plain = straightQuotes(words ?? "");
+  return { areas: areasIn(words), scheduling: SCHEDULING.test(plain), billing: BILLING.test(plain) };
 }
 
 /**

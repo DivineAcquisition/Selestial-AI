@@ -7,19 +7,18 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { settleRunCharge } from "../../intelligence/charging";
 import type { EndReason } from "../../lib/executionLifecycle";
-import { noteOutcome } from "../../lib/providerBreaker";
 import { postRunState } from "../chat/feed";
 import { afterRun } from "../collab/deliver";
 import { isSetupRun } from "../tools/configuration";
 import { giveUpOrRetry } from "./recover";
-import { MODEL_BREAKER } from "./takeover";
+import { noteModelFailure } from "./takeover";
 
 /** `reason`: why a stopped or failed run ended, for its lifecycle (lib/executionLifecycle.ts). */
 export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "done" | "failed" | "stopped", words: string, reason?: EndReason): Promise<void> {
   await ctx.db.patch(run._id, { status, ...(status === "done" ? { result: words.slice(0, 4000) } : { error: words.slice(0, 2000) }), ...(status !== "done" && reason ? { endReason: reason } : {}), finishedAt: Date.now() });
   // Only a run that finished its work is charged; any other end releases the hold. Safe to call twice.
   await settleRunCharge(ctx, run.executionId ?? null, status, { setupWork: status === "done" && (await isSetupRun(ctx, run)) });
-  if (status === "failed" && reason === "provider") await noteOutcome(ctx, MODEL_BREAKER, { ok: false, retryable: true, problem: words }, Date.now());
+  if (status === "failed" && reason === "provider") await noteModelFailure(ctx, words);
   await postRunState(ctx, run._id, status, words);
   // A failed run may go on by itself in a few minutes (recover.ts). A visit doesn't wait for that: whichever comes second finds the offer.
   if (status === "failed") await giveUpOrRetry(ctx, run, reason);

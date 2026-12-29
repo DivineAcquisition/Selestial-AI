@@ -65,6 +65,7 @@ export async function deskItem(ctx: QueryCtx, approval: Doc<"approvals">, now: n
       if (!job || !cleaner) return null;
       return { kind: "visit", cleaner: cleaner.name, customer: await customerName(job.customerId), service: job.serviceType, startsAt: job.startsAt, endsAt: job.endsAt, payCents: proposal.payCents, answerMinutes: proposal.respondWithinMinutes };
     }
+    case "ask_cleaner":
     case "send_reminder": {
       const assignment = await ours(proposal.assignmentId);
       const job = assignment ? await ours(assignment.jobId) : null;

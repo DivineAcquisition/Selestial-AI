@@ -96,6 +96,7 @@ export function OfferPage({ token }: { token: string }) {
         {offer.mustFinishBy ? <Row label="Must finish by">{offer.mustFinishBy}</Row> : null}
         {offer.place?.length ? <Row label="The place">{offer.place.join(" · ")}</Row> : null}
         <Row label="Area">{offer.area}</Row>
+        {offer.distance ? <Row label="Distance">{offer.distance.replace(/^a/, "A")}</Row> : null}
         <Row label="Your role">{offer.role}</Row>
         <Row label="Estimated pay">
           <span data-testid="pay">{offer.estimatedPay}</span>

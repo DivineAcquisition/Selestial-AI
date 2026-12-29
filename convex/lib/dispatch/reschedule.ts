@@ -14,9 +14,10 @@ import { queueMessage } from "../messaging/outbox";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { endAssignment } from "./assignmentState";
 import { jobAssignments, jobHistory } from "./facts";
-import { offerProblem, personRules, placeOffer, type OfferRequest } from "./offers";
+import { exactWindow, offerProblem, personRules, placeOffer, type OfferRequest } from "./offers";
 import { payFor } from "./pay";
 import { crewPayOf } from "./policy";
+import { forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
 import { endedSms, withdrawnSms } from "./sms";
 import { afterReschedule, jobApprovals } from "./workflow";
@@ -63,7 +64,7 @@ export async function planMove(ctx: QueryCtx | MutationCtx, company: Doc<"compan
   // After the move nobody holds a place, so each cleaner is checked against an empty crew.
   const ended = assignments.filter((row) => !ACTIVE_ASSIGNMENT.includes(row.status));
   const history = await jobHistory(ctx, moved, ended);
-  const window = dispatchSettings(company).offerWindowMinutes * MINUTE;
+  const window = dispatchSettings(await forVisit(ctx, company, job)).offerWindowMinutes * MINUTE;
   const respondBy = Math.min(now + window, move.startsAt);
 
   const names = new Map<string, Doc<"cleaners"> | null>();
@@ -151,10 +152,12 @@ export async function commitMove(ctx: MutationCtx, company: Doc<"companies">, jo
     data: { from: job.startsAt, to: move.startsAt, offersWithdrawn: plan.offersWithdrawn.length, askedAgain: plan.crew.filter((row) => row.outcome === "asked_again").length, placesReopened: plan.crew.filter((row) => row.outcome === "place_reopens").length, noticesNotSent: [...plan.offersWithdrawn.map((row) => row.assignmentId), ...plan.crew.filter((row) => row.outcome === "place_reopens").map((row) => row.assignmentId)].filter((id) => quiet.has(id)).length },
   });
 
+  const rules = await forVisit(ctx, company, moved);
+  const windowMinutes = exactWindow(dispatchSettings(rules).offerWindowMinutes, rules !== company);
   for (const member of plan.crew) {
     const request = requests.get(member.assignmentId);
     if (!request) continue;
-    await placeOffer(ctx, { ...request, job: moved }, actor, { movedFrom: job.startsAt }, { moved: true });
+    await placeOffer(ctx, { ...request, job: moved }, actor, { movedFrom: job.startsAt }, { moved: true, windowMinutes });
   }
   await afterReschedule(ctx, moved);
   return plan;

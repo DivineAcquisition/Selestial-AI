@@ -256,7 +256,10 @@ Found while inspecting: the worker's profile did not say their company's relatio
 - **The score** (`selestial.cleaners.score.v1`): reliability 50 points, punctuality 30, answering offers 20.
   Deterministic; each part's points are shown; a part with fewer than five records is left out and its points
   shared among the others, which the explanation says; with fewer than five accepted jobs there is no score
-  and the page says "Not enough history". It is not used to rank people or by Dispatch, and says so.
+  and the page says "Not enough history". It is not used to rank people or by Dispatch, and says so. Where an
+  Owner turned on the Residential playbook's weighted order, two of the records behind it (offers accepted, check-ins
+  on time) are one part of the order among cleaners who all qualify, and the page says that too
+  (`docs/dispatch/05-residential-playbook.md`).
 - **Disputes**: a manager or the cleaner (from their portal, about the whole record) flags a record; it is
   left out until someone other than whoever raised it (or the Owner) upholds or corrects it. The assignment
   itself is never changed. Raising the same dispute twice finds the first.
