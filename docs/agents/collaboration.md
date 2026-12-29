@@ -292,21 +292,22 @@ The last run, December 29, 2026, on four shared processors:
 | calm | 5 companies, 20 people ask Sales at once; some cancel, pause or click twice | 14 of 14. 20 of 20 right, each against its own company's schedule |
 | steps | 30 clients enter a company's own workflow that asks Marketing, which asks Dispatch, and waits | 16 of 16. Each next step once, and never before its answer |
 | volume | 2,000 clients, 200 cleaners, 8,000 visits, 8,000 past conversations | 9 of 9. Pages read in 0.1 to 0.3 seconds; the same request still answered exactly |
-| chaos | One model call in ten fails, the backend is killed twice, an Owner switches it off and on, the model is down for everyone | CHAOS_RESULT |
+| chaos | One model call in ten fails, the backend is killed twice, an Owner switches it off and on, the model is down for everyone | All 24 accounted for, twice: 21 to 23 right or cancelled as asked, the rest told plainly why not (Dispatch could not check during the outage; the Owner had it switched off when they asked). Every interrupted conversation went on by itself after the cleanup |
 
 In every phase: nothing sent, booked, quoted or approved; every credit held was charged once or released, on both sides; no shared work over its
 budget; no company saw another's.
 
 What it found, each fixed with a test: a run that ended because one write was turned away (`runtime/steady.ts`); an answer that waited five minutes
-for the sweep (`collab/again.ts`); an empty model reply taken for a finished answer (`runtime/loop.ts` `settleTurn`); recurring coverage that
+for the sweep (`collab/again.ts`); an empty model reply taken for a finished answer (`runtime/loop.ts` `settleTurn`); a person's answer lost with the run that
+had it when the model went down (`collab/deliver.ts` `keepAnswer`); recurring coverage that
 never answered for a company with ninety visits a day (`lib/dispatch/recurring.ts`); a page that loaded every agent to read a list.
 
 What to know about a real backend:
 
 - A worker killed in the middle is found after 15 minutes (`runtime/loop.ts` `sweep`, as before this work). The shared work then goes on by itself; a
   chat whose first message was cut off says so, and is sent again by the person.
-- A person's answer in the chat needs the model to pass it on. If the model is down at that moment the chat says it failed, and the question's own card
-  takes the answer without a model.
+- A person's answer in the chat needs the model to pass it on. If the model is down at that moment the run goes on by itself in a minute, then after five
+  and twenty; the question's own card takes an answer without a model at any time.
 - Every function of this product takes 0.1 to 0.35 seconds of processor time to load before it does anything, here. Convex allows a query or a
   mutation one second. Forty people asking in the same second passed that on this machine; nothing was lost, and some waited.
 
@@ -314,8 +315,11 @@ What to know about a real backend:
 
 Claude Sonnet 5.5 in every seat, on the acceptance request, with synthetic companies.
 
-- Asked as the Owner writes it, Sales usually looks at the schedule itself with Dispatch's own check and answers for one cleaner and for two. That
-  is the cheaper way to the same evidence ("Prefer deterministic lookups"), so it is left to do so. Told to ask Dispatch, it asks.
+Few runs, because each costs money: one as the Owner writes it, and more than ten told to ask Dispatch, of which three went all the way to an answer, each
+right for the crew it was given. The rest were cut short by this work's own fixes and by the account's credit.
+
+- Asked as the Owner writes it, Sales looked at the schedule itself with Dispatch's own check and answered for one cleaner and for two. That
+  is the cheaper way to the same evidence ("Prefer deterministic lookups"), so it is left to do so. Told to ask Dispatch, it asked every time.
 - It supposed a crew size nobody had given, and Fridays two cleaners can't cover came back as covered. `check_recurring_coverage` now wants to
   know where the size comes from, and won't answer another agent on a supposed one: the person is asked, once.
 - It answered while the person was answering. Their words had joined the run that was still talking, and it was told they had not

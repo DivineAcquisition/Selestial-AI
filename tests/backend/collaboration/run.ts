@@ -243,14 +243,14 @@ async function settled(companies: Company[], asked: Asked[], within: number): Pr
   for (const one of asked) {
     const row = byThread.get(one.threadId);
     const said = finals(await thread(one));
-    if (one.plan === "cancel") {
+    if (!said.length && !row && switchedOff.has(one.company.companyId)) reasons.push("asked while the Owner had it switched off: one way, as before");
+    else if (one.plan === "cancel") {
       if (row?.status !== "cancelled" || said.length) wrong.push(`cancelled, yet ${row?.status} with ${said.length} answers`);
       else right++;
     } else if (said.length === 1 && said[0].startsWith(one.company.answer) && row?.status === "resolved") right++;
     // Said plainly that it isn't known, and Dispatch really could not check: honest, and no figure was made up.
     else if (said.length === 1 && said[0].startsWith("I couldn't confirm") && requests.some((request) => request.conversationId === row?._id && request.state === "blocked")) reasons.push(`told it couldn't be confirmed: ${requests.find((request) => request.conversationId === row?._id && request.state === "blocked")!.closedWhy}`.slice(0, 160));
     else if (!said.length && row && ["needs_you", "resolved"].includes(String(row.status))) reasons.push(`${row.status}: ${String(row.outcome ?? "a person is told")}`.slice(0, 160));
-    else if (!said.length && !row && switchedOff.has(one.company.companyId)) reasons.push("asked while the Owner had it switched off: one way, as before");
     else wrong.push(`${said.length} answers, ${row?.status}: ${said[0]?.slice(0, 120) ?? ""} (wanted ${one.company.answer})`);
   }
   if (asked.length) check("every request has one right answer, a cancellation, or a named reason", wrong.length === 0, `${right} of ${asked.length} right${reasons.length ? `, ${reasons.length} with a reason (${[...new Set(reasons)].slice(0, 3).join(" | ")})` : ""}${wrong.length ? `; ${wrong.slice(0, 4).join(" | ")}` : ""}`);
