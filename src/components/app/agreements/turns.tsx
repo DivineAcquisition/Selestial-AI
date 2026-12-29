@@ -362,9 +362,13 @@ function OutToSign({ detail, open }: Turn) {
     if (signer.status === "signed") steps.push({ key: signer.email, icon: SignatureIcon, title: `${name} signed`, detail: on(signer.signedAt), done: true });
     else {
       if (signer.viewedAt) steps.push({ key: `${signer.email}:opened`, icon: OpenedMailIcon, title: `${name} opened it`, detail: on(signer.viewedAt), done: true });
-      steps.push({ key: signer.email, icon: PenIcon, title: `${name} signs`, detail: `by ${closes}`, done: false });
+      const ahead = signer.role === "company" && detail.signedAhead && standing.kind === "with_signer";
+      steps.push({ key: signer.email, icon: PenIcon, title: ahead ? `${name} signed ahead` : `${name} signs`, detail: ahead ? "added last" : `by ${closes}`, done: false });
     }
   }
+  // The company's signature was given ahead and no longer covers this one. No email goes out for it: it is signed from the person's own page.
+  const byHand = standing.kind === "your_signature" && detail.signedAhead;
+  const worker = detail.links.find((link) => link.table === "cleaners")?.recordId;
   const reminded = Boolean(request.lastReminderAt && now - request.lastReminderAt < DAY);
   const title = request.status === "queued" ? "On its way." : standing.kind === "your_signature" ? `${who ?? "Your side"} signs next.` : standing.opened ? `${who} opened it ${on(standing.opened)}.` : standing.reached ? `It's with ${who}.` : `Sent to ${who ?? "sign"}.`;
   return (
@@ -382,13 +386,19 @@ function OutToSign({ detail, open }: Turn) {
         </ul>
       )}
       {request.problem ? <Notice tone="warning">{request.problem}</Notice> : null}
+      {detail.signedAhead && people.some((signer) => signer.status === "bounced") ? <Notice>The email about it didn&apos;t arrive. It is on their onboarding page too, and they can sign it there.</Notice> : null}
       {!request.hashMatchesCurrent ? <Notice tone="warning">The words have changed since this was sent. They are signing version {request.version}.</Notice> : null}
       <FormError message={error} />
-      {detail.capabilities.canSend ? (
+      {byHand && worker ? <Choice icon={SignatureIcon} trace title="Sign it from their page" detail="What was signed ahead doesn't cover this one any more" href={`/app/cleaners/${worker}`} /> : null}
+      {detail.capabilities.canSend && byHand ? (
+        <Button variant="outline" size="lg" className="min-h-12 justify-self-start rounded-xl" onClick={() => open("back")}>
+          Take it back
+        </Button>
+      ) : detail.capabilities.canSend ? (
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" size="lg" className="min-h-12 flex-1 basis-48 rounded-xl text-base" loading={busy} disabled={reminded || request.status === "queued"} onClick={() => void run(() => remind({ companyId, agreementId: idOf(detail) }))}>
             {reminded ? <Check aria-hidden /> : <Bell aria-hidden />}
-            {reminded ? "Reminded today" : people.filter((signer) => signer.status !== "signed").length > 1 ? "Remind them" : `Remind ${who ?? "them"}`}
+            {reminded ? "Reminded today" : people.filter((signer) => signer.status !== "signed" && !(detail.signedAhead && signer.role === "company")).length > 1 ? "Remind them" : `Remind ${who ?? "them"}`}
           </Button>
           <Button variant="outline" size="lg" className="min-h-12 rounded-xl" onClick={() => open("back")}>
             Take it back
@@ -398,7 +408,7 @@ function OutToSign({ detail, open }: Turn) {
       <p className={plainText}>
         One reminder a day. Opened is not signed.
         {request.reminders ? ` ${many(request.reminders, "reminder")} sent, the last ${on(request.lastReminderAt)}.` : ""}
-        {standing.kind === "your_signature" ? " Their link is in their email." : ""}
+        {standing.kind === "your_signature" && !byHand ? " Their link is in their email." : ""}
       </p>
     </div>
   );

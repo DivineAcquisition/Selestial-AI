@@ -31,6 +31,8 @@ import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
 import { designedFollowUpEmail, inquiryReplyEmail, interviewInvitationEmail, interviewReminderEmail, partsFor, payReplyEmail } from "./words";
 import { notifyMembers } from "../notify/route";
+import { syncSearch } from "./match/search";
+import { isLive, routeOf } from "./match/route";
 
 export type Prepared = NonNullable<Doc<"recruiterFindings">["prepared"]>;
 
@@ -293,6 +295,8 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
 
   // 8. A decision that is a person's.
   if (application.stage === "application_submitted" || application.stage === "screening" || application.stage === "decision_pending") {
+    // On its role's hiring path the path says what happens next, and asks a person itself when it needs one.
+    if (isLive(await routeOf(ctx, application._id))) return null;
     return { ...base, kind: "decision_needed", headline: `${name} finished the ${need.title} application`, explanation: application.stage === "decision_pending" ? "The interview is done." : "Recruiter read it against the role's requirements. A person decides what happens next.", next: "Review it and decide: interview, hold, offer or decline.", status: "needs_attention" };
   }
   return null;
@@ -313,6 +317,12 @@ export async function openFinding(ctx: QueryCtx | MutationCtx, applicationId: Id
  * finding a person edited keeps their words as long as the facts are the same.
  */
 export async function refresh(ctx: MutationCtx, applicationId: Id<"applications">, now = Date.now()): Promise<Doc<"recruiterFindings"> | null> {
+  // Every change to an application comes through here, so this is where its search copy is kept in step.
+  await syncSearch(ctx, applicationId);
+  return refreshFinding(ctx, applicationId, now);
+}
+
+async function refreshFinding(ctx: MutationCtx, applicationId: Id<"applications">, now: number): Promise<Doc<"recruiterFindings"> | null> {
   const application = await ctx.db.get(applicationId);
   if (!application) return null;
   const derived = await derive(ctx, application, now);

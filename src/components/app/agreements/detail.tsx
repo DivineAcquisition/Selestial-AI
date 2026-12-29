@@ -87,7 +87,8 @@ function Agreement({ detail }: { detail: Detail }) {
   const download = () =>
     void run(async () => {
       const out = await exporter({ companyId, agreementId: detail.id, version: detail.version.version, format: "pdf" });
-      const signed = out.signatures.length ? `\n\n## Signed\n\n${out.signatures.map((row) => `${row.typedName}${row.typedName.trim() === row.name.trim() ? "" : ` (for ${row.name})`}, ${new Intl.DateTimeFormat("en-US", { timeZone: timezone, dateStyle: "long", timeStyle: "short" }).format(new Date(row.at))}`).join("\n\n")}` : "";
+      const time = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, dateStyle: "long", timeStyle: "short" }).format(new Date(at));
+      const signed = out.signatures.length ? `\n\n## Signed\n\n${out.signatures.map((row) => `${row.typedName}${row.typedName.trim() === row.name.trim() ? "" : ` (for ${row.name})`}, ${row.aheadAt ? `signed ahead on ${time(row.aheadAt)} and added on ${time(row.at)}` : time(row.at)}`).join("\n\n")}` : "";
       save(markdownToPdf(out.markdown + signed, { title: out.title, footer: out.footer }), `${out.title.replace(/[^\w.-]+/g, "-").slice(0, 60)}-v${out.version}.pdf`);
     });
   const ask = () =>

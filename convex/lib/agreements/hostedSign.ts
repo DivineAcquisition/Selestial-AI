@@ -13,6 +13,7 @@ import { recordEvent } from "../events";
 import { optionalText, text } from "../text";
 import { HOSTED } from "./signing";
 import { applyEvent, isOpen } from "./signingStore";
+import { signAhead } from "../recruiter/match/agreement";
 
 export const CONSENT = "I have read this agreement, I agree to its terms, and I intend my typed name below to be my electronic signature. I agree to sign electronically.";
 
@@ -44,6 +45,8 @@ export async function recordHostedSignature(
   await ctx.db.patch(r.link._id, { signature: { typedName: typed, at, hash: r.request.hash, version: r.request.version, consent: CONSENT, userAgent: optionalText(input.userAgent, "Browser", 300) } });
   const result = await applyEvent(ctx, HOSTED, { eventId: `signed:${r.link._id}`, requestId: r.request.providerRequestId, type: "signed", signerEmail: r.link.signerEmail, at });
   await recordEvent(ctx, { companyId: r.request.companyId, type: "agreement.signer_signed", actor: { kind: "system" }, subject: { table: "agreements", id: r.agreement._id }, data: { version: r.request.version, via: input.via === "worker_portal" ? "worker_portal" : HOSTED } });
-  if (result.completed) await ctx.scheduler.runAfter(0, internal.bookings.agreementChanged, { agreementId: r.agreement._id });
-  return { signed: true, already: false, completed: Boolean(result.completed) };
+  // An agreement the Owner approved and signed ahead gets the company's signature now that this person has signed.
+  const completed = Boolean(result.completed) || (await signAhead(ctx, r)).completed;
+  if (completed) await ctx.scheduler.runAfter(0, internal.bookings.agreementChanged, { agreementId: r.agreement._id });
+  return { signed: true, already: false, completed };
 }

@@ -720,11 +720,22 @@ async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: str
   const cleaner = id ? await ctx.db.get(id) : null;
   if (!cleaner || cleaner.companyId !== company._id) return { problem: "The worker is no longer in the record." };
   if (cleaner.status !== "ready") return { problem: "The worker isn't active any more, so the notice wasn't sent." };
-  const handoffs = await ctx.db
-    .query("onboardingHandoffs")
-    .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "complete"))
-    .take(500);
-  if (!handoffs.some((row) => row.cleanerId === cleaner._id)) return { problem: "Their onboarding isn't recorded as complete." };
+  const handoff = (await ctx.db.query("onboardingHandoffs").withIndex("by_cleaner", (q) => q.eq("cleanerId", cleaner._id)).order("desc").take(20)).find((row) => row.companyId === company._id && row.status === "complete");
+  if (!handoff) return { problem: "Their onboarding isn't recorded as complete." };
+  // Made active under a role's hiring path: said plainly, with where it was approved, never as if someone approved this person.
+  if (handoff.readyBy?.kind === "policy") {
+    return alertEmail({
+      ...c,
+      eyebrow: "Recruiter",
+      subject: `${cleaner.name} is active`,
+      heading: `${cleaner.name} finished onboarding and is active`,
+      body: `They met every requirement for ${handoff.terms.role}, accepted your approved offer and finished every check needed before work, so the hiring path you approved for the role made them active. Dispatch can now consider them for visits that match their availability, skills and service area. Payment and optional onboarding steps keep their own status on the record.`,
+      tone: "info",
+      note: "Being active doesn't guarantee work: Dispatch still checks each visit.",
+      button: { label: "Open their record", path: `/app/cleaners/${encodeURIComponent(cleaner._id)}` },
+      because: "notices about what your agents and team did are on",
+    });
+  }
   return alertEmail({
     ...c,
     eyebrow: "Team",

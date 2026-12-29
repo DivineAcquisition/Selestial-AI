@@ -99,6 +99,17 @@ export function visibleFields(fields: Field[], answers: Answers): Field[] {
 }
 
 const BUILTIN_LIMIT = 160;
+const HOURS_ENTRY = new RegExp(`^(?:${WEEKDAYS.join("|")}) (?:[01]\\d|2[0-3]):[0-5]\\d-(?:[01]\\d|2[0-3]):[0-5]\\d$`);
+const clockOf = (time: string) => {
+  const [hour, minute] = time.split(":").map(Number);
+  return `${hour % 12 === 0 ? 12 : hour % 12}${minute ? `:${String(minute).padStart(2, "0")}` : ""}${hour < 12 ? "am" : "pm"}`;
+};
+/** "Saturday 10:00-15:00" as a person reads it: "Saturday 10am to 3pm". Overnight says so. */
+export function hoursWords(entry: string): string {
+  if (!HOURS_ENTRY.test(entry)) return entry;
+  const [from, to] = [entry.slice(-11, -6), entry.slice(-5)];
+  return `${entry.slice(0, -12)} ${clockOf(from)} to ${clockOf(to)}${to <= from ? " the next day" : ""}`;
+}
 
 function clean(field: Field, value: Answer): Answer | undefined {
   switch (field.kind) {
@@ -121,6 +132,9 @@ function clean(field: Field, value: Answer): Answer | undefined {
     }
     case "date":
       return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined;
+    // Each entry is one stretch of one day, "Saturday 10:00-15:00". Anything else is dropped, never guessed at.
+    case "hours":
+      return Array.isArray(value) ? [...new Set(value.map(String).filter((entry) => HOURS_ENTRY.test(entry) && entry.slice(-11, -6) !== entry.slice(-5)))].sort((a, b) => WEEKDAYS.findIndex((day) => a.startsWith(day)) - WEEKDAYS.findIndex((day) => b.startsWith(day)) || a.localeCompare(b)).slice(0, 21) : undefined;
     case "address": {
       if (!Array.isArray(value)) return undefined;
       const parts = [0, 1, 2, 3].map((index) => oneLine(String(value[index] ?? ""), index === 0 ? 200 : 80));
@@ -195,6 +209,6 @@ export function withFiles(fields: Field[], answers: Answers, files: { field?: st
 export function answerWords(value: Answer | undefined, kind?: FieldKind): string {
   if (value === undefined) return "not answered";
   if (typeof value === "boolean") return kind === "consent" ? (value ? "Agreed" : "Did not agree") : value ? "Yes" : "No";
-  if (Array.isArray(value)) return value.length > 0 ? (kind === "address" ? value.filter(Boolean).join(", ") : value.join(", ")) : "none";
+  if (Array.isArray(value)) return value.length > 0 ? (kind === "address" ? value.filter(Boolean).join(", ") : kind === "hours" ? value.map(hoursWords).join("; ") : value.join(", ")) : "none";
   return String(value);
 }

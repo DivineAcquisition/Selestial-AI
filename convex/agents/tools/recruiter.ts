@@ -18,6 +18,9 @@ import { sendInformationRequest } from "../../lib/recruiter/screening";
 import { runTool, type ToolName } from "../../lib/recruiter/tools";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { footer } from "../../lib/recruiter/words";
+import { sendClarification } from "../../lib/recruiter/match/clarify";
+import { ASK_INPUT, askLines, toAsk } from "../../lib/chat/screeningTools";
+import type { ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
 import { claimedBy } from "../../lib/workflows/custom/claims";
 import { applicationOwnedBy } from "../../lib/workflows/ownership";
 import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
@@ -56,6 +59,8 @@ async function applicantSend(ctx: ToolCtx, applicationId: unknown, words: string
   return { summary: summary(applicant.name ?? "the applicant"), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "applications", application._id) };
 }
 
+/** `toAsk` reads the company and its records, and nothing of the conversation. */
+const asChat = (ctx: ToolCtx) => ctx as unknown as ChatToolCtx;
 const done = (carried: { ok: boolean; detail: string }) => (carried.ok ? { ok: true as const, summary: carried.detail } : { ok: false as const, why: carried.detail });
 
 export const RECRUITER_TOOLS: AgentTool[] = [
@@ -71,12 +76,12 @@ export const RECRUITER_TOOLS: AgentTool[] = [
     name: "score_applicant",
     agent: "recruiter",
     description:
-      "Score a submitted application against the role's configured requirements. Each result cites the applicant's own answer as evidence; missing and contradictory answers are listed. Recommends a next step; a person decides.",
+      "Check a submitted application against the role's configured requirements. Each result cites the applicant's own answer as evidence; missing and contradictory answers are listed. \"match\" is its result under the role's approved screening: requirements first, then how much of what is preferred is met, or a range while an answer is missing. When match.configured is false there is no score: say so, and never give or estimate one. When match.stale is true, say it is out of date. A person decides; nobody is turned down on a result.",
     risk: "internal_write",
     input: applicationInput,
     async execute(ctx, args) {
       const result = await runTool(ctx, ctx.company, "evaluate_configured_criteria", { applicationId: args.applicationId as Id<"applications"> });
-      return result.outcome === "refused" ? { ok: false, why: String(result.result.why) } : { ok: true, summary: "Scored against the requirements.", result: result.result };
+      return result.outcome === "refused" ? { ok: false, why: String(result.result.why) } : { ok: true, summary: "Checked against the requirements.", result: result.result };
     },
   }),
 
@@ -90,6 +95,34 @@ export const RECRUITER_TOOLS: AgentTool[] = [
     review: (ctx, args) => applicantSend(ctx, args.applicationId, [String(args.question)], (name) => `Email ${name} this question: "${String(args.question).slice(0, 300)}"`),
     async execute(ctx, args) {
       return done(await sendInformationRequest(ctx, args.applicationId as Id<"applications">, String(args.question), RECRUITER));
+    },
+  }),
+
+  defineTool({
+    name: "ask_for_missing_answers",
+    agent: "recruiter",
+    description:
+      "Email several applicants the role's approved question for whatever is missing from their application, each with their own link to answer it. Name the role, and the days and hours when it's about a shift. A person approves the exact people and words first. Nobody is asked twice for the same thing. For one applicant with a question of your own, use send_screening_question.",
+    risk: "external_send",
+    action: "recruiter.acknowledge_and_collect",
+    input: { type: "object", properties: ASK_INPUT },
+    async review(ctx, args) {
+      const told = await toAsk(asChat(ctx), args);
+      if ("why" in told) return refuse("Ask for missing answers", told.why);
+      if (!told.include.length) return refuse("Ask for missing answers", told.exclude.length ? `Nobody to ask now. ${told.exclude.slice(0, 5).map((row) => `${row.name}: ${row.why}`).join(" ")}` : "Nobody is missing that.");
+      return { summary: `Ask ${told.include.length} applicant${told.include.length === 1 ? "" : "s"} for what's missing. ${askLines(told).join(" ")}`.slice(0, 1500), propose: "Writing to several applicants at once is a person's decision.", bindsTo: told.binds };
+    },
+    async execute(ctx, args) {
+      const told = await toAsk(asChat(ctx), args);
+      if ("why" in told) return { ok: false, why: told.why };
+      let sent = 0;
+      const not: string[] = [];
+      for (const row of told.include) {
+        const carried = await sendClarification(ctx, row.application._id, row.fields, row.question, RECRUITER);
+        if (carried.ok) sent += 1;
+        else not.push(`${row.name}: ${carried.detail}`);
+      }
+      return { ok: true, summary: `Asked ${sent} applicant${sent === 1 ? "" : "s"} for what's missing`, result: { handedToEmail: sent, notAsked: not, leftOut: told.exclude } };
     },
   }),
 

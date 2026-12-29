@@ -78,8 +78,8 @@ export function signingsFor(detail: Detail, timezone: string): Signing[] {
   if (request)
     return [...request.signers].sort((a, b) => Number(b.role === "company") - Number(a.role === "company")).map((signer) => ({
       name: signer.name,
-      state: signer.status === "signed" ? "signed" : signer.status === "bounced" ? "lost" : signer.name === detail.standing.who ? "next" : "open",
-      note: signer.signedAt ? happened(signer.signedAt, detail.today, timezone) : signer.status === "bounced" ? "never arrived" : signer.viewedAt ? `opened ${happened(signer.viewedAt, detail.today, timezone)}` : undefined,
+      state: signer.status === "signed" ? "signed" : signer.status === "bounced" && !detail.signedAhead ? "lost" : signer.name === detail.standing.who ? "next" : "open",
+      note: signer.signedAt ? happened(signer.signedAt, detail.today, timezone) : signer.role === "company" && detail.signedAhead ? "signed ahead, added last" : signer.status === "bounced" ? (detail.signedAhead ? "on their onboarding page" : "never arrived") : signer.viewedAt ? `opened ${happened(signer.viewedAt, detail.today, timezone)}` : undefined,
     }));
   return detail.parties.filter((party) => party.signer).map((party, index) => ({ name: party.name, state: detail.workflow === "approved" && index === 0 ? "next" : "open" }));
 }

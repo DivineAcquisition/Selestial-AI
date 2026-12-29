@@ -11,7 +11,7 @@ import { addDays, lifecycleStatus } from "./store";
 export const RENEWAL_WINDOW_DAYS = 60;
 
 type Signer = Doc<"agreementSignatureRequests">["signers"][number];
-type Subject = Pick<Doc<"agreements">, "workflow" | "provenance" | "lifecycle" | "terms" | "archivedAt">;
+type Subject = Pick<Doc<"agreements">, "workflow" | "provenance" | "lifecycle" | "terms" | "archivedAt" | "standing">;
 
 export type StandingKind =
   | "put_away"
@@ -105,7 +105,8 @@ export function standingOf(agreement: Subject, input: { today: string; answers: 
       return say("signing_expired");
     case "sent":
     case "partially_signed": {
-      const lost = signers?.find((s) => s.status === "bounced");
+      // One Recruiter sent under the Owner's approval is on the worker's onboarding page too: a lost email isn't what stops it.
+      const lost = agreement.standing ? undefined : signers?.find((s) => s.status === "bounced");
       if (lost) return say("not_arrived", { who: lost.name });
       const waiting = signers?.filter((s) => s.status !== "signed") ?? [];
       // A client who has it is who to say; the company's own signature is only what is missing when nobody else's is.

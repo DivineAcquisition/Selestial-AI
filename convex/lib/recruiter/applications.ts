@@ -14,6 +14,7 @@ import { revokeApplicationLinks } from "./links";
 import { ACTIVE_STAGES, STAGE_CHANGES, type ClosureReason, type Stage } from "./schema";
 import { DAY, recruiterSettings } from "./settings";
 import { refresh } from "./findings";
+import { lookAgain } from "./match/route";
 
 export const RECRUITER: Actor = { kind: "agent", agent: "recruiter" };
 export const SYSTEM: Actor = { kind: "system" };
@@ -83,7 +84,7 @@ export async function settleTask(ctx: MutationCtx, application: Pick<Doc<"applic
   if (task) await setTaskState(ctx, task, "done", { outcome: outcome.slice(0, 1000), closedAt: Date.now() }, actor);
 }
 
-const TASK_KINDS = ["contact", "role", "invitation", "reply", "review", "interview", "decision", "delivery", "duplicate"] as const;
+const TASK_KINDS = ["contact", "role", "invitation", "reply", "review", "interview", "decision", "delivery", "duplicate", "route"] as const;
 
 async function endWork(ctx: MutationCtx, application: Doc<"applications">, outcome: string, actor: Actor) {
   for (const what of TASK_KINDS) await settleTask(ctx, application, what, outcome, actor);
@@ -121,9 +122,11 @@ export async function closeApplication(ctx: MutationCtx, application: Doc<"appli
   await setStage(ctx, application, "closed", actor, {
     nextAction: undefined,
     questionSince: undefined,
+    hold: undefined,
     closure: { reason, note: options.note, by: options.by, at: Date.now() },
     retainUntil: reason === "hired" ? undefined : await retainUntil(ctx, application.companyId),
   });
+  await lookAgain(ctx, application._id);
 }
 
 /** The applicant took themselves out. Nothing more is sent. */
@@ -131,7 +134,8 @@ export async function withdrawApplication(ctx: MutationCtx, application: Doc<"ap
   if (!isActive(application)) return;
   await endWork(ctx, application, `The applicant withdrew (${how}).`, actor);
   await endOnboarding(ctx, application, actor);
-  await setStage(ctx, application, "withdrawn", actor, { nextAction: undefined, questionSince: undefined, retainUntil: await retainUntil(ctx, application.companyId) });
+  await setStage(ctx, application, "withdrawn", actor, { nextAction: undefined, questionSince: undefined, hold: undefined, retainUntil: await retainUntil(ctx, application.companyId) });
+  await lookAgain(ctx, application._id);
 }
 
 /**

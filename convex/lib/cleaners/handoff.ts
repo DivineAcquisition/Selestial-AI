@@ -15,6 +15,7 @@ import { applyTemplate } from "./enroll";
 import { companyDefinitions } from "./records";
 import type { Engagement } from "./schema";
 import { assertRoom } from "../subscriptions/limits";
+import { onboardingMoved } from "../recruiter/match/route";
 
 /** Read from the record (weekly hours, areas), never ticked by hand. They stay in the Cleaners profile. */
 const FROM_RECORD_ONLY = ["availability", "service_areas"];
@@ -101,12 +102,15 @@ export async function presentForApproval(ctx: MutationCtx, handoff: Doc<"onboard
 /** A review in Cleaners shows on Recruiter's handoff at once. */
 export async function syncHandoffRequirement(ctx: MutationCtx, cleaner: Doc<"cleaners">, key: string, done: boolean, actor: Actor, note?: string): Promise<void> {
   const handoff = await openHandoffFor(ctx, cleaner.companyId, cleaner._id);
+  // A step on the record and not on the hiring checklist can still be the last thing the hiring path was waiting for.
+  await onboardingMoved(ctx, cleaner);
   if (!handoff || !handoff.requirements.some((row) => row.key === key)) return;
   const memberId = actor.kind === "member" ? actor.memberId : undefined;
   const requirements = handoff.requirements.map((row) => (row.key === key ? { ...row, status: done ? ("done" as const) : ("outstanding" as const), note: note?.slice(0, 500), recordedBy: memberId, at: Date.now() } : row));
   await ctx.db.patch(handoff._id, { requirements, nextAction: nextActionOf(requirements) });
   await presentForApproval(ctx, { ...handoff, requirements }, actor);
 }
+
 
 /**
  * A step recorded in Recruiter's onboarding queue is recorded on the cleaner too, by the same rule: the person

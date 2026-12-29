@@ -22,7 +22,7 @@ import { startingState } from "../messaging/planning";
 import { authorityFor } from "../authority";
 import { currentPermission } from "../compliance/permissions";
 
-export type CleanerPurpose = "portal_invitation" | "onboarding_reminder" | "availability_check" | "idle_check_in" | "verification_code";
+export type CleanerPurpose = "portal_invitation" | "onboarding_reminder" | "availability_check" | "idle_check_in" | "verification_code" | "worker_welcome";
 
 export type PlannedCleanerMessage = {
   company: Doc<"companies">;

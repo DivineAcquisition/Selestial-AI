@@ -318,6 +318,8 @@ export const get = companyQuery({
       reviewNotes: reviewNotes(flags, state ?? undefined, current.terms),
       legalNotice: LEGAL_NOTICE,
       engagementMismatch,
+      /** The Owner signed the company's side ahead (lib/recruiter/match/agreement.ts): it is added after the other person signs, and nobody is asked for it. */
+      signedAhead: agreement.standing !== undefined && ["sent", "partially_signed"].includes(agreement.workflow),
       /** What a signer wrote when they said no, on Selestial's own signing. */
       declineReason: requests[0]?.status === "declined" ? ((await ctx.db.query("agreementSigningLinks").withIndex("by_company_request", (q) => q.eq("companyId", ctx.companyId).eq("requestId", requests[0]._id)).take(20)).find((link) => link.declined)?.declined?.reason ?? null) : null,
       /** Today on the company's calendar, so the page counts days as the server does. */
@@ -362,12 +364,12 @@ export const exportVersion = companyMutation({
     // (platform review P3-056).
     const status = agreement.workflow === "signed" && row.version === agreement.signedVersion ? "Signed" : (agreement.workflow === "signed" || agreement.workflow === "approved") && row.version === agreement.approvedVersion ? "Approved draft" : "Draft";
     // Selestial's own signing keeps no separate signed file: the copy is this exact text with each recorded signature under it.
-    const signatures: { name: string; typedName: string; at: number }[] = [];
+    const signatures: { name: string; typedName: string; at: number; /** When it was typed, for one given ahead and added here at `at`. */ aheadAt: number | null }[] = [];
     if (status === "Signed" && agreement.provenance === "provider_signed") {
       const requests = await ctx.db.query("agreementSignatureRequests").withIndex("by_company_agreement", (q) => q.eq("companyId", ctx.companyId).eq("agreementId", agreement._id)).order("desc").take(20);
       const done = requests.find((request) => request.status === "completed" && request.version === row.version && request.hash === row.hash);
       const links = done ? await ctx.db.query("agreementSigningLinks").withIndex("by_company_request", (q) => q.eq("companyId", ctx.companyId).eq("requestId", done._id)).take(20) : [];
-      for (const link of links) if (link.signature && link.signature.hash === row.hash) signatures.push({ name: link.signerName, typedName: link.signature.typedName, at: link.signature.at });
+      for (const link of links) if (link.signature && link.signature.hash === row.hash) signatures.push({ name: link.signerName, typedName: link.signature.typedName, at: link.signature.at, aheadAt: link.signature.standing?.approvedAt ?? null });
     }
     return { title: agreement.title, markdown: row.markdown, version: row.version, hash: row.hash, footer: `${agreement.title} | version ${row.version} | ${status} | ${row.hash.slice(0, 12)}`, signedByProvider: agreement.provenance === "provider_signed", signatures };
   },

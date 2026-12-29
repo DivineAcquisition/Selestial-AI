@@ -13,7 +13,7 @@ import { owned } from "./lib/access";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { isOwner } from "./lib/roles";
+import { isManager, isOwner } from "./lib/roles";
 import { setPermission } from "./lib/compliance/permissions";
 import { grantApplicationEmail, stopContact } from "./lib/recruiter/consent";
 import { applicantsByEmail, askPerson, closeApplication, currentApplicant, isActive, setNextAction, setStage, settleTask, withdrawApplication } from "./lib/recruiter/applications";
@@ -35,6 +35,8 @@ import { latestScreening, sendInformationRequest, runScreening } from "./lib/rec
 import { DAY } from "./lib/recruiter/settings";
 import { email, optionalText, text } from "./lib/text";
 import { refresh } from "./lib/recruiter/findings";
+import { latestEvaluation, evidenceOf, isStale, matchingOn } from "./lib/recruiter/match/store";
+import { leaveRoute, lookAgain, routeOf } from "./lib/recruiter/match/route";
 import { resolveContactTo } from "./lib/recruiter/contactResolve";
 import { fileStatus, fileUrl, gateOf, STATUS_WORDS } from "./lib/files/intake";
 
@@ -100,6 +102,12 @@ export const get = companyQuery({
     const offers = await ctx.db.query("hiringOffers").withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId).eq("applicationId", application._id)).take(20);
     const handoff = await ctx.db.query("onboardingHandoffs").withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId).eq("applicationId", application._id)).first();
     const decisions = await ctx.db.query("hiringDecisions").withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId).eq("applicationId", application._id)).take(50);
+    const evaluation = await latestEvaluation(ctx, application);
+    const evaluations = await ctx.db.query("matchEvaluations").withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId).eq("applicationId", application._id)).order("desc").take(20);
+    const evidence = evaluation ? await evidenceOf(ctx, application) : [];
+    const route = await routeOf(ctx, application._id);
+    const people = new Map<string, string>();
+    for (const id of [application.hold?.assigneeId, ...evidence.map((entry) => entry.by), ...evaluations.map((entry) => entry.by)]) if (id && !people.has(id)) people.set(id, (await ctx.db.get(id))?.name ?? "A former member");
     const conversation = [
       // What is recorded about a sent message is what the provider reported. Nothing says an applicant opened or read anything.
       ...outbound.map((message) => ({ direction: "out" as const, at: message.queuedAt, purpose: message.purpose, channel: message.channel ?? "sms", subject: message.subject ?? null, status: message.status, sentAt: message.sentAt ?? null, deliveredAt: message.deliveredAt ?? null, bouncedAt: message.bouncedAt ?? null, problem: message.problem ?? null })),
@@ -107,6 +115,8 @@ export const get = companyQuery({
     ].sort((a, b) => a.at - b.at);
     return {
       ...(await row(ctx, application)),
+      /** Whether this company screens by rules: the guided call, holds with a day, and looking again come with it. */
+      byRules: matchingOn(ctx.company),
       applicant: applicant ? { name: applicant.name ?? null, email: applicant.email ?? null, phone: applicant.phone ?? null, location: applicant.location ?? null, mayBeTexted: applicant.smsConsent !== undefined, doNotContact: applicant.doNotContact ?? null, possibleDuplicateOf: applicant.possibleDuplicateOf ?? null } : null,
       contactEvidence: application.contact.evidence,
       facts: application.facts,
@@ -120,6 +130,19 @@ export const get = companyQuery({
       conversation,
       remindersSent: application.followUpsSent,
       screening,
+      /** Screening by the role's approved rules, where it has them: what stands, each earlier result, and what was learned since. */
+      match: evaluation
+        ? {
+            // Why something was recorded or set aside is what a caller wrote down: for Owners and Managers, like the calls themselves.
+            current: { ...evaluation, reason: isManager(ctx.role) ? evaluation.reason : undefined, stale: isStale(evaluation, application, session) },
+            history: evaluations.map((entry) => ({ at: entry.at, rubricVersion: entry.rubricVersion, trigger: entry.trigger, low: entry.low, high: entry.high, standing: entry.standing, reason: isManager(ctx.role) ? (entry.reason ?? null) : null, by: entry.by ? (people.get(entry.by) ?? null) : null })),
+            evidence: evidence.map((entry) => ({ evidenceId: entry._id, kind: entry.kind, key: entry.key, value: entry.value ?? null, outcome: entry.outcome ?? null, source: entry.source, note: isManager(ctx.role) ? (entry.note ?? null) : null, settled: entry.settled ? { stands: entry.settled.stands, reason: isManager(ctx.role) ? entry.settled.reason : null, at: entry.settled.at } : null, by: entry.by ? (people.get(entry.by) ?? null) : null, at: entry.at, replaced: entry.replacedAt !== undefined })),
+          }
+        : null,
+      /** Where they are on the role's automatic hiring path, if they are on it. */
+      route: route ? { state: route.state, what: route.what, blocker: route.blocker ?? null, who: route.who, code: route.code ?? null, paused: route.pausedAt !== undefined, checkedAt: route.checkedAt, nextCheckAt: route.nextCheckAt, policyVersion: route.policyVersion } : null,
+      hold: application.hold ? { ...application.hold, assignee: people.get(application.hold.assigneeId) ?? null } : null,
+      reopenedFrom: application.reopenedFrom ?? null,
       interviews,
       // Pay is the Owner's to see here as on the offers board and onboarding queue (platform review P2-034).
       offers: isOwner(ctx.role) ? offers : offers.map((offer) => ({ ...offer, terms: withoutPay(offer.terms) })),
@@ -262,6 +285,7 @@ export const handBack = managerMutation({
     await ctx.db.patch(application._id, { withPersonSince: undefined });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "application.handed_back", actor: byMember(ctx), subject: { table: "applications", id: application._id } });
     await routeApplication(ctx, application._id);
+    await lookAgain(ctx, application._id);
     return null;
   },
 });
@@ -411,6 +435,7 @@ export const markReplyAnswered = companyMutation({
     await settleTask(ctx, application, "reply", `${ctx.member.name} answered the applicant.`, byMember(ctx));
     await recordEvent(ctx, { companyId: ctx.companyId, type: "application.reply_answered", actor: byMember(ctx), subject: { table: "applications", id: application._id } });
     await refresh(ctx, application._id);
+    await lookAgain(ctx, application._id);
     return null;
   },
 });
@@ -444,7 +469,18 @@ export const rescreen = managerMutation({
  * the application waits for an offer to be drafted and approved. Hold: it waits for you. Reject: it is
  * closed for the reason you give, and the applicant is told only if you say so.
  */
-type DecisionArgs = { decision: "interview" | "hold" | "offer" | "reject"; reason?: string; rejectReason?: "requirement_not_met" | "not_selected" | "no_response" | "other"; tellApplicant?: boolean };
+type HoldArgs = { dueAt?: number; missing?: string; assigneeId?: Id<"members">; waitlist?: { scope: "role" | "capacity" | "area"; area?: string; mayReconnect: boolean } };
+type DecisionArgs = { decision: "interview" | "hold" | "offer" | "reject"; reason?: string; rejectReason?: "requirement_not_met" | "not_selected" | "no_response" | "other"; tellApplicant?: boolean; hold?: HoldArgs };
+
+const holdArgs = v.object({
+  /** When to look again. Seven days from now when left out. */
+  dueAt: v.optional(v.number()),
+  /** Exactly what they or you still owe, for example "Sunday hours". */
+  missing: v.optional(v.string()),
+  assigneeId: v.optional(v.id("members")),
+  /** A place for later rather than a question now. `mayReconnect`: they said you may get back in touch. */
+  waitlist: v.optional(v.object({ scope: v.union(v.literal("role"), v.literal("capacity"), v.literal("area")), area: v.optional(v.string()), mayReconnect: v.boolean() })),
+});
 
 export const decide = managerMutation({
   args: {
@@ -453,11 +489,12 @@ export const decide = managerMutation({
     reason: v.optional(v.string()),
     rejectReason: v.optional(v.union(v.literal("requirement_not_met"), v.literal("not_selected"), v.literal("no_response"), v.literal("other"))),
     tellApplicant: v.optional(v.boolean()),
+    hold: v.optional(holdArgs),
   },
   handler: async (ctx, args) => decideOn(ctx, await owned(ctx, args.applicationId), args),
 });
 
-async function decideOn(ctx: MutationCtx & MemberAccess, application: Doc<"applications">, args: DecisionArgs): Promise<null> {
+export async function decideOn(ctx: MutationCtx & MemberAccess, application: Doc<"applications">, args: DecisionArgs): Promise<null> {
   {
     const reviewable: Stage[] = ["screening", "interview", "decision_pending"];
     if (!reviewable.includes(application.stage)) throw userError("A decision is made on an application that has been submitted and screened.");
@@ -469,6 +506,10 @@ async function decideOn(ctx: MutationCtx & MemberAccess, application: Doc<"appli
     await recordEvent(ctx, { companyId: ctx.companyId, type: `application.decided_${args.decision}`, actor, subject: { table: "applications", id: application._id } });
     await settleTask(ctx, application, "review", `${ctx.member.name} decided: ${args.decision}.`, actor);
     await settleTask(ctx, application, "decision", `${ctx.member.name} decided: ${args.decision}.`, actor);
+    // A person decided, so the role's automatic path is done with this one. An offer made by hand goes on to the same
+    // onboarding, so there the path only waits (lib/recruiter/match/route.ts).
+    if (args.decision !== "offer") await leaveRoute(ctx, application, `${ctx.member.name} decided: ${args.decision}.`);
+    if (args.decision !== "hold" && application.hold) await ctx.db.patch(application._id, { hold: undefined });
 
     if (args.decision === "reject") {
       await closeApplication(ctx, application, args.rejectReason ?? "not_selected", actor, { note: reason, by: ctx.member._id });
@@ -476,7 +517,20 @@ async function decideOn(ctx: MutationCtx & MemberAccess, application: Doc<"appli
       return null;
     }
     if (args.decision === "hold") {
-      await setNextAction(ctx, application, { what: `On hold: ${reason}`, by: "owner", dueAt: Date.now() + 7 * DAY });
+      const input = args.hold ?? {};
+      const now = Date.now();
+      const dueAt = input.dueAt ?? now + 7 * DAY;
+      if (!Number.isFinite(dueAt) || dueAt <= now || dueAt > now + 366 * DAY) throw userError("Choose a day in the next year to look at this again.");
+      const assignee = input.assigneeId ? await owned(ctx, input.assigneeId) : ctx.member;
+      if (assignee.status !== "active") throw userError("That person is not an active member.");
+      const missing = optionalText(input.missing, "What is missing", 300);
+      const area = optionalText(input.waitlist?.area, "The area", 80);
+      if (input.waitlist?.scope === "area" && !area) throw userError("Name the area they are waiting for.");
+      await ctx.db.patch(application._id, {
+        hold: { kind: input.waitlist ? "waitlist" : "hold", reason: reason!, ...(missing ? { missing } : {}), dueAt, assigneeId: assignee._id, ...(input.waitlist ? { scope: input.waitlist.scope, mayReconnect: input.waitlist.mayReconnect, ...(area ? { area } : {}) } : {}), by: ctx.member._id, at: now },
+      });
+      const who = assignee._id === ctx.member._id ? "" : ` ${assignee.name} looks at it then.`;
+      await setNextAction(ctx, (await ctx.db.get(application._id))!, { what: input.waitlist ? `On the waitlist: ${reason}` : `On hold: ${reason}${missing ? ` Waiting for: ${missing}.` : ""}${who}`, by: "owner", dueAt });
       return null;
     }
     if (args.decision === "interview") {
@@ -491,6 +545,60 @@ async function decideOn(ctx: MutationCtx & MemberAccess, application: Doc<"appli
     return null;
   }
 }
+
+/** Takes someone off hold or the waitlist, for a person to look at again. Nothing is sent. */
+export const releaseHold = managerMutation({
+  args: { applicationId: v.id("applications"), note: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const application = await owned(ctx, args.applicationId);
+    if (!application.hold) return null;
+    if (!isActive(application)) throw userError("This application has ended.");
+    const note = optionalText(args.note, "The note", 300);
+    await ctx.db.patch(application._id, { hold: undefined });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "application.hold_released", actor: byMember(ctx), subject: { table: "applications", id: application._id }, data: { was: application.hold.kind } });
+    await setNextAction(ctx, (await ctx.db.get(application._id))!, { what: note ?? "Off hold. Decide the next step", by: "owner", dueAt: Date.now() + 2 * DAY });
+    return null;
+  },
+});
+
+/**
+ * Looks at a closed application again, as a new one that names it. The earlier application, its decision and its reason
+ * stay exactly as they were, and none of its links open again. Never for someone who withdrew, asked not to be
+ * contacted, or whose details were removed: only they can start again.
+ */
+export const reopen = managerMutation({
+  args: { applicationId: v.id("applications"), reason: v.string() },
+  handler: async (ctx, args) => {
+    const application = await owned(ctx, args.applicationId);
+    const applicant = await ctx.db.get(application.applicantId);
+    const need = application.needId ? await ctx.db.get(application.needId) : null;
+    const reason = text(args.reason, "The reason", 500);
+    if (application.redactedAt || !applicant || applicant.redactedAt) throw userError("This applicant's details were removed, so there is nothing to look at again.");
+    if (application.stage === "withdrawn") throw userError("They withdrew. If they want to apply again, send them the role's application link.");
+    if (application.stage !== "closed") throw userError("Only a closed application can be looked at again.");
+    if (application.closure?.reason === "hired") throw userError("They were hired. Their worker record is in Cleaners.");
+    if (applicant.doNotContact) throw userError("They asked not to be contacted. Record that they changed their mind first, if they did.");
+    if (!need || need.status === "closed") throw userError("That role is closed. Open it, or add them to another role.");
+    const theirs = await ctx.db.query("applications").withIndex("by_company_applicant", (q) => q.eq("companyId", ctx.companyId).eq("applicantId", applicant._id)).take(50);
+    const open = theirs.find((other) => other.needId === need._id && isActive(other));
+    if (open) return { applicationId: open._id, already: true };
+    const now = Date.now();
+    const session = await ctx.db.query("formSessions").withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId).eq("applicationId", application._id)).first();
+    const newId = await ctx.db.insert("applications", {
+      companyId: ctx.companyId, applicantId: applicant._id, needId: need._id, roleSeen: application.roleSeen, source: application.source, appliedAt: now,
+      stage: session?.submittedAt ? "application_submitted" : "received",
+      contact: application.contact, facts: application.facts, reopenedFrom: application._id, followUpsSent: 0,
+      ...(session?.submittedAt ? { formStartedAt: session.startedAt, submittedAt: session.submittedAt } : {}),
+      createdAt: now,
+    });
+    // What they submitted comes along as they submitted it, on the same form and rules.
+    if (session?.submittedAt) await ctx.db.insert("formSessions", { companyId: ctx.companyId, applicationId: newId, answers: session.answers, ...(session.form ? { form: session.form } : {}), ...(session.rubric !== undefined ? { rubric: session.rubric } : {}), startedAt: session.startedAt, savedAt: now, submittedAt: session.submittedAt });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "application.reopened", actor: byMember(ctx), subject: { table: "applications", id: newId }, data: { from: application._id, reason } });
+    if (session?.submittedAt) await runScreening(ctx, newId);
+    else await routeApplication(ctx, newId);
+    return { applicationId: newId, already: false };
+  },
+});
 
 /**
  * A card moved on the pipeline board (lib/recruiter/board.ts). Each move is the same as its button: the

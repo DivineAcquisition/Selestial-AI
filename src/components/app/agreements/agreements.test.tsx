@@ -172,6 +172,23 @@ describe("one agreement", () => {
     expect(words).toContain("From your template");
   });
 
+  it("never asks the Owner for a signature they gave ahead, and never draws it before it is added", () => {
+    const detail = all.detail.hannah;
+    const waiting = { ...detail.requests[0], signers: detail.requests[0].signers.map((signer: object) => ({ ...signer, status: "pending", signedAt: null, viewedAt: null })) };
+    page("hannah");
+    data["companyAgreements:get"] = { ...detail, signedAhead: true, standing: { ...detail.standing, opened: null }, requests: [waiting] };
+    const words = read(as("owner", <AgreementDetail agreementId={all.ids.hannah} />));
+    expect(words).toContain("Rae signed ahead");
+    expect(words).toContain("signed ahead, added last");
+    expect(words).toContain("Remind Hannah");
+    expect(words).not.toContain("Rae signed today");
+    // Once it no longer covers this one, it is signed from the worker's own page: no email went out to remind them of.
+    data["companyAgreements:get"] = { ...detail, signedAhead: true, standing: { ...detail.standing, kind: "your_signature", who: "Rae Owner" }, requests: [waiting], links: [{ id: "l1", table: "cleaners", recordId: "cleaner1", label: "Jo Park" }] };
+    const html = as("owner", <AgreementDetail agreementId={all.ids.hannah} />);
+    expect(html).toContain('href="/app/cleaners/cleaner1"');
+    expect(read(html)).not.toContain("Remind");
+  });
+
   it("an ended one is never called in force", () => {
     const words = read(page("ended"));
     expect(words).toContain("Ended");

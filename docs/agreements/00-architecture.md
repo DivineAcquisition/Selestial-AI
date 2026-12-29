@@ -137,6 +137,10 @@ recorded signature under it (`exportVersion` returns them, and the page makes th
 is marked, the agreement needs a person, and `fixAddress` takes the request back, corrects the address, approves the same version again and sends it. It needs
 someone who may approve, and is refused where two people must.
 
+**Signed ahead.** When Recruiter sends a worker's agreement under the Owner's approval (`docs/recruiter/15-screening-and-hiring-path.md`), the company's side is added after the worker
+signs. The page says "signed ahead, added last" and asks nobody for it. If that approval stops covering it, the page sends the Owner to the worker's own page to sign by hand. A copy says when the
+name was typed and when it was added.
+
 `SIGNATURE_PROVIDER` can name an outside service instead. `mock` is a test double only, and no outside adapter is built. To add one: implement `SigningProvider`
 (`createRequest`, `withdraw`, `remind`, `fetchSigned`), name it in `signingProvider()`, set `SIGNATURE_WEBHOOK_SECRET` and point the provider's callbacks at
 `POST <convex site>/webhooks/signature` with `x-selestial-signature: sha256=HMAC(body)` and a JSON event

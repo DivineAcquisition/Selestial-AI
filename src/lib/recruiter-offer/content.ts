@@ -11,7 +11,7 @@
  *                gmail.send. Recruiter's own rule decides which messages it opens; others are skipped.
  *   Screening    criteria from the hiring need plus form knockouts, each with its evidence (lib/recruiter/screening.ts).
  *   Sending      invitations start on "review"; each kind of message can be switched to automatic; pausing
- *                Recruiter stops its sends (lib/recruiter/act.ts). Hiring decisions are never automatic.
+ *                Recruiter stops its sends (lib/recruiter/act.ts). No AI model makes a hiring decision; an Owner can hand over steps by rule (docs/recruiter/15-screening-and-hiring-path.md).
  *   Fixed reqs   a plainly unmet published fixed requirement is raised and a decline PROPOSED for a person.
  *                Automatic decline exists but is held back pending legal review (lib/recruiter/decisions.ts),
  *                so this page does not offer it.
@@ -149,7 +149,7 @@ export const PROBLEM = {
     { title: "Applicants go quiet", body: "A good cleaner applies on Monday. By the time someone writes back on Thursday, they’ve taken another job." },
     { title: "Onboarding stalls", body: "You said yes, but the agreement, documents, training and supplies live in your head or a spreadsheet." },
   ],
-  answer: "Recruiter gives every applicant a visible next step — who it’s waiting on, and when — and keeps your messages consistent, within your sending hours and the permissions you set. Offers and declines stay with you.",
+  answer: "Recruiter gives every applicant a visible next step — who it’s waiting on, and when — and keeps your messages consistent, within your sending hours and the permissions you set. Nothing is offered that you haven’t approved.",
 };
 
 export type WorkflowStep = {
@@ -250,7 +250,7 @@ export const CONTROL = {
     { title: "Messages follow your permissions", body: "Invitations start in review. You choose which kinds of message may go by themselves, and within which hours." },
     { title: "Unclear information is flagged", body: "Missing or ambiguous answers are marked unclear and brought to you, not guessed." },
     { title: "You can pause it", body: "Pause Recruiter and it stops sending. Applications keep arriving and stay organized." },
-    { title: "People decide who is hired", body: "If an applicant plainly misses a fixed requirement you published, Recruiter proposes a decline — a person approves it." },
+    { title: "You decide who is hired", body: "You approve what a role requires and what it offers. If an applicant plainly misses a fixed requirement you published, Recruiter proposes a decline, and a person approves it unless you hand that over." },
   ],
   inbox:
     "About your inbox: Google’s permission for reading Gmail covers the whole mailbox, and Selestial asks for read access (plus send access only if you want messages to go from your address). Recruiter applies its own rule to decide which messages it opens — recruiting mail is read, possible hiring mail is held for you to include or ignore, and everything else is skipped without being stored. A dedicated hiring inbox or Gmail label gives the clearest boundary.",
@@ -298,7 +298,7 @@ export const FAQ = {
     },
     {
       q: "Does AI decide who gets hired?",
-      a: "No. Recruiter organizes, checks answers against your requirements and prepares messages, always showing its evidence. Offers, holds and declines are decided by a person. You choose which routine messages may send by themselves.",
+      a: "No AI model decides it. Recruiter organizes, checks answers against your requirements and prepares messages, always showing its evidence. A person decides on offers, holds and declines unless you hand a step over for a role, where that’s offered: then the rules you approved apply, and anyone who doesn’t clearly meet them comes to you. You choose which routine messages may send by themselves.",
     },
     {
       q: "What does Recruiter cost, and what’s included?",

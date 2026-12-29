@@ -60,7 +60,8 @@ export async function sendBlockers(ctx: Ctx, agreement: Doc<"agreements">): Prom
   return out;
 }
 
-export async function startRequest(ctx: Ctx, agreement: Doc<"agreements">, input: { expiresInDays?: number }): Promise<Id<"agreementSignatureRequests">> {
+/** `actor` and `data`: who really sent it, when it goes under an approval the Owner gave ahead (lib/recruiter/match/agreement.ts). */
+export async function startRequest(ctx: Ctx, agreement: Doc<"agreements">, input: { expiresInDays?: number; actor?: Actor; data?: Record<string, string | number> }): Promise<Id<"agreementSignatureRequests">> {
   const blockers = await sendBlockers(ctx, agreement);
   if (blockers.length) throw userError(blockers.join(" "));
   const days = input.expiresInDays ?? DEFAULT_EXPIRY_DAYS;
@@ -74,7 +75,7 @@ export async function startRequest(ctx: Ctx, agreement: Doc<"agreements">, input
     .sort((a, b) => a.order - b.order);
   const id = await ctx.db.insert("agreementSignatureRequests", { companyId: agreement.companyId, agreementId: agreement._id, version: current.version, hash: current.hash, provider: status.provider!, status: "queued", signers, expiresAt: now + days * DAY, sentBy: ctx.member._id, createdAt: now, reminders: 0 });
   await ctx.db.patch(agreement._id, { workflow: "sent", sentVersion: current.version, updatedAt: now });
-  await recordEvent(ctx, { companyId: agreement.companyId, type: "agreement.signature_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "agreementSignatureRequests", id }, data: { version: current.version, signers: signers.length } });
+  await recordEvent(ctx, { companyId: agreement.companyId, type: "agreement.signature_requested", actor: input.actor ?? { kind: "member", memberId: ctx.member._id }, subject: { table: "agreementSignatureRequests", id }, data: { version: current.version, signers: signers.length, ...input.data } });
   return id;
 }
 
@@ -86,6 +87,9 @@ export async function markDispatched(ctx: MutationCtx, requestId: Id<"agreementS
   if (request.provider === HOSTED) await deliverHostedLinks(ctx, (await ctx.db.get(request._id))!);
   return true;
 }
+
+/** The company's side of an agreement its Owner approved and signed ahead. */
+const signedAhead = (agreement: Pick<Doc<"agreements">, "standing">, signer: { role: string }) => agreement.standing !== undefined && signer.role === "company";
 
 /**
  * Selestial-hosted signing: one link per signer, sent to the signer's own address. A signer the company
@@ -104,6 +108,8 @@ async function deliverHostedLinks(ctx: MutationCtx, request: Doc<"agreementSigna
   for (const signer of request.signers) {
     const existing = (await ctx.db.query("agreementSigningLinks").withIndex("by_company_request", (q) => q.eq("companyId", request.companyId).eq("requestId", request._id)).take(20)).find((row) => row.signerEmail === signer.email);
     const linkId = existing?._id ?? (await ctx.db.insert("agreementSigningLinks", { companyId: request.companyId, requestId: request._id, agreementId: agreement._id, signerEmail: signer.email, signerName: signer.name, publicId: newLinkId(), createdAt: Date.now() }));
+    // The Owner signed this ahead: there is nothing to ask them for. If that stops holding, the office is told (cleanerOnboarding.ts).
+    if (signedAhead(agreement, signer)) continue;
     const message = await queueSalesMessage(ctx, {
       company,
       customer,
@@ -152,7 +158,7 @@ async function remindHosted(ctx: MutationCtx, request: Doc<"agreementSignatureRe
   for (const email of emails) {
     const signer = request.signers.find((row) => row.email === email);
     const link = signing.find((row) => row.signerEmail === email);
-    if (!signer || !link) continue;
+    if (!signer || !link || signedAhead(agreement, signer)) continue;
     await queueSalesMessage(ctx, {
       company,
       customer,
