@@ -81,6 +81,44 @@ describe("Reliability: hiring", () => {
 
   // ── A send that failed, tried again once the cause is fixed ──────────────────────────────────
 
+  it("sends an offer that was refused the first time, once what stopped it is fixed and a person approves again", async () => {
+    const s = await setup();
+    const invite = await submitted(s);
+    await s.as.mutation(api.hiringNeeds.setCompensation, { companyId: s.companyId, needId: s.needId, pay: { kind: "share", shareBps: 4500 } });
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId: invite.applicationId, decision: "offer" });
+    const offerId = await s.as.mutation(api.hiringOffers.draft, { companyId: s.companyId, applicationId: invite.applicationId, startConditions: "After onboarding.", expectations: "Two weekdays." });
+    const approve = async () => {
+      await s.as.mutation(api.hiringOffers.requestSend, { companyId: s.companyId, offerId });
+      const [approval] = await s.approvals();
+      const answer = await s.decide(approval._id);
+      await flush(s.t);
+      return answer;
+    };
+    delete process.env.EMAIL_PROVIDER;
+    await approve();
+    expect((await s.t.run((ctx) => ctx.db.get(offerId)))!.status).toBe("draft");
+    process.env.EMAIL_PROVIDER = "mock";
+    await approve();
+    expect((await s.t.run((ctx) => ctx.db.get(offerId)))!.status).toBe("sent");
+    expect(tokenFor(MARIA, "hiring-offer")).toBeTruthy();
+  });
+
+  it("offers interview times that could not be emailed the first time, once email works again", async () => {
+    const s = await setup();
+    const invite = await submitted(s);
+    delete process.env.EMAIL_PROVIDER;
+    const interviewerId = await ownerId(s);
+    await s.as.mutation(api.interviews.addSlots, { companyId: s.companyId, interviewerId, startsAt: WEDNESDAY_2PM, endsAt: WEDNESDAY_2PM + HOUR });
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId: invite.applicationId, decision: "interview" });
+    await flush(s.t);
+    expect((await s.detail(invite.applicationId)).interviews[0].status).toBe("awaiting_slots");
+    process.env.EMAIL_PROVIDER = "mock";
+    await s.as.mutation(api.interviews.addSlots, { companyId: s.companyId, interviewerId, startsAt: WEDNESDAY_2PM + 2 * HOUR, endsAt: WEDNESDAY_2PM + 3 * HOUR });
+    await flush(s.t);
+    expect((await s.detail(invite.applicationId)).interviews[0].status).toBe("proposed");
+    expect(tokenFor(MARIA, "interview")).toBeTruthy();
+  });
+
   // ── One person on file twice ─────────────────────────────────────────────────────────────────
 
   it("reads a reply from someone on file twice against the application that is open", async () => {
