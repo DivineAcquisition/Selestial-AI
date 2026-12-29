@@ -405,39 +405,56 @@ export const billPlanMonth = internalMutation({
 });
 
 const BOOK_COMPANIES_PER_STEP = 10;
-const BOOK_PLANS_PER_STEP = 100;
+const BOOK_PLANS_PER_STEP = 50;
+/** How many plans the step that reads the plans books itself. The rest are each booked in a step of their own. */
+const BOOK_HERE = 3;
 
 /**
  * Once a day: every running recurring plan books its visits through the horizon. Companies are read a page at a
  * time, and a company with more plans than one step holds carries on in its own steps, so every company and every
  * plan is reached however many there are (platform review P5-003: it used to stop at the first 500 companies and
- * 500 plans each, all in one transaction).
+ * 500 plans each, all in one transaction). A plan is booked in a step of its own: about 100 plans in one step was more
+ * than the backend lets a step read, and one that failed took every company after it along, every day.
  */
 export const bookAll = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
-  handler: async (ctx, args) => {
-    let booked = 0;
+  handler: async (ctx, args): Promise<{ booked: number }> => {
+    const count = { booked: 0, here: 0 };
     const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: BOOK_COMPANIES_PER_STEP });
     for (const company of page.page) {
       if (company.suspendedAt) continue;
-      booked += await bookCompanyPlans(ctx, company, null);
+      await bookCompanyPlans(ctx, company, null, count);
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.servicePlans.bookAll, { cursor: page.continueCursor });
-    return { booked };
+    return { booked: count.booked };
   },
 });
 
 /** The rest of one company's plans, after the plan created at `after`. */
 export const bookCompany = internalMutation({
   args: { companyId: v.id("companies"), after: v.number() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ booked: number }> => {
     const company = await ctx.db.get(args.companyId);
     if (!company || company.suspendedAt) return { booked: 0 };
-    return { booked: await bookCompanyPlans(ctx, company, args.after) };
+    const count = { booked: 0, here: 0 };
+    await bookCompanyPlans(ctx, company, args.after, count);
+    return { booked: count.booked };
   },
 });
 
-async function bookCompanyPlans(ctx: MutationCtx, company: Doc<"companies">, after: number | null): Promise<number> {
+/** One running plan's visits through the horizon. A paused-until plan resumes on its own once the pause is over. */
+export const bookOne = internalMutation({
+  args: { planId: v.id("servicePlans") },
+  handler: async (ctx, args): Promise<number> => {
+    const plan = await ctx.db.get(args.planId);
+    const company = plan ? await ctx.db.get(plan.companyId) : null;
+    if (!plan || plan.state !== "active" || !company || company.suspendedAt) return 0;
+    if (plan.pausedUntil && plan.pausedUntil <= dayOf(Date.now(), company.timezone)) await ctx.db.patch(plan._id, { pausedFrom: undefined, pausedUntil: undefined });
+    return (await bookAhead(ctx, (await ctx.db.get(plan._id))!, { kind: "system" })).booked;
+  },
+});
+
+async function bookCompanyPlans(ctx: MutationCtx, company: Doc<"companies">, after: number | null, count: { booked: number; here: number }): Promise<void> {
   const plans = await ctx.db
     .query("servicePlans")
     .withIndex("by_company_state", (q) => {
@@ -445,12 +462,18 @@ async function bookCompanyPlans(ctx: MutationCtx, company: Doc<"companies">, aft
       return after === null ? active : active.gt("_creationTime", after);
     })
     .take(BOOK_PLANS_PER_STEP);
-  let booked = 0;
-  for (const plan of plans) {
-    // A paused-until plan resumes on its own once the pause is over.
-    if (plan.pausedUntil && plan.pausedUntil <= dayOf(Date.now(), company.timezone)) await ctx.db.patch(plan._id, { pausedFrom: undefined, pausedUntil: undefined });
-    booked += (await bookAhead(ctx, (await ctx.db.get(plan._id))!, { kind: "system" })).booked;
+  for (const { _id: planId } of plans) {
+    if (count.here >= BOOK_HERE) {
+      await ctx.scheduler.runAfter(0, internal.servicePlans.bookOne, { planId });
+      continue;
+    }
+    count.here += 1;
+    try {
+      count.booked += await ctx.runMutation(internal.servicePlans.bookOne, { planId });
+    } catch {
+      // Tried again in a step of its own, where its error is seen and stops nobody else's.
+      await ctx.scheduler.runAfter(0, internal.servicePlans.bookOne, { planId });
+    }
   }
   if (plans.length === BOOK_PLANS_PER_STEP) await ctx.scheduler.runAfter(0, internal.servicePlans.bookCompany, { companyId: company._id, after: plans[plans.length - 1]._creationTime });
-  return booked;
 }

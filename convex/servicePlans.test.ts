@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchJob, NOW, placeholderCompanies, refusal, runSteps, start } from "../tests/harness";
+import { addMember, company, dispatchJob, NOW, placeholderCompanies, refusal, runSteps, start, startWithLimits } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { blankSpec, defaultModifiers, type Spec } from "./lib/services/spec";
@@ -89,6 +89,30 @@ describe("Service plans", () => {
     expect((await booked(t, last)).length).toBeGreaterThan(0);
     // 505 companies and 101 plans each booking weeks ahead: 3.6 to 5.4 seconds on CI, past vitest's 5-second default.
   }, 30_000);
+
+  it("books the next companies' plans too when one company has more than one step can book", async () => {
+    // Under the backend's own limits on one step. Every company's plans used to be booked in the step that read the
+    // companies: once that was too much for one step it failed whole, every day, and no company after it was booked again.
+    const t = startWithLimits();
+    const large = await company(t, "owner-a", "Alpha Cleaning");
+    const { planId } = await weekly(large.as, large.companyId);
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...plan } = (await ctx.db.get(planId))!;
+      for (let i = 0; i < 120; i += 1) await ctx.db.insert("servicePlans", { ...plan, startTime: `${String(6 + (i % 12)).padStart(2, "0")}:${i % 2 ? "30" : "00"}` });
+    });
+    const next = await company(t, "owner-b", "Bravo Cleaning");
+    const theirs = await weekly(next.as, next.companyId);
+    const before = (await booked(t, theirs.planId)).length;
+    for (let week = 1; week <= 2; week += 1) {
+      vi.setSystemTime(NOW + week * 7 * DAY);
+      const steps = { "servicePlans:bookAll": internal.servicePlans.bookAll, "servicePlans:bookCompany": internal.servicePlans.bookCompany, "servicePlans:bookOne": internal.servicePlans.bookOne };
+      await t.mutation(internal.servicePlans.bookAll, {});
+      await runSteps(t, steps);
+    }
+    expect((await booked(t, theirs.planId)).length).toBe(before + 2);
+    const all = await t.run(async (ctx) => (await ctx.db.query("servicePlans").withIndex("by_company_state", (q) => q.eq("companyId", large.companyId)).collect()).map((plan) => plan.bookedThrough));
+    expect(new Set(all).size).toBe(1);
+  }, 60_000);
 
   it("books a weekly plan four weeks ahead at its agreed price, the first visit priced as a first visit", async () => {
     const { t, as, companyId } = await setup();

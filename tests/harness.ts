@@ -16,6 +16,10 @@ const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.test.ts"
 export function start() {
   return convexTest(schema, modules);
 }
+/** The same, held to what the real backend lets one step read, write and schedule: a step that asks for more fails whole. */
+export function startWithLimits() {
+  return convexTest({ schema, modules, transactionLimits: true });
+}
 export type T = ReturnType<typeof start>;
 
 /**
