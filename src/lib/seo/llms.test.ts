@@ -52,7 +52,7 @@ describe("the public site's llms.txt", () => {
     expect(links.length).toBeGreaterThan(15);
     for (const link of links) {
       const url = new URL(link);
-      expect(["www.example.test", "docs.example.test"]).toContain(url.host);
+      expect(["www.example.test", "docs.example.test", "updates.example.test"]).toContain(url.host);
       expect(url.search).toBe("");
       expect(robotsAllows(robotsFor({ host: url.host, env: ENV }), "OAI-SearchBot", url.pathname), link).toBe(true);
     }

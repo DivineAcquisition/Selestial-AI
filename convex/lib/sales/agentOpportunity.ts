@@ -44,9 +44,10 @@ export const STAGE_WORDS: Record<Stage, string> = {
 };
 
 export const STAGE_CHANGES: Record<Stage, readonly Stage[]> = {
-  new: ["qualifying", "quote_ready", "deferred", "closed_lost"],
-  qualifying: ["quote_ready", "deferred", "closed_lost"],
-  quote_ready: ["quote_sent", "qualifying", "deferred", "closed_lost"],
+  // A customer can accept the quote they hold wherever the deal was moved back to since: `entryProblem` asks for their yes.
+  new: ["qualifying", "quote_ready", "booking_pending", "deferred", "closed_lost"],
+  qualifying: ["quote_ready", "booking_pending", "deferred", "closed_lost"],
+  quote_ready: ["quote_sent", "booking_pending", "qualifying", "deferred", "closed_lost"],
   quote_sent: ["booking_pending", "quote_ready", "qualifying", "deferred", "closed_lost"],
   booking_pending: ["won", "quote_ready", "deferred", "closed_lost"],
   won: [],

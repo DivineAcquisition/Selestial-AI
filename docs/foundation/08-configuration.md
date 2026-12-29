@@ -320,7 +320,7 @@ the code has a safe default.
 | `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
 | `DEMO_CAL_EVENT_TYPE_IDS`, `DEMO_CAL_ORGANIZERS`, `DEMO_CAL_FIELDS` | Which Cal.com events are Selestial's sales calls, and extra question identifiers (docs/sales/demo-follow-up.md) | Config | Prod only |
 | `RELEASE_EMAILS`, `RELEASE_EMAIL_FROM` | Product news from HQ (docs/releases/00-runbook.md): whether it may really send (unset: never), and its own address, with no fallback | Config | Prod only |
-| `UPDATES_ORIGIN` | On Convex too, the same value as the site's: where update emails link to. Unset: `/updates` on `SITE_ORIGIN` | Config | Optional |
+| `UPDATES_ORIGIN` | Only to give the updates page another name than `updates.` in front of the site's. On Convex, where update emails link to; unset, they link to `/updates` on `SITE_ORIGIN`, which leads to the same page | Config | Optional |
 | `DOCS_ORIGIN` | On Convex too, the same value as the site's: where the public changelog is read, and where product news links go. Unset: `SITE_ORIGIN` | Config | Optional |
 | `VISIT_NOTICES` | `on` lets companies turn on automatic notices to customers, cleaners and the office (docs/notifications/02-rollout.md). Unset: every automatic one is off and can only be previewed. A message a person chooses to send is not behind it | Config | Unset until the rollout is approved |
 | `DEMO_SEQUENCE_SENDING`, `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | Whether emails and texts around sales calls really send (unset: never), and the one inbox and phone for tests | Config | Prod only |
