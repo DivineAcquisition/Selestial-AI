@@ -23,6 +23,8 @@ export type ReadInput = {
   requirements: Requirement[];
   /** The last question Sales asked, when exactly one is open: a short reply is read as its answer. */
   lastAsked: string | null;
+  /** Bedrooms and bathrooms were asked together: "3 and 2" answers both, in that order. */
+  askedRooms?: boolean;
   /** Whether a quote is out, which is what makes "yes" or "too expensive" mean something. */
   quoteOut: boolean;
 };
@@ -135,6 +137,12 @@ export function readByRule(input: ReadInput): Reading {
 
   const open = input.lastAsked ? input.requirements.find((row) => row.key === input.lastAsked) : undefined;
   if (open && !facts.some((fact) => fact.key === open.key)) add(directAnswer(text, open));
+
+  const rooms = input.askedRooms && facts.length === 0 ? new RegExp(`^\\s*(${NUMBER}\\s*(?:and|&|,|/|x|by)?\\s*${NUMBER})\\s*[.!]?\\s*$`, "i").exec(text) : null;
+  if (rooms) {
+    add({ key: "bedrooms", value: toNumber(rooms[2]), excerpt: clip(rooms[1]) });
+    add({ key: "bathrooms", value: toNumber(rooms[3]), excerpt: clip(rooms[1]) });
+  }
 
   const questions = text
     .split(/(?<=[.!?\n])\s+/)

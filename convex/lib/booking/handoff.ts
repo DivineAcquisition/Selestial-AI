@@ -38,7 +38,7 @@ import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
 import { moneyMoving } from "./checkout";
-import { addressLine, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
+import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
 import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
@@ -171,6 +171,7 @@ function instructions(session: Doc<"bookingSessions">, L: Loaded, customer: Doc<
     if (answer === undefined || q.purpose === "access") continue;
     lines.push(`${q.label}: ${Array.isArray(answer) ? answer.join(", ") : String(answer)}`);
   }
+  if (addressUnplaced(session, L)) lines.push("The map doesn't know this address: confirm it with the customer before the visit.");
   if (session.accessNotes) lines.push(session.accessNotes);
   return lines.join("\n").slice(0, 4000);
 }
@@ -339,6 +340,20 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   // A task opened while the paid booking waited for its details has nothing left to do.
   const waiting = await liveTaskByKey(ctx, session.companyId, `booking-details:${sessionId}`);
   if (waiting) await setTaskState(ctx, waiting, "done", { outcome: "The customer added the missing details and the booking was confirmed.", closedAt: now }, SYSTEM);
+  // Booked on the strength of its ZIP code: somebody makes sure of the address while there is time.
+  if (addressUnplaced(session, L)) {
+    await openTask(ctx, {
+      companyId: session.companyId,
+      agent: "sales",
+      title: `Check the address: ${customerName(session) || "a customer"}`.slice(0, 200),
+      nextAction: `The map doesn't know ${addressLine(session.address)}. Confirm it with the customer and correct it on their property. If you don't serve it, cancel the visit and refund what they paid.`.slice(0, 500),
+      dueAt: now + HOUR,
+      completionCondition: "The address is confirmed or corrected, or the visit is cancelled and refunded.",
+      about: { table: "jobs", id: jobId },
+      key: `booking-address:${sessionId}`,
+      actor: SYSTEM,
+    });
+  }
   // Dispatch looks at each new visit in this same step, as it does for any visit.
   await coverJob(ctx, jobId);
   if (second) await coverJob(ctx, second._id);

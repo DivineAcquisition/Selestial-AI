@@ -23,7 +23,7 @@ export type QuotePin = typeof quotePinValidator.type;
 
 export const QUOTE_RULE_LIMITS = {
   /** The most reminders after one quote: the Playbook's own limit (LIMITS.reminders in ./settings; a test keeps them equal). */
-  steps: 4,
+  steps: 3,
   hours: { min: 1, max: 14 * 24 },
   days: { min: 1, max: 30 },
   business_days: { min: 1, max: 10 },

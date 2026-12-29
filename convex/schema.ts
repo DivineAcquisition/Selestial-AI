@@ -1267,6 +1267,10 @@ export default defineSchema({
     ),
     /** Absent means a text. */
     channel: v.optional(v.union(v.literal("sms"), v.literal("email"))),
+    /** The second half of a long reply, sent as its own text once this one went (lib/messaging/splitReply.ts). Cleared then. */
+    rest: v.optional(v.string()),
+    /** This is that second half: the message it follows. */
+    continues: v.optional(v.id("messages")),
     /** The text carries a picture a person attached in the Inbox (an inboxMedia row with this messageId). Sent as MMS, from Selestial's own number only. */
     hasMedia: v.optional(v.boolean()),
     subject: v.optional(v.string()),

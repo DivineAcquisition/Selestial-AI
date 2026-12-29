@@ -17,7 +17,7 @@ export default defineConfig({
     environment: "node",
     include: ["tests/stress/**/*.stress.ts"],
     globalSetup: ["tests/booking/build.ts"],
-    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts"],
+    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts", "tests/setupReplyPace.ts"],
     server: { deps: { inline: ["convex-test"] } },
     testTimeout: 600_000,
     hookTimeout: 120_000,

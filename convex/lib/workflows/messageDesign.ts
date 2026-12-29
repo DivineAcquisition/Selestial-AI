@@ -18,7 +18,7 @@
  */
 import { v } from "convex/values";
 
-import { introducesSender, voiceProblem } from "../messaging/smsVoice";
+import { introducesSender, styleProblem, voiceProblem } from "../messaging/smsVoice";
 
 export const MESSAGE_MODES = ["standard", "exact", "personalize", "instructions"] as const;
 export type MessageMode = (typeof MESSAGE_MODES)[number];
@@ -187,6 +187,8 @@ export const CLIENT_UPDATE_SPEC: MessageSpec = {
     { token: "{service}", label: "Service", sample: "Standard cleaning", fallback: "cleaning", protected: true },
     { token: "{visit_day}", label: "Visit day", sample: "Friday, March 12", fallback: "your visit day", protected: true },
     { token: "{visit_time}", label: "Visit time", sample: "9:00 AM", fallback: "the time on your visit", protected: true },
+    { token: "{arrival}", label: "Arrival time or window", sample: "between 9:00 AM and 10:00 AM", fallback: "at the time you booked", protected: true },
+    { token: "{sender}", label: "Who it is from", sample: "Oak Street Cleaning", fallback: null },
     { token: "{company}", label: "Company name", sample: "Oak Street Cleaning", fallback: null },
   ],
   standard: {
@@ -295,7 +297,7 @@ export type MergeValues = Partial<Record<string, string | null>>;
 
 /** The fictional values a preview and the Test run use, with the company's real name. */
 export function sampleValues(spec: MessageSpec, company?: string): MergeValues {
-  return Object.fromEntries(spec.fields.map((field) => [field.token, field.token === "{company}" && company ? company : field.sample]));
+  return Object.fromEntries(spec.fields.map((field) => [field.token, (field.token === "{company}" || field.token === "{sender}") && company ? company : field.sample]));
 }
 
 export type Rendered = { subject: string; body: string; missing: { token: string; label: string; used: string }[] };
@@ -384,7 +386,7 @@ export function aiTextProblem(text: string, spec: MessageSpec, part: "line" | "b
   }
   // Who is writing: the company or its assistant, never an invented person or a role. The other fields are code's to fill.
   const names = [company || "The company"];
-  const read = words.replaceAll("{company}", names[0]).replace(/\{[a-z_]+\}/g, "them");
+  const read = words.replaceAll("{company}", names[0]).replaceAll("{sender}", names[0]).replace(/\{[a-z_]+\}/g, "them");
   if (part === "line" && (/^(hi|hey|hello|dear)\b/i.test(words) || introducesSender(read, names))) return "The personal line greeted them or said who is writing. The template around it already does.";
   const voice = voiceProblem(read, { names, approved });
   if (voice) return `What AI wrote can't be used. ${voice}`;
@@ -397,6 +399,8 @@ export function aiTextProblem(text: string, spec: MessageSpec, part: "line" | "b
   }
   if (PROMISE.test(words) && !PROMISE.test(approved)) return "What AI wrote made a promise or an offer you didn't approve.";
   if (PRESSURE.test(words)) return "What AI wrote pressured them.";
+  const style = styleProblem(read, spec.limits.body > 1000 ? "email" : "sms");
+  if (style) return `What AI wrote can't be used. ${style}`;
   if (spec.kind === "application_reminder" && HIRING.test(words)) return "What AI wrote spoke of a hiring decision, which only a person makes.";
   return null;
 }

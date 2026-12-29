@@ -277,6 +277,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
   const m = profile.messaging;
   const [form, setForm] = useState({
     senderName: m.senderName ?? "",
+    assistantName: m.assistantName ?? "",
     smsNumber: m.smsNumber ?? "",
     emailFromAddress: m.emailFromAddress ?? "",
     quiet: m.quietHours !== null,
@@ -300,6 +301,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
           await update({
             companyId: company.companyId,
             senderName: form.senderName,
+            assistantName: form.assistantName,
             smsNumber: internationalNumber(form.smsNumber),
             emailFromAddress: form.emailFromAddress,
             quietHours: form.quiet ? { start: form.start, end: form.end, appliesToOperational: form.operational } : null,
@@ -311,6 +313,9 @@ function MessagingForm({ profile }: { profile: Profile }) {
     >
       <Field label="Sender name" hint="Every text names your business.">
         <TextInput value={form.senderName} onChange={set("senderName")} disabled={!owner} maxLength={60} />
+      </Field>
+      <Field label="Assistant's name" hint={`Optional. Sales and Care introduce themselves with it: "this is ${form.assistantName.trim() || "Jess"}, ${form.senderName.trim() || company.name}'s assistant." A client who asks is told it's automated.`}>
+        <TextInput value={form.assistantName} onChange={set("assistantName")} disabled={!owner} maxLength={20} />
       </Field>
       <Field label="Texting number" hint="Your US number with the texting provider. Changing it means registering again.">
         <PhoneInput value={form.smsNumber} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, smsNumber: text })))} disabled={!owner} />

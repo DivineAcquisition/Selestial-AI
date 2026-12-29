@@ -509,7 +509,7 @@ export function CheckoutStep() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const holdLeft = useHoldLeft(view?.holdExpiresAt ?? null);
-  const lookupSlow = useSlow(view?.areaLookup?.state === "pending", 12_000);
+  const lookupSlow = useSlow(view?.areaLookup?.state === "pending", 25_000);
   const paying = useOnScreen("bk-finish");
   if (!view) return null;
   const quote = view.quote;
@@ -679,6 +679,13 @@ export function CheckoutStep() {
           </Notice>
         ) : pays ? (
           <>
+            {view.addressUnplaced && view.address ? (
+              <div className="mb-4">
+                <Notice tone="warn" title="Is this address right?">
+                  <p>We couldn&apos;t find {[view.address.line1, view.address.city].join(", ")} on the map. If it&apos;s right, go ahead and pay. If not, go back and correct it.</p>
+                </Notice>
+              </div>
+            ) : null}
             <LaterCharge />
             <Payment />
           </>

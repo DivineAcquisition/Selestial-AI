@@ -18,7 +18,7 @@ export default defineConfig({
     environment: "node",
     include: ["tests/booking/**/*.e2e.ts"],
     globalSetup: ["tests/booking/build.ts"],
-    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts"],
+    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts", "tests/setupReplyPace.ts"],
     server: { deps: { inline: ["convex-test"] } },
     testTimeout: 90_000,
     hookTimeout: 90_000,

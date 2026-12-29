@@ -918,7 +918,11 @@ export const reconcile = internalMutation({
       if (!payment.checkedAt || now - payment.checkedAt > 20 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
     }
     for (const payment of await due("checking", 30 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
-    for (const payment of await due("awaiting_customer", 24 * 60 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
+    for (const payment of await due("awaiting_customer", 20 * MINUTE)) {
+      // A form left open a day is closed; a newer one is read, in case it was paid and Stripe's notice never came.
+      if (now - payment.createdAt > 24 * 60 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
+      else if (!payment.checkedAt || now - payment.checkedAt > 20 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
+    }
     for (const status of ["pending", "checking", "sending"] as const) {
       for (const refund of await refundsDue(ctx, "stripe", status, now - 15 * MINUTE, 50)) await ctx.scheduler.runAfter(0, internal.financeStripe.syncRefund, { refundId: refund._id });
     }

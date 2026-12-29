@@ -18,7 +18,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/sandbox/**/*.sandbox.ts"],
-    setupFiles: ["tests/setupBilling.ts"],
+    setupFiles: ["tests/setupBilling.ts", "tests/setupReplyPace.ts"],
     server: { deps: { inline: ["convex-test"] } },
     testTimeout: 90_000,
     hookTimeout: 60_000,

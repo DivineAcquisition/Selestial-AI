@@ -36,7 +36,7 @@ import { readingValidator, type RunStep } from "./lib/sales/agentSchema";
 import { kindOfService, requirementsFor, type Requirement } from "./lib/sales/facts";
 import { checked, readByRule, type ReadInput } from "./lib/sales/interpret";
 import { salesModel, type WordingInput } from "./lib/sales/model";
-import { enqueueRun } from "./lib/sales/runs";
+import { enqueueRun, stillWriting, wholeText } from "./lib/sales/runs";
 import { salesSettings } from "./lib/sales/settings";
 import { acceptWording } from "./lib/sales/words";
 import { agentNames, agentSender } from "./lib/messaging/sender";
@@ -111,15 +111,21 @@ export const begin = internalMutation({
       await end(ctx, run, "skipped", "The opportunity is closed.");
       return null;
     }
-    await ctx.db.patch(run._id, { status: "running", startedAt: Date.now(), attempt: run.attempt + 1 });
     const message = args.messageId ? await ctx.db.get(args.messageId) : null;
+    if (message && (await stillWriting(ctx, message))) {
+      await end(ctx, run, "skipped", "They were still writing. Read together with their next text.");
+      await ctx.db.patch(run._id, { readWithNext: true });
+      return null;
+    }
+    await ctx.db.patch(run._id, { status: "running", startedAt: Date.now(), attempt: run.attempt + 1 });
+    const words = message ? await wholeText(ctx, message) : "";
     const customer = await ctx.db.get(opportunity.customerId);
     const settings = salesSettings(company);
     let read: ReadInput | null = null;
     if (message && message.companyId === company._id && message.direction === "in" && message.author.kind === "customer") {
       const latest = opportunity.agent.asked.reduce((max, row) => Math.max(max, row.at), 0);
       const open = opportunity.agent.asked.filter((row) => row.at === latest && !row.key.startsWith("booking:"));
-      read = { text: message.body, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, quoteOut: opportunity.agent.stage === "quote_sent" };
+      read = { text: words, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, askedRooms: open.length === 2 && open.every((row) => row.key === "bedrooms" || row.key === "bathrooms"), quoteOut: opportunity.agent.stage === "quote_sent" };
     }
     // An AI reading is one billable unit. It is opened here and held in the action; without a hold, the rules read.
     let executionId: Id<"aiExecutions"> | null = null;
@@ -142,7 +148,7 @@ export const begin = internalMutation({
       read,
       executionId,
       billingNote,
-      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: await agentSender(ctx, company), approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), knowledge, customerMessage: message?.direction === "in" ? message.body : null, customerName: customer?.name ?? "" },
+      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: await agentSender(ctx, company), approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), knowledge, customerMessage: message?.direction === "in" ? words : null, customerName: customer?.name ?? "" },
     };
   },
 });
@@ -162,7 +168,7 @@ export const apply = internalMutation({
     const company = await ctx.db.get(run.companyId);
     if (!company) return null;
     const message = args.messageId ? await ctx.db.get(args.messageId) : null;
-    const output = await advance(ctx, company, run.opportunityId, { trigger: run.trigger, runId: run._id, reading: args.reading, messageRef: message?._id, messageText: message?.direction === "in" ? message.body : undefined, followUpId: args.followUpId, route: args.route, written: args.writing?.written, writingNote: args.writing?.note });
+    const output = await advance(ctx, company, run.opportunityId, { trigger: run.trigger, runId: run._id, reading: args.reading, messageRef: message?._id, messageText: message?.direction === "in" ? await wholeText(ctx, message) : undefined, followUpId: args.followUpId, route: args.route, written: args.writing?.written, writingNote: args.writing?.note });
     // AI's words for a reminder are charged only when the reminder was prepared with them, in this same transaction.
     if (args.writing?.executionId) await finishExecution(ctx, args.writing.executionId, args.writing.charged && output.usedWritten ? { completedUnits: 1 } : { ended: "failed" });
     const steps = [...args.notes.map((text) => note("read_opportunity", "read", text)), ...output.steps];

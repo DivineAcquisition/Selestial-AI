@@ -19,7 +19,8 @@ import { arrivalEndsAt, completionGapList, confirmsAreas, EARLY_CHECK_IN_MINUTES
 import { money } from "../dispatch/pay";
 import { signedPhotoUrl, signingTime } from "../dispatch/photoLinks";
 import { dispatchPolicy } from "../dispatch/policy";
-import { roleWords } from "../dispatch/sms";
+import { lockoutDraft, roleWords } from "../dispatch/sms";
+import { agentSender } from "../messaging/sender";
 import { whenWords } from "../dispatch/workflow";
 import { notFound, userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
@@ -390,8 +391,10 @@ export async function reportIssue(ctx: MutationCtx, caller: VisitCaller, args: {
     createdAt: now,
   });
   const dueAt = now + URGENCY_DUE[urgency];
+  // The crew is at the door: the words to send the client are ready for whoever takes this.
+  const suggested = args.category === "no_access" ? ` You could text the client: "${lockoutDraft({ client: (await ctx.db.get(job.customerId))?.name, company: await agentSender(ctx, caller.company), cleaner: cleaner.name })}"` : "";
   const title = `${cleaner.name}: ${rule.label.toLowerCase()} (${whenWords(job.startsAt, caller.company.timezone)})`;
-  const question = `${cleaner.name} reports: "${words}". ${args.canContinue === false ? "They say work can't continue. " : args.canContinue ? "They say work can continue. " : ""}${args.category === "extra_work" ? "Prepare the scope and price with the customer. Nothing is added or charged until the customer accepts and the visit's scope is updated." : "Decide what happens next and record it, so the cleaner sees the decision."}`;
+  const question = `${cleaner.name} reports: "${words}". ${args.canContinue === false ? "They say work can't continue. " : args.canContinue ? "They say work can continue. " : ""}${args.category === "extra_work" ? "Prepare the scope and price with the customer. Nothing is added or charged until the customer accepts and the visit's scope is updated." : "Decide what happens next and record it, so the cleaner sees the decision."}${suggested}`;
   let taskId: Id<"tasks">;
   if (rule.queue) {
     const task = await handOff(ctx, {

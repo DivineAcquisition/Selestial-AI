@@ -348,7 +348,10 @@ function dayOf(at: number, tz: string) {
  */
 export async function afterCareReply(ctx: MutationCtx, message: Doc<"messages">): Promise<void> {
   const step = message.careStepId ? await ctx.db.get(message.careStepId) : null;
-  if (!step || step.messageId !== message._id) return;
+  if (!step) return;
+  // The second half of a split reply counts only when it didn't go: the first half already told the request it was answered.
+  const half = message.continues !== undefined && step.messageId === message.continues;
+  if (step.messageId !== message._id && !(half && (message.status === "failed" || message.status === "not_sent" || message.status === "unconfirmed"))) return;
   const state: Part["state"] = message.status === "sent" || message.status === "delivered" ? "done" : message.status === "failed" || message.status === "not_sent" ? "failed" : message.status === "unconfirmed" ? "uncertain" : "pending";
   const words = message.status === "delivered" ? "Delivery confirmed" : message.status === "sent" ? "Accepted by the provider" : message.status === "unconfirmed" ? "Not known whether it went" : (message.problem ?? message.status.replace(/_/g, " "));
   let fresh = await patchStep(ctx, step, { parts: setPart(step.parts, "notify", state, words) });

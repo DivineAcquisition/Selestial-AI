@@ -8,6 +8,7 @@
  * The private link is "{link}" until the moment of sending. Then a fresh token is issued for the email
  * (convex/lib/booking/tokens.ts) and only its hash is kept, so a stored message never holds a working link.
  */
+import { payToken, payUrl } from "../finance/payLinks";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -57,7 +58,7 @@ function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: str
   if (purpose === "booking_confirmation") {
     return {
       subject: `Your booking with ${company} is confirmed`,
-      body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, cadence, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", credit > 0 ? `Your credit: $${(credit / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${after > paidCents ? ` Due later: $${((after - paidCents) / 100).toFixed(2)}.` : ""}` : credit > 0 && after <= 0 ? "Your credit paid for all of it." : session.quote?.grandTotalCents ? `Nothing was due when you booked. ${session.quote.policy?.balanceTerms || DEFAULT_BALANCE_TERMS}` : "", "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
+      body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, cadence, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", credit > 0 ? `Your credit: $${(credit / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${after > paidCents ? ` Due later: $${((after - paidCents) / 100).toFixed(2)}.` : ""}` : credit > 0 && after <= 0 ? "Your credit paid for all of it." : session.quote?.grandTotalCents ? `Nothing was due when you booked. ${session.quote.policy?.balanceTerms || DEFAULT_BALANCE_TERMS}` : "", ...(session.invoiceId ? ["", "Your invoice, with what is paid and what is left:", "{invoice}"] : []), "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
     };
   }
   if (purpose === "booking_request_received") {
@@ -167,7 +168,11 @@ export async function bookingClaim(ctx: MutationCtx, message: Doc<"messages">): 
   const settings = await bookingSettingsOf(ctx, company);
   // The unsubscribe link and the mailing address are in the footer (convex/messaging.ts). A reminder written before
   // that carried them in its words: those two lines come off, so nothing is said twice.
-  const words = message.body.replace(/\n+Stop marketing email from [^\n]*\{unsubscribe\}[^]*$/, "");
+  // The booking's own invoice, with what was paid and what is left. A voided one, or no way to sign a link: the line comes off.
+  const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
+  const pay = invoice && invoice.status !== "draft" && invoice.status !== "void" ? await payToken(invoice) : null;
+  const written = pay ? message.body.replaceAll("{invoice}", payUrl(pay)) : message.body.replace(/\n+Your invoice[^\n]*\n\{invoice\}/, "");
+  const words = written.replace(/\n+Stop marketing email from [^\n]*\{unsubscribe\}[^]*$/, "");
   return { body: words.replaceAll("{link}", `${siteOrigin()}/b/resume#${token}`), fromName: profile.messaging.senderName?.trim() || settings.profile.displayName || company.name };
 }
 

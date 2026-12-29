@@ -259,8 +259,10 @@ export const billingTables = {
     priorPausedAgents: v.optional(v.array(v.string())),
     /** Older rows only: the reminder before an automatic cancellation, which no longer happens. */
     reminderSentAt: v.optional(v.number()),
-    /** Older rows only: when canceling the plan was last asked of Autumn. Selestial no longer cancels unpaid plans. */
+    /** When staff last asked for the plan to be canceled for non-payment. Selestial never does it by itself. */
     cancelTriedAt: v.optional(v.number()),
+    /** Why that cancellation didn't happen, for staff. Cleared when they ask again. */
+    cancelProblem: v.optional(v.string()),
     /**
      * A payment for this invoice is processing (a bank debit Stripe is still settling). While it is, the lock is
      * lifted provisionally (the Owner's decision of December 12, 2026) and the countdowns wait. A failure ends it

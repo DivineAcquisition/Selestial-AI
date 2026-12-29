@@ -3,6 +3,7 @@
  * and what the company is ready to do. Any member reads; only the Owner changes the profile. Carrier
  * registration is approved or rejected only by Selestial staff, who check it with the provider.
  */
+import { knownFirstName } from "./lib/greeting";
 import { v } from "convex/values";
 
 import { companyQuery, ownerMutation, staffMutation } from "./lib/builders";
@@ -98,9 +99,18 @@ async function liveForAnotherCompany(ctx: QueryCtx, number: string, companyId: I
   return false;
 }
 
+/** One first name, or nothing. It greets as "it's Jess with ...", so a role, a full name or a placeholder doesn't fit. */
+function assistantName(value: string): string | undefined {
+  const name = value.trim();
+  if (!name) return undefined;
+  if (name.length > 20 || knownFirstName(name) !== name || /^(sales|care|dispatch|retention|recruiter|quality|prospector|assistant|owner|manager|bot|ai)$/i.test(name)) throw userError("Give the assistant one first name, such as Jess, or leave it empty.");
+  return name;
+}
+
 export const updateMessaging = ownerMutation({
   args: {
     senderName: v.optional(v.string()),
+    assistantName: v.optional(v.string()),
     smsNumber: v.optional(v.string()),
     emailFromAddress: v.optional(v.string()),
     quietHours: v.optional(v.union(v.null(), quietHoursValidator)),
@@ -110,6 +120,7 @@ export const updateMessaging = ownerMutation({
     const current = (await readProfile(ctx, ctx.companyId)).messaging;
     const next = { ...current };
     if (args.senderName !== undefined) next.senderName = optionalText(args.senderName, "The sender name", 60);
+    if (args.assistantName !== undefined) next.assistantName = assistantName(args.assistantName);
     if (args.smsNumber !== undefined) {
       const number = args.smsNumber.trim() ? e164(args.smsNumber, "The texting number") : undefined;
       if (number) {

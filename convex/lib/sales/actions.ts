@@ -32,7 +32,7 @@ import { OPEN_STATUSES, closeApproval, openActions, retire } from "./quiet";
 import { salesSettings } from "./settings";
 import type { Voice } from "./words";
 import { knownFirstName } from "../greeting";
-import { agentSender } from "../messaging/sender";
+import { agentName, agentSender } from "../messaging/sender";
 import { threadActive } from "../messaging/smsVoice";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -142,7 +142,7 @@ export function conversationState(opportunity: Pick<Opp, "firstResponseAt" | "la
 
 export async function voiceOf(ctx: Ctx, company: Doc<"companies">, opportunity: Opp): Promise<Voice> {
   const settings = salesSettings(company);
-  return { company: await agentSender(ctx, company), tone: settings.voice.tone, signature: settings.voice.signature, ...conversationState(opportunity, Date.now()), channel: opportunity.agent.channel };
+  return { company: await agentSender(ctx, company), assistant: await agentName(ctx, company), tone: settings.voice.tone, signature: settings.voice.signature, ...conversationState(opportunity, Date.now()), channel: opportunity.agent.channel };
 }
 
 export type Sent = { ok: boolean; detail: string };

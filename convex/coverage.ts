@@ -15,7 +15,7 @@ import { companyMutation, companyQuery, managerMutation, ownerMutation } from ".
 import { COVERAGE_LIMITS, coverageAnswer, coverageWords, evaluateCoverage, radiusValidator, type Radius } from "./lib/coverage";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { geocodeUS } from "./lib/geocode";
+import { geocodeUS, locateZip } from "./lib/geocode";
 import { recalc } from "./lib/booking/session";
 import { locateIfNeeded } from "./lib/locate";
 import { isManager } from "./lib/roles";
@@ -219,14 +219,14 @@ export const locateSession = internalAction({
   handler: async (ctx, args) => {
     const address = await ctx.runQuery(internal.coverage.sessionAddress, args);
     if (!address) return;
-    const result = await geocodeUS(address);
-    await ctx.runMutation(internal.coverage.saveSessionLocation, { sessionId: args.sessionId, expected: { line1: address.line1, postalCode: address.postalCode, city: address.city, region: address.region }, location: result ? { lat: result.lat, lng: result.lng } : null });
+    const [result, zip] = await Promise.all([geocodeUS(address), locateZip(address.postalCode)]);
+    await ctx.runMutation(internal.coverage.saveSessionLocation, { sessionId: args.sessionId, expected: { line1: address.line1, postalCode: address.postalCode, city: address.city, region: address.region }, ...(zip ? { zip } : {}), location: result ? { lat: result.lat, lng: result.lng } : null });
   },
 });
 
 export const saveSessionLocation = internalMutation({
   // `city` and `region` are optional only for a lookup already running when they were added.
-  args: { sessionId: v.id("bookingSessions"), expected: v.object({ line1: v.string(), postalCode: v.string(), city: v.optional(v.string()), region: v.optional(v.string()) }), location: v.union(v.null(), v.object({ lat: v.number(), lng: v.number() })) },
+  args: { sessionId: v.id("bookingSessions"), expected: v.object({ line1: v.string(), postalCode: v.string(), city: v.optional(v.string()), region: v.optional(v.string()) }), location: v.union(v.null(), v.object({ lat: v.number(), lng: v.number() })), zip: v.optional(v.object({ lat: v.number(), lng: v.number() })) },
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     // The address changed while it was being looked up: the answer is for another place, and its own lookup is running.
@@ -234,13 +234,11 @@ export const saveSessionLocation = internalMutation({
     if (!session?.address || session.address.line1 !== line1 || session.address.postalCode !== postalCode || (city !== undefined && session.address.city !== city) || (region !== undefined && session.address.region !== region)) return;
     const company = await ctx.db.get(session.companyId);
     if (!company) return;
-    // Not found: the answer stays unknown and the booking goes to the team as a request ("area_check").
+    // Not found: the ZIP code decides (lib/booking/session.ts currentArea), so the customer can still book and pay.
     if (!args.location) {
-      if (session.areaLookup) {
-        await ctx.db.patch(session._id, { areaLookup: { state: "not_found", at: Date.now() } });
-        // It is a request now, so the crew it was holding goes back to the calendar.
-        await recalc(ctx, session._id);
-      }
+      if (session.areaLookup?.state !== "pending") return;
+      await ctx.db.patch(session._id, { areaLookup: { state: "not_found", at: Date.now(), ...(args.zip ? { zip: args.zip } : {}) } });
+      await recalc(ctx, session._id);
       return;
     }
     const address = { ...session.address, lat: args.location.lat, lng: args.location.lng };
