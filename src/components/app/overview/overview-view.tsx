@@ -6,7 +6,6 @@ import Link from "next/link";
 import { AgentCard } from "@/components/app/billing/agent-card";
 import { type AgentAccess, isLocked, LockMark, useUpgrade } from "@/components/app/billing/entitlements";
 import { EmptyState } from "@/components/app/agentic/empty";
-import { ConversationsLine } from "@/components/app/agent-collab/on-record";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { Briefing } from "@/components/app/overview/briefing";
 import { AgentActivity, HomeHeader } from "@/components/app/overview/live-team";
@@ -85,6 +84,7 @@ export function OverviewView({
   objectives,
   setup,
   footer,
+  activityNote,
   connected = false,
   recruiterOnly = false,
   access,
@@ -113,6 +113,8 @@ export function OverviewView({
   objectives?: React.ReactNode;
   /** Below everything else: the occasional Refer & earn invitation (components/app/referrals/invitation.tsx). */
   footer?: React.ReactNode;
+  /** A line under Recent activity, such as the way in to the agents' shared work. The view asks for nothing itself. */
+  activityNote?: React.ReactNode;
   /** The verified plan is Recruiter only (billing.planScope): Home shows the Team department and no operations. */
   recruiterOnly?: boolean;
   connected?: boolean;
@@ -251,7 +253,7 @@ export function OverviewView({
       {/* The full history, people included; the side column's preview links here. */}
       <section id="activity" tabIndex={-1} className="scroll-mt-20" aria-labelledby="activity-title">
         <SectionHeading id="activity-title" title="Recent activity" detail="Everything that happened recently, by people and agents." />
-        <ConversationsLine className="-mt-1 mb-3" />
+        {activityNote}
         <Panel>{events ? <ActivityFeed events={events} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-40" />}</Panel>
       </section>
 

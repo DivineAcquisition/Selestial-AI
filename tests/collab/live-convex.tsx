@@ -34,9 +34,13 @@ async function ask(key: string) {
     const value = await send("query", entry.name, entry.args);
     const json = JSON.stringify(convexToJson(value as Value));
     // The same answer keeps the same object, so nothing re-renders for nothing.
-    if (json !== entry.json || entry.error) Object.assign(entry, { json, value, error: null }), changed();
+    if (json !== entry.json || entry.error) {
+      Object.assign(entry, { json, value, error: null });
+      changed();
+    }
   } catch (error) {
-    Object.assign(entry, { error: error as Error, json: null }), changed();
+    Object.assign(entry, { error: error as Error, json: null });
+    changed();
   } finally {
     asking--;
   }

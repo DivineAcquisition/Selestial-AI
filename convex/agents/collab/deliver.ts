@@ -43,7 +43,7 @@ import { runtimeEnabled, stopReason } from "../runtime/settings";
 import { withdrawRunProposals } from "../runtime/withdraw";
 import { actionsOf, checkChanged, checksFor, disagreements, doneBefore, evidenceOf, runSteps } from "./evidence";
 import { joinRestrictions } from "./restrictions";
-import { OPEN_CONVERSATIONS, type Ref, type RunCollab, type Speaker } from "./schema";
+import { OPEN_CONVERSATIONS, type Finding, type Ref, type RunCollab, type Speaker } from "./schema";
 import { ANSWER_LIMITS, collaborationOn, collaborationSettings, HOUR, MAX_ATTEMPTS, MAX_DELIVERIES, MAX_RECHECKS } from "./settings";
 import {
   acceptAnswer,
@@ -744,7 +744,7 @@ async function combined(ctx: MutationCtx, continuation: Continuation, conversati
   const lines: string[] = [];
   const answers = [];
   const evidence = [];
-  const findings = [];
+  const findings: Finding[] = [];
   const unknowns: string[] = [];
   for (const request of requests) {
     const answer = request.answerId ? await ctx.db.get(request.answerId) : null;

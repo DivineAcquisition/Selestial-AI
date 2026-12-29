@@ -100,11 +100,17 @@ export async function scrubShared(ctx: MutationCtx, companyId: Id<"companies">, 
   for (const row of conversations) {
     const before = { subject: row.subject, preview: row.preview, outcome: row.outcome };
     const after = deep(before);
-    if (JSON.stringify(after) !== JSON.stringify(before)) (await ctx.db.patch(row._id, after), changed++);
+    if (JSON.stringify(after) !== JSON.stringify(before)) {
+      await ctx.db.patch(row._id, after);
+      changed++;
+    }
     for (const request of await requestsOf(ctx, row._id)) {
       const old = { question: request.question, expected: request.expected, constraints: request.constraints, closedWhy: request.closedWhy };
       const next = deep(old);
-      if (JSON.stringify(next) !== JSON.stringify(old)) (await ctx.db.patch(request._id, next), changed++);
+      if (JSON.stringify(next) !== JSON.stringify(old)) {
+        await ctx.db.patch(request._id, next);
+        changed++;
+      }
     }
   }
   return changed;

@@ -1,5 +1,5 @@
 /** Opening shared work and the records behind it for one person, each checked as it is opened. Who may see it at all is who.ts. */
-import type { Doc, Id } from "../../_generated/dataModel";
+import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { memberMayUse } from "../../lib/areas";
 import { describeRecord, type RecordTable } from "../../lib/chat/tools";

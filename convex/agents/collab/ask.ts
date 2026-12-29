@@ -42,7 +42,7 @@ export type AskInput = {
 const same = (a: string, b: string) => a.toLowerCase().replace(/\W+/g, " ").trim() === b.toLowerCase().replace(/\W+/g, " ").trim();
 
 export async function askForAnswer(ctx: MutationCtx, input: AskInput): Promise<Asked> {
-  const { run, company, to, now } = input;
+  const { run, to, now } = input;
   const before = await requestByKey(ctx, run.companyId, input.key);
   if (before) return { ok: true, request: before, outcome: "already_asked" };
 

@@ -3,6 +3,7 @@
  * foot (never in the product) picks the journey, who is looking and what happens next in the story. `?as=manager` and
  * `window.__bare` are for ./run.mjs, which checks and photographs the same pages without the strip.
  */
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -65,7 +66,9 @@ function Strip({ about }: { about: About }) {
         aria-label="Journey"
         value={about.scene}
         onChange={(event) => {
-          void post("/scene", { scene: event.target.value }).then(() => (location.href = "/"));
+          // A whole new page: another scene has its own clock and company.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- not a Next.js page
+          void post("/scene", { scene: event.target.value }).then(() => window.location.assign("/"));
         }}
         className="rounded border border-border bg-card px-1 py-0.5"
       >
@@ -93,9 +96,9 @@ function Strip({ about }: { about: About }) {
           {EVENT_NAMES[event] ?? event}
         </button>
       ))}
-      <a href="/" className="underline">
+      <Link href="/" className="underline">
         What to try
-      </a>
+      </Link>
       <a href="/app/agents/conversations" className="underline">
         Agent conversations
       </a>

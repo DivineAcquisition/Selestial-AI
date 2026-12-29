@@ -129,6 +129,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   ],
   "retention.cancel_on_request": [],
   "retention.send_case_message": [
+    "convex/agents/collabSafety.test.ts",
     "convex/agents/executionSafety.test.ts",
     "convex/agents/runtime/stepWords.test.ts",
     "convex/lib/evals/level2.test.ts",
@@ -302,8 +303,11 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/prospector.test.ts"
   ],
   "recruiter.app_action": [],
-  "sales.app_action": [],
+  "sales.app_action": [
+    "convex/agents/collabRecovery.test.ts"
+  ],
   "dispatch.app_action": [
+    "convex/agents/collabRecovery.test.ts",
     "convex/standingGrants.test.ts"
   ],
   "customer-care.app_action": [],
