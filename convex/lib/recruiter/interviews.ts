@@ -162,6 +162,11 @@ async function releaseSlot(ctx: MutationCtx, interview: Doc<"interviews">) {
   if (interview.calendarEventId && interview.interviewerId) await ctx.scheduler.runAfter(0, internal.interviews.releaseCalendar, { interviewerId: interview.interviewerId, eventId: interview.calendarEventId });
 }
 
+/** One reserved time of one interview, for what is said about it: the same clock time reserved again is another one. */
+function bookingKey(interview: Pick<Doc<"interviews">, "_id" | "startsAt" | "bookedAt">): string {
+  return `${interview._id}:${interview.startsAt ?? 0}${interview.bookedAt ? `:${interview.bookedAt}` : ""}`;
+}
+
 async function confirm(ctx: MutationCtx, interviewId: Id<"interviews">, actor: Actor, calendarEventId?: string): Promise<void> {
   const loaded = await load(ctx, interviewId);
   if (!loaded || !loaded.interview.startsAt) return;
@@ -173,10 +178,10 @@ async function confirm(ctx: MutationCtx, interviewId: Id<"interviews">, actor: A
   // The day by name, never "tomorrow": a confirmation held for quiet hours can arrive on the day itself (as P2-035 for
   // reminders). Checked against the interview again when it goes (convex/messaging.ts).
   const named = `${dayName(interview.startsAt!, company.timezone)} at ${clock(interview.startsAt!, company.timezone)}`;
-  await send(ctx, loaded, "interview_confirmation", interviewConfirmationEmail({ ...partsFor(company, settings.fromName, applicant, need.title), when: `${named} (${company.timezone})`, how: interview.how }), `interview-confirm:${interview._id}:${interview.startsAt}`, actor, true);
+  await send(ctx, loaded, "interview_confirmation", interviewConfirmationEmail({ ...partsFor(company, settings.fromName, applicant, need.title), when: `${named} (${company.timezone})`, how: interview.how }), `interview-confirm:${bookingKey(interview)}`, actor, true);
   await settleTask(ctx, application, "interview", "An interview time is reserved.");
   await setNextAction(ctx, application, { what: `Interview ${at}. Record how it went afterwards.`, by: "owner", dueAt: interview.endsAt });
-  await notifyMembers(ctx, { companyId: company._id, event: "recruiter_activity", ref: application._id, key: `interview:${interview._id}:${interview.startsAt}`, facts: { kind: "interview", startsAt: interview.startsAt! } });
+  await notifyMembers(ctx, { companyId: company._id, event: "recruiter_activity", ref: application._id, key: `interview:${bookingKey(interview)}`, facts: { kind: "interview", startsAt: interview.startsAt! } });
 }
 
 /**
@@ -205,7 +210,7 @@ export async function bookSlot(ctx: MutationCtx, interviewId: Id<"interviews">, 
 
   const calendar = calendarProvider();
   await ctx.db.patch(slot._id, { status: "booked", interviewId: interview._id });
-  await ctx.db.patch(interview._id, { status: calendar ? "reserving" : interview.status, slotId: slot._id, interviewerId: slot.interviewerId, startsAt: slot.startsAt, endsAt: slot.endsAt, reschedules: interview.reschedules + (moving ? 1 : 0), calendarEventId: undefined });
+  await ctx.db.patch(interview._id, { status: calendar ? "reserving" : interview.status, slotId: slot._id, interviewerId: slot.interviewerId, startsAt: slot.startsAt, endsAt: slot.endsAt, reschedules: interview.reschedules + (moving ? 1 : 0), bookedAt: now, calendarEventId: undefined });
   if (calendar) {
     // The slot is held, not confirmed, until the interviewer's calendar has taken it.
     await ctx.scheduler.runAfter(0, internal.interviews.reserve, { interviewId: interview._id, slotId: slot._id });
@@ -245,7 +250,7 @@ export async function cancelInterviewTime(ctx: MutationCtx, interviewId: Id<"int
   // told, and the next action said they had cancelled).
   const settings = recruiterSettings(loaded.company);
   const was = interview.startsAt ? `${dayName(interview.startsAt, loaded.company.timezone)} at ${clock(interview.startsAt, loaded.company.timezone)} (${loaded.company.timezone})` : "your interview time";
-  const message = await send(ctx, loaded, "interview_invitation", interviewCancelledEmail({ ...partsFor(loaded.company, settings.fromName, applicant, loaded.need.title), when: was }), `interview-cancelled:${interview._id}:${interview.startsAt ?? 0}`, actor, true);
+  const message = await send(ctx, loaded, "interview_invitation", interviewCancelledEmail({ ...partsFor(loaded.company, settings.fromName, applicant, loaded.need.title), when: was }), `interview-cancelled:${bookingKey(interview)}`, actor, true);
   const told = message.status !== "not_sent";
   await setNextAction(ctx, application, told ? { what: `Your team cancelled the interview time. ${applicant.name ?? "The applicant"} was asked to choose another.`, by: "applicant", dueAt: Date.now() + settings.linkTtlDays * DAY } : { what: `Your team cancelled the interview time, and ${applicant.name ?? "the applicant"} could not be emailed: ${message.problem ?? "it was not sent"}. Let them know and offer another time.`, by: "owner", dueAt: Date.now() + DAY });
 }
@@ -280,7 +285,7 @@ export async function sendInterviewReminder(ctx: MutationCtx, interviewId: Id<"i
   // The day by name, never "tomorrow": a reminder held for quiet hours can arrive on the day itself (platform review
   // P2-035).
   const parts = { ...partsFor(loaded.company, settings.fromName, loaded.applicant, loaded.need.title), when: `${dayName(interview.startsAt, loaded.company.timezone)} at ${clock(interview.startsAt, loaded.company.timezone)} (${loaded.company.timezone})` };
-  const key = `interview-reminder:${interview._id}:${interview.startsAt}`;
+  const key = `interview-reminder:${bookingKey(interview)}`;
   const message = await send(ctx, loaded, "interview_reminder", override ?? interviewReminderEmail(parts), key, actor, true);
   if (loaded.applicant.smsConsent && message.status !== "not_sent") {
     const link = await liveApplicantLink(ctx, loaded.application, "interview");

@@ -1130,14 +1130,14 @@ export const sweepStuck = internalMutation({
 });
 
 /**
- * Why an interview reminder or confirmation planned under `dedupeKey` ("interview-reminder:<id>:<startsAt>",
- * "interview-confirm:<id>:<startsAt>") may no longer go.
+ * Why an interview reminder or confirmation planned under `dedupeKey` ("interview-reminder:<id>:<startsAt>:<bookedAt>",
+ * "interview-confirm:<id>:<startsAt>:<bookedAt>"; one planned before bookedAt was kept has none) may no longer go.
  */
 async function interviewChanged(ctx: MutationCtx, dedupeKey: string | undefined): Promise<string | null> {
-  const match = /^interview-(reminder|confirm):([^:]+):(\d+)/.exec(dedupeKey ?? "");
+  const match = /^interview-(reminder|confirm):([^:]+):(\d+)(?::(\d+))?/.exec(dedupeKey ?? "");
   if (!match) return null;
   const interviewId = ctx.db.normalizeId("interviews", match[2]);
   const interview = interviewId ? await ctx.db.get(interviewId) : null;
-  if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[3])) return `The interview time was cancelled or changed after this ${match[1] === "confirm" ? "confirmation" : "reminder"} was planned.`;
+  if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[3]) || (match[4] && interview.bookedAt !== Number(match[4]))) return `The interview time was cancelled or changed after this ${match[1] === "confirm" ? "confirmation" : "reminder"} was planned.`;
   return null;
 }

@@ -61,6 +61,24 @@ describe("Reliability: hiring", () => {
     return { ...invite, token, pick, interview };
   }
 
+  it("confirms, and cancels, the same interview time each time it happens", async () => {
+    const s = await setup();
+    const { pick, interview } = await booked(s);
+    const subjects = () => emailsTo(MARIA).map((email) => email.subject);
+    const first = subjects().length;
+    await s.as.mutation(api.interviews.cancelTime, { companyId: s.companyId, interviewId: (await interview())._id, reason: "The interviewer is away." });
+    await flush(s.t);
+    expect(subjects()).toHaveLength(first + 1);
+    // The time opened again and the applicant, asked to choose, takes it back.
+    expect(await pick()).toEqual({ status: "confirmed" });
+    expect((await interview()).status).toBe("confirmed");
+    expect(subjects()).toHaveLength(first + 2);
+    // The company cancels that one too: the applicant is told, or they come for nothing.
+    await s.as.mutation(api.interviews.cancelTime, { companyId: s.companyId, interviewId: (await interview())._id, reason: "The interviewer is away." });
+    await flush(s.t);
+    expect(subjects()).toHaveLength(first + 3);
+  });
+
   // ── A send that failed, tried again once the cause is fixed ──────────────────────────────────
 
   // ── One person on file twice ─────────────────────────────────────────────────────────────────
