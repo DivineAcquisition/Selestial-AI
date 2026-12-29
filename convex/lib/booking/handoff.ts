@@ -23,6 +23,7 @@ import { coverJob } from "../dispatch/workflow";
 import { localParts } from "../availability";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { recompute } from "../finance/ledger";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
 import { saveQuote } from "../services/operations";
 import { normalizePostalCode } from "../settings/business";
@@ -316,7 +317,13 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   const now = Date.now();
   // Credit is used on an invoice, so one is made even when nothing is due today.
   const credit = quote.creditCents ?? 0;
-  const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
+  let invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : credit > 0 ? await bookingInvoice(ctx, session, L, quote, { customerId, propertyId }) : null;
+  // Paid in the moment the customer changed something: the checkout was closed as unpaid (closeUnpaidCheckout) and Stripe
+  // then said the money had gone through. The visit is made for it, so its invoice is a live one again and the rest can be asked for.
+  if (invoice?.status === "void" && !invoice.voided?.by && invoice.totals.paidCents - invoice.totals.refundedCents > 0) {
+    await ctx.db.patch(invoice._id, { status: "open", voided: undefined, updatedAt: Date.now() });
+    invoice = await recompute(ctx, invoice._id);
+  }
   if (invoice && credit > 0) await applyCreditUses(ctx, session, invoice._id, credit);
   await countReferral(ctx, L.settings, L.referral?.code ?? null, session, { customerId, jobId });
   // One invoice for the purchase. Which line bills which visit is kept, so neither is ever invoiced again on its own and
