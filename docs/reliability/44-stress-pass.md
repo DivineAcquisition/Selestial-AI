@@ -46,7 +46,7 @@ made these worse, and each is repaired, all but the last with a test of its own:
 - One automatic top-up that was never paid held back every later one, also once its invoice was voided.
 - An unpaid automatic top-up, paid by the Owner at the moment billing was being read, could be followed at once by another: the read
   showed the old balance beside the paid invoice. Found on the second and third look. When the invoice was settled is kept now, and
-  the next one waits a week from the first try and 15 minutes from then.
+  the next one waits a week from the first try and an hour from then.
 - A dispute Stripe calls "prevented" read as money kept. Stripe says that too when it refunded the customer, so a refund is refused again.
 - Handing messages back to a reconnected inbox read everything a company wrote in two weeks. It has an index of its own now.
 
@@ -313,10 +313,9 @@ STRESS=2 npx vitest run --config tests/stress/vitest.config.ts
 
 ### For Malik, most consequential first
 
-1. **A monthly plan after a suspension.** Today, restoring a company after 65 days charged a customer's saved card three
-   months' fees on three days running, for months with no visits. Options: charge every missed month; skip to the next;
-   draft the missed months for the Owner. *Recommended: draft them.* Until then it stays as it is; it needs a suspended company
-   with monthly plans on a saved card, so it is rare.
+1. **A monthly plan after a suspension. Decided December 29: draft the missed months.** Restoring a company after 65 days charged
+   a customer's saved card three months' fees on three days running, for months with no visits. Now a month that began more than
+   7 days ago is a draft invoice, the Owner gets one task about it, and nothing is charged. The month just begun is charged as usual.
 2. **The balance after a visit. Decided December 29: ask for it when the visit is closed.** Built with a switch, on by default
    (Finance setup › Invoices and reminders to customers). The pay link asks for the rest at once and the message waits for the
    Owner's approval. It is left to the Owner when a saved card will be charged instead, another visit on the same invoice is still
@@ -361,7 +360,6 @@ STRESS=2 npx vitest run --config tests/stress/vitest.config.ts
 | An early-user place is released in the middle of a purchase (`reservePlace` keeps an old trial end) | a promised price | a test with an old trial end |
 | An unpaid payment page of a plan doesn't stop a second plan start | both could be paid | the same rule as hosted purchases |
 | A messaging top-up's dispute that arrives before its invoice is matched | the funds aren't held back | a test with the notices the other way round |
-| An automatic top-up billing refuses outright (400) is tried again at every sync | up to 337 tries in 14 days with a stand-in, on the original too | wait a day after a refusal, and tell the Owner |
 | Billing screens use the device's time zone | dates near midnight | compare with the company's |
 | Double charges made before the plan repair | past customers | look for visits cancelled with "Replaced by a change to the plan's series." whose invoice was paid |
 
@@ -395,10 +393,14 @@ needs it. Remove `CONVEX_PROD_DEPLOY_KEY` and keep a test backend's key instead.
   as "The date to check back with ... has passed"), and new "visit was cancelled" tasks.
 - To go back, revert and deploy. Clear the new optional fields first (`docs/reliability/43-first-trial.md` shows how).
 
+**Released December 29, 2026, 19:13 UTC,** as `4ecc44a7` (#569): backend pushed, 66 of 66 public checks on the live site, health answering,
+no errors reported. The version before it was `22a0f3d3`. A follow-up then changed three things: missed months are drafts (section 6,
+decision 1), an automatic top-up billing refuses is tried at most twice a day (72 tries in 3 days before, with a stand-in), and one paid
+late waits an hour for its credits instead of 15 minutes.
+
 ## 9. Carrying on
 
-1. Malik answers questions 1 and 3 in section 6. Each has one place to change: `convex/servicePlans.ts` (billing months) and
-   `convex/lib/clientCare/` reading replies.
+1. Malik answers question 3 in section 6. It has one place to change: `convex/lib/clientCare/` reading replies.
 2. Look in the production Convex logs for `servicePlans:bookAll` failing, and for `emailInbound`, `applicantBriefs` and
    `recruiter:retention` failing on a missing file. If either is there, release this sooner.
 3. Work the leads in section 6, tax on commercial proposals first.

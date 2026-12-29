@@ -37,7 +37,7 @@ function Toggle<T extends string>({ value, onChange, options, label }: { value: 
 }
 
 /** The email in a frame that can't run anything or go anywhere, sized to its content. */
-function Frame({ html, width, title }: { html: string; width: Width; title: string }) {
+export function Frame({ html, width, title }: { html: string; width: Width; title: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(900);
   useEffect(() => {

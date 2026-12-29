@@ -7,6 +7,7 @@
  * For employees, Selestial records hours and gross pay for the company's payroll. It does not calculate
  * or withhold taxes or file payroll.
  */
+import { cleanerPayment } from "./lib/notices/crew";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -563,6 +564,7 @@ export const recordPayment = ownerMutation({
       else await ctx.db.patch(e._id, { tipsPaidCents: e.tipCents, updatedAt: now });
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.stage === "paid" ? "team_payment.paid" : "team_payment.started", actor: byMember(ctx), subject: { table: "teamPayments", id: paymentId }, data: { amountCents: amount, method: args.method, cleanerId: cleaner._id } });
+    if (args.stage === "paid") await cleanerPayment(ctx, paymentId, "pay_sent", byMember(ctx));
     return { paymentId, repeated: false };
   },
 });
@@ -587,6 +589,7 @@ export const confirmPaid = ownerMutation({
       if (e && e.paymentId === payment._id && e.status === "payment_started") await ctx.db.patch(e._id, { status: "paid", updatedAt: now });
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "team_payment.paid", actor: byMember(ctx), subject: { table: "teamPayments", id: payment._id }, data: { amountCents: payment.amountCents, cleanerId: payment.cleanerId } });
+    await cleanerPayment(ctx, payment._id, "pay_sent", byMember(ctx));
     return { already: false };
   },
 });

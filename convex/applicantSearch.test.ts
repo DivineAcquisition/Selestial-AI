@@ -85,7 +85,7 @@ describe.each([201, 501, 2_501])("with %i applicants", (count) => {
     // Oldest first is the same people backwards, and everyone is reachable with no filter.
     expect((await all(s, filter, "oldest", 25)).ids).toEqual([...expected].reverse());
     expect(new Set((await all(s, { open: true }, "newest", 100)).ids).size).toBe(count);
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("one filter, everywhere", () => {

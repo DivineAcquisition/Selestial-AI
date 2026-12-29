@@ -333,6 +333,53 @@ describe("what can go wrong with Square", () => {
     expect(await t.query(api.bookingSessions.paymentAttempt, { token, paymentId })).toMatchObject({ checkoutUrl: expect.stringContaining("square.link"), squareForm: null });
   });
 
+  describe("what the office is asked to do names Square", () => {
+    /** Everything the open task about the hold says. */
+    const said = async (b: Pick<Protected, "t">) => {
+      const open = await b.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((task) => task.key?.startsWith("hold") && !["done", "cancelled"].includes(task.status)));
+      expect(open).toHaveLength(1);
+      const words = [open[0]!.title, open[0]!.nextAction, open[0]!.completionCondition].join(" | ");
+      expect(words).not.toMatch(/Stripe|\$\{|undefined/);
+      return words;
+    };
+
+    it("when the location can't take the hold", async () => {
+      const b = await book();
+      square.state.merchants.get(MERCHANT)!.locations[0]!.status = "INACTIVE";
+      await b.to(due(b) + 1000);
+      expect(await b.hold()).toMatchObject({ state: "action_required", refusal: "account" });
+      expect(await said(b)).toContain("Check the Square connection in Revenue.");
+    });
+
+    it("when its answer stays missing", async () => {
+      const b = await book();
+      square.state.losses.push({ path: /\/v2\/payments/, when: "before", times: 500 });
+      await b.to(due(b) + 1000);
+      for (let i = 0; i < 12; i += 1) {
+        vi.advanceTimersByTime(10 * 60_000);
+        await b.t.mutation(internal.paymentHolds.sweep, { before: Date.now() });
+        await b.soon();
+      }
+      expect(await b.hold()).toMatchObject({ state: "reconciliation_required" });
+      const words = await said(b);
+      expect(words).toContain("answer from Square is still missing");
+      expect(words).toContain("Selestial asked Square to place a hold");
+      expect(words).toContain("Look at the payment in Square");
+    });
+
+    it("when what it says doesn't match the visit", async () => {
+      const b = await held();
+      const hold = (await b.hold())!;
+      square.state.payments.get(hold.intentId!)!.currency = "CAD";
+      await b.t.action(internal.paymentHolds.check, { holdId: hold._id });
+      await b.soon();
+      expect(await b.hold()).toMatchObject({ state: "reconciliation_required" });
+      const words = await said(b);
+      expect(words).toContain("A card hold needs checking in Square");
+      expect(words).toContain("The hold's state in Square is known");
+    });
+  });
+
   it("sends a customer who leaves the box empty to Square's checkout as before, and plans no hold", async () => {
     const { t, c } = await shop();
     const token = await toCheckout(t, c, 8);

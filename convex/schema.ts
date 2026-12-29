@@ -73,6 +73,7 @@ import { agentChatTables } from "./agents/chat/schema";
 import { collabTables } from "./agents/collab/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
+import { noticeTables } from "./lib/notices/schema";
 import { objectiveTables } from "./lib/objectives/schema";
 import { researchTables } from "./lib/research/schema";
 import { mcpTables } from "./lib/mcp/schema";
@@ -1008,6 +1009,10 @@ export default defineSchema({
      * Neither approves a payment or releases a payout.
      */
     completionReview: v.optional(v.object({ decision: v.union(v.literal("closed"), v.literal("closed_without_review")), by: v.id("members"), at: v.number(), note: v.optional(v.string()) })),
+    /** Counts every move to another time. Each move is its own news to the client, even back to a time they were once told. */
+    scheduleRevision: v.optional(v.number()),
+    /** When it was last given another time: a reminder due before that isn't sent, because the client has just been told. */
+    movedAt: v.optional(v.number()),
     /** How many times the crew's report was sent back for correction. */
     completionReturns: v.optional(v.number()),
     /** The latest note sent back with the report, shown to the crew on the job page until they report again. */
@@ -1328,6 +1333,9 @@ export default defineSchema({
       v.literal("client_care_reply"),
       /** The Owner's own test of the company's managed email, to their own sign-in address (convex/managedEmail.ts). */
       v.literal("email_test"),
+      // Notices about a visit, a booking or a plan (convex/lib/notices): to the customer, and to a cleaner.
+      v.literal("visit_notice"),
+      v.literal("crew_notice"),
     ),
     /** Absent means a text. */
     channel: v.optional(v.union(v.literal("sms"), v.literal("email"))),
@@ -1411,7 +1419,7 @@ export default defineSchema({
     /** The route that actually carried it, written when it is handed over (the planned `provider` can change). */
     sentVia: v.optional(v.string()),
     /** Why a held message is waiting: quiet hours, or messaging funds and limits. Held for funds, it is checked again before it goes. */
-    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"), v.literal("provider_paused"), v.literal("workflow_held"))),
+    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"), v.literal("provider_paused"), v.literal("workflow_held"), v.literal("notices_paused"))),
     heldAt: v.optional(v.number()),
     /** A delivery report that arrived before the send was settled; applied when it is. */
     earlyReceipt: v.optional(v.object({ outcome: v.union(v.literal("delivered"), v.literal("failed"), v.literal("bounced"), v.literal("unconfirmed")), problem: v.optional(v.string()), at: v.number(), beforeCarrier: v.optional(v.boolean()), errorCode: v.optional(v.string()) })),
@@ -1421,6 +1429,14 @@ export default defineSchema({
     linkPath: v.optional(v.string()),
     to: v.optional(v.string()),
     body: v.string(),
+    /** What this message was owed for (convex/lib/notices): the obligation is one per person and moment, and this is one attempt at it. */
+    obligationId: v.optional(v.id("noticeObligations")),
+    /** The start time the words name. A visit moved or cancelled since makes them untrue, so they don't go (lib/dispatch/atSend.ts). */
+    visitAt: v.optional(v.number()),
+    /** The customer's own page for one visit, whose address is made as the message goes (lib/retention/links.ts). */
+    careLinkId: v.optional(v.id("retentionLinks")),
+    /** How an email is set around its words: what its one button is called, the preview line, and the facts beside them. */
+    frame: v.optional(v.object({ action: v.optional(v.string()), preheader: v.optional(v.string()), facts: v.optional(v.array(v.object({ label: v.string(), value: v.string() }))) })),
     /** Names this one message, so a retry or a repeated event never queues it twice. */
     dedupeKey: v.string(),
     status: messageStatusValidator,
@@ -1463,6 +1479,7 @@ export default defineSchema({
     reviewedBy: v.optional(v.string()),
   })
     .index("by_company_dedupe", ["companyId", "dedupeKey"])
+    .index("by_obligation", ["obligationId"])
     .index("by_company_assignment", ["companyId", "assignmentId"])
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_queued", ["companyId", "queuedAt"])
@@ -1772,6 +1789,8 @@ export default defineSchema({
   ...demoTables,
   ...presenterTables,
   ...messagingTables,
+  // What each person was owed word of, and what became of it (convex/lib/notices).
+  ...noticeTables,
   ...impactTables,
   ...performanceTables,
   // Services (convex/lib/services/schema.ts).

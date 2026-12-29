@@ -141,7 +141,8 @@ or published):
 - **GitHub problems are told apart:** a rejected token (401/403) stops at once (`credentials`); a rate limit waits
   for the reset if it comes before the deadline, else stops (`rate_limited`); an outage (5xx, timeouts) is
   logged as "state unknown" and retried with backoff up to a minute, never mistaken for "still pending".
-- Polls every 5 seconds with a token (20 without), using conditional requests, which do not count against the
+- Polls every 5 seconds with a token. Without one it asks at 0, 4 and 8 minutes and then once a minute: at most 15 requests
+  a release, of the 60 an hour GitHub allows, where it used up to 34 (`ANONYMOUS` in the script). It uses conditional requests, which do not count against the
   rate limit when nothing changed; it slows down when the remaining limit runs low.
 - A timeout (30 minutes by default, at most 40) stops the build. Whatever stops it, nothing is pushed or
   published, and the previous site and backend stay live. The log says how long it waited, how many polls and

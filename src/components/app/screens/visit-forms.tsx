@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
+import { ClientNoticeChoice, CrewTold, noticeOutcome, type ClientChoice, type ClientNoticeResult } from "@/components/app/client-notice";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { useSkillSuggestions } from "@/components/app/skill-suggestions";
@@ -26,7 +27,8 @@ export function MoveVisitForm({ jobId, startsAt, endsAt, now, onDone }: { jobId:
   const move = useMutation(api.jobs.reschedule);
   const { busy, error, run, setError } = useRun();
   const [form, setForm] = useState({ date: localDate(startsAt, timezone), from: localTime(startsAt, timezone), to: localTime(endsAt, timezone) });
-  const [done, setDone] = useState<{ offersWithdrawn: number; askedAgain: number; placesReopened: number } | null>(null);
+  const [done, setDone] = useState<{ offersWithdrawn: number; askedAgain: number; placesReopened: number; customerNotice: ClientNoticeResult } | null>(null);
+  const [client, setClient] = useState<ClientChoice>("notify");
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const [nextStart, nextEnd] = [zonedInstant(form.date, form.from, timezone), zonedInstant(form.date, form.to, timezone)];
   const changed = nextStart !== null && nextEnd !== null && (nextStart !== startsAt || nextEnd !== endsAt);
@@ -38,10 +40,11 @@ export function MoveVisitForm({ jobId, startsAt, endsAt, now, onDone }: { jobId:
         <p className="text-sm leading-relaxed text-strong">
           The visit was moved.{" "}
           {done.offersWithdrawn + done.askedAgain + done.placesReopened === 0
-            ? "Nobody held an offer or a place, so nobody had to be told."
+            ? "No cleaner held an offer or a place on it, so there was no crew to tell."
             : `${done.offersWithdrawn} ${done.offersWithdrawn === 1 ? "offer was" : "offers were"} withdrawn, ${done.askedAgain} ${done.askedAgain === 1 ? "cleaner was" : "cleaners were"} asked to confirm the new time, and ${done.placesReopened} ${done.placesReopened === 1 ? "place is" : "places are"} open again.`}
         </p>
-        <p className="text-xs text-muted-foreground">Nobody is accepted for the new time until they answer. The visit shows as unstaffed until then.</p>
+        {noticeOutcome(done.customerNotice) ? <p className="text-sm leading-relaxed text-strong">{noticeOutcome(done.customerNotice)}</p> : null}
+        {done.askedAgain > 0 ? <p className="text-xs text-muted-foreground">Nobody is accepted for the new time until they answer. The visit shows as unstaffed until then.</p> : null}
         <div>
           <Button variant="primary" size="sm" onClick={onDone}>
             Done
@@ -59,7 +62,7 @@ export function MoveVisitForm({ jobId, startsAt, endsAt, now, onDone }: { jobId:
         if (nextStart === null || nextEnd === null) return setError("Choose the day, the start time and the end time.");
         if (!plan) return;
         void run(async () => {
-          setDone(await move({ companyId, jobId, startsAt: nextStart, endsAt: nextEnd, version: plan.version }));
+          setDone(await move({ companyId, jobId, startsAt: nextStart, endsAt: nextEnd, version: plan.version, client }));
         });
       }}
     >
@@ -118,6 +121,8 @@ export function MoveVisitForm({ jobId, startsAt, endsAt, now, onDone }: { jobId:
         </div>
       )}
 
+      {plan && !plan.problems.length ? <ClientNoticeChoice preview={plan.customerNotice} value={client} onChange={setClient} disabled={busy} /> : null}
+
       <FormError message={error} />
       <div className="flex gap-2">
         <Button type="submit" variant="primary" loading={busy} disabled={!plan || plan.problems.length > 0}>
@@ -125,6 +130,66 @@ export function MoveVisitForm({ jobId, startsAt, endsAt, now, onDone }: { jobId:
         </Button>
         <Button variant="ghost" onClick={onDone}>
           Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Cancelling a visit: who it takes off, the exact message its client would get, and why. Refused when the visit was moved
+ * since it was opened, so nobody is told the wrong day.
+ */
+export function CancelVisitForm({ jobId, onDone }: { jobId: Id<"jobs">; onDone: () => void }) {
+  const { companyId, timezone } = useCompany();
+  const [done, setDone] = useState<{ customerNotice: ClientNoticeResult; crewTold: number } | null>(null);
+  const plan = useQuery(api.jobs.cancelPreview, done ? "skip" : { companyId, jobId });
+  const cancel = useMutation(api.jobs.cancel);
+  const [reason, setReason] = useState("");
+  const [client, setClient] = useState<ClientChoice>("notify");
+  const { busy, error, run, setError } = useRun();
+  if (done) {
+    return (
+      <div className="grid gap-3" role="status">
+        <p className="text-sm leading-relaxed text-strong">
+          The visit is cancelled. {done.crewTold ? `${done.crewTold} ${done.crewTold === 1 ? "cleaner is" : "cleaners are"} being texted not to travel.` : "No cleaner held an offer or a place on it."}
+        </p>
+        {noticeOutcome(done.customerNotice) ? <p className="text-sm leading-relaxed text-strong">{noticeOutcome(done.customerNotice)}</p> : null}
+        <div>
+          <Button variant="primary" size="sm" onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (!plan) return <Skeleton className="h-48 rounded-xl" />;
+  return (
+    <form
+      className="grid gap-4"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!reason.trim()) return setError("Say why the visit is cancelled.");
+        void run(async () => setDone(await cancel({ companyId, jobId, reason: reason.trim(), client, expectedStartsAt: plan.startsAt })));
+      }}
+    >
+      <p className="text-sm text-strong">
+        {dayName(plan.startsAt, timezone)}, {clock(plan.startsAt, timezone)}
+      </p>
+      <Field label="Why is the visit cancelled?" hint="Kept in the visit's history. The client doesn't see it.">
+        <TextInput value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} required autoFocus />
+      </Field>
+      <CrewTold crew={plan.crew} />
+      <ClientNoticeChoice preview={plan.customerNotice} value={client} onChange={setClient} disabled={busy} />
+      <p className="text-xs text-muted-foreground">The message says nothing about a fee or a refund. Those stay in Revenue.</p>
+      <FormError message={error} />
+      <div className="flex gap-2">
+        <Button type="submit" variant="destructive" loading={busy}>
+          Cancel the visit
+        </Button>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Keep the visit
         </Button>
       </div>
     </form>

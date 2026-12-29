@@ -9,6 +9,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { PURPOSE_WORDS } from "../cleaners/words";
+import { RULES } from "../notices/catalog";
 
 export type SaidState = "planned" | "waiting" | "sent" | "delivered" | "not_sent" | "failed" | "unknown";
 export type Said = {
@@ -30,13 +31,18 @@ export type Said = {
 const STATE: Record<Doc<"messages">["status"], SaidState> = { queued: "planned", sending: "planned", held: "waiting", sent: "sent", delivered: "delivered", not_sent: "not_sent", failed: "failed", unconfirmed: "unknown" };
 
 /** What a message to the customer is, by its purpose. A cleaner's are named in lib/cleaners/words.ts. */
-const TO_CUSTOMER: Partial<Record<Doc<"messages">["purpose"], string>> = { customer_message: "Message", conversation_reply: "Reply", booking_confirmation: "Booking confirmation", booking_confirmed: "Booking confirmation" };
+const TO_CUSTOMER: Partial<Record<Doc<"messages">["purpose"], string>> = { customer_message: "Message", conversation_reply: "Reply", booking_confirmation: "Booking confirmation", booking_confirmed: "Booking confirmation", visit_notice: "Notice", client_care_reply: "Care’s reply" };
 
 /** The words without any address in them, a link's or a page's. */
 export const withoutLinks = (body: string): string => body.replace(/\{link(?::[^}]*)?\}/g, "[their link]").replace(/https?:\/\/\S+/g, "[their link]");
 
 /** An offer's pay as anyone but the Owner reads it. */
 export const withoutPay = (body: string): string => body.replace(/Est\. pay \$[0-9,]+(?:\.[0-9]{2})?\.?/g, "Est. pay (shown to the Owner).");
+
+async function ruleLabel(ctx: QueryCtx, id: Id<"noticeObligations">): Promise<string | null> {
+  const row = await ctx.db.get(id);
+  return row ? RULES[row.rule].label : null;
+}
 
 export async function saidAbout(ctx: QueryCtx, job: Doc<"jobs">, customer: Doc<"customers"> | null, seesPay: boolean): Promise<Said[]> {
   const rows = await ctx.db
@@ -59,7 +65,8 @@ export async function saidAbout(ctx: QueryCtx, job: Doc<"jobs">, customer: Doc<"
       assignmentId: row.assignmentId ?? null,
       name: row.cleanerId ? names.get(row.cleanerId)! : (customer?.name ?? "The customer"),
       channel: row.channel ?? "sms",
-      what: (to === "cleaner" ? PURPOSE_WORDS : TO_CUSTOMER)[row.purpose] ?? "Message",
+      // A notice is named by what it was about: "Visit moved", not "Notice".
+      what: (row.obligationId ? await ruleLabel(ctx, row.obligationId) : null) ?? (to === "cleaner" ? PURPOSE_WORDS : TO_CUSTOMER)[row.purpose] ?? "Message",
       body: seesPay || to === "customer" ? body : withoutPay(body),
       state,
       why: state === "waiting" || state === "not_sent" || state === "failed" || state === "unknown" ? (row.problem ?? null) : null,

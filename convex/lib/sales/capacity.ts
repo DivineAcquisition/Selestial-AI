@@ -246,13 +246,13 @@ export async function liveHold(ctx: QueryCtx | MutationCtx, companyId: Id<"compa
 }
 
 /** Marks lapsed holds expired. Called by the bookings sweep. */
-export async function expireHolds(ctx: MutationCtx, now: number): Promise<number> {
+export async function expireHolds(ctx: MutationCtx, now: number): Promise<Doc<"capacityHolds">[]> {
   const due = await ctx.db
     .query("capacityHolds")
     .withIndex("by_status_expires", (q) => q.eq("status", "held").lte("expiresAt", now))
     .take(200);
   for (const hold of due) await ctx.db.patch(hold._id, { status: "expired" });
-  return due.length;
+  return due;
 }
 
 /** The next `days` days' capacity at one time of day, for "other dates to offer". */

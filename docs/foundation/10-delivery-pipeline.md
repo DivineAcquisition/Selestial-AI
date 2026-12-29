@@ -115,8 +115,8 @@ Vercel's single build slot when previews are queued.
   concurrent production builds safe (an older commit never replaces a newer release).
 - **Git › Ignored Build Step**: leave on "Automatic" or empty. `vercel.json`'s `ignoreCommand` now decides;
   a dashboard command would override it.
-- **Environment Variables (Production)**: `RELEASE_GATE_GITHUB_TOKEN` must be set for 5-second polling (20 seconds
-  without it, and GitHub's anonymous limit of 60 requests an hour). Fine-grained token, this repository only,
+- **Environment Variables (Production)**: `RELEASE_GATE_GITHUB_TOKEN` gives 5-second polling. Without it the gate asks
+  once a minute after a quiet start and uses at most 15 of GitHub's 60 anonymous requests an hour, so about four releases an hour fit. Fine-grained token, this repository only,
   read-only **Checks**, **Contents** and **Metadata**. The build log's first gate line says whether it is
   there (`Release gate: waiting for … checking every 5s`, or "no RELEASE_GATE_GITHUB_TOKEN").
 - Optional: `SELESTIAL_PREVIEW_TYPECHECK=on` (Preview) to type-check previews too; `SELESTIAL_FORCE_BUILD=1` to

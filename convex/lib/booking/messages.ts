@@ -5,8 +5,9 @@
  * setup, a usable address, the do-not-contact list, recorded permission and quiet hours. A refusal is
  * recorded with its reason and is visible on the booking; it never blocks the booking itself.
  *
- * The private link is "{link}" until the moment of sending. Then a fresh token is issued for the email
- * (convex/lib/booking/tokens.ts) and only its hash is kept, so a stored message never holds a working link.
+ * The private link is "{link}" until the moment of sending. Then this message gets a token of its own
+ * (convex/lib/booking/tokens.ts) and only its hash is kept, so a stored message never holds a working link, and a second
+ * message never closes the first one's.
  */
 import { payToken, payUrl } from "../finance/payLinks";
 import { internal } from "../../_generated/api";
@@ -19,14 +20,15 @@ import { greetingName } from "../greeting";
 import { emailProvider } from "../messaging/email";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { checkSend, type PolicyCode } from "../messaging/policy";
-import { readProfile } from "../compliance/profile";
 import { ownMailbox } from "./mailbox";
 import { bookingSettingsOf } from "./settings";
 import { DEFAULT_BALANCE_TERMS } from "./outcome";
 import { customerName, load, summaryOf } from "./session";
 import { cadenceWords } from "./summary";
-import { newToken, tokenHash } from "./tokens";
+import { issueBookingLink } from "./tokens";
+import { publicName } from "../messaging/identity";
 import { startingState } from "../messaging/planning";
+import { longDay, windowWords } from "../notices/facts";
 
 type Purpose = "booking_confirmation" | "booking_request_received" | "booking_recovery" | "booking_code";
 
@@ -46,18 +48,22 @@ async function cadenceLine(ctx: MutationCtx, session: Doc<"bookingSessions">, co
   return summary && summary.cadence.kind !== "one_time" ? `${summary.name}: ${cadenceWords(summary.cadence, session.quote.totalCents)}.` : "";
 }
 
-function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: string, tz: string, paidCents: number, cadence: string): { subject: string; body: string } {
+/** A time as the customer agreed to it: the day and the arrival window, never one time where a window was promised. */
+const whenOf = (time: { startsAt: number; windowMinutes: number }, tz: string) => `${longDay(time.startsAt, tz)}, ${windowWords({ startsAt: time.startsAt, arrivalWindowMinutes: time.windowMinutes }, tz)}`;
+
+function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: string, tz: string, paidCents: number, cadence: string, service: string | null): { subject: string; body: string; facts?: { label: string; value: string }[] } {
   const first = greetingName(session.contact?.firstName);
   // Two visits sold together are confirmed together, so both are named.
   const times = [session.schedule, session.quote?.pair ? session.followUp : undefined].filter((time) => time !== undefined);
   const when = times.length
-    ? times.map((time) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(time.startsAt))).join(", and for ")
+    ? times.map((time) => whenOf(time, tz)).join(", and for ")
     : null;
   const credit = session.quote?.creditCents ?? 0;
   const after = (session.quote?.grandTotalCents ?? 0) - credit;
   if (purpose === "booking_confirmation") {
     return {
-      subject: `Your booking with ${company} is confirmed`,
+      subject: times.length === 1 ? `Your ${new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(new Date(times[0].startsAt))} cleaning is confirmed with ${company}` : `Your booking with ${company} is confirmed`,
+      facts: [...(service ? [{ label: "Service", value: service }] : []), ...times.map((time, i) => ({ label: times.length > 1 ? `Arrival, visit ${i + 1}` : "Arrival", value: whenOf(time, tz) }))],
       body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, cadence, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", credit > 0 ? `Your credit: $${(credit / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${after > paidCents ? ` Due later: $${((after - paidCents) / 100).toFixed(2)}.` : ""}` : credit > 0 && after <= 0 ? "Your credit paid for all of it." : session.quote?.grandTotalCents ? `Nothing was due when you booked. ${session.quote.policy?.balanceTerms || DEFAULT_BALANCE_TERMS}` : "", ...(session.invoiceId ? ["", "Your invoice, with what is paid and what is left:", "{invoice}"] : []), "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
     };
   }
@@ -76,17 +82,18 @@ export async function queueBookingMessage(ctx: MutationCtx, input: { sessionId: 
   const company = (await ctx.db.get(session.companyId))!;
   const customer = (await ctx.db.get(session.customerId))!;
   const settings = await bookingSettingsOf(ctx, company);
-  const name = settings.profile.displayName || company.name;
+  const name = await publicName(ctx, company);
   // What was received, read from the payment itself.
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
-  const { subject, body } = compose(input.purpose, session, name, company.timezone, payment?.status === "succeeded" ? payment.amountCents : 0, input.purpose === "booking_recovery" ? "" : await cadenceLine(ctx, session, company));
-  return plan(ctx, { company, customer, session, purpose: input.purpose, subject, body, dedupeKey: input.dedupeKey, replyTo: settings.profile.email ?? undefined, actor: input.actor });
+  const service = input.purpose === "booking_confirmation" ? ((await summaryOf(ctx, session, await load(ctx, session, company)))?.name ?? null) : null;
+  const { subject, body, facts } = compose(input.purpose, session, name, company.timezone, payment?.status === "succeeded" ? payment.amountCents : 0, input.purpose === "booking_recovery" ? "" : await cadenceLine(ctx, session, company), service);
+  return plan(ctx, { company, customer, session, purpose: input.purpose, subject, body, facts, dedupeKey: input.dedupeKey, replyTo: settings.profile.email ?? undefined, actor: input.actor });
 }
 
 /** The code a customer asked for to use their credit, to the email on their own record. The code itself is never stored. */
 export async function queueCreditCode(ctx: MutationCtx, input: { session: Doc<"bookingSessions">; company: Doc<"companies">; customer: Doc<"customers">; codeId: Id<"bookingCodes">; code: string }): Promise<void> {
   const settings = await bookingSettingsOf(ctx, input.company);
-  const name = settings.profile.displayName || input.company.name;
+  const name = await publicName(ctx, input.company);
   await plan(ctx, {
     ...input,
     purpose: "booking_code",
@@ -100,7 +107,7 @@ export async function queueCreditCode(ctx: MutationCtx, input: { session: Doc<"b
 /** Asks the sending policy, writes the message with its intent, and hands it to the sender. */
 async function plan(
   ctx: MutationCtx,
-  input: { company: Doc<"companies">; customer: Doc<"customers">; session: Doc<"bookingSessions">; purpose: Purpose; subject: string; body: string; dedupeKey: string; replyTo?: string; actor?: Actor; code?: string },
+  input: { company: Doc<"companies">; customer: Doc<"customers">; session: Doc<"bookingSessions">; purpose: Purpose; subject: string; body: string; facts?: { label: string; value: string }[]; dedupeKey: string; replyTo?: string; actor?: Actor; code?: string },
 ): Promise<Doc<"messages">> {
   const { company, customer, session, subject, body, replyTo } = input;
   const to = normalAddress("email", customer.email);
@@ -132,6 +139,7 @@ async function plan(
     bookingSessionId: session._id,
     to: status === "not_sent" ? undefined : (to ?? undefined),
     body,
+    ...(input.facts?.length ? { frame: { facts: input.facts } } : {}),
     dedupeKey: input.dedupeKey,
     status,
     attempts: 0,
@@ -159,13 +167,11 @@ export async function bookingClaim(ctx: MutationCtx, message: Doc<"messages">): 
   if (message.purpose === "booking_confirmation" && session.status !== "confirmed") return { problem: "The booking was no longer confirmed when the message was due." };
   if (message.purpose === "booking_request_received" && session.status === "confirmed") return { problem: "The booking was already confirmed when this note was due, so it wasn't sent." };
   if (message.purpose === "booking_recovery" && session.status !== "active") return { problem: "The booking was already finished when the reminder was due, so it wasn't sent." };
-  const token = newToken();
+  const token = await issueBookingLink(ctx, session, message);
   // A reminder opens the link for three more days and counts as a change to the session, so the week-old sweep does not
   // mark it abandoned while the link it sent is still open: it could then be changed but never confirmed (platform
   // review P2-079).
-  await ctx.db.patch(session._id, { linkTokenHash: tokenHash(token), ...(message.purpose === "booking_recovery" ? { expiresAt: Math.max(session.expiresAt, Date.now() + 3 * 24 * 60 * 60_000), updatedAt: Date.now() } : {}) });
-  const profile = await readProfile(ctx, message.companyId);
-  const settings = await bookingSettingsOf(ctx, company);
+  if (message.purpose === "booking_recovery") await ctx.db.patch(session._id, { expiresAt: Math.max(session.expiresAt, Date.now() + 3 * 24 * 60 * 60_000), updatedAt: Date.now() });
   // The unsubscribe link and the mailing address are in the footer (convex/messaging.ts). A reminder written before
   // that carried them in its words: those two lines come off, so nothing is said twice.
   // The booking's own invoice, with what was paid and what is left. A voided one, or no way to sign a link: the line comes off.
@@ -173,7 +179,7 @@ export async function bookingClaim(ctx: MutationCtx, message: Doc<"messages">): 
   const pay = invoice && invoice.status !== "draft" && invoice.status !== "void" ? await payToken(invoice) : null;
   const written = pay ? message.body.replaceAll("{invoice}", payUrl(pay)) : message.body.replace(/\n+Your invoice[^\n]*\n\{invoice\}/, "");
   const words = written.replace(/\n+Stop marketing email from [^\n]*\{unsubscribe\}[^]*$/, "");
-  return { body: words.replaceAll("{link}", `${siteOrigin()}/b/resume#${token}`), fromName: profile.messaging.senderName?.trim() || settings.profile.displayName || company.name };
+  return { body: words.replaceAll("{link}", `${siteOrigin()}/b/resume#${token}`), fromName: await publicName(ctx, company) };
 }
 
 export { customerName };
