@@ -36,7 +36,7 @@ browser stress 13 of 13, after one test that still pressed Request balance by ha
 load, the fuzz seeds and the double-size stress were not repeated on the merged code.
 
 **Read by others before release (`d582f3c`):** one session read all changed product code, and a reviewer who hadn't seen this report
-read the payment code and ran about 850 random runs against stand-ins. Neither found a fault with money. What they found was made worse
+read the payment code and ran about 850 random runs against stand-ins. Neither found a blocker in the payment code. What they did find, made worse
 here, and is repaired with a test each:
 
 - A quote for a fully booked team of 30 stopped the lead's page from opening (and, before this pass, the customer's quote): each of 56
