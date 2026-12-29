@@ -118,7 +118,8 @@ export const finish = internalMutation({
     }
     if (args.decision === "no_action" && run.conversationId) {
       const conv = await ctx.db.get(run.conversationId);
-      if (conv && conv.needsReply) await ctx.db.patch(conv._id, { needsReply: false });
+      // A message that came while this one was being read still needs its own answer.
+      if (conv && conv.needsReply && (conv.lastInboundAt ?? 0) <= run.createdAt) await ctx.db.patch(conv._id, { needsReply: false });
     }
     await ctx.db.patch(run._id, {
       state: args.error && args.decision !== "escalate" ? "failed" : "done",
