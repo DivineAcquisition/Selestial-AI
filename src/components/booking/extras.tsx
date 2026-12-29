@@ -8,9 +8,14 @@
 import { CalendarPlus, CopySimple, FileText, Gift, Receipt, ShareNetwork, Ticket, Wallet } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useQuery } from "convex/react";
+
+import { HoldStatus, returnedForm, type CardFormView, type HoldLook } from "@/components/pay/card-hold";
 import { Checkbox } from "@/components/ui/selection";
 import { copiedLabel, COPY_REFUSED, useCopy } from "@/lib/app/clipboard";
 
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { useBooking, type Result, type SessionView } from "./context";
 import { Field, Notice } from "./parts";
 import { moneyExact } from "./theme";
@@ -300,8 +305,40 @@ export function MoneyBox() {
           )}
         </div>
       ) : null}
+      {view.confirmation.hold ? <HoldOnCard hold={view.confirmation.hold} /> : null}
       {error ? <Notice tone="bad" title={error} /> : null}
     </section>
+  );
+}
+
+const HOLD_LOOK: HoldLook = { button: "bk-btn h-12 w-full text-base", quiet: "bk-btn-outline inline-flex h-11 w-full items-center justify-center text-sm", box: "rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4", muted: "text-sm text-[color:var(--bk-muted-text)]", bad: "text-sm text-red-700" };
+
+/** The hold on their card for this visit, drawn apart from what was paid. */
+function HoldOnCard({ hold }: { hold: NonNullable<SessionView["confirmation"]["hold"]> }) {
+  const { actions, company, token } = useBooking();
+  const [formId, setFormId] = useState<string | null>(returnedForm);
+  const form = useQuery(api.bookingSessions.cardForm, token && formId ? { token, formId: formId as Id<"cardForms"> } : "skip") as CardFormView | null | undefined;
+  return (
+    <div className="rounded-lg border border-dashed border-[rgb(var(--bk-brand-rgb)/0.45)] p-3">
+      <HoldStatus
+        hold={{ ...hold, payUrl: null }}
+        look={HOLD_LOOK}
+        brand={company.brandColor}
+        money={moneyExact}
+        formId={formId}
+        onFormId={setFormId}
+        form={form}
+        open={async (clientKey) => {
+          const answer = await actions.openHoldCard(clientKey);
+          return answer.ok && answer.formId ? { ok: true, formId: answer.formId } : { ok: false, why: answer.ok ? "The card form couldn't be opened. Please try again." : answer.why };
+        }}
+        returned={(formId) => actions.cardReturned(formId)}
+        stop={async () => {
+          const answer = await actions.stopCard();
+          return answer.ok ? { ok: true } : { ok: false, why: answer.why };
+        }}
+      />
+    </div>
   );
 }
 

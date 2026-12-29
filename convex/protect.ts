@@ -12,7 +12,6 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { protectMutation, protectQuery } from "./lib/builders";
 import { customerFacingName, settingsRow as bookingSettingsRow } from "./lib/booking/settings";
 import { capabilityOn } from "./lib/booking/capabilities";
-import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { checkedKey, closeHoldForms, formByKey, openSaveForm } from "./lib/finance/cardForms";
 import { customerHold, formOf, openHoldForm } from "./lib/finance/holdCustomer";

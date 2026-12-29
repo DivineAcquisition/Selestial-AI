@@ -120,6 +120,11 @@ const nextConfig: NextConfig = {
         source: "/c/pay/:path*",
         headers: [{ key: "Permissions-Policy", value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' }],
       },
+      // The private card page runs the same form.
+      {
+        source: "/c/protect/:path*",
+        headers: [{ key: "Permissions-Policy", value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' }],
+      },
       // Booking pages: a private booking link is a credential, so it is never passed on, cached or indexed.
       // They run Stripe's payment form like the pay page.
       {

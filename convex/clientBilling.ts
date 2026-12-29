@@ -5,9 +5,11 @@
  * overdue, owed but not yet due, credited, and an estimate from booked visits that is not an invoice.
  * No card or bank details are read: a payment is described by its kind only.
  */
+import { badgeOf, type HoldTone } from "./lib/finance/holdRules";
+import { factsOf, holdForInvoice } from "./lib/finance/holds";
 import { v } from "convex/values";
 
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import { byMember, recordEvent } from "./lib/events";
 import { giveCredit, usableCredits } from "./lib/booking/credit";
@@ -99,6 +101,11 @@ export const summary = ownerQuery({
       .take(50);
     const billingContacts = contacts.filter((c) => c.status === "active" && c.roles.includes("billing")).map((c) => ({ name: c.name, email: c.email ?? null, phone: c.phone ?? null }));
     const settings = settingsOf(await settingsRow(ctx, ctx.companyId));
+    const holds = new Map<Id<"invoices">, { label: string; tone: HoldTone; next: string }>();
+    for (const i of invoices.slice(0, 25)) {
+      const hold = i.status === "open" ? await holdForInvoice(ctx, i) : null;
+      if (hold) holds.set(i._id, badgeOf(hold, (await factsOf(ctx, hold)).owedCents, hold.visitEndsAt, now));
+    }
     return {
       amounts: {
         invoicedCents: issued.reduce((sum, i) => sum + i.totals.totalCents, 0),
@@ -126,6 +133,8 @@ export const summary = ownerQuery({
           totalCents: i.totals.totalCents,
           balanceCents: i.status === "open" ? i.totals.balanceCents : 0,
           requestedCents: amountRequested(i),
+          /** The hold on their card, by the same badge as every other screen. */
+          hold: holds.get(i._id) ?? null,
         };
       }),
       drafts: invoices.filter((i) => i.status === "draft").length,

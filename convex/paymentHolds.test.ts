@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOKING_ENV, saveRules, see } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { NOW } from "../tests/harness";
-import { agreeHold, bookOnFile, bookProtected, finishVisit, HOLD, HOUR, moneyOf, ON_FILE, payDeposit, PROTECT_ENV, QUARTER, shop300, soon, startDeposit, toCheckout, type Protected } from "../tests/protectionHarness";
+import { agreeHold, bookOnFile, bookProtected, finishVisit, HOLD, HOUR, moneyOf, payDeposit, PROTECT_ENV, QUARTER, shop300, startDeposit, toCheckout, type Protected } from "../tests/protectionHarness";
 import { api, internal } from "./_generated/api";
 import { amountRequested } from "./lib/finance/invoiceState";
 import { payToken } from "./lib/finance/payLinks";

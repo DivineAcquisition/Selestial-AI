@@ -34,6 +34,16 @@ export type BookingActions = {
   joinWaitlist: (email: string) => Promise<Result>;
   /** The box to have the rest charged to today's card, ticked or not, for exactly the words shown. */
   allowAutopay: (allow: boolean, hash: string) => Promise<Result>;
+  /** The box for a temporary hold before the visit, ticked or not, for exactly the words shown. */
+  agreeHold: (allow: boolean, hash: string) => Promise<Result>;
+  /** They would rather arrange payment with the company: the booking becomes a request. False brings it back. */
+  arrangePayment: (on: boolean) => Promise<Result>;
+  /** Opens Stripe's form to save a card with nothing paid. The same key names the same form. */
+  startCardForm: (clientKey: string) => Promise<Result & { formId?: string }>;
+  /** After booking: the form for another card, or to approve a hold the bank asked about. */
+  openHoldCard: (clientKey: string) => Promise<Result & { formId?: string }>;
+  /** Back from a card form: Stripe is asked now. */
+  cardReturned: (formId: string) => Promise<void>;
   confirm: () => Promise<Result>;
   startPayment: () => Promise<Result & { paymentId?: string }>;
   /** Asked just before a card is charged or Square opens: may this attempt still be paid? */

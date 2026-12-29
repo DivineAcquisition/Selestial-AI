@@ -20,7 +20,9 @@ import { requireFinance } from "./lib/finance/authority";
 import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings, type FindingInput } from "./lib/finance/findings";
-import { holdForInvoice, look } from "./lib/finance/holds";
+import { capabilityOn } from "./lib/booking/capabilities";
+import { settingsRow as bookingSettingsRow } from "./lib/booking/settings";
+import { holdForInvoice, holdsReady, look } from "./lib/finance/holds";
 import { invoiceHold } from "./lib/finance/holdStaff";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
@@ -647,6 +649,8 @@ export const invoice = ownerQuery({
       savedCard: await savedCardView(ctx, invoice, rows.payments),
       /** The hold on the customer's card for this visit, with what may be done about it (lib/finance/holds.ts). */
       hold: await invoiceHold(ctx, invoice),
+      /** The customer can be asked for a hold on a private page: one visit still to come, and the company can place one now. */
+      canProtect: invoice.status === "open" && job?.status === "scheduled" && job.startsAt > now && (invoice.coveredJobIds?.length ?? 1) < 2 && invoice.totals.balanceCents > 0 && capabilityOn(await bookingSettingsRow(ctx, ctx.companyId), "holds") && (await holdsReady(ctx, ctx.company, settings.paymentProvider)).ready,
       /** An online booking the customer left at its payment. Recording that much finishes it: its visits are made and confirmed to them. */
       unfinishedBooking: await unfinishedBooking(ctx, invoice),
       /** Several visits bought together: each one's share of this invoice, tax included. Empty for one visit. */

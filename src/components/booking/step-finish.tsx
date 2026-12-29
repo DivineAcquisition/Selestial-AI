@@ -6,11 +6,14 @@
  * the confirmation says exactly which state the booking is in, never more.
  */
 import { ArrowLeft, Bank, CalendarBlank, CalendarCheck, CheckCircle, Clock, Envelope, House, Lock, MapPin, PencilSimple, Receipt, ShieldCheck, Sparkle, WarningCircle } from "@phosphor-icons/react";
+import { useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 
 import { AddressSearchInput, type SuggestionLook } from "@/components/address-search";
 import { cn } from "@/lib/utils";
 
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import type { CustomQuestion } from "../../../convex/lib/booking/definition";
 import { copyOf, sectionOn, useBooking } from "./context";
 import { AgreementText, CalendarLinks, CreditBox, MoneyBox, ReferralBox, ShareBox, SignedAgreement } from "./extras";
@@ -21,6 +24,7 @@ import { TrustRow } from "./step-start";
 import { SummaryDetails, useSlow } from "./summary";
 import { moneyExact } from "./theme";
 
+import { CardForm, returnedForm, type CardFormView, type HoldLook } from "@/components/pay/card-hold";
 import { Checkbox, ChoiceChips, RadioButtonGroup, Select } from "@/components/ui/selection";
 import { useStill } from "@/components/still";
 
@@ -370,6 +374,107 @@ function LaterCharge() {
   );
 }
 
+const HOLD_LOOK: HoldLook = { button: "bk-btn h-12 w-full text-base", quiet: "bk-btn-outline h-11 w-full text-sm", box: "rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4", muted: "text-sm text-[color:var(--bk-muted-text)]", bad: "text-sm text-red-700" };
+
+/**
+ * The temporary hold before the visit: what is paid today, what is held and when, when it is collected and what cancelling
+ * does, then the box beside the exact words. It starts empty. Where the company needs one, the other way out is right here.
+ */
+function HoldTerms() {
+  const { view, actions, company } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const hold = view?.hold;
+  if (!hold || !view.quote) return null;
+  const act = async (run: () => Promise<{ ok: true } | { ok: false; why: string }>) => {
+    setBusy(true);
+    setError(null);
+    const result = await run();
+    setBusy(false);
+    if (!result.ok) setError(result.why);
+  };
+  return (
+    <section aria-label="Card hold before your visit" className="mb-4 space-y-3 rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4 text-sm">
+      <div className="space-y-2">
+        <Row icon={null} label="Total" value={moneyExact(view.quote.grandTotalCents ?? 0)} />
+        <Row icon={null} label="Charged today" value={moneyExact(hold.paidNowCents)} />
+        <Row icon={null} label="Temporary hold" value={`Up to ${moneyExact(hold.capCents)}`} />
+        <Row icon={null} label="Placed" value={hold.soon ? "Once your booking is confirmed" : `Around ${hold.placedLabel}`} />
+        <Row icon={null} label="Collected" value="After your visit is reviewed" />
+        <Row icon={null} label="If you cancel" value="The hold is released" />
+      </div>
+      <label className="flex cursor-pointer items-start gap-2 border-t border-[color:var(--bk-hairline)] pt-3">
+        <Checkbox className="mt-0.5 shrink-0" checked={hold.accepted} disabled={busy || hold.cardSaved} onCheckedChange={(on) => void act(() => actions.agreeHold(on, hold.hash))} />
+        <span className="[overflow-wrap:anywhere]">{hold.words}</span>
+      </label>
+      {hold.declined === "pay_link" ? (
+        <p className="text-xs text-[color:var(--bk-muted-text)]">This is optional. Leave it empty and {company.name} sends you a link to pay the rest.</p>
+      ) : hold.accepted ? null : (
+        <div className="space-y-2">
+          <p className="text-xs text-[color:var(--bk-muted-text)]">{company.name} asks for this hold to book online. Rather not? Send your booking as a request and agree another way to pay with them. Nothing is charged.</p>
+          <button type="button" disabled={busy} className="bk-btn-outline h-11 w-full text-sm" onClick={() => void act(() => actions.arrangePayment(true))}>
+            Arrange payment with {company.name}
+          </button>
+        </div>
+      )}
+      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+    </section>
+  );
+}
+
+/** Nothing is paid today, so the card is saved on a form of its own. The booking is made when Stripe says it was. */
+function HoldCard() {
+  const { view, actions, company, token } = useBooking();
+  const [formId, setFormId] = useState<string | null>(returnedForm);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const key = useRef<string | null>(null);
+  const form = useQuery(api.bookingSessions.cardForm, token && formId ? { token, formId: formId as Id<"cardForms"> } : "skip") as CardFormView | null | undefined;
+  useEffect(() => {
+    if (formId && returnedForm() === formId) void actions.cardReturned(formId);
+    // Asked once, for the address the bank sent them back to.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const begin = async () => {
+    setBusy(true);
+    setError(null);
+    key.current ??= `card-${crypto.randomUUID()}`;
+    const answer = await actions.startCardForm(key.current);
+    setBusy(false);
+    if (!answer.ok) return setError(answer.why);
+    key.current = null;
+    setFormId(answer.formId ?? null);
+  };
+  if (view?.hold?.cardSaved) return <Notice tone="info" title="Your card is saved">Confirming your booking…</Notice>;
+  // A test shows what comes next without a real form.
+  if (view?.test) return <Notice tone="info" title="A customer saves their card here">A test booking never saves a real card. Everything after this works the same.</Notice>;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-[color:var(--bk-muted-text)]">First your card is saved, with nothing charged. The hold comes later, and is separate.</p>
+      {formId ? (
+        <CardForm form={form} look={HOLD_LOOK} brand={company.brandColor} label="Save my card and book" onReturned={() => actions.cardReturned(formId)} onAgain={() => { setFormId(null); void begin(); }} />
+      ) : (
+        <button type="button" disabled={busy} onClick={() => void begin()} className="bk-btn h-14 w-full text-lg">
+          {busy ? "Opening…" : "Add my card"}
+        </button>
+      )}
+      {error ? <Notice tone="bad" title={error} /> : null}
+    </div>
+  );
+}
+
+/** They asked to arrange payment with the company instead of agreeing to a hold: the way back. */
+function BackFromArranging() {
+  const { view, actions } = useBooking();
+  const [busy, setBusy] = useState(false);
+  if (!view?.arranging) return null;
+  return (
+    <button type="button" disabled={busy} className="mt-3 text-sm underline underline-offset-2" onClick={async () => { setBusy(true); await actions.arrangePayment(false); setBusy(false); }}>
+      Go back to booking online
+    </button>
+  );
+}
+
 /** Starting a plan: what is for today, what comes after, when, how it ends, and the box without which nothing starts. */
 function PlanTerms() {
   const { view, actions } = useBooking();
@@ -687,11 +792,13 @@ export function CheckoutStep() {
               </div>
             ) : null}
             <LaterCharge />
-            <Payment />
+            <HoldTerms />
+            {view.hold?.declined === "ask_us" && !view.hold.accepted ? null : <Payment />}
           </>
         ) : (
           <>
-            {!request && view.blockers.length ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
+            {request ? null : <HoldTerms />}
+            {!request && view.blockers.length && !(view.hold && view.blockers.length === 1) ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
             {error ? <div className="mt-3"><Notice tone="bad" title={error} /></div> : null}
             {request ? (
               checkingArea ? (
@@ -704,9 +811,10 @@ export function CheckoutStep() {
                 </Notice>
               )
             ) : null}
-            <button type="button" disabled={busy || checkingArea || (!request && view.blockers.length > 0)} onClick={() => void finish()} className="bk-btn mt-3 h-14 w-full text-lg">
+            {!request && view.hold?.needsCard && view.hold.accepted && view.blockers.length <= 1 ? <HoldCard /> : <button type="button" disabled={busy || checkingArea || (!request && view.blockers.length > 0)} onClick={() => void finish()} className="bk-btn mt-3 h-14 w-full text-lg">
               {busy ? "Sending…" : checkingArea ? "Checking your address…" : request ? "Send request" : copy.button || "Confirm booking"}
-            </button>
+            </button>}
+            <BackFromArranging />
           </>
         )}
         <div className="mt-4 flex items-center justify-center gap-4 border-t border-[color:var(--bk-hairline)] pt-4 text-xs text-[color:var(--bk-muted-text)]">
