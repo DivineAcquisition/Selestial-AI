@@ -1,14 +1,14 @@
 /**
- * Copied into convex/ as `collabStress.ts` on the throwaway backend only (../collaboration.mjs), never deployed with the
- * product. What the product has no screen for: a plan without a purchase, a texting number without a registration, the
+ * Copied into convex/ as `collabStress.ts` on the throwaway backend only (../collaboration.mjs, which also points its imports
+ * there), never deployed with the product. What the product has no screen for: a plan without a purchase, a texting number without a registration, the
  * staff switch, and reading rows back to check them.
  */
 import { v } from "convex/values";
 
-import { internalMutation, internalQuery } from "./_generated/server";
-import { environment } from "./lib/environment";
-import { raiseSignal } from "./lib/retention/signals";
-import { agentValidator } from "./lib/statuses";
+import { internalMutation, internalQuery } from "../../../convex/_generated/server";
+import { environment } from "../../../convex/lib/environment";
+import { raiseSignal } from "../../../convex/lib/retention/signals";
+import { agentValidator } from "../../../convex/lib/statuses";
 
 function throwaway() {
   if (environment() === "production") throw new Error("Synthetic data is never written to production.");
@@ -21,7 +21,7 @@ export const prepare = internalMutation({
     const now = Date.now();
     const { companyId } = args;
     await ctx.db.patch(companyId, { plan: "expand" });
-    const messaging = { senderName: "Stress Cleaning", smsNumber: args.smsNumber, registration: { status: "approved" as const, updatedAt: now, updatedBy: "staff" }, quietHours: { start: "21:00", end: "08:00", appliesToOperational: false }, frequency: { marketingPerWeek: 2, recruitingPerWeek: 7 } };
+    const messaging = { senderName: "Stress Cleaning", smsNumber: args.smsNumber, registration: { status: "approved" as const, updatedAt: now, updatedBy: "staff" as const }, quietHours: { start: "21:00", end: "08:00", appliesToOperational: false }, frequency: { marketingPerWeek: 2, recruitingPerWeek: 7 } };
     const profile = await ctx.db.query("complianceProfiles").withIndex("by_company", (q) => q.eq("companyId", companyId)).first();
     if (profile) await ctx.db.patch(profile._id, { messaging, updatedAt: now });
     else await ctx.db.insert("complianceProfiles", { companyId, identity: {}, messaging, updatedAt: now });

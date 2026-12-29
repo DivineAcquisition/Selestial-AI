@@ -36,7 +36,6 @@ if (!["127.0.0.1", "localhost"].includes(new URL(URL_).hostname)) throw new Erro
 /** The same run for the same seed, so a failure can be looked at again. */
 let state = Number(env("STRESS_SEED") || 7);
 const random = () => ((state = (state * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648);
-const pick = <T>(rows: readonly T[]): T => rows[Math.floor(random() * rows.length)];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const outside = standins({ key: env("STRESS_TLS_KEY"), cert: env("STRESS_TLS_CERT"), host: "0.0.0.0", port: 443, random, ...(PHASE === "live" ? { live: Number(env("STRESS_DOLLARS") || 3) } : {}) });
 
@@ -98,12 +97,13 @@ function coming(weekday: number, count: number): string[] {
 }
 
 const run = env("STRESS_RUN") || Math.random().toString(36).slice(2, 8);
-async function company(index: number, options: { agents?: string[]; workflows?: boolean } = {}) {
+async function company(index: number, options: { agents?: string[]; workflows?: boolean; /** What is there before Maya and Devon join, so none of it is theirs. */ first?: (companyId: string) => Promise<void> } = {}) {
   const subject = `stress-${run}-${index}`;
   const owner = signedIn(subject);
   const terms = await owner.query<{ documentId: string }>("agreements:currentTerms", {});
   const companyId = await owner.mutation<string>("companies:create", { name: `Stress Cleaning ${run} ${index}`, timezone: "America/New_York", acceptTerms: terms.documentId });
   await inside("mutation", "collabStress:prepare", { companyId, smsNumber: `+1410555${String(1000 + index)}`, agents: options.agents ?? [], workflows: options.workflows ?? false });
+  await options.first?.(companyId);
   const cleaners: string[] = [];
   for (const name of ["Maya", "Devon"]) {
     const cleanerId = await owner.mutation<string>("cleaners:create", { companyId, name, engagement: "contractor", skills: [], serviceAreas: ["21230"] });
@@ -120,6 +120,9 @@ async function company(index: number, options: { agents?: string[]; workflows?: 
 }
 type Company = Awaited<ReturnType<typeof company>>;
 
+/** Times someone had to answer again, on the card. */
+let again = 0;
+
 // ── One person's request, from asking to the answer ──────────────────────────────────────────────
 
 type Thread = { messages: { role: string; text?: string; collabId?: string | null; run?: { status: string; result?: string | null; collabId?: string | null } | null }[] };
@@ -134,7 +137,7 @@ const conversationOf = async (one: Asked) => (await one.company.owner.query<{ pa
 /** The same, the way the chat finds it. */
 async function sharedOf(one: Asked) {
   const id = (await thread(one)).messages.map((row) => row.run?.collabId ?? row.collabId).find(Boolean);
-  return id ? one.company.owner.query<{ id: string; status: string; waiting: unknown[] } | null>("agentCollab:get", { companyId: one.company.companyId, conversationId: id }) : null;
+  return id ? one.company.owner.query<{ id: string; status: string; waiting: { requestId: string; revision: number }[] } | null>("agentCollab:get", { companyId: one.company.companyId, conversationId: id }) : null;
 }
 const thread = (one: Asked) => one.company.owner.query<Thread>("agentChat:thread", { companyId: one.company.companyId, threadId: one.threadId });
 const finals = (shown: Thread) => shown.messages.map((row) => row.run).filter((row) => row?.status === "done" && /stronger option|couldn't confirm/.test(row.result ?? "")).map((row) => row!.result!);
@@ -155,8 +158,8 @@ async function follow(one: Asked, within: number): Promise<Asked> {
   while (Date.now() - one.startedAt < within) {
     const conversation = await conversationOf(one);
     if (!answered && conversation?.status === "needs_you") {
-      const shown = JSON.stringify(await thread(one));
-      if (shown.includes("Does this clean need one cleaner or two?")) {
+      // In whatever words: Sales's own, or Dispatch's when Sales could not put it itself.
+      if ((await sharedOf(one))?.waiting.length) {
         if (!acted && one.plan === "cancel") {
           acted = true;
           await owner.mutation("agentCollabWork:cancel", { companyId, conversationId: conversation.id });
@@ -175,7 +178,17 @@ async function follow(one: Asked, within: number): Promise<Asked> {
       await sleep(3000 + random() * 5000);
       await owner.mutation("agentCollabWork:pause", { companyId, conversationId: conversation.id, paused: false }).catch(() => undefined);
     }
-    const said = finals(await thread(one));
+    const shown = await thread(one);
+    // Their answer was lost with the run that carried it (the model was down): they see that, and answer on the question's own card.
+    if (answered && conversation?.status === "needs_you" && ["failed", "stopped"].includes(shown.messages.filter((row) => row.role === "user").at(-1)?.run?.status ?? "")) {
+      const open = await sharedOf(one);
+      const [question] = open?.waiting ?? [];
+      if (open && question) {
+        again++;
+        await owner.mutation("agentCollabWork:answer", { companyId, conversationId: open.id, requestId: question.requestId, revision: question.revision, text: OWNER_ANSWERS }).catch(() => undefined);
+      }
+    }
+    const said = finals(shown);
     if (said.length) {
       one.saw = said[0];
       one.answeredAt = Date.now();
@@ -267,7 +280,7 @@ async function settled(companies: Company[], asked: Asked[], within: number): Pr
 const percentile = (rows: number[], p: number) => rows.toSorted((a, b) => a - b)[Math.min(rows.length - 1, Math.floor((rows.length * p) / 100))] ?? 0;
 function speed(asked: Asked[]) {
   const took = asked.filter((one) => one.saw).map((one) => one.answeredAt! - one.startedAt);
-  if (took.length) console.log(`     answers: half within ${(percentile(took, 50) / 1000).toFixed(1)} s, 95 in 100 within ${(percentile(took, 95) / 1000).toFixed(1)} s, slowest ${(Math.max(...took) / 1000).toFixed(1)} s; model calls ${outside.model.calls}, failed ${outside.model.failed}, at once ${outside.model.most}`);
+  if (took.length) console.log(`     answers: half within ${(percentile(took, 50) / 1000).toFixed(1)} s, 95 in 100 within ${(percentile(took, 95) / 1000).toFixed(1)} s, slowest ${(Math.max(...took) / 1000).toFixed(1)} s; model calls ${outside.model.calls}, failed ${outside.model.failed}, at once ${outside.model.most}${again ? `; ${again} answered again on the card` : ""}`);
 }
 
 // ── The phases ───────────────────────────────────────────────────────────────────────────────────
@@ -359,13 +372,16 @@ async function steps() {
 }
 
 async function volume() {
-  const c = await company(0);
   const sizes = { customers: 2000 * SIZE, cleaners: 200, jobs: 8000 * SIZE, conversations: 8000 * SIZE };
   const places: { customerId: string; propertyId: string }[] = [];
   const now = Date.now();
-  for (let offset = 0; offset < sizes.customers; offset += 500) places.push(...(await inside<typeof places>("mutation", "capacitySeed:customers", { companyId: c.companyId, offset, count: 500 })));
-  await inside("mutation", "capacitySeed:cleaners", { companyId: c.companyId, offset: 0, count: sizes.cleaners });
-  for (let offset = 0; offset < sizes.jobs; offset += 500) await inside("mutation", "capacitySeed:jobs", { companyId: c.companyId, places: places.slice((offset / 10) % places.length, ((offset / 10) % places.length) + 50), offset, count: 500, from: now - 45 * 86_400_000, days: 90 });
+  const c = await company(0, {
+    first: async (companyId) => {
+      for (let offset = 0; offset < sizes.customers; offset += 500) places.push(...(await inside<typeof places>("mutation", "capacitySeed:customers", { companyId, offset, count: 500 })));
+      await inside("mutation", "capacitySeed:cleaners", { companyId, offset: 0, count: sizes.cleaners });
+      for (let offset = 0; offset < sizes.jobs; offset += 500) await inside("mutation", "capacitySeed:jobs", { companyId, places: places.slice((offset / 10) % places.length, ((offset / 10) % places.length) + 50), offset, count: 500, from: now - 45 * 86_400_000, days: 90 });
+    },
+  });
   const customerIds = places.map((row) => row.customerId);
   for (let from = 0; from < sizes.conversations; from += 500) await Promise.all([0, 250].map((more) => inside("mutation", "collabStress:history", { companyId: c.companyId, customerIds, from: from + more, count: 250 })));
   console.log(`     seeded in ${((Date.now() - now) / 1000).toFixed(0)} s: ${JSON.stringify(sizes)}`);
@@ -395,7 +411,7 @@ async function volume() {
   await Promise.all(asked.map((one) => follow(one, 120_000)));
   speed(asked);
   const ends = await Promise.all(asked.map(async (one) => ({ said: finals(await thread(one)), row: await conversationOf(one) })));
-  check("the same request is answered at this size", ends.every((one) => one.said.length === 1 && one.row?.status === "resolved"), ends.map((one) => one.said[0]?.slice(0, 130) ?? `no answer, ${one.row?.status}`)[0]);
+  check("the same request is answered at this size", ends.every((one) => one.said.length === 1 && one.said[0].startsWith(c.answer) && one.row?.status === "resolved"), `${ends.filter((one) => one.said[0]?.startsWith(c.answer)).length} of ${ends.length} right; ${ends[0].said[0]?.slice(0, 130) ?? `no answer, ${ends[0].row?.status}`}`);
   const at = performance.now();
   await inside("mutation", "agents/collab/deliver:sweep", {});
   check("the five-minute repair", performance.now() - at < 5000, `${Math.round(performance.now() - at)} ms`);

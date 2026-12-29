@@ -54,7 +54,7 @@ function checkout() {
   const skip = new Set(["node_modules", ".git", ".next", ".cache", "public", "docs", ".env", ".env.local"]);
   for (const name of readdirSync(root)) if (!skip.has(name)) cpSync(path.join(root, name), path.join(dir, name), { recursive: true });
   symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"));
-  cpSync(path.join(here, "seed.ts"), path.join(dir, "convex/collabStress.ts"));
+  writeFileSync(path.join(dir, "convex/collabStress.ts"), readFileSync(path.join(here, "seed.ts"), "utf8").replaceAll('"../../../convex/', '"./'));
   return dir;
 }
 

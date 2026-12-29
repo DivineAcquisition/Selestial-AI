@@ -477,18 +477,17 @@ describe("an answer that comes while the agent is still talking", () => {
     const s = await world();
     await team(s);
     let joined = "";
-    let threadId: Id<"agentThreads">;
     let answer: ReturnType<typeof s.chat> | null = null;
     capacityScene(s, {
       sales: (shown) => {
         const added = shown.messages.slice(1).map((row) => (row.role === "user" ? row.text : "")).find((text) => text.includes("Waiting for this person to answer"));
         if (added) joined = added;
         // The question is on their screen, and they answer it while the model writes its last line.
-        else if (calledBefore(shown, "request_clarification")) answer ??= s.chat(OWNER_ANSWERS, "sales", threadId);
+        else if (calledBefore(shown, "request_clarification")) answer ??= s.chat(OWNER_ANSWERS, "sales", thread.threadId);
         return undefined;
       },
     });
-    ({ threadId } = await s.chat(OWNER_ASKS));
+    const thread = await s.chat(OWNER_ASKS);
     await soon(s.t);
     const clarify = (await s.runs()).find((run) => run.trigger.name === "agent.clarify")!;
     expect((await answer!).runId).toBe(clarify._id);
@@ -497,7 +496,7 @@ describe("an answer that comes while the agent is still talking", () => {
     expect(replies).toHaveLength(1);
     expect(replies[0]).toMatchObject({ from: { kind: "person" }, text: OWNER_ANSWERS });
     expect((await s.conversations()).map((row) => row.status)).toEqual(["resolved"]);
-    expect((await s.answers(threadId!)).filter((text) => text.includes("stronger option"))).toEqual(["Thursday at 9 AM is the stronger option. A crew of 2 is free on 8 of 8 Thursdays and 6 of 8 Fridays. No slots have been reserved. Would you like a draft proposal?"]);
+    expect((await s.answers(thread.threadId)).filter((text) => text.includes("stronger option"))).toEqual(["Thursday at 9 AM is the stronger option. A crew of 2 is free on 8 of 8 Thursdays and 6 of 8 Fridays. No slots have been reserved. Would you like a draft proposal?"]);
   }, LONG);
 });
 

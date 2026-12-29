@@ -314,7 +314,8 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "retention.app_action": [],
   "quality.app_action": [],
   "marketing.app_action": [
-    "convex/marketingBoundaries.test.ts"
+    "convex/marketingBoundaries.test.ts",
+    "convex/workflowRunsAskAgent.test.ts"
   ],
   "prospector.app_action": [],
   "sales.publish_booking_form": [
