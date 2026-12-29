@@ -25,7 +25,7 @@ import { bookAhead, pausedNow, upcomingPlanVisits } from "../clients/plans";
 import { money } from "../dispatch/pay";
 import { tellCrewTogether, type Displaced } from "../dispatch/displaced";
 import { recordEvent, type Actor } from "../events";
-import { tellPlanChanged, type PlanChange as ClientPlanChange } from "../notices/visitChange";
+import { knownStarts, tellPlanChanged, type PlanChange as ClientPlanChange } from "../notices/visitChange";
 import { cancelVisit } from "../jobs/visits";
 import { cadenceLabel, localInstant } from "../sales/cadence";
 import { cancelVisitJob, futureVisits, generateVisits, pausedPlan, replaceFrom, versionFor, versionsOf } from "../sales/plans";
@@ -280,7 +280,7 @@ export type PlanChangeSpec = NonNullable<Doc<"retentionActions">["planChange"]>;
  * recorded on the events.
  */
 export async function carryOutPlanChange(ctx: MutationCtx, company: Doc<"companies">, customerId: Id<"customers">, change: PlanChangeSpec, actor: Actor, via: "retention" | "client_care"): Promise<{ ok: boolean; detail: string; retry?: boolean }> {
-  const shown = (await Promise.all(change.shown.map((id) => ctx.db.get(id)))).filter((job): job is Doc<"jobs"> => job !== null).map((job) => job.startsAt).sort((a, b) => a - b);
+  const shown = (await knownStarts(ctx, (await Promise.all(change.shown.map((id) => ctx.db.get(id)))).filter((job): job is Doc<"jobs"> => job !== null))).sort((a, b) => a - b);
   const displaced: Displaced[] = [];
   const outcome = await changePlan(ctx, company, customerId, change, actor, via, displaced);
   if (!outcome.ok) return outcome;
@@ -308,9 +308,10 @@ function clientWords(change: PlanChangeSpec, shown: number[], timezone: string):
     case "pause_service":
       return change.from ? { kind: "pause", from: noon(change.from), until: change.until ? noon(change.until) : null, dates: shown } : null;
     case "resume":
-      return { kind: "resume", from: Date.now() };
+      // A Clients' plan keeps the days a pause took off. A Sales plan books them again (replaceFrom).
+      return { kind: "resume", from: Date.now(), again: change.plan.kind === "service" ? null : Date.now() };
     case "end_service":
-      return { kind: "end", lastDay: null, dates: shown };
+      return { kind: "end", from: change.from ? noon(change.from) : Date.now(), lastDay: null, dates: shown };
     default:
       return null;
   }

@@ -36,6 +36,16 @@ export async function stillTrue(ctx: Ctx, row: Obligation, now: number): Promise
     case "visit_moved":
       if (job!.status === "cancelled") return "The visit was cancelled before this went.";
       return job!.startsAt === row.visitAt ? null : "The visit moved again before this went.";
+    case "plan_changed": {
+      const newest = row.planRef
+        ? await ctx.db
+            .query("noticeObligations")
+            .withIndex("by_company_plan", (q) => q.eq("companyId", row.companyId).eq("planRef", row.planRef))
+            .order("desc")
+            .first()
+        : null;
+      return newest && newest._id !== row._id ? "Their service changed again before this went." : null;
+    }
     case "visit_cancelled":
       return job!.status === "cancelled" ? null : "The visit is no longer cancelled.";
     case "reminder_early":

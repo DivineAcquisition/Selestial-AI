@@ -13,6 +13,7 @@ the member router (`docs/email/02-notifications.md`).
 | `convex/lib/notices/engine.ts` | `owe` records that one person should hear one thing, once, and plans the message. `noticeClaim` asks again as it goes. `noticeMoved` hears what became of it. `supersede` drops what newer news replaced |
 | `convex/lib/notices/truth.ts` | Whether a notice is still true, asked at the moment it goes |
 | `convex/lib/notices/visitChange.ts` | One decision for a moved visit, a cancelled visit and a changed plan, whichever screen, agent or approval made the change |
+| `convex/lib/notices/planNews.ts` | What a client hasn't heard yet about their plan, and one message that says all of it |
 | `convex/lib/notices/dayOf.ts` | Reminders, on the way, running late, arrived, replaced |
 | `convex/lib/notices/{booking,crew,office}.ts` | Booking texts and held times; assignment email, missing report, approval, pay; the office's own notices |
 | `convex/lib/notices/{settings,schema,words,describe,levels}.ts` | The company's choices, the tables, templates and their checks, and the words for the screens |
@@ -72,7 +73,13 @@ stored in the body.
 - **What matters** (moved, cancelled, plan changed, running late, missing report) ends delivered, or as one to-do with a
   time to act by. A newer change closes the to-do about the older one.
 - **Moved twice before the first message went.** The client hears once, and the old time named is the one they knew. Moved
-  back before they heard, there is nothing to say. If the first may have reached them, they are told.
+  back before they heard, there is nothing to say. If the first may have reached them, they are told. Cancelled before they
+  heard of the move, the visit called off is the one they know of. The time they know is kept on each notice (`knownAt`).
+- **A plan changed twice before the first message went** (`planNews.ts`). Each notice carries everything about the plan its
+  client hasn't heard, so the newer one replaces the older and says all of it. Paused and then ended is one message with
+  every visit left out. Paused and then resumed says nothing only where the visits are booked again: a Clients' plan keeps the
+  days a pause took off, so those are named. A message a person chose to send, stopped by a change nobody was asked about,
+  becomes a to-do with the words.
 
 ## 5. Running late
 

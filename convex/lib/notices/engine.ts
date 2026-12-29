@@ -26,6 +26,7 @@ import { routeFor, WAITING_FOR_INBOX } from "../inbox/mailboxes";
 import { emailProvider } from "../messaging/email";
 import { NO_PUBLIC_NAME } from "../messaging/identity";
 import type { SendIntent } from "../messaging/outbox";
+import type { PlanNews } from "./planNews";
 import { startingState } from "../messaging/planning";
 import { checkSend } from "../messaging/policy";
 import { highlevelEmailProvider, textingProvider } from "../quo/route";
@@ -57,7 +58,9 @@ export type Owed = {
   bookingId?: Id<"bookings">;
   planRef?: string;
   teamPaymentId?: Id<"teamPayments">;
+  planNews?: PlanNews;
   visitAt?: number;
+  knownAt?: number;
   etaAt?: number;
   expiresAt?: number;
   /** Null when the business has no usable name: nothing goes, and the office is told what to correct. */
@@ -117,7 +120,9 @@ export async function owe(ctx: MutationCtx, owed: Owed): Promise<Obligation | nu
     ...(owed.bookingId ? { bookingId: owed.bookingId } : {}),
     ...(owed.planRef ? { planRef: owed.planRef } : {}),
     ...(owed.teamPaymentId ? { teamPaymentId: owed.teamPaymentId } : {}),
+    ...(owed.planNews ? { planNews: owed.planNews } : {}),
     ...(owed.visitAt !== undefined ? { visitAt: owed.visitAt } : {}),
+    ...(owed.knownAt !== undefined ? { knownAt: owed.knownAt } : {}),
     ...(owed.etaAt !== undefined ? { etaAt: owed.etaAt } : {}),
     ...(owed.expiresAt !== undefined ? { expiresAt: owed.expiresAt } : {}),
     state: "pending",

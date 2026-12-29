@@ -57,6 +57,19 @@ export type ObligationState = (typeof OBLIGATION_STATES)[number];
 /** Still open: something may yet go, or somebody has to act. */
 export const OPEN_STATES: readonly ObligationState[] = ["awaiting_approval", "pending"];
 
+/** Everything about a plan its client hadn't heard when this was written (lib/notices/planNews.ts). */
+export const planNewsValidator = v.object({
+  /** New times or days, each from its own day. `dates` are the visits they knew of that it replaces; `made`, visits it made that were called off since. */
+  changes: v.array(v.object({ from: v.number(), schedule: v.string(), dates: v.array(v.number()), made: v.array(v.number()) })),
+  paused: v.union(v.null(), v.object({ from: v.number(), until: v.union(v.number(), v.null()), dates: v.array(v.number()) })),
+  resumed: v.union(v.null(), v.object({ from: v.number() })),
+  ended: v.union(v.null(), v.object({ from: v.number(), lastDay: v.union(v.number(), v.null()), dates: v.array(v.number()) })),
+  /** Single visits that won't happen. */
+  off: v.array(v.number()),
+  /** Whether they believed the service was paused before this. */
+  knewPaused: v.boolean(),
+});
+
 export const noticeTables = {
   noticeSettings: defineTable({
     companyId: v.id("companies"),
@@ -102,8 +115,12 @@ export const noticeTables = {
     /** A plan, in whichever of the two plan systems it is. */
     planRef: v.optional(v.string()),
     teamPaymentId: v.optional(v.id("teamPayments")),
+    /** What a plan's notice says, kept as facts so newer news can be added to it instead of sent beside it. */
+    planNews: v.optional(planNewsValidator),
     /** The start time the words name. */
     visitAt: v.optional(v.number()),
+    /** The time the client knew the visit by when this was written: not always the time it had last. */
+    knownAt: v.optional(v.number()),
     /** The arrival estimate they name. */
     etaAt: v.optional(v.number()),
     /** After this it is no use to them. */

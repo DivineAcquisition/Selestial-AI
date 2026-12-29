@@ -19,8 +19,9 @@ import type { Actor } from "../events";
 import { greetingName } from "../greeting";
 import { publicIdentity, NO_PUBLIC_NAME } from "../messaging/identity";
 import { RULES, type NoticeChannel, type RuleKey } from "./catalog";
-import { owe, wayFor, type Obligation } from "./engine";
-import { longDay, serviceOf, shortDay, visitPageLink, visitVars, whenOf } from "./facts";
+import { askOffice, obligationByKey, obligationKey, owe, supersede, wayFor, type Obligation } from "./engine";
+import { serviceOf, visitPageLink, visitVars, whenOf } from "./facts";
+import { believesPaused, datesIn, newsWords, noNews, nothingNew, upcoming, withChange, type PlanChange, type PlanNews } from "./planNews";
 import { noticeSettingsOf, ruleOf, wordsOf } from "./settings";
 import { compose, LINK, type Vars } from "./words";
 
@@ -104,16 +105,17 @@ export type AlreadyAnswered = { name: string; id?: string };
 const NEVER_WENT: ReadonlySet<Doc<"messages">["status"]> = new Set(["queued", "held", "not_sent", "failed"]);
 
 /**
- * The time the client knows, in words. Moved twice before the first message went, they never heard of the time in between:
- * "moved from noon" would only confuse someone expecting you at ten. One that may have reached them counts as heard.
+ * The time the client knows this visit by. Moved twice before the first message went, they never heard of the time in
+ * between: "moved from noon" would only confuse someone expecting you at ten, and "Thursday is cancelled" would leave them
+ * waiting on Tuesday. One that may have reached them counts as heard.
  */
-async function knownWhen(ctx: Ctx, job: Doc<"jobs">): Promise<string | null> {
+export async function knownStart(ctx: Ctx, job: Pick<Doc<"jobs">, "_id" | "companyId" | "startsAt">, now = job.startsAt): Promise<number> {
   const rows = await ctx.db
     .query("noticeObligations")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
     .order("desc")
     .take(60);
-  let known: string | null = null;
+  let known = now;
   for (const row of rows) {
     if (row.rule !== "visit_moved") continue;
     // Somebody told them, or said so.
@@ -123,14 +125,23 @@ async function knownWhen(ctx: Ctx, job: Doc<"jobs">): Promise<string | null> {
       .withIndex("by_obligation", (q) => q.eq("obligationId", row._id))
       .take(20);
     if (messages.some((message) => !NEVER_WENT.has(message.status))) break;
-    known = row.vars?.old_when ?? known;
+    known = row.knownAt ?? known;
   }
   return known;
 }
 
-async function movedVars(ctx: Ctx, company: Doc<"companies">, customer: Doc<"customers">, moved: Doc<"jobs">, from: number): Promise<Vars | null> {
+/** The same for several visits. */
+export const knownStarts = (ctx: Ctx, jobs: readonly Doc<"jobs">[]): Promise<number[]> => Promise.all(jobs.map((job) => knownStart(ctx, job)));
+
+/** A visit's words at the time its client knows. */
+async function asKnown(ctx: Ctx, company: Doc<"companies">, customer: Doc<"customers">, job: Doc<"jobs">): Promise<{ at: number; vars: Vars | null }> {
+  const at = await knownStart(ctx, job);
+  return { at, vars: await visitVars(ctx, company, customer, { ...job, startsAt: at }) };
+}
+
+async function movedVars(ctx: Ctx, company: Doc<"companies">, customer: Doc<"customers">, moved: Doc<"jobs">, known: number): Promise<Vars | null> {
   const vars = await visitVars(ctx, company, customer, moved);
-  return vars && { ...vars, old_when: (await knownWhen(ctx, moved)) ?? (await whenOf(ctx, company, { ...moved, startsAt: from })).when };
+  return vars && { ...vars, old_when: (await whenOf(ctx, company, { ...moved, startsAt: known })).when };
 }
 
 const NEVER_KNEW = "They were never told about the other time, so there is nothing to correct.";
@@ -144,9 +155,10 @@ const movedUntil = (to: number, from: number) => Math.max(Date.now() + 15 * 60_0
 export async function previewMoved(ctx: Ctx, company: Doc<"companies">, job: Doc<"jobs">, to: number, actor: Actor): Promise<ClientNotice> {
   const customer = await ctx.db.get(job.customerId);
   if (to === job.startsAt) return { ready: false, words: "The start time stays the same, so there is nothing to tell the client.", channel: null, message: null, nothing: true };
-  const vars = customer && (await movedVars(ctx, company, customer, { ...job, startsAt: to }, job.startsAt));
+  const known = await knownStart(ctx, job);
+  const vars = customer && (await movedVars(ctx, company, customer, { ...job, startsAt: to }, known));
   if (vars && vars.old_when === vars.when) return { ready: false, words: NEVER_KNEW, channel: null, message: null, nothing: true };
-  return previewNotice(ctx, company, customer, "visit_moved", vars, actor, movedUntil(to, job.startsAt));
+  return previewNotice(ctx, company, customer, "visit_moved", vars, actor, movedUntil(to, known));
 }
 
 /** Tells the client their visit has another time. `job` is the visit as it is now; each move is its own moment, so a visit moved back is told again. */
@@ -154,7 +166,8 @@ export async function tellMoved(ctx: MutationCtx, company: Doc<"companies">, job
   if (job.startsAt === from || job.migration?.held) return null;
   const customer = await ctx.db.get(job.customerId);
   if (!customer) return null;
-  const vars = await movedVars(ctx, company, customer, job, from);
+  const known = await knownStart(ctx, job, from);
+  const vars = await movedVars(ctx, company, customer, job, known);
   const owed = {
     company,
     rule: "visit_moved" as const,
@@ -162,7 +175,8 @@ export async function tellMoved(ctx: MutationCtx, company: Doc<"companies">, job
     customer,
     jobId: job._id,
     visitAt: job.startsAt,
-    expiresAt: movedUntil(job.startsAt, from),
+    knownAt: known,
+    expiresAt: movedUntil(job.startsAt, known),
     vars,
   };
   // Back at the time they have had all along: whoever moved it, there is nothing to say.
@@ -173,62 +187,71 @@ export async function tellMoved(ctx: MutationCtx, company: Doc<"companies">, job
 
 // ── A visit cancelled ────────────────────────────────────────────────────────────────────────────
 
+/** No use to them after the time they expect it. */
+const cancelledUntil = (job: Doc<"jobs">, known = job.startsAt) => (known > Date.now() ? known : job.startsAt);
+
 export async function previewCancelled(ctx: Ctx, company: Doc<"companies">, job: Doc<"jobs">, actor: Actor): Promise<ClientNotice> {
   const customer = await ctx.db.get(job.customerId);
-  return previewNotice(ctx, company, customer, "visit_cancelled", customer && (await visitVars(ctx, company, customer, job)), actor, job.startsAt);
+  const known = customer && (await asKnown(ctx, company, customer, job));
+  return previewNotice(ctx, company, customer, "visit_cancelled", known && known.vars, actor, cancelledUntil(job, known?.at));
 }
 
 export async function tellCancelled(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, by: By, answered?: AlreadyAnswered): Promise<Obligation | null> {
   if (job.startsAt <= Date.now() || job.migration?.held) return null;
   const customer = await ctx.db.get(job.customerId);
   if (!customer) return null;
-  const owed = { company, rule: "visit_cancelled" as const, moment: `${job._id}`, customer, jobId: job._id, visitAt: job.startsAt, expiresAt: job.startsAt, vars: await visitVars(ctx, company, customer, job) };
+  const known = await asKnown(ctx, company, customer, job);
+  const owed = { company, rule: "visit_cancelled" as const, moment: `${job._id}`, customer, jobId: job._id, visitAt: job.startsAt, knownAt: known.at, expiresAt: cancelledUntil(job, known.at), vars: known.vars };
   if (answered) return owe(ctx, { ...owed, actor: by.actor, met: { owner: { kind: "care", name: answered.name, ...(answered.id ? { id: answered.id } : {}) }, why: `${answered.name} is answering them about it.` } });
   return decide(ctx, by, owed);
 }
 
 // ── A plan changed ───────────────────────────────────────────────────────────────────────────────
 
-/** A change to a series, as a person would say it. Dates are the visits already booked that it takes away. */
-export type PlanChange =
-  | { kind: "skip"; date: number }
-  | { kind: "pause"; from: number; until: number | null; dates: number[] }
-  | { kind: "resume"; from: number }
-  | { kind: "end"; lastDay: number | null; dates: number[] }
-  | { kind: "change"; from: number; schedule: string; dates: number[] };
+export type { PlanChange } from "./planNews";
 
-const listDates = (dates: number[], timezone: string): string => {
-  const words = [...dates].sort((a, b) => a - b).map((at) => shortDay(at, timezone));
-  return words.length < 3 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-};
-
-export function planWords(change: PlanChange, timezone: string): string {
-  const gone = "dates" in change && change.dates.length ? ` ${change.dates.length === 1 ? "This visit" : "These visits"} won't happen: ${listDates(change.dates, timezone)}.` : "";
-  switch (change.kind) {
-    case "skip":
-      return `Your visit on ${longDay(change.date, timezone)} won't happen. The rest of your visits stay as they are.`;
-    case "pause":
-      return `Your service is paused from ${longDay(change.from, timezone)}${change.until === null ? "" : `, and starts again on ${longDay(change.until, timezone)}`}.${gone}`;
-    case "resume":
-      return `Your service starts again from ${longDay(change.from, timezone)}.`;
-    case "end":
-      return `Your recurring service is ending.${change.lastDay === null ? "" : ` The last day is ${longDay(change.lastDay, timezone)}.`}${gone}`;
-    case "change":
-      return `From ${longDay(change.from, timezone)}, your visits are ${change.schedule}.${change.dates.length ? ` This replaces ${change.dates.length === 1 ? "the visit" : "the visits"} booked for ${listDates(change.dates, timezone)}.` : ""}`;
-  }
+/**
+ * What the client hasn't heard about this plan, from its newest notice: each one carries everything before it that they
+ * hadn't. One that never left is unheard for certain. One that failed, was left to a person, or may have gone, might have
+ * been heard: it is all said again, which is true either way.
+ */
+async function unheard(ctx: Ctx, companyId: Id<"companies">, planRef: string): Promise<PlanNews> {
+  const row = await ctx.db
+    .query("noticeObligations")
+    .withIndex("by_company_plan", (q) => q.eq("companyId", companyId).eq("planRef", planRef))
+    .order("desc")
+    .first();
+  if (!row?.planNews) return noNews(false);
+  const after = believesPaused(row.planNews);
+  if (row.state === "met" || row.state === "sent" || row.state === "delivered" || row.state === "preview") return noNews(after);
+  const messages = await ctx.db
+    .query("messages")
+    .withIndex("by_obligation", (q) => q.eq("obligationId", row._id))
+    .take(20);
+  if (messages.some((message) => message.status === "sent" || message.status === "delivered")) return noNews(after);
+  const never = (row.state === "pending" || row.state === "superseded" || row.state === "awaiting_approval") && messages.every((message) => NEVER_WENT.has(message.status));
+  const news = upcoming(row.planNews, Date.now());
+  return never ? news : { ...news, knewPaused: after || news.knewPaused };
 }
 
-async function planVars(ctx: Ctx, company: Doc<"companies">, customer: Doc<"customers">, service: string, change: PlanChange, timezone: string): Promise<Vars | null> {
+const NOTHING_CHANGED = "They were never told about the earlier change, and nothing they know of is different, so there is nothing to say.";
+
+async function planVars(ctx: Ctx, company: Doc<"companies">, customer: Doc<"customers">, service: string, news: PlanNews, timezone: string): Promise<Vars | null> {
   const identity = await publicIdentity(ctx, company);
-  return identity.name ? { first_name: greetingName(customer.name), company: identity.name, service, change: planWords(change, timezone) } : null;
+  return identity.name ? { first_name: greetingName(customer.name), company: identity.name, service, change: newsWords(news, timezone) } : null;
 }
 
-export async function previewPlanNotice(ctx: Ctx, company: Doc<"companies">, input: { customerId: Id<"customers">; service: string; change: PlanChange; timezone: string }, actor: Actor): Promise<ClientNotice> {
+export async function previewPlanNotice(ctx: Ctx, company: Doc<"companies">, input: { customerId: Id<"customers">; service: string; change: PlanChange; timezone: string; planRef: string }, actor: Actor): Promise<ClientNotice> {
   const customer = await ctx.db.get(input.customerId);
-  return previewNotice(ctx, company, customer, "plan_changed", customer && (await planVars(ctx, company, customer, input.service, input.change, input.timezone)), actor);
+  const news = withChange(await unheard(ctx, company._id, input.planRef), input.change, input.timezone);
+  if (nothingNew(news)) return { ready: false, words: NOTHING_CHANGED, channel: null, message: null, nothing: true };
+  return previewNotice(ctx, company, customer, "plan_changed", customer && (await planVars(ctx, company, customer, input.service, news, input.timezone)), actor);
 }
 
-/** One message for the whole change. `revision` names it, so carrying the same change out twice tells the client once. */
+/**
+ * One message for the whole change, and for anything about the plan they hadn't heard before it: what was waiting doesn't go
+ * as well. `revision` names it, so carrying the same change out twice tells the client once.
+ */
 export async function tellPlanChanged(
   ctx: MutationCtx,
   company: Doc<"companies">,
@@ -238,17 +261,31 @@ export async function tellPlanChanged(
 ): Promise<Obligation | null> {
   const customer = await ctx.db.get(input.customerId);
   if (!customer) return null;
+  const moment = `${input.planRef}:${input.revision}`;
+  const same = await obligationByKey(ctx, company._id, obligationKey({ rule: "plan_changed", moment, customer }));
+  if (same) return same;
+  const before = await unheard(ctx, company._id, input.planRef);
+  const news = withChange(before, input.change, input.timezone);
+  const stopped = await supersede(ctx, company._id, { planRef: input.planRef }, "Their service changed again before this went, so one message says all of it.", { rules: ["plan_changed"] });
+  const first = datesIn(news).find((at) => at > Date.now()) ?? input.firstAt;
   const owed = {
     company,
     rule: "plan_changed" as const,
-    moment: `${input.planRef}:${input.revision}`,
+    moment,
     customer,
     planRef: input.planRef,
-    ...(input.firstAt && input.firstAt > Date.now() ? { expiresAt: input.firstAt } : {}),
-    vars: await planVars(ctx, company, customer, input.service, input.change, input.timezone),
+    planNews: news,
+    ...(first && first > Date.now() ? { expiresAt: first } : {}),
+    vars: await planVars(ctx, company, customer, input.service, news, input.timezone),
   };
-  if (answered) return owe(ctx, { ...owed, actor: by.actor, met: { owner: { kind: "care", name: answered.name, ...(answered.id ? { id: answered.id } : {}) }, why: `${answered.name} is answering them about it.` } });
-  return decide(ctx, by, owed);
+  if (nothingNew(news)) return owe(ctx, { ...owed, actor: by.actor, ...(by.member ? { byPerson: true } : {}), met: { owner: { kind: "notices" }, why: NOTHING_CHANGED } });
+  // Their answer is about what they asked for. Something else they hadn't heard still has to be said.
+  if (answered && nothingNew(before)) return owe(ctx, { ...owed, actor: by.actor, met: { owner: { kind: "care", name: answered.name, ...(answered.id ? { id: answered.id } : {}) }, why: `${answered.name} is answering them about it.` } });
+  const row = await decide(ctx, by, owed);
+  if (row || !stopped) return row;
+  // A message somebody chose to send was stopped by a change nobody was asked about, and this company's don't go by themselves.
+  const why = `A message about their service was stopped, because the plan changed again. They still have to hear: \u201c${newsWords(news, input.timezone)}\u201d`;
+  return askOffice(ctx, (await owe(ctx, { ...owed, actor: by.actor, byPerson: true, declined: why }))!, why);
 }
 
 export { serviceOf };

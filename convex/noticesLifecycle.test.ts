@@ -19,6 +19,7 @@ import { mockEmailOutbox } from "./lib/email/provider";
 import { mockEmails, mockNotices } from "./lib/messaging/email";
 import { mockOutbox, resetMockProvider } from "./lib/messaging/provider";
 import { cleanerPayment } from "./lib/notices/crew";
+import { tellPlanChanged, type PlanChange } from "./lib/notices/visitChange";
 import { templateOf } from "./lib/workflows/custom/templates";
 import type { Definition } from "./lib/workflows/custom/types";
 
@@ -262,6 +263,8 @@ describe("A time held for a deposit", () => {
 
 // ── A recurring plan ─────────────────────────────────────────────────────────────────────────────
 
+const SALES_WEEKLY = (key: string) => ({ service: { key, input: { bedrooms: 3, bathrooms: 2 } }, schedule: { date: "2027-03-02", arrivalMinute: 9 * 60, windowMinutes: 60 }, payment: { policy: "after_service" }, recurring: { cadence: { kind: "weekly", weekdays: [2] }, billing: "per_visit" } }) as const;
+
 describe("A recurring plan", () => {
   async function plan() {
     const s = await reachable();
@@ -284,6 +287,151 @@ describe("A recurring plan", () => {
     await now(s.t);
     expect(textsTo()).toEqual([told.client.message!.body]);
     expect(textsTo()[0]).toBe("Hi Dana, Alpha Cleaning here. Your service is paused from Monday, March 8, and starts again on Saturday, March 20. These visits won't happen: Mar 9 and Mar 16. Reply here with any questions.");
+  });
+
+  /** A weekly plan with visits on Mar 2, 9, 16 and 23, its client's messages held until sending hours. */
+  async function early() {
+    const s = await plan();
+    const { planId } = (await s.as.mutation(api.servicePlans.create, { companyId: s.companyId, customerId: s.customerId, propertyId: s.place.propertyId, serviceId: s.serviceId, kind: "recurring", quoteInput: { bedrooms: 3, bathrooms: 2 }, cadence: "every_7_days", startsOn: "2027-03-02", startTime: "10:00", arrivalWindowMinutes: 60, start: true }));
+    await now(s.t);
+    // 5 AM in Chicago, the next day: too early to text anyone.
+    vi.setSystemTime(NOW - HOUR + 24 * HOUR);
+    mockOutbox.length = 0;
+    const revision = async () => (await s.t.run((ctx) => ctx.db.get(planId)))!.revision;
+    const shown = async (from: string, until?: string) => (await s.as.query(api.servicePlans.affected, { companyId: s.companyId, planId, from, ...(until ? { until } : {}) })).visits.map((row) => row.id);
+    const base = async () => ({ companyId: s.companyId, planId, expectedRevision: await revision(), client: "notify" as const });
+    const morning = async () => {
+      await pass(s.t, 4 * HOUR);
+      return textsTo();
+    };
+    return {
+      ...s, planId, morning,
+      pause: async (from: string, until?: string) => s.as.mutation(api.servicePlans.pause, { ...(await base()), from, ...(until ? { until } : {}), shown: await shown(from, until) }),
+      resume: async () => s.as.mutation(api.servicePlans.resume, await base()),
+      end: async (from: string) => s.as.mutation(api.servicePlans.end, { ...(await base()), from, shown: await shown(from), reason: "They moved" }),
+      retime: async (from: string, startTime: string) => s.as.mutation(api.servicePlans.changeSeries, { ...(await base()), from, startTime, shown: await shown(from) }),
+      skip: async (day: string) => {
+        const job = await s.t.run(async (ctx) => (await ctx.db.query("jobs").collect()).find((row) => row.planId === planId && row.planDate === day && row.status === "scheduled")!);
+        return s.as.mutation(api.servicePlans.skipVisit, { ...(await base()), jobId: job._id });
+      },
+    };
+  }
+  const from = "Hi Dana, Alpha Cleaning here. ";
+  const ask = " Reply here with any questions.";
+
+  it("paused and resumed before they heard: one text, about the visits that are really gone", async () => {
+    const s = await early();
+    expect((await s.pause("2027-03-08", "2027-03-20")).customerNotice?.status).toBe("held");
+    await s.resume();
+    // The days a pause took stay off after it is resumed, so there is something to say, and it isn't "paused".
+    expect(await s.morning()).toEqual([`${from}These visits won't happen: Mar 9 and Mar 16. The rest of your visits stay as they are.${ask}`]);
+  });
+
+  it("paused, then ended, before they heard: only the end, with every visit it leaves out", async () => {
+    const s = await early();
+    await s.pause("2027-03-08", "2027-03-12");
+    await s.end("2027-03-15");
+    expect(await s.morning()).toEqual([`${from}Your recurring service is ending. These visits won't happen: Mar 9, Mar 16 and Mar 23.${ask}`]);
+  });
+
+  it("given another time twice before they heard: the last one, and only visits they knew of", async () => {
+    const s = await early();
+    await s.retime("2027-03-08", "13:00");
+    await s.retime("2027-03-08", "15:00");
+    const [text, ...more] = await s.morning();
+    expect(more).toEqual([]);
+    expect(text).toContain("between 3 and 4 PM");
+    expect(text).not.toContain("1 and 2 PM");
+    expect(text).toContain("This replaces the visits booked for Mar 9, Mar 16 and Mar 23.");
+  });
+
+  it("a skipped visit is still said beside newer news", async () => {
+    const s = await early();
+    await s.skip("2027-03-09");
+    await s.retime("2027-03-15", "13:00");
+    const [text, ...more] = await s.morning();
+    expect(more).toEqual([]);
+    expect(text).toContain("between 1 and 2 PM");
+    expect(text).toContain("Your visit on Tuesday, March 9 won't happen.");
+    expect(text).not.toContain("stay as they are");
+  });
+
+  it("heard that it paused, they hear that it starts again, in the words shown first", async () => {
+    const s = await early();
+    await s.pause("2027-03-08", "2027-03-20");
+    expect(await s.morning()).toHaveLength(1);
+    const shown = await s.as.query(api.servicePlans.changeNotice, { companyId: s.companyId, planId: s.planId, kind: "resume", from: "2027-03-02" });
+    await s.resume();
+    await now(s.t);
+    expect(textsTo()).toEqual([textsTo()[0], shown.client.message!.body]);
+    expect(textsTo()[1]).toContain("Your service starts again from Tuesday, March 2.");
+  });
+
+  it("shows, before the second change is made, the one message that will go", async () => {
+    const s = await early();
+    await s.pause("2027-03-08", "2027-03-20");
+    const shown = await s.as.query(api.servicePlans.changeNotice, { companyId: s.companyId, planId: s.planId, kind: "end", from: "2027-03-22" });
+    await s.end("2027-03-22");
+    expect(await s.morning()).toEqual([shown.client.message!.body]);
+    expect(shown.client.message!.body).toContain("Mar 9, Mar 16 and Mar 23");
+  });
+
+  /** A change made by nobody who was shown a message: an approval, or an agent. */
+  const quietly = (s: Awaited<ReturnType<typeof early>>, change: PlanChange, revision: string, answered?: { name: string }) =>
+    s.t.run(async (ctx) => {
+      const own = (await ctx.db.get(s.companyId))!;
+      return tellPlanChanged(ctx, own, { customerId: s.customerId, service: "Standard clean", change, timezone: own.timezone, planRef: `servicePlans:${s.planId}`, revision }, { actor: { kind: "system" } }, answered);
+    });
+  const skipped: PlanChange = { kind: "skip", date: Date.UTC(2027, 2, 30, 15) };
+
+  it("a message somebody chose to send, stopped by a change nobody was asked about, becomes somebody's to do with the words", async () => {
+    const s = await early();
+    await s.pause("2027-03-08", "2027-03-20");
+    // This company's notices don't go by themselves.
+    await chooseNotices(s.t, s.companyId, {}, "off");
+    for (let twice = 0; twice < 2; twice += 1) await quietly(s, skipped, "v2");
+    expect(await s.morning()).toEqual([]);
+    const tasks = await openTasks(s.t, s.companyId, /change to their service/);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].openQuestion).toContain("Mar 9 and Mar 16");
+    expect(tasks[0].openQuestion).toContain("Tuesday, March 30");
+  });
+
+  it("Care's answer about one thing doesn't lose another they hadn't heard", async () => {
+    const s = await early();
+    await s.pause("2027-03-08", "2027-03-20");
+    await quietly(s, skipped, "v2", { name: "Care" });
+    const [text, ...more] = await s.morning();
+    expect(more).toEqual([]);
+    expect(text).toContain("Mar 9 and Mar 16");
+    // With nothing older waiting, Care's answer is the whole of it.
+    await quietly(s, { ...skipped, date: skipped.kind === "skip" ? skipped.date + 7 * DAY : 0 }, "v3", { name: "Care" });
+    await now(s.t);
+    expect(textsTo()).toHaveLength(1);
+  });
+
+  it("a Sales plan paused and resumed before they heard: its visits are back, so nothing is sent and nobody is asked", async () => {
+    const s = await reachable({ email: CLIENT_EMAIL });
+    const key = await publish(s.as, s.companyId, homeSpec());
+    const { customerId } = s;
+    const draftId = await s.as.mutation(api.sales.startDraft, { companyId: s.companyId, mode: "booking", customerId, propertyId: s.place.propertyId, bookingKind: "recurring" });
+    const { revision } = await s.as.mutation(api.sales.saveDraft, { companyId: s.companyId, draftId, revision: 0, body: SALES_WEEKLY(key) });
+    const { bookingId } = await s.as.mutation(api.bookings.request, { companyId: s.companyId, draftId, revision, sendLinks: false });
+    await s.as.mutation(api.bookings.confirmNow, { companyId: s.companyId, bookingId });
+    await now(s.t);
+    const planId = (await s.as.query(api.bookings.get, { companyId: s.companyId, bookingId })).booking.planId!;
+    vi.setSystemTime(NOW - HOUR + 24 * HOUR);
+    const [texts, mails] = [mockOutbox.length, mockEmails.length];
+    const paused = await s.as.mutation(api.plans.pause, { companyId: s.companyId, planId, from: "2027-03-08", until: "2027-03-20", reason: "Away", client: "notify" });
+    expect(paused.cancelled).toBeGreaterThan(0);
+    const shown = await s.as.query(api.plans.changeNotice, { companyId: s.companyId, planId, kind: "resume", from: "2027-03-03" });
+    expect(shown.client).toMatchObject({ nothing: true, ready: false });
+    await s.as.mutation(api.plans.resume, { companyId: s.companyId, planId, from: "2027-03-03", client: "notify" });
+    await pass(s.t, 4 * HOUR);
+    const heard = [...mockOutbox.slice(texts), ...mockEmails.slice(mails)].filter((row) => /paused|starts again|won't happen/.test("body" in row ? row.body : row.text));
+    expect(heard).toEqual([]);
+    expect((await obligations(s.t, s.companyId, "plan_changed")).map((row) => row.state).sort()).toEqual(["met", "superseded"]);
+    expect(await openTasks(s.t, s.companyId, /change to their service/)).toEqual([]);
   });
 });
 

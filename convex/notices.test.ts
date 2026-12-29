@@ -634,6 +634,22 @@ describe("When a change's message can't do its job", () => {
     expect(bodies[1]).toContain("has moved from Tuesday, March 2, between 12 and 12:30 PM to Tuesday, March 2, between 10 and 10:30 AM");
   });
 
+  it("moved, then cancelled, before they heard: the visit they know of is the one called off", async () => {
+    const s = await visit();
+    // 5 AM the day before: it waits for morning.
+    vi.setSystemTime(NOW - 1 * HOUR);
+    const to = { startsAt: s.startsAt + 48 * HOUR, endsAt: s.startsAt + 50 * HOUR };
+    const plan = await s.as.query(api.jobs.reschedulePreview, { companyId: s.companyId, jobId: s.jobId, ...to });
+    await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId: s.jobId, ...to, version: plan.version, client: "notify" });
+    const preview = await s.as.query(api.jobs.cancelPreview, { companyId: s.companyId, jobId: s.jobId });
+    await cancel(s);
+    await pass(s.t, 4 * HOUR);
+    expect(textsTo()).toHaveLength(1);
+    expect(textsTo()[0]).toContain("Tuesday, March 2");
+    expect(textsTo()[0]).not.toContain("March 4");
+    expect(preview.customerNotice.message!.body).toBe(textsTo()[0]);
+  });
+
   it("two moves in a row: the first notice doesn't go after the second is made", async () => {
     const s = await visit();
     vi.setSystemTime(NOW - 1 * HOUR);

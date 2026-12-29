@@ -63,7 +63,7 @@ bounce or a spam report, and wait for sending hours, except where the row says o
 | `booking_confirmed` | Booking confirmed and anything due paid: `booking/handoff.ts`, `bookings.ts` | Booking. Stands aside when Sales texts | Text, beside the email | At once, until the visit | Nothing more; the email stands | booking session or booking |
 | `visit_moved` | `jobs.reschedule`, `calendarMoves.moveVisit`, Care: `notices/visitChange.ts` | Whoever moved it. Care's reply when Care did | Text, then email | At once, until the visit | One to-do with a time | visit + move number |
 | `visit_cancelled` | `jobs.cancel`, Care: `notices/visitChange.ts` | The same | Text, then email | At once, until the visit | One to-do | visit |
-| `plan_changed` | `servicePlans`, `plans`, Retention, an approved price change | The same. The client's own page or Care when they asked | Text, then email | At once | One to-do | plan + revision |
+| `plan_changed` | `servicePlans`, `plans`, Retention, an approved price change. Newer news replaces what hasn't gone: `notices/planNews.ts` | The same. The client's own page or Care when they asked | Text, then email | At once | One to-do | plan + revision |
 | `reminder_early` | The five-minute look: `notices/dayOf.ts` | A published workflow that has the visit, else this | Text, then email | 3 days before (2 to 4), one-time visits | Later reminders speak for themselves | visit + start time |
 | `reminder_day_before` | The same | The same | Text, then email | 24 hours before (12 to 48), until 3 hours before | The same | visit + start time |
 | `reminder_morning` | The same, only when no earlier one is known to have arrived | The same | Text, then email | 4 hours before (3 to 8), until 1 hour before | The same | visit + start time |

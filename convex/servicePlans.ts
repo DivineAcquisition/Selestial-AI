@@ -22,7 +22,7 @@ import { visitSummary } from "./lib/clients/signals";
 import { crewAffected, tellCrewTogether, type Displaced } from "./lib/dispatch/displaced";
 import { userError } from "./lib/errors";
 import { windowWords } from "./lib/notices/facts";
-import { choiceValidator, previewPlanNotice, resultOf, tellPlanChanged, type Choice, type PlanChange } from "./lib/notices/visitChange";
+import { choiceValidator, knownStart, knownStarts, previewPlanNotice, resultOf, tellPlanChanged, type Choice, type PlanChange } from "./lib/notices/visitChange";
 import { byMember, recordEvent } from "./lib/events";
 import { cancelVisit, moveSold, soldAlready } from "./lib/jobs/visits";
 import { isManager } from "./lib/roles";
@@ -272,6 +272,20 @@ async function tellClient(ctx: MutationCtx & MemberAccess, plan: Doc<"servicePla
   return resultOf(told, customer?.name ?? "The client");
 }
 
+/** The first visit once the plan resumes: one still booked, or the first day booking again gives it. Days the pause took stay off. */
+async function firstAfterResume(ctx: QueryCtx & Pick<MemberAccess, "company">, plan: Doc<"servicePlans">): Promise<number | null> {
+  const today = dayOf(Date.now(), ctx.company.timezone);
+  const jobs = await ctx.db
+    .query("jobs")
+    .withIndex("by_company_plan", (q) => q.eq("companyId", plan.companyId).eq("planId", plan._id))
+    .take(400);
+  const taken = new Set(jobs.filter((job) => job.status !== "cancelled" || job.skipped).map((job) => job.planDate));
+  const day = seriesDays({ ...plan, state: "active", pausedFrom: undefined, pausedUntil: undefined }, today, addDays(today, HORIZON_DAYS)).find((one) => !taken.has(one));
+  const booked = (await upcomingPlanVisits(ctx, plan, today))[0]?.startsAt;
+  const starts = [...(booked === undefined ? [] : [booked]), ...(day ? [at(day, plan.startTime, ctx)] : [])];
+  return starts.length ? Math.min(...starts) : null;
+}
+
 const changeKind = v.union(v.literal("skip"), v.literal("pause"), v.literal("resume"), v.literal("end"), v.literal("change"));
 
 /**
@@ -286,17 +300,17 @@ export const changeNotice = managerQuery({
     if (args.until) checkDay(args.until, "The day it resumes");
     const service = await ctx.db.get(plan.serviceId);
     const jobs = args.kind === "resume" ? [] : args.kind === "skip" ? (await upcomingPlanVisits(ctx, plan, "0000-00-00")).filter((job) => job._id === args.jobId) : (await upcomingPlanVisits(ctx, plan, args.from)).filter((job) => !args.until || (job.planDate ?? "") < args.until);
-    const dates = jobs.map((job) => job.startsAt);
+    const dates = await knownStarts(ctx, jobs);
     const terms = { cadence: args.cadence ?? plan.cadence, startTime: args.startTime && TIME.test(args.startTime) ? args.startTime : plan.startTime, arrivalWindowMinutes: args.arrivalWindowMinutes ?? plan.arrivalWindowMinutes };
     const change: PlanChange | null =
       args.kind === "skip" ? (dates.length ? { kind: "skip", date: dates[0] } : null)
       : args.kind === "pause" ? { kind: "pause", from: at(args.from, plan.startTime, ctx), until: args.until ? at(args.until, plan.startTime, ctx) : null, dates }
-      : args.kind === "resume" ? { kind: "resume", from: at(args.from, plan.startTime, ctx) }
-      : args.kind === "end" ? { kind: "end", lastDay: null, dates }
+      : args.kind === "resume" ? { kind: "resume", from: (await firstAfterResume(ctx, plan)) ?? Date.now(), again: null }
+      : args.kind === "end" ? { kind: "end", from: at(args.from, plan.startTime, ctx), lastDay: null, dates }
       : { kind: "change", from: at(args.from, terms.startTime, ctx), schedule: scheduleWords(ctx, terms, args.from), dates };
     const crew = await crewAffected(ctx, ctx.company, jobs);
     if (!change) return { client: { ready: false, words: "That visit is no longer booked.", channel: null, message: null }, crew };
-    return { client: await previewPlanNotice(ctx, ctx.company, { customerId: plan.customerId, service: service?.name ?? "Your service", change, timezone: ctx.company.timezone }, byMember(ctx)), crew };
+    return { client: await previewPlanNotice(ctx, ctx.company, { customerId: plan.customerId, service: service?.name ?? "Your service", change, timezone: ctx.company.timezone, planRef: planRefOf(plan) }, byMember(ctx)), crew };
   },
 });
 
@@ -312,7 +326,7 @@ export const skipVisit = managerMutation({
     await cancelVisit(ctx, job, optionalText(args.reason, "The reason", 300) ?? "Skipped (this visit only).", byMember(ctx), true);
     await ctx.db.patch(plan._id, { skipped: [...new Set([...plan.skipped, job.planDate])].sort(), revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.visit_skipped", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { day: job.planDate } });
-    return { customerNotice: await tellClient(ctx, plan, { kind: "skip", date: job.startsAt }, args.client, job.startsAt) };
+    return { customerNotice: await tellClient(ctx, plan, { kind: "skip", date: await knownStart(ctx, job) }, args.client, job.startsAt) };
   },
 });
 
@@ -335,7 +349,7 @@ export const pause = managerMutation({
     await ctx.db.patch(plan._id, { ...pausedNow(plan, joined.pause), revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.paused", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, until: args.until ?? "until resumed", cancelled } });
     await refreshClient(ctx, plan.customerId);
-    return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "pause", from: at(args.from, plan.startTime, ctx), until: args.until ? at(args.until, plan.startTime, ctx) : null, dates: gone.map((job) => job.startsAt) }, args.client, gone[0]?.startsAt ?? null) };
+    return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "pause", from: at(args.from, plan.startTime, ctx), until: args.until ? at(args.until, plan.startTime, ctx) : null, dates: await knownStarts(ctx, gone) }, args.client, gone[0]?.startsAt ?? null) };
   },
 });
 
@@ -351,7 +365,7 @@ export const resume = managerMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.resumed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId } });
     const result = await bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
     const next = (await upcomingPlanVisits(ctx, (await ctx.db.get(plan._id))!, dayOf(Date.now(), ctx.company.timezone)))[0];
-    return { ...result, customerNotice: await tellClient(ctx, plan, { kind: "resume", from: next?.startsAt ?? Date.now() }, args.client, next?.startsAt ?? null) };
+    return { ...result, customerNotice: await tellClient(ctx, plan, { kind: "resume", from: next?.startsAt ?? Date.now(), again: null }, args.client, next?.startsAt ?? null) };
   },
 });
 
@@ -370,7 +384,7 @@ export const end = managerMutation({
     await ctx.db.patch(plan._id, { state: "ended", endsOn: args.from, revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.ended", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, cancelled, reason } });
     await refreshClient(ctx, plan.customerId);
-    return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "end", lastDay: null, dates: gone.map((job) => job.startsAt) }, args.client, gone[0]?.startsAt ?? null) };
+    return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "end", from: at(args.from, plan.startTime, ctx), lastDay: null, dates: await knownStarts(ctx, gone) }, args.client, gone[0]?.startsAt ?? null) };
   },
 });
 
@@ -422,7 +436,7 @@ export const changeSeries = managerMutation({
     const result = await bookAhead(ctx, changed, byMember(ctx));
     // A note for the crew alone is nothing to the client. Every visit it touches counts, moved or made again.
     const theirs = args.cadence !== undefined || args.startTime !== undefined || args.arrivalWindowMinutes !== undefined;
-    const dates = [...gone, ...sold].map((job) => job.startsAt).sort((a, b) => a - b);
+    const dates = (await knownStarts(ctx, [...gone, ...sold])).sort((a, b) => a - b);
     const customerNotice = theirs ? await tellClient(ctx, plan, { kind: "change", from: at(args.from, changed.startTime, ctx), schedule: scheduleWords(ctx, changed, args.from), dates }, args.client, dates[0] ?? null) : null;
     return { cancelled, ...result, customerNotice };
   },
