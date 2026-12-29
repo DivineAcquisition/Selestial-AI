@@ -254,4 +254,6 @@ Not done, on purpose or not yet:
 - A custom workflow's own "Ask an agent" step still finishes when the agent takes the work, as before. The agent it starts can ask
   others and go on by itself, but the workflow's next step doesn't wait for that.
 - A conversation started by an event has no chat to answer in, so its question goes to a person's task list and the page.
-- `searchable subject` covers what was asked, not the words of the answers.
+- Search covers what was asked, not the words of the answers.
+- A complaint that arrives before the visit is closed isn't tied to that visit. If Quality then proposes a correction, the existing code opens a second
+  recovery case, so there are two conversations. The customer still has one thread. Once the visit is closed, it is one case and one conversation.
