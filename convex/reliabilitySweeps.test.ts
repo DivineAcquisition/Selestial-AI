@@ -180,4 +180,18 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await runSteps(t, { "qualityWork:sweep": internal.qualityWork.sweep, "qualityWork:resumeBlocked": internal.qualityWork.resumeBlocked });
     expect(await t.run((ctx) => ctx.db.get(runId!))).toMatchObject({ status: "queued" });
   });
+
+  it("reads every custom email domain, past ones the email service never answers for", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    const domain = { companyId, status: "pending" as const, authorityConfirmedAt: NOW, requestedBy: by, requestedAt: NOW };
+    await rows(t, "emailDomains", 100, (i) => ({ ...domain, domain: `quiet-${i}.example.com`, updatedAt: NOW - 3 * DAY }));
+    const [domainId] = await rows(t, "emailDomains", 1, () => ({ ...domain, domain: "alpha.example.com", updatedAt: NOW - DAY }));
+    for (let hour = 0; hour < 2; hour += 1) {
+      vi.setSystemTime(NOW + hour * HOUR);
+      await t.mutation(internal.emailDomains.sweep, {});
+    }
+    expect(await asked(t, "emailDomains:verify")).toContainEqual({ domainId, ask: true });
+  });
 });
