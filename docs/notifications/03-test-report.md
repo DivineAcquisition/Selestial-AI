@@ -17,27 +17,25 @@ the machine.
 | | Revision |
 |---|---|
 | Where the work began | `311c134` |
-| `main`, merged in twice | `4ecc44a7`, then `431196b2` |
-| **A**: the first merge | `5d94d593` |
-| **B**: the second merge, which adds three small pull requests (contractor pay, the updates page, open quotes) | `c5ac039d`. After it: documents, an unused import removed, and the changed-address check below with its test. The notice, messaging and dispatch suites, the backend typecheck and a load run of 200 visits pass with them; the pull request's CI runs everything on its head |
+| `main`, merged in three times | `4ecc44a7`, `431196b2`, then `ff64e6b1` |
+| **Tested**: this branch with all of it, and the fixes of section 3 | `5c5757ee`. Only documents change after it |
 
 ## 2. Commands and results
 
-| Command | On | Exit | Result |
-|---|---|---|---|
-| `npm run typecheck` (site and backend) | A, B | 0 | No errors |
-| `npx tsc --noEmit -p convex` | A, B | 0 | No errors |
-| `npx eslint --max-warnings 50`, as CI runs it | A | 0 | 0 errors, 47 warnings. One was in a file this changes, an unused import, since removed. The other 46 are older |
-| `npm test`, before any change | `311c134` | 0 | 8,927 passed, 28 skipped |
-| `npm test` | A | 1 | 9,688 passed, 28 skipped, **1 failed**: `docs/reliability/40-coverage.md`, a generated list, hadn't been made again |
-| `npm test`, that list made again | B | 0 | **9,707 passed, 28 skipped, 0 failed** |
-| `npm run build`, with every key removed from its environment | A, B | 0 | Built. It cannot deploy without a key |
-| `tests/journey`: notices, live-jobs | A | 0 | 15 of 15 in a real browser |
-| `tests/journey`: booking, existing | A | 0 | 5 of 5 |
-| `tests/stress/notifications.stress.ts`, four full seeds | A | 0 | 4 of 4; section 4 |
-| The same, a fifth seed (424242) with 200 visits | B | 0 | Passed |
-| `tests/stress`: booking and journey, the suites already here | A | 0 | 13 of 13 |
-| `convex/noticesSmoke.test.ts` | A, B | 0 | 3 of 3. The hosted check itself, run against the local backend, and its refusals |
+All on `5c5757ee` unless it says otherwise.
+
+| Command | Exit | Result |
+|---|---|---|
+| `npm test`, before any change (`311c134`) | 0 | 8,927 passed, 28 skipped |
+| `npm test` | 0 | **9,974 passed, 28 skipped, 0 failed** |
+| `npx tsc --noEmit -p convex` | 0 | No errors |
+| GitHub's checks on the pull request: lint, both typechecks, tests, build, browser interactions | – | All passed. "Backend journeys" was skipped, as on other recent pull requests |
+| `tests/journey`: notices, live-jobs, booking, existing | 0 | 20 of 20 in a real browser |
+| `tests/stress/notifications.stress.ts`, four full seeds | 0 | 4 of 4; section 4 |
+| `convex/lib/notices/planNews.test.ts` | 0 | 4,000 random runs of plan changes, each checked against a plain calendar |
+| `convex/noticesSmoke.test.ts` | 0 | 3 of 3. The hosted check itself, run against the local backend, and its refusals |
+| `tests/stress`: booking and journey, the suites already here (`5d94d593`, the first merge) | 0 | 13 of 13 |
+| `npm run build` with every key removed (`c5ac039d`, the second merge) | 0 | Built. It cannot deploy without a key |
 
 The 28 skipped tests were skipped before this work too. The groups the brief names (email, booking, workflows, dispatch, messaging)
 are all inside `npm test`.
@@ -74,6 +72,10 @@ wording. Here all 14 pass.
 | Full suite | The Retention playbook page broke on a version saved before a new choice existed |
 | Reading the merge | A client given an arrival time was never put right when that cleaner then came off |
 | Review after the merge | An email notice, or one to a cleaner, still waiting when the address changed went to the old address, private link and all |
+| Review by another session | A plan paused, then resumed, ended or given another time before the first message went, sent both, contradicting each other |
+| Fixing that | A visit moved, then cancelled, before the client heard of the move: the wrong day was called off, and they would have waited on the right one |
+| Fixing that | Resuming a plan showed one first day and sent another |
+| Random plan changes | In the fix itself, before it was kept: a day listed twice, and a skipped visit said to be back when a pause ended |
 
 ## 4. Load
 
@@ -98,10 +100,10 @@ product's own code.
 | Left blocked, failed or unknown | 600 | 330 | 319 | 353 |
 | Retried in the outage | 3 | 2 | 4 | 3 |
 | Dropped for newer news in the outage | 2 | 3 | 0 | 4 |
-| Work, seconds | 691 | 710.9 | 841.9 | 792.9 |
-| Drain, seconds | 0.5 | 0.7 | 0.7 | 0.6 |
-| Decisions a second | 17.2 | 16.5 | 14.1 | 14.9 |
-| A step, ms: p50 / p95 / p99 | 275 / 2225 / 10536 | 283 / 2452 / 9997 | 314 / 2411 / 12558 | 312 / 2268 / 11903 |
+| Work, seconds | 686.3 | 743 | 726.2 | 650.6 |
+| Drain, seconds | 0.5 | 0.4 | 0.5 | 0.4 |
+| Decisions a second | 17.3 | 15.8 | 16.4 | 18.2 |
+| A step, ms: p50 / p95 / p99 | 279 / 2242 / 10418 | 301 / 2576 / 10306 | 273 / 2277 / 11042 | 259 / 1886 / 9808 |
 | Backlog cleared after the outage, simulated minutes | 1.6 | 1.6 | 2.2 | 1.7 |
 | **Broken rules, all 14 kinds** | **0** | **0** | **0** | **0** |
 
@@ -115,7 +117,8 @@ move, cancellation and delay that couldn't be told has a to-do; one row for each
 
 **Read the timings with care.** The clock is simulated and the providers are mocks, so queue lag and backlog say nothing about real
 providers. Step times are the in-memory test database's, which reads whole tables and so slows as they fill: 76 decisions a
-second with 200 visits, 14 to 17 with 1,000. Three things were not measured, because this backend can't show them: database reads,
+second with 200 visits, 14 to 18 with 1,000. Changes to
+a whole plan are not in this run; `planNews.test.ts` checks those. Three things were not measured, because this backend can't show them: database reads,
 write conflicts, and how many functions truly run at once. 50 at once is how many were started together. There is no "before" for
 these figures: the decisions didn't exist.
 
