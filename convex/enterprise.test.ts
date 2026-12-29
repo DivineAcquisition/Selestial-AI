@@ -157,4 +157,26 @@ describe("Enterprise contracts", () => {
     expect(await refusal(s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId }))).toBe("This Enterprise offer is no longer open. Nothing was charged.");
     expect(billing.state.calls.some((call) => call.path === "/v1/billing.attach")).toBe(false);
   });
+
+  it("starts when the Owner's payment was already on its way as staff ended the offer, says so, and ends for good the next time", async () => {
+    const s = await setup();
+    const contractId = await offered(s);
+    const intentId = await s.as.mutation(api.billing.acceptEnterprise, { companyId: s.companyId });
+    await settle(s.t);
+    await s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId });
+    await s.admin.mutation(api.enterprise.end, { contractId, reason: "Terms were renegotiated before signing." });
+    await settle(s.t);
+    // They paid, so they are never left with a charge and no plan.
+    const paid = (await contractOf(s.t, contractId))!;
+    expect(paid).toMatchObject({ state: "active", problem: expect.stringMatching(/just as it was ended/) });
+    expect(paid.endReason).toBeUndefined();
+    expect(await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))?.plan)).toBe("expand");
+
+    await s.admin.mutation(api.enterprise.end, { contractId, reason: "Terms were renegotiated before signing." });
+    await settle(s.t);
+    await sync(s.t, s.companyId);
+    expect(await contractOf(s.t, contractId)).toMatchObject({ state: "ended", endReason: "staff" });
+    expect(billing.state.calls.filter((call) => call.path === "/v1/billing.update" && call.body.cancel_action === "cancel_immediately")).toHaveLength(1);
+    expect(await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))?.plan ?? null)).toBeNull();
+  });
 });
