@@ -10,11 +10,13 @@ import type { MutationCtx } from "../../_generated/server";
 import { owned } from "../access";
 import { refreshClient, visitBooked } from "../clients/directory";
 import { endAssignment, tellCleanerEnded } from "../dispatch/assignmentState";
+import { commitMove, planMove } from "../dispatch/reschedule";
 import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { purchaseVisitCancelled } from "../booking/purchase";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { liveInvoiceForJob } from "../finance/ledger";
 import { syncJobEarnings } from "../finance/teamPay";
 import { onVisitEnded } from "../quality/requests";
 import { businessSettingsOf, checkArea, checkHours, findService } from "../settings/business";
@@ -26,6 +28,7 @@ import { publishedByKey } from "../services/store";
 import { formatCents } from "../services/words";
 import { ACTIVE_ASSIGNMENT, assertChange, JOB_CHANGES } from "../statuses";
 import { cents, instant, tags, text } from "../text";
+import { clock, dayName } from "../time";
 
 type Ctx = MutationCtx & { company: Doc<"companies">; companyId: Id<"companies"> };
 
@@ -181,6 +184,33 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
     await coverJob(ctx, jobId);
     await visitBooked(ctx, customer._id, actor);
     return jobId;
+}
+
+/**
+ * Whether a visit was already sold on its own: it has an invoice, or it is the first visit somebody booked with their plan
+ * on the booking page. When its series changes it is moved, never cancelled and made again. The new one had no invoice, so
+ * a customer who had paid for their first visit was charged for it a second time once it was done.
+ */
+export async function soldAlready(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
+  if (await liveInvoiceForJob(ctx, job)) return true;
+  const plan = job.planId ? await ctx.db.get(job.planId) : null;
+  const session = plan?.billing?.sessionId ? await ctx.db.get(plan.billing.sessionId) : null;
+  return session?.jobId === job._id;
+}
+
+/** Moves a visit that was already sold with its series, as long as it is. Refused, with why, when it can't go there. */
+export async function moveSold(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, startsAt: number, actor: Actor): Promise<void> {
+  if (startsAt === job.startsAt) return;
+  const move = { startsAt, endsAt: startsAt + (job.endsAt - job.startsAt) };
+  const refuse = (why: string) => userError(`The visit on ${dayName(job.startsAt, company.timezone)} is already sold to the client, so it moves with the plan, and it can't go to ${dayName(startsAt, company.timezone)} at ${clock(startsAt, company.timezone)}: ${why} Start the change after that visit, or choose another time.`);
+  try {
+    checkHours(businessSettingsOf(company), move, company.timezone);
+  } catch (error) {
+    throw refuse((error as { data?: { message?: string } }).data?.message ?? "it breaks one of the company's scheduling rules.");
+  }
+  const { plan } = await planMove(ctx, company, job, move);
+  if (plan.problems.length) throw refuse(plan.problems[0]);
+  await commitMove(ctx, company, job, move, plan.version, actor);
 }
 
 /** Cancels a visit and ends every offer and acceptance on it. A skipped plan visit is marked so, kept apart from a cancellation. */
