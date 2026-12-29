@@ -56,6 +56,10 @@ Privacy group (Privacy, Terms, Cookies, Cookie preferences, Data requests, Messa
 The five documents (version `*-2026-11-16`) are published on the owner's approval of 2026-11-16, with
 no outside legal review. That is recorded on each publication row.
 
+Privacy Notice and Security Overview `*-2026-12-29` list the hiring steps an Owner can hand over. The owner answered on
+December 29, 2026 to publish them; no review by counsel is recorded. The Terms were not changed: their list of decisions that
+always need a person stands, because each hiring step an agent takes is one an Owner decided ahead, for exact words.
+
 ## Cookies and tracking
 
 - One cookie holds the choice: `selestial_consent` (version, analytics, advertising, time, GPC). Version

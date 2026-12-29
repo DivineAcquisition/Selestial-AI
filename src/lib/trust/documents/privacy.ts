@@ -558,3 +558,41 @@ export const PRIVACY_2026_12_28_B: DocumentText = {
     }),
   })),
 };
+
+const APPLICANTS_LINE = `Job applicants, if the company uses ${FACTS.product} for hiring: the details the company records or the applicant gives when applying.`;
+const HIRING_BEFORE = "Prices and pay are computed by code from the company's own settings, never by an AI model. Agents do not decide who is hired. There is one hiring step the Owner can hand over: letting an agent decline an applicant whose answers do not meet a fixed requirement published with the job. Characteristics protected by law are not used in hiring decisions.";
+
+/**
+ * Version of December 29, 2026: says which hiring steps a company's Owner can hand over, how each works and how an applicant
+ * gets a person (docs/recruiter/15-screening-and-hiring-path.md). Every other word is the 2026-12-28b text, which stays
+ * published as it was.
+ */
+export const PRIVACY_2026_12_29: DocumentText = {
+  ...PRIVACY_2026_12_28_B,
+  versionId: "privacy-2026-12-29",
+  sections: PRIVACY_2026_12_28_B.sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.flatMap((block) => {
+      if ("list" in block && block.list) return [{ ...block, list: block.list.map((item) => (item === APPLICANTS_LINE ? `${APPLICANTS_LINE.slice(0, -1)}, and what follows from them: the result of checking their answers, notes from calls, offers, and the name typed to sign an agreement.` : item)) }];
+      if (!("p" in block) || block.p !== HIRING_BEFORE) return [block];
+      return [
+        { p: "Prices and pay are computed by code from the company's own settings, never by an AI model." },
+        {
+          p: "The cleaning company decides who it hires, and no AI model makes that decision. In a new workspace a person at the company makes each hiring decision. Where these are offered, the company's Owner can hand over some hiring steps, each by its own approval, and can take them back at any time:",
+        },
+        {
+          list: [
+            "Checking answers. Software compares an applicant's answers to the application's set questions with requirements the Owner approved for the role, and can show how much of what the role prefers they meet. It does not use names, contact details, addresses, files or answers written in the applicant's own words.",
+            "Sending an offer without an interview. The Owner approves one offer for a role. Software sends it to applicants who meet every requirement, up to the number of openings. Anyone who does not clearly meet them goes to a person. This step turns nobody down.",
+            "Signing for the company. The Owner reads a role's working agreement and signs it ahead. The Owner's signature is added only after the new worker has read and signed their own copy, and the signed copy says so.",
+            "Starting work. A new cleaner is made active once every check the company requires before work is recorded.",
+            "Turning someone down. An agent can decline an applicant whose answers do not meet a fixed requirement published with the job.",
+          ],
+        },
+        {
+          p: "When a role's answers are checked this way, its application says so before the applicant sends it, and says whether an offer may follow automatically. An applicant can ask for a person to look at their application, or correct an answer, by replying to an email from the company. Characteristics protected by law are not used in hiring decisions.",
+        },
+      ];
+    }),
+  })),
+};

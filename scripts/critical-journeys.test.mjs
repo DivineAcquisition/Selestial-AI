@@ -37,7 +37,7 @@ describe("the browser suites CI does not run", () => {
   });
 
   it("are each in the workflow run by hand, and the release summary says CI left them out", () => {
-    expect(suites.sort()).toEqual(["booking", "journey", "stress"]);
+    expect(suites.sort()).toEqual(["booking", "journey", "load", "stress"]);
     for (const name of suites) {
       expect(byHand, name).toContain(`tests/${name}/vitest.config.ts`);
       expect(ci.includes(`tests/${name}/vitest.config.ts`), `${name} runs in CI now: take it out of what the summary says CI leaves out`).toBe(false);

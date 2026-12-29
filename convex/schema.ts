@@ -41,6 +41,7 @@ import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
 import { applicantBriefTables } from "./lib/recruiter/briefSchema";
 import { onboardingTables } from "./lib/recruiter/onboardingSchema";
+import { matchTables } from "./lib/recruiter/match/schema";
 import { reminderPinValidator } from "./lib/recruiter/reminderRule";
 import { grantableRoleValidator, roleValidator } from "./lib/roles";
 import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/settings/business";
@@ -193,7 +194,8 @@ export const proposalValidator = v.union(
   /** Email the application link to the applicant at the address recorded on the application. */
   v.object({ kind: v.literal("send_invitation"), applicationId: v.id("applications") }),
   v.object({ kind: v.literal("send_follow_up"), applicationId: v.id("applications"), attempt: v.number() }),
-  v.object({ kind: v.literal("request_information"), applicationId: v.id("applications"), question: v.string() }),
+  /** `fields`: the application questions it asks again, answered on the applicant's own link (lib/recruiter/match/clarify.ts). */
+  v.object({ kind: v.literal("request_information"), applicationId: v.id("applications"), question: v.string(), fields: v.optional(v.array(v.string())) }),
   v.object({ kind: v.literal("invite_to_interview"), interviewId: v.id("interviews") }),
   v.object({ kind: v.literal("send_hiring_offer"), offerId: v.id("hiringOffers") }),
   v.object({ kind: v.literal("decline_application"), applicationId: v.id("applications"), criterion: v.string() }),
@@ -1282,6 +1284,8 @@ export default defineSchema({
       v.literal("earnings_statement"),
       // Cleaners workspace, to cleaners and subcontractor contacts.
       v.literal("portal_invitation"),
+      /** Recruiter, once, when a new hire becomes active under the Owner's hiring path (lib/recruiter/match/route.ts). */
+      v.literal("worker_welcome"),
       v.literal("onboarding_reminder"),
       v.literal("availability_check"),
       v.literal("idle_check_in"),
@@ -1719,6 +1723,7 @@ export default defineSchema({
   ...recruiterTables,
   ...applicantBriefTables,
   ...onboardingTables,
+  ...matchTables,
   ...marketingTables,
   // Prospector, the company's commercial acquisition agent. Nothing here is Selestial's own Growth (docs/prospector).
   ...prospectorTables,

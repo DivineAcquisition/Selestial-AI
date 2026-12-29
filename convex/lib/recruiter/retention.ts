@@ -16,6 +16,7 @@ import { redactAbout } from "../../agents/collab/erase";
 import { removeBriefRecords } from "./briefRecords";
 import { applicationLinks, revokeApplicantLink } from "./links";
 import { applicationMessages } from "./outbox";
+import { syncSearch } from "./match/search";
 
 export async function redactApplication(ctx: MutationCtx, application: Doc<"applications">, actor: Actor): Promise<void> {
   if (application.redactedAt) return;
@@ -35,12 +36,18 @@ export async function redactApplication(ctx: MutationCtx, application: Doc<"appl
   // What Recruiter found and prepared names the applicant and quotes them: it goes with the rest.
   for (const row of await ctx.db.query("recruiterFindings").withIndex("by_application", (q) => q.eq("applicationId", scope.applicationId)).take(100)) await ctx.db.delete(row._id);
   for (const row of await ctx.db.query("screenings").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(50)) await ctx.db.delete(row._id);
+  // Results of screening by rules, what was learned since, phone screens and the search copy all quote or name the person.
+  for (const row of await ctx.db.query("matchEvaluations").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(300)) await ctx.db.delete(row._id);
+  for (const row of await ctx.db.query("matchEvidence").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(500)) await ctx.db.delete(row._id);
+  for (const row of await ctx.db.query("phoneScreens").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(50)) await ctx.db.delete(row._id);
+  for (const row of await ctx.db.query("hiringRoutes").withIndex("by_application", (q) => q.eq("applicationId", scope.applicationId)).take(5)) await ctx.db.patch(row._id, { state: "ended", what: "Their details were removed.", blocker: undefined, who: "nobody", evaluationId: undefined, cleared: undefined });
   for (const row of await ctx.db.query("interviews").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(50)) {
     if (row.feedback) await ctx.db.patch(row._id, { feedback: { ...row.feedback, notes: "[removed]" } });
   }
   await redactAbout(ctx, application.companyId, `applications:${application._id}`);
   for (const link of await applicationLinks(ctx, application)) await revokeApplicantLink(ctx, link, "The applicant's details were removed.", actor);
-  await ctx.db.patch(application._id, { contact: { status: "missing", evidence: [] }, facts: [], roleSeen: undefined, sourceApplicationId: undefined, nextAction: undefined, redactedAt: Date.now(), retainUntil: undefined });
+  await ctx.db.patch(application._id, { contact: { status: "missing", evidence: [] }, facts: [], roleSeen: undefined, sourceApplicationId: undefined, nextAction: undefined, hold: undefined, redactedAt: Date.now(), retainUntil: undefined });
+  await syncSearch(ctx, application._id);
   await recordEvent(ctx, { companyId: application.companyId, type: "application.details_removed", actor, subject: { table: "applications", id: application._id } });
 }
 

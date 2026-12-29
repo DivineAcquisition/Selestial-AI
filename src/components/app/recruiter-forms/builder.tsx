@@ -335,7 +335,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
         <aside aria-label="Controls" className={cn("rounded-2xl border border-border bg-card p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the links to copy stay usable; sending has its own permission. */}
           {selected === "share" ? (
-            <SharePanel roles={data.roles} careersUrl={data.careersUrl} published={data.form.publishedVersion !== null} onSend={() => setModal("send")} canSend={canEdit} />
+            <SharePanel screening={data.screening} roles={data.roles} careersUrl={data.careersUrl} published={data.form.publishedVersion !== null} onSend={() => setModal("send")} canSend={canEdit} />
           ) : (
             <fieldset disabled={!canEdit} className="min-w-0">
               {selected === "look" ? (
@@ -361,7 +361,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
   );
 }
 
-function SharePanel({ roles, careersUrl, published, onSend, canSend }: { roles: { id: Id<"hiringNeeds">; title: string; status: string; publicApply: boolean; url: string | null }[]; careersUrl: string | null; published: boolean; onSend: () => void; canSend: boolean }) {
+function SharePanel({ screening, roles, careersUrl, published, onSend, canSend }: { screening: boolean; roles: { id: Id<"hiringNeeds">; title: string; status: string; publicApply: boolean; url: string | null }[]; careersUrl: string | null; published: boolean; onSend: () => void; canSend: boolean }) {
   return (
     <section className="space-y-4">
       <header>
@@ -400,6 +400,11 @@ function SharePanel({ roles, careersUrl, published, onSend, canSend }: { roles: 
               </Badge>
             </p>
             {role.publicApply && role.url ? <Snippets url={role.url} /> : <p className="text-xs text-muted-foreground">Turn on the public page for this role in Application forms.</p>}
+            {screening ? (
+              <p className="text-xs text-muted-foreground">
+                <Link className="font-medium text-strong underline-offset-4 hover:underline" href={`/app/agents/recruiter/hiring-setup?role=${role.id}&section=screening#roles`}>Choose what {role.title} requires</Link>, and how its answers are screened.
+              </p>
+            ) : null}
           </div>
         ))}
       </div>

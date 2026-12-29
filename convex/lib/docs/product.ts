@@ -74,7 +74,7 @@ const AGENT_PAGES: DocPage[] = [
     collection: "agents",
     agent: "recruiter",
     title: "Let Recruiter follow up with applicants",
-    summary: "Recruiter invites applicants, answers routine questions from your approved role details, reminds people who haven't finished, and runs interviews. Every hiring decision stays with a person.",
+    summary: "Recruiter invites applicants, answers routine questions from your approved role details, reminds people who haven't finished, and runs interviews. You decide what each role requires and what it offers, and how much of the hiring you hand over.",
     availability: { status: "available" },
     plans: "Operate, Expand and Recruiter",
     who: "The Owner sets it up and makes hiring decisions. Managers can follow applicants.",

@@ -117,3 +117,9 @@ moment, and is logged in `toolRuns`. There is no tool that decides, changes pay,
 anyone ready, reads the mailbox directly, or returns a link token. `create_application_record` returns
 the application intake already made for a message and refuses otherwise: records are created from a
 message that was read and checked, not from an agent's words.
+
+## Screening rules and the hiring path
+
+Where one applicant stands under a role's approved rules, and on its automatic hiring path, are their own states beside
+the stage above, never in place of it: [15-screening-and-hiring-path.md](15-screening-and-hiring-path.md), with who may do
+what.

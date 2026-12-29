@@ -19,6 +19,7 @@ import { VARIABLE_BY_KEY, type Terms } from "../agreements/variables";
 import { kitFromTemplate } from "../agreements/templates";
 import { roleOf } from "../roles";
 import { quickApplyForm } from "./formTemplates";
+import { roleAgreementTerms } from "./match/agreement";
 import { roleBlockers } from "./setup";
 import { activeOf, ensureSetup, messagePreviews, publicLink, saveApplication, type SetupCtx } from "./setupWork";
 import { byMember, recordEvent } from "../events";
@@ -287,19 +288,9 @@ export const isStateCode = (value: string | undefined): value is string => value
  * they picked. Words the Owner typed are never inserted as a binding clause; they come back as a decision.
  */
 export function agreementTerms(company: Pick<Doc<"companies">, "name">, need: Doc<"hiringNeeds">, answers: Doc<"recruiterOnboardings">["answers"]): Terms {
-  const terms: Terms = {};
-  if (need.title) terms.roleTitle = need.title;
-  if (need.location) terms.workLocation = need.location;
-  if (need.responsibilities) terms.responsibilities = need.responsibilities;
+  // The role's own words and pay, the same wherever its agreement is made (match/agreement.ts).
+  const terms: Terms = roleAgreementTerms(need);
   if (isStateCode(answers.governingState)) terms.governingState = answers.governingState;
-  const pay = need.compensation?.pay;
-  if (pay?.kind === "share" && need.engagement === "contractor") {
-    terms.payBasis = "share of job price";
-    terms.payRateText = `${(pay.shareBps / 100).toFixed(pay.shareBps % 100 ? 2 : 0)}% of the job price`;
-  } else if (pay?.kind === "hourly" && need.engagement === "employee") {
-    terms.payBasis = "hourly";
-    terms.payRateText = `$${(pay.hourlyCents / 100).toFixed(2)} an hour`;
-  }
   if (isPayFrequency(answers.payFrequency)) terms.payFrequency = PAY_FREQUENCIES[answers.payFrequency];
   void company;
   return terms;

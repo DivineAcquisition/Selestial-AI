@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -23,6 +23,9 @@ const CLOSED: Record<string, { tone: "neutral" | "warn" | "good"; title: string;
   revoked: { tone: "neutral", title: "This link is no longer active", body: "Use the newest link you were sent, or reply to the email that brought you here." },
 };
 
+const onlineStore = { subscribe: (tell: () => void) => { window.addEventListener("online", tell); window.addEventListener("offline", tell); return () => { window.removeEventListener("online", tell); window.removeEventListener("offline", tell); }; }, now: () => navigator.onLine };
+const useOnline = () => useSyncExternalStore(onlineStore.subscribe, onlineStore.now, () => true);
+
 /**
  * The application, on the applicant's private link. Loading it only reads. What the applicant enters is
  * saved to the server at each step and whenever they ask, so they can leave and come back with the same
@@ -43,12 +46,40 @@ export function ApplyPage({ token }: { token: string }) {
   const [saved, setSaved] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
+  // Only what was changed here is ever sent, so another window's newer answers, or a permission taken back there, are
+  // never put back. `rev` is the version of the saved answers this page has seen.
+  const changed = useRef<Set<string>>(new Set());
+  const latest = useRef<Answers>({});
+  const seen = useRef(-1);
+  const windowId = useRef("");
+  const seq = useRef(0);
+  const [elsewhere, setElsewhere] = useState(false);
+  const online = useOnline();
+
   const serverAnswers = data?.form?.answers;
+  const serverRev = data?.form?.rev;
   useEffect(() => {
-    // The saved draft is taken from the server once, when the page first has it. After that the page's own copy is the one being edited.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (serverAnswers && answers === null) setAnswers(serverAnswers as Answers);
-  }, [serverAnswers, answers]);
+    if (!serverAnswers || serverRev === undefined || serverRev <= seen.current) return;
+    const first = seen.current < 0;
+    seen.current = serverRev;
+    const next = { ...(serverAnswers as Answers) };
+    // What was typed here and not saved yet stays on top of what another window saved.
+    for (const key of changed.current) {
+      if (latest.current[key] === undefined) delete next[key];
+      else next[key] = latest.current[key];
+    }
+    if (!first && JSON.stringify(next) !== JSON.stringify(latest.current)) setElsewhere(true);
+    latest.current = next;
+    setAnswers(next);
+  }, [serverAnswers, serverRev]);
+  useEffect(() => {
+    // Leaving with something unsaved asks first. Nothing they typed is kept in the browser: this may be a shared phone.
+    const warn = (event: BeforeUnloadEvent) => {
+      if (changed.current.size) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
 
   if (data === undefined) return <Loading what="your application" />;
   const look = data.look;
@@ -87,12 +118,32 @@ export function ApplyPage({ token }: { token: string }) {
   };
   const set = (key: string, value: Answer | undefined) => {
     setSaved(false);
-    setAnswers((before) => {
-      const next = { ...(before ?? {}) };
-      if (value === undefined) delete next[key];
-      else next[key] = value;
-      return next;
-    });
+    const next = { ...latest.current };
+    if (value === undefined) delete next[key];
+    else next[key] = value;
+    changed.current.add(key);
+    latest.current = next;
+    setAnswers(next);
+  };
+  /** What changed here since the last save, and what was emptied. */
+  const pending = () => {
+    const keys = [...changed.current];
+    return { keys, answers: Object.fromEntries(keys.filter((key) => latest.current[key] !== undefined).map((key) => [key, latest.current[key]])), cleared: keys.filter((key) => latest.current[key] === undefined) };
+  };
+  const saveNow = async () => {
+    const { keys, answers: sent, cleared } = pending();
+    if (!windowId.current) windowId.current = crypto.randomUUID();
+    seq.current += 1;
+    const before = keys.map((key) => [key, latest.current[key]] as const);
+    const done = await save({ token, answers: sent, cleared, window: { id: windowId.current, seq: seq.current } });
+    // Typed again while it was on its way: still to be saved.
+    for (const [key, value] of before) if (latest.current[key] === value) changed.current.delete(key);
+    seen.current = Math.max(seen.current, done.rev);
+  };
+  const submitNow = async (attested: boolean) => {
+    const { answers: sent, cleared } = pending();
+    await submit({ token, answers: sent, cleared, rev: seen.current, attested });
+    changed.current.clear();
   };
   const upload = (field: Field, file: File) =>
     void run("upload", async () => {
@@ -107,6 +158,12 @@ export function ApplyPage({ token }: { token: string }) {
 
   return (
     <ApplyFrame look={{ ...frame, title: look.copy.title || frame.title }}>
+      {!online ? <Notice tone="warn" title="You're offline" testId="offline">What you type stays on this page and is saved when you&apos;re back online. Keep this page open.</Notice> : null}
+      {elsewhere ? (
+        <Notice tone="neutral" title="Changed in another window" testId="changed-elsewhere">
+          Your application was changed somewhere else, and those answers are here now. Check them before you send it.
+        </Notice>
+      ) : null}
       <ApplicationForm
         look={look}
         greeting={data.firstName}
@@ -118,9 +175,9 @@ export function ApplyPage({ token }: { token: string }) {
         files={{ files: form.files.map((file) => ({ attachmentId: file.attachmentId, fileName: file.fileName, field: file.field })), canAdd: form.files.length < form.maxFiles, busy: busy === "upload" || busy === "remove", onUpload: upload, onRemove: (attachmentId) => void run("remove", async () => void (await removeFile({ token, attachmentId: attachmentId as Id<"applicantAttachments"> }))) }}
         generalFiles={!fields.some((field) => field.kind === "file")}
         attestation={form.attestation}
-        onContinue={() => run("save", async () => void (await save({ token, answers })))}
-        onSaveLater={() => void run("save", async () => void (await save({ token, answers }))).then((ok) => setSaved(ok))}
-        onSubmit={(attested) => void run("submit", async () => void (await submit({ token, answers, attested })))}
+        onContinue={() => run("save", saveNow)}
+        onSaveLater={() => void run("save", saveNow).then((ok) => setSaved(ok))}
+        onSubmit={(attested) => void run("submit", () => submitNow(attested))}
         busy={busy}
         problem={problem}
         saved={saved}

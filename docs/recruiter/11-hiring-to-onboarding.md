@@ -32,7 +32,7 @@ An accepted offer created a cleaner and onboarding checklist, but left the appli
 
 ## Decisions that remain with people
 
-Offer approval, company agreement content/signatures, payment confirmation, exceptions and final readiness approval remain explicit human actions. These changes connect execution around those decisions; they do not authorize autonomous hiring, tax certification, or work assignments.
+Offer approval, company agreement content/signatures, payment confirmation, exceptions and final readiness approval remain explicit human actions. These changes connect execution around those decisions; they do not authorize autonomous hiring, tax certification, or work assignments. One exception, off unless an Owner approves it for a role: a standing approval of the role's exact offer, and separately of making a ready cleaner active ([15-screening-and-hiring-path.md](15-screening-and-hiring-path.md), “Hiring path”). It covers neither agreements nor tax certification nor assignments.
 
 The owner should publish their role/application, approved compensation, working agreement and onboarding content, then choose the appropriate automatic-message permissions. Email and SMS sending must have their own usable provider and consent configuration.
 

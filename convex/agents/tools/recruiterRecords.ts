@@ -64,6 +64,11 @@ async function select(ctx: ToolCtx, input: Record<string, unknown>): Promise<Sel
   return { applications: picked, more };
 }
 
+async function anyScreened(ctx: ToolCtx, applications: Doc<"applications">[]): Promise<boolean> {
+  for (const application of applications) if (await ctx.db.query("matchEvaluations").withIndex("by_company_application", (q) => q.eq("companyId", ctx.run.companyId).eq("applicationId", application._id)).first()) return true;
+  return false;
+}
+
 const reasonWords = (reason: ClosureReason) => reason.replace(/_/g, " ");
 
 export const RECRUITER_RECORD_TOOLS: AgentTool[] = [
@@ -97,7 +102,7 @@ export const RECRUITER_RECORD_TOOLS: AgentTool[] = [
     name: "close_applications",
     agent: "recruiter",
     description:
-      "Close (clear out) applications without contacting anyone: the ones you list, or every open one matching stages / unmatchedOnly / olderThanDays, up to 200 a call. Set eraseDetails to also remove the applicants' personal details for good. The Owner approves first. Use it when asked to delete, clear or archive applicants.",
+      "Close (clear out) applications without contacting anyone: the ones you list, or every open one matching stages / unmatchedOnly / olderThanDays, up to 200 a call. Set eraseDetails to also remove the applicants' personal details for good. The Owner approves first. Use it when asked to delete, clear or archive applicants. Never for turning several people down on a score or a requirement: show the list to review instead.",
     risk: "internal_write",
     action: "recruiter.close_applications",
     input: {
@@ -116,6 +121,10 @@ export const RECRUITER_RECORD_TOOLS: AgentTool[] = [
       if (chosen.why) return { summary: "Close applications", refuse: chosen.why };
       const count = chosen.applications.length;
       if (!count) return { summary: "Close applications", refuse: "No open application matches that." };
+      // Clearing out old applications is one thing; turning several people down on how they screened is another, and has no bulk form.
+      if (count > 1 && (input.reason === "requirement_not_met" || input.reason === "not_selected") && (await anyScreened(ctx, chosen.applications))) {
+        return { summary: "Close applications", refuse: "Several people can't be turned down at once on how they screened. A person opens each application and decides. Offer the list to review (find_applicants) instead." };
+      }
       const erase = input.eraseDetails === true;
       const names = await Promise.all(chosen.applications.slice(0, 5).map(async (row) => (await ctx.db.get(row.applicantId))?.name ?? "Unnamed"));
       return {

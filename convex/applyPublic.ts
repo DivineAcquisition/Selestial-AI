@@ -29,6 +29,8 @@ import { issueApplicantLink, liveApplicantLink } from "./lib/recruiter/links";
 import { ASKED_BY_APPLICANT, queueApplicantMessage, sendProblem } from "./lib/recruiter/outbox";
 import { DAY, recruiterSettings } from "./lib/recruiter/settings";
 import { partsFor, resumeEmail } from "./lib/recruiter/words";
+import { pinsFor } from "./lib/recruiter/match/store";
+import { syncSearch } from "./lib/recruiter/match/search";
 import { email, text } from "./lib/text";
 import { fileUrl } from "./lib/files/intake";
 
@@ -179,8 +181,9 @@ export const start = serverMutation({
     const link = await issueApplicantLink(ctx, { application, purpose: "apply", expiresAt, actor: SYSTEM });
     const token = link ? await tokenFor(link) : null;
     if (!link || !token) throw userError("Online applications aren't available right now. Please contact the company.");
-    await ctx.db.insert("formSessions", { companyId: company._id, applicationId, answers: { fullName: name, email: address }, ...(pin ? { form: pin } : {}), startedAt: now, savedAt: now });
+    await ctx.db.insert("formSessions", { companyId: company._id, applicationId, answers: { fullName: name, email: address }, ...(await pinsFor(ctx, company, need, pin)), startedAt: now, savedAt: now, rev: 1 });
     await recordEvent(ctx, { companyId: company._id, type: "application.received", actor: SYSTEM, subject: { table: "applications", id: applicationId }, data: { source: "website", contact: "direct", matchedRole: true } });
+    await syncSearch(ctx, applicationId);
     if (maybe) await askPerson(ctx, application, { what: "duplicate", title: `Is ${name} already on file?`, question: `${name} applied on your public page. Someone with the same ${sameAddress[0] ? "email address" : "name"} is already on file${sameAddress[0] ? "" : " for this role, from a job board"}. They were kept as two people. Check, and merge them only if they are the same person.`, dueAt: now + 2 * DAY, completionCondition: "A person confirmed whether these are the same person", actor: SYSTEM });
     return { token };
   },

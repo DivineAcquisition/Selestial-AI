@@ -452,6 +452,7 @@ function AgreementStep({ step, view, token }: { step: Step; view: GuidedView; to
       <p className="text-xs text-muted-foreground">
         Version {a.version}
         {a.expiresAt ? ` · sign by ${fmt(a.expiresAt, view.timezone, { month: "short", day: "numeric" })}` : ""}. Opening or scrolling this is not signing it.
+        {a.signedAhead ? ` ${view.company.name}'s Owner has approved these words and signed ahead. Their signature is added after yours.` : ""}
       </p>
       <Field label="Type your full legal name to sign" hint="Your typed name is your electronic signature.">
         {(id) => <input id={id} value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" className={cn(inputClass, "font-medium")} data-testid="sign-name" />}
@@ -483,6 +484,7 @@ function SignedCopy({ token }: { token: string }) {
           <p key={`${row.role}-${row.name}`} className="text-muted-foreground">
             {row.name} ({row.role}): {row.typedName ? `signed as "${row.typedName}"` : "not signed yet"}
             {row.at ? `, ${new Date(row.at).toLocaleString()}` : ""}
+            {row.ahead ? `. They approved these words and typed their name on ${new Date(row.ahead).toLocaleDateString()}; it was added after you signed` : ""}
           </p>
         ))}
         <p className="mt-2 text-xs text-muted-foreground">Version {copy.version} · fingerprint {copy.hash.slice(0, 12)}</p>

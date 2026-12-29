@@ -181,6 +181,24 @@ export const contactValidator = v.object({
 });
 export type Contact = typeof contactValidator.type;
 
+/**
+ * waitlist: nothing is wrong, there is no place now. `scope` says what would open one, and `mayReconnect` whether they
+ * agreed to hear about it. Neither is ever a decline, and nothing is sent because of one.
+ */
+export const holdValidator = v.object({
+  kind: v.union(v.literal("hold"), v.literal("waitlist")),
+  reason: v.string(),
+  missing: v.optional(v.string()),
+  dueAt: v.number(),
+  assigneeId: v.id("members"),
+  scope: v.optional(v.union(v.literal("role"), v.literal("capacity"), v.literal("area"))),
+  area: v.optional(v.string()),
+  mayReconnect: v.optional(v.boolean()),
+  by: v.id("members"),
+  at: v.number(),
+});
+export type Hold = typeof holdValidator.type;
+
 export const nextActionValidator = v.object({
   what: v.string(),
   by: v.union(v.literal("recruiter"), v.literal("owner"), v.literal("applicant")),
@@ -222,6 +240,12 @@ export const recruiterSettingsValidator = v.object({
    * With a role's approved details, the only things a drafted reply may say (lib/recruiter/drafting.ts).
    */
   hiringFaq: v.optional(v.string()),
+  /** Screening by approved rules (lib/recruiter/match). Off unless the Owner turns it on; each role is then its own choice. */
+  screening: v.optional(v.boolean()),
+  /** The company's switch over every role's automatic hiring path. Off stops new offers and activations at once. */
+  autoHiring: v.optional(v.boolean()),
+  /** The path a new role's draft starts from. A preference only: no role takes it until the Owner approves that role's own. */
+  newRolePath: v.optional(v.union(v.literal("interview_review"), v.literal("skip_interview_review"), v.literal("skip_interview_auto"))),
   /**
    * The Owner's own words for two messages Recruiter sends (setup workspace). "{first_name}", "{role}" and
    * "{company}" are filled in and "{link}" is kept for the sender; the footer saying who is writing and how
@@ -290,6 +314,8 @@ export const preparedValidator = v.object({
   interviewId: v.optional(v.id("interviews")),
   needId: v.optional(v.id("hiringNeeds")),
 });
+
+const policyRefValidator = v.object({ policyId: v.id("hiringPolicies"), version: v.number() });
 
 // ── Tables ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -563,6 +589,10 @@ export const recruiterTables = {
     withPersonSince: v.optional(v.number()),
     /** Set while an applicant's message is unanswered. Reminders wait. */
     questionSince: v.optional(v.number()),
+    /** On hold or on a waitlist: why, exactly what is missing, when to look again and who will. Cleared by the next decision. */
+    hold: v.optional(holdValidator),
+    /** This application carries on one that had ended. The earlier one and its decision are unchanged. */
+    reopenedFrom: v.optional(v.id("applications")),
     invitationApprovalId: v.optional(v.id("approvals")),
     invitedAt: v.optional(v.number()),
     followUpsSent: v.number(),
@@ -580,6 +610,8 @@ export const recruiterTables = {
     .index("by_company_stage", ["companyId", "stage"])
     .index("by_company_applicant", ["companyId", "applicantId"])
     .index("by_company_need", ["companyId", "needId"])
+    // In the order they were filed, so every application can be walked through once (lib/recruiter/match/search.ts).
+    .index("by_company", ["companyId"])
     .index("by_company_source", ["companyId", "source", "sourceApplicationId"])
     .index("by_stage_invited", ["stage", "invitedAt"])
     .index("by_retainUntil", ["retainUntil"]),
@@ -731,7 +763,9 @@ export const recruiterTables = {
   applicantLinks: defineTable({
     companyId: v.id("companies"),
     publicId: v.string(),
-    purpose: v.union(v.literal("apply"), v.literal("interview"), v.literal("hiring-offer")),
+    purpose: v.union(v.literal("apply"), v.literal("interview"), v.literal("hiring-offer"), v.literal("clarify")),
+    /** clarify only: the questions it asks again, by key. It can answer nothing else. */
+    asks: v.optional(v.array(v.string())),
     applicationId: v.id("applications"),
     applicantId: v.id("applicants"),
     allowed: v.array(v.string()),
@@ -752,6 +786,14 @@ export const recruiterTables = {
     answers: answersValidator,
     /** The form version the applicant started on. Absent: the original short form, from before companies built their own. */
     form: v.optional(v.object({ formId: v.id("applicationForms"), version: v.number() })),
+    /** The screening rules approved when they started. Absent: none were, and none are applied unless the Owner asks. */
+    rubric: v.optional(v.number()),
+    /** Counts saves, so a stale window can't put an older answer, or a withdrawn permission, back. */
+    rev: v.optional(v.number()),
+    /** The last save taken from each open window: one that arrives late, after a newer one, is dropped. */
+    windows: v.optional(v.array(v.object({ id: v.string(), seq: v.number() }))),
+    /** Counts what was learned after submitting (matchEvidence), so a result can say which answers it read. */
+    evidenceRev: v.optional(v.number()),
     startedAt: v.number(),
     savedAt: v.number(),
     submittedAt: v.optional(v.number()),
@@ -860,6 +902,8 @@ export const recruiterTables = {
     status: v.union(v.literal("draft"), v.literal("awaiting_approval"), v.literal("approved"), v.literal("sent"), v.literal("accepted"), v.literal("declined"), v.literal("withdrawn"), v.literal("expired")),
     approvalId: v.optional(v.id("approvals")),
     approvedBy: v.optional(v.id("members")),
+    /** Sent under the Owner's standing permission for the role, not a person's decision about this applicant. */
+    policy: v.optional(policyRefValidator),
     sentAt: v.optional(v.number()),
     expiresAt: v.optional(v.number()),
     respondedAt: v.optional(v.number()),
@@ -874,6 +918,8 @@ export const recruiterTables = {
     createdAt: v.number(),
   })
     .index("by_company_application", ["companyId", "applicationId"])
+    // The openings a role has left are counted from its offers (lib/recruiter/match/capacity.ts).
+    .index("by_company_need_status", ["companyId", "needId", "status"])
     // A signing provider's callback names only its envelope (section 34: was a scan of every offer).
     .index("by_envelope", ["agreement.envelopeId"]),
 
@@ -904,9 +950,14 @@ export const recruiterTables = {
     nextAction: v.string(),
     dueAt: v.number(),
     status: v.union(v.literal("open"), v.literal("complete"), v.literal("cancelled")),
+    /** They matched a worker already on file: who they are is a person's to confirm. */
+    returning: v.optional(v.boolean()),
     taskId: v.optional(v.id("tasks")),
+    /** Who found them ready: a person, or the Owner's standing permission for the role. Absent on handoffs from before both. */
+    readyBy: v.optional(v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("policy"), policyId: v.id("hiringPolicies"), version: v.number() }))),
     createdAt: v.number(),
   })
     .index("by_company_status", ["companyId", "status"])
-    .index("by_company_application", ["companyId", "applicationId"]),
+    .index("by_company_application", ["companyId", "applicationId"])
+    .index("by_cleaner", ["cleanerId"]),
 };
