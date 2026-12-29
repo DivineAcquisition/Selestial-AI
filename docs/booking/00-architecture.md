@@ -495,6 +495,23 @@ touches a visit, an invoice or a payment that already exists: a balance is then 
 
 **Verified by** `convex/bookingBalance.test.ts`, against a stand-in for Stripe. Not verified against Stripe itself.
 
+### Paid another way before there is a visit
+
+A customer who stops at the card form may pay the company in cash instead. Recording it on the invoice in Revenue finishes the
+booking as a card payment would (`finance.recordPayment` → `bookingOps.recorded` → `bookingPaymentChanged`), and the window says so
+before it is recorded.
+
+- **It covers what is due today:** the visit is made and confirmed to the customer, and the card form is closed.
+- **It doesn't yet:** nothing is booked, one task says what is missing, and the page takes no card meanwhile. Parts add up.
+- **The time was taken, or has passed:** a person agrees another with the customer and presses Confirm time. A visit is never made
+  in the past.
+- **The record is voided before there is a visit:** the booking goes back to where the customer left it. After there is one, the
+  visit stays and the money is owed again.
+- **A plan paid for this way** is paid by link, because no card was saved.
+
+Verified by `convex/bookingCash.test.ts` and, in any order with everything else, `convex/bookingOffersFuzz.test.ts` and
+`convex/bookingJourneyFuzz.test.ts`.
+
 ## 14. Plans that start from the booking page
 
 A repeating schedule or a monthly package is still a request by default. An Owner can let a service start a plan online:

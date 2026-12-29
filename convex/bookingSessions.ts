@@ -20,7 +20,7 @@ import { inWindow, secondDays } from "./lib/booking/pairQuote";
 import { daysWords } from "./lib/booking/pairs";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { checkAnswer, plain } from "./lib/booking/definition";
-import { closeUnpaidCheckout, moneyMoving } from "./lib/booking/checkout";
+import { closeUnpaidCheckout, moneyMoving, partlyPaid } from "./lib/booking/checkout";
 import { CODE_LIFE, CODE_SENT_WORDS, CODE_TRIES, creditCodeHash, usableCredits } from "./lib/booking/credit";
 import { funnel, offerKind } from "./lib/booking/funnel";
 import { commitBooking, submitRequest } from "./lib/booking/handoff";
@@ -201,7 +201,7 @@ async function reached(ctx: MutationCtx, session: Doc<"bookingSessions">, step: 
  */
 async function beforeChanging(ctx: MutationCtx & { session: Doc<"bookingSessions">; company: Doc<"companies"> }) {
   const state = ctx.session.paymentState;
-  if (state === "processing" || state === "succeeded") {
+  if (state === "processing" || state === "succeeded" || (await partlyPaid(ctx, ctx.session))) {
     const L = await load(ctx, ctx.session, ctx.company);
     throw userError(`Your payment for this booking has been received, so it can't be changed here. Please contact ${L.settings.profile.displayName || ctx.company.name} to change it.`);
   }

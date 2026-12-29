@@ -203,6 +203,13 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   // both taken here or neither is, so one is never confirmed without the other.
   const time = session.schedule;
   const later = timeLater(session, L, quote);
+  // Money recorded by hand can come days later. A visit is never made in the past for it.
+  if (paid && time && [time, ...(quote.pair ? [session.followUp] : [])].some((at) => at && at.startsAt <= Date.now())) {
+    await releaseHolds(ctx, session.companyId, sessionId);
+    await ctx.db.patch(sessionId, { timeToConfirm: true });
+    await needsAttention(ctx, session, L, `The payment was received, but the chosen time had already passed${quote.pair ? ", so neither visit is booked. Call the customer to agree both times" : ". Call the customer to agree a new time"}, then press Confirm time in Booking Forms, Recent bookings. Or refund them.`);
+    return "needs_attention";
+  }
   if (time && (!time.preferredOnly || later) && (!quote.pair || session.followUp)) {
     const missing: Want[] = [];
     for (const want of await wantsOf(ctx, L, session, quote)) {
@@ -347,6 +354,8 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   // A task opened while the paid booking waited for its details has nothing left to do.
   const waiting = await liveTaskByKey(ctx, session.companyId, `booking-details:${sessionId}`);
   if (waiting) await setTaskState(ctx, waiting, "done", { outcome: "The customer added the missing details and the booking was confirmed.", closedAt: now }, SYSTEM);
+  const short = await liveTaskByKey(ctx, session.companyId, `booking-cash:${sessionId}`);
+  if (short) await setTaskState(ctx, short, "done", { outcome: "The rest was paid and the booking was confirmed.", closedAt: now }, SYSTEM);
   // Booked on the strength of its ZIP code: somebody makes sure of the address while there is time.
   if (addressUnplaced(session, L)) {
     await openTask(ctx, {

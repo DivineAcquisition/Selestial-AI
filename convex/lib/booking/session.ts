@@ -752,7 +752,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
   let paymentMismatch = false;
   if (payment?.status === "succeeded") {
     const invoice = await ctx.db.get(payment.invoiceId);
-    paymentMismatch = request || !quote || quote.grandTotalCents === null || !invoice || invoice.totals.totalCents !== quote.grandTotalCents || payment.amountCents < quote.dueNowCents;
+    paymentMismatch = request || !quote || quote.grandTotalCents === null || !invoice || invoice.totals.totalCents !== quote.grandTotalCents || invoice.totals.paidCents < quote.dueNowCents;
   }
   const terms = quote?.plan && !request && !paidFor ? await autopayOffer(ctx, L, quote, session.schedule?.date) : null;
   const complete = answersComplete(session, L, request);

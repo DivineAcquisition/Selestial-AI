@@ -16,10 +16,11 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { cancelStartedPayments } from "../../finance";
 import { extendHolds } from "./capacity";
-import { closeUnpaidCheckout } from "./checkout";
+import { closeUnpaidCheckout, moneyMoving, partlyPaid } from "./checkout";
 import { userError } from "../errors";
 import { recordEvent } from "../events";
 import { startSquareAttempt } from "../../financeSquarePay";
+import { amountRequested } from "../finance/invoiceState";
 import { onlinePaymentState } from "../finance/provider";
 import { linkOrigin } from "../dispatch/links";
 import { returnOrigin } from "../invitations";
@@ -33,7 +34,7 @@ import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { termsAccepted } from "./sameDay";
 import { grant } from "../finance/savedCard";
 import { autopayOffer, customerName, finishReason, load, policiesPending, type Loaded } from "./session";
-import { liveTaskByKey, openTask } from "../taskState";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 
 const MINUTE = 60_000;
 /** How long a paid customer's time stays theirs while they finish their details. */
@@ -81,6 +82,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   if (already && already.status !== "void" && already.totals.processingCents > 0) return { refused: "Your payment is being processed. There's nothing more to pay now." };
   const company = (await ctx.db.get(session.companyId))!;
   const L = await load(ctx, session, company);
+  if (await partlyPaid(ctx, session)) return { refused: `Part of this booking was already paid. Please contact ${L.settings.profile.displayName || company.name} to finish it.` };
   const quote = session.quote;
   if (!quote || quote.outcome !== "firm" || quote.grandTotalCents === null) throw userError("There's no firm price to pay yet.");
   if (session.inArea === false) throw userError(`We don't currently serve ${session.address ? "this address" : session.postalCode}, so nothing was charged.`);
@@ -231,8 +233,46 @@ async function paidTwice(ctx: MutationCtx, session: Doc<"bookingSessions">, paym
   });
 }
 
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+/** Money the company recorded doesn't cover what is due yet: the card form is closed, and a task says what is missing. */
+async function partRecorded(ctx: MutationCtx, session: Doc<"bookingSessions">, invoice: Doc<"invoices">): Promise<void> {
+  await cancelStartedPayments(ctx, invoice._id);
+  const [paid, left] = [invoice.totals.paidCents, amountRequested(invoice)];
+  const nextAction = `${dollars(paid)} of the ${dollars(paid + left)} due was recorded, so the visit isn't booked yet. When you have the other ${dollars(left)}, record it on invoice ${invoice.number ?? ""} in Revenue and the visit is booked by itself. Or void the payment there if it was a mistake.`;
+  const key = `booking-cash:${session._id}`;
+  const task = await liveTaskByKey(ctx, session.companyId, key);
+  if (task) await ctx.db.patch(task._id, { nextAction });
+  else
+    await openTask(ctx, {
+      companyId: session.companyId,
+      agent: "sales",
+      title: `Online booking is only partly paid: ${customerName(session) || "a customer"}`.slice(0, 200),
+      nextAction,
+      dueAt: Date.now() + 4 * 60 * MINUTE,
+      completionCondition: "The rest of what is due is recorded, or the payment is voided.",
+      about: { table: "bookingSessions", id: session._id },
+      key,
+      actor: { kind: "system" },
+    });
+}
+
+/** The company took back a payment it had recorded, before there was a visit: the booking is where the customer left it. */
+async function recordTakenBack(ctx: MutationCtx, session: Doc<"bookingSessions">, invoice: Doc<"invoices">): Promise<void> {
+  if (session.jobId || !["active", "needs_attention"].includes(session.status) || amountRequested(invoice) === 0) return;
+  // Money that came online is Finance's to refund. It is never forgotten because another record was wrong.
+  const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
+  if (payment && payment.source !== "manual" && ["succeeded", "processing"].includes(payment.status)) return;
+  const now = Date.now();
+  await ctx.db.patch(session._id, { status: "active", confirmationState: "open", paymentId: undefined, paymentState: "pending", timeToConfirm: undefined, updatedAt: now });
+  for (const key of ["booking-cash", "booking-recovery", "booking-time", "booking-details"]) {
+    const task = await liveTaskByKey(ctx, session.companyId, `${key}:${session._id}`);
+    if (task) await setTaskState(ctx, task, "done", { outcome: "The recorded payment was voided, so there is nothing to book yet.", closedAt: now }, { kind: "system" });
+  }
+  if (invoice.totals.paidCents > 0) await partRecorded(ctx, (await ctx.db.get(session._id))!, invoice);
+}
+
 /**
- * Finance recorded a change to a payment on a booking's invoice. The booking follows the money: a
+ * Finance recorded a change to a payment on a booking's invoice, online or by hand. The booking follows the money: a
  * succeeded payment is finalized (in its own step, so this never slows the payment record down).
  */
 export async function bookingPaymentChanged(ctx: MutationCtx, payment: Doc<"payments">): Promise<void> {
@@ -241,11 +281,15 @@ export async function bookingPaymentChanged(ctx: MutationCtx, payment: Doc<"paym
   const session = await ctx.db.get(invoice.bookingSessionId);
   if (!session || session.companyId !== payment.companyId) return;
   const now = Date.now();
+  if (payment.status === "voided") return recordTakenBack(ctx, session, invoice);
+  // Cash can come in parts. The booking is paid for once they add up to what is due.
+  if (payment.status === "succeeded" && payment.source === "manual" && session.status === "active" && !moneyMoving(session) && amountRequested(invoice) > 0) return partRecorded(ctx, session, invoice);
   if (payment.status === "succeeded") {
     // The deposit is in, whichever attempt brought it: any other card form or Square page for this booking is closed, so
     // it can't be paid a second time (a deposit leaves the invoice open, so Finance doesn't do this itself).
     if (session.status !== "confirmed") await cancelStartedPayments(ctx, payment.invoiceId, payment._id);
-    if (session.paymentState === "succeeded" && session.paymentId && session.paymentId !== payment._id && payment.createdAt < (session.confirmedAt ?? now + 1)) await paidTwice(ctx, session, payment);
+    // What the company recorded itself is never a second payment by mistake: it is the rest, and no more than was owed.
+    if (payment.source !== "manual" && session.paymentState === "succeeded" && session.paymentId && session.paymentId !== payment._id && payment.createdAt < (session.confirmedAt ?? now + 1)) await paidTwice(ctx, session, payment);
     if (session.paymentState !== "succeeded") {
       await ctx.db.patch(session._id, { paymentState: "succeeded", paymentId: payment._id, updatedAt: now });
       // They paid for this time: it isn't given away while they type an address.
