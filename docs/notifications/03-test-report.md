@@ -17,24 +17,27 @@ the machine.
 | | Revision |
 |---|---|
 | Where the work began | `311c134` |
-| `main`, merged in | `4ecc44a7` |
-| The merge everything below ran on | `5d94d593`. After it: documents, samples, screenshots, and one generated table |
+| `main`, merged in twice | `4ecc44a7`, then `431196b2` |
+| **A**: the first merge | `5d94d593` |
+| **B**: the second merge, which adds three small pull requests (contractor pay, the updates page, open quotes) | `c5ac039d`. After it: documents, and one unused import removed from `convex/lib/dispatch/live.ts` |
 
 ## 2. Commands and results
 
-| Command | Exit | Result |
-|---|---|---|
-| `npm run typecheck` (site and backend) | 0 | No errors |
-| `npx tsc --noEmit -p convex` | 0 | No errors |
-| `npx eslint --max-warnings 50`, as CI runs it | 0 | 0 errors, 47 warnings, none in a file this adds |
-| `npm test` at `311c134`, before any change | 0 | 8,927 passed, 28 skipped |
-| `npm test` on the merge | 1 | 9,688 passed, 28 skipped, **1 failed**: `docs/reliability/40-coverage.md`, a generated list, hadn't been made again. Made again; its 15 checks pass |
-| `npm run build`, with every key removed from its environment | 0 | Built. It cannot deploy without a key |
-| `tests/journey`: notices, live-jobs | 0 | 15 of 15 in a real browser |
-| `tests/journey`: booking, existing | 0 | 5 of 5 |
-| `tests/stress/notifications.stress.ts`, four seeds | 0 | 4 of 4; section 4 |
-| `tests/stress`: booking and journey, the suites already here | 0 | 13 of 13 |
-| `convex/noticesSmoke.test.ts` | 0 | 3 of 3. The hosted check itself, run against the local backend, and its refusals |
+| Command | On | Exit | Result |
+|---|---|---|---|
+| `npm run typecheck` (site and backend) | A, B | 0 | No errors |
+| `npx tsc --noEmit -p convex` | A, B | 0 | No errors |
+| `npx eslint --max-warnings 50`, as CI runs it | A | 0 | 0 errors, 47 warnings. One was in a file this changes, an unused import, since removed. The other 46 are older |
+| `npm test`, before any change | `311c134` | 0 | 8,927 passed, 28 skipped |
+| `npm test` | A | 1 | 9,688 passed, 28 skipped, **1 failed**: `docs/reliability/40-coverage.md`, a generated list, hadn't been made again |
+| `npm test`, that list made again | B | 0 | **9,707 passed, 28 skipped, 0 failed** |
+| `npm run build`, with every key removed from its environment | A, B | 0 | Built. It cannot deploy without a key |
+| `tests/journey`: notices, live-jobs | A | 0 | 15 of 15 in a real browser |
+| `tests/journey`: booking, existing | A | 0 | 5 of 5 |
+| `tests/stress/notifications.stress.ts`, four full seeds | A | 0 | 4 of 4; section 4 |
+| The same, a fifth seed (424242) with 200 visits | B | 0 | Passed |
+| `tests/stress`: booking and journey, the suites already here | A | 0 | 13 of 13 |
+| `convex/noticesSmoke.test.ts` | A, B | 0 | 3 of 3. The hosted check itself, run against the local backend, and its refusals |
 
 The 28 skipped tests were skipped before this work too. The groups the brief names (email, booking, workflows, dispatch, messaging)
 are all inside `npm test`.
@@ -91,7 +94,7 @@ product's own code.
 | Delivery reports replayed | 2,583 | 1,485 | 1,440 | 1,548 |
 | Most at once | 50 | 50 | 50 | 50 |
 | Workers lost after a provider accepted | 389 | 248 | 192 | 176 |
-| Left unknown or failed, each with an owner | 600 | 330 | 319 | 353 |
+| Left blocked, failed or unknown | 600 | 330 | 319 | 353 |
 | Retried in the outage | 3 | 2 | 4 | 3 |
 | Dropped for newer news in the outage | 2 | 3 | 0 | 4 |
 | Work, seconds | 691 | 710.9 | 841.9 | 792.9 |
@@ -101,10 +104,13 @@ product's own code.
 | Backlog cleared after the outage, simulated minutes | 1.6 | 1.6 | 2.2 | 1.7 |
 | **Broken rules, all 14 kinds** | **0** | **0** | **0** | **0** |
 
+**Left blocked, failed or unknown** is mostly by design: some made-up phones never work, some replied STOP, and some workers were
+lost. A reminder that fails that way leaves no to-do; a move, a cancellation or a delay always does.
+
 **Rules checked, none broken in any run:** the ledger agrees; nobody told twice; nothing under another company's name or to its
 customer; nothing after STOP; no old time after a move; nothing after a cancellation but the cancellation; no late message once
-they arrived; quiet hours; no address, code, pay, note or cleaner's name; nothing left stuck; the right to-dos; nothing unmet
-without an owner; one row for each thing owed; each displaced cleaner told.
+they arrived; quiet hours; no address, code, pay, note or cleaner's name; nothing left stuck; the right to-dos; every
+move, cancellation and delay that couldn't be told has a to-do; one row for each thing owed; each displaced cleaner told.
 
 **Read the timings with care.** The clock is simulated and the providers are mocks, so queue lag and backlog say nothing about real
 providers. Step times are the in-memory test database's, which reads whole tables and so slows as they fill: 76 decisions a

@@ -37,7 +37,7 @@ import { driveBetween, pointOf } from "./travel";
 import { agentSender } from "../messaging/sender";
 import { chaseReport } from "../notices/crew";
 import { clientArrived, clientLate, clientOnTheWay, remindClient } from "../notices/dayOf";
-import { delayTaskKey, supersede } from "../notices/engine";
+import { supersede } from "../notices/engine";
 import { noticesReleased } from "../notices/settings";
 import { arrivalWords, endedSms, lateDraft, reminderSms } from "./sms";
 import { coverJob, whenWords, type CarriedOut } from "./workflow";
