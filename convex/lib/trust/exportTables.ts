@@ -507,6 +507,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "financeMessages", index: "by_company_invoice" },
   { table: "earnings", index: "by_company_job" },
   { table: "teamPayments", index: "by_company_cleaner" },
+  { table: "payAutopays", index: "by_company" },
+  { table: "payAutopayAuthorizations", index: "by_company_revision" },
+  { table: "payAutopayRuns", index: "by_company_due" },
+  { table: "achBalances", index: "by_company" },
+  { table: "achEnrollments", index: "by_company_cleaner" },
+  { table: "connectBanks", index: "by_company", omit: ["page"], why: "A Stripe page that opens once and has expired." },
+  { table: "connectPayees", index: "by_company_cleaner", omit: ["page"], why: "A Stripe page that opens once and has expired." },
   { table: "payHolds", index: "by_company_status" },
   { table: "payReleaseBatches", index: "by_company_approved" },
   { table: "payReleaseSettings", index: "by_company" },
@@ -575,6 +582,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  achLanes: "Which bank transfer step is running right now: an internal lock, not a record of anything paid.",
   customWorkflowWatches: "An internal index of which records a workflow run is listening to. The runs and their steps are in the file.",
   inboxPresence: "Who has an Inbox conversation open this minute. It lapses on its own within a minute and says nothing once it has.",
   partnerReferrals: "Selestial Partners: which partner referred the company. Selestial's commission record about a third party (the partner), not the company's own data.",

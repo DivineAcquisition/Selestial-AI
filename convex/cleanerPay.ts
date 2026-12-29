@@ -47,7 +47,8 @@ export const summary = ownerQuery({
       .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).gte("createdAt", args.asOf - 90 * DAY))
       .order("desc")
       .take(200);
-    const paid = payments.filter((p) => p.status === "paid");
+    // One that came back after it was confirmed stays on the record, and its pay is owed again.
+    const paid = payments.filter((p) => p.status === "paid" && p.provider?.state !== "returned");
 
     // Work done in the last 90 days, with the pay each assignment stated. That is the rate that applied to that job.
     const jobs = [];
