@@ -26,6 +26,7 @@ import { messageForUnsubscribe } from "./lib/booking/unsubscribe";
 import { activeSuppressions, addSuppression, blockingSuppression, currentPermission, setPermission } from "./lib/compliance/permissions";
 import { plain } from "./lib/booking/definition";
 import { textConsentFor } from "./lib/texting/pages";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { verifiedPlan } from "./lib/billing/access";
@@ -187,6 +188,8 @@ export const start = serverMutation({
     const session = (await ctx.db.get(sessionId))!;
     await funnel(ctx, session, "booking_started");
     await recordEvent(ctx, { companyId: company._id, type: "booking.started", actor: { kind: "system" }, subject: { table: "bookingSessions", id: sessionId }, data: { version: version.version } });
+    // A company that serves a distance: where the ZIP code is says whether to go on before the address is known.
+    if (session.inArea === undefined) await ctx.scheduler.runAfter(0, internal.coverage.locateSessionZip, { sessionId });
     await recalc(ctx, sessionId);
     return { token };
   },

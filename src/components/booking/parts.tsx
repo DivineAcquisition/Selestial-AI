@@ -191,7 +191,7 @@ const GRIDS: Array<readonly [number, number]> = [
   [4, 3],
 ];
 
-export function HomeSizePlan({ index, total, selected }: { index: number; total: number; selected: boolean }) {
+export function HomeSizePlan({ index, total, selected, small = false }: { index: number; total: number; selected: boolean; small?: boolean }) {
   const t = total <= 1 ? 1 : index / Math.max(1, total - 1);
   const [cols, rows] = GRIDS[Math.min(index, GRIDS.length - 1)];
   const lot = { x: 16, y: 8, w: 128, h: 86 };
@@ -208,7 +208,7 @@ export function HomeSizePlan({ index, total, selected }: { index: number; total:
   for (let c = 1; c < cols; c += 1) interior.push(`M ${x + c * cellW} ${y} V ${y + h}`);
   for (let r = 1; r < rows; r += 1) interior.push(`M ${x} ${y + r * cellH} H ${x + w}`);
   return (
-    <svg viewBox="0 0 160 108" className="mx-auto h-[4.75rem] w-full max-w-[11rem]" style={{ color: selected ? "var(--bk-brand)" : "rgb(var(--bk-brand-rgb) / 0.75)" }} aria-hidden>
+    <svg viewBox="0 0 160 108" className={cn("mx-auto w-full max-w-[11rem] @3xl:h-[4.75rem]", small ? "h-12" : "h-[4.75rem]")} style={{ color: selected ? "var(--bk-brand)" : "rgb(var(--bk-brand-rgb) / 0.75)" }} aria-hidden>
       <rect x={lot.x} y={lot.y} width={lot.w} height={lot.h} rx="6" fill="none" stroke="#e9e7ee" strokeWidth="1" strokeDasharray="3 3" />
       <rect x={x} y={y} width={w} height={h} rx="1.5" fill="currentColor" opacity={selected ? 0.2 : 0.1} />
       <path d={[`M ${x} ${y + h}`, `V ${y}`, `H ${x + w}`, `V ${y + h}`, `H ${doorX + door}`, `M ${doorX} ${y + h}`, `H ${x}`].join(" ")} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />

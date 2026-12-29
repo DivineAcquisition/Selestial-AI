@@ -309,12 +309,24 @@ export function addressUnplaced(session: Doc<"bookingSessions">, L: Loaded): boo
 }
 
 /**
+ * Before the address is given. A company that serves a distance says yes to a ZIP code whose middle is inside a circle, so
+ * its customers see "we serve you" and pay in the order the form asks. One further out waits for the address.
+ */
+function zipArea(session: Doc<"bookingSessions">, L: Loaded): boolean | undefined {
+  const known = inArea(L.business, session.postalCode!);
+  const zip = session.zipPlace?.postalCode === session.postalCode ? session.zipPlace : null;
+  if (known !== undefined || !zip) return known;
+  return L.business.radii.some((circle) => milesBetween(zip!, circle) <= circle.miles) ? true : undefined;
+}
+
+/**
  * Never trust a previous decision when an Owner changes the service area mid-booking. An address the map can't find
  * doesn't stop a paid booking: it counts as served unless its ZIP code is plainly beyond every circle. A form that takes no
  * payment still sends such a booking to the team as a request.
  */
 export function currentArea(session: Doc<"bookingSessions">, L: Loaded) {
   if (!session.postalCode) return undefined;
+  if (!session.address) return zipArea(session, L);
   if (session.address && session.address.postalCode !== session.postalCode) return false;
   if (!addressUnplaced(session, L)) return inArea(L.business, session.address ?? session.postalCode);
   const zip = session.areaLookup!.zip;
@@ -436,7 +448,7 @@ export async function visitSummary(ctx: Ctx, session: Doc<"bookingSessions">, L:
   const row = part ? await quotedRow(ctx, L, part) : null;
   if (!part || !row) return null;
   const sizeKey = session.home.sizeKey;
-  const card = sizeKey && L.plan.area?.kind === "cards" ? L.plan.area.cards.find((c) => c.key === sizeKey) : undefined;
+  const card = sizeKey && !session.home.exact && L.plan.area?.kind === "cards" ? L.plan.area.cards.find((c) => c.key === sizeKey) : undefined;
   return bookingSummary(row.spec, { displayName: row.offered.displayName, home: session.home, selection: visit === 1 && part.serviceKey === session.selection.serviceKey ? session.selection : secondSelection(part.serviceKey, session.selection), sizeLabel: card?.label ?? null, quoteInput: JSON.parse(part.input) as QuoteInput });
 }
 
@@ -680,7 +692,7 @@ export function questionsOf(session: Doc<"bookingSessions">, L: Loaded): CustomQ
 /** Whether the customer has given everything the booking needs, apart from price, time, signature and payment. */
 export function answersComplete(session: Doc<"bookingSessions">, L: Loaded, request: boolean): boolean {
   if (!session.contact || !session.postalCode) return false;
-  if (!request && !sizeComplete(L.plan, session.home)) return false;
+  if (!request && !sizeComplete(L.plan, session.home, true)) return false;
   if (!session.address) return false;
   const questions = visibleQuestions(questionsOf(session, L), { answers: session.answers, serviceKey: session.selection?.serviceKey ?? null, mode: L.def.behavior.mode });
   for (const q of questions) {

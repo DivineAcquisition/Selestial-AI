@@ -87,8 +87,13 @@ the 100-form limit, and are restored from Archived forms below it.
    under `selestial.booking.v1.<handle>.<slug>`; nothing else about the visitor is kept in browser
    storage. Campaign words and the referring site are kept; any other query string is dropped.
 2. **Area, size, service.** See section 9 for the service area rule. Out-of-area ZIPs stop here, before contact,
-   prices or times; the visitor may ask about future service when the Owner allows it. Size cards are built from the union
-   of the offered services' price bands, or bedrooms/bathrooms, or square footage, or beds for a rental.
+   prices or times; the visitor may ask about future service when the Owner allows it. Every home is asked its square feet, as a
+   range: the union of the offered services' price bands or, when none has its own, the usual ranges (`DEFAULT_SIZES` in
+   `lib/booking/logic.ts`, from Novara Cleaning's own site), which change no price. Bedrooms and bathrooms, beds for a rental and an
+   exact size for a service priced by the square foot (otherwise the top of the range is priced) are asked on the same step.
+   A new form then takes the payment, and asks for the address after it, until the Owner chooses "Before payment"
+   (`detailsTiming`). A company that serves a distance says yes to a ZIP code whose middle is inside a circle
+   (`zipPlace`); one further out gives its address before any money.
    Every price shown comes from `quote()` on the server with the published service version. A service priced by the unit
    has its count asked here too. Choosing a service is followed by a date and a time and nothing else: no extras,
    condition, frequency or question is asked there.
@@ -197,7 +202,7 @@ companies on Square (docs/finance/square.md), and an email provider.
 |---|---|
 | ZIP gate, out-of-area handling | Implemented; out-of-area becomes a request |
 | Sticky branded header, help links, progress | Implemented; links and colors from booking rules |
-| Illustrated home-size cards | Implemented; built from the services' own price bands |
+| Illustrated home-size cards | Implemented; built from the services' own price bands, or the usual square-foot ranges (`DEFAULT_SIZES`) |
 | Stacked offer cards, featured card, "most popular" | Implemented; badge and order editable |
 | What's-included comparison | Implemented; rows from published scope |
 | Frequency choice with discounts | Not asked, unless the Owner lets this service's plan start online (section 14). A schedule set up by the team is still a request |

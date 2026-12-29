@@ -273,6 +273,9 @@ export const bookingTables = {
     home: v.object({
       sizeKey: v.optional(v.string()),
       area: v.optional(v.number()),
+      /** The top of the range chosen, and whether `area` was typed instead of being where that range starts. */
+      areaTo: v.optional(v.number()),
+      exact: v.optional(v.boolean()),
       bedrooms: v.optional(v.number()),
       bathrooms: v.optional(v.number()),
       halfBaths: v.optional(v.number()),
@@ -322,6 +325,8 @@ export const bookingTables = {
     /** lat/lng: found by the background lookup (convex/coverage.ts locateSession) when a coverage circle needs them. */
     address: v.optional(v.object({ line1: v.string(), line2: v.optional(v.string()), city: v.string(), region: v.string(), postalCode: v.string(), lat: v.optional(v.number()), lng: v.optional(v.number()) })),
     /** The address's map lookup, for companies that serve a distance: still running, or no location was found. */
+    /** The middle of the ZIP code, for a company that serves a distance: enough to say yes before the address is known. */
+    zipPlace: v.optional(v.object({ postalCode: v.string(), lat: v.number(), lng: v.number() })),
     areaLookup: v.optional(v.object({ state: v.union(v.literal("pending"), v.literal("not_found")), at: v.number(), /** Not found: roughly where its ZIP code is, when that is known. */ zip: v.optional(v.object({ lat: v.number(), lng: v.number() })) })),
     /** The experience's own questions, without the access answers. */
     answers: v.record(v.string(), v.union(v.string(), v.number(), v.boolean(), v.array(v.string()))),

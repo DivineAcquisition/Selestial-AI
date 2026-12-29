@@ -287,11 +287,14 @@ export type StepDef = Definition["steps"][number];
 
 const copy = (title: string, subtitle: string, button = ""): StepCopy => ({ title, subtitle, button });
 
+/** The words a new form's size step starts with. The page says something else where the size changes no price. */
+export const SIZE_SUBTITLE = "The price on the next step uses this size. Choose the range that matches.";
+
 function stepsFor(kind: ExperienceKind): StepDef[] {
   const request = kind === "commercial";
   return [
     { id: "location", copy: copy(request ? "Tell us about your facility." : "Book a cleaning in minutes.", "Enter your ZIP code to check that we serve your area.", "Continue"), sections: [{ id: "promo_banner", hidden: true }, { id: "trust", hidden: false }] },
-    { id: "size", copy: copy(kind === "short_term_rental" ? "How big is the rental?" : kind === "commercial" ? "How large is the space?" : "How big is your home?", "The price on the next step uses this size. Choose the range that matches."), sections: [] },
+    { id: "size", copy: copy(kind === "short_term_rental" ? "How big is the rental?" : kind === "commercial" ? "How large is the space?" : "How big is your home?", SIZE_SUBTITLE), sections: [] },
     {
       id: "service",
       copy: copy(request ? "Choose what you need." : "Choose a clean.", request ? "We'll confirm scope and price after we look at the space." : "Prices below are for this property, from our published rates."),
@@ -387,7 +390,8 @@ export function defaultDefinition(kind: ExperienceKind): Definition {
       customQuoteAboveArea: null,
       paymentPolicyId: null,
       agreementId: null,
-      detailsTiming: "before_payment",
+      // The deposit reserves the time; the address and the rest are asked right after it, unless the Owner wants them first.
+      detailsTiming: "after_payment",
       outOfArea: "request",
       promotionId: null,
       questions: questionsFor(kind),

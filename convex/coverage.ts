@@ -16,6 +16,7 @@ import { COVERAGE_LIMITS, coverageAnswer, coverageWords, evaluateCoverage, radiu
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { geocodeUS, locateZip } from "./lib/geocode";
+import { finishPaid } from "./lib/booking/handoff";
 import { recalc } from "./lib/booking/session";
 import { locateIfNeeded } from "./lib/locate";
 import { isManager } from "./lib/roles";
@@ -238,12 +239,38 @@ export const saveSessionLocation = internalMutation({
     if (!args.location) {
       if (session.areaLookup?.state !== "pending") return;
       await ctx.db.patch(session._id, { areaLookup: { state: "not_found", at: Date.now(), ...(args.zip ? { zip: args.zip } : {}) } });
-      await recalc(ctx, session._id);
+      await finishPaid(ctx, await recalc(ctx, session._id));
       return;
     }
     const address = { ...session.address, lat: args.location.lat, lng: args.location.lng };
     await ctx.db.patch(session._id, { address, areaLookup: undefined });
     // Decides coverage from the located address, by the same rule as every other step.
+    await finishPaid(ctx, await recalc(ctx, session._id));
+  },
+});
+
+/** A ZIP code just typed on a booking form, for a company that serves a distance. Only its five digits are sent. */
+export const locateSessionZip = internalAction({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: async (ctx, args) => {
+    const postalCode = await ctx.runQuery(internal.coverage.sessionZip, args);
+    const zip = postalCode ? await locateZip(postalCode) : null;
+    if (postalCode && zip) await ctx.runMutation(internal.coverage.saveSessionZip, { ...args, postalCode, zip });
+  },
+});
+
+export const sessionZip = internalQuery({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: async (ctx, args) => (await ctx.db.get(args.sessionId))?.postalCode ?? null,
+});
+
+export const saveSessionZip = internalMutation({
+  args: { sessionId: v.id("bookingSessions"), postalCode: v.string(), zip: v.object({ lat: v.number(), lng: v.number() }) },
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    // Another ZIP code was typed meanwhile: its own lookup is running.
+    if (!session || session.status !== "active" || session.postalCode !== args.postalCode) return;
+    await ctx.db.patch(session._id, { zipPlace: { postalCode: args.postalCode, ...args.zip } });
     await recalc(ctx, session._id);
   },
 });

@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { api, internal } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { bookingClaim } from "../../convex/lib/booking/messages";
-import { address, contact, DESKTOP, details, enterZip, forward, PHONE, SITE, time, world, type World } from "../booking/journey";
+import { address, contact, DESKTOP, details, enterZip, forward, PHONE, SITE, range, time, world, type World } from "../booking/journey";
 import { ALPHA, bookingCompany, choosePolicy, cleanSpec, connectStripe, editForm, records, saveCoverage, saveRules, type BookingCompany } from "../bookingHarness";
 import { dispatchCleaner } from "../harness";
 import { alsoOffer, DEEP, ENDING, FRESH_START, HALF, offerToo, packageSpec, repeatSpec, STANDARD } from "../offerHarness";
@@ -42,7 +42,7 @@ beforeAll(async () => {
     { id: "beds", label: "Bedrooms", kind: "number" as const, required: true, options: [], walkthroughIf: null },
     { id: "way-in", label: "How will the crew get in", kind: "text" as const, required: true, options: [], walkthroughIf: null },
   ];
-  nova = await bookingCompany(w.t, { owner: "owner-nova", account: "Nova Shine LLC", name: "Nova Shine", handle: "nova-shine", color: "#6838ef", phone: "(617) 555-0111", cleaners: 1, everyDay: true, spec: cleanSpec({ team: { crewSize: 2, maxCrew: 3, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 }, questions: asks }) });
+  nova = await bookingCompany(w.t, { owner: "owner-nova", account: "Nova Shine LLC", name: "Nova Shine", handle: "nova-shine", payFirst: true, color: "#6838ef", phone: "(617) 555-0111", cleaners: 1, everyDay: true, spec: cleanSpec({ team: { crewSize: 2, maxCrew: 3, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 }, questions: asks }) });
   await saveRules(nova, { scheduling: RULES });
   await connectStripe(nova, w.stripe, w.settle);
   await choosePolicy(nova, HALF);
@@ -224,6 +224,7 @@ describe("a company that sells every newer offer", () => {
     await page.goto(address(shop));
     await enterZip(page, "02108");
     await contact(page, [who.name, "Vale"]);
+    await range(page);
     const choose = { plan: "Home clean", rest: "Home clean", plain: "Deep clean", monthly: "Monthly plan", pair: "Fresh start" }[who.kind];
     await page.getByRole("button", { name: new RegExp(`^Choose ${choose}`) }).click();
     if (who.kind === "plan") {
@@ -320,6 +321,7 @@ describe("a company that sells every newer offer", () => {
     await page.goto(address(shop));
     await enterZip(page, "02108");
     await contact(page, ["After", "Switches"]);
+    await range(page);
     await page.getByRole("button", { name: /^Choose Home clean/ }).click();
     await page.getByRole("button", { name: "Selected" }).waitFor();
     expect(await page.getByRole("radio", { name: /^Every 14 days/ }).count()).toBe(0);

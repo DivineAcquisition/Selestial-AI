@@ -193,9 +193,12 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   // that arrived anyway is caught below by its blocker and handed to the office (platform review P2-078).
   if (!paid && finishReason(session, L, session.quote ?? null)) return "blocked";
   if (!paid && session.inArea !== true) return "blocked";
-  // The company stopped serving this place after it was paid for: a person decides, now, not after more questions.
+  // Paid, then the address was given: it is being looked up, and the answer finishes the booking (coverage.saveSessionLocation).
+  if (paid && session.address && session.inArea === undefined && session.areaLookup?.state === "pending") return "blocked";
+  // Outside the area after all, or the company stopped serving it: a person decides, now, not after more questions.
   if (paid && session.inArea === false) {
-    await needsAttention(ctx, session, L, `The payment was received, but ${session.postalCode ?? "the address"} is no longer in your service area. Agree to serve it, or refund the customer.`);
+    const where = session.address ? `${session.address.line1}, ${session.address.city} is outside your service area` : `${session.postalCode ?? "the address"} is no longer in your service area`;
+    await needsAttention(ctx, session, L, `The payment was received, but ${where}. Agree to serve it, or refund the customer.`);
     return "needs_attention";
   }
 
@@ -464,4 +467,19 @@ export async function needsAttention(ctx: MutationCtx, session: Doc<"bookingSess
   await ctx.db.patch(session._id, { status: "needs_attention", confirmationState: "needs_attention", taskId, updatedAt: now });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.needs_attention", actor: SYSTEM, subject: { table: "bookingSessions", id: session._id }, data: { paid: session.paymentState === "succeeded" } });
   await funnel(ctx, (await ctx.db.get(session._id))!, "needs_attention");
+}
+
+/** How a test ends: confirmed, without a visit, a message or money. */
+export async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
+  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
+  // Nobody is coming, so the time is a real customer's again at once.
+  await releaseHolds(ctx, session.companyId, session._id);
+  await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined, visits: session.quote?.pair ? 2 : 1, detail: offerKind(session.quote) });
+}
+
+/** The details came after the payment: with the last of them, the booking is finished. Waits while the address is looked up. */
+export async function finishPaid(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
+  if (session.status !== "active" || session.answersState !== "complete" || session.areaLookup?.state === "pending") return;
+  if (session.paymentState === "succeeded" && !session.test) await commitBooking(ctx, session._id);
+  if (session.test && session.paymentState === "simulated" && !session.blockers.length) await finishTest(ctx, session);
 }

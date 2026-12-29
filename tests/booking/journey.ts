@@ -222,7 +222,14 @@ export async function pressable(page: Page, name: string | RegExp) {
   return button;
 }
 
+/** Every home is asked its square feet, as a range. When nothing else is asked with it, that alone goes on to the services. */
+export async function range(page: Page, n = 1) {
+  await page.getByRole("radiogroup", { name: "Property size" }).getByRole("radio").nth(n).click();
+}
+
 export async function size(page: Page) {
+  await range(page);
+  await page.locator('[role=radio][aria-checked=true][data-selected=true]').waitFor();
   await page.getByRole("radiogroup", { name: "Bedrooms" }).getByRole("radio", { name: "2", exact: true }).click();
   await page.getByRole("radiogroup", { name: "Bathrooms" }).getByRole("radio", { name: "1", exact: true }).click();
   await (await pressable(page, /^(Continue|Next)/)).click();
