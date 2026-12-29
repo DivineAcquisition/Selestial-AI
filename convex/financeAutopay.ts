@@ -29,14 +29,17 @@ export const closeOpen = internalMutation({
 
 /** Hourly: anything whose time came and whose own run was lost. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // One that can't be settled (its customer was merged into another) keeps its place, so the list is read to the end, a page at a time.
+  args: { cursor: v.optional(v.string()), before: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const before = args.before ?? Date.now() - 10 * 60_000;
     const due = await ctx.db
       .query("paymentAuthorizations")
-      .withIndex("by_collect", (q) => q.gt("collectAt", 0).lt("collectAt", Date.now() - 10 * 60_000))
-      .take(100);
-    for (const row of due) if (row.collectInvoiceId) await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId: row.collectInvoiceId });
-    return due.length;
+      .withIndex("by_collect", (q) => q.gt("collectAt", 0).lt("collectAt", before))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    if (!due.isDone) await ctx.scheduler.runAfter(0, internal.financeAutopay.sweep, { cursor: due.continueCursor, before });
+    for (const row of due.page) if (row.collectInvoiceId) await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId: row.collectInvoiceId });
+    return due.page.length;
   },
 });
 

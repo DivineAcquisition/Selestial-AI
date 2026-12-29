@@ -535,3 +535,31 @@ describe("one company whose record is broken", () => {
     expect(reminded).toEqual([waiting]);
   });
 });
+
+describe("saved cards due to be charged for a finished visit", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  // One whose invoice no longer finds it (its customer was merged into another) is never cleared, and kept its place among the first 100.
+  it("are looked at past a hundred that can't be settled", { timeout: 60_000 }, async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const place = await dispatchPlace(as, companyId);
+    const last = await t.run(async (ctx) => {
+      const by = (await ctx.db.query("members").first())!._id;
+      const invoice = () => ctx.db.insert("invoices", { companyId, customerId: place.customerId, status: "open", lines: [], taxRateBps: 0, totals: { subtotalCents: 0, discountCents: 0, taxCents: 0, totalCents: 0, paidCents: 0, processingCents: 0, refundedCents: 0, creditedCents: 0, balanceCents: 0 }, revision: 0, createdBy: by, createdAt: NOW, updatedAt: NOW });
+      let id = await invoice();
+      for (let i = 0; i < 101; i += 1) {
+        id = await invoice();
+        await ctx.db.insert("paymentAuthorizations", { companyId, customerId: place.customerId, scope: { kind: "plan", sessionId: "00000000000000000bookingSessions" as Id<"bookingSessions"> }, words: "Charge my card after each visit.", wordsHash: "h", maxCents: 1, status: "active", stripe: { accountId: "acct_x", livemode: false }, grantedAt: NOW, collectAt: NOW - 3 * HOUR + i, collectInvoiceId: id, createdAt: NOW, updatedAt: NOW });
+      }
+      return id;
+    });
+    await t.mutation(internal.financeAutopay.sweep, {});
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    const asked = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === "financeAutopay:run").map((row) => (row.args[0] as { invoiceId: string }).invoiceId));
+    expect(asked).toContain(last);
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+});
