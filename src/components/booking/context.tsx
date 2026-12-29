@@ -17,14 +17,23 @@ export type BookingActions = {
   start: (postalCode: string) => Promise<Result>;
   setLocation: (postalCode: string) => Promise<Result & { inArea?: boolean }>;
   setContact: (c: { firstName: string; lastName: string; email: string; phone: string; textOk: boolean; textVersion?: number }) => Promise<Result>;
-  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number; units?: number }) => Promise<Result>;
-  selectService: (sel: { serviceKey: string; condition?: string; schedule?: string; units?: number; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result>;
-  chooseTime: (startsAt: number) => Promise<Result>;
-  /** Accepts exactly the total and the amount due today that are on screen. */
-  acceptQuote: (inputHash: string, grandTotalCents: number, dueNowCents: number) => Promise<Result>;
+  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number; units?: number }) => Promise<Result & { oversize?: boolean }>;
+  /** `needs`: what still has to be chosen on the card before it has a price, first one first. */
+  selectService: (sel: { serviceKey: string; pairId?: string; firstKey?: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result & { needs?: string[] }>;
+  /** `visit` 2: the second of two visits sold together. */
+  chooseTime: (startsAt: number, visit?: 1 | 2) => Promise<Result>;
+  /** Accepts exactly what is on screen: the total, the amount due today, the terms behind them and the arrival time. */
+  acceptQuote: (shown: { inputHash: string; termsHash?: string | null; grandTotalCents: number; dueNowCents: number }, startsAt: number | undefined, more?: { sameDayVersion?: number; followUpStartsAt?: number }) => Promise<Result>;
   setDetails: (address: { line1: string; line2?: string; city: string; region: string; postalCode: string }, answers: Record<string, string | number | boolean | string[]>) => Promise<Result & { complete?: boolean; outOfArea?: boolean }>;
   sign: (signerName: string, drawn: string | undefined, contentHash: string) => Promise<Result>;
   sendRequest: () => Promise<Result>;
+  /** A home past what is priced online: sends what is known, with a size and a note, without a made-up time. */
+  askForQuote: (ask: { area?: number; notes?: string }) => Promise<Result>;
+  /** The policies ticked on the page, all of them each time. */
+  acknowledgePolicies: (ids: string[]) => Promise<Result>;
+  joinWaitlist: (email: string) => Promise<Result>;
+  /** The box to have the rest charged to today's card, ticked or not, for exactly the words shown. */
+  allowAutopay: (allow: boolean, hash: string) => Promise<Result>;
   confirm: () => Promise<Result>;
   startPayment: () => Promise<Result & { paymentId?: string }>;
   /** Asked just before a card is charged or Square opens: may this attempt still be paid? */
@@ -32,6 +41,14 @@ export type BookingActions = {
   paymentReturned: (paymentId: string) => Promise<{ ok: boolean }>;
   simulatePayment: () => Promise<Result>;
   updateAccess: (notes: string) => Promise<Result>;
+  /** Asks for a code by email. The words are the same whether or not there is credit under that email. */
+  askCreditCode: () => Promise<Result & { words?: string }>;
+  enterCreditCode: (code: string) => Promise<Result>;
+  useCredit: (use: boolean) => Promise<Result>;
+  enterReferral: (code: string) => Promise<Result>;
+  /** This customer's own code for the public link, or null where the company has no referrals. */
+  shareCode: () => Promise<Result & { code?: string | null }>;
+  stopCard: () => Promise<Result>;
   requestChange: (kind: "reschedule" | "cancel" | "other", message: string) => Promise<Result>;
 };
 

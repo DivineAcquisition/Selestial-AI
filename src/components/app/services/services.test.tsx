@@ -320,7 +320,7 @@ describe("pricing shown, not described", () => {
     const html = renderToStaticMarkup(<PricingStep spec={spec()} edit={edit} disabled={false} />);
     expect(html).toContain("Fixed price");
     expect(html).toContain("e.g. $150 a visit");
-    expect(html).toContain("More ways to price (5)");
+    expect(html).toContain("More ways to price (6)");
     expect(html).not.toContain("Recurring package");
     expect(html).toMatch(/aria-expanded="false"[^>]*>More ways to price/);
   });

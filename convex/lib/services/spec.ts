@@ -41,7 +41,7 @@ export const scheduleValidator = literals(SCHEDULES);
 export const VISIT_WORDS = ["visit", "turnover", "job"] as const;
 export type VisitWord = (typeof VISIT_WORDS)[number];
 
-export const PRICING_METHODS = ["fixed", "hourly_per_cleaner", "hourly_per_crew", "size_bands", "per_area", "bed_bath", "per_unit", "recurring_package", "custom_quote"] as const;
+export const PRICING_METHODS = ["fixed", "hourly_per_cleaner", "hourly_per_crew", "size_bands", "per_area", "bed_bath", "per_unit", "spaces", "recurring_package", "custom_quote"] as const;
 export type PricingMethod = (typeof PRICING_METHODS)[number];
 
 export const METHOD_LABELS: Record<PricingMethod, { label: string; blurb: string }> = {
@@ -52,6 +52,7 @@ export const METHOD_LABELS: Record<PricingMethod, { label: string; blurb: string
   per_area: { label: "Rate per area", blurb: "A rate per square foot or square meter." },
   bed_bath: { label: "Bedrooms and bathrooms", blurb: "A base price plus an amount for each bedroom and bathroom." },
   per_unit: { label: "Per unit", blurb: "A price per room, unit, load, window or turnover." },
+  spaces: { label: "Chosen spaces", blurb: "A focused clean: a price for each kitchen, bathroom or bedroom the customer picks." },
   recurring_package: { label: "Recurring package", blurb: "A price per calendar month for a schedule of visits." },
   custom_quote: { label: "Custom quote", blurb: "Priced after a walkthrough. An optional starting price is shown as an estimate." },
 };
@@ -99,6 +100,22 @@ export const sizeBandValidator = v.object({
   laborMinutes: v.number(),
 });
 export type SizeBand = typeof sizeBandValidator.type;
+
+export const spaceValidator = v.object({
+  id: v.string(),
+  /** One space, singular: "Kitchen", "Bedroom". */
+  label: v.string(),
+  /** Charged for each one chosen. */
+  unitCents: v.number(),
+  laborMinutes: v.number(),
+  /** The most of them one visit covers. */
+  maxQuantity: v.number(),
+  /** The scope section whose tasks go with it. Null: it has no tasks of its own. */
+  section: v.union(v.string(), v.null()),
+  /** The property's condition changes this space's price and time, as it does a whole visit's. */
+  conditionApplies: v.boolean(),
+});
+export type Space = typeof spaceValidator.type;
 
 export const pricingValidator = v.union(
   v.object({ method: v.literal("fixed"), amountCents: v.number(), laborMinutes: v.number() }),
@@ -157,6 +174,8 @@ export const pricingValidator = v.union(
     laborMinutesPerUnit: v.number(),
     baseLaborMinutes: v.number(),
   }),
+  /** The customer picks the spaces: at least one, and no base for the whole place (spaces.ts). */
+  v.object({ method: v.literal("spaces"), spaces: v.array(spaceValidator) }),
   v.object({
     method: v.literal("recurring_package"),
     /** Charged once per calendar month, however many visits that month holds. */
@@ -384,6 +403,15 @@ export function defaultPricing(method: PricingMethod): Pricing {
       return { method, baseCents: 0, includedBedrooms: 1, includedBathrooms: 1, perBedroomCents: 0, perBathroomCents: 0, perHalfBathCents: 0, baseLaborMinutes: 90, perBedroomMinutes: 30, perBathroomMinutes: 30, perHalfBathMinutes: 15 };
     case "per_unit":
       return { method, unitWord: "room", unitCents: 0, baseCents: 0, minimumUnits: 1, laborMinutesPerUnit: 30, baseLaborMinutes: 0 };
+    case "spaces":
+      return {
+        method,
+        spaces: [
+          { id: "kitchen", label: "Kitchen", unitCents: 0, laborMinutes: 45, maxQuantity: 1, section: "Kitchen", conditionApplies: true },
+          { id: "bathroom", label: "Bathroom", unitCents: 0, laborMinutes: 30, maxQuantity: 6, section: "Bathrooms", conditionApplies: true },
+          { id: "bedroom", label: "Bedroom", unitCents: 0, laborMinutes: 20, maxQuantity: 8, section: "Bedrooms", conditionApplies: true },
+        ],
+      };
     case "recurring_package":
       return { method, monthlyCents: 0, basis: "schedule", schedule: "every_7_days", includedVisits: 4, extraVisitCents: null, laborMinutesPerVisit: 120 };
     case "custom_quote":

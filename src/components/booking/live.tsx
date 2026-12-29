@@ -12,7 +12,7 @@ import { convexUrl } from "@/lib/app/config";
 
 import { api } from "../../../convex/_generated/api";
 import { bookingPostalCode } from "../../../convex/lib/booking/area";
-import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
+import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution, type Wanted } from "../../app/b/actions";
 import { BookingSurface, useSessionActions } from "./renderer";
 import { useSlow } from "./summary";
 
@@ -154,6 +154,14 @@ function clickKind(params: URLSearchParams): Attribution["clickKind"] | null {
   return null;
 }
 
+/** The service, size or schedule a link names, and a referral code. Anything else in an address (a price, a name) is never read. */
+export function wantedNow(search = window.location.search): Wanted | null {
+  const params = new URLSearchParams(search);
+  const read = (name: string) => (/^[\w-]{1,80}$/.test(params.get(name) ?? "") ? params.get(name)! : undefined);
+  const wanted = { service: read("service"), size: read("size"), every: read("every"), ref: read("ref") };
+  return wanted.service || wanted.size || wanted.ref ? wanted : null;
+}
+
 export function LiveBooking({ handle, slug }: { handle: string; slug: string }) {
   const page = useQuery(api.bookingPublic.page, { handle, slug });
   const key = storageKey(handle, slug);
@@ -176,7 +184,8 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
   const server = useMemo(
     () => ({
       start: async (postalCode: string) => {
-        const r = await startBooking({ handle, slug, postalCode, attribution: attributionNow() });
+        const wanted = wantedNow();
+        const r = await startBooking({ handle, slug, postalCode, attribution: attributionNow(), ...(wanted ? { wanted } : {}) });
         if (r.ok) {
           writeToken(key, r.token);
           return { ok: true as const };

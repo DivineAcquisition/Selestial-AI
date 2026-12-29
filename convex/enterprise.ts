@@ -230,11 +230,21 @@ export async function onSynced(ctx: MutationCtx, companyId: Id<"companies">, aut
     .query("enterpriseContracts")
     .withIndex("by_autumn_plan", (q) => q.eq("autumnPlanId", autumnPlanId!))
     .first();
-  if (!row || row.companyId !== companyId || row.state === "ended" || row.state === "draft") return { counts: false };
+  // Staff ended the offer while the Owner's payment for it was already on its way. They paid and are billed for it, so it
+  // starts, as an early place that is paid late does, and staff are told on the contract. One that was ever active stays ended.
+  const paidAsEnded = row?.state === "ended" && row.endReason === "staff" && row.activatedAt === undefined;
+  if (!row || row.companyId !== companyId || (row.state === "ended" && !paidAsEnded) || row.state === "draft") return { counts: false };
   if (row.state === "active") return { counts: true };
   // Paid and running in Autumn: the offer becomes the company's contract, replacing any earlier one.
   if (active && active._id !== row._id) await endContract(ctx, active, "replaced", entry("billing", "replaced"));
-  await ctx.db.patch(row._id, { state: "active", activatedAt: now, problem: undefined, updatedAt: now, history: [...row.history, entry("billing", "activated")] });
+  await ctx.db.patch(row._id, {
+    state: "active",
+    activatedAt: now,
+    problem: paidAsEnded ? "The Owner paid for this offer just as it was ended, so it is in force. To stop it, end it again and refund the payment in Stripe." : undefined,
+    ...(paidAsEnded ? { endedAt: undefined, endReason: undefined } : {}),
+    updatedAt: now,
+    history: [...row.history, entry("billing", "activated", paidAsEnded ? "Paid just as the offer was ended." : undefined)],
+  });
   await recordEvent(ctx, { companyId, type: "billing.enterprise_activated", actor: { kind: "system" }, subject: { table: "companies", id: companyId }, data: { autumnPlanId: autumnPlanId! } });
   if (row.endsAt !== undefined) await ctx.scheduler.runAt(Math.max(now, row.endsAt), internal.enterprise.endDue, { contractId: row._id });
   return { counts: true };
