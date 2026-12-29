@@ -120,6 +120,8 @@ async function company(index: number, options: { agents?: string[]; workflows?: 
 }
 type Company = Awaited<ReturnType<typeof company>>;
 
+/** Companies whose Owner switched it off for a while. */
+const switchedOff = new Set<string>();
 /** Times someone saw a failure and tried again, as the screen offers. */
 let again = 0;
 
@@ -197,6 +199,8 @@ async function follow(one: Asked, within: number): Promise<Asked> {
         await owner.mutation("agentCollabWork:answer", { companyId, conversationId: open.id, requestId: question.requestId, revision: question.revision, text: OWNER_ANSWERS }).catch(() => undefined);
       }
     }
+    // Asked while the Owner had it off: it works one way, as before, and nothing comes back to wait for.
+    if (!conversation && latest === "done" && Date.now() - one.startedAt > 120_000) return one;
     const said = finals(shown);
     if (said.length) {
       one.saw = said[0];
@@ -232,6 +236,7 @@ async function settled(companies: Company[], asked: Asked[], within: number): Pr
 
   const conversations = await mine("agentConversations", ["status", "holder", "used", "limits", "outcome", "origin", "memberId", "overdueTaskId"]);
   const byThread = new Map(conversations.map((row) => [(row.origin as { threadId?: string }).threadId, row]));
+  const requests = await mine("agentRequests", ["conversationId", "state", "closedWhy"]);
   let right = 0;
   const wrong: string[] = [];
   const reasons: string[] = [];
@@ -242,7 +247,10 @@ async function settled(companies: Company[], asked: Asked[], within: number): Pr
       if (row?.status !== "cancelled" || said.length) wrong.push(`cancelled, yet ${row?.status} with ${said.length} answers`);
       else right++;
     } else if (said.length === 1 && said[0].startsWith(one.company.answer) && row?.status === "resolved") right++;
+    // Said plainly that it isn't known, and Dispatch really could not check: honest, and no figure was made up.
+    else if (said.length === 1 && said[0].startsWith("I couldn't confirm") && requests.some((request) => request.conversationId === row?._id && request.state === "blocked")) reasons.push(`told it couldn't be confirmed: ${requests.find((request) => request.conversationId === row?._id && request.state === "blocked")!.closedWhy}`.slice(0, 160));
     else if (!said.length && row && ["needs_you", "resolved"].includes(String(row.status))) reasons.push(`${row.status}: ${String(row.outcome ?? "a person is told")}`.slice(0, 160));
+    else if (!said.length && !row && switchedOff.has(one.company.companyId)) reasons.push("asked while the Owner had it switched off: one way, as before");
     else wrong.push(`${said.length} answers, ${row?.status}: ${said[0]?.slice(0, 120) ?? ""} (wanted ${one.company.answer})`);
   }
   if (asked.length) check("every request has one right answer, a cancellation, or a named reason", wrong.length === 0, `${right} of ${asked.length} right${reasons.length ? `, ${reasons.length} with a reason (${[...new Set(reasons)].slice(0, 3).join(" | ")})` : ""}${wrong.length ? `; ${wrong.slice(0, 4).join(" | ")}` : ""}`);
@@ -321,6 +329,7 @@ async function chaos() {
     }
     await sleep(4000);
     const off = companies[1];
+    switchedOff.add(off.companyId);
     await off.owner.mutation("agentCollabWork:saveSettings", { companyId: off.companyId, stopped: true });
     await sleep(20_000);
     await off.owner.mutation("agentCollabWork:saveSettings", { companyId: off.companyId, stopped: false });
