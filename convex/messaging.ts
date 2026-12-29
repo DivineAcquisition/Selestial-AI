@@ -64,6 +64,7 @@ import { fingerprint } from "./lib/messaging/fingerprint";
 import { applyPlatformReceipt } from "./platformSms";
 import { applyDemoReceipt } from "./lib/demo/sequence/inbound";
 import { applyGrowthReceipt } from "./lib/growth/inbound";
+import { applyReleaseReceipt } from "./lib/releases/receipts";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
 import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/providerBreaker";
@@ -928,6 +929,8 @@ export async function applyReceipt(ctx: MutationCtx, args: { provider: string; e
   if (!message && (await applyPlatformReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, providerCost: args.providerCost }))) return "platform" as const;
   // A Founding Partner invitation (convex/foundingPartners.ts): its delivery is shown to staff on the grant.
   if (!message && args.provider === "resend" && (await applyGrantReceipt(ctx, { providerMessageId: args.providerMessageId, outcome: args.outcome }))) return "platform" as const;
+  // Selestial's product news (convex/releaseWorker.ts): its own rows, apart from every company's messages.
+  if (!message && (await applyReleaseReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome }))) return "platform" as const;
   if (!message) {
     // Out of order: the report beat the send's own answer, which is what records the provider's id. Kept, and
     // applied when that send settles (a later retry of this report would be a duplicate and dropped).

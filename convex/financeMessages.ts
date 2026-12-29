@@ -17,7 +17,7 @@ import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
-import { basisOf, defaultChannel, invoiceDrafts, LAST_STEP_AFTER_DAYS, noLongerNeeded, prepareDraft, refreshDraft, sameBasis, SCHEDULE, stageDue } from "./lib/finance/collections";
+import { basisOf, defaultChannel, invoiceDrafts, LAST_STEP_AFTER_DAYS, noLongerNeeded, prepareDraft, refreshDraft, sameBasis, SCHEDULE, stageDue, stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { amountRequested, STATE_WORDS, invoiceState } from "./lib/finance/invoiceState";
 import { dollars } from "./lib/finance/money";
@@ -169,7 +169,7 @@ export const forInvoice = ownerQuery({
       defaultChannel: defaultChannel(customer),
       invoiceDelivered: sent.some((view) => view.kind === "invoice" && view.delivery?.state === "completed"),
       reminderSteps,
-      scheduleDone: reminderSteps > 0 && sent.some((view) => view.stage === "overdue_14"),
+      scheduleDone: reminderSteps > 0 && drafts.some((row) => row.status === "approved" && row.stage === "overdue_14" && stepOfNow(row, invoice)),
       canPrepareInvoice: invoice.status === "open",
       canPrepareReminder: invoice.status === "open" && amountRequested(invoice) > 0,
     };
@@ -353,7 +353,7 @@ export const sweep = internalMutation({
       if (!stage) continue;
       const drafts = await invoiceDrafts(ctx, invoice);
       // A later step already prepared (or skipped) makes this one unnecessary.
-      const reached = drafts.some((row) => row.stage !== "invoice" && row.stage !== "manual" && SCHEDULE.indexOf(row.stage) >= SCHEDULE.indexOf(stage));
+      const reached = drafts.some((row) => stepOfNow(row, invoice) && SCHEDULE.indexOf(row.stage) >= SCHEDULE.indexOf(stage));
       if (!reached) invoiceIds.push(invoice._id);
     }
     let prepared = 0;

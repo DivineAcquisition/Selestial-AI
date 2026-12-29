@@ -136,3 +136,26 @@ it("finds out that a second card worked when the first was declined and no notic
   expect(payments).toMatchObject([{ status: "succeeded", amountCents: 7000 }]);
   expect(invoices).toMatchObject([{ totals: { paidCents: 7000 } }]);
 });
+
+it.each([["is still open", false], ["was closed too", true]])("bills the visit on the invoice that was paid when a newer card form %s", async (_words, changedAgain) => {
+  const { t, c, token, stripe, soon, intent } = await atTheCard();
+  const another = async () => {
+    const { schedule } = await see(t, token);
+    const slot = (await t.query(api.bookingSessions.slots, { token, date: schedule!.date }))!.find((s) => s.available && s.startsAt !== schedule!.startsAt)!;
+    await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: slot.startsAt });
+    await accept(t, token);
+  };
+  // Stripe is asked to close the first form, and the answer hasn't come when the second one is opened.
+  await another();
+  await t.mutation(api.bookingSessions.startPayment, { token, clientKey: "late-notice-key-0002" });
+  if (changedAgain) await another();
+  stripe.settle(intent, "succeeded");
+  await soon();
+
+  expect((await see(t, token)).status).toBe("confirmed");
+  const { jobs, invoices, payments } = await records(t, c.companyId);
+  expect(jobs).toHaveLength(1);
+  expect(payments.filter((p) => p.status === "succeeded")).toHaveLength(1);
+  const live = invoices.filter((i) => i.status !== "void");
+  expect(live).toMatchObject([{ jobId: jobs[0]!._id, totals: { totalCents: 14000, paidCents: 7000, balanceCents: 7000 } }]);
+});

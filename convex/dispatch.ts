@@ -35,15 +35,16 @@ export const cover = internalMutation({
  * step, so one job's trouble never holds up another. A long list continues where it left off.
  */
 export const sweep = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const now = Date.now();
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", "scheduled").gt("startsAt", now).lt("startsAt", now + (FURTHEST_DAYS + 1) * DAY))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
     for (const job of page.page) await ctx.scheduler.runAfter(0, internal.dispatch.cover, { jobId: job._id });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatch.sweep, { cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatch.sweep, { cursor: page.continueCursor, now });
     return page.page.length;
   },
 });

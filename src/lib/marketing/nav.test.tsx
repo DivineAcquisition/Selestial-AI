@@ -66,7 +66,10 @@ describe("navigation and footer links", () => {
 
   it("send docs pages to the docs host's paths, not a guessed URL", () => {
     const docs = [...navLinks, ...footerLinks].filter((href) => isDocsPath(href));
-    expect(docs).toEqual(expect.arrayContaining(["/using-selestial", "/walkthroughs", "/developers", "/changelog", "/using-selestial/get-help"]));
+    expect(docs).toEqual(expect.arrayContaining(["/using-selestial", "/walkthroughs", "/developers", "/using-selestial/get-help"]));
+    // What's new is the weekly updates page, which has a host of its own.
+    expect(navLinks).toContain("/updates");
+    expect(footerLinks).toContain("/updates");
   });
 
   it("put the nav and mobile calls to action on the free trial, with a call one menu away", () => {

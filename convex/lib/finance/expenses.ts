@@ -76,7 +76,9 @@ export async function repeatCandidates(ctx: QueryCtx | MutationCtx, companyId: I
   const same = await ctx.db
     .query("expenses")
     .withIndex("by_company_amount", (q) => q.eq("companyId", companyId).eq("amountCents", e.amountCents))
-    .take(100);
+    // Newest first: the one it repeats was added lately, and a price paid every week has more than a hundred before it.
+    .order("desc")
+    .take(200);
   const candidates = same.filter((o) => o._id !== e._id && o.status !== "void" && o.spentOn && daysBetween(o.spentOn, e.spentOn!) <= REPEAT_WINDOW_DAYS && sameVendor(o.vendorKey, e.vendorKey));
   // A recorded one is the better match: it's the one already in the books.
   candidates.sort((x, y) => (x.status === "recorded" ? 0 : 1) - (y.status === "recorded" ? 0 : 1) || x.createdAt - y.createdAt);
@@ -114,9 +116,25 @@ export async function rulesOf(ctx: QueryCtx | MutationCtx, companyId: Id<"compan
   ).sort((a, b) => a.createdAt - b.createdAt);
 }
 
+/**
+ * Whether a rule's words name this vendor. They start at the start of a word: "arco" is not in "marcos pizza", nor "gas"
+ * in "las vegas hotel". Three letters or fewer are a whole word, so "gas" isn't "gaston cafe" either; more may run on, the
+ * way a bank writes them ("shell" in "shelloil 57442").
+ */
+export function ruleNames(contains: string, key: string | undefined): boolean {
+  if (!key || !contains) return false;
+  const words = ` ${key}`;
+  for (let at = words.indexOf(` ${contains}`); at >= 0; at = words.indexOf(` ${contains}`, at + 1)) {
+    const next = words[at + 1 + contains.length];
+    if (contains.length > 3 || next === undefined || next === " " || /\d/.test(next)) return true;
+  }
+  return false;
+}
+
+/** The rule for this vendor. The one that says the most wins ("amazon web services" over "amazon"), then the oldest. */
 export function ruleFor(rules: readonly Doc<"expenseRules">[], key: string | undefined): Doc<"expenseRules"> | null {
-  if (!key) return null;
-  return rules.find((r) => r.active && key.includes(r.vendorContains)) ?? null;
+  const naming = rules.filter((r) => r.active && ruleNames(r.vendorContains, key));
+  return naming.reduce<Doc<"expenseRules"> | null>((best, r) => (best && best.vendorContains.length >= r.vendorContains.length ? best : r), null);
 }
 
 /** The only visit on that day, if there was exactly one. */

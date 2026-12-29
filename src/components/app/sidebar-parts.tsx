@@ -59,6 +59,19 @@ export function BadgeCount({ badge, agent }: { badge: Badge; agent?: string }) {
   );
 }
 
+/** What the quiet dot on Help & Support says to a screen reader. */
+export const NEWS_WORDS = "What’s new has an update";
+
+/** Something to read when there's time. It counts nothing and asks for nothing, so it is a dot and never a badge. */
+export function NewsDot({ words, className }: { words: string; className?: string }) {
+  return (
+    <span data-testid="news-dot" className={cn("inline-flex shrink-0", className)}>
+      <span aria-hidden className="size-1.5 rounded-full bg-brand-500" />
+      <span className="sr-only">{words}</span>
+    </span>
+  );
+}
+
 /** What a badge says in full: "Needs your decision: 3 for you". */
 export const badgeWords = (badge: Badge): string => `${BADGE[badge.kind].word}: ${badge.label}`;
 

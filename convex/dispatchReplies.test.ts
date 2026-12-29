@@ -217,6 +217,22 @@ describe("Dispatch: reading 'on my way' and 'still coming'", () => {
     expect(await read("no", [{ ...tomorrow, asked: true }])).toMatchObject({ clear: false });
   });
 
+  it("records a plain answer only: a yes with anything else beside it is for a person", async () => {
+    const job: ReplyOption = { ref: "V1", kind: "job", when: "Tue at 10:00 AM", service: "standard", area: "Austin", state: "Not checked in yet.", soon: true };
+    const asked: ReplyOption = { ...job, soon: false, asked: true, day: "tomorrow" };
+    const read = (t: string, option: ReplyOption) => rulesReplyModel.read({ text: t, options: [option] });
+    for (const words of ["Yes", "Yes!", "ok 👍", "Sure thing", "confirmed", "yes, I’ll be there", "Yes I'm still coming", "Yep, all good, see you tomorrow!", "still good for tomorrow", "Okay thanks"]) expect(await read(words, asked), words).toMatchObject({ intent: "confirm_attendance", ref: "V1", clear: true });
+    for (const words of ["ok but my car broke down", "Yes but only if I can bring my kid", "Yeah no", "Yes I quit", "y'all have the wrong number", "Ok stop texting me", "Sure, find someone else", "Yes but not tomorrow", "ok let me check", "Ok I'll let you know", "yes maybe", "Yes if my sitter comes", "Yes, Maria is coming instead", "Yes cancel it", "Ok not feeling well", "yes, what is the pay?", "Yes?"]) expect(await read(words, asked), words).toMatchObject({ clear: false });
+    for (const words of ["On my way", "I’m on my way!", "ok on my way now", "Hi, just left home", "leaving now", "omw to the house", "On my way to you, thanks", "heading over, see you soon", "I just left the last job", "be there in 20"]) expect(await read(words, job), words).toMatchObject({ intent: "on_the_way", etaMinutes: null, clear: true });
+    for (const [words, eta] of [["on my way, 20 min", 20], ["10 min away", 10], ["omw, about 15 minutes out", 15], ["On my way, should be there in 25 mins", 25], ["I'm like 10 min away", 10], ["leaving now, be there in 1 hour", 60]] as const) expect(await read(words, job), words).toMatchObject({ intent: "on_the_way", etaMinutes: eta, clear: true });
+    for (const words of ["Maria is on the way", "My sister is on the way", "heading out of town", "omw to the hospital", "On my way to urgent care", "on my way but flat tire", "on the way out, can someone cover", "I was on my way but had an accident", "on my way back home, nobody answered", "I left home my keys", "is the key on the way?", "on my way?"]) expect(await read(words, job), words).toMatchObject({ clear: false });
+    expect(await read("Maria is running 20 min late", job)).toMatchObject({ clear: false });
+    expect(await read("Running 20 min late, traffic is bad", job)).toMatchObject({ intent: "running_late", etaMinutes: 20, clear: true });
+    const started = Date.now();
+    for (const piece of ["i'm ", "just ", "about ", "on my way ", "will ", "yes "]) await read(piece.repeat(400), job);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it("records leaving with its time, treats only a time past the window as a delay, and never says it for a teammate", async () => {
     const s = await setup();
     const a = await accepted(s);

@@ -17,7 +17,7 @@ import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { categoryById, type ExpenseCategory } from "./lib/finance/categories";
-import { findRepeat, isDateKey, MAX_EXPENSE_CENTS, missingFor, PAID_WITH_WORDS, repeatCandidates, ruleFor, rulesOf, runAutomation, shortDate, SOURCE_WORDS, vendorKey } from "./lib/finance/expenses";
+import { findRepeat, isDateKey, MAX_EXPENSE_CENTS, missingFor, PAID_WITH_WORDS, repeatCandidates, ruleFor, ruleNames, rulesOf, runAutomation, shortDate, SOURCE_WORDS, vendorKey } from "./lib/finance/expenses";
 import { requireFinance } from "./lib/finance/authority";
 import { MAX_RECEIPT_BYTES } from "./lib/finance/receiptReader";
 import { expenseCategoryValidator, expenseLinkValidator, paidWithValidator, PAID_WITH } from "./lib/finance/schema";
@@ -523,6 +523,12 @@ export const voidExpense = ownerMutation({
     if (e.repaid) throw userError("You were already paid back for this. Record a correction instead of voiding it.");
     await ctx.db.patch(e._id, { status: "void", voided: { at: Date.now(), by: ctx.member._id, reason: reason.slice(0, 300) }, revision: e.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "expense.voided", actor: byMember(ctx), subject: { table: "expenses", id: e._id }, data: { amountCents: e.amountCents ?? null } });
+    // One waiting as a repeat of this one isn't any more, unless it also repeats another.
+    const waiting = await ctx.db
+      .query("expenses")
+      .withIndex("by_company_status_spent", (q) => q.eq("companyId", ctx.companyId).eq("status", "to_review"))
+      .take(500);
+    for (const other of waiting) if (other.duplicateOf === e._id) await ctx.db.patch(other._id, { duplicateOf: (await findRepeat(ctx, ctx.companyId, other))?._id, updatedAt: Date.now() });
     return { already: false };
   },
 });
@@ -588,7 +594,7 @@ export const rules = ownerQuery({
       active: r.active,
       matches: r.matches,
       lastMatchedAt: r.lastMatchedAt ?? null,
-      waitingMatches: waiting.filter((e) => e.vendorKey?.includes(r.vendorContains)).length,
+      waitingMatches: waiting.filter((e) => ruleNames(r.vendorContains, e.vendorKey)).length,
     }));
   },
 });

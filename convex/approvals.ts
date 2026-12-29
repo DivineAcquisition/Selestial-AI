@@ -305,11 +305,13 @@ export const queueSummary = managerQuery({
  * one whose follow-through fails is tried again by itself, where its failure is recorded for staff, and stops nobody else's.
  */
 export const expireDue = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args): Promise<number> => {
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const page = await ctx.db
       .query("approvals")
-      .withIndex("by_status_decideBy", (q) => q.eq("status", "pending").lt("decideBy", Date.now()))
+      .withIndex("by_status_decideBy", (q) => q.eq("status", "pending").lt("decideBy", now))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
     for (const { _id: approvalId } of page.page) {
       try {
@@ -318,7 +320,7 @@ export const expireDue = internalMutation({
         await ctx.scheduler.runAfter(0, internal.approvals.expireOne, { approvalId });
       }
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.approvals.expireDue, { cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.approvals.expireDue, { cursor: page.continueCursor, now });
     return page.page.length;
   },
 });

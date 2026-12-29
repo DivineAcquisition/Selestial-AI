@@ -65,6 +65,7 @@ const KNOWLEDGE_WORDS: Record<string, string> = {
   "learning.history_committed": "imported history for measuring decisions",
   "learning.history_rolled_back": "rolled back a history import",
   "learning.history_withdrawn": "withdrew a history file and removed its copies",
+  "learning.history_expired": "removed a history file whose keeping time ended",
   "learning.decision_corrected": "corrected an agent decision for review",
   "knowledge.suggestion_received": "suggested an instruction from a visit",
   "knowledge.policy_applied": "applied a Playbook update proposed from company knowledge",

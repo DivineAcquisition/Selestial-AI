@@ -57,16 +57,17 @@ export const watch = internalMutation({
  * step, for a reminder that is due, an arrival that is overdue, or a visit running over.
  */
 export const monitor = internalMutation({
-  args: { status: v.optional(v.union(v.literal("scheduled"), v.literal("in_progress"))), cursor: v.optional(v.string()) },
+  args: { status: v.optional(v.union(v.literal("scheduled"), v.literal("in_progress"))), cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const now = Date.now();
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const status = args.status ?? "scheduled";
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", status).gt("startsAt", now - 12 * HOUR).lt("startsAt", now + 49 * HOUR))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
     for (const job of page.page) await ctx.scheduler.runAfter(0, internal.dispatchOps.watch, { jobId: job._id });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status, cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status, cursor: page.continueCursor, now });
     else if (status === "scheduled") await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status: "in_progress" });
     return page.page.length;
   },
@@ -416,7 +417,14 @@ export const askCleaner = managerMutation({
     if (job.status !== "scheduled" && job.status !== "in_progress") throw userError("This visit is closed.");
     refuseHeld(job);
     if (!cleaner.phone) throw userError(`${cleaner.name} has no phone number on record. Add one on their record, or call them another way.`);
-    // At most one text a quarter hour. One that never left (no link, no texting set up) isn't one: it can be tried again.
+    // At most one text in any fifteen minutes. One that never left (no link, no texting set up) isn't one: it can be tried again.
+    const latest = await ctx.db
+      .query("messages")
+      .withIndex("by_company_assignment", (q) => q.eq("companyId", ctx.companyId).eq("assignmentId", assignment._id))
+      .order("desc")
+      .take(50);
+    const recent = latest.find((row) => row.dedupeKey.startsWith("manual_nudge:") && row.status !== "not_sent" && row.queuedAt > Date.now() - 15 * 60_000);
+    if (recent) return { status: recent.status, problem: recent.problem ?? null, repeated: true };
     let dedupeKey = `manual_nudge:${assignment._id}:${Math.floor(Date.now() / (15 * 60_000))}`;
     let before = await messageByKey(ctx, ctx.companyId, dedupeKey);
     for (let i = 0; before?.status === "not_sent" && i < 10; i += 1) {

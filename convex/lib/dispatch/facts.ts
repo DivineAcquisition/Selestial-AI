@@ -180,9 +180,9 @@ export async function jobReadiness(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
 }
 
 /** Why this cleaner cannot take this job now, by their standing and requirements, or null. Read again when an offer is accepted. */
-export async function standingProblem(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">): Promise<string | null> {
+export async function standingProblem(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">, known?: { company: Doc<"companies">; facts: CompanyFacts }): Promise<string | null> {
   if (cleaner.status !== "ready") return "is not marked ready for work";
-  const { blockers, notTakingWork } = await jobReadiness(ctx, job, cleaner);
+  const { blockers, notTakingWork } = await jobReadiness(ctx, job, cleaner, known);
   if (notTakingWork) return notTakingWork;
   if (blockers.length > 0) return `has not met what is needed before work: ${blockers.map((label) => label.toLowerCase()).join(", ")}`;
   return null;
@@ -263,7 +263,6 @@ export async function readyCleanerFacts(ctx: Db, job: Doc<"jobs">, history: JobH
   // The company's requirement records are read once for every cleaner, not once each.
   const company = (await ctx.db.get(job.companyId))!;
   const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job), jobber: await jobberAround(ctx, job) };
-  const facts: CleanerFacts[] = [];
-  for (const cleaner of cleaners) facts.push(await cleanerFacts(ctx, job, cleaner, history, known));
+  const facts = await Promise.all(cleaners.map((cleaner) => cleanerFacts(ctx, job, cleaner, history, known)));
   return { cleaners, facts };
 }

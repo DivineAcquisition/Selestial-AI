@@ -14,6 +14,7 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { guessSign, guessStatementColumns, parseCsv, statementRows, type SpendSign, type StatementColumns } from "@/lib/app/expenses";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, PERIODS, todayKey, usd, type PeriodId } from "@/lib/app/finance";
+import { inParts } from "@/lib/app/in-parts";
 import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
@@ -294,8 +295,9 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  const result = await recordMany({ companyId, items: ready });
-                  setRecordResult(`${result.recorded} recorded${result.skipped.length ? `; ${result.skipped.length} left for you: ${result.skipped.join("; ")}` : ""}`);
+                  const parts = await inParts(ready, 100, (items) => recordMany({ companyId, items }));
+                  const skipped = parts.flatMap((part) => part.skipped);
+                  setRecordResult(`${parts.reduce((sum, part) => sum + part.recorded, 0)} recorded${skipped.length ? `; ${skipped.length} left for you: ${skipped.join("; ")}` : ""}`);
                   setDialog(null);
                 })
               }

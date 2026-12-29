@@ -75,6 +75,41 @@ describe("field operations", () => {
     expect(after.activity.some((e) => e.text.includes("approved a time correction"))).toBe(true);
   });
 
+  it("never lets a correction make two sessions overlap, so no minute is paid twice", async () => {
+    const s = await setup();
+    const { jobId, jobToken } = await accepted(s);
+    const at = (minutes: number) => JOB_START + minutes * MINUTE;
+    vi.setSystemTime(at(0));
+    await s.t.mutation(api.links.checkInJob, { token: jobToken });
+    vi.setSystemTime(at(60));
+    await s.t.mutation(api.links.checkOutJob, { token: jobToken });
+    vi.setSystemTime(at(80));
+    await s.t.mutation(api.links.backOnSiteJob, { token: jobToken });
+    vi.setSystemTime(at(110));
+    await s.t.mutation(api.links.checkOutJob, { token: jobToken });
+    const time = async () => (await s.t.query(api.links.job, { token: jobToken, asOf: Date.now() })).detail!.time;
+    const [first, second] = (await time()).entries;
+    expect((await time()).workMinutes).toBe(90);
+    const ask = (entryId: typeof first.id, times: { startedAt?: number; endedAt?: number }) => s.t.mutation(api.links.requestTimeCorrection, { token: jobToken, entryId, kind: "work", ...times, reason: "I stayed longer than that" });
+    const assignmentId = (await s.as.query(api.fieldOps.visit, { companyId: s.companyId, jobId })).progress.time!.find((m) => m.name === "Lena")!.assignmentId;
+    const office = (entryId: typeof first.id, times: { startedAt?: number; endedAt?: number }) => s.as.mutation(api.fieldTime.correct, { companyId: s.companyId, assignmentId, entryId, kind: "work", ...times, reason: "The client confirmed the times." });
+    // Neither the cleaner nor the office can stretch one session into the other.
+    expect(await refusal(ask(first.id, { endedAt: at(95) }))).toMatch(/overlaps a work session/);
+    expect(await refusal(ask(second.id, { startedAt: at(40) }))).toMatch(/overlaps a work session/);
+    expect(await refusal(office(first.id, { endedAt: at(95) }))).toMatch(/overlaps a work session/);
+    expect((await time()).workMinutes).toBe(90);
+    // Right up to the other one is fine.
+    await office(first.id, { endedAt: at(80) });
+    expect((await time()).workMinutes).toBe(110);
+    // Fine when it was asked, overlapping by the time it is approved.
+    await office(first.id, { endedAt: at(60) });
+    await ask(second.id, { startedAt: at(65) });
+    await office(first.id, { endedAt: at(75) });
+    const waiting = (await s.as.query(api.fieldTime.pending, { companyId: s.companyId }))[0];
+    expect(await refusal(s.as.mutation(api.fieldTime.decide, { companyId: s.companyId, correctionId: waiting.id, approve: true }))).toMatch(/overlaps a work session/);
+    expect((await time()).workMinutes).toBe(105);
+  });
+
   it("lets a focused link do only its part: no time records and no issues", async () => {
     const s = await setup();
     await s.autonomous();

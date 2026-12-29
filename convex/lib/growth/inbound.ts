@@ -26,7 +26,7 @@ const HOUR = 3_600_000;
 
 export type InboundKeyword = "stop" | "help" | "start" | "plain_stop" | "ignored";
 
-async function afterInbound(ctx: MutationCtx, prospect: Doc<"prospects">, messageId: Id<"growthMessages">, channel: "sms" | "email", optedOut: boolean, at: number) {
+async function afterInbound(ctx: MutationCtx, prospect: Doc<"prospects">, messageId: Id<"growthMessages">, channel: "sms" | "email", optedOut: boolean, at: number, contact: Doc<"growthContacts"> | null) {
   // A reply makes everything planned before it out of date: automated messages already queued are cancelled and
   // running journeys pause, so nothing outdated goes while someone (or the AI) answers.
   await cancelQueued(ctx, prospect._id, "They replied: planned follow-ups are out of date", undefined, { automatedOnly: true });
@@ -36,6 +36,12 @@ async function afterInbound(ctx: MutationCtx, prospect: Doc<"prospects">, messag
   if (optedOut) return;
   const settings = await growthSettings(ctx);
   const conv = await ensureConversation(ctx, prospect._id);
+  if (contact) {
+    // Messages from this thread go to the main contact, so an AI answer would reach somebody who didn't ask.
+    const who = contact.name ?? (channel === "sms" ? contact.phone : contact.email) ?? "another contact";
+    await openTask(ctx, prospect._id, `Answer ${who}'s ${channel === "sms" ? "text" : "email"}`, "reply", { messageId, detail: `${who} is another contact on this record. A reply sent from the thread goes to ${prospect.name ?? "the main contact"}, so answer ${who} directly.` });
+    return;
+  }
   if (settings.aiReplies && settings.automation !== "off" && !settings.stopped && !conv.takeover && !prospect.automationPausedAt) {
     const runId = await ctx.db.insert("growthAiRuns", { prospectId: prospect._id, conversationId: conv._id, trigger: "reply", state: "queued", rules: [], references: [{ table: "growthMessages", id: messageId, label: "Their message" }], sourceMessageId: messageId, createdAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.growthAi.assess, { runId });
@@ -117,7 +123,7 @@ export async function receiveGrowthSms(ctx: MutationCtx, args: { to: string; fro
   }
   // HELP and STOP are answered by the provider's messaging profile; nothing more is sent from here.
   if (args.keyword === "help" || args.keyword === "start") return { kind: "growth_number", replied: false };
-  await afterInbound(ctx, prospect, messageId, "sms", optOut, at);
+  await afterInbound(ctx, prospect, messageId, "sms", optOut, at, contact);
   return { kind: "growth_number", replied: false };
 }
 
@@ -178,7 +184,7 @@ export async function receiveGrowthEmail(ctx: MutationCtx, args: { providerId: s
     return { taken: true, why: "unverified_sender" };
   }
   if (optOut) await setConsent(ctx, prospect._id, "email", "revoked", { source: "reply_stop", note: "Replied asking to unsubscribe", messageId, ...(contact ? { contactId: contact._id } : {}) });
-  await afterInbound(ctx, prospect, messageId, "email", optOut, at);
+  await afterInbound(ctx, prospect, messageId, "email", optOut, at, contact);
   return { taken: true, why: "growth" };
 }
 

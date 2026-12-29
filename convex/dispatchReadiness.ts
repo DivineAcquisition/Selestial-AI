@@ -8,11 +8,13 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { countBetween, jobsBetween } from "./dispatchViews";
 import { companyQuery } from "./lib/builders";
+import { companyFacts } from "./lib/cleaners/records";
 import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments, standingProblem } from "./lib/dispatch/facts";
 import { jobApprovals } from "./lib/dispatch/workflow";
 import { checkSend, type PolicyCode } from "./lib/messaging/policy";
 import { sendablePhone } from "./lib/messaging/provider";
+import { readOnce } from "./lib/readOnce";
 
 const DAY = 86_400_000;
 export const READINESS_DAYS = 14;
@@ -37,60 +39,56 @@ export const upcoming = companyQuery({
     const to = from + Math.min(Math.max(Math.floor(args.days ?? READINESS_DAYS), 1), 30) * DAY;
     const jobs = (await jobsBetween(ctx, from, to)).filter((job) => job.status === "scheduled");
     const found = new Map<ReasonCode, { jobId: Id<"jobs">; startsAt: number; customer: string | null; detail: string | null }[]>();
-    const names = new Map<string, string | null>();
-    const customerOf = async (id: Id<"customers">) => {
-      if (!names.has(id)) names.set(id, (await ctx.db.get(id))?.name ?? null);
-      return names.get(id) ?? null;
-    };
-    const cleaners = new Map<string, Doc<"cleaners"> | null>();
-    const cleanerOf = async (id: Id<"cleaners">) => {
-      if (!cleaners.has(id)) cleaners.set(id, await ctx.db.get(id));
-      return cleaners.get(id) ?? null;
-    };
-    const reach = new Map<string, string | null>();
-    let texting: string | null = null;
-    /** Why this cleaner can't be texted, or null. A reason that stops every text is kept for the company instead. */
-    const unreachable = async (cleaner: Doc<"cleaners">): Promise<string | null> => {
-      if (reach.has(cleaner._id)) return reach.get(cleaner._id)!;
+    const once = readOnce(ctx);
+    // What the company asks of its cleaners is read once for everyone, not again for each of their visits.
+    const known = { company: ctx.company, facts: await companyFacts(ctx, ctx.company) };
+    type Reach = { /** Why this cleaner can't be texted, or null. */ why: string | null; /** A reason that stops every text, said once for the company. */ all: string | null };
+    const askReach = async (cleaner: Doc<"cleaners">): Promise<Reach> => {
       const phone = sendablePhone(cleaner.phone);
-      let why: string | null = null;
-      if (!phone) why = cleaner.phone ? "their number isn't valid" : "no number on file";
-      else {
-        const answer = await checkSend(ctx, { companyId: ctx.companyId, channel: "sms", to: phone, recipient: { kind: "cleaner", id: cleaner._id }, category: "operational", origin: "manual", now: args.asOf });
-        if (!answer.ok && ABOUT_THEM.includes(answer.code)) why = answer.code === "suppressed" ? "they asked not to be texted" : "no recorded agreement to work texts";
-        else if (!answer.ok && answer.code !== "quiet_hours") texting ??= answer.words;
-      }
-      reach.set(cleaner._id, why);
-      return why;
+      if (!phone) return { why: cleaner.phone ? "their number isn't valid" : "no number on file", all: null };
+      const answer = await checkSend(ctx, { companyId: ctx.companyId, channel: "sms", to: phone, recipient: { kind: "cleaner", id: cleaner._id }, category: "operational", origin: "manual", now: args.asOf });
+      if (answer.ok || answer.code === "quiet_hours") return { why: null, all: null };
+      if (!ABOUT_THEM.includes(answer.code)) return { why: null, all: answer.words };
+      return { why: answer.code === "suppressed" ? "they asked not to be texted" : "no recorded agreement to work texts", all: null };
+    };
+    // Asked once for each cleaner, however many of these visits are theirs.
+    const reach = new Map<string, Promise<Reach>>();
+    const reachOf = (cleaner: Doc<"cleaners">) => {
+      const asked = reach.get(cleaner._id) ?? askReach(cleaner);
+      reach.set(cleaner._id, asked);
+      return asked;
     };
 
-    let ready = 0;
-    let held = 0;
-    for (const job of jobs) {
+    // Side by side: one after another, each visit waits for the last and two busy weeks take seconds.
+    const checked = await Promise.all(jobs.map(async (job) => {
       const reasons: [ReasonCode, string | null][] = [];
+      let stops: string | null = null;
       const rows = await jobAssignments(ctx, job);
       const crew = rows.filter((row) => row.status === "accepted");
       const staff = staffing(job, rows);
       const isHeld = job.migration?.held === true;
-      if (isHeld) {
-        held += 1;
-        reasons.push(["held_import", null]);
-      }
+      if (isHeld) reasons.push(["held_import", null]);
       if (crew.length === 0) reasons.push(["no_cleaner", staff.offersOut ? `${staff.offersOut} asked, no answer yet` : null]);
       else if (staff.open > 0) reasons.push(["short_crew", `${staff.accepted} of ${staff.required} accepted`]);
       for (const row of crew) {
-        const cleaner = await cleanerOf(row.cleanerId);
+        const cleaner = await once.db.get(row.cleanerId);
         if (!cleaner) continue;
-        const problem = await standingProblem(ctx, job, cleaner);
+        const problem = await standingProblem(ctx, job, cleaner, known);
         if (problem) reasons.push(["cleaner_not_ready", `${cleaner.name} ${problem}`]);
-        const why = await unreachable(cleaner);
+        const { why, all } = await reachOf(cleaner);
         if (why) reasons.push(["no_contact", `${cleaner.name}: ${why}`]);
+        stops ??= all;
       }
       if ((await jobApprovals(ctx, job)).some((row) => row.status === "pending")) reasons.push(["approval", null]);
-      if (reasons.length === 0) ready += 1;
-      const customer = await customerOf(job.customerId);
+      return { job, reasons, isHeld, stops, customer: (await once.db.get(job.customerId))?.name ?? null };
+    }));
+    let texting: string | null = null;
+    for (const { job, reasons, stops, customer } of checked) {
+      texting ??= stops;
       for (const [code, detail] of reasons) found.set(code, [...(found.get(code) ?? []), { jobId: job._id, startsAt: job.startsAt, customer, detail }]);
     }
+    const ready = checked.filter((row) => row.reasons.length === 0).length;
+    const held = checked.filter((row) => row.isHeld).length;
     if (!texting && ctx.company.pausedAgents.includes("dispatch")) texting = "Dispatch is paused, so it texts nobody until you resume it.";
     const truncated = jobs.length >= 200;
     return {

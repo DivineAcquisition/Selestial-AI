@@ -46,7 +46,18 @@ const LATE = /\b(late|running behind|behind schedule|delayed|eta|traffic|stuck)\
 /** Having left. On its own it says nothing about being late. */
 const ON_WAY = /\b(on (my|the|our) way|omw|en route|heading (there|over|out)|(just )?left (now|home|the last)|leaving now|be there in|(m|min|mins|minutes?|h|hrs?|hours?) (away|out))\b/i;
 const NOT_YET = /\b(not|haven'?t|hasn'?t|isn'?t|aren'?t|don'?t|won'?t)\b/i;
-const COMING = /^\s*(yes|yep|yeah|y|sure|ok(ay)?|confirm(ed)?|still (coming|good|on)|i'?ll be there|i will be there|will be there|see you (then|tomorrow))\b[^?]{0,40}$/i;
+const COMING = /^\s*(yes|yep|yeah|yup|y|sure|ok(ay)?|confirm(ed)?|(i'?m |i am |we'?re )?(still )?(coming|good|on)|(i'?ll |i will |will )?be there|see you (then|tomorrow))\b/i;
+/**
+ * What may stand beside "yes" or "on my way" without changing it. Anything else in the text ("ok but my car broke down",
+ * "yes if my sitter comes", "Maria is on the way", "on my way to urgent care") is for a person: recorded as a yes, nobody
+ * would read it.
+ */
+const COURTESY = "hi|hey|hello|good (?:morning|afternoon|evening)|morning|thanks|thank you|thx|ty|sorry|please|sir|ma'am|see you(?: all)?(?: there| then| soon| tomorrow| today)?|no problem|sounds good|perfect|great|yes|yep|yeah|yup|sure(?: thing)?|ok(?:ay)?";
+const TO_THE_JOB = "(?: (?:to|for) (?:you|there|(?:the|my|your|this|our) (?:next )?(?:job|house|home|place|site|visit|client|customer|client's|customer's|property|office)))?";
+const ONLY_COMING = new RegExp(`\\b(?:${COURTESY}|y|confirm(?:ed|ing)?|absolutely|definitely|of course|for sure|all good|(?:(?:i|we)(?:'?ll| will) |will )?(?:still )?be there|(?:(?:i'?m|i am|we'?re|we are) )?(?:still )?(?:coming|good(?: to go)?|on)(?: for (?:it|that|tomorrow|today))?|tomorrow|today)\\b`, "gi");
+const ONLY_ON_WAY = new RegExp(`\\b(?:${COURTESY}|(?:i'?m |i am |im |we'?re |we are |just |now |already |currently )*(?:on (?:my|the|our) way(?: over)?|omw|en route|heading (?:there|over|out)|leaving)(?: now| already| right now)?(?: from (?:home|my house|the last (?:job|one|house|client)))?${TO_THE_JOB}|(?:i |we |i'?ve |we'?ve )?(?:just |already )?left(?: now| home| my house| the last (?:job|one|house|client|visit))(?: now)?|(?:i |we |i'?ll |we'?ll |will |should |i should |gonna |going to )*be there|(?:i'?m |i am |im |we'?re |we are )?(?:in |about |around |approx(?:imately)? |like |maybe |another |~)*\\d{1,3}(?:\\.\\d)?(?: ?(?:to|-) ?\\d{1,3})? ?(?:m|mins?|minutes?|h|hrs?|hours?)?(?: and)?(?: away| out)?|in|and|so|eta|now|soon|shortly|there|just)\\b`, "gi");
+/** Whether the text says this and nothing else. A question is never an answer. */
+const saysOnly = (text: string, words: RegExp) => !/[\p{L}\p{N}?]/u.test(text.replace(/\s+/g, " ").replace(words, " "));
 const MINUTES = /\b(\d{1,3})\s*(m|min|mins|minute|minutes)\b/i;
 const HOURS = /\b(\d(?:\.\d)?)\s*(h|hr|hrs|hour|hours)\b/i;
 /** Any word of not coming. On its own it only means the text is not a plain "late" or "yes". */
@@ -62,6 +73,8 @@ const I_AM_OUT = /\b(?:i'?m|i am|feeling|calling in|call in|i got|i woke up)\s+(
 const STILL_COMING = /\b(?:still (?:come|coming|be there|make it|going|can|do|work)|i'?ll be there|i will be there|be there (?:in|by|at|soon)|on my way|omw|if|unless|might|maybe|may not|should i|do i)\b/i;
 /** The text is about someone else: "the client says she's running late". */
 const SOMEONE_ELSE = /\b(?:she|he|they|client|customer|homeowner|tenant|partner|teammate)(?:'s|'re| is| are| was| can'?t| cannot| won'?t| will| says?| said| has| wants?)\b/i;
+/** Somebody named: "Maria is running 20 min late". The ride or the bus being late reads the same, and is a person's to sort out. */
+const NAMED_LATE = /\b[a-z]{2,} (?:is|was|will be) (?:running |going to be |gonna be |about |stuck |\d{1,3} ?(?:m|mins?|minutes?) )*(?:late|behind|delayed|stuck)\b/i;
 /** Late words that say the opposite: "not running late", "be there 10 min early". */
 const NOT_LATE = /\b(?:not|won'?t be|no longer)\s+(?:running |going to be |gonna be |be )?(?:late|behind)\b|\bearly\b/i;
 const straight = (text: string) => text.replace(/[\u2018\u2019\u02bc]/g, "'");
@@ -132,7 +145,7 @@ export const rulesReplyModel: ReplyModel = {
     const out = I_CANNOT.test(text) || I_AM_OUT.test(text);
     // "Running 20 min late, my kid is sick" is late, not absent.
     if (LATE.test(text) && !out) {
-      if (SOMEONE_ELSE.test(text) || NOT_LATE.test(text)) return unclear("Mentions being late, but it may not be about them.");
+      if (SOMEONE_ELSE.test(text) || NAMED_LATE.test(text) || NOT_LATE.test(text)) return unclear("Mentions being late, but it may not be about them.");
       const eta = etaFrom(text);
       if (now.length !== 1) return unclear(now.length === 0 ? "Says they are late, but they are not on a visit today." : "Says they are late, but they are on more than one visit.");
       if (eta === null) return unclear("Says they are late but gives no one clear time.");
@@ -145,6 +158,7 @@ export const rulesReplyModel: ReplyModel = {
       // "Be there 15 min early", "ran 45 min behind, be there in 20": they have left, but when they arrive is a person's to read.
       if (eta === null ? EVERY_TIME_ONCE.test(text) : NOT_LATE.test(text)) return unclear("Says they are on the way but gives no one clear time.");
       if (NOT_YET.test(text)) return unclear("Mentions being on the way, but it is not clear that they have left.");
+      if (!saysOnly(text, ONLY_ON_WAY)) return unclear("Mentions being on the way, and says something else too.");
       if (now.length !== 1) return unclear(now.length === 0 ? "Says they are on the way, but they have no visit around now." : "Says they are on the way, but it is not clear to which visit.");
       if (namesAnotherDay(text, now[0])) return unclear("Mentions being on the way, but names another day.");
       return { intent: "on_the_way", ref: now[0].ref, etaMinutes: eta, clear: true, reason: eta === null ? "Says they are on the way." : `Says they are on the way, about ${eta} minutes out.`, reader: "rules" };
@@ -159,6 +173,7 @@ export const rulesReplyModel: ReplyModel = {
     }
     // Asked to say they are still coming, with nothing else open to say yes to.
     if (COMING.test(text) && asked.length > 0) {
+      if (!saysOnly(text, ONLY_COMING)) return unclear("Starts with a yes, and says something else too.");
       if (asked.length === 1 && offers.length === 0) return { intent: "confirm_attendance", ref: asked[0].ref, etaMinutes: null, clear: true, reason: "Says they are still coming.", reader: "rules" };
       return unclear(offers.length > 0 ? "Says yes, but it could be about the open offer or the visit they were asked to reconfirm." : "Says yes, but they were asked about more than one visit.");
     }

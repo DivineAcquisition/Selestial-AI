@@ -332,6 +332,41 @@ describe("growth", () => {
     });
   });
 
+  it("hands another contact's message to a person: an AI answer would go to the main contact", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const prospectId = await contact(admin, { phone: "+15125550141", consentSms: true });
+    await admin.mutation(api.growth.addStakeholder, { prospectId, name: "Rosa", phone: "+15125550177" });
+    await t.mutation(internal.inbound.sms, { to: GROWTH_NUMBER, from: "(512) 555-0177", body: "Does it work with QuickBooks?", receivedAt: NOW });
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query("growthAiRuns").collect()).toEqual([]);
+      expect((await ctx.db.query("prospectTasks").collect()).map((task) => task.title)).toEqual(["Answer Rosa's text"]);
+    });
+    const thread = await admin.query(api.growthInbox.thread, { prospectId });
+    expect(thread!.messages.map((m) => m.other)).toEqual(["Rosa"]);
+  });
+
+  it("keeps a newer message waiting when the AI decides an older one needs no answer", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    await contact(admin, { phone: "+15125550141", consentSms: true });
+    const text = (body: string, receivedAt: number) => t.mutation(internal.inbound.sms, { to: GROWTH_NUMBER, from: "(512) 555-0141", body, receivedAt });
+    await text("Thanks!", NOW);
+    const [first] = await t.run((ctx) => ctx.db.query("growthAiRuns").collect());
+    await t.run((ctx) => ctx.db.patch(first._id, { createdAt: NOW - 60_000 }));
+    await t.mutation(internal.growthAi.finish, { runId: first._id, decision: "no_action", channel: "sms", rules: [], references: [] });
+    expect((await t.run((ctx) => ctx.db.query("growthConversations").first()))!.needsReply).toBe(true);
+  });
+
+  it("keeps the note typed for somebody already on record", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const prospectId = await contact(admin, { email: "lena@example.com" });
+    const again = await admin.mutation(api.growth.create, { email: "lena@example.com", name: "Lena", source: "referral", note: "Met at the Austin expo" });
+    expect(again).toEqual({ prospectId, duplicate: true });
+    expect((await t.run((ctx) => ctx.db.query("prospectNotes").collect())).map((n) => n.body)).toContain("Met at the Austin expo");
+  });
+
   it("holds every automated message while a person has the conversation", async () => {
     const t = start();
     const admin = await staffMember(t, ADMIN, "admin");

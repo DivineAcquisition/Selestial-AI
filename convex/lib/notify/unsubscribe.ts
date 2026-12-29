@@ -52,14 +52,30 @@ export async function unsubscribeFor(messageId: string): Promise<{ pageUrl: stri
   };
 }
 
-/** The notice a token names, or null for anything else: a wrong signature, another kind of message. */
-export async function noticeForToken(ctx: Pick<QueryCtx, "db">, token: string): Promise<Doc<"messages"> | null> {
+/** What a token was signed for, or null when its signature isn't ours. */
+async function signedFor(token: string): Promise<string | null> {
   const key = secret();
   if (!key || token.length > 200) return null;
   const dot = token.indexOf(".");
   if (dot <= 0) return null;
   const raw = token.slice(0, dot);
-  if (!same(token.slice(dot + 1), await sign(raw, key))) return null;
+  return same(token.slice(dot + 1), await sign(raw, key)) ? raw : null;
+}
+
+/** Product news (convex/lib/releases) uses the same two doors, signed for its own row under a prefix no message id has. */
+const NEWS = "rn-";
+export const unsubscribeFromNews = (deliveryId: string) => unsubscribeFor(`${NEWS}${deliveryId}`);
+
+export async function newsForToken(ctx: Pick<QueryCtx, "db">, token: string): Promise<Doc<"releaseDeliveries"> | null> {
+  const raw = await signedFor(token);
+  const id = raw?.startsWith(NEWS) ? ctx.db.normalizeId("releaseDeliveries", raw.slice(NEWS.length)) : null;
+  return id ? await ctx.db.get(id) : null;
+}
+
+/** The notice a token names, or null for anything else: a wrong signature, another kind of message. */
+export async function noticeForToken(ctx: Pick<QueryCtx, "db">, token: string): Promise<Doc<"messages"> | null> {
+  const raw = await signedFor(token);
+  if (!raw) return null;
   const id = ctx.db.normalizeId("messages", raw);
   const message = id ? await ctx.db.get(id) : null;
   return message && message.purpose === "member_notice" && message.memberId && message.notice ? message : null;

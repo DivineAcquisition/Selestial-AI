@@ -321,15 +321,17 @@ async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L:
 async function onPaidInvoice(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<Doc<"bookingSessions">> {
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   const paid = payment?.status === "succeeded" ? await ctx.db.get(payment.invoiceId) : null;
-  if (!paid || paid.bookingSessionId !== session._id || paid.status !== "void" || paid.voided?.by || paid.totals.paidCents - paid.totals.refundedCents <= 0) return session;
+  if (!paid || paid.bookingSessionId !== session._id || paid.voided?.by || paid.totals.paidCents - paid.totals.refundedCents <= 0) return session;
   if (session.invoiceId && session.invoiceId !== paid._id) {
     await closeUnpaidCheckout(ctx, session, `The customer had already paid for this booking on ${paid.number ?? "another invoice"}.`);
     // One with money of its own stays: two payments for one booking are a person's to settle (payments.ts paidTwice).
     if ((await ctx.db.get(session.invoiceId))?.status !== "void") return session;
   }
-  await ctx.db.patch(paid._id, { status: "open", voided: undefined, updatedAt: Date.now() });
-  await recompute(ctx, paid._id);
-  await ctx.db.patch(session._id, { invoiceId: paid._id });
+  if (paid.status === "void") {
+    await ctx.db.patch(paid._id, { status: "open", voided: undefined, updatedAt: Date.now() });
+    await recompute(ctx, paid._id);
+  }
+  if (session.invoiceId !== paid._id) await ctx.db.patch(session._id, { invoiceId: paid._id });
   return (await ctx.db.get(session._id))!;
 }
 

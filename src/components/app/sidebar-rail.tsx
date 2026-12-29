@@ -20,7 +20,7 @@ import { agentPortrait } from "@/components/app/agent";
 import { useOptionalCompany } from "@/components/app/company";
 import { isLocked, lockLabel, useUpgrade, type AgentAccess } from "@/components/app/billing/entitlements";
 import { useHelp } from "@/components/app/help/context";
-import { BadgeCount, badgeWords, companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption, type CompanyRow } from "@/components/app/sidebar-parts";
+import { BadgeCount, badgeWords, companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NEWS_WORDS, NewsDot, NotBuilt, overviewOf, type BusinessOption, type CompanyRow } from "@/components/app/sidebar-parts";
 import { LogoMark } from "@/components/brand/logo";
 import { Check, Lock } from "@/components/icons";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
@@ -75,7 +75,7 @@ function FlyoutLink({ href, label, on, badge, agent }: { href: string | null; la
   );
 }
 
-function RailItem({ item, on, badge, onOpen, expanded, launcher }: { item: NavItem; on: boolean; badge?: Badge | null; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
+function RailItem({ item, on, badge, news, onOpen, expanded, launcher }: { item: NavItem; on: boolean; badge?: Badge | null; news?: string | null; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
   const Icon = ITEM_ICON[item.id];
   const href = hrefFor(item);
   if (href === null) return null;
@@ -90,14 +90,14 @@ function RailItem({ item, on, badge, onOpen, expanded, launcher }: { item: NavIt
             onOpen();
           }
         }}
-        aria-label={badge ? `${item.label}. ${badgeWords(badge)}` : item.label}
+        aria-label={badge ? `${item.label}. ${badgeWords(badge)}` : news ? `${item.label}. ${news}` : item.label}
         aria-current={on ? "page" : undefined}
         aria-expanded={onOpen ? Boolean(expanded) : undefined}
         aria-controls={onOpen ? "help-support" : undefined}
         className={cn("relative", cell, on || expanded ? current : linked, ring)}
       >
         <Icon className={cn("size-[18px]", on && "text-state-selected-ink")} aria-hidden />
-        {badge ? <BadgeCount badge={badge} /> : null}
+        {badge ? <BadgeCount badge={badge} /> : news ? <NewsDot words="" className="absolute top-1.5 right-1.5" /> : null}
       </Link>
     </Tooltip>
   );
@@ -257,6 +257,7 @@ export function SidebarRail({
   facts,
   agentAccess,
   helpAttention,
+  helpNews,
   scroller,
 }: {
   company: string;
@@ -271,6 +272,7 @@ export function SidebarRail({
   facts?: SidebarFacts;
   agentAccess?: AgentAccess[] | "loading";
   helpAttention: number;
+  helpNews: boolean;
   scroller: React.RefObject<HTMLDivElement | null>;
 }) {
   const limited = useOptionalCompany()?.limited;
@@ -311,9 +313,9 @@ export function SidebarRail({
             {built(footer).map((item) => (
               <li key={item.id}>
                 {item.id === "help" && help ? (
-                  <RailItem item={item} on={active.item === item.id} badge={helpBadge} onOpen={() => (help.open ? help.closeHelp() : help.openHelp())} expanded={help.open} launcher={help.launcher as React.Ref<HTMLAnchorElement>} />
+                  <RailItem item={item} on={active.item === item.id} badge={helpBadge} news={helpNews ? NEWS_WORDS : null} onOpen={() => (help.open ? help.closeHelp() : help.openHelp())} expanded={help.open} launcher={help.launcher as React.Ref<HTMLAnchorElement>} />
                 ) : (
-                  <RailItem item={item} on={active.item === item.id} badge={item.id === "help" ? helpBadge : null} />
+                  <RailItem item={item} on={active.item === item.id} badge={item.id === "help" ? helpBadge : null} news={item.id === "help" && helpNews ? NEWS_WORDS : null} />
                 )}
               </li>
             ))}

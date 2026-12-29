@@ -127,11 +127,13 @@ export const expireOne = internalMutation({
  * where it left off rather than waiting for the next run.
  */
 export const expireDue = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args): Promise<number> => {
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const page = await ctx.db
       .query("assignments")
-      .withIndex("by_status_respondBy", (q) => q.eq("status", "offered").lt("respondBy", Date.now()))
+      .withIndex("by_status_respondBy", (q) => q.eq("status", "offered").lt("respondBy", now))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
     const [first, ...rest] = page.page;
     if (first) {
@@ -143,7 +145,7 @@ export const expireDue = internalMutation({
       }
     }
     for (const assignment of rest) await ctx.scheduler.runAfter(0, internal.assignments.expireOne, { assignmentId: assignment._id });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.assignments.expireDue, { cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.assignments.expireDue, { cursor: page.continueCursor, now });
     return page.page.length;
   },
 });

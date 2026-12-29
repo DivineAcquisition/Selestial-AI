@@ -35,6 +35,7 @@ import { summarize, type Summary } from "./lib/field/states";
 import { summarize as summarizeTime } from "./lib/field/time";
 import { enqueueQualityRun } from "./lib/quality/runs";
 import { careLinkUrl, issueCareLink, revokeCareLink } from "./lib/retention/links";
+import { readOnce } from "./lib/readOnce";
 import { retentionSettings } from "./lib/retention/settings";
 import { isManager } from "./lib/roles";
 import { businessSettingsOf, coverageConfig } from "./lib/settings/business";
@@ -96,12 +97,13 @@ export const day = companyQuery({
     const all = await jobsBetween(ctx, args.from, args.to);
     const config = coverageConfig(businessSettingsOf(ctx.company));
     const seesMoney = isManager(ctx.role);
-    const visits = [];
-    for (const job of all) {
-      const row = await liveRow(ctx, job, now);
-      const field = await visitFacts(ctx, { company: ctx.company, job, row, coverage: config, now, seesMoney });
-      visits.push({ ...row, cancelled: job.status === "cancelled", field });
-    }
+    const once = readOnce(ctx);
+    // Side by side: one after another, each visit waits for the last and a busy day takes seconds.
+    const visits = await Promise.all(all.map(async (job) => {
+      const row = await liveRow(once, job, now);
+      const field = await visitFacts(once, { company: ctx.company, job, row, coverage: config, now, seesMoney });
+      return { ...row, cancelled: job.status === "cancelled", field };
+    }));
     const crews = await teams(ctx);
     const summary: Summary = summarize(visits.map((v) => ({ execution: v.field.dims.execution, openPlaces: v.openPlaces, quality: v.field.dims.quality.state, attention: v.field.attention })));
     const areas = new Map<string, { id: string; label: string; count: number }>();
