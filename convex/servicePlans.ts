@@ -215,7 +215,11 @@ export const start = managerMutation({
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     if (plan.state !== "setup") throw userError("Only a plan being set up can be started.");
     const today = dayOf(Date.now(), ctx.company.timezone);
-    await ctx.db.patch(plan._id, { state: "active", startsOn: plan.startsOn < today ? today : plan.startsOn, revision: plan.revision + 1, updatedAt: Date.now() });
+    const startsOn = plan.startsOn < today ? today : plan.startsOn;
+    // A month's fee runs from the day the service does. The dates that passed while it was set up were never billed, and
+    // the next one was up to a month away: the visits until then belonged to no month and could not be invoiced either.
+    const billing = plan.billing?.kind === "monthly" ? { billing: { ...plan.billing, nextOn: startsOn, anchorDay: dayOfMonth(startsOn) } } : {};
+    await ctx.db.patch(plan._id, { state: "active", startsOn, ...billing, revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.started", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId } });
     return bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
   },

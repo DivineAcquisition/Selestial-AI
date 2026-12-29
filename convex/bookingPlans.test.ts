@@ -399,6 +399,35 @@ describe("a month's fee", () => {
     expect((await records(t, c.companyId)).invoices).toMatchObject([{ status: "draft", totals: { totalCents: 30000 } }]);
     await expect(c.as.query(api.servicePlans.preview, { ...input, cadence: "every_7_days" })).rejects.toThrow("every 14 days");
   });
+
+  it("bills the first month of a plan that was set up first and started later, from the day it starts", async () => {
+    const { t, c } = await shop(flatSpec());
+    const key = await alsoOffer(c, packageSpec());
+    const { customerId, propertyId, serviceId } = await t.run(async (ctx) => {
+      const customerId = await ctx.db.insert("customers", { companyId: c.companyId, name: "Pat Lane", kind: "home", status: "active", createdAt: Date.now() });
+      const propertyId = await ctx.db.insert("properties", { companyId: c.companyId, customerId, address: { line1: "5 Elm St", city: "Boston", region: "MA", postalCode: "02108" }, kind: "home", status: "active", createdAt: Date.now() });
+      return { customerId, propertyId, serviceId: (await ctx.db.query("services").collect()).find((s) => s.key === key)!._id };
+    });
+    const { planId } = await c.as.mutation(api.servicePlans.create, { companyId: c.companyId, propertyId, serviceId, customerId, kind: "recurring", cadence: "every_14_days", startsOn: "2027-03-08", startTime: "10:00", arrivalWindowMinutes: 30, quoteInput: {}, start: false });
+    const daily = async (day: string) => {
+      vi.setSystemTime(Date.parse(`${day}T18:00:00Z`));
+      await t.mutation(internal.servicePlans.billMonths, {});
+      await soon(t);
+    };
+    const billed = async () => (await records(t, c.companyId)).invoices.map((i) => i.servicePlan?.month?.from);
+    // The first day comes and goes with nobody starting it: no service, no bill.
+    await daily("2027-03-08");
+    expect(await billed()).toEqual([]);
+    vi.setSystemTime(Date.parse("2027-03-20T18:00:00Z"));
+    await c.as.mutation(api.servicePlans.start, { companyId: c.companyId, planId, expectedRevision: (await plans(t))[0]!.revision });
+    expect((await visits(t, c))[0]!.planDate).toBe("2027-03-20");
+    await daily("2027-03-21");
+    expect(await billed()).toEqual(["2027-03-20"]);
+    await daily("2027-04-08");
+    expect(await billed()).toEqual(["2027-03-20"]);
+    await daily("2027-04-20");
+    expect(await billed()).toEqual(["2027-03-20", "2027-04-20"]);
+  });
 });
 
 async function expectRefusal(promise: Promise<unknown>): Promise<string> {
