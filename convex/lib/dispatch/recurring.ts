@@ -5,7 +5,8 @@
  *   Dates      the cadence's own calendar dates at the site's clock time, daylight saving included
  *   Who        cleaners ready for work with their requirements met at that date, the skills, the area, their weekly hours
  *              and date changes, time away, the Calendar's and Jobber's time, and no visit within the travel time
- *   Taken      crew other visits still need and customers' live holds at the same time are taken away first
+ *   Taken      crew other visits still need at the same time, where one of these cleaners could go, and customers' live holds are
+ *              taken away first
  *   Not known  a date whose records could not be read whole, or with nobody's hours on file, is "unverified", never "free"
  *
  * It is what the records say at one moment. Nothing is held, offered or booked, and a cleaner who is free has not accepted
@@ -41,7 +42,14 @@ const DAY = 24 * 60 * MINUTE;
 export const MAX_VISITS = 16;
 export const MAX_WEEKDAYS = 3;
 const MAX_CLEANERS = 60;
-const VISITS_PER_DATE = 60;
+/**
+ * Visits read around one date, and in the whole check: a few hundred a day for a few dates, fewer when many dates are asked. A
+ * date with more than that is said to be not confirmed. (At 60, a company with ninety visits a day never got an answer.)
+ */
+const VISITS_PER_DATE = 400;
+const VISITS_PER_CHECK = 4000;
+const LEAST_PER_DATE = 60;
+const HOLDS_PER_DATE = 60;
 
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -50,8 +58,11 @@ const RULES = { ...DISPATCH_RULES, pay: false };
 
 type Around = { held: Map<string, Span[]>; promised: number; cut: boolean };
 
-/** The visits and holds near one occurrence: who is on them, and the crew they still need. */
-async function around(ctx: Ctx, company: Doc<"companies">, span: Span, bufferMinutes: number, now: number): Promise<Around> {
+/**
+ * The visits and holds near one occurrence: who is on them, and the crew they still need. `mayGo`: whether anyone who could do
+ * the visit asked about could also do this one. If nobody could, whoever goes there is not taken from here.
+ */
+async function around(ctx: Ctx, company: Doc<"companies">, span: Span, bufferMinutes: number, now: number, most: number, mayGo: (postalCode: string, skills: readonly string[]) => boolean): Promise<Around> {
   const buffer = bufferMinutes * MINUTE;
   const padded = { startsAt: span.startsAt - buffer, endsAt: span.endsAt + buffer };
   const held = new Map<string, Span[]>();
@@ -63,8 +74,8 @@ async function around(ctx: Ctx, company: Doc<"companies">, span: Span, bufferMin
       .query("jobs")
       .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", status).gte("startsAt", span.startsAt - DAY).lt("startsAt", padded.endsAt))
       .order("desc")
-      .take(VISITS_PER_DATE);
-    if (rows.length === VISITS_PER_DATE) cut = true;
+      .take(most);
+    if (rows.length === most) cut = true;
     for (const job of rows) {
       const own = { startsAt: job.startsAt, endsAt: job.endsAt };
       if (!overlaps(own, padded)) continue;
@@ -74,18 +85,21 @@ async function around(ctx: Ctx, company: Doc<"companies">, span: Span, bufferMin
         .take(30);
       const active = assignments.filter((row) => ACTIVE_ASSIGNMENT.includes(row.status));
       for (const row of active) held.set(row.cleanerId, [...(held.get(row.cleanerId) ?? []), own]);
-      promised += Math.max(0, (job.requiredCrew ?? 1) - active.length);
+      const missing = Math.max(0, (job.requiredCrew ?? 1) - active.length);
+      if (!missing) continue;
+      const property = await ctx.db.get(job.propertyId);
+      if (!property || mayGo(normalizePostalCode(property.address.postalCode), job.requiredSkills)) promised += missing;
     }
   }
   const online = await ctx.db
     .query("bookingHolds")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", span.startsAt - DAY).lt("startsAt", padded.endsAt))
-    .take(VISITS_PER_DATE);
+    .take(HOLDS_PER_DATE);
   const sales = await ctx.db
     .query("capacityHolds")
     .withIndex("by_company_day_status", (q) => q.eq("companyId", company._id).eq("day", localParts(span.startsAt, company.timezone).day).eq("status", "held"))
-    .take(VISITS_PER_DATE);
-  if (online.length === VISITS_PER_DATE || sales.length === VISITS_PER_DATE) cut = true;
+    .take(HOLDS_PER_DATE);
+  if (online.length === HOLDS_PER_DATE || sales.length === HOLDS_PER_DATE) cut = true;
   for (const hold of [...online, ...sales]) if (hold.expiresAt > now && overlaps(hold, padded)) promised += hold.crew;
   return { held, promised, cut };
 }
@@ -168,6 +182,10 @@ export async function recurringCoverage(ctx: Ctx, company: Doc<"companies">, ask
   // Someone the team read left out could be free, so a short date there is not known to be short.
   const teamCut = able.length > cleaners.length || ready.length === MAX_CLEANERS * 5;
 
+  const areas = able.map((row) => ({ skills: row.skills, areas: new Set(row.serviceAreas.map(normalizePostalCode)) }));
+  const mayGo = (postalCode: string, skills: readonly string[]) => areas.some((row) => row.areas.has(postalCode) && skills.every((skill) => row.skills.includes(skill)));
+  const perDate = Math.min(VISITS_PER_DATE, Math.max(LEAST_PER_DATE, Math.floor(VISITS_PER_CHECK / all.length)));
+
   const options: CoverageOption[] = [];
   for (const { weekday, dates } of byDay) {
     const out: CoverageDate[] = [];
@@ -191,7 +209,7 @@ export async function recurringCoverage(ctx: Ctx, company: Doc<"companies">, ask
         out.push(row("closed", "This time has already passed."));
         continue;
       }
-      const near = await around(ctx, company, span, buffer, now);
+      const near = await around(ctx, company, span, buffer, now, perDate, mayGo);
       const job: JobFacts = { span, requiredSkills: ask.skills, postalCode: postal, timezone: company.timezone, travelBufferMinutes: buffer };
       const free: { id: string; name: string }[] = [];
       const conflicts: { name: string; reason: string }[] = [];
