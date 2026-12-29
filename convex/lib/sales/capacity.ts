@@ -2,8 +2,9 @@
  * Capacity: can the company take this visit at this time, and holding it while a booking waits.
  *
  * A slot fits when enough ready cleaners are free for the whole visit after subtracting the crew already
- * promised in the same hours: visits still waiting for cleaners, and other bookings' active holds. The
- * check and the hold are written in one Convex transaction, so two people booking the last crew at the
+ * promised in the same hours: visits still waiting for cleaners, other bookings' active holds, and the times
+ * customers are holding on the booking page (lib/booking/capacity.ts, which counts the holds made here the same
+ * way). The check and the hold are written in one Convex transaction, so two people booking the last crew at the
  * same moment cannot both get it: one transaction is retried, sees the other's hold, and is refused.
  *
  * A hold is a reservation of crew for a span, not an assignment: no cleaner is told or promised anything.
@@ -39,6 +40,8 @@ export type CapacityAnswer = {
 };
 
 const HOLD_MINUTES_DEFAULT = 60 * 24;
+/** The visits and the holds one check reads around a time, of each kind: far past what one company has in a day. */
+const NEAR_READ = 1000;
 
 /**
  * The place a visit is for, when known: only cleaners Dispatch would ask for it count as free, the ones who work in
@@ -101,15 +104,15 @@ async function checkCrew(
   }
   const freeCleaners = open.length;
 
-  // Crew still owed to visits in overlapping hours that are not fully staffed.
-  const dayStart = startOfLocalDay(span.startsAt, tz);
+  // Crew still owed to visits in overlapping hours that are not fully staffed. Only visits still ahead are read, so a
+  // busy day's cancelled and finished ones never crowd one out.
   const jobs = await ctx.db
     .query("jobs")
-    .withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", dayStart - 12 * 3_600_000).lt("startsAt", span.endsAt))
-    .take(300);
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "scheduled").gte("startsAt", span.startsAt - 24 * 3_600_000).lt("startsAt", span.endsAt))
+    .take(NEAR_READ);
   let promised = 0;
   for (const job of jobs) {
-    if (job.status !== "scheduled" || job.endsAt <= span.startsAt || job.startsAt >= span.endsAt) continue;
+    if (job.endsAt <= span.startsAt) continue;
     const assignments = await ctx.db
       .query("assignments")
       .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
@@ -132,14 +135,20 @@ async function checkCrew(
   return { state: "full", freeCleaners, promised, crew, why, blockers: [why] };
 }
 
+/** Crew other bookings hold in these hours, taken by the office or Sales, or by a customer on the booking page. */
 async function heldCrew(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, span: { startsAt: number; endsAt: number }, ignoreBooking?: Id<"bookings">): Promise<number> {
-  const day = localParts(span.startsAt, company.timezone).day;
-  const holds = await ctx.db
-    .query("capacityHolds")
-    .withIndex("by_company_day_status", (q) => q.eq("companyId", company._id).eq("day", day).eq("status", "held"))
-    .take(200);
   const now = Date.now();
-  return holds.filter((h) => h.bookingId !== ignoreBooking && h.expiresAt > now && h.startsAt < span.endsAt && span.startsAt < h.endsAt).reduce((sum, h) => sum + h.crew, 0);
+  // By when they start, not by the day: one that began before midnight can still be running.
+  const from = span.startsAt - 24 * 3_600_000;
+  const office = await ctx.db
+    .query("capacityHolds")
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from).lt("startsAt", span.endsAt))
+    .take(NEAR_READ);
+  const online = await ctx.db
+    .query("bookingHolds")
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from).lt("startsAt", span.endsAt))
+    .take(NEAR_READ);
+  return [...office.filter((h) => h.bookingId !== ignoreBooking), ...online].filter((h) => h.expiresAt > now && span.startsAt < h.endsAt).reduce((sum, h) => sum + h.crew, 0);
 }
 
 /**
@@ -178,6 +187,15 @@ export async function releaseHolds(ctx: MutationCtx, companyId: Id<"companies">,
     .withIndex("by_company_booking", (q) => q.eq("companyId", companyId).eq("bookingId", bookingId))
     .take(20);
   for (const hold of holds) if (hold.status === "held") await ctx.db.patch(hold._id, { status: to });
+}
+
+/**
+ * Keeps a confirmed booking's crew until its visit is on the schedule (bookings.ts handoff): between the two there is no
+ * visit yet to count, and the time was sold to someone else.
+ */
+export async function keepHold(ctx: MutationCtx, companyId: Id<"companies">, bookingId: Id<"bookings">, startsAt: number): Promise<void> {
+  const hold = await liveHold(ctx, companyId, bookingId);
+  if (hold) await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, Math.min(Date.now() + HOLD_MINUTES_DEFAULT * 60_000, startsAt)) });
 }
 
 /** A live hold for the booking, or null if it lapsed or was released. */

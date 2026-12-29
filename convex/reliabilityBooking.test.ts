@@ -1,0 +1,153 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * Reliability pass, from the first inquiry to the booked visit. A crew is sold once whichever door the booking comes through,
+ * and what one part of Sales promised is what the next part keeps. Each test failed before its repair. Stripe, Square, texts
+ * and email are fakes: nothing leaves the machine.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, giveDetails, records, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
+import { NOW, refusal, start, type T } from "../tests/harness";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { localInstant } from "./lib/sales/cadence";
+
+const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+const TZ = "America/Chicago";
+const HOUR = 60 * 60 * 1000;
+const TUESDAY = "2027-03-02";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  for (const [name, value] of Object.entries(BOOKING_ENV)) process.env[name] = value;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  for (const name of [...Object.keys(BOOKING_ENV), "EMAIL_PROVIDER", "MESSAGING_PROVIDER"]) delete process.env[name];
+});
+
+/** An office booking's draft for the company's own clean, on the seeded Tuesday unless told otherwise. */
+async function officeDraft(c: BookingCompany, minute: number, body: Record<string, unknown> = {}, options: { date?: string; postalCode?: string } = {}) {
+  const customerId = await c.as.mutation(api.customers.create, { companyId: c.companyId, name: "Office Client", kind: "home", email: "office-client@example.com" });
+  const propertyId = await c.as.mutation(api.properties.create, { companyId: c.companyId, customerId, kind: "home", address: { ...ADDRESS, line1: "9 Park St", postalCode: options.postalCode ?? "02108" } });
+  const draftId = await c.as.mutation(api.sales.startDraft, { companyId: c.companyId, mode: "booking", customerId, propertyId, bookingKind: "one_time" });
+  const { revision } = await c.as.mutation(api.sales.saveDraft, { companyId: c.companyId, draftId, revision: 0, body: { service: { key: c.serviceKey, input: { bedrooms: 2, bathrooms: 1 } }, schedule: { date: options.date ?? TUESDAY, arrivalMinute: minute, windowMinutes: 60 }, payment: { policy: "after_service" }, ...body } });
+  return { draftId, revision, propertyId, customerId };
+}
+const request = (c: BookingCompany, draft: { draftId: Id<"salesDrafts">; revision: number }) => c.as.mutation(api.bookings.request, { companyId: c.companyId, draftId: draft.draftId, revision: draft.revision, sendLinks: false });
+
+/** A customer on the booking page who has chosen the clean and not yet a time. */
+async function onThePage(t: T, c: BookingCompany, visitor: string) {
+  const token = await startBooking(t, c, "02108", visitor);
+  await t.mutation(api.bookingSessions.setContact, { token, firstName: "Dana", lastName: "Whitfield", email: `${visitor}@example.com`, phone: "(617) 555-0199", textOk: false });
+  await t.mutation(api.bookingSessions.setHome, { token, bedrooms: 2, bathrooms: 1, halfBaths: 0 });
+  await t.mutation(api.bookingSessions.selectService, { token, serviceKey: c.serviceKey, addOns: [], answers: {} });
+  return token;
+}
+const open = async (t: T, token: string, date = TUESDAY) => (await t.query(api.bookingSessions.slots, { token, date }))!.filter((slot) => slot.available).map((slot) => slot.label);
+
+describe("one crew, sold through every door", () => {
+  // Before the repair the two kinds of hold never saw each other: both bookings were confirmed for the one cleaner.
+  it("does not let the office book the last crew while a customer holds it on the booking page", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const token = await startBooking(t, c);
+    await toAccepted(t, c, token);
+    expect((await see(t, token)).schedule!.startsAt).toBe(localInstant(TUESDAY, 8 * 60, TZ));
+    const draft = await officeDraft(c, 8 * 60);
+    const day = await c.as.query(api.salesTimes.day, { companyId: c.companyId, draftId: draft.draftId, date: TUESDAY });
+    expect(day.ready && day.slots.find((slot) => slot.minute === 8 * 60)?.state).toBe("full");
+    expect(await refusal(request(c, draft))).toMatch(/No cleaners are free/);
+    await giveDetails(t, token);
+    expect(await t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
+    await settle(t);
+    expect((await records(t, c.companyId)).jobs).toHaveLength(1);
+  }, 60_000);
+
+  it("does not sell a time on the booking page while an office booking holds it for its deposit, and sells it again once that ends", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const { bookingId } = await request(c, await officeDraft(c, 9 * 60, { payment: { policy: "deposit", depositCents: 5000 } }));
+    const token = await onThePage(t, c, "visitor-1");
+    expect(await open(t, token)).not.toContain("9:00 AM");
+    expect(await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: localInstant(TUESDAY, 9 * 60, TZ) })).toMatchObject({ ok: false, why: "That time was just taken. Please choose another." });
+    await c.as.mutation(api.bookings.cancel, { companyId: c.companyId, bookingId, reason: "Changed their mind" });
+    expect(await open(t, token)).toContain("9:00 AM");
+  }, 60_000);
+
+  // Before the repair the hold ended when the booking was confirmed and the visit was made a step later, so the time was sold in between.
+  it("keeps a confirmed booking's crew until its visit is on the schedule", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const { bookingId } = await request(c, await officeDraft(c, 9 * 60));
+    const booking = await t.run((ctx) => ctx.db.get(bookingId));
+    expect([booking?.status, booking?.handoff.state]).toEqual(["confirmed", "pending"]);
+    expect(await refusal(request(c, await officeDraft(c, 9 * 60)))).toMatch(/No cleaners are free/);
+    const token = await onThePage(t, c, "visitor-1");
+    expect(await open(t, token)).not.toContain("9:00 AM");
+    await settle(t);
+    expect((await records(t, c.companyId)).jobs).toHaveLength(1);
+    const holds = await t.run((ctx) => ctx.db.query("capacityHolds").collect());
+    expect(holds.map((hold) => hold.status)).toEqual(["consumed"]);
+  }, 60_000);
+
+  // Before the repair the office's check read only holds filed under the new visit's own calendar day.
+  it("counts a hold that began before midnight for a visit after it", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const cleanerId = (await t.run((ctx) => ctx.db.query("cleaners").first()))!._id;
+    await c.as.mutation(api.availability.setWeek, { companyId: c.companyId, cleanerId, windows: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 0, endMinute: 1440 })) });
+    const { bookingId } = await request(c, await officeDraft(c, 23 * 60, { payment: { policy: "deposit", depositCents: 5000 } }));
+    const held = (await t.run((ctx) => ctx.db.get(bookingId)))!.slot;
+    expect(held.endsAt).toBeGreaterThan(localInstant("2027-03-03", 30, TZ));
+    expect(await refusal(request(c, await officeDraft(c, 0, {}, { date: "2027-03-03" })))).toMatch(/No cleaners are free/);
+  }, 60_000);
+
+  // Before the repair the first 300 visits of the day were read, whatever had become of them.
+  it("counts a visit still waiting for its cleaner however many others that day were cancelled", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const waiting = await officeDraft(c, 9 * 60);
+    await t.run(async (ctx) => {
+      const visit = { companyId: c.companyId, customerId: waiting.customerId, propertyId: waiting.propertyId, serviceType: "standard", scope: "Standard clean", requiredSkills: [], createdAt: NOW };
+      for (let i = 0; i < 300; i += 1) await ctx.db.insert("jobs", { ...visit, startsAt: localInstant(TUESDAY, 0, TZ) + i * 60_000, endsAt: localInstant(TUESDAY, 60, TZ) + i * 60_000, status: "cancelled" });
+      await ctx.db.insert("jobs", { ...visit, startsAt: localInstant(TUESDAY, 9 * 60, TZ), endsAt: localInstant(TUESDAY, 11 * 60, TZ), status: "scheduled" });
+    });
+    expect(await refusal(request(c, waiting))).toMatch(/No cleaners are free/);
+  }, 60_000);
+
+  it.each([2, 5, 20])("gives the last crew to one of %i people who ask at the same moment, on the page, in the office and by moving a booking", async (count) => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const at = localInstant(TUESDAY, 9 * 60, TZ);
+    const asks: (() => Promise<unknown>)[] = [];
+    for (let i = 0; i < count; i += 1) {
+      if (i % 3 === 0) {
+        const token = await onThePage(t, c, `visitor-${i}`);
+        asks.push(async () => { const answer = await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: at }); if (!("ok" in answer) || !answer.ok) throw new Error("taken"); });
+      } else if (i % 3 === 1) {
+        const draft = await officeDraft(c, 9 * 60, { payment: { policy: "deposit", depositCents: 5000 } });
+        asks.push(() => request(c, draft));
+      } else {
+        // Booked as a proposed time, so it holds nothing until the office sets one.
+        const { bookingId } = await request(c, await officeDraft(c, 13 * 60, { schedule: { date: TUESDAY, arrivalMinute: 13 * 60, windowMinutes: 60, proposed: true } }));
+        asks.push(() => c.as.mutation(api.bookings.setTime, { companyId: c.companyId, bookingId, startsAt: at }));
+      }
+    }
+    const answers = await Promise.allSettled(asks.map((ask) => ask()));
+    expect(answers.filter((answer) => answer.status === "fulfilled")).toHaveLength(1);
+    await settle(t);
+    // Whoever has it, it is held or booked once.
+    const crew = await t.run(async (ctx) => {
+      const now = Date.now();
+      const over = (row: { startsAt: number; endsAt: number }) => row.startsAt < at + 2 * HOUR && at < row.endsAt;
+      const office = (await ctx.db.query("capacityHolds").collect()).filter((row) => row.status === "held" && row.expiresAt > now && over(row));
+      const online = (await ctx.db.query("bookingHolds").collect()).filter((row) => row.status === "held" && row.expiresAt > now && over(row));
+      const visits = (await ctx.db.query("jobs").collect()).filter((row) => row.status === "scheduled" && over(row));
+      return [...office, ...online].reduce((sum, row) => sum + row.crew, 0) + visits.length;
+    });
+    expect(crew).toBeLessThanOrEqual(1);
+  }, 120_000);
+});

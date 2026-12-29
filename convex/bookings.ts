@@ -34,7 +34,7 @@ import { payToken, payUrl } from "./lib/finance/payLinks";
 import { agreementGate, signedAtCurrentVersion } from "./lib/booking/agreementGate";
 import { isManager, isOwner } from "./lib/roles";
 import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence";
-import { checkCapacity, expireHolds, holdCapacity, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
+import { checkCapacity, expireHolds, holdCapacity, keepHold, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
 import type { DraftBody } from "./lib/sales/draft";
 import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
@@ -365,7 +365,7 @@ async function refreshStatus(ctx: MutationCtx, bookingId: Id<"bookings">, by?: A
 
 async function confirm(ctx: MutationCtx, booking: Doc<"bookings">, actor: Actor) {
   const now = Date.now();
-  await releaseHolds(ctx, booking.companyId, booking._id, "consumed");
+  await keepHold(ctx, booking.companyId, booking._id, booking.slot.startsAt);
   await ctx.db.patch(booking._id, {
     status: "confirmed",
     problem: undefined,
@@ -444,6 +444,8 @@ export const handoff = internalMutation({
           if (invoice && !invoice.jobId) await ctx.db.patch(invoice._id, { jobId: first.jobId });
         }
       }
+      // The visit holds the crew from here.
+      await releaseHolds(ctx, booking.companyId, booking._id, "consumed");
       await ctx.db.patch(booking._id, { handoff: { state: "done", attempts }, updatedAt: Date.now() });
       await setMilestoneSystem(ctx, booking, "service_activated");
       const customer = (await ctx.db.get(booking.customerId))!;

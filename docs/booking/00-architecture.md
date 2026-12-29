@@ -101,7 +101,9 @@ the 100-form limit, and are restored from Archived forms below it.
    a condition that needs a walkthrough, a size above the custom-quote size, a custom-quote service, a
    recurring schedule or a package sends a request instead: nothing is reserved or charged.
 4. **Time.** Slots come from ready cleaners' weekly windows minus time off, exceptions, active
-   assignments, open crew on existing jobs and live holds. Choosing one acquires a hold inside the
+   assignments, open crew on existing jobs and live holds: the ones taken here (`bookingHolds`) and the ones the office
+   and the Sales agent take for their bookings (`capacityHolds`), and theirs count these the same way
+   (`lib/sales/capacity.ts`). Choosing one acquires a hold inside the
    mutation that re-checks supply; a second visitor at the same moment is refused. Holds expire (15
    minutes by default, 20 while a payment is in flight and at most two hours in all, 24 hours once paid while the
    customer adds details) and are swept every five minutes. A company

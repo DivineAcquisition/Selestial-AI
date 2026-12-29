@@ -5,7 +5,8 @@
  * counts for a time when they are ready for work, have the service's skills, work in the postal code,
  * said they can work then, are not off, and hold no offer or job within the travel buffer of it. From
  * those cleaners, the crew still needed by other visits and by other customers' holds at the same time,
- * or within the travel buffer of it, is taken away. A time is offered only when the service's whole crew
+ * or within the travel buffer of it, is taken away: the holds taken here, and the ones the office and the Sales
+ * agent take for their bookings (lib/sales/capacity.ts). A time is offered only when the service's whole crew
  * is left.
  *
  * Kept apart on purpose: the customer's preferred date, a time that is available, a time this session
@@ -39,7 +40,7 @@ export const CALENDAR_VISIT_READ = 2000;
 export const FALLBACK_HOURS: WeeklyWindow[] = [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 8 * 60, endMinute: 18 * 60 }));
 
 export type CleanerSupply = { id: Id<"cleaners">; skills: string[]; areas: string[]; windows: WeeklyWindow[]; off: Span[]; busy: Span[] };
-export type Demand = { span: Span; crew: number; holdId?: Id<"bookingHolds"> };
+export type Demand = { span: Span; crew: number; holdId?: Id<"bookingHolds"> | Id<"capacityHolds"> };
 
 /** `through`, when a read was cut short: where what was read ends. Nothing reaching past it is offered. */
 export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string; through?: number;
@@ -101,6 +102,13 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
   for (const hold of holds) {
     if (hold.status === "held" && hold.expiresAt > now) demand.push({ span: { startsAt: hold.startsAt, endsAt: hold.endsAt }, crew: hold.crew, holdId: hold._id });
   }
+  // The times the office and the Sales agent hold for bookings that still wait for a payment or a signature.
+  const office = await ctx.db
+    .query("capacityHolds")
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from - DAY).lt("startsAt", to + buffer))
+    .take(limit);
+  if (office.length === limit) through = Math.min(through, office[office.length - 1]!.startsAt);
+  for (const hold of office) if (hold.expiresAt > now) demand.push({ span: { startsAt: hold.startsAt, endsAt: hold.endsAt }, crew: hold.crew, holdId: hold._id });
   const cleaners: CleanerSupply[] = [];
   for (const cleaner of ready) {
     const windows = await ctx.db
@@ -161,7 +169,7 @@ export function occupied(startsAt: number, need: Pick<Need, "elapsedMinutes" | "
 
 /** How many cleaners are left for this span once other visits and holds take theirs. `except` leaves this session's own holds out. */
 export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"bookingHolds"> | readonly Id<"bookingHolds">[]): number {
-  const own = new Set<Id<"bookingHolds">>(except === undefined ? [] : typeof except === "string" ? [except] : except);
+  const own = new Set<string>(except === undefined ? [] : typeof except === "string" ? [except] : except);
   const buffer = supply.bufferMinutes * MINUTE;
   const padded = { startsAt: span.startsAt - buffer, endsAt: span.endsAt + buffer };
   // Past where a read was cut short, what is booked is unknown: a full day was shown as open there (platform review P3-066).

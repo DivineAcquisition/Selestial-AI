@@ -299,6 +299,8 @@ export const salesTables = {
     createdAt: v.number(),
   })
     .index("by_company_day_status", ["companyId", "day", "status"])
+    // Live holds by when they start: both the office's check and the booking page's read them (lib/sales/capacity.ts, lib/booking/capacity.ts).
+    .index("by_company_status_start", ["companyId", "status", "startsAt"])
     .index("by_status_expires", ["status", "expiresAt"])
     .index("by_company_booking", ["companyId", "bookingId"]),
 
