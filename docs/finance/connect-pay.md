@@ -58,7 +58,7 @@ Prices were read on December 29, 2026. Look again if Stripe changes them, and ch
 
 | Name | What it is |
 | --- | --- |
-| `CONNECT_PAY_KEY` | A secret or restricted key of a Stripe account used **only** for contractor pay. A live one is refused if it belongs to the same Stripe account as `STRIPE_SECRET_KEY`, or if that can't be told. In test mode the two may be the same |
+| `CONNECT_PAY_KEY` | A secret or restricted key of a Stripe account used **only** for contractor pay. A live one is refused if it belongs to the same Stripe account as `STRIPE_SECRET_KEY`. In test mode the two may be the same. A key that doesn't say which account it belongs to is always refused |
 | `CONNECT_PAY_COMPANIES` | The company IDs it is open to, separated by commas. Unset: nobody |
 | `CONNECT_PAY_SEND` | `test` or `live`, matching the key. Unset (the default) stops every charge, payment and return at once. Reading carries on |
 | `CONNECT_PAY_LIVE_URL` | The exact URL of the one deployment that may use real money. A test key is refused there and on the production backend, and a live key everywhere else |
@@ -77,6 +77,8 @@ Use a restricted key. From Stripe's permissions reference, for the calls in `str
 | None | Everything else, payouts above all |
 
 This list hasn't been tried with a real restricted key yet. Try it in the new account's own sandbox first.
+
+**Changing the key.** Another key of the **same** Stripe account can replace it at any time. A key of **another** account can't: every connected bank and contractor account lives in the first one and would have to be set up again. Never change accounts while a run is between approved and done. If it happens, each run waits, because it remembers which account it was charged in (`sameSetup`), nothing is asked of the other one, and staff get the "isn't moving" incident. Put the right key back and it carries on by itself.
 
 ## The Stripe account
 
@@ -106,7 +108,7 @@ What that means for the account that owns the key:
 | --- | --- |
 | A bank took back contractor pay after it was paid | Agree with the company how it settles. Then run `connectPay:settleOwed` with the company, the exact cents and the evidence. It moves no money and opens the company to new runs |
 | A company's money wasn't returned | Look at the charge's refunds in Stripe. If none is there, and the charge wasn't disputed, return it by hand and tell the company. Then run `connectPay:settleReturn` with the run, the exact cents and the evidence |
-| A contractor pay run isn't moving | Check `CONNECT_PAY_SEND` and `CONNECT_PAY_KEY` are still set, and Stripe's status. Then search PaymentIntents for `metadata.selestial_run` with the run's ID. Selestial carries on by itself once Stripe answers |
+| A contractor pay run isn't moving | Check `CONNECT_PAY_SEND` and `CONNECT_PAY_KEY` are still set, that the key is still one of the same Stripe account, and Stripe's status. Then search PaymentIntents for `metadata.selestial_run` with the run's ID. Selestial carries on by itself once Stripe answers |
 
 A company can't be deleted while a run is unfinished or it owes money. Neither can be waived.
 
