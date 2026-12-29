@@ -21,7 +21,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { plural } from "./shared";
 
-type Row = { name: string; website?: string; email?: string; contactName?: string; title?: string; phone?: string; street?: string; city?: string; state?: string; postalCode?: string; employees?: string };
+type Row = { name: string; website?: string; email?: string; contactName?: string; title?: string; phone?: string; street?: string; city?: string; state?: string; postalCode?: string; employees?: string; optedOut?: string };
 type Key = keyof Row;
 
 const COLUMNS: { key: Key; guesses: string[] }[] = [
@@ -35,7 +35,8 @@ const COLUMNS: { key: Key; guesses: string[] }[] = [
   { key: "city", guesses: ["city", "town"] },
   { key: "state", guesses: ["state", "province", "region"] },
   { key: "postalCode", guesses: ["zip", "zip code", "postal code", "postcode"] },
-  { key: "employees", guesses: ["employees", "employee count", "size", "headcount"] },
+  { key: "employees", guesses: ["employees", "employee count", "size", "headcount", "# employees", "number of employees", "company size", "employee range"] },
+  { key: "optedOut", guesses: ["unsubscribed", "unsubscribe", "opted out", "opt out", "opt-out", "email opt out", "email opt-out", "do not contact", "do not email", "dnc"] },
 ];
 
 function mapColumns(header: string[]): Partial<Record<Key, number>> {
@@ -52,11 +53,14 @@ function mapColumns(header: string[]): Partial<Record<Key, number>> {
   return out;
 }
 
-function rowsOf(table: string[][]): { rows: Row[]; problem: string | null } {
+export function rowsOf(table: string[][]): { rows: Row[]; problem: string | null } {
   const [header, ...body] = table;
   if (!header) return { rows: [], problem: "The file is empty." };
   const map = mapColumns(header);
   if (map.name === undefined) return { rows: [], problem: "No business name column was found. Name a column “Business name” or “Company”." };
+  // A contact's name in two columns, as most exports have it.
+  const lower = header.map((h) => h.trim().toLowerCase());
+  const names = map.contactName === undefined ? [["first name", "first"], ["last name", "last", "surname"]].map((guesses) => guesses.map((g) => lower.indexOf(g)).find((i) => i >= 0)).filter((i) => i !== undefined) : [];
   const rows: Row[] = [];
   for (const cells of body) {
     if (!cells.some((cell) => cell.trim())) continue;
@@ -65,6 +69,8 @@ function rowsOf(table: string[][]): { rows: Row[]; problem: string | null } {
       const value = (cells[index] ?? "").trim();
       if (value) row[key] = value;
     }
+    const contact = names.map((i) => (cells[i] ?? "").trim()).filter(Boolean).join(" ");
+    if (contact) row.contactName = contact;
     rows.push(row);
   }
   return { rows, problem: rows.length ? null : "The file has a header but no rows." };

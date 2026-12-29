@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { company, person, refusal, start, type T, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { mapRow, suggestMapping, validateRow } from "./lib/growth/importer";
 import { checkSend } from "./lib/growth/outbound";
 import { triggerJourneys } from "./lib/growth/records";
 import { upsertProspect } from "./lib/prospects/records";
@@ -155,6 +156,37 @@ describe("growth", () => {
       // The duplicate was skipped, and the existing record kept as it was.
       expect((await ctx.db.get(existing))!.consent.sms).toBe("unknown");
     });
+  });
+
+  it("keeps an opt-out an imported file states, on a new contact and on one already here", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const lena = await contact(admin, { email: "lena@example.com" });
+    const omar = await contact(admin, { email: "omar@example.com" });
+    for (const id of [lena, omar]) await t.run((ctx) => ctx.db.patch(id, { consent: { email: "granted", sms: "unknown" } }));
+    const csv = ["First Name,Last Name,Email opt-in,Email", "Ana,Reyes,Unsubscribed,ana@example.com", "Bo,Lee,no,bo@example.com", "Cy,Park,,cy@example.com", "Lena,Ortiz,opted out,lena@example.com", "Omar,Diaz,no,omar@example.com"].join("\n");
+    const importId = await admin.mutation(api.growthImports.upload, { name: "Old list", csv, source: "facebook_group" });
+    const mapping = (await admin.query(api.growthImports.get, { importId }))!.mapping;
+    expect(mapping).toEqual({ "First Name": "name", "Last Name": "lastName", "Email opt-in": "emailConsent", Email: "email" });
+    await admin.mutation(api.growthImports.review, { importId, mapping, duplicatePolicy: "skip" });
+    await admin.mutation(api.growthImports.commit, { importId });
+    await settle(t);
+    const all = await t.run((ctx) => ctx.db.query("prospects").collect());
+    expect(Object.fromEntries(all.map((p) => [p.email, p.consent.email]))).toEqual({ "ana@example.com": "revoked", "bo@example.com": "revoked", "cy@example.com": "unknown", "lena@example.com": "revoked", "omar@example.com": "granted" });
+    expect(all.find((p) => p.email === "ana@example.com")!.name).toBe("Ana Reyes");
+    // Nothing is sent to an address whose owner opted out.
+    expect((await t.run((ctx) => ctx.db.query("growthSuppressions").collect())).map((row) => row.address).sort()).toEqual(["ana@example.com", "bo@example.com", "lena@example.com"]);
+  });
+
+  it("reads a list's names, team sizes and columns as they are written", () => {
+    expect(mapRow(["First", "Last", "E"], ["Maria", "Lopez", "m@example.com"], { First: "name", Last: "lastName", E: "email" })).toEqual({ name: "Maria Lopez", email: "m@example.com" });
+    const size = (teamSize: string) => validateRow({ name: "A", email: "a@example.com", teamSize }).teamSize;
+    expect(["5-10", "1,200", "10+", "about 7 cleaners", "five"].map(size)).toEqual([8, 1200, 10, 7, null]);
+    expect(suggestMapping(["Email Consent", "Email Address", "Full Name", "Surname"])).toEqual({ "Email Consent": "emailConsent", "Email Address": "email", "Full Name": "name", Surname: "lastName" });
+    expect(suggestMapping(["Email opt-out", "Email"])).toEqual({ "Email opt-out": "optedOut", Email: "email" });
+    const left = (optedOut: string) => validateRow({ name: "A", email: "a@example.com", emailConsent: "yes", optedOut });
+    expect(left("yes")).toMatchObject({ emailRefused: "opted_out", smsRefused: "opted_out", emailClaimed: false });
+    expect(left("no")).toMatchObject({ emailRefused: null, emailClaimed: true });
   });
 
   it("merges duplicates with an audit, keeps the most restrictive consent, and never messages the merged record", async () => {
