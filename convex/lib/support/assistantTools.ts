@@ -481,7 +481,7 @@ async function pendingApprovals(input: ToolInput, raw: Record<string, unknown>):
 
 const STATE_TONE: Record<StateTone, Tone> = { neutral: "neutral", progress: "working", good: "good", warning: "attention", bad: "problem" };
 /** Not the company's outgoing work: sign-in codes, and Selestial's notices to the company's own members. */
-const HIDDEN_PURPOSES = new Set<Doc<"messages">["purpose"]>(["verification_code", "member_notice"]);
+const HIDDEN_PURPOSES = new Set<Doc<"messages">["purpose"]>(["verification_code", "booking_code", "member_notice"]);
 
 async function recipientName(ctx: Ctx, companyId: Doc<"companies">["_id"], row: Doc<"messages">, cache: Map<string, string>): Promise<string> {
   if (row.about?.label) return row.about.label.slice(0, 80);

@@ -200,6 +200,8 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
     services: data.services,
     settings: data.settings as BuilderData["settings"],
     inherited: data.inherited,
+    offers: data.offers,
+    url: data.experience.status === "published" ? data.url : null,
     canEdit,
     sizeCards: liveView?.size.area?.kind === "cards" ? [...liveView.size.area.cards.map((c) => ({ key: c.key, label: c.label })), ...(liveView.size.area.customQuoteFrom !== null ? [{ key: `area-${liveView.size.area.customQuoteFrom}-custom`, label: `${liveView.size.area.customQuoteFrom.toLocaleString()}+ (custom quote)` }] : [])] : [],
   };
@@ -367,7 +369,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-[1.5rem] border border-border bg-card p-5", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the checklist, the link to copy and the results stay usable to read. */}
           {selected === "checklist" ? (
-            <Checklist items={data.items} onPayment={() => select("behavior")} />
+            <Checklist items={data.items} onPayment={() => select("behavior")} onCard={select} />
           ) : selected === "share" ? (
             <Share url={data.url} handle={data.settings.handle} status={data.experience.status} brandColor={data.settings.profile.brandColor} />
           ) : selected === "results" ? (
@@ -443,7 +445,7 @@ function NameField({ experienceId, name, disabled }: { experienceId: Id<"booking
   );
 }
 
-function Checklist({ items, onPayment }: { items: { severity: "blocker" | "warning"; message: string; field?: string; link: { href: string; label: string } | null }[]; onPayment: () => void }) {
+function Checklist({ items, onPayment, onCard }: { items: { severity: "blocker" | "warning"; message: string; field?: string; link: { href: string; label: string } | null }[]; onPayment: () => void; onCard: (id: string) => void }) {
   const blockers = items.filter((i) => i.severity === "blocker");
   const warnings = items.filter((i) => i.severity === "warning");
   return (
@@ -469,6 +471,11 @@ function Checklist({ items, onPayment }: { items: { severity: "blocker" | "warni
           ) : item.field === "behavior.paymentPolicyId" ? (
             <button type="button" onClick={onPayment} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
               Choose how customers pay
+            </button>
+          ) : null}
+          {item.field?.startsWith("service:") || item.field?.startsWith("pair:") ? (
+            <button type="button" onClick={() => onCard(item.field!)} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
+              {item.field.startsWith("pair:") ? "Open the offer" : "Open its card"}
             </button>
           ) : null}
         </div>
@@ -539,6 +546,39 @@ function Share({ url, handle, status, brandColor }: { url: string | null; handle
   );
 }
 
+const OFFER_WORDS: Record<string, string> = { service: "One visit", two_visits: "Two visits", plan_visits: "Plan paid by the visit", plan_month: "Plan paid by the month" };
+
+/** A small table: what in the first column, counts after it. */
+function Counts({ title, heads, rows }: { title: string; heads: string[]; rows: (string | number)[][] }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium text-strong">{title}</p>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted-foreground">
+            {heads.map((head, i) => (
+              <th key={head} className={cn("py-1 font-medium", i > 0 && "text-right")}>
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row[0]} className="border-t border-border">
+              {row.map((cell, i) => (
+                <td key={i} className={i > 0 ? "py-1.5 text-right tabular-nums" : "py-1.5 text-strong"}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Results({ experienceId }: { experienceId: Id<"bookingExperiences"> }) {
   const { companyId } = useCompany();
   const [days, setDays] = useState(30);
@@ -582,35 +622,27 @@ function Results({ experienceId }: { experienceId: Id<"bookingExperiences"> }) {
             })}
           </ol>
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            {[["Requests", data.requests], ["Signed", data.signed], ["Recovered", data.recovered], ["Booked value", `$${(data.revenueCents / 100).toLocaleString()}`]].map(([k, val]) => (
+            {[
+              ["Requests", data.requests],
+              ["Bookings confirmed", data.confirmed],
+              ["Visits in them", data.visits],
+              ["Times held", data.held],
+              ...(data.bundles ? [["Two-visit offers", data.bundles]] : []),
+              ...(data.plans ? [["Plans started", data.plans]] : []),
+              ["Signed", data.signed],
+              ["Recovered", data.recovered],
+              ["Booked value", `$${(data.revenueCents / 100).toLocaleString()}`],
+            ].map(([k, val]) => (
               <div key={String(k)} className="rounded-lg border border-border p-2.5">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
                 <dd className="font-medium tabular-nums text-strong">{val}</dd>
               </div>
             ))}
           </dl>
+          {data.offers.length > 1 ? <Counts title="What they chose" heads={["Offer", "Chosen", "Booked"]} rows={data.offers.map((o) => [OFFER_WORDS[o.kind], o.chosen, o.confirmed])} /> : null}
+          {data.reasons.length ? <Counts title="Why it was a request" heads={["Reason", "Requests"]} rows={data.reasons.map((r) => [r.words, r.count])} /> : null}
           {data.sources.length ? (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-strong">Where they came from</p>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
-                    <th className="py-1 font-medium">Source</th>
-                    <th className="py-1 text-right font-medium">Started</th>
-                    <th className="py-1 text-right font-medium">Booked</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.sources.map((s) => (
-                    <tr key={s.source} className="border-t border-border">
-                      <td className="py-1.5 text-strong">{s.source}</td>
-                      <td className="py-1.5 text-right tabular-nums">{s.started}</td>
-                      <td className="py-1.5 text-right tabular-nums">{s.confirmed}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Counts title="Where they came from" heads={["Source", "Started", "Booked"]} rows={data.sources.map((s) => [s.source, s.started, s.confirmed])} />
           ) : null}
         </>
       )}

@@ -45,6 +45,7 @@ export function billingClassOf(purpose: Purpose): BillingClass {
 export const INCLUDED_WORDS: Partial<Record<Purpose, string>> = {
   compliance_reply: "Answer to STOP, HELP or START (required, included)",
   verification_code: "Sign-in code (included)",
+  booking_code: "Code a customer asked for (included)",
   operator_alert: "Alert to your team (included)",
   member_notice: "Notice to your team from Selestial (included)",
   email_test: "Test email to yourself (included)",

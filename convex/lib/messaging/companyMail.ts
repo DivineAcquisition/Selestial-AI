@@ -22,6 +22,7 @@ export function reasonFor(message: Pick<Doc<"messages">, "purpose" | "applicatio
   if (message.purpose === "booking_recovery") return `You're getting this because you started a booking with ${company} and agreed to its marketing email.`;
   if (message.purpose === "return_offer") return `You're getting this because you've used ${company} before and agreed to its marketing email.`;
   if (message.purpose === "booking_confirmation") return `You're getting this because you booked with ${company}.`;
+  if (message.purpose === "booking_code") return `You're getting this because someone asked to use your credit with ${company}.`;
   if (message.purpose === "booking_request_received") return `You're getting this because you sent ${company} a booking request.`;
   if (message.applicationId) return `You're getting this because you applied to ${company}.`;
   if (message.cleanerId || message.portalLinkId || message.followUpId || message.purpose === "earnings_statement") return `You're getting this because you work with ${company}.`;
