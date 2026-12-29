@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup, WEDNESDAY_10 } from "../tests/careHarness";
 import { dispatchTestEnv, flush, setup as dispatchSetup } from "../tests/dispatchHarness";
-import { dispatchJob, HOUR, JOB_END, JOB_START } from "../tests/harness";
+import { addMember, company, dispatchJob, HOUR, JOB_END, JOB_START, start } from "../tests/harness";
 import { indeedApplication, recruiterTestEnv, setup as recruiterSetup, zipApplication } from "../tests/recruiterHarness";
 import { agentSetup, agentTestEnv, homeSpec, PROSPECT, republish } from "../tests/salesHarness";
 import { studio } from "../tests/workflowHarness";
@@ -362,5 +362,56 @@ describe("a client a company's own workflow has worked with many times", { timeo
     await signal("test:second");
     const open = await s.t.run(async (ctx) => (await ctx.db.query("customWorkflowRuns").collect()).filter((row) => row.workflowId === workflowId && row.status === "active"));
     expect(open).toHaveLength(1);
+  });
+});
+
+describe("work passed on from somebody's own chat with an agent", { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    process.env.AGENT_LLM_PROVIDER = "mock";
+    resetMockAgentLLM();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.AGENT_LLM_PROVIDER;
+  });
+
+  async function chat(script: typeof mockAgentLLM.script) {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
+    const manager = await addMember(t, owner, companyId, "manager-b", "manager");
+    mockAgentLLM.script = script;
+    const { threadId } = await owner.mutation(api.agentChat.send, { companyId, agent: "sales", text: "Can the crew do eight Tuesdays for the Reyes office?" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const said = async () => (await owner.query(api.agentChat.thread, { companyId, threadId }))!.messages.map((row) => `${row.role}: ${row.text}`);
+    return { t, owner, manager, companyId, threadId, said };
+  }
+
+  it("brings the other agent's answer back to the person who asked, and to nobody else", async () => {
+    const s = await chat([
+      { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", task: "Are eight Tuesdays at 6 PM covered for the Reyes office?" } }] },
+      { text: "I asked Dispatch." },
+      { text: "Six are covered. June 9 and June 16 have nobody free at 6 PM." },
+    ]);
+    expect(await s.said()).toEqual(["user: Can the crew do eight Tuesdays for the Reyes office?", "agent: Dispatch: Six are covered. June 9 and June 16 have nobody free at 6 PM."]);
+    const words = "June 9";
+    const seen = JSON.stringify([await s.manager.query(api.agentRuntime.runs, { companyId: s.companyId }), await s.manager.query(api.activity.feed, { companyId: s.companyId })]);
+    expect(seen).not.toContain(words);
+    expect(JSON.stringify(await s.owner.query(api.agentRuntime.runs, { companyId: s.companyId }))).toContain(words);
+  });
+
+  it("says in the same chat when the other agent couldn't do it", async () => {
+    const s = await chat([{ toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", task: "Are eight Tuesdays covered?" } }] }, { text: "I asked Dispatch." }, { error: "The provider is down." }]);
+    expect((await s.said()).at(-1)).toMatch(/^agent: Dispatch couldn't finish: /);
+  });
+
+  it("answers a follow-up in the chat it came from, not in the Updates every manager reads", async () => {
+    const s = await chat([{ toolCalls: [{ name: "follow_up_later", input: { hours: 2, note: "See whether to let Lena go." } }] }, { text: "I'll look again in two hours." }, { toolCalls: [{ name: "remember", input: { scope: "entity", kind: "fact", text: "Asked about Lena." } }] }, { text: "Lena was late twice more. It's your call." }]);
+    expect((await s.said()).at(-1)).toBe("agent: Lena was late twice more. It's your call.");
+    const feeds = await s.t.run(async (ctx) => (await ctx.db.query("agentThreads").collect()).filter((row) => row.kind === "feed"));
+    expect(feeds.map((row) => row.preview ?? "").join()).not.toContain("Lena");
+    const seen = JSON.stringify([await s.manager.query(api.agentRuntime.runs, { companyId: s.companyId }), await s.manager.query(api.activity.feed, { companyId: s.companyId })]);
+    expect(seen).not.toContain("Lena");
   });
 });
