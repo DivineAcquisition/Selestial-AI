@@ -37,8 +37,9 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
   docs: "DOCS_ORIGIN",
   /**
    * The updates host, https://updates.selestial.io: what changed in Selestial, week by week (/updates). Its root shows
-   * every week and /2026-12-28 the week that began that Monday. Without the setting both are still reachable under
-   * /updates on any host. The same name also sends Selestial's email, which needs nothing from this.
+   * every week and /2026-12-28 the week that began that Monday, and it never shows another page of the site. In
+   * production it needs no setting: it is "updates." in front of the public site's name (hostMap). The same name also
+   * sends Selestial's email, which needs nothing from this.
    */
   updates: "UPDATES_ORIGIN",
   /**
@@ -170,6 +171,13 @@ export function hostMap(env: Env): HostMap {
     if (taken.has(host)) continue;
     taken.add(host);
     map[role] = origin;
+  }
+  // The updates page is at its own address whether or not anyone remembered the setting, or wrote it so it can't be read:
+  // left unnamed, the host would show a copy of the main site. Production only, so a preview still shows its own page.
+  const { protocol, hostname, port } = new URL(map.public ?? "http://localhost");
+  if (!map.updates && protocol === "https:" && !port && (!env.VERCEL_ENV || env.VERCEL_ENV === "production")) {
+    const host = `updates.${withoutWww(hostname)}`;
+    if (!taken.has(host)) map.updates = `https://${host}`;
   }
   return map;
 }
@@ -314,7 +322,10 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     if (path === "updates") return safe ? { kind: "redirect", to: `${map.updates}${updatesAddress(at)}${request.search ?? ""}` } : { kind: "not_found", message: "Not found." };
     if (at === "/") return { kind: "rewrite", to: UPDATES_PATH, noindex };
     if (/^\/\d{4}-\d{2}-\d{2}$/.test(at)) return { kind: "rewrite", to: `${UPDATES_PATH}${at}`, noindex };
-    // Guides, sign-in, the workspace and the public site each go to their own host, keeping the path and query.
+    // This host has one thing on it. A page of the main site asked for here is the updates instead; its files (the sitemap,
+    // a link's picture) are still found where they live.
+    if (path === "public" && safe && !at.includes(".") && !at.startsWith("/opengraph-image")) return { kind: "redirect", to: `${map.updates}/` };
+    // Guides, sign-in and the workspace each go to their own host, keeping the path and query.
     return send(path, at);
   }
 

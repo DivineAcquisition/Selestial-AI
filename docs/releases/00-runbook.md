@@ -97,11 +97,11 @@ It is made from the same list, so publishing a note puts it there. Nothing is wr
   email.
 - **Major.** Mark a note `major: true` when it deserves an email of its own. HQ refuses to email anything else as product news.
 
-**Putting it at its address** (once): add `updates.selestial.io` to the Vercel project, add the DNS record Vercel asks for at
-the domain's registrar, and wait until it answers. Then set `UPDATES_ORIGIN=https://updates.selestial.io` on Vercel (Production)
-and on the Convex deployment, and release. Set it last: from then on every other host sends people there. The same name already
-sends Selestial's email, and that needs no change: its records are on names of their own underneath. Until it is set, the page
-is at `/updates` on the public site.
+**Its address needs no setting.** In production the site takes `updates.` in front of its own name for this page
+(`src/lib/hosts.ts`), sends `/updates` on every other host there, and never shows another page of the site on it. The name has to
+be on the Vercel project, with its DNS record; both were done on December 29, 2026. `UPDATES_ORIGIN` is only for using a different
+name: set it last, on Vercel and Convex, once that name answers. The same name also sends Selestial's email, on records of their
+own underneath, so neither gets in the other's way. On a preview the page stays at `/updates`.
 
 ## Who gets an email
 
@@ -142,7 +142,7 @@ what is missing and refuses to turn on before all of it passes.
 
 1. In Resend, use a news address on a sending domain already verified for Selestial, apart from the one notices use. Turn on
    click tracking for it only if you want link counts.
-2. On the Convex deployment set `RELEASE_EMAIL_FROM`, `DOCS_ORIGIN`, `UPDATES_ORIGIN` and `RELEASE_EMAILS`. `RESEND_WEBHOOK_SECRET`,
+2. On the Convex deployment set `RELEASE_EMAIL_FROM`, `DOCS_ORIGIN` and `RELEASE_EMAILS`. `RESEND_WEBHOOK_SECRET`,
    `ACTION_LINK_SECRET`, `APP_ORIGIN` and `SITE_ORIGIN` are used too, and are normally there already.
 3. Make sure the Resend webhook sends delivered, bounced, complained, failed, suppressed and (if tracked) clicked events.
 4. Admins hold `releases.edit` and `releases.approve`. An admin can grant either to a Support person in Admin console › Staff,
