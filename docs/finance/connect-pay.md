@@ -1,0 +1,83 @@
+# Contractor pay over Stripe Connect
+
+An Owner pays independent contractors by bank transfer from **Finance → Team Pay → Pay run**. The company's own bank is charged once for exactly that run, and each contractor is paid from that charge. This is the operator's runbook. The Owner's guide is [connect-pay-owner.md](connect-pay-owner.md), and how the page looks is in [pay-run-page.md](pay-run-page.md).
+
+**It is off everywhere** until the four settings below are set on a deployment. With none of them set, nothing on the page mentions bank transfers.
+
+This replaced Stripe Global Payouts as the way forward on December 29, 2026, by the owner's choice. The Global Payouts code ([company-ach.md](company-ach.md)) is still there, off, and works only for a company an operator has configured. Recurring autopay works only with it: over Connect every run needs an Owner's own approval, because approving is what allows the charge.
+
+## What the owner decided, and what stayed
+
+| Rule | Now |
+| --- | --- |
+| No automatic bank withdrawals | **Changed.** A company's bank may be charged, but only for a run its Owner just approved, for the amount and bank shown |
+| No company money in Selestial's balance | **Changed.** It passes through, in a Stripe account kept only for this |
+| No mixing of companies' money | Kept. Every payment names that company's charge, and Stripe refuses more than is left of it |
+| No taking from contractor pay | Kept. No fee is added or deducted, and pay already sent is never taken back |
+| Nothing says "paid" because Stripe accepted it | Kept. Only the Owner's own confirmation does |
+
+## One run, step by step
+
+| `collection.state` | What is true | What happens next |
+| --- | --- | --- |
+| `ready` | Approved. The bank hasn't been asked | At its time everything is checked again. Any change stops the run and nothing is charged |
+| `asked` | Stripe was asked, and hasn't answered | It is searched for. It is asked again only under the same key, and never after 20 hours |
+| `processing` | On its way from the bank, about 4 business days | Read every few hours |
+| `held` | Cleared | Waits until 9:00 in New York, 2 bank days after the day it cleared, then is read once more |
+| `paying` | Contractors are being paid, one at a time | Before each: the charge still stands, Stripe says they can be paid, nothing about them changed |
+| `returning` | Someone wasn't paid, so their share goes back | One refund to the company's bank |
+| `done` | Finished | The charge is still looked at for 65 days, in case the bank takes it back late |
+| `failed` | The bank refused, or Stripe did. Nobody was paid | All of it is owed again |
+
+If the bank takes the money back **after** contractors were paid, they keep it. The company owes that amount, no new run can start, and staff get a high-severity incident.
+
+## Settings (Convex, per deployment)
+
+| Name | What it is |
+| --- | --- |
+| `CONNECT_PAY_KEY` | A secret or restricted key of a Stripe account used **only** for contractor pay. Refused if it is `STRIPE_SECRET_KEY`. A live one is also refused if it belongs to the same Stripe account, or if that can't be told |
+| `CONNECT_PAY_COMPANIES` | The company IDs it is open to, separated by commas. Unset: nobody |
+| `CONNECT_PAY_SEND` | `test` or `live`, matching the key. Unset (the default) stops every charge, payment and return at once. Reading carries on |
+| `CONNECT_PAY_LIVE_URL` | The exact URL of the one deployment that may use real money. A test key is refused there, and a live key everywhere else |
+| `CONNECT_PAY_MAX_RUN_CENTS` | The most one run can charge. Default $10,000 |
+
+`APP_ORIGIN` is also needed, so Stripe knows where to send people back.
+
+A restricted key needs write access to Customers, Checkout Sessions, PaymentIntents, Refunds, Transfers and Connect accounts, account links and login links, and read access to the rest of those.
+
+## Before any real company
+
+- [ ] **A lawyer** has said whether passing other companies' payroll money through Selestial needs a license, in each state it would be used. Stripe's own licenses may not cover it.
+- [ ] **Stripe** has confirmed in writing that this account may charge a business by ACH and pay its contractors this way, and who files the contractors' 1099s.
+- [ ] A **separate Stripe account** for contractor pay, with Connect and ACH Direct Debit turned on.
+- [ ] Who pays Stripe's fees is decided. Today Selestial does: 0.8% of each charge up to $5, plus Connect's own fees for each contractor paid.
+- [ ] Selestial can cover a run that bounces after contractors are paid, and there is an agreement that lets it collect from the company.
+- [ ] Terms and the privacy notice cover it.
+- [ ] A sandbox run by a person, on Stripe's own pages, from connecting a bank to a contractor seeing the payout.
+
+## When something needs a person
+
+| Staff incident | What to do |
+| --- | --- |
+| A bank took back contractor pay after it was paid | Agree with the company how it settles. Then run `connectPay:settleOwed` with the company, the exact cents and the evidence. It moves no money and opens the company to new runs |
+| A company's money wasn't returned | Look at the charge's refunds in Stripe. If none is there, return it by hand and tell the company |
+| A charge has no answer | Check Stripe's status. Then search PaymentIntents for `metadata.selestial_run` with the run's ID. Selestial links it by itself once Stripe answers |
+
+To stop everything: unset `CONNECT_PAY_SEND`. A run already cleared waits where it is and carries on when it is set again.
+
+Never reverse a contractor's transfer to cover a bounced charge. If someone reverses one in Stripe, Selestial marks that pay as owed again and tells the Owner.
+
+## What was checked, and what wasn't
+
+Checked against **real Stripe test mode** on December 29, 2026, with this code: one $580 charge, a contractor paid $350 from exactly that charge, $230 returned for one paused midway, and no second charge, payment or return when three workers asked again at once. Also: a charge that bounces for too little money, a closed account and an unauthorized debit, and Stripe refusing more than was left of a charge.
+
+`convex/teamPayConnect.test.ts` covers each rule with Stripe replaced. `convex/teamPayConnectFuzz.test.ts` runs it through random failures in random order and checks every dollar; `PAY_FUZZ_RUNS` and `PAY_FUZZ_FROM` widen it. `tests/team-pay/run.mjs` checks the screens.
+
+**Not checked:** a person finishing Stripe's own bank and contractor pages, a dispute after paying (Stripe replaced only), real money, and whether Stripe or the law allows this use.
+
+## Known limits
+
+- Only banks that can be confirmed at once on Stripe's page. Test deposits that take days aren't offered.
+- Only business bank accounts. A personal one can take a charge back for 60 days.
+- Stripe is read on a schedule, not told by a webhook, so a change can take a few hours to show. "Check with Stripe" asks at once.
+- Once Stripe has the pay, the time to reach a contractor's bank is Stripe's.

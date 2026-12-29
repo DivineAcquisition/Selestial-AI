@@ -339,6 +339,44 @@ describe("the bank doesn't pay", () => {
     expect((await s.preview({ who: [s.ana] })).gate).toEqual({ ok: true });
   });
 
+  it("tells Selestial's own team what is out of place, until it is put right", async () => {
+    const { detectorFor } = await import("./lib/operations/detectors");
+    const check = detectorFor("contractor_pay");
+    const s = await connectCompany();
+    const found = () => s.t.run(async (ctx) => (await Promise.all((await check.scan(ctx, Date.now())).map((r) => check.evaluate(ctx, r, Date.now())))).filter((f) => f !== null).map((f) => [f.kind, f.severity]));
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(await found()).toEqual([]);
+    s.stripe.dispute();
+    await later(s.t, 2 * DAY, 6 * HOUR);
+    expect(await found()).toEqual([["contractor_pay_owed", "high"]]);
+    await s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 58000, evidence: "Wire received on March 20, reference 1234" });
+    expect(await found()).toEqual([]);
+  });
+
+  it("tells them when a company's money couldn't be returned, or a charge has no answer", async () => {
+    const { detectorFor } = await import("./lib/operations/detectors");
+    const check = detectorFor("contractor_pay");
+    const s = await connectCompany();
+    const found = () => s.t.run(async (ctx) => (await Promise.all((await check.scan(ctx, Date.now())).map((r) => check.evaluate(ctx, r, Date.now())))).filter((f) => f !== null).map((f) => f.kind));
+    s.stripe.world.before = ({ method, path }) => { if (method === "POST" && path === "payment_intents") throw new TypeError("fetch failed"); };
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await later(s.t, 90 * MIN);
+    expect(await found()).toEqual(["contractor_pay_unanswered"]);
+    s.stripe.world.before = null;
+    await later(s.t, 2 * HOUR, 30 * MIN);
+    expect(await found()).toEqual([]);
+    await s.cancel(batchId);
+    s.stripe.world.next.set("refunds", ["refuse"]);
+    await s.clearAndWait(batchId);
+    await later(s.t, 4 * DAY, 6 * HOUR);
+    expect(await found()).toEqual(["contractor_pay_return_failed"]);
+    expect((await s.runs())[0].run!.collection!.steps.at(-1)!.words).toContain("Selestial has to send it another way");
+  });
+
   it("taken back halfway: whoever was paid keeps it, and the rest is owed again and never sent", async () => {
     const s = await connectCompany();
     const { batchId } = await s.approve();

@@ -32,8 +32,10 @@ function note(name: string, args: unknown) {
 
 // A review answers for what was asked: now, a scheduled time, or paying them yourself.
 w.__answers = {
+  // Bank transfers over Stripe Connect are open only to the companies in the connect sets.
+  "connectPay:setup": { open: false, words: { words: "", next: "" } },
   ...chosen,
-  "payRelease:preview": (args: { route: string; scheduledLocal?: unknown }) => (note("payRelease:preview", args), args.route !== "live_provider" ? chosen.previews.outside : args.scheduledLocal ? chosen.previews.later : chosen.previews.now),
+  "payRelease:preview": (args: { route: string; scheduledLocal?: unknown }) => (note("payRelease:preview", args), args.route !== "live_provider" && args.route !== "connect" ? chosen.previews.outside : args.scheduledLocal ? chosen.previews.later : chosen.previews.now),
   "payAutopay:review": reviewFor,
   "members:list": [{ id: "m1", name: "Owner", role: "owner", status: "active" }],
 };

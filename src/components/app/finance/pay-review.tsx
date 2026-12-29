@@ -22,23 +22,25 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FundingLine, JobLines, PayNote, Sandbox } from "./ach-parts";
+import { ChargeSteps } from "./connect-parts";
 import { useAchRefresh } from "./ach-setup";
 import { addDays, jobs, PayFace, PaySheet, periodWords, quiet, type PayView, type Period } from "./pay-shared";
 
-export type Route = "outside" | "test_provider" | "live_provider";
+export type Route = "outside" | "test_provider" | "live_provider" | "connect";
 export type Chosen = { cleanerId: Id<"cleaners">; name: string };
 
 const HOW: Record<Route, string> = {
+  connect: "Your company's bank is charged once, and each contractor is paid after it clears.",
   live_provider: "Sent from your company's own Stripe balance, now or at a time you choose.",
   outside: "Selestial records each payment as started; you confirm each one when it arrives.",
   test_provider: "Development only. No real money moves.",
 };
 
-export function PayReview({ period, people, routes, methods, start, onSetup, onClose, onDone }: { period: Period; people: Chosen[]; routes: PayView["routes"]; methods: PayView["methods"]; /** Paying one person yourself, where Stripe can't yet. */ start?: Route; onSetup: () => void; onClose: () => void; onDone: () => void }) {
+export function PayReview({ period, people, routes, methods, start, onSetup, onClose, onDone }: { period: Period; people: Chosen[]; routes: PayView["routes"]; methods: PayView["methods"]; /** Paying one person yourself, where Stripe can't yet. */ start?: Route; /** Opens the bank transfer setup. Absent where they aren't open to this company. */ onSetup?: () => void; onClose: () => void; onDone: () => void }) {
   const { companyId, timezone } = useCompany();
   const [asOf] = useState(() => Date.now());
   const [out, setOut] = useState<Id<"cleaners">[]>([]);
-  const [route, setRoute] = useState<Route>(start ?? (routes.live.ok ? "live_provider" : "outside"));
+  const [route, setRoute] = useState<Route>(start ?? (routes.connect.ok ? "connect" : routes.live.ok ? "live_provider" : "outside"));
   const [method, setMethod] = useState<(typeof methods)[number]>("zelle");
   const [later, setLater] = useState(false);
   const today = todayKey(timezone);
@@ -47,7 +49,11 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
   // The confirmation belongs to exactly what was on screen: anything that changes it unchecks it.
   const [consent, setConsent] = useState<string | null>(null);
   const [key] = useState(() => clientKey());
-  const live = route === "live_provider";
+  const connect = route === "connect";
+  const live = route === "live_provider" || connect;
+  /** Where bank transfers can be used, or set up. Where they can't, nothing here mentions them. */
+  const byBank = routes.live.ok || routes.connect.ok;
+  const sandbox = connect ? routes.connectSandbox : routes.sandbox;
   const cleanerIds = people.filter((p) => !out.includes(p.cleanerId)).map((p) => p.cleanerId);
   const preview = useQuery(api.payRelease.preview, { companyId, cleanerIds, ...period, route, asOf, ...(live && later && on && time ? { scheduledLocal: { on, time } } : {}) });
   const confirmed = !!preview && consent === preview.bindsTo;
@@ -56,6 +62,7 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
   const again = useAchRefresh();
   const [done, setDone] = useState<{ recipients: number; totalCents: number; when: string | null } | null>(null);
   const ways: { id: Route; label: string }[] = [
+    ...(routes.connect.ok ? [{ id: "connect" as const, label: "Bank transfer" }] : []),
     ...(routes.live.ok ? [{ id: "live_provider" as const, label: "Bank transfer (ACH)" }] : []),
     { id: "outside", label: "I'll pay them myself" },
     ...(routes.test.ok ? [{ id: "test_provider" as const, label: "Test mode provider" }] : []),
@@ -66,7 +73,7 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
     const sent = await release({ companyId, cleanerIds, ...period, route, asOf, ...(p.when.scheduled ? { scheduledFor: p.when.scheduledFor } : {}), method: route === "outside" ? method : undefined, bindsTo: p.bindsTo, clientKey: key, confirmed });
     setDone({ recipients: sent.recipients, totalCents: sent.totalCents, when: p.when.scheduled ? p.when.words : null });
   });
-  const over = <>Pay run, {periodWords(period)} {live && routes.sandbox ? <Sandbox words="Stripe sandbox" /> : route === "test_provider" ? <Sandbox words="Test mode" /> : null}</>;
+  const over = <>Pay run, {periodWords(period)} {live && sandbox ? <Sandbox words="Stripe sandbox" /> : route === "test_provider" ? <Sandbox words="Test mode" /> : null}</>;
 
   if (done) {
     const to = `${done.recipients} contractor${done.recipients === 1 ? "" : "s"}`;
@@ -75,7 +82,9 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
         <p role="status" className="flex items-start gap-2.5 text-sm text-foreground">
           <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
           <span>
-            {live
+            {connect
+              ? `${done.when ? `Your bank is charged ${done.when}, and you can cancel until then.` : "Your bank is being charged now."} Contractors are paid after it clears. You can follow it on this page.${sandbox ? " This is Stripe's test mode: no real money moves." : ""}`
+              : live
               ? `${done.when ? `Sends ${done.when}. Your balance is checked again then, and you can cancel until it goes.` : "Selestial is checking your balance and then asks Stripe to send each one."} Follow each transfer on this page, and confirm it when the contractor says it arrived.${routes.sandbox ? " Sandbox: no real money moves." : ""}`
               : route === "test_provider" ? "Sent to the test provider at the time shown. No real money moves." : "Pay them now. Each payment counts as paid only once you confirm it arrived."}
           </span>
@@ -111,8 +120,8 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
         {ways.length > 1 ? <SegmentedControl label="How they're paid" value={route} options={ways} onChange={(next) => change(() => setRoute(next))} /> : null}
         <p className="text-[13px] leading-snug text-muted-foreground">
           {ways.length > 1 ? null : <span className="font-medium text-strong">You pay them yourself. </span>}
-          {live && routes.sandbox ? "Practice with Stripe's test money. No real money moves." : HOW[route]}
-          {routes.live.ok ? null : <> <button type="button" className={quiet} onClick={onSetup}>Set up bank transfers</button></>}
+          {live && sandbox ? "Practice with Stripe's test money. No real money moves." : HOW[route]}
+          {byBank || !onSetup ? null : <> <button type="button" className={quiet} onClick={onSetup}>Set up bank transfers</button></>}
         </p>
       </div>
       {route === "outside" ? (
@@ -122,7 +131,7 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
       ) : null}
       {live ? (
         <div className="grid gap-3">
-          <SegmentedControl label="When to send" value={later ? "later" : "now"} options={[{ id: "now", label: "Send ACH now" }, { id: "later", label: "Schedule ACH" }]} onChange={(next) => change(() => setLater(next === "later"))} />
+          <SegmentedControl label={connect ? "When your bank is charged" : "When to send"} value={later ? "later" : "now"} options={connect ? [{ id: "now", label: "Charge now" }, { id: "later", label: "Schedule" }] : [{ id: "now", label: "Send ACH now" }, { id: "later", label: "Schedule ACH" }]} onChange={(next) => change(() => setLater(next === "later"))} />
           {later ? (
             <div className="grid grid-cols-2 gap-3">
               <Field label="Day"><TextInput type="date" value={on} min={today} max={addDays(today, 30)} onChange={(e) => change(() => setOn(e.target.value))} /></Field>
@@ -134,8 +143,9 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
       ) : null}
       {!preview ? null : (
         <>
+          {preview.charge ? <ChargeSteps charge={preview.charge} fees={preview.feesWords} /> : null}
           {preview.plan ? <FundingLine plan={preview.plan} transfers={preview.recipients.length} checked={preview.plan.checkedAt ? moment(preview.plan.checkedAt, timezone, true) : null} fees={preview.feesWords} /> : null}
-          <dl className="grid gap-x-4 gap-y-1.5 text-[13px] leading-snug sm:grid-cols-[auto_minmax(0,1fr)]">
+          {connect ? null : <dl className="grid gap-x-4 gap-y-1.5 text-[13px] leading-snug sm:grid-cols-[auto_minmax(0,1fr)]">
             <dt className="text-muted-foreground">Paid from</dt>
             <dd className="text-strong">{preview.funding}</dd>
             <dt className="text-muted-foreground">{live ? "Sends" : "When"}</dt>
@@ -146,9 +156,9 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
                 <dd className="text-muted-foreground">{preview.feesWords}</dd>
               </>
             )}
-          </dl>
+          </dl>}
           {!preview.gate.ok ? (
-            <PayNote alert title="This run can't be approved yet" action={live && routes.live.ok ? <Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RotateCcw aria-hidden /> Check with Stripe</Button> : undefined}>
+            <PayNote alert title="This run can't be approved yet" action={connect ? (onSetup ? <Button size="sm" variant="outline" onClick={onSetup}>Open bank transfers</Button> : undefined) : live && routes.live.ok ? <Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RotateCcw aria-hidden /> Check with Stripe</Button> : undefined}>
               {preview.gate.words}
               <FormError message={again.error} />
             </PayNote>
@@ -162,7 +172,7 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
       <FormError message={error} />
       <div className="grid gap-2">
         <Button variant="primary" size="xl" loading={busy} disabled={!preview || !confirmed || !preview.gate.ok} onClick={() => void approve()}>
-          {live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}{preview ? ` · ${usd(preview.totalCents)}` : ""}
+          {connect ? (later ? "Approve and schedule" : "Approve and charge") : live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}{preview ? ` · ${usd(preview.totalCents)}` : ""}
         </Button>
         <p className="text-center text-xs text-muted-foreground">Approving sets these jobs aside. If anything changes before you approve, it asks you to look again.</p>
       </div>

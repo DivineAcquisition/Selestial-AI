@@ -253,7 +253,7 @@ export const payeesToRead = internalQuery({
   handler: async (ctx, { companyId, cleanerId }) => {
     const found = stripe.connectPlatform();
     const rows = cleanerId ? [await payeeRow(ctx, companyId, cleanerId)] : await ctx.db.query("connectPayees").withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId)).take(300);
-    return rows.flatMap((r) => (r?.account && found.ok && r.mode === found.platform.mode ? [{ cleanerId: r.cleanerId, account: r.account }] : []));
+    return rows.flatMap((r) => (r?.account && found.ok && r.mode === found.platform.mode ? [{ cleanerId: r.cleanerId, account: r.account, ready: r.status === "ready" }] : []));
   },
 });
 
@@ -262,11 +262,11 @@ export const payeePage = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const origin = appOrigin();
     if (!origin) return;
-    const known: { account: string }[] = await ctx.runQuery(internal.connectPay.payeesToRead, args);
+    const known: { account: string; ready: boolean }[] = await ctx.runQuery(internal.connectPay.payeesToRead, args);
     try {
       const account = known[0]?.account ?? (await stripe.createPayee({ company: args.companyId, cleaner: args.cleanerId }));
       if (!known[0]) await ctx.runMutation(internal.connectPay.savePayee, { ...args, account });
-      const page = await stripe.openPayeePage({ account, back: `${origin}/c/payouts` });
+      const page = known[0]?.ready ? await stripe.openPayeeAccount(account) : await stripe.openPayeePage({ account, back: `${origin}/c/payouts` });
       await ctx.runMutation(internal.connectPay.savePayee, { ...args, account, page });
     } catch {
       // Nothing is shown as ready. They press the button again, which asks for the same account under the same key.

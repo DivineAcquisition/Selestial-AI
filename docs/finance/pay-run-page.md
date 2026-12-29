@@ -24,6 +24,8 @@ server work them out again before anything is sent.
 - **Pay** opens the review with everyone ready in it. Pressing it is the choice; before that nobody is chosen. The review is where
   anyone is left out, how and when they are paid is set, and the confirmation is ticked. Any change unticks it.
 - **The small links** hold Autopay, Past runs, The numbers (the five totals and everyone), Bank transfers (setup) and the Reminder.
+- **Bank transfers** shows only where they are open to the company ([connect-pay.md](connect-pay.md)). Everywhere else the page never mentions them, and the Owner pays people themselves.
+- **While a bank transfer run is on its way** it stays the answer: first "The money is leaving your bank", then "The money cleared". It takes about a week, so it isn't hidden behind one leftover person.
 - **The dates** beside "Pay run" change the days.
 
 ## Rules

@@ -116,7 +116,7 @@ type Payment = Doc<"teamPayments">;
 /** Out of Selestial's hands: Stripe made it, or may have. */
 export const wentOut = (p: Payment | null): boolean => p?.provider?.ref !== undefined || p?.provider?.state === "uncertain";
 
-export function connectRecipientStage(p: Payment | null, batch: Pick<Batch, "status" | "undo" | "collection">): StageView {
+export function connectRecipientStage(p: Payment | null, batch: Pick<Batch, "status" | "undo" | "collection" | "stopped">): StageView {
   const provider = p?.provider;
   const c = batch.collection;
   if (!p || !provider || !c) return { stage: "canceled", words: "This payment's record is gone.", next: null, action: null };
@@ -139,7 +139,7 @@ export function connectRecipientStage(p: Payment | null, batch: Pick<Batch, "sta
     case "returned":
       return { stage: "returned", words: "It was taken back out of their payout account. Their pay is owed again.", next: "Contact Selestial Support to find out why before paying them again.", action: null };
     case "failed":
-      return { stage: "failed", words: `Not sent. ${stopWords(code).words} Their pay is owed again.`, next: stopWords(code).next, action: "review_again" };
+      return { stage: "failed", words: `Not sent. ${batch.stopped ? "" : `${stopWords(code).words} `}Their pay is owed again.`, next: batch.stopped ? null : stopWords(code).next, action: "review_again" };
     default:
       return { stage: "needs_attention", words: "Check this payment.", next: null, action: "check" };
   }
@@ -149,7 +149,7 @@ export function connectRunStage(batch: Batch, stages: readonly Stage[], schedule
   const c = batch.collection!;
   const count = (stage: Stage) => stages.filter((s) => s === stage).length;
   const out = count("sent") + count("receipt_confirmed");
-  if (c.bounced && c.bounced.paidOutCents > 0) return { stage: "needs_attention", words: `Your bank took back the money after contractors were paid. ${bounceWords(c.bounced.reason)}. They keep their pay.` };
+  if (c.bounced && c.bounced.paidOutCents > 0) return { stage: "needs_attention", words: `Your bank took back the money after contractors were paid. They keep their pay.` };
   if (batch.stopped) return { stage: "failed", words: `Nobody was paid. ${stopWords(batch.stopped.code).words}` };
   if (batch.status === "canceled") return { stage: "canceled", words: "Canceled before your bank was charged." };
   if (batch.status === "scheduled") return { stage: "scheduled", words: `Charges your bank ${scheduledWords}` };
@@ -170,7 +170,7 @@ export function connectTimeline(batch: Batch): { cents: number; bank: string; pa
   const c = batch.collection!;
   const past = (states: string[]) => states.includes(c.state);
   const steps: TimelineStep[] = [{ id: "charged", label: "Bank charged", at: c.intent ? c.askedAt ?? null : null, done: c.intent !== undefined, words: null }];
-  if (c.bounced) steps.push({ id: "bounced", label: "Bank refused", at: c.bounced.at, done: true, words: `${bounceWords(c.bounced.reason)}.` });
+  if (c.bounced) steps.push({ id: "bounced", label: c.clearedAt ? "Bank took it back" : "Bank refused", at: c.bounced.at, done: true, words: `${bounceWords(c.bounced.reason)}.` });
   if (!c.bounced || c.clearedAt) steps.splice(1, 0, { id: "cleared", label: "Money cleared", at: c.clearedAt ?? null, done: c.clearedAt !== undefined, words: null });
   if (!c.bounced && !batch.undo) steps.push({ id: "paid", label: "Contractors paid", at: null, done: past(["returning", "done"]), words: null });
   if (c.returned) steps.push({ id: "returned", label: `${money(c.returned.cents)} back to your bank`, at: c.returned.at, done: c.returned.state === "succeeded", words: c.returned.state === "failed" ? "Stripe couldn't return it. Selestial has to send it another way." : c.returned.state === "succeeded" ? null : "On its way back." });

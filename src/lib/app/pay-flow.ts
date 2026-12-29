@@ -68,13 +68,15 @@ export const CARDS = 24;
 /** What a pay run says as the page's answer, from where each of its payments stands. Never "paid": only the Owner's word is that. */
 export function runAnswer(stages: readonly string[], scheduled: string | null): string {
   const count = (...which: string[]) => stages.filter((s) => which.includes(s)).length;
-  const back = count("returned", "needs_attention", "failed", "unknown"), going = count("processing", "sent", "started"), waiting = count("checking_funds");
+  const back = count("returned", "needs_attention", "failed", "unknown"), going = count("processing", "sent", "started"), waiting = count("checking_funds"), collecting = count("collecting"), clearing = count("clearing");
   if (scheduled && !back && !going) return `Set for ${scheduled}.`;
   if (back) return `${back} ${back === 1 ? "needs" : "need"} you.${going ? ` ${going} on the way.` : ""}`;
+  if (collecting) return "The money is leaving your bank.";
+  if (clearing && !going) return "The money cleared. Contractors are next.";
   if (waiting && !going) return "Checking your balance, then sending.";
   if (going && going === count("sent")) return going === 1 ? "Sent. Confirm it when it arrives." : `${going === 2 ? "Both" : `All ${going}`} sent. Confirm each as it arrives.`;
   if (going) return `${going} on the way.`;
   return "This run is finished.";
 }
 /** A run with something still to happen or to confirm: what the page shows when nobody new is ready to pay. */
-export const underWay = (stages: readonly string[]) => stages.some((s) => ["scheduled", "checking_funds", "processing", "sent", "started", "needs_attention", "unknown"].includes(s));
+export const underWay = (stages: readonly string[]) => stages.some((s) => ["scheduled", "checking_funds", "collecting", "clearing", "processing", "sent", "started", "needs_attention", "unknown"].includes(s));

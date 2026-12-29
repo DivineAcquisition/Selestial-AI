@@ -18,6 +18,8 @@ export type Tone = "success" | "info" | "warning" | "muted" | "danger" | "progre
 export const STAGE_LOOK: Record<string, { label: string; tone: Tone }> = {
   scheduled: { label: "Scheduled", tone: "info" },
   checking_funds: { label: "Checking funds", tone: "progress" },
+  collecting: { label: "Leaving your bank", tone: "progress" },
+  clearing: { label: "Clearing", tone: "progress" },
   processing: { label: "Processing", tone: "progress" },
   sent: { label: "Sent", tone: "info" },
   receipt_confirmed: { label: "Receipt confirmed", tone: "success" },

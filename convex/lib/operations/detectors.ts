@@ -899,6 +899,36 @@ const messagingAttention: Detector = {
   },
 };
 
+/**
+ * Contractor pay over Stripe Connect (convex/connectPay.ts). The first two are money that is really out of place in the
+ * account Selestial keeps for it, so a person has to act; the third is a charge nobody can yet say happened.
+ */
+const contractorPay: Detector = {
+  check: "contractor_pay",
+  everyMinutes: 10,
+  async scan(ctx) {
+    const banks = (await ctx.db.query("connectBanks").withIndex("by_owed", (q) => q.gt("owedCents", 0)).take(100)).map((row) => ref("connectBanks", row._id));
+    const runs = [];
+    for (const state of ["asked", "returning"] as const) runs.push(...(await ctx.db.query("payReleaseBatches").withIndex("by_collection_state", (q) => q.eq("collection.state", state)).take(100)));
+    return [...banks, ...runs.map((row) => ref("payReleaseBatches", row._id))];
+  },
+  async evaluate(ctx, source, now) {
+    const bank = await load(ctx, "connectBanks", source);
+    if (bank) {
+      if (!bank.owedCents) return null;
+      return { key: `contractor_pay_owed:${bank.companyId}`, kind: "contractor_pay_owed", area: "billing", companyId: bank.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "A bank took back contractor pay after it was paid", impact: `Selestial's contractor pay account is short ${centsText(bank.owedCents)}, which this company owes. Contractors keep their pay, and the company can't start another run.`, nextAction: "Agree with the company how it settles this, then record it with connectPay:settleOwed (docs/finance/connect-pay.md).", source, since: bank.updatedAt, attempts: 0 };
+    }
+    const run = await load(ctx, "payReleaseBatches", source);
+    const c = run?.collection;
+    if (!run || !c) return null;
+    if (c.state === "returning" && c.returned?.state === "failed")
+      return { key: `contractor_pay_return_failed:${run._id}`, kind: "contractor_pay_return_failed", area: "billing", companyId: run.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "Money collected for contractor pay wasn't returned", impact: `${centsText(c.returned.cents)} belongs to this company and is still in Selestial's contractor pay account.`, nextAction: "Check the charge's refunds in Stripe. If none is there, return it by hand and tell the company (docs/finance/connect-pay.md).", source, since: c.returned.at, attempts: 1 };
+    if (c.state === "asked" && c.askedAt !== undefined && now - c.askedAt > HOUR)
+      return { key: `contractor_pay_unanswered:${run._id}`, kind: "contractor_pay_unanswered", area: "billing", companyId: run.companyId, provider: "stripe", severity: "medium", state: "recovering", title: "A contractor pay charge has no answer from Stripe", impact: "The company's bank may or may not have been charged. Nobody is paid until it is known, and it is never charged twice.", nextAction: "Check Stripe's status page. If Stripe is fine, look for the charge by the run's ID (docs/finance/connect-pay.md).", source, since: c.askedAt, attempts: 1 };
+    return null;
+  },
+};
+
 // ── Company deletion (convex/companyDeletion.ts) ──────────────────────────────────────────────────
 
 /** A deletion request this close to its due date and not completed needs a person. */
@@ -1712,6 +1742,7 @@ export const DETECTORS: readonly Detector[] = [
   aiBilling,
   messagingBilling,
   messagingAttention,
+  contractorPay,
   companyDeletions,
   knowledgeErasures,
   providerHealth,

@@ -24,6 +24,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": false,
      "words": "Sending pay through a provider isn't available. Selestial doesn't hold or move a company's money, and this company needs a configured Stripe Global Payouts account. Record an outside payment instead."
@@ -251,6 +256,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -403,6 +413,7 @@
   "previews": {
    "now": {
     "bindsTo": "8a62ed5653420d7046b31cb2",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -484,6 +495,7 @@
    },
    "later": {
     "bindsTo": "a0db8ff1760315c749f21d40",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -565,6 +577,7 @@
    },
    "outside": {
     "bindsTo": "5bcb175ed5d780d158cb0460",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -761,6 +774,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -913,6 +931,7 @@
   "previews": {
    "now": {
     "bindsTo": "ccbe3689d3d6bc310577e6e2",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -995,6 +1014,7 @@
    },
    "later": {
     "bindsTo": "2707fd191152cd8b81118a81",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -1076,6 +1096,7 @@
    },
    "outside": {
     "bindsTo": "9d73a4ee1f5c83c7b0ec3b03",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -1272,6 +1293,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -1427,6 +1453,7 @@
   "previews": {
    "now": {
     "bindsTo": "40014a607c19bed58da69678",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -1512,6 +1539,7 @@
    },
    "later": {
     "bindsTo": "d11ca51f86fbaf00e418ce4d",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -1597,6 +1625,7 @@
    },
    "outside": {
     "bindsTo": "eea5099449b5bf3be70e3380",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -1793,6 +1822,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -1948,6 +1982,7 @@
   "previews": {
    "now": {
     "bindsTo": "aa93d9efb9da3222ad846f20",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -2036,6 +2071,7 @@
    },
    "later": {
     "bindsTo": "3b2820139c575fde1b282401",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -2124,6 +2160,7 @@
    },
    "outside": {
     "bindsTo": "75716bc7fd8bb149a5d92cf4",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -2629,6 +2666,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -2874,6 +2916,7 @@
   "previews": {
    "now": {
     "bindsTo": "6b0c7ba34bbb0d483b620c44",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -3019,6 +3062,7 @@
    },
    "later": {
     "bindsTo": "25a6bed8e7e75878a0879e6e",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -3164,6 +3208,7 @@
    },
    "outside": {
     "bindsTo": "d30a65b6556feef6c77eab0b",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -3733,6 +3778,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -4070,6 +4120,7 @@
      "availableCents": 150000,
      "bufferCents": 800,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": 200,
      "next": null,
      "shortfallCents": null,
@@ -4166,6 +4217,7 @@
   "previews": {
    "now": {
     "bindsTo": "b040c2563657d52e01ccd329",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -4218,6 +4270,7 @@
    },
    "later": {
     "bindsTo": "ef14113fe99a4cd74176f473",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -4270,6 +4323,7 @@
    },
    "outside": {
     "bindsTo": "d17753157254790f96ad188e",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -4448,6 +4502,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": false,
      "words": "Sending pay through a provider isn't available. Selestial doesn't hold or move a company's money, and this company needs a configured Stripe Global Payouts account. Record an outside payment instead."
@@ -4572,6 +4631,7 @@
   "previews": {
    "now": {
     "bindsTo": "18556b537abf917613df0106",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -4643,6 +4703,7 @@
    },
    "later": {
     "bindsTo": "b2b8d0b2c8e11dec4cc7a01f",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -4714,6 +4775,7 @@
    },
    "outside": {
     "bindsTo": "0a2219c3eb2c21b704780006",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -5510,6 +5572,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -5878,6 +5945,7 @@
   "previews": {
    "now": {
     "bindsTo": "c90bbdabcb8e5ae4922c782b",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -6211,6 +6279,7 @@
    },
    "later": {
     "bindsTo": "345d7bc23ab6348e84f7ab6b",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -6544,6 +6613,7 @@
    },
    "outside": {
     "bindsTo": "ab2bd3935967d68ff0c36caa",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -7202,6 +7272,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -7390,6 +7465,7 @@
      "availableCents": null,
      "bufferCents": 400,
      "canCancel": true,
+     "collection": null,
      "estimatedFeesCents": null,
      "next": null,
      "shortfallCents": null,
@@ -7486,6 +7562,7 @@
      "availableCents": null,
      "bufferCents": 400,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": null,
      "next": "Add cleared funds to your Stripe account, then review the run again.",
      "shortfallCents": 66600,
@@ -7554,6 +7631,7 @@
      "availableCents": 744650,
      "bufferCents": 200,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": null,
      "next": null,
      "shortfallCents": null,
@@ -7665,6 +7743,7 @@
      "availableCents": 848750,
      "bufferCents": 400,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": 100,
      "next": null,
      "shortfallCents": null,
@@ -7771,6 +7850,7 @@
      "availableCents": 883800,
      "bufferCents": 400,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": 50,
      "next": null,
      "shortfallCents": null,
@@ -7887,6 +7967,7 @@
      "availableCents": 941900,
      "bufferCents": 400,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": 100,
      "next": null,
      "shortfallCents": null,
@@ -7996,6 +8077,7 @@
      "availableCents": 1000000,
      "bufferCents": 400,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": 100,
      "next": null,
      "shortfallCents": null,
@@ -8047,6 +8129,7 @@
   "previews": {
    "now": {
     "bindsTo": "41f9f95c542e2ea34c354ba3",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -8087,6 +8170,7 @@
    },
    "later": {
     "bindsTo": "ef14113fe99a4cd74176f473",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -8127,6 +8211,7 @@
    },
    "outside": {
     "bindsTo": "6becfd23782a45183e3ae3fd",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -8293,6 +8378,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -8445,6 +8535,7 @@
   "previews": {
    "now": {
     "bindsTo": "5273963f3819ca370f615e97",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -8526,6 +8617,7 @@
    },
    "later": {
     "bindsTo": "02d4b9383eb35cacadc83058",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": null,
@@ -8607,6 +8699,7 @@
    },
    "outside": {
     "bindsTo": "c3d1fcf17e60805315061a28",
+    "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
@@ -8906,6 +8999,11 @@
    },
    "reminder": null,
    "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
     "live": {
      "ok": true
     },
@@ -9117,6 +9215,7 @@
      "availableCents": 918900,
      "bufferCents": 400,
      "canCancel": false,
+     "collection": null,
      "estimatedFeesCents": 100,
      "next": null,
      "shortfallCents": null,
@@ -9273,6 +9372,7 @@
   "previews": {
    "now": {
     "bindsTo": "5ed4b4d5f77d746402e9b507",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -9313,6 +9413,7 @@
    },
    "later": {
     "bindsTo": "28195eb2ac7a8ef15afbac38",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {
@@ -9354,6 +9455,7 @@
    },
    "outside": {
     "bindsTo": "fb5bb045e02951c564068c4c",
+    "charge": null,
     "currency": "USD",
     "excluded": [
      {

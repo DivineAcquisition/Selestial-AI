@@ -114,7 +114,8 @@ export function fakeStripeConnect() {
       let view: () => unknown;
       if (again) view = (again as unknown as { view: () => unknown }).view;
       else {
-        const result = make[path]?.(body) ?? no(404, "resource_missing");
+        const login = /^accounts\/(.+)\/login_links$/.exec(path)?.[1];
+        const result = login ? { row: { id: id("login") }, view: () => ({ url: `https://connect.stripe.com/express/${login}/${made}` }) } : make[path]?.(body) ?? no(404, "resource_missing");
         if (result instanceof Response) return result;
         view = result.view;
         if (key) world.keys.set(`${path} ${key}`, { ...result.row, view });

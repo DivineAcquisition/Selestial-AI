@@ -22,6 +22,7 @@ import { calendarDate, moment, todayKey, usd } from "@/lib/app/finance";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Chip, Sandbox, STAGE_LOOK, type Tone } from "./ach-parts";
+import { MoneySteps } from "./connect-parts";
 
 export type Batch = FunctionReturnType<typeof api.payRelease.batches>[number];
 type Recipient = Batch["recipients"][number];
@@ -68,18 +69,19 @@ function TransferRun({ batch: b, run, ask }: { batch: Batch; run: NonNullable<Ba
         </div>
         {run.canCancel ? (
           <Button size="sm" variant="outline" onClick={() => ask({ kind: "cancel", batch: b })}>
-            <X aria-hidden /> {b.status === "scheduled" ? "Cancel run" : "Cancel unsent"}
+            <X aria-hidden /> {b.status === "scheduled" || run.collection ? "Cancel run" : "Cancel unsent"}
           </Button>
         ) : null}
       </div>
+      {run.collection ? <MoneySteps collection={run.collection} /> : null}
       <ul className="mt-2 grid gap-0">
         {b.recipients.map((r) => <TransferRow key={r.paymentId} row={r} ask={ask} />)}
       </ul>
       <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
         <div className="flex gap-1"><dt>{run.autopay ? "Autopay authorized by" : "Approved by"}</dt><dd className="text-strong">{run.autopay ? `${run.approvedBy}, version ${run.autopay.revision}` : `${run.approvedBy}, ${moment(b.approvedAt, timezone, true)}`}</dd></div>
         {run.startedAt ? <div className="flex gap-1"><dt>Started</dt><dd className="text-strong">{moment(run.startedAt, timezone, true)}</dd></div> : null}
-        <div className="flex gap-1"><dt>Fee buffer</dt><dd className="tabular-nums text-strong">{usd(run.bufferCents)}, not charged</dd></div>
-        {run.startedAt ? (
+        {run.collection ? null : <div className="flex gap-1"><dt>Fee buffer</dt><dd className="tabular-nums text-strong">{usd(run.bufferCents)}, not charged</dd></div>}
+        {run.startedAt && !run.collection ? (
           <div className="flex flex-wrap items-center gap-1">
             <dt>Actual Stripe fees</dt>
             <dd className="text-strong">
@@ -160,7 +162,7 @@ export function Ask({ asking, onClose }: { asking: NonNullable<Asking>; onClose:
     receipt: { title: `Confirm ${who}`, description: "Only once they tell you it is in their bank. Stripe can't confirm that.", action: "They received it", go: () => confirmPaid({ companyId, paymentId: (asking as { paymentId: Id<"teamPayments"> }).paymentId, paidOn, confirmedPaid: sure }) },
     link: { title: `Match ${who}`, description: "Copy the payout ID from your Stripe Dashboard. Selestial links it only if the account, person, bank, amount and reference all match.", action: "Match it", go: () => link({ companyId, paymentId: (asking as { paymentId: Id<"teamPayments"> }).paymentId, ref: text }) },
     stop: { title: `Stop ${who} for good`, description: "Stripe cancels this failed transfer so it can't be retried. No money moves. Their pay is owed again, and paused until you review it.", action: "Stop this transfer", go: () => stop({ companyId, paymentId: (asking as { paymentId: Id<"teamPayments"> }).paymentId, confirmed: sure }) },
-    cancel: { title: "Cancel what hasn't been sent?", description: "Everyone whose transfer Stripe hasn't been asked for is owed again. Anything already requested carries on, and its status shows here.", action: "Cancel unsent transfers", go: () => cancel({ companyId, batchId: (asking as { batch: Batch }).batch.batchId, reason: text || "Canceled before it was sent." }) },
+    cancel: { title: asking.kind === "cancel" && asking.batch.run?.collection ? "Cancel this run?" : "Cancel what hasn't been sent?", description: asking.kind === "cancel" && asking.batch.run?.collection ? "Anyone not paid yet is owed again. If your bank was already charged, what isn't paid out goes back to it after the money clears." : "Everyone whose transfer Stripe hasn't been asked for is owed again. Anything already requested carries on, and its status shows here.", action: asking.kind === "cancel" && asking.batch.run?.collection ? "Cancel the run" : "Cancel unsent transfers", go: () => cancel({ companyId, batchId: (asking as { batch: Batch }).batch.batchId, reason: text || "Canceled before it was sent." }) },
     fees: { title: "What Stripe charged", description: "Copy the fees for this run from your Stripe statement. This is a record only: it changes no pay and moves no money.", action: "Save", go: () => fees({ companyId, batchId: (asking as { batch: Batch }).batch.batchId, cents: cents!, reference: text }) },
   }[asking.kind];
   const needsSure = asking.kind === "receipt" || asking.kind === "stop";

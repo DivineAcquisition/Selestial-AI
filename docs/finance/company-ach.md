@@ -1,5 +1,7 @@
 # Company-funded contractor ACH
 
+> Superseded as the way forward on December 29, 2026: contractor pay goes over Stripe Connect ([connect-pay.md](connect-pay.md)). This stays off, and works only for a company an operator has configured.
+
 An Owner pays independent contractors by US ACH from **the cleaning company's own Stripe Global Payouts account**, from Finance → Team Pay → Pay run. This is the operator's runbook. The Owner's instructions are in [company-ach-owner.md](company-ach-owner.md), and how the page is built in [pay-run-page.md](pay-run-page.md). Recurring autopay is a separate switch: [company-ach-autopay.md](company-ach-autopay.md).
 
 It is a pilot, US and USD only, and **off by default**. Nothing here has been run against a real Stripe account (see "What is proven").

@@ -861,7 +861,8 @@ export const financeTables = {
   })
     .index("by_company_clientKey", ["companyId", "clientKey"])
     .index("by_company_status", ["companyId", "status", "scheduledFor"])
-    .index("by_company_approved", ["companyId", "approvedAt"]),
+    .index("by_company_approved", ["companyId", "approvedAt"])
+    .index("by_collection_state", ["collection.state"]),
 
   /**
    * Recurring autopay, one per company: where it stands and the next payday. `nextAt` is indexed, so a payday is found
@@ -992,7 +993,9 @@ export const financeTables = {
     page: v.optional(v.object({ session: v.optional(v.string()), url: v.optional(v.string()), expiresAt: v.optional(v.number()), openedBy: v.id("members") })),
     attempt: v.number(),
     updatedAt: v.number(),
-  }).index("by_company", ["companyId"]),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_owed", ["owedCents"]),
 
   /** A contractor's own Stripe payout account for one company. Stripe holds who they are, their bank and their tax details. */
   connectPayees: defineTable({

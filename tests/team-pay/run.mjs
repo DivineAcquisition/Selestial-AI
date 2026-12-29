@@ -1,7 +1,7 @@
 /**
  * Finance › Team Pay › Pay run in a real browser, without signing in: setup, the funding check, review and approval,
  * scheduling, and following each transfer. "convex/react" answers from tests/fixtures/teamPayScreens.json (written by
- * convex/teamPayScreens.test.ts through the real backend, with Stripe replaced) and records every change instead of
+ * convex/teamPayScreens.test.ts and convex/teamPayConnectScreens.test.ts through the real backend, with Stripe replaced) and records every change instead of
  * sending it. Fictional people and amounts.
  *
  *   node tests/team-pay/run.mjs [screenshot-directory]
@@ -50,7 +50,8 @@ await build({
 writeFileSync(path.join(out, "InterVariable.woff2"), readFileSync(path.join(root, "src/fonts/InterVariable.woff2")));
 const css = path.join(root, "src/app/globals.css");
 writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
-const fixture = JSON.parse(readFileSync(path.join(root, "tests/fixtures/teamPayScreens.json"), "utf8"));
+const read = (name) => JSON.parse(readFileSync(path.join(root, "tests/fixtures", name), "utf8"));
+const fixture = { ...read("teamPayScreens.json"), ...read("teamPayConnectScreens.json") };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -121,7 +122,7 @@ function same(actual, expected, what) {
 function truthy(value, what) {
   if (!value) throw new Error(what);
 }
-const calls = (page) => page.evaluate(() => window.__calls.filter((c) => c.name !== "payAch:refresh"));
+const calls = (page) => page.evaluate(() => window.__calls.filter((c) => c.name !== "payAch:refresh" && c.name !== "connectPay:checkBank"));
 const noSidewaysScroll = async (page, what) => {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   truthy(wide <= 1, `${what} scrolls sideways by ${wide}px on a phone`);
@@ -228,12 +229,8 @@ check("Stripe can't be reached: Balance unavailable, with no figure, and nothing
   truthy(await dialog.getByRole("button", { name: /Send ACH now/ }).isDisabled(), "Send is off");
 });
 
-check("Not connected: what's needed in words, and no box asks for a key or a bank number", "unconnected", async (page) => {
-  same(await heading(page), "Nobody is owed anything new.", "the page's answer");
-  const sheet = await behind(page, /Bank transfers/);
-  await sheet.getByText("Payout account connected").waitFor();
-  await sheet.getByText(/Never send an API key or bank number/).waitFor();
-  same(await page.getByRole("textbox", { name: /key|account number|routing/i }).count(), 0, "boxes asking for a key or a bank number");
+check("Not open to this company: nothing on the page or in the review mentions bank transfers", "unconnected", async (page) => {
+  same(await page.getByText(/bank transfer|Stripe|Global Payouts/i).count(), 0, "mentions of bank transfers");
 });
 
 check("Paying them yourself: no Stripe balance is claimed, and the record says how", "outside", async (page) => {
@@ -419,6 +416,63 @@ check("Autopay on: the next paydays, what happened and why, and skip, pause and 
   await card.getByText(/until I cancel/).waitFor();
 });
 
+const bankPart = (page) => behind(page, /Bank transfers/);
+check("Connect, new: the bank and each contractor say what is missing, and nobody is asked for a number", "connectNew", async (page) => {
+  const sheet = await bankPart(page);
+  const words = await sheet.innerText();
+  truthy(/Connect the bank your team is paid from/.test(words) && /never sees your bank login or account number/.test(words), "the bank step isn't explained");
+  truthy(/Hasn't set up their payout account/.test(words), "the contractors' step isn't explained");
+  same(await sheet.getByRole("textbox").count(), 0, "boxes to type in");
+  await sheet.getByRole("button", { name: "Connect bank" }).click();
+  same((await calls(page)).map((c) => c.name), ["connectPay:openBank"], "what was asked for");
+});
+check("Connect, ready: the panel names the bank, and approving needs the box and says charge, clear and pay days", "connectReady", async (page) => {
+  truthy(/You can pay 4 people/.test(await heading(page)), "the answer isn't first");
+  truthy(await page.getByText("From CHASE ending 6789").count(), "the bank isn't named");
+  const dialog = await review(page);
+  const steps = await dialog.getByRole("region", { name: "What happens after you approve" }).innerText();
+  truthy(/\$1,180\.00 is charged to CHASE ending 6789/.test(steps) && /About Mar 15/.test(steps) && /About Mar 17/.test(steps), `the three steps read: ${steps}`);
+  truthy(/I authorize Selestial to charge \$1,180\.00 once to Alpha Cleaning's CHASE account ending 6789/.test(await dialog.innerText()), "the authorization isn't in full");
+  const go = dialog.getByRole("button", { name: /Approve and charge · \$1,180\.00/ });
+  truthy(await go.isDisabled(), "it can be approved before the box is ticked");
+  await dialog.getByRole("checkbox").click();
+  await go.click();
+  const [sent] = await calls(page);
+  same([sent.name, sent.args.route, sent.args.confirmed, sent.args.scheduledFor ?? null], ["payRelease:release", "connect", true, null], "the approval");
+  truthy(/Contractors are paid after it clears/.test(await page.getByRole("dialog").innerText()), "what happens next isn't said");
+});
+check("Connect, on its way: leaving the bank, then clearing, and never called paid", "connectCollecting", async (page) => {
+  truthy(/The money is leaving your bank/.test(await heading(page)), "the title doesn't say where the money is");
+  const sheet = await behind(page, /Past runs/);
+  const steps = await sheet.getByRole("list", { name: "Where the money is" }).innerText();
+  truthy(/Bank charged/.test(steps) && /Money cleared\s*(, not yet)?\s*Not yet/.test(steps), `the steps read: ${steps}`);
+  truthy(!/Fee buffer|Actual Stripe fees/.test(await sheet.innerText()), "it shows fees that don't belong to this way of paying");
+  await sheet.getByRole("button", { name: "Cancel run" }).click();
+  truthy(/goes back to it after the money clears/.test(await page.getByRole("dialog", { name: /Cancel this run/ }).innerText()), "canceling doesn't say what happens to the money");
+});
+check("Connect, finished: who was paid, who wasn't, and what went back", "connectPaid", async (page) => {
+  const text = await (await behind(page, /Past runs/)).innerText();
+  truthy(/3 of 4 paid/.test(text) && /\$190\.00 back to your bank/.test(text), "the end isn't told in full");
+  same(await page.getByRole("dialog").getByRole("button", { name: "Confirm receipt" }).count(), 3, "receipts to confirm");
+});
+check("Connect, bounced: nobody was paid, why, and it can be tried again", "connectBounced", async (page) => {
+  const text = await (await behind(page, /Past runs/)).innerText();
+  truthy(/Nobody was paid/.test(text) && /There wasn't enough money in the account/.test(text), "the reason isn't given");
+  await page.keyboard.press("Escape");
+  truthy(/You can pay/.test(await heading(page)), "it can't be tried again");
+});
+check("Connect, taken back after paying: contractors keep it, the amount owed is plain, and nothing new can be charged", "connectOwed", async (page) => {
+  const text = await (await bankPart(page)).innerText();
+  truthy(/\$580\.00 is owed for an earlier run/.test(text) && /contractors keep their pay/i.test(text) && /Contact Selestial Support/.test(text), "what is owed isn't plain");
+  await page.keyboard.press("Escape");
+  same(await page.getByText("From CHASE ending").count(), 0, "a bank that can't be charged is offered");
+});
+check("Back from Stripe's page: the bank transfers part opens and Stripe is asked", "connectNew", async (page) => {
+  await page.goto(`${base}?answers=connectNew&bank=returned`);
+  await page.getByRole("dialog").getByText("Your bank", { exact: true }).waitFor();
+  truthy((await page.evaluate(() => window.__calls)).some((c) => c.name === "connectPay:checkBank"), "Stripe wasn't asked");
+});
+
 check("Keyboard: the review opens, holds focus, is approved and closes without a mouse", "ready", async (page) => {
   await page.getByRole("button", { name: /^Pay 2 people/ }).focus();
   await page.keyboard.press("Enter");
@@ -462,7 +516,7 @@ const orangeOrGreen = (page) =>
     }
     return [...found];
   });
-for (const [set, parts] of [["crew", [/Bank transfers/, "The numbers"]], ["sent", [/Past runs/]], ["history", [/Past runs/]], ["autopayOn", [/Autopay/]], ["short", []], ["outside", []]])
+for (const [set, parts] of [["crew", [/Bank transfers/, "The numbers"]], ["sent", [/Past runs/]], ["history", [/Past runs/]], ["autopayOn", [/Autopay/]], ["short", []], ["outside", []], ["connectNew", [/Bank transfers/]], ["connectReady", [/Bank transfers/]], ["connectCollecting", [/Past runs/]], ["connectPaid", [/Past runs/]], ["connectOwed", [/Bank transfers/, /Past runs/]]])
   check(`No orange or green: ${set}`, set, async (page) => {
     same(await orangeOrGreen(page), [], "orange or green on the page");
     for (const part of parts) {
@@ -471,7 +525,7 @@ for (const [set, parts] of [["crew", [/Bank transfers/, "The numbers"]], ["sent"
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "detached" });
     }
-    if (set === "crew" || set === "short") {
+    if (set === "crew" || set === "short" || set === "connectReady") {
       await review(page);
       same(await orangeOrGreen(page), [], "orange or green in the review");
     }
@@ -506,7 +560,7 @@ if (shots) {
     await page.waitForTimeout(300);
     const file = (name) => path.join(shots, `${name}-${width}${dark ? "-dark" : ""}.png`);
     await page.screenshot({ path: file(set), fullPage: true });
-    if (!dark && ["ready", "crew", "short", "outside"].includes(set)) {
+    if (!dark && ["ready", "crew", "short", "outside", "connectReady"].includes(set)) {
       const dialog = await review(page);
       await page.setViewportSize({ width: viewport.width, height: 1100 });
       await page.waitForTimeout(400);
@@ -519,13 +573,14 @@ if (shots) {
         await page.screenshot({ path: file(`${set}-schedule`) });
       }
     }
-    for (const [of, name, part] of [["history", "runs", /Past runs/], ["autopayOn", "autopay", /Autopay/], ["unconnected", "setup", /Bank transfers/], ["crew", "numbers", "The numbers"]])
+    for (const [of, name, part] of [["history", "runs", /Past runs/], ["autopayOn", "autopay", /Autopay/], ["setup", "setup", /Bank transfers/], ["connectNew", "setup", /Bank transfers/], ["connectReady", "setup", /Bank transfers/], ["connectOwed", "setup", /Bank transfers/], ["connectPaid", "runs", /Past runs/], ["connectOwed", "runs", /Past runs/], ["connectBounced", "runs", /Past runs/], ["crew", "numbers", "The numbers"]])
       if (!dark && set === of) {
         if (set === "crew") { await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached" }); }
+        if (await page.getByRole("dialog").count()) { await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached" }); }
         await behind(page, part);
         await page.setViewportSize({ width: viewport.width, height: 1100 });
         await page.waitForTimeout(400);
-        await page.screenshot({ path: file(name) });
+        await page.screenshot({ path: file(set.startsWith("connect") ? `${set}-${name}` : name) });
       }
     if (!dark && set === "crew") {
       await page.keyboard.press("Escape");

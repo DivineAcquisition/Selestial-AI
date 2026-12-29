@@ -166,6 +166,13 @@ export async function openPayeePage(input: { account: string; back: string }): P
   return { url: l.url, expiresAt: typeof l.expires_at === "number" ? l.expires_at * 1000 : Date.now() + 5 * 60_000 };
 }
 
+/** Stripe's own page for an account already set up, where they see their payouts and change their bank. Opens once. */
+export async function openPayeeAccount(account: string): Promise<{ url: string; expiresAt: number }> {
+  const l = await call<{ url?: unknown }>("POST", `accounts/${encodeURIComponent(account)}/login_links`);
+  if (typeof l.url !== "string" || !l.url.startsWith("https://connect.stripe.com/")) throw wrong("payee_mismatch");
+  return { url: l.url, expiresAt: Date.now() + 5 * 60_000 };
+}
+
 export type Payee = { ok: true; last4: string } | { ok: false; code: string };
 
 /** Whether Stripe says this contractor can be paid now. The account carries both Selestial IDs, so another one is refused. */

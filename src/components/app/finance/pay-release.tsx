@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PayNote, Sandbox, STAGE_LOOK } from "./ach-parts";
+import { connectNote, ConnectSetup, useBackFromBank, useConnectSetup, type ConnectView } from "./connect-setup";
 import { AchSetup, stepsLeft, useAchRefresh, useAchSetup, type AchSetupView } from "./ach-setup";
 import { Autopay } from "./autopay";
 import { PayPerson } from "./pay-person";
@@ -39,7 +40,7 @@ import { Ask, PayRuns, type Asking, type Batch } from "./pay-runs";
 import { addDays, jobs, PayFace, PaySheet, periodWords, quiet, type PayView, type Period, type Worker } from "./pay-shared";
 
 type Part = "autopay" | "runs" | "numbers" | "setup";
-type Bank = AchSetupView["contractors"][number];
+type Bank = Pick<AchSetupView["contractors"][number], "ready" | "bank" | "words" | "next">;
 
 /** Whole dollars in a headline or a button, cents only when there are any. The exact amount is on the card and in the review. */
 const brief = (cents: number) => (cents % 100 ? usd(cents) : usd(cents).replace(/\.00$/, ""));
@@ -53,31 +54,37 @@ export function PayRelease({ period, onPeriod }: { period: Period | null; onPeri
   const chosen = period ?? { from: addDays(today, -14), to: addDays(today, -1) };
   const data = useQuery(api.payRelease.view, now ? { companyId, ...chosen, asOf: now } : "skip");
   const setup = useAchSetup();
+  const connect = useConnectSetup();
+  const back = useBackFromBank();
   const runs = useQuery(api.payRelease.batches, { companyId });
   const autopay = useQuery(api.payAutopay.panel, now ? { companyId, asOf: now } : "skip");
   // Nobody is ever chosen for the Owner: this is empty until they press Pay, and resuming a pause chooses nobody.
   const [review, setReview] = useState<{ people: Chosen[]; start?: Route } | null>(null);
-  const [part, setPart] = useState<Part | null>(null);
+  const [part, setPart] = useState<Part | null>(back ? "setup" : null);
   const [person, setPerson] = useState<Id<"cleaners"> | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
   const [days, setDays] = useState(false);
   const [reminding, setReminding] = useState(false);
 
-  if (!data || !setup || !runs || !autopay) return <div className="grid gap-5"><Skeleton className="h-12 w-64 rounded-xl" /><Skeleton className="h-32 rounded-[1.5rem]" /><Skeleton className="h-52 rounded-[1.35rem]" /></div>;
+  if (!data || !setup || connect === undefined || !runs || !autopay) return <div className="grid gap-5"><Skeleton className="h-12 w-64 rounded-xl" /><Skeleton className="h-32 rounded-[1.5rem]" /><Skeleton className="h-52 rounded-[1.35rem]" /></div>;
 
-  const banks = new Map<string, Bank>(setup.contractors.map((c) => [c.cleanerId, c]));
+  const banks = new Map<string, Bank>((connect ?? setup).contractors.map((c) => [c.cleanerId, c]));
   const readyNow = data.contractors.filter((w) => w.eligible && w.readyCents > 0);
   // By bank when the company can send and Stripe can pay at least one of them, or can't be asked just now: who it can pay isn't
   // known then, so everyone stays in view and nothing can be sent. Otherwise the Owner pays, and this records it.
   const answered = setup.balance?.ok === true;
-  const byBank = data.routes.live.ok && (!answered || readyNow.some((w) => banks.get(w.cleanerId)?.ready));
-  const able = byBank && answered ? readyNow.filter((w) => banks.get(w.cleanerId)?.ready) : readyNow;
+  const charging = connect !== null && connect.bank.ok && data.routes.connect.ok;
+  const moving = runs.find((b) => b.status !== "canceled" && underWay(b.recipients.map(stageOf))) ?? null;
+  // A bank transfer takes about a week, so while one is on its way it stays the answer, not the one person who isn't in it.
+  const byBank = connect ? charging && (moving !== null || readyNow.some((w) => banks.get(w.cleanerId)?.ready)) : data.routes.live.ok && (!answered || readyNow.some((w) => banks.get(w.cleanerId)?.ready));
+  const able = byBank && (connect || answered) ? readyNow.filter((w) => banks.get(w.cleanerId)?.ready) : readyNow;
   const waiting = data.contractors.filter((w) => !able.includes(w) && w.outstandingCents - w.inFlightCents > 0);
-  const current = able.length ? null : runs.find((b) => b.status !== "canceled" && underWay(b.recipients.map(stageOf))) ?? null;
+  const current = able.length ? null : moving;
   const open = data.contractors.find((w) => w.cleanerId === person) ?? null;
   const pay = (who: Worker[], start?: Route) => setReview({ people: who.map((w) => ({ cleanerId: w.cleanerId, name: w.name })), start });
 
-  const view = { data, setup, able, waiting, byBank, pay: () => pay(able), open: setPerson, show: setPart };
+  const canSetUp = connect !== null || setup.configured;
+  const view = { data, setup, connect, canSetUp, able, waiting, byBank, pay: () => pay(able), open: setPerson, show: setPart };
   const nobody = data.partial ? "Nobody is ready to pay." : waiting.length ? "Nobody is ready to pay yet." : "Nobody is owed anything new.";
   const title = able.length ? <ReadyTitle {...view} /> : current ? runAnswer(current.recipients.map(stageOf), current.status === "scheduled" ? current.scheduledWords : null) : nobody;
   return (
@@ -91,7 +98,7 @@ export function PayRelease({ period, onPeriod }: { period: Period | null; onPeri
             <OpenButton onClick={() => setDays(true)} aria-label={`Days: ${periodWords(chosen)}. Change`} className={cn(quiet, "inline-flex min-h-6 items-center gap-1")}>
               {periodWords(chosen)} <ChevronDown aria-hidden className="size-3.5" />
             </OpenButton>
-            {data.routes.live.ok && data.routes.sandbox ? <Sandbox /> : null}
+            {(connect ? charging && connect.sandbox : data.routes.live.ok && data.routes.sandbox) ? <Sandbox /> : null}
           </span>
         }
         title={title}
@@ -99,13 +106,14 @@ export function PayRelease({ period, onPeriod }: { period: Period | null; onPeri
       {data.partial ? <PayNote title="There is more pay than fits here">Some older records aren&apos;t in these figures. What is owed is never lost: pay or approve some of it, or look someone up under Jobs to approve.</PayNote> : null}
       {able.length ? <ReadyFlow {...view} /> : current ? <RunFlow batch={current} waiting={waiting} open={setPerson} ask={setAsking} show={setPart} /> : waiting.length ? <Waiting waiting={waiting} banks={banks} byBank={byBank} open={setPerson} /> : <Quiet show={setPart} hasRuns={runs.length > 0} />}
       {data.others.length ? <p className="text-[13px] leading-snug text-muted-foreground"><span className="font-medium text-strong">Not in a contractor pay run.</span> {data.others.map((o) => `${o.name}: ${o.reasons[0]?.words ?? ""}`).join(" ")}</p> : null}
-      <SmallLinks label="More about this pay run" links={links({ setup, runs, autopay, schedule: data.schedule, show: setPart, remind: () => setReminding(true) })} />
+      <SmallLinks label="More about this pay run" links={links({ setup, connect, runs, autopay, schedule: data.schedule, show: setPart, remind: () => setReminding(true) })} />
 
-      {review ? <PayReview period={chosen} people={review.people} start={review.start} routes={data.routes} methods={data.methods} onSetup={() => { setReview(null); setPart("setup"); }} onClose={() => setReview(null)} onDone={() => setReview(null)} /> : null}
-      {open && !review ? <PayPerson worker={open} period={chosen} bank={data.routes.live.ok ? banks.get(open.cleanerId) ?? null : null} payable={able.includes(open) ? "run" : readyNow.includes(open) ? "yourself" : "no"} onPay={() => { setPerson(null); pay([open], able.includes(open) ? undefined : "outside"); }} onClose={() => setPerson(null)} /> : null}
+      {review ? <PayReview period={chosen} people={review.people} start={review.start} routes={data.routes} methods={data.methods} onSetup={canSetUp ? () => { setReview(null); setPart("setup"); } : undefined} onClose={() => setReview(null)} onDone={() => setReview(null)} /> : null}
+      {open && !review ? <PayPerson worker={open} period={chosen} bank={charging || data.routes.live.ok ? banks.get(open.cleanerId) ?? null : null} payable={able.includes(open) ? "run" : readyNow.includes(open) ? "yourself" : "no"} onPay={() => { setPerson(null); pay([open], able.includes(open) ? undefined : "outside"); }} onClose={() => setPerson(null)} /> : null}
       {part === "autopay" ? <PaySheet wide title="Autopay" onClose={() => setPart(null)}><Autopay /></PaySheet> : null}
       {part === "runs" ? <PaySheet wide title="Past runs" onClose={() => setPart(null)}><PayRuns /></PaySheet> : null}
-      {part === "setup" ? <PaySheet wide over={setup.sandbox ? <Sandbox /> : undefined} title="Bank transfers from your own Stripe account" onClose={() => setPart(null)}><AchSetup data={setup} /></PaySheet> : null}
+      {part === "setup" && connect ? <PaySheet wide over={connect.sandbox ? <Sandbox /> : undefined} title="Bank transfers" onClose={() => setPart(null)}><ConnectSetup data={connect} /></PaySheet> : null}
+      {part === "setup" && !connect && setup.configured ? <PaySheet wide over={setup.sandbox ? <Sandbox /> : undefined} title="Bank transfers from your own Stripe account" onClose={() => setPart(null)}><AchSetup data={setup} /></PaySheet> : null}
       {part === "numbers" ? <PaySheet over={<>Pay run, {periodWords(chosen)}</>} title="The numbers" onClose={() => setPart(null)}><Numbers data={data} open={(id) => { setPart(null); setPerson(id); }} /></PaySheet> : null}
       {asking ? <Ask asking={asking} onClose={() => setAsking(null)} /> : null}
       {days ? <DaysDialog chosen={chosen} timezone={data.timezone} onPeriod={onPeriod} onClose={() => setDays(false)} /> : null}
@@ -115,7 +123,7 @@ export function PayRelease({ period, onPeriod }: { period: Period | null; onPeri
 }
 
 /** The ways to everything else, each saying what is behind it now. */
-function links({ setup, runs, autopay, schedule, show, remind }: { setup: AchSetupView; runs: Batch[]; autopay: FunctionReturnType<typeof api.payAutopay.panel>; schedule: PayView["schedule"]; show: (part: Part) => void; remind: () => void }): SmallLink[] {
+function links({ setup, connect, runs, autopay, schedule, show, remind }: { setup: AchSetupView; connect: ConnectView | null; runs: Batch[]; autopay: FunctionReturnType<typeof api.payAutopay.panel>; schedule: PayView["schedule"]; show: (part: Part) => void; remind: () => void }): SmallLink[] {
   const stages = runs.flatMap((b) => b.recipients.map((r) => ({ stage: stageOf(r), action: r.transfer?.action })));
   const fix = stages.filter((s) => s.stage === "needs_attention" || s.stage === "unknown").length;
   const confirm = stages.filter((s) => s.action === "confirm_receipt").length;
@@ -124,17 +132,18 @@ function links({ setup, runs, autopay, schedule, show, remind }: { setup: AchSet
     ...(autopay.connected || autopay.plan ? [{ icon: RefreshCw, label: "Autopay", note: autopay.plan?.status === "active" ? (next ? `next ${next.words.split(",").slice(0, 2).join(",")}` : "on") : autopay.plan?.status === "paused" ? "paused" : "off", flag: autopay.plan?.status === "paused" || Boolean(autopay.plan?.warning), onPress: () => show("autopay") }] : []),
     { icon: Clock, label: "Past runs", note: fix ? `${fix} to look at` : confirm ? `${confirm} to confirm` : runs.length ? null : "none yet", flag: fix + confirm > 0, onPress: () => show("runs") },
     { icon: BarChart3, label: "The numbers", onPress: () => show("numbers") },
-    { icon: Wallet, label: "Bank transfers", note: !setup.configured ? "not set up" : setup.ready && !stepsLeft(setup) ? "ready" : `${stepsLeft(setup)} to do`, flag: setup.configured && stepsLeft(setup) > 0, onPress: () => show("setup") },
+    ...(connect ? [{ icon: Wallet, label: "Bank transfers", ...connectNote(connect), onPress: () => show("setup") }] : setup.configured ? [{ icon: Wallet, label: "Bank transfers", note: setup.ready && !stepsLeft(setup) ? "ready" : `${stepsLeft(setup)} to do`, flag: stepsLeft(setup) > 0, onPress: () => show("setup") }] : []),
     { icon: Bell, label: "Reminder", note: schedule.next ? schedule.next.words : "off", onPress: remind },
   ];
 }
 
-type ReadyProps = { data: PayView; setup: AchSetupView; able: Worker[]; waiting: Worker[]; byBank: boolean; pay: () => void; open: (id: Id<"cleaners">) => void; show: (part: Part) => void };
+type ReadyProps = { data: PayView; setup: AchSetupView; connect: ConnectView | null; /** Whether there is anything about bank transfers for this company to open. */ canSetUp: boolean; able: Worker[]; waiting: Worker[]; byBank: boolean; pay: () => void; open: (id: Id<"cleaners">) => void; show: (part: Part) => void };
 
 /** What paying everyone here needs from the company's own account. The review and the server work it out again before anything is sent. */
-function funding({ setup, able, byBank }: Pick<ReadyProps, "setup" | "able" | "byBank">) {
+function funding({ setup, connect, able, byBank }: Pick<ReadyProps, "setup" | "connect" | "able" | "byBank">) {
   const payCents = able.reduce((s, w) => s + w.readyCents, 0);
   if (!byBank) return { kind: "outside" as const, payCents };
+  if (connect?.bank.ok) return { kind: "charge" as const, payCents, bank: connect.bank };
   const balance = setup.balance, buffer = (setup.limits?.bufferPerTransferCents ?? 0) * able.length;
   if (!balance?.ok) return { kind: "unknown" as const, payCents, buffer, words: balance && "words" in balance ? balance.words : null };
   const left = balance.availableCents - balance.committedCents - payCents - buffer;
@@ -146,19 +155,19 @@ function ReadyTitle(props: ReadyProps) {
   const all = n === 1 ? props.able[0].name : props.waiting.length ? people(n) : "everyone";
   if (f.kind === "unknown") return "Stripe hasn't confirmed your balance.";
   if (f.kind === "short") return <>{brief(-f.left)} short to pay {all}.</>;
-  if (f.kind === "covered") return <>You can pay {all}.</>;
+  if (f.kind === "covered" || f.kind === "charge") return <>You can pay {all}.</>;
   return <>{brief(f.payCents)} is ready for {n === 1 ? props.able[0].name : people(n)}.</>;
 }
 
 function ReadyFlow(props: ReadyProps) {
   const { timezone } = useCompany();
-  const { setup, able, waiting, byBank, pay, open, show } = props;
+  const { setup, connect, canSetUp, able, waiting, byBank, pay, open, show } = props;
   const f = funding(props), again = useAchRefresh();
   const [all, setAll] = useState(false);
   const shown = all || able.length <= CARDS ? able : able.slice(0, CARDS - 1), rest = able.slice(shown.length);
   const restCents = rest.reduce((s, w) => s + w.readyCents, 0);
-  const banks = new Map<string, Bank>(setup.contractors.map((c) => [c.cleanerId, c]));
-  const look = f.kind === "covered" || f.kind === "outside" ? "solid" : "waiting";
+  const banks = new Map<string, Bank>((connect ?? setup).contractors.map((c) => [c.cleanerId, c]));
+  const look = f.kind === "covered" || f.kind === "charge" || f.kind === "outside" ? "solid" : "waiting";
   const flows: RibbonFor[] = [
     ...shown.map((w) => ({ id: w.cleanerId as string, cents: w.readyCents, look }) as const),
     ...(rest.length ? [{ id: "more", cents: restCents, look } as const] : []),
@@ -167,8 +176,12 @@ function ReadyFlow(props: ReadyProps) {
   const payWords = able.length === 1 ? `Pay ${able[0].name}, ${brief(f.payCents)}` : `Pay ${people(able.length)}, ${brief(f.payCents)}`;
   const funds = setup.steps.find((s) => s.id === "funds")?.link;
   const panel = (keeps: boolean) =>
-    f.kind === "outside" ? (
-      <Panel label="Ready to pay" amount={usd(f.payCents)} words={<>You pay them yourself and record it here. <OpenButton onClick={() => show("setup")} className="rounded font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white">Pay by bank transfer instead</OpenButton></>}>
+    f.kind === "charge" ? (
+      <Panel label={`From ${f.bank.name} ending ${f.bank.last4}`} amount={usd(f.payCents)} words="Your bank is charged once, after you approve. Contractors are paid when it clears.">
+        <button type="button" className={cn(onViolet, "min-h-12")} onClick={pay}>{payWords}</button>
+      </Panel>
+    ) : f.kind === "outside" ? (
+      <Panel label="Ready to pay" amount={usd(f.payCents)} words={<>You pay them yourself and record it here.{canSetUp ? <> <OpenButton onClick={() => show("setup")} className="rounded font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white">Pay by bank transfer instead</OpenButton></> : null}</>}>
         <button type="button" className={cn(onViolet, "min-h-12")} onClick={pay}>{payWords}</button>
       </Panel>
     ) : f.kind === "unknown" ? (
@@ -222,12 +235,12 @@ function RunFlow({ batch: b, waiting, open, ask, show }: { batch: Batch; waiting
   const [all, setAll] = useState(false);
   const list = all || b.recipients.length <= CARDS ? b.recipients : b.recipients.slice(0, CARDS - 1), rest = b.recipients.slice(list.length);
   const flows: RibbonFor[] = [
-    ...list.map((r) => { const s = stageOf(r); return { id: r.paymentId as string, cents: r.amountCents, look: ["returned", "failed", "canceled", "needs_attention", "unknown"].includes(s) ? "back" : s === "scheduled" || s === "checking_funds" ? "waiting" : "solid" } as const; }),
+    ...list.map((r) => { const s = stageOf(r); return { id: r.paymentId as string, cents: r.amountCents, look: ["returned", "failed", "canceled", "needs_attention", "unknown"].includes(s) ? "back" : ["scheduled", "checking_funds", "collecting", "clearing"].includes(s) ? "waiting" : "solid" } as const; }),
     ...(rest.length ? [{ id: "more", cents: rest.reduce((s, r) => s + r.amountCents, 0), look: "solid" } as const] : []),
   ];
   const panel = (
     <Panel label={`Pay run for ${periodWords(b.period)}`} amount={usd(b.totalCents)} words={b.run ? b.run.words : `Approved, ${b.scheduledWords}`} next={b.run?.next ?? null}>
-      {b.run?.canCancel ? <button type="button" className={onVioletQuiet} onClick={() => ask({ kind: "cancel", batch: b })}>{b.status === "scheduled" ? "Cancel run" : "Cancel unsent"}</button> : null}
+      {b.run?.canCancel ? <button type="button" className={onVioletQuiet} onClick={() => ask({ kind: "cancel", batch: b })}>{b.status === "scheduled" || b.run.collection ? "Cancel run" : "Cancel unsent"}</button> : null}
       <button type="button" className={onVioletQuiet} onClick={() => show("runs")}>See every step</button>
     </Panel>
   );
