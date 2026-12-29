@@ -33,6 +33,7 @@ import type * as agents_collab_erase from "../agents/collab/erase.js";
 import type * as agents_collab_evidence from "../agents/collab/evidence.js";
 import type * as agents_collab_guard from "../agents/collab/guard.js";
 import type * as agents_collab_journeys from "../agents/collab/journeys.js";
+import type * as agents_collab_metric from "../agents/collab/metric.js";
 import type * as agents_collab_restrictions from "../agents/collab/restrictions.js";
 import type * as agents_collab_settings from "../agents/collab/settings.js";
 import type * as agents_collab_store from "../agents/collab/store.js";
@@ -1599,6 +1600,7 @@ declare const fullApi: ApiFromModules<{
   "agents/collab/evidence": typeof agents_collab_evidence;
   "agents/collab/guard": typeof agents_collab_guard;
   "agents/collab/journeys": typeof agents_collab_journeys;
+  "agents/collab/metric": typeof agents_collab_metric;
   "agents/collab/restrictions": typeof agents_collab_restrictions;
   "agents/collab/settings": typeof agents_collab_settings;
   "agents/collab/store": typeof agents_collab_store;

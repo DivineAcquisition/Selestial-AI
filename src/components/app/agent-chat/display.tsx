@@ -13,7 +13,9 @@ export type ShownItem =
   | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
   | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[]; period?: string; source?: string; breakdown?: { columns: string[]; rows: string[][]; total?: string[] }; missing?: string[] }
   | { kind: "images"; title?: string; urls: string[] }
-  | { kind: "plan"; planId: string };
+  | { kind: "plan"; planId: string }
+  /** Shared work with other agents: drawn once for the whole message (messages.tsx), not per step. */
+  | { kind: "collab"; conversationId: string };
 
 const caption = "mb-1.5 text-xs font-semibold text-muted-foreground";
 

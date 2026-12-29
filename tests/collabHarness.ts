@@ -138,6 +138,14 @@ export async function world(options: { collaboration?: boolean; plan?: string } 
   return s;
 }
 
+/** Two cleaners who both work Thursdays and Fridays, one of them away on two Fridays. */
+export async function team(s: World) {
+  const maya = await s.cleaner("Maya");
+  const devon = await s.cleaner("Devon");
+  await s.away(devon, ["2027-03-19", "2027-04-09"]);
+  return { maya, devon };
+}
+
 export async function switchOn(t: T, companyId: Id<"companies">) {
   await t.run(async (ctx) => {
     const row = await ctx.db.query("collaborationSettings").withIndex("by_company", (q) => q.eq("companyId", companyId)).unique();

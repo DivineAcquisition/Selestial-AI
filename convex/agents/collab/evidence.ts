@@ -13,6 +13,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recheckCoverage, sameCoverage, WEEKDAY_NAMES } from "../../lib/dispatch/recurring";
 import { stableHash } from "../../lib/chat/fields";
 import { innerCall, stepWords } from "../runtime/stepWords";
+import { metricWords } from "./metric";
 import type { Check, Evidence, Finding } from "./schema";
 import { messagesFor, type Request } from "./store";
 
@@ -143,7 +144,7 @@ export function disagreements(answers: readonly { from: string; findings: readon
   const by = new Map<string, { from: string; value: string }[]>();
   for (const answer of answers) for (const finding of answer.findings) by.set(finding.metric, [...(by.get(finding.metric) ?? []), { from: answer.from, value: `${finding.value}${finding.outOf !== undefined ? ` of ${finding.outOf}` : ""}` }]);
   const out: string[] = [];
-  for (const [metric, rows] of by) if (new Set(rows.map((row) => row.value)).size > 1) out.push(`${metric}: ${rows.map((row) => `${row.from} says ${row.value}`).join(", ")}`);
+  for (const [metric, rows] of by) if (new Set(rows.map((row) => row.value)).size > 1) out.push(`${metricWords(metric).toLowerCase()} (${rows.map((row) => `${row.from} says ${row.value}`).join(", ")})`);
   return out;
 }
 

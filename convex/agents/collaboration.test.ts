@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { agentIn, calledBefore, capacityScene, collabEnv, goalOf, lastTools, OWNER_ANSWERS, OWNER_ASKS, play, requestIn, soon, until, world, type World } from "../../tests/collabHarness";
+import { agentIn, calledBefore, capacityScene, collabEnv, goalOf, lastTools, OWNER_ANSWERS, OWNER_ASKS, play, requestIn, soon, team, until, world, type World } from "../../tests/collabHarness";
 import { addMember } from "../../tests/harness";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -19,13 +19,6 @@ beforeEach(() => {
 });
 afterEach(() => restore());
 
-/** Two cleaners who both work Thursdays and Fridays, one of them away on two Fridays. */
-async function team(s: World) {
-  const maya = await s.cleaner("Maya");
-  const devon = await s.cleaner("Devon");
-  await s.away(devon, ["2027-03-19", "2027-04-09"]);
-  return { maya, devon };
-}
 const nothingHappened = async (s: World) => {
   expect(await s.outbound()).toEqual([]);
   for (const table of ["jobs", "bookings", "bookingHolds", "capacityHolds", "assignments", "approvals", "salesQuotes"] as const) expect(await s.table(table), table).toEqual([]);

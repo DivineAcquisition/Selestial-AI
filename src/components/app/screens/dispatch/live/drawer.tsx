@@ -12,6 +12,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, TextInput, useRun } from "@/components/app/form";
@@ -756,9 +757,17 @@ function QualityTab({ data, timezone }: { data: VisitData; timezone: string }) {
 // ── Activity ────────────────────────────────────────────────────────────────────────────────────────
 
 function ActivityTab({ data, timezone }: { data: VisitData; timezone: string }) {
-  if (data.activity.length === 0) return <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>;
+  const shared = <ConversationsOnRecord table="jobs" id={data.row.jobId} />;
+  if (data.activity.length === 0)
+    return (
+      <div className="grid gap-3">
+        {shared}
+        <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>
+      </div>
+    );
   return (
     <div className="grid gap-2">
+      {shared}
       <p className="text-xs text-muted-foreground">What was recorded on this visit, newest first. Agents appear only for work they actually did.</p>
       <ol className="grid gap-2">
         {data.activity.map((e) => (

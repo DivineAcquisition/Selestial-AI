@@ -225,7 +225,7 @@ describe("Care, Quality, Retention and Dispatch: a service recovery", () => {
     expect((await all(s.t, "agentConversationMessages")).length).toBeGreaterThan(booked);
     // None of it wrote to the customer or started a model: what they got is Care's own thread, each text once.
     const after = await texts();
-    expect(after.filter((row) => row.agentRunId !== undefined)).toEqual([]);
+    expect([...new Set(after.map((row) => row.purpose))]).toEqual(["client_care_reply"]);
     expect(new Set(after.map((row) => row.body)).size).toBe(after.length);
     expect(firstTexts.length).toBeGreaterThan(0);
     expect(await all(s.t, "agentRuns")).toEqual([]);
@@ -309,7 +309,8 @@ describe("Selestial AI: one objective, several agents", () => {
     const result = (await s.messages(conversation._id)).find((row) => row.kind === "resolution")!;
     expect(result.from).toEqual({ kind: "selestial" });
     for (const line of ["Sales: Room for about 20 weekly clients.", "Dispatch: Room for about 8 weekly clients.", "Quality: No open complaints.", "Nothing was started, sent, published or spent."]) expect(result.text).toContain(line);
-    expect(result.text).toMatch(/They don't agree on .*(20|8)/);
+    expect(result.text).toContain("They don't agree on weekly clients we can add (Sales says 20, Dispatch says 8).");
+    expect(result.text).toContain("Not answered: Marketing.");
     expect(result.unknowns!.join(" ")).toContain("Dispatch: Summer time off isn't in yet.");
     expect(result.unknowns!.join(" ")).toContain("Marketing: ");
     // Every question was a look-up under the person's limits, and none of the plan's steps ran for it.

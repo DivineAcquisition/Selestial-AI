@@ -12,21 +12,25 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { availability } from "./agents/chat/start";
 import { openEvidence, openRef, readable, type OpenEvidence, type OpenRef } from "./agents/collab/access";
 import { cancelConversation, detailGiven, pauseConversation, resumeConversation, revise } from "./agents/collab/deliver";
-import { milestonesOf } from "./agents/collab/journeys";
+import { followsOf, milestonesOf } from "./agents/collab/journeys";
 import { RESTRICTION_WORDS } from "./agents/collab/restrictions";
 import { CONVERSATION_STATUSES, OPEN_REQUESTS, type Holder, type Speaker } from "./agents/collab/schema";
 import { budgetOf, collaborationOff, collaborationSettings, collaborationStopped, ROOT_LIMITS } from "./agents/collab/settings";
 import { addMessage, budgetReason, checkedRef, continuationsOf, keyOf, linksOf, nameOf, refresh, requestsOf, type Conversation, type Request } from "./agents/collab/store";
 import { subscriptionsOf } from "./agents/collab/views";
 import { maySee, mayTakePart, type Reader } from "./agents/collab/who";
+import { AGENT_AREAS } from "./agents/runtime/person";
+import { runtimeOffered } from "./agents/runtime/settings";
+import { memberMayUse } from "./lib/areas";
 import { byMember, recordEvent } from "./lib/events";
 import { companyMutation, companyQuery, ownerMutation, staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { allow } from "./lib/rateLimit";
 import { isManager, isOwner } from "./lib/roles";
-import { agentValidator, type Agent } from "./lib/statuses";
+import { AGENTS, agentValidator, type Agent } from "./lib/statuses";
 import { optionalText, text as requiredText } from "./lib/text";
 
 const WINDOW_MS = 5 * 60_000;
@@ -77,8 +81,12 @@ export type ConversationRow = {
 async function rowOf(ctx: Ctx, reader: Reader, conversation: Conversation): Promise<ConversationRow> {
   let record: OpenRef | null = null;
   for (const ref of (await linksOf(ctx, conversation._id)).slice(0, 4)) {
-    record = await openRef(ctx, reader, ref);
-    if (record) break;
+    const found = await openRef(ctx, reader, ref);
+    // The record that adds something: a case whose title is the subject already says nothing new.
+    if (found && found.label !== conversation.subject) {
+      record = found;
+      break;
+    }
   }
   const mine = conversation.memberId === reader.member._id;
   return {
@@ -317,6 +325,8 @@ export const get = companyQuery({
       waiting: await waitingFor(ctx, ctx, conversation, requests),
       approvals: await approvalsOf(ctx, ctx, conversation, requests),
       milestones: await milestonesOf(ctx, conversation),
+      /** Work that follows a case or a shortage: what that record itself says happens next, and where. */
+      follows: await followsOf(ctx, conversation),
       watches: await subscriptionsOf(ctx, conversation._id),
       /** The answer is here and hasn't been taken up yet, and why. */
       delivery: stuck ? { state: stuck.state, why: stuck.why ?? null } : null,
@@ -472,7 +482,16 @@ export const settings = companyQuery({
   handler: async (ctx) => {
     if (!isManager(ctx.role) || ctx.member.scope) return null;
     const row = await collaborationSettings(ctx, ctx.companyId);
-    return { rolledOut: row?.enabled === true, stopped: row?.stopped === true, platformStopped: collaborationStopped(), why: await collaborationOff(ctx, ctx.companyId), budgetDollars: budgetOf(row) / 1_000_000, maxBudgetDollars: ROOT_LIMITS.costMicros / 1_000_000, runs: ROOT_LIMITS.runs, notify: row?.notify ?? "decisions", mayChange: isOwner(ctx.role) };
+    // Which agents can answer now, and why not: paused, switched off, outside the plan or over today's limit.
+    const agents: { agent: Agent; name: string; ok: boolean; why: string | null }[] = [];
+    if (row?.enabled)
+      for (const agent of AGENTS) {
+        if (!memberMayUse(ctx.member, ctx.role, AGENT_AREAS[agent])) continue;
+        if (!runtimeOffered(agent)) continue;
+        const state = await availability(ctx, ctx, agent);
+        agents.push({ agent, name: nameOf(agent), ok: state.ok, why: state.ok ? null : state.why });
+      }
+    return { agents, rolledOut: row?.enabled === true, stopped: row?.stopped === true, platformStopped: collaborationStopped(), why: await collaborationOff(ctx, ctx.companyId), budgetDollars: budgetOf(row) / 1_000_000, maxBudgetDollars: ROOT_LIMITS.costMicros / 1_000_000, runs: ROOT_LIMITS.runs, notify: row?.notify ?? "decisions", mayChange: isOwner(ctx.role) };
   },
 });
 

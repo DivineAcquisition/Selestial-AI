@@ -14,6 +14,8 @@
     "test:e2e:auth": "node tests/e2e/auth.mjs",
     "test:journeys": "vitest run --config tests/journey/vitest.config.ts",
     "test:load": "k6 run tests/load/public.k6.js",
+    "sandbox:agents": "node tests/collab/build.mjs",
+    "test:agents:browser": "node tests/collab/run.mjs",
     "learning:eval": "node scripts/learning-eval.mjs"
   },
   "dependencies": {

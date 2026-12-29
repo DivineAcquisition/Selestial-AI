@@ -754,8 +754,11 @@ async function combined(ctx: MutationCtx, continuation: Continuation, conversati
     unknowns.push(...(answer.unknowns ?? []).map((row) => `${nameOf(request.to)}: ${row}`));
   }
   const split = disagreements(answers);
-  const text = [...lines, ...(split.length ? [`They don't agree on ${split.join("; ")}. The records behind each are below; you decide which holds.`] : []), "Nothing was started, sent, published or spent."].join("\n");
-  await addMessage(ctx, conversation._id, { kind: "resolution", from: { kind: "selestial" }, ...(conversation.memberId ? { to: { kind: "person", memberId: conversation.memberId } } : {}), text, evidence, findings, unknowns, key: `combined:${continuation._id}:${continuation.revision}` });
+  // A figure two agents give differently stays under each one's own answer, with its name, and is never shown here as one.
+  const agreed = [...new Map(findings.map((row) => [row.metric, row])).values()].filter((row) => new Set(findings.filter((one) => one.metric === row.metric).map((one) => `${one.value}/${one.outOf ?? ""}`)).size === 1);
+  const silent = requests.filter((row) => !row.answerId).map((row) => nameOf(row.to));
+  const text = [...lines, ...(silent.length ? [`Not answered: ${silent.join(", ")}.`] : []), ...(split.length ? [`They don't agree on ${split.join("; ")}. The records behind each are below; you decide which holds.`] : []), "Nothing was started, sent, published or spent."].join("\n");
+  await addMessage(ctx, conversation._id, { kind: "resolution", from: { kind: "selestial" }, ...(conversation.memberId ? { to: { kind: "person", memberId: conversation.memberId } } : {}), text, evidence, findings: agreed, unknowns, key: `combined:${continuation._id}:${continuation.revision}` });
   await ctx.db.patch(continuation._id, { state: "consumed", consumedAt: now, updatedAt: now });
   for (const request of requests) if (request.state === "answered") await patchRequest(ctx, request._id, { state: "resolved", holder: { kind: "nobody" }, closedAt: now });
   await ctx.db.patch(conversation._id, { outcome: text.slice(0, 2000) });

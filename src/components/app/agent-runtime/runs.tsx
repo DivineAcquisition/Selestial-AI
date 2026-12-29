@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { agentName } from "@/components/app/agent-runtime/settings";
+import { ConversationsLine } from "@/components/app/agent-collab/on-record";
 import { useCompany } from "@/components/app/company";
 import { ArrowDown, Brain, CheckCircle2, ChevronDown, CircleDashed, Eye, Hand, LightningIcon, LoaderCircle, XCircle } from "@/components/icons";
 import { LiveList, LiveRow, LiveStatus, useTransition } from "@/components/motion/live";
@@ -22,6 +23,7 @@ const STATUS: Record<string, { words: string; variant: "success" | "info" | "war
   queued: { words: "Queued", variant: "outline" },
   running: { words: "Working", variant: "info" },
   waiting_approval: { words: "Waiting for you", variant: "warning" },
+  waiting_reply: { words: "Waiting for an agent", variant: "outline" },
   done: { words: "Done", variant: "success" },
   failed: { words: "Failed", variant: "error" },
   stopped: { words: "Stopped", variant: "outline" },
@@ -52,6 +54,7 @@ export function runOutcome(from: string, to: string): { tone: "done" | "failed" 
   if (to === "failed") return { tone: "failed", words: "Stopped with an error just now." };
   if (to === "stopped") return { tone: "info", words: "Stopped just now." };
   if (to === "waiting_approval") return { tone: "info", words: "Now waiting for your decision in Approvals." };
+  if (to === "waiting_reply") return { tone: "info", words: "Now waiting for another agent's answer. The work goes on in a run of its own." };
   if (to === "running" && from === "waiting_approval") return { tone: "info", words: "Your decision is in. It carried on." };
   return null;
 }
@@ -80,6 +83,10 @@ const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", 
 function startedBy(trigger: { kind: string; name: string }): string {
   if (trigger.kind === "event") return `a change in the records (${trigger.name.replace(/[._]+/g, " ")})`;
   if (trigger.kind === "schedule") return "the daily check";
+  if (trigger.name === "agent.reply") return "another agent's answer";
+  if (trigger.name === "agent.clarify") return "a detail another agent needed";
+  if (trigger.name === "agent.ask") return "another agent";
+  if (trigger.name === "agent.watch") return "a change it asked to hear about";
   if (trigger.kind === "resume") return "a decision on its proposal";
   if (trigger.name === "chat") return "a chat with the agent";
   if (trigger.name === "selestial_ai") return "Selestial AI";
@@ -102,6 +109,7 @@ export function RunList() {
               Agent settings
             </Link>
           </p>
+          <ConversationsLine className="mt-1" />
         </div>
         <div className="w-48">
           <Select aria-label="Agent" value={agent} onValueChange={(value) => setAgent((value ?? "all") as typeof agent)} options={[{ value: "all", label: "All agents" }, ...AGENT_FILTER.map((a) => ({ value: a, label: agentName(a) }))]} />

@@ -63,7 +63,7 @@ export const STAFFING_TOOLS: AgentTool[] = [
           maybeLater: { inOnboarding: onboarding.length, whoSaidWhenTheyWork: onboardingWithHours, hoursAWeekTheyStated: onboardingWithHours ? hours(statedMinutes) : null, applicants: candidates.length, byStage: Object.fromEntries([...new Set(candidates.map((row) => row.stage))].map((stage) => [stage, candidates.filter((row) => row.stage === stage).length])) },
           whatIsStillNeeded: [...outstanding.entries()].slice(0, 8).map(([what, people]) => ({ what, people })),
           hoursPerHire: null,
-          notKnown: ["How many hours a week a new hire would work isn't recorded, so a number of hires can't be worked out from the hours short.", ...(onboarding.length > onboardingWithHours ? [`${onboarding.length - onboardingWithHours} of the people onboarding have not said when they work.`] : [])],
+          notKnown: ["How many hours a week a new hire would work isn't recorded, so a number of hires can't be worked out from the hours short.", ...(onboarding.length > onboardingWithHours ? [`${onboarding.length - onboardingWithHours} of the people onboarding ${onboarding.length - onboardingWithHours === 1 ? "hasn't" : "haven't"} said when they work.`] : [])],
         },
       };
     },

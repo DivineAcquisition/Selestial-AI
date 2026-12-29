@@ -218,7 +218,9 @@ export async function addMessage(ctx: MutationCtx, conversationId: Id<"agentConv
     ...(message.key ? { key: message.key } : {}),
     at: now,
   });
-  await ctx.db.patch(conversationId, { nextSeq: conversation.nextSeq + 1, lastAt: now, preview: text.replace(/\s+/g, " ").slice(0, 200) });
+  // Once there is an outcome, the list keeps showing it: a late note doesn't read as how it ended.
+  const settled = conversation.outcome !== undefined && ["note", "blocker", "check", "update"].includes(message.kind);
+  await ctx.db.patch(conversationId, { nextSeq: conversation.nextSeq + 1, lastAt: now, ...(settled ? {} : { preview: text.replace(/\s+/g, " ").slice(0, 200) }) });
   return id;
 }
 

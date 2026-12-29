@@ -419,4 +419,21 @@ export async function milestonesOf(ctx: Ctx, conversation: Conversation): Promis
   ];
 }
 
+/** What the followed record says happens next, in its own words: the case's need, or what was done about a shortage. */
+export async function followsOf(ctx: Ctx, conversation: Conversation): Promise<{ words: string; href: string | null } | null> {
+  const [table, raw = ""] = conversation.key?.split(":") ?? [];
+  if (["resolved", "cancelled"].includes(conversation.status)) return null;
+  if (table === "retentionCases") {
+    const id = ctx.db.normalizeId("retentionCases", raw);
+    const row = id ? await ctx.db.get(id) : null;
+    return row && row.companyId === conversation.companyId ? { words: row.needs ?? row.doing, href: `/app/agents/retention/recovery?open=${row._id}` } : null;
+  }
+  if (table === "situations") {
+    const id = ctx.db.normalizeId("situations", raw);
+    const row = id ? await ctx.db.get(id) : null;
+    return row && row.companyId === conversation.companyId ? { words: row.response, href: null } : null;
+  }
+  return null;
+}
+
 export { requestByKey };
