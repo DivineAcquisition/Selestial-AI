@@ -1,3 +1,5 @@
+import { signedAs } from "./smsVoice";
+import { splitReply, wholeBody } from "./splitReply";
 import { describe, expect, it } from "vitest";
 
 import { asksForPerson, asksIfAutomated, automationAnswer, claimsHuman, introducesSender, introduction, styleProblem, threadActive, voiceProblem, type VoiceRules } from "./smsVoice";
@@ -98,5 +100,44 @@ describe("how a message reads", () => {
     for (const [text, why] of refused) expect(styleProblem(text, "sms"), text).toMatch(why);
     // An email may have a list, and be longer.
     expect(styleProblem("We do:\n- Kitchens\n- Bathrooms", "email")).toBeNull();
+  });
+});
+
+describe("the name the Owner gave the assistant", () => {
+  const names = ["Alpha Cleaning"];
+  const rules = { names, assistant: "Jess" };
+
+  it("is used, and a first message still says it is an assistant", () => {
+    expect(introduction("Alpha Cleaning", "Jess")).toBe("this is Jess, Alpha Cleaning's assistant.");
+    expect(signedAs("Alpha Cleaning", "Jess")).toBe("Jess with Alpha Cleaning");
+    expect(signedAs("Alpha Cleaning")).toBe("Alpha Cleaning");
+    expect(voiceProblem("Hi Dana, this is Jess, Alpha Cleaning's assistant. How many bedrooms?", { ...rules, thread: "first" })).toBeNull();
+    expect(voiceProblem("Hi Dana, it's Jess with Alpha Cleaning. How many bedrooms?", { ...rules, thread: "first" })).toMatch(/say that Jess is the assistant/);
+    expect(voiceProblem("Hi Dana, it's Jess with Alpha Cleaning. Still good for tomorrow?", rules)).toBeNull();
+  });
+
+  it("is the only name allowed, never repeated in an active thread, and never a person", () => {
+    expect(voiceProblem("Hi Dana, it's Maria with Alpha Cleaning.", rules)).toMatch(/person named Maria/);
+    expect(voiceProblem("Hi Dana, it's Jess with Alpha Cleaning.", { names })).toMatch(/person named Jess/);
+    expect(voiceProblem("It's Jess with Alpha Cleaning. How many bedrooms?", { ...rules, thread: "active" })).toMatch(/don't introduce/);
+    expect(voiceProblem("I'm a real person, Jess.", rules)).toMatch(/claims to be a person/);
+    expect(voiceProblem("I'm Jess, your scheduling coordinator.", rules)).not.toBeNull();
+  });
+});
+
+describe("a long reply as two texts", () => {
+  const long = "Yes, we bring all our own supplies, and the crew can use yours instead if you have pets or allergies at home. Just leave them on the kitchen counter for us. How many bedrooms and bathrooms do you have?";
+
+  it("sends the answer, then the question", () => {
+    const [first, second] = splitReply(long)!;
+    expect(first).toMatch(/kitchen counter for us\.$/);
+    expect(second).toBe("How many bedrooms and bathrooms do you have?");
+    expect(wholeBody({ body: first, rest: second })).toBe(long);
+  });
+
+  it("keeps a short text, a price, a link, STOP and a signature whole, and doesn't break at an abbreviation", () => {
+    for (const text of ["Got it. How many bathrooms?", `${long} It's $185.00.`, `${long} https://a.example/q`, `${long} {link}`, `${long} Reply STOP to opt out.`, `${long}\nAlpha Cleaning`, "word ".repeat(50)]) expect(splitReply(text), text).toBeNull();
+    const address = `The crew parks behind the building on the corner of Oak and ${"Third ".repeat(12)}and walks over to St. Mary for the visit at 9 a.m. Tuesday with everything they need for it.`;
+    expect(splitReply(address)).toBeNull();
   });
 });

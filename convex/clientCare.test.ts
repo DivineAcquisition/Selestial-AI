@@ -165,7 +165,7 @@ describe("Care: rescheduling", () => {
     await s.text("Can you move Wednesday's cleaning to Thursday?");
     let [request] = await s.requests();
     expect(request.pending?.kind).toBe("choose_time");
-    expect(s.replies().at(-1)).toMatch(/No problem! For your Wed, Mar 3 at 10:00 AM visit I've got Thu, Mar 4 at 10:00 AM or Thu, Mar 4 at [\d:]+ [AP]M open\. Either work, or is another day better\?$/);
+    expect(s.replies().slice(-2).join(" ")).toMatch(/No problem! For your Wed, Mar 3 at 10:00 AM visit I've got Thu, Mar 4 at 10:00 AM or Thu, Mar 4 at [\d:]+ [AP]M open\. Either work, or is another day better\?$/);
     await s.text("1");
     // Moving a visit starts at Ask me first: the time shown is not a reservation, and nothing moved yet.
     expect((await s.pending()).map((a) => a.action)).toEqual(["care.reschedule_visit"]);
@@ -195,7 +195,7 @@ describe("Care: rescheduling", () => {
     const after = await s.job(jobId);
     expect(after.startsAt).toBe(WEDNESDAY_10 + DAY + HOUR);
     expect(after.priceCents).toBe(before.priceCents);
-    expect(s.replies().at(-1)).toContain("Done, your visit is moved to Thu, Mar 4 at 11:00 AM. Same service and price.");
+    expect(s.replies().slice(-2).join(" ")).toContain("Done, your visit is moved to Thu, Mar 4 at 11:00 AM. Same service and price.");
     expect((await s.requests())[0].status).toBe("resolved");
   });
 
@@ -320,7 +320,7 @@ describe("Care: complaints", () => {
     let [request] = await s.requests();
     expect(request).toMatchObject({ category: "complaint", status: "waiting_team", jobId });
     expect(request.retentionCaseId).toBeTruthy();
-    const ack = s.replies().at(-1)!;
+    const ack = s.replies().slice(-2).join(" ");
     expect(ack).toMatch(/I'm sorry it wasn't right after your visit on .*I've passed it to our team to review, and I'll update you by/);
     expect(ack).not.toMatch(/refund|re-?clean|our fault|we will (?:come|send)/i);
     await s.text("Really disappointed, the bathroom is still dirty");

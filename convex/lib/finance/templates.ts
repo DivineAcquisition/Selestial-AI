@@ -9,9 +9,12 @@ import type { Doc } from "../../_generated/dataModel";
 import { dollars } from "./money";
 import type { FinanceMessageStage } from "./schema";
 import { knownFirstName } from "../greeting";
+import { signedAs } from "../messaging/smsVoice";
 
 export type TemplateInput = {
   company: string;
+  /** The name the Owner gave the assistant, if they did. Texts use it; emails are from the business. */
+  assistant?: string | null;
   customer: string;
   invoice: Pick<Doc<"invoices">, "number" | "memo">;
   /** What the pay page asks for right now. */
@@ -98,7 +101,7 @@ export function textFor(stage: FinanceMessageStage, input: TemplateInput): strin
   const amount = dollars(input.requestedCents);
   const number = input.invoice.number ?? "your invoice";
   const stop = "Reply STOP to stop texts.";
-  const hello = `Hi ${firstName(input.customer)}, it's ${input.company}.`;
+  const hello = `Hi ${firstName(input.customer)}, it's ${signedAs(input.company, input.assistant)}.`;
   const what = input.forWhat ? ` for your ${input.forWhat} (${number})` : ` for ${number}`;
   switch (stage) {
     case "invoice":

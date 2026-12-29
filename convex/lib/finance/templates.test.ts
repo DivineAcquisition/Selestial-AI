@@ -22,6 +22,11 @@ describe("payment texts", () => {
     }
   });
 
+  it("come from the assistant's name when the Owner gave it one", () => {
+    expect(textFor("overdue_1", input(1, { assistant: "Jess" }))).toMatch(/^Hi Dana, it's Jess with Alpha Cleaning\. Quick note/);
+    expect(emailFor("overdue_1", input(1, { assistant: "Jess" })).body).not.toContain("Jess");
+  });
+
   it("still read right without a name, a due date or what it is for", () => {
     const bare = input(0, { customer: "+15125550188", dueAt: null, dueWords: null, forWhat: null });
     expect(textFor("invoice", bare)).toBe("Hi there, it's Alpha Cleaning. Here's your invoice, $180.00, for INV-1. View and pay: {link} Reply STOP to stop texts.");

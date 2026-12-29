@@ -11,7 +11,7 @@ company uses it. It is pure: no database, safe in the browser.
 - **An active text thread isn't introduced again.** With a message in the last 24 hours, a text starts with what it is
   about, without a greeting. After a quiet spell it says "Hi Dana, it's Alpha Cleaning.", because a text shows no sender
   name. Emails greet each time.
-- **The sender is the business or its assistant.** Never an invented person, an agent's job title, or a claim to be
+- **The sender is the business or its assistant.** Never a name nobody chose, an agent's job title, or a claim to be
   human. A name the company wrote itself (a signature, an owner's template, the person asking in chat) is allowed.
 - **"Is this a bot?" gets the true answer.** Sales says so and carries on. Care says so and passes the message to a
   person. Someone who asks Sales for a person goes to one, and the agent sends nothing.
@@ -22,8 +22,14 @@ company uses it. It is pure: no database, safe in the browser.
 
 ## How messages read
 
-The owner's SMS playbook (December 28, 2026), as rules. Its sample texts sign as a person ("Jess"); those are not
-followed, because no sender is ever invented.
+The owner's SMS playbook (December 28, 2026), as rules. Its own conversations are review cases in
+`lib/messaging/playbookFlows.test.ts`: the model replies must pass these rules and the robotic ones must not. They are
+never given to an agent.
+
+- **A name for the assistant, if the Owner gives one.** Settings, "Assistant's name" (`messaging.assistantName`). A first
+  message then says "this is Jess, Alpha Cleaning's assistant."; after a quiet spell, in a visit reminder (`{sender}`)
+  and in a payment text it is "it's Jess with Alpha Cleaning". Selestial never picks a name, "Is this a bot?" still gets
+  the true answer, and applicants and cleaners hear from the business.
 
 - **Short and plain.** One or two sentences, contractions, one question. `styleProblem` refuses stock phrases ("just
   checking in", "Certainly!", "I'd be happy to assist"), pressure, dashes, markup, lists, emoji strings, texts over
@@ -32,7 +38,11 @@ followed, because no sender is ever invented.
   answers both.
 - **A pause, and one answer.** A text is read about 5.5 to 7.5 seconds after it arrives. Texts sent in pieces, each within
   a minute of the last, are read together and answered once (`lib/messaging/replyPace.ts`; `REPLY_PAUSE_MS` changes it).
-  Emails are read at once. A long reply is shortened, not split into several texts.
+  Emails are read at once.
+- **A long reply is two short texts.** An agent's Sales or Care reply that needs two segments goes as the answer, then the
+  question, about 1.3 seconds apart, when each fits in one segment (`lib/messaging/splitReply.ts`). A reply with a price,
+  a link, STOP or a signature stays whole, and so does anything a person wrote. The second waits until the provider took
+  the first, passes the same checks, and doesn't go if they wrote again. Quo and HighLevel conversations aren't split.
 - **Three reminders at most.** After a quote: the next day, three days later, then six more. The second asks whether they
   went another way; the last closes kindly. A sequence saved with four sends three.
 - **Moving a visit.** Care offers two real openings, on different days when none was named, and says a plan's other

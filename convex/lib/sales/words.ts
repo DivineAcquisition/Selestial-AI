@@ -7,7 +7,7 @@
  * Sales never pretends to be a person. It introduces itself once as the company's assistant (lib/messaging/smsVoice.ts).
  */
 import { greetingName, knownFirstName } from "../greeting";
-import { introducesSender, introduction, styleProblem, voiceProblem } from "../messaging/smsVoice";
+import { introducesSender, introduction, signedAs, styleProblem, voiceProblem } from "../messaging/smsVoice";
 import { formatCents } from "../services/words";
 import { cleanDesign, compose, QUOTE_REMINDER_SPEC, type MergeValues, type MessageDesign } from "../workflows/messageDesign";
 import type { Requirement } from "./facts";
@@ -18,6 +18,8 @@ export const shortDate = (at: number, timezone: string) => new Intl.DateTimeForm
 export type Voice = {
   /** The name messages are sent as: the company's configured sender, or its own name. */
   company: string;
+  /** The name the Owner gave the assistant, if they did (lib/messaging/sender.ts#agentName). */
+  assistant?: string | null;
   tone: "warm" | "direct" | "formal";
   signature: string | null;
   firstContact: boolean;
@@ -30,9 +32,9 @@ export type Voice = {
 function opener(name: string, voice: Voice): string {
   const hello = `${voice.tone === "formal" ? "Hello" : "Hi"} ${greetingName(name)}`;
   // The first message says who is writing. A text also says how to stop them, once.
-  if (voice.firstContact) return `${hello}, ${introduction(voice.company)} `;
+  if (voice.firstContact) return `${hello}, ${introduction(voice.company, voice.assistant)} `;
   // A text shows no sender name, so one after a quiet spell says again which business it is from.
-  if (voice.channel === "sms") return voice.active ? "" : `${hello}, it's ${voice.company}. `;
+  if (voice.channel === "sms") return voice.active ? "" : `${hello}, it's ${signedAs(voice.company, voice.assistant)}. `;
   return `${hello}${voice.tone === "formal" ? "." : "!"} `;
 }
 

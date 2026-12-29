@@ -9,6 +9,7 @@
  * A delivered text is not a business outcome: the thread shows "delivered" on the text and the record's own state
  * (an offer accepted, a booking made) separately.
  */
+import { wholeBody } from "./lib/messaging/splitReply";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -104,7 +105,7 @@ export const thread = companyQuery({
         id: m._id as string,
         direction: "outgoing" as const,
         at: m.attemptedAt ?? m.queuedAt,
-        body: m.body ?? "",
+        body: wholeBody(m),
         provider: m.provider ?? null,
         by: m.agent ? `${m.agent[0].toUpperCase()}${m.agent.slice(1)} agent` : m.authorId ? (names.get(m.authorId) ?? "A team member") : "Selestial",
         status: m.status,

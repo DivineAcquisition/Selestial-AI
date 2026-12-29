@@ -314,9 +314,45 @@ describe("Care", () => {
     expect(s.replies()).toEqual([]);
     vi.advanceTimersByTime(10_000);
     await flush(s.t);
+    vi.advanceTimersByTime(2_000);
     await flush(s.t);
-    expect(s.replies()).toEqual([expect.stringMatching(/assistant\. No problem! For your Wed, Mar 3 at 10:00 AM visit I've got (\w+), .+ [AP]M or (?!\1)\w+, .+ [AP]M open\. Either work, or is another day better\?$/)]);
+    // Too long for one text, so the question goes as a second.
+    expect(s.replies()).toHaveLength(2);
+    expect([s.replies().join(" ")]).toEqual([expect.stringMatching(/assistant\. No problem! For your Wed, Mar 3 at 10:00 AM visit I've got (\w+), .+ [AP]M or (?!\1)\w+, .+ [AP]M open\. Either work, or is another day better\?$/)]);
     expect(await s.requests()).toHaveLength(1);
+  });
+
+  it("writes under the name the Owner gave the assistant, and still answers honestly", async () => {
+    const s = await careSetup();
+    await expect(s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, assistantName: "Sales" })).rejects.toThrow(/one first name/);
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, assistantName: "Jess" });
+    await s.visit(TUESDAY_10, { accepted: true });
+    await s.text("Who is assigned to my cleaning?");
+    expect(s.replies()[0]).toMatch(/^Hi \w+, this is Jess, Alpha Cleaning's assistant\./);
+    await s.text("Is this a bot?");
+    expect(s.replies().at(-1)).toMatch(/^Yes, this is Alpha Cleaning's automated assistant\./);
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, assistantName: "" });
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("complianceProfiles").first())?.messaging.assistantName ?? null)).toBeNull();
+  });
+
+  it("doesn't send the second half of a reply when the client writes again first, and tells nobody it failed", async () => {
+    vi.stubEnv("REPLY_PAUSE_MS", "1000");
+    const s = await careSetup();
+    await s.policy(24);
+    await s.visit(WEDNESDAY_10);
+    await s.text("can we move wednesday's cleaning? something came up");
+    for (let i = 0; i < 40 && s.replies().length === 0; i += 1) {
+      vi.advanceTimersByTime(100);
+      await s.t.finishInProgressScheduledFunctions();
+    }
+    expect(s.replies()).toEqual([expect.stringMatching(/open\.$/)]);
+    vi.advanceTimersByTime(50);
+    await s.text("Friday morning is best");
+    vi.advanceTimersByTime(1_100);
+    await s.t.finishInProgressScheduledFunctions();
+    const halves = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.continues));
+    expect(halves).toMatchObject([{ status: "not_sent", refusal: "overtaken" }]);
+    expect((await s.t.run((ctx) => ctx.db.query("careSteps").collect())).filter((step) => step.status === "failed")).toEqual([]);
   });
 
   it("answers a question about automation plainly and passes it to a person", async () => {

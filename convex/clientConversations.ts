@@ -7,6 +7,7 @@
  * Billing messages (invoices, payment reminders) are the Owner's, as in Finance: other roles see that
  * some exist, never their words or amounts.
  */
+import { wholeBody } from "./lib/messaging/splitReply";
 import { textingProvider } from "./lib/quo/route";
 import { messageState } from "./lib/messaging/lifecycle";
 import { v } from "convex/values";
@@ -89,7 +90,7 @@ export const thread = companyQuery({
         to: m.to ?? "",
         toName: contactName(m.contactId),
         subject: m.subject ?? null,
-        body: m.body,
+        body: wholeBody(m),
         status: m.status,
         statusWords: messageState(m).label,
         problem: m.problem ?? null,

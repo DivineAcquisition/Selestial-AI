@@ -4,7 +4,7 @@
  */
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { Category, Channel, Recipient } from "../../lib/compliance/schema";
-import { agentNames } from "../../lib/messaging/sender";
+import { agentName, agentNames } from "../../lib/messaging/sender";
 import { styleProblem, voiceProblem, type VoiceRules } from "../../lib/messaging/smsVoice";
 import { ownedWords, type Owned } from "../../lib/workflows/ownership";
 import { outboundProblem } from "../runtime/safety";
@@ -96,14 +96,15 @@ async function introductionProblem(ctx: ToolCtx, words: string[], voice: Voice =
   const written = words.filter((text) => text.trim());
   if (ctx.approvedBy !== undefined || !written.length) return null;
   const names = await agentNames(ctx, ctx.company);
+  const assistant = await agentName(ctx, ctx.company);
   // A name the person asking gave ("tell her it's Sam") isn't invented.
   const approved = [voice.signedAs ?? "", forPerson(ctx.run) ? ctx.run.goal : ""].join("\n");
   const { thread, askedIfAutomated } = voice;
   for (const text of written) {
-    const problem = voiceProblem(text, { names, approved, askedIfAutomated });
+    const problem = voiceProblem(text, { names, assistant, approved, askedIfAutomated });
     if (problem) return problem;
   }
-  return thread ? voiceProblem(written.join("\n"), { names, approved, askedIfAutomated, thread }) : null;
+  return thread ? voiceProblem(written.join("\n"), { names, assistant, approved, askedIfAutomated, thread }) : null;
 }
 
 /**

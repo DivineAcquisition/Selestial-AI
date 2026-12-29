@@ -39,9 +39,9 @@ const dayBefore = (next: string): Step[] => [
   { id: "time", kind: "check", title: "Is there still time to remind them?", when: all({ fact: "hours_until", op: "at_least", value: 3 }), yes: "building", no: "done", unknown: "person" },
   { id: "building", kind: "check", title: "Is it a business?", when: all(is("work_kind", "commercial")), yes: "remind_site", no: "regular", unknown: "remind" },
   { id: "regular", kind: "check", title: "Is it part of a plan?", when: all(is("recurring", true)), yes: "remind_regular", no: "remind", unknown: "remind" },
-  visitText("remind", next, "Remind the client", "Your visit with {company}", "Hi {first_name}, it's {company}. Still good for your {service} visit {visit_day}, arriving {arrival}? Will someone be home, or is there another way for us to get in?"),
-  visitText("remind_regular", next, "Remind a regular client", "Your visit with {company}", "Hi {first_name}, it's {company}. Still good for {visit_day}, arriving {arrival}? Same plan for getting in as last time?"),
-  visitText("remind_site", next, "Remind the site contact", "Your visit with {company}", "Hi {first_name}, it's {company}. Confirming your {service} visit {visit_day}, arriving {arrival}. Will someone let the crew in, or is there an after-hours entry process?"),
+  visitText("remind", next, "Remind the client", "Your visit with {company}", "Hi {first_name}, it's {sender}. Still good for your {service} visit {visit_day}, arriving {arrival}? Will someone be home, or is there another way for us to get in?"),
+  visitText("remind_regular", next, "Remind a regular client", "Your visit with {company}", "Hi {first_name}, it's {sender}. Still good for {visit_day}, arriving {arrival}? Same plan for getting in as last time?"),
+  visitText("remind_site", next, "Remind the site contact", "Your visit with {company}", "Hi {first_name}, it's {sender}. Confirming your {service} visit {visit_day}, arriving {arrival}. Will someone let the crew in, or is there an after-hours entry process?"),
 ];
 
 export const TEMPLATES: readonly Template[] = [
@@ -159,11 +159,11 @@ export const TEMPLATES: readonly Template[] = [
       [
         { id: "early", kind: "wait_for", title: "Wait until three days before", until: all({ fact: "hours_until", op: "at_most", value: 72 }), within: { amount: 90, unit: "days" }, happened: "once", timedOut: "done" },
         { id: "once", kind: "check", title: "Is it a one-time visit with time to change plans?", when: all(is("recurring", false), { fact: "hours_until", op: "at_least", value: 48 }), yes: "headsup", no: "soon", unknown: "soon" },
-        visitText("headsup", "soon", "Give them a heads-up", "Your visit with {company} is coming up", "Hi {first_name}, it's {company}. A heads up that your {service} visit is {visit_day}, arriving {arrival}. If your plans have changed, just reply and we'll find another day."),
+        visitText("headsup", "soon", "Give them a heads-up", "Your visit with {company} is coming up", "Hi {first_name}, it's {sender}. A heads up that your {service} visit is {visit_day}, arriving {arrival}. If your plans have changed, just reply and we'll find another day."),
         ...dayBefore("answer"),
         { id: "answer", kind: "wait_for", title: "Wait for their answer", until: { match: "any", conditions: [is("replied", true), { fact: "hours_until", op: "at_most", value: 3 }] }, within: { amount: 2, unit: "days" }, happened: "heard", timedOut: "done" },
         { id: "heard", kind: "check", title: "Did they answer?", when: all(is("replied", true)), yes: "done", no: "morning", unknown: "done" },
-        visitText("morning", "done", "Check once that morning", "Your visit today with {company}", "Morning {first_name}! It's {company}, making sure today still works. We'll arrive {arrival}. If you have pets, a back room or the yard is perfect."),
+        visitText("morning", "done", "Check once that morning", "Your visit today with {company}", "Morning {first_name}! It's {sender}, making sure today still works. We'll arrive {arrival}. If you have pets, a back room or the yard is perfect."),
         done(),
         person("The visit's time couldn't be read."),
       ],

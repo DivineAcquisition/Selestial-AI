@@ -37,7 +37,7 @@ import { addEntry, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRe
 import type { Pending, StepPayload } from "./schema";
 import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
-import { agentSender } from "../messaging/sender";
+import { agentName, agentSender } from "../messaging/sender";
 import { asksIfAutomated, threadActive } from "../messaging/smsVoice";
 import { compose, either, numbered, placeName, type Voice } from "./words";
 import { agentConsult, workContext } from "../knowledge/use";
@@ -69,7 +69,7 @@ export async function conversationState(ctx: Pick<Ctx, "db">, request: Request, 
 }
 
 async function voiceFor(ctx: Ctx, company: Doc<"companies">, request: Request): Promise<Voice> {
-  return { tone: careSettings(company).tone, sender: await agentSender(ctx, company), clientName: request.authority.name, channel: request.conversation.channel, ...(await conversationState(ctx, request, Date.now())) };
+  return { tone: careSettings(company).tone, sender: await agentSender(ctx, company), assistant: await agentName(ctx, company), clientName: request.authority.name, channel: request.conversation.channel, ...(await conversationState(ctx, request, Date.now())) };
 }
 
 /** One step, prepared and routed. Its key names the request, the version it was prepared on and what it is. */

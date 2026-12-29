@@ -6,12 +6,14 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import { greetingName, knownFirstName } from "../greeting";
-import { introduction } from "../messaging/smsVoice";
+import { introduction, signedAs } from "../messaging/smsVoice";
 
 export type Voice = {
   tone: "warm" | "direct" | "formal";
   /** The name messages are sent as: the company's configured sender, or its own name. */
   sender: string;
+  /** The name the Owner gave the assistant, if they did. */
+  assistant?: string | null;
   clientName: string;
   /** Nothing was sent to them about this yet, and no other conversation with them is under way. */
   first: boolean;
@@ -24,10 +26,10 @@ export type Voice = {
 /** How a message starts. Nothing, in a text conversation already under way. */
 export function greet(voice: Voice): string {
   const hello = voice.tone === "formal" ? `Hello ${greetingName(voice.clientName)},` : voice.tone === "direct" && knownFirstName(voice.clientName) ? `${knownFirstName(voice.clientName)},` : `Hi ${greetingName(voice.clientName)},`;
-  if (voice.first) return `${hello} ${introduction(voice.sender)}`;
+  if (voice.first) return `${hello} ${introduction(voice.sender, voice.assistant)}`;
   if (voice.channel === "email") return hello;
   // A text shows no sender name, so one after a quiet spell says again which business it is from.
-  return voice.active ? "" : `${hello} it's ${voice.sender}.`;
+  return voice.active ? "" : `${hello} it's ${signedAs(voice.sender, voice.assistant)}.`;
 }
 
 export function thanks(voice: Voice): string {
