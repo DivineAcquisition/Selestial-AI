@@ -41,7 +41,7 @@ import { DEFAULT_LIMITS, enqueueAgentRun, PERSON_LIMITS } from "../runtime/runs"
 import { ACTIVE_RUN_STATUSES } from "../runtime/schema";
 import { runtimeEnabled, stopReason } from "../runtime/settings";
 import { withdrawRunProposals } from "../runtime/withdraw";
-import { actionsOf, checkChanged, checksFor, disagreements, evidenceOf, runSteps } from "./evidence";
+import { actionsOf, checkChanged, checksFor, disagreements, doneBefore, evidenceOf, runSteps } from "./evidence";
 import { joinRestrictions } from "./restrictions";
 import { OPEN_CONVERSATIONS, type Ref, type RunCollab, type Speaker } from "./schema";
 import { ANSWER_LIMITS, collaborationOn, collaborationSettings, HOUR, MAX_ATTEMPTS, MAX_DELIVERIES, MAX_RECHECKS } from "./settings";
@@ -113,7 +113,8 @@ export async function startReceiver(ctx: MutationCtx, given: Request, options: {
   const away = await whyUnavailable(ctx, company, request.to, request.requestedBy);
   if (away) return blocked(ctx, request, away);
   const source = request.sourceRunId ? await ctx.db.get(request.sourceRunId) : null;
-  const goal = answerGoal({ request, exchanges: await exchangesOf(ctx, request), why: options.why, earlier: options.earlier, timezone: company.timezone });
+  const done = request.mode === "delegate" ? await doneFor(ctx, request) : [];
+  const goal = answerGoal({ done, request, exchanges: await exchangesOf(ctx, request), why: options.why, earlier: options.earlier, timezone: company.timezone });
   const handoff = request.handoffId ? await ctx.db.get(request.handoffId) : null;
   const started = await enqueueAgentRun(ctx, {
     companyId: request.companyId,
@@ -140,6 +141,9 @@ export async function startReceiver(ctx: MutationCtx, given: Request, options: {
   await refresh(ctx, conversation._id);
   return { runId: started.runId };
 }
+
+/** Everything the runs of one question already carried out, whichever try it was. */
+export const doneFor = (ctx: MutationCtx, request: Request) => doneBefore(ctx, { companyId: request.companyId, agent: request.to, entityKey: `request:${request._id}`, mine: () => true });
 
 async function exchangesOf(ctx: MutationCtx, request: Request) {
   const asked = await messagesFor(ctx, request, "clarification");
@@ -669,7 +673,9 @@ async function goalOf(ctx: MutationCtx, continuation: Continuation, conversation
   for (const row of await notesOf(ctx, conversation, origin.createdAt)) notes.push(row);
   const threadId = threadOfRun(origin);
   const person = conversation.memberId ? ((await ctx.db.get(conversation.memberId))?.name ?? null) : null;
-  return continueGoal({ asked: await askedWords(ctx, origin, conversation, threadId), person, rows, disagreements: disagreements(answers), restrictions: joinRestrictions(origin.restrictions, conversation.restrictions), missing, audience: threadId ? "chat" : "record", notes });
+  // What it did before it stopped to wait, and in any try at going on that failed: the fresh run does none of it again.
+  const done = await doneBefore(ctx, { companyId: company._id, agent: origin.agent, entityKey: continuation.entityKey, mine: (run) => run._id === origin._id || continuation.parked.includes(run._id) || run.collab?.continuationId === continuation._id });
+  return continueGoal({ done, asked: await askedWords(ctx, origin, conversation, threadId), person, rows, disagreements: disagreements(answers), restrictions: joinRestrictions(origin.restrictions, conversation.restrictions), missing, audience: threadId ? "chat" : "record", notes });
 }
 
 /** What a person added to the shared work while it was going on. */
@@ -922,7 +928,8 @@ export const sweep = internalMutation({
         await ctx.db.patch(row._id, { updatedAt: now });
         continue;
       }
-      if (row.handoffId && !row.runId) continue;
+      // Work a person holds, or that follows another workflow: nobody waits for it here, so it isn't started again.
+      if (row.handoffId && !row.runId && !row.continuationId) continue;
       if (row.attempts >= MAX_ATTEMPTS) await blocked(ctx, row, `${nameOf(row.to)} didn't finish.`);
       else await startReceiver(ctx, row, { why: "The last try ended before an answer." });
       counts.restarted++;

@@ -145,6 +145,33 @@ describe("when the record is gone", () => {
   }, LONG);
 });
 
+describe("doing nothing twice", () => {
+  it("tells the run that goes on what was already done before it waited, and in a try that failed", async () => {
+    const s = await world();
+    const task = (title: string) => ({ name: "use_app_action", input: { tool: "create_task", arguments: JSON.stringify({ agent: "sales", title, nextAction: "Call.", due: "2027-03-05", completionCondition: "Called." }) } });
+    const goals: string[] = [];
+    let fail = true;
+    play({
+      Sales: (shown) => {
+        const goal = goalOf(shown);
+        if (!goal.includes(WAITING)) return calledBefore(shown, "ask_agent") ? { text: "Checking." } : { toolCalls: [task("Call Imani"), { name: "ask_agent", input: { agent: "dispatch", needAnswer: true, task: "Is there room on Friday?" } }] };
+        if (!calledBefore(shown, "use_app_action")) goals.push(goal);
+        if (goals.length === 1 && !calledBefore(shown, "use_app_action")) return { toolCalls: [task("Send the plan")] };
+        if (fail) return ((fail = false), { error: "overloaded" });
+        return { text: "Final: both are on the list." };
+      },
+      Dispatch: answered,
+    });
+    const { threadId } = await s.chat("Add a task to call Imani, and see if Friday works.");
+    await soon(s.t, 3 * HOUR);
+    expect((await s.answers(threadId)).at(-1)).toBe("Final: both are on the list.");
+    expect(goals[0]).toContain("You already carried this out");
+    expect(goals[0]).toContain("Call Imani");
+    expect(goals.at(-1)).toContain("Send the plan");
+    expect((await s.table("tasks")).filter((row) => ["Call Imani", "Send the plan"].includes(row.title)).map((row) => row.title).sort()).toEqual(["Call Imani", "Send the plan"]);
+  }, LONG);
+});
+
 describe("when the way back breaks", () => {
   it("keeps the answer when the chat is busy and its run's inbox is full", async () => {
     const s = await world();
@@ -354,6 +381,62 @@ describe("what it costs", () => {
     const rows = await charges();
     expect(rows.reduce((sum, row) => sum + (row.charged ?? 0), 0)).toBe(2);
     expect(rows.filter((row) => ["reserved", "reserving", "pending"].includes(row.state))).toEqual([]);
+  }, LONG);
+});
+
+describe("work handed over", () => {
+  const TASK = { name: "use_app_action", input: { tool: "create_task", arguments: JSON.stringify({ agent: "dispatch", title: "Hold Friday for Imani", nextAction: "Keep Friday 9 AM free.", due: "2027-03-05", completionCondition: "Friday is kept." }) } };
+  const handOver = { agent: "dispatch", needAnswer: true, mode: "delegate", task: "Put Friday at 9 on Dispatch's list.", actions: ["dispatch.app_action"], doneWhen: "The task is on the list." };
+  const parts = (final: string) => ({
+    Sales: (shown: Shown): MockTurn => (goalOf(shown).includes("was waiting for") ? { text: final } : calledBefore(shown, "ask_agent") ? { text: "Handed over." } : { toolCalls: [{ name: "ask_agent", input: handOver }] }),
+    Dispatch: (shown: Shown): MockTurn => {
+      // Told what an earlier try carried out, it reports that instead of doing it again.
+      const did = goalOf(shown).includes("You already carried this out") && goalOf(shown).includes("Hold Friday for Imani");
+      if (!did && !calledBefore(shown, "use_app_action")) return { toolCalls: [{ name: "offer_visit", input: { jobId: "x", cleanerId: "y" } }, TASK] };
+      return calledBefore(shown, "reply_to_agent") ? { text: "Sent." } : { toolCalls: [{ name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer: "It is on the list." } }] };
+    },
+  });
+
+  it("stays inside its contract, and closes on what was really carried out", async () => {
+    const s = await world();
+    play(parts("Done: it is on Dispatch's list."));
+    const { threadId } = await s.chat("Get Friday at 9 on Dispatch's list.");
+    await soon(s.t);
+    const [handoff] = await s.table("agentHandoffs");
+    expect(handoff).toMatchObject({ from: "sales", to: "dispatch", kind: "asked_work", capabilities: ["dispatch.app_action"], verification: "The task is on the list.", status: "done", outcome: expect.stringContaining("Hold Friday for Imani") });
+    const run = (await s.runs()).find((row) => row.agent === "dispatch")!;
+    expect(run.allowedActions).toEqual(["dispatch.app_action"]);
+    const steps = (await s.steps(run._id)).filter((step) => step.kind === "tool");
+    expect(steps[0]).toMatchObject({ tool: "offer_visit", decision: "refused" });
+    expect(steps[1].decision).toMatch(/^executed/);
+    expect((await s.table("tasks")).filter((task) => task.title === "Hold Friday for Imani")).toHaveLength(1);
+    const answer = (await s.messages()).find((row) => row.kind === "answer")!;
+    expect(answer.actions?.join(" ")).toBeTruthy();
+    expect((await s.answers(threadId)).at(-1)).toBe("Done: it is on Dispatch's list.");
+  }, LONG);
+
+  it("carries out what a person approved even though it was switched off meanwhile, and goes on when it is back", async () => {
+    const s = await world();
+    await s.enable("sales");
+    await s.enable("dispatch");
+    play(parts("Noted."));
+    await s.t.run((ctx) => enqueueAgentRun(ctx, { companyId: s.companyId, agent: "sales", trigger: { kind: "event", name: "sales_inquiry.received" }, entityKey: `customers:${s.customerId}`, dedupKey: "e1", goal: "Look at this inquiry." }));
+    await soon(s.t);
+    const approval = (await s.table("approvals")).find((row) => row.status === "pending")!;
+    expect((await s.requests())[0]).toMatchObject({ state: "awaiting_approval", holder: { kind: "person" } });
+    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: true });
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
+    await soon(s.t);
+    expect((await s.table("tasks")).filter((task) => task.title === "Hold Friday for Imani")).toHaveLength(1);
+    expect((await s.runs()).filter((run) => run.trigger.name === "agent.reply")).toEqual([]);
+    await s.as.mutation(api.agentCollab.saveSettings, { companyId: s.companyId, stopped: false });
+    for (let i = 0; i < 2; i += 1) {
+      vi.advanceTimersByTime(5 * MINUTE);
+      await s.sweep();
+      await soon(s.t);
+    }
+    expect((await s.table("tasks")).filter((task) => task.title === "Hold Friday for Imani")).toHaveLength(1);
+    expect((await s.conversations())[0].status).toBe("resolved");
   }, LONG);
 });
 

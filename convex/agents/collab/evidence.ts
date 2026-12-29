@@ -8,10 +8,11 @@
  *   - what was done comes from the log too: "actions" are the steps really carried out, usually none;
  *   - a customer's or an applicant's words are a report, whatever record they were read from.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recheckCoverage, sameCoverage, WEEKDAY_NAMES } from "../../lib/dispatch/recurring";
 import { stableHash } from "../../lib/chat/fields";
+import type { Agent } from "../../lib/statuses";
 import { innerCall, stepWords } from "../runtime/stepWords";
 import { metricWords } from "./metric";
 import type { Check, Evidence, Finding } from "./schema";
@@ -62,6 +63,21 @@ export function actionsOf(steps: readonly Doc<"agentRunSteps">[]): string[] {
       const words = stepWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: null, input: step.input ?? null, output: step.output ?? null });
       return words.detail ? `${words.title}: ${words.detail}` : words.title;
     });
+}
+
+/**
+ * What earlier runs of the same piece of work already carried out. Each try is a fresh run with no memory of the last, so it
+ * is told, and a hand-over is closed on what all of them did.
+ */
+export async function doneBefore(ctx: Ctx, work: { companyId: Id<"companies">; agent: Agent; entityKey: string; mine: (run: Doc<"agentRuns">) => boolean }): Promise<string[]> {
+  const runs = await ctx.db
+    .query("agentRuns")
+    .withIndex("by_company_agent_entity", (q) => q.eq("companyId", work.companyId).eq("agent", work.agent).eq("entityKey", work.entityKey))
+    .order("desc")
+    .take(20);
+  const out: string[] = [];
+  for (const run of runs.reverse()) if (work.mine(run)) out.push(...actionsOf(await runSteps(ctx, run)));
+  return [...new Set(out)].slice(0, 12);
 }
 
 function parse(json: string | undefined): unknown {

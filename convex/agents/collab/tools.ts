@@ -19,7 +19,7 @@ import { memberMayUse } from "../../lib/areas";
 import { AGENT_AREAS } from "../runtime/person";
 import { defineTool, type AgentTool, type Executed, type ToolCtx } from "../runtime/tool";
 import { sharedContext, laneReason } from "./context";
-import { askPerson, detailGiven, fieldKey, needDetail, settled } from "./deliver";
+import { askPerson, detailGiven, doneFor, fieldKey, needDetail, settled } from "./deliver";
 import { actionsOf, checksFor, evidenceOf, judgeFindings, runSteps } from "./evidence";
 import { sameOrigin } from "./ask";
 import { restrictionsNow } from "./guard";
@@ -91,7 +91,7 @@ async function answer(ctx: ToolCtx, request: Request, input: Record<string, unkn
   ];
   const named = await checkedRefs(ctx, ctx.run.companyId, (input.sources as string[] | undefined) ?? []);
   await linkRecords(ctx, (await ctx.db.get(request.conversationId))!, named.refs);
-  const actions = actionsOf(steps);
+  const actions = request.mode === "delegate" ? await doneFor(ctx, request) : actionsOf(steps);
   await acceptAnswer(ctx, request, agentSpeaker(ctx.run.agent), { text: String(input.answer), evidence, findings, unknowns: [...((input.unknowns as string[] | undefined) ?? []), ...(evidence.length ? [] : ["No record was looked at for this answer."])], recommendation: input.recommendation as string | undefined, actions, runId: ctx.run._id });
   // Work handed over under a contract closes on what was really carried out, never on being told about it.
   const handoff = request.handoffId ? await ctx.db.get(request.handoffId) : null;

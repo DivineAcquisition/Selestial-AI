@@ -77,6 +77,8 @@ closes, and a visit offered is not a visit accepted.
    a repeated schedule, two answers at once or the sweep find it already started. Answers are never dropped into another
    run that happens to be working: delivery waits until the chat is free.
 5. The run's first step acknowledges the answer. Started but never acknowledged is tried again.
+6. Every try is a fresh run, so it is told what was already carried out: before the wait, and in a try that failed. It does none
+   of that again, and a hand-over closes on what all its tries did.
 
 `sweep` runs every five minutes and repairs what a crash left between two steps. External messages are not made exactly-once
 by any of this: they keep the outbox and its own keys.
@@ -188,7 +190,7 @@ its name isn't shown.
 
 - Nothing new is asked, answered, resumed or passed on. A question's run stops; the question keeps its place.
 - Open questions, answers and continuations are kept and say why nothing moves. Deadlines don't fire.
-- Approvals already waiting are decided as before: they belong to Approvals.
+- Approvals already waiting are decided as before, and an approved step is carried out: they belong to Approvals.
 - Watches note nothing. What happens meanwhile is **not** told later as if it were new.
 - `ask_agent` works one way, as before. Nothing else about the agents changes.
 

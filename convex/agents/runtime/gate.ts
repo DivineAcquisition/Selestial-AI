@@ -246,7 +246,7 @@ async function lenderStop(ctx: MutationCtx, company: Doc<"companies">, owner: Ag
 }
 
 /** Why a tool can't be used for this run now: the stops for the run's agent, the person, the objective and the tool's owner. */
-export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, tool: Pick<AgentTool, "agent">): Promise<string | null> {
+export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, tool: Pick<AgentTool, "agent">, options: { decided?: boolean } = {}): Promise<string | null> {
   const owner = ownerOf(run, tool);
   return (
     (await stopReason(ctx, company, run.agent, forPerson(run))) ??
@@ -255,7 +255,7 @@ export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: 
     (owner !== run.agent ? await lenderStop(ctx, company, owner) : null) ??
     (await personStopReason(ctx, run, owner === run.agent ? [run.agent] : [run.agent, owner])) ??
     (await objectiveStopReason(ctx, run)) ??
-    ((await collabStop(ctx, run))?.words ?? null)
+    ((await collabStop(ctx, run, options))?.words ?? null)
   );
 }
 

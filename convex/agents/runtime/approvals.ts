@@ -85,7 +85,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   const owner = ownerOf(run, tool);
   // Who the work is for is read again too: approving a step for someone who has since left does not do it for them.
   // The kill switches, both agents' pauses and runtime switches, the person and the objective, as the gate reads them.
-  const stop = await stopFor(ctx, company, run, tool);
+  const stop = await stopFor(ctx, company, run, tool, { decided: true });
   if (stop) return refuse(stop);
   // The plan, checked again as the run's own checkpoint does: an approval made under a plan the company has since
   // left (a downgrade, a lapsed trial) carries out nothing. Prospector is sold apart and checks its own allowance.

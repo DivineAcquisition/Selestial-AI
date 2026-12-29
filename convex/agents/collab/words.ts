@@ -26,7 +26,9 @@ const about = (request: Request) => (request.subjects.length ? [`It is about: ${
 
 type Exchange = { question: string; answer: string; from: string };
 
-export function answerGoal(input: { request: Request; companyWords?: string; exchanges: Exchange[]; earlier?: string | null; why?: string | null; timezone: string }): string {
+const doneLines = (done: readonly string[] | undefined) => (done?.length ? [`You already carried this out in an earlier run of this same work. Don't do any of it again:\n${done.map((row) => `- ${row}`).join("\n")}`] : []);
+
+export function answerGoal(input: { done?: readonly string[]; request: Request; companyWords?: string; exchanges: Exchange[]; earlier?: string | null; why?: string | null; timezone: string }): string {
   const { request } = input;
   const from = request.from ? nameOf(request.from) : "Selestial AI";
   const due = new Date(request.dueAt).toLocaleString("en-US", { timeZone: input.timezone, dateStyle: "medium", timeStyle: "short" });
@@ -39,6 +41,7 @@ export function answerGoal(input: { request: Request; companyWords?: string; exc
     ...(request.restrictions.length ? [`The person set these limits on the work:\n${limitLines(request.restrictions).join("\n")}`] : []),
     ...(input.exchanges.length ? [`What came back when something was missing:\n${input.exchanges.map((row) => `- You asked: ${said("you", row.question)} ${row.from} answered: ${said(row.from, row.answer)}`).join("\n")}`] : []),
     ...(input.earlier ? [`Your earlier answer no longer holds (${input.why ?? "something changed"}): ${said("you", input.earlier)} Check again only what changed.`] : input.why ? [`Why you have it again: ${input.why}`] : []),
+    ...doneLines(input.done),
     request.mode === "consult"
       ? "This is a consultation. Look things up with your own reading tools and reply; you can't send, book, change or start anything for it."
       : "Do the work under the contract you were given, then report what really happened.",
@@ -97,7 +100,7 @@ export function answerLines(row: Delivered, checks: readonly NonNullable<Doc<"ag
   return lines.join("\n");
 }
 
-export function continueGoal(input: { asked: string | null; person: string | null; rows: string[]; disagreements: string[]; restrictions: readonly Restriction[]; missing: string[]; audience: "chat" | "record"; notes: string[] }): string {
+export function continueGoal(input: { done?: readonly string[]; asked: string | null; person: string | null; rows: string[]; disagreements: string[]; restrictions: readonly Restriction[]; missing: string[]; audience: "chat" | "record"; notes: string[] }): string {
   return [
     input.audience === "chat"
       ? `Your work in this chat was waiting for ${input.rows.length === 1 ? "an answer" : "answers"} from other agents. ${input.missing.length ? "What came in is below; the time for the rest is up." : "It is here."} Finish what ${input.person ?? "the person"} asked: write the answer to them now, as one reply that stands on its own. They haven't seen any of this, so say the conclusion first, then the facts behind it, then what isn't confirmed and what you suggest next. Don't mention requests, revisions or tools.`
@@ -106,6 +109,7 @@ export function continueGoal(input: { asked: string | null; person: string | nul
     ...input.rows,
     ...(input.disagreements.length ? [`They don't agree. Show the difference and what decides it; never average it:\n${input.disagreements.map((row) => `- ${row}`).join("\n")}`] : []),
     ...(input.notes.length ? [input.notes.join("\n")] : []),
+    ...doneLines(input.done),
     ...(input.restrictions.length ? [`Still in force, until the person says otherwise:\n${limitLines(input.restrictions).join("\n")}`] : []),
     "Someone being free is what the schedule says now. It is not a hold, an accepted assignment or a booking: say so where it matters. A target or an unsigned quote is not a result. Don't ask the same question again.",
     DATA_RULE,

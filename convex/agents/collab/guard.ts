@@ -14,8 +14,11 @@ import { budgetReason, openRequest } from "./store";
 
 type Ctx = QueryCtx | MutationCtx;
 
-/** Why this run may not go on with its shared work, or null. `limit`: it used up its share, rather than being called off. */
-export async function collabStop(ctx: Ctx, run: Doc<"agentRuns">): Promise<{ words: string; limit?: true } | null> {
+/**
+ * Why this run may not go on with its shared work, or null. `limit`: it used up its share, rather than being called off.
+ * `decided`: a person just approved this very step, so switching the shared work off doesn't undo their decision.
+ */
+export async function collabStop(ctx: Ctx, run: Doc<"agentRuns">, options: { decided?: boolean } = {}): Promise<{ words: string; limit?: true } | null> {
   const collab = run.collab;
   // The run that asked has its own work to finish; the shared part waits without it.
   if (!collab || collab.role === "ask") return null;
@@ -26,7 +29,7 @@ export async function collabStop(ctx: Ctx, run: Doc<"agentRuns">): Promise<{ wor
   // Writing up answers already in hand is finished even while the rest is paused or switched off.
   if (collab.role === "continue") return null;
   if (conversation.pausedAt !== undefined) return { words: "This shared work is paused." };
-  const off = await collaborationOff(ctx, run.companyId);
+  const off = options.decided ? null : await collaborationOff(ctx, run.companyId);
   if (off) return { words: off };
   const request = collab.requestId ? await ctx.db.get(collab.requestId) : null;
   if (!request) return { words: "The question this answers no longer exists." };
