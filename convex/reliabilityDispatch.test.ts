@@ -347,3 +347,24 @@ describe("what a person was shown is what happens", () => {
     expect((await s.tasks("needs_decision")).map((task) => task.openQuestion)).toEqual(["Nobody decided on offering this visit to Mia before the deadline. Offer the visit yourself, or hand it back to Dispatch."]);
   });
 });
+
+describe("a crew whose first cleaner checks in early", () => {
+  it("still reminds the others, and asks if they are on their way", async () => {
+    const s = await crewVisit(["Lena", "Mia"], 2);
+    await s.as.mutation(api.dispatchPlaybook.apply, { companyId: s.companyId, settings: RESIDENTIAL_PRESET.settings, policy: RESIDENTIAL_PRESET.policy, expectedRevision: null });
+    await s.allow("dispatch.send_reminder", "propose");
+    const look = async (minutesBefore: number) => {
+      vi.setSystemTime(JOB_START - minutesBefore * MINUTE);
+      await s.t.mutation(internal.dispatchOps.watch, { jobId: s.jobId });
+      await flush(s.t);
+      return (await s.as.query(api.approvals.list, { companyId: s.companyId })).filter((row) => row.summary.includes("Mia"));
+    };
+    const [reminder] = await look(120);
+    vi.setSystemTime(JOB_START - 100 * MINUTE);
+    await s.t.mutation(api.links.checkInJob, { token: s.tokens.Lena });
+    const decided = await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: reminder._id, decision: "approved" });
+    // It was refused because "the visit has already started", an hour and a half before it does.
+    expect(decided.carriedOut).toMatchObject({ ok: true, detail: "The reminder to Mia was handed to the text service." });
+    expect((await look(30)).map((row) => row.summary)).toEqual(["Ask Mia if they are on their way to the 10:00 AM visit"]);
+  });
+});

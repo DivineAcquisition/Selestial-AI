@@ -190,7 +190,8 @@ const RECONFIRM_WAIT = 4 * 60 * MINUTE;
 export async function askBeforeVisit(ctx: MutationCtx, loaded: Loaded, now: number): Promise<void> {
   const { assignment, job, company, cleaner } = loaded;
   const policy = dispatchPolicy(company);
-  if (assignment.checkIn || job.status !== "scheduled" || now >= arrivalEndsAt(job)) return;
+  // A teammate who checked in early started the visit. This cleaner is still asked, up to its own start.
+  if (assignment.checkIn || (job.status !== "scheduled" && job.status !== "in_progress") || now >= arrivalEndsAt(job)) return;
   const lead = (minutes: number) => job.startsAt - minutes * MINUTE;
   const heard = assignment.departed !== undefined || assignment.late !== undefined;
 

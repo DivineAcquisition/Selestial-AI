@@ -99,7 +99,8 @@ export async function carryOutReminder(ctx: MutationCtx, approval: Doc<"approval
   const cleaner = assignment ? await ctx.db.get(assignment.cleanerId) : null;
   if (!assignment || !job || !company || !cleaner || assignment.companyId !== approval.companyId) detail = "Not carried out. The assignment no longer exists.";
   else if (assignment.status !== "accepted") detail = `Not carried out. ${cleaner.name} is no longer assigned to this visit.`;
-  else if (job.status !== "scheduled" || job.startsAt <= now) detail = "Not carried out. The visit has already started or is no longer scheduled.";
+  // A teammate who checked in early started the visit, not this cleaner's day: they are still reminded until its start.
+  else if ((job.status !== "scheduled" && job.status !== "in_progress") || job.startsAt <= now) detail = "Not carried out. The visit has already started or is no longer scheduled.";
   else if (assignment.checkIn) detail = `Not carried out. ${cleaner.name} has already checked in.`;
   else if (company.pausedAgents.includes("dispatch")) detail = "Not carried out. Dispatch is paused, so it sent nothing.";
   else {
