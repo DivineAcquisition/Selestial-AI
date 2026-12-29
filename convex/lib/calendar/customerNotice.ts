@@ -42,19 +42,43 @@ export function noticeBody(company: Doc<"companies">, job: Pick<Doc<"jobs">, "se
   return `${company.name}: your ${job.serviceType} visit on ${dayName(from, timezone)} at ${clock(from, timezone)} has moved to ${dayName(to, timezone)} at ${clock(to, timezone)}${window}. Reply to this message with any questions.`;
 }
 
-/** Queues the notice. Sending twice for the same move to the same time queues one message. */
+const NOTICE = "calendar-move";
+/** A notice that is on its way, went, or may have gone. One that never left told the client nothing. */
+const TOLD: ReadonlySet<Doc<"messages">["status"]> = new Set(["queued", "held", "sending", "sent", "delivered", "unconfirmed"]);
+
+/** The newest notice about this visit's time, whichever move it was for. */
+async function lastNotice(ctx: Ctx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<Doc<"messages"> | null> {
+  for await (const row of ctx.db.query("messages").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).order("desc")) {
+    if (row.dedupeKey.startsWith(`${NOTICE}:${job._id}:`)) return row;
+  }
+  return null;
+}
+
+/**
+ * Why a notice that waited (texting paused, a provider that was down) no longer goes: the visit moved again, or was
+ * cancelled, so it would name a time that isn't true. Null for any other message, and for one that still holds.
+ */
+export async function noticeOvertaken(ctx: Pick<QueryCtx, "db">, message: Doc<"messages">): Promise<string | null> {
+  if (!message.jobId || !message.dedupeKey.startsWith(`${NOTICE}:${message.jobId}:`)) return null;
+  const job = await ctx.db.get(message.jobId);
+  if (!job) return null;
+  if (job.status === "cancelled") return "The visit was cancelled before this went.";
+  return job.startsAt === Number(message.dedupeKey.split(":")[2]) ? null : "The visit moved again before this went.";
+}
+
+/**
+ * Queues the notice. Asked twice for the same move, it queues one message. A visit moved away and back is news each time:
+ * only the client's latest notice says what they already know.
+ */
 export async function queueMoveNotice(ctx: MutationCtx, input: { company: Doc<"companies">; customer: Doc<"customers">; job: Doc<"jobs">; from: number; to: number; member: Doc<"members">; actor: Actor }): Promise<{ status: "queued" | "not_sent"; words: string; messageId: Id<"messages"> | null }> {
   const plan = await noticePlan(ctx, input.customer);
   if (!plan.ready) {
     await recordEvent(ctx, { companyId: input.company._id, type: "job.move_notice_not_sent", actor: input.actor, subject: { table: "jobs", id: input.job._id }, data: { reason: plan.words } });
     return { status: "not_sent", words: plan.words, messageId: null };
   }
-  const dedupeKey = `calendar-move:${input.job._id}:${input.to}`;
-  const existing = await ctx.db
-    .query("messages")
-    .withIndex("by_company_dedupe", (q) => q.eq("companyId", input.company._id).eq("dedupeKey", dedupeKey))
-    .first();
-  if (existing) return { status: "queued", words: plan.words, messageId: existing._id };
+  const last = await lastNotice(ctx, input.job);
+  if (last && TOLD.has(last.status) && Number(last.dedupeKey.split(":")[2]) === input.to) return { status: "queued", words: plan.words, messageId: last._id };
+  const dedupeKey = `${NOTICE}:${input.job._id}:${input.to}${last ? `:after:${last._id}` : ""}`;
   const provider = plan.channel === "email" ? emailProvider() : await textingProvider(ctx, input.company._id, null);
   const replyTo = plan.channel === "email" ? ((await readProfile(ctx, input.company._id)).identity.supportEmail ?? undefined) : undefined;
   const now = Date.now();

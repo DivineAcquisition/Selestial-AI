@@ -6,11 +6,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
+import { accepted, dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
 import { HOUR, JOB_END, JOB_START, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { resetMockProvider } from "./lib/messaging/provider";
+import { mockOutbox, resetMockProvider, setMockOutage } from "./lib/messaging/provider";
 
 // The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -120,5 +120,56 @@ describe("a crew visit that loses a cleaner once the others are there", () => {
     await s.t.mutation(internal.dispatchOps.monitor, {});
     await flush(s.t);
     expect(await crewOf(s, s.jobId)).toEqual(["Lena cancelled dropped", "Rosa offered"]);
+  });
+});
+
+/** Clients can be texted: permission is on record, and it is inside sending hours (the harness clock starts at 6 AM). */
+async function reachableClient(s: S, phone = "+15125550188") {
+  await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { phone }));
+  await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the booking form." });
+  return () => mockOutbox.filter((row) => row.to === phone && row.result === "accepted").map((row) => row.body);
+}
+async function moveTo(s: S, jobId: Id<"jobs">, startsAt: number, notifyCustomer = true) {
+  const to = { startsAt, endsAt: startsAt + 2 * HOUR };
+  const preview = await s.as.query(api.calendarMoves.previewVisit, { companyId: s.companyId, jobId, ...to });
+  const moved = await s.as.mutation(api.calendarMoves.moveVisit, { companyId: s.companyId, jobId, ...to, version: preview.plan.version, notifyCustomer, quiet: [] });
+  return { preview, notice: moved.customerNotice };
+}
+
+describe("what a client is told about when", () => {
+  it("tells them every time a visit moves, back to an earlier time too", async () => {
+    vi.setSystemTime(Date.now() + 3 * HOUR);
+    const s = await setup();
+    const { jobId } = await accepted(s);
+    const heard = await reachableClient(s);
+    for (const startsAt of [JOB_START + 2 * HOUR, JOB_START, JOB_START + 2 * HOUR]) {
+      expect((await moveTo(s, jobId, startsAt)).notice.status).toBe("queued");
+      vi.advanceTimersByTime(MINUTE);
+      await flush(s.t);
+    }
+    // The visit is at noon, and the last thing they heard says so. It said 10 AM, with the third notice reported as sent.
+    expect((await s.job(jobId)).job.startsAt).toBe(JOB_START + 2 * HOUR);
+    expect(heard().map((body) => body.match(/moved to (.*)\. Reply/)![1])).toEqual(["Tue, Mar 2 at 12:00 PM", "Tue, Mar 2 at 10:00 AM", "Tue, Mar 2 at 12:00 PM"]);
+  });
+
+  it("never sends a notice that waited once the visit has moved again", async () => {
+    vi.setSystemTime(Date.now() + 3 * HOUR);
+    const s = await setup();
+    const { jobId } = await accepted(s);
+    const heard = await reachableClient(s);
+    // The notice waits: the text service is down when it is first tried.
+    setMockOutage(true);
+    await moveTo(s, jobId, JOB_START + 2 * HOUR);
+    await flush(s.t);
+    // The office moves the visit again and calls the client themselves, so no second notice is asked for.
+    await moveTo(s, jobId, JOB_START + 4 * HOUR, false);
+    setMockOutage(false);
+    const waiting = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).find((row) => row.dedupeKey.startsWith("calendar-move:"))!);
+    expect(["queued", "held"]).toContain(waiting.status);
+    vi.advanceTimersByTime(HOUR);
+    await s.t.action(internal.messaging.deliver, { messageId: waiting._id });
+    await flush(s.t);
+    expect(heard()).toEqual([]);
+    expect(await s.t.run(async (ctx) => ctx.db.get(waiting._id))).toMatchObject({ status: "not_sent", problem: "The visit moved again before this went." });
   });
 });

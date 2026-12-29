@@ -16,6 +16,7 @@ import { conversationAt, ensureConversation, highlevelEmailRoute, smsRouteFor } 
 import { sendThroughHighLevel } from "./lib/highlevel/send";
 import { sendThroughQuo } from "./lib/quo/send";
 import { readProfile } from "./lib/compliance/profile";
+import { noticeOvertaken } from "./lib/calendar/customerNotice";
 import { overtaken } from "./lib/dispatch/atSend";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
 import { afterPromptSent } from "./lib/dispatch/prompts";
@@ -181,7 +182,8 @@ export const claim = internalMutation({
       }
     }
     // A text to a cleaner about a visit is asked whether it is still true: they may have checked in, or sent a new ETA.
-    const stale = message.reconcile ? null : await overtaken(ctx, message);
+    // So is a client's notice that their visit moved: it may have moved again.
+    const stale = message.reconcile ? null : ((await overtaken(ctx, message)) ?? (await noticeOvertaken(ctx, message)));
     if (stale) {
       await ctx.db.patch(message._id, { status: "not_sent", problem: stale, refusal: "overtaken", holdReason: undefined });
       await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "overtaken" } });
