@@ -84,7 +84,7 @@ export function plainApostrophes(text: string): string {
 
 /** The whole subject is the request: what a mail program's Unsubscribe button sends, or a person typing it. */
 const OPT_OUT_SUBJECT = /^\s*(re:\s*)?(unsubscribe|remove me|remove|stop|opt[- ]?out)[\s.!]*$/i;
-const NOT_INTERESTED = /(\bnot interested\b|\bno,? thanks?\b|\bno thank you\b|\bwe(?:'re| are) (all )?(set|good|covered)\b|\balready (have|use|work with) (a |an |our )?(cleaning|janitorial|cleaner|cleaners|company|service|vendor|provider|contract|team)\b|\bhappy with (our|the) (current|existing)\b|\b(we )?(don'?t|do not) need\b|\bno need\b|\bnot (a )?(good )?fit\b|\bpass on this\b|\bnot looking\b|\bin-?house\b)/i;
+const NOT_INTERESTED = /(\bnot interested\b|\bno,? thanks?\b|\bno thank you\b|\bwe(?:'re| are) (all )?(set|good|covered)\b(?!\s+(?:to go|to start|for (?:mon|tues|wednes|thurs|fri|satur|sun)day))|\balready (have|use|work with) (a |an |our )?(cleaning|janitorial|cleaner|cleaners|company|service|vendor|provider|contract|team)\b|\bhappy with (our|the) (current|existing)\b|\b(we )?(don'?t|do not) need\b|\bno need\b|\bnot (a )?(good )?fit\b|\bpass on this\b|\bnot looking\b|\bin-?house\b)/i;
 /** Said in so many words. When Prospector has asked when they'd start, a contract's end date is the answer, not a no. */
 const NOT_NOW_SAID = /(\bnot (right )?now\b|\bnot at (this|the) (time|moment)\b|\bat (this|the) (time|moment),? (we|i) (are|am|'re) not\b|\bmaybe (later|another time)\b|\b(check|circle|follow) back\b|\breach (back )?out (again )?(in|next|after|later)\b|\btry (us|me) (again )?(in|next|later)\b|\bdown the road\b)/i;
 const NOT_NOW = /(\bnot (right )?now\b|\bnot at (this|the) (time|moment)\b|\bat (this|the) (time|moment),? (we|i) (are|am|'re) not\b|\bmaybe (later|another time)\b|\b(check|circle|follow) back\b|\breach (back )?out (again )?(in|next|after|later)\b|\btry (us|me) (again )?(in|next|later)\b|\bnext (year|quarter|spring|summer|fall|autumn|winter)\b|\bin a (few|couple( of)?) (weeks|months)\b|\b(contract|agreement) (runs|is up|ends|expires|until|through)\b|\b(locked|tied) (in|into)\b|\brevisit\b|\bdown the road\b|\blater (this|next) year\b|\bafter the (holidays|new year)\b)/i;
@@ -100,7 +100,7 @@ const POINTS_ELSEWHERE = /\b(contact|talk to|speak (to|with)|reach out to|write 
 /** A complaint about being written to. A person reads it, and the person is never written to again. */
 const COMPLAINT = /(\bspam(ming|med)?\b|\bhow did you get (my|this|our) (e-?mail|address|contact)\b|\bharass(ing|ment)?\b|\breport(ing|ed)? (you|this|your company)\b|\b(this is|this was) (unsolicited|inappropriate|unwanted)\b|\bi never (signed up|gave you|asked)\b|\bfil(e|ing) a complaint\b|\bcomplain(t|ing)? (to|about)\b)/i;
 const WALKTHROUGH = /(\bwalk-?through\b|\bwalk through\b|\bsite (visit|walk|survey|tour|assessment)\b|\bcome (by|out|over|in|and see|take a look|look)\b|\bstop by\b|\btake a look at (the|our) (space|building|office|offices|facility|site|property|clinic)\b|\bsee the (space|building|site|property|facility)\b|\btour\b|\bassessment\b)/i;
-const PRICING = /(\bpric(e|es|ing)\b|\bquotes?\b|\bquotation\b|\bcosts?\b|\brates?\b|\bhow much\b|\bestimates?\b|\bbid\b|\bproposal\b|\bbudget\b|\bper (hour|visit|month|week|sq))/i;
+const PRICING = /(\b(?:do|would|will|could) you charge\b|\bcharge (?:for|per)\b|\bpric(e|es|ing)\b|\bquotes?\b|\bquotation\b|\bcosts?\b|\brates?\b|\bhow much\b|\bestimates?\b|\bbid\b|\bproposal\b|\bbudget\b|\bper (hour|visit|month|week|sq))/i;
 const PERSON = /(\bcall me\b|\bgive (me|us) a (call|ring)\b|\b(my|our) (cell|number|phone|direct line)\b|\btalk to (someone|a person|a real person|your (manager|owner|team|sales))\b|\bspeak (to|with) (someone|a person|your)\b|\bset up (a|some) (call|time|meeting)\b|\b(schedule|book) a (call|meeting|time)\b|\bmeet (with|in person)\b|\b\d{3}[-. )]\s?\d{3}[-. ]\d{4}\b)/i;
 const SERVICES_Q = /(\bmore (info|information|details)\b|\btell me more\b|\bsend (me |us |over )?(some |more |any )?(info|information|details|a brochure|materials)\b|\bwhat (services|kind of (cleaning|services)|do you (offer|do|provide|include))\b|\bwhich services\b|\bwhat'?s included\b)/i;
 const CREDENTIALS_Q = /\b(insured|insurance|bonded|licensed|background[- ]check(ed|s)?)\b/i;
@@ -108,6 +108,17 @@ const QUESTION = /\?/;
 /** Interest said outright, not a bare "yes" that may begin "yes, we already have someone". */
 const SAYS_INTERESTED = /((?<!\bnot |n't |no longer |not really )\binterested\b|\bwould (like|love) to\b|\blet'?s (talk|chat|connect)\b|\b(happy|glad|open) to (talk|chat|hear|connect|discuss)\b)/i;
 const INTERESTED = /((?<!\bnot |n't |no longer |not really )\binterested\b|\bsounds (good|great|interesting|helpful)\b|\blet'?s (talk|chat|connect|do it)\b|\b(happy|glad|open) to (talk|chat|hear|connect|discuss|learn|look)\b|\bwould (like|love) to\b|\byes\b|\bsure\b|\bplease do\b|\bwe(?:'re| are) (looking|searching|shopping)\b|\bwe need\b|\bwe could use\b|\bgood timing\b|\btiming is (good|great|perfect)\b|\bworth a (conversation|chat|look)\b|\bkeep (me|us) posted\b)/i;
+
+/**
+ * Still wants a cleaner, whatever else the reply says: "not happy with our current cleaners", "we're looking for a new
+ * company", "in-house isn't working". With a no beside it the reply says two things, and a person reads it: a no leaves the
+ * business alone for weeks and nobody is told.
+ */
+const STILL_WANTS = /(\b(?:not|aren't|isn't|never|no longer|weren't)\s+(?:\w+\s+)?(?:happy|satisfied|impressed|thrilled)\b|\b(?:unhappy|frustrated|fed up|disappointed)\b|\b(?:isn't|is not|aren't|hasn't been|not)\s+(?:really\s+)?working(?: out)?\b|\bwe(?:'re| are) (?:looking|searching|shopping) for\b|\b(?:we|i) (?:do |still |really |also )?need (?!to\b)\w+|\bwe could use\b|\btell me more\b|\blet's (?:do it|go|start|get started|book)\b|\b(?:sounds|looks) (?:good|great)\b|(?<!\bnot |n't |never )\b(?:looking|open|ready|want|planning) to (?:switch|change|replace)\b)/i;
+/** A person writing from their own hands about being away: "I'm on leave next week, can we talk after?" */
+const WRITING_THEMSELVES = /\b(?:can|could|shall|should) (?:we|you|i)\b[^.?!\n]*\?/i;
+/** Asked for another way to be reached while opting out: "don't email me, call me". */
+const ANOTHER_WAY = /(\b(?:call|text|phone|ring) me\b|\bgive (?:me|us) a (?:call|ring)\b|\b(?:write|e-?mail|send (?:it|them|this)) (?:to )?(?:me at )?\S+@\S+|\buse (?:this|my other) (?:e-?mail|address)\b|(?<!\bnot |n't |no longer |not really )\binterested\b)/i;
 
 /** Lines that come from Prospector's own email (a quote the cut missed): never read as the person's words. */
 const OUR_LINES = /(this is a business offer from|if you'?d rather not hear from us|reply "unsubscribe"|\/prospector\/unsubscribe)/i;
@@ -144,8 +155,8 @@ export function readReply(input: { text: string; subject: string; from: string; 
   // program's own Unsubscribe button (the List-Unsubscribe mailto) sends subject "unsubscribe" in an email marked
   // automatic, often "automatically generated"; a person may ask to be taken off the list inside an out-of-office
   // note. Words alone count only from a person, so an auto-responder's footer ("unsubscribe from these alerts") doesn't.
-  if (OPT_OUT_SUBJECT.test(subject) || (!input.automatic && optsOut(words))) return reading("unsubscribe", "Asked not to be contacted.");
-  if (OOO_SUBJECT.test(subject) || (OOO_TEXT.test(words) && (input.automatic || words.length < 600))) return reading("out_of_office", "An out-of-office reply.");
+  if (OPT_OUT_SUBJECT.test(subject) || (!input.automatic && optsOut(words))) return reading("unsubscribe", "Asked not to be contacted.", { wantsPerson: !input.automatic && ANOTHER_WAY.test(words) });
+  if (OOO_SUBJECT.test(subject) || (OOO_TEXT.test(words) && (input.automatic || (words.length < 600 && !SAYS_INTERESTED.test(words) && !WRITING_THEMSELVES.test(words))))) return reading("out_of_office", "An out-of-office reply.");
   if (input.automatic || AUTOMATED.test(words)) return reading("automated", "An automatic reply, not the person.");
 
   // Opting out wins over anything else in the message: the law is the same however it's asked.
@@ -172,7 +183,7 @@ export function readReply(input: { text: string; subject: string; from: string; 
   // A complaint about being written to: never argued with, never followed up, and a person reads it.
   if (COMPLAINT.test(words)) return reading("complaint", "Complained about being written to.");
   // "Not interested, but send a price" says two things: a person decides which.
-  if ((notNow || notInterested) && (walkthrough || pricing || wantsPerson || saysInterested)) return reading("needs_review", "The reply says two different things; a person reads it.");
+  if ((notNow || notInterested) && (walkthrough || pricing || wantsPerson || saysInterested || STILL_WANTS.test(words))) return reading("needs_review", "The reply says two different things; a person reads it.");
   if (notNow) return CONTRACT_LATER.test(words) ? reading("renewal_later", "Their contract runs for now; asked to be left until it's up.") : reading("not_now", "Asked to be left for now.");
   if (notInterested) return HAS_PROVIDER.test(words) ? reading("has_provider", "Already has a cleaning provider.") : reading("not_interested", "Said they aren't interested.");
   if (REFERRAL.test(words) && !walkthrough && !pricing && !saysInterested) {

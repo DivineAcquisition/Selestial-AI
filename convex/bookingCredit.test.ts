@@ -380,13 +380,18 @@ describe("referrals", () => {
     }
     expect(await referrals(t)).toEqual([]);
     const first = await arrive(t, c, "visitor-fern-1", "ABCDEFGH");
-    await bookAs(t, c, first, { email: "fern@example.com", line1: "31 Pine Ave" }, 5);
+    await bookAs(t, c, first, { email: "fern@example.com", phone: "(617) 555-0188", line1: "31 Pine Ave" }, 5);
     await confirm(t, first);
     const again = await arrive(t, c, "visitor-fern-2", "ABCDEFGH");
-    await bookAs(t, c, again, { email: "fern@example.com", line1: "31 Pine Ave" }, 6);
+    await bookAs(t, c, again, { email: "fern@example.com", phone: "(617) 555-0188", line1: "31 Pine Ave" }, 6);
     expect((await see(t, again)).quote).toMatchObject({ grandTotalCents: 20000 });
     await confirm(t, again);
     expect(await referrals(t)).toHaveLength(1);
+    // Another email doesn't make a customer new: their phone is already on file.
+    const renamed = await arrive(t, c, "visitor-fern-3", "ABCDEFGH");
+    await bookAs(t, c, renamed, { email: "fern.new@example.com", phone: "617-555-0188", line1: "8 Birch Rd" }, 7);
+    expect((await see(t, renamed)).referral).toMatchObject({ code: null });
+    expect((await see(t, renamed)).quote).toMatchObject({ grandTotalCents: 20000 });
   });
 
   it("earn nothing for a visit that was cancelled, and wait for one that isn't reviewed", async () => {

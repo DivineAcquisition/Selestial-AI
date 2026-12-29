@@ -13,6 +13,7 @@
  * question, a reply on an open request of the same kind, a resolved request the client says isn't done, or a
  * new request. Thanks and acknowledgments are kept on the request and open nothing.
  */
+import { straightQuotes } from "../text";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -234,7 +235,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
       continue;
     }
     const resolved = recent.find((row) => !isOpen(row) && row.category === intent.category && row.conversation.address === message.from);
-    if (resolved && (intent.category === "complaint" || UNDONE.test(message.text))) {
+    if (resolved && (intent.category === "complaint" || UNDONE.test(straightQuotes(message.text)))) {
       const reopened = await reopenRequest(ctx, await received(resolved, intent.words), `${authority.name} wrote again: "${intent.words.slice(0, 160)}"`);
       touched.set(reopened._id, { request: reopened, text: intent.words, answer: false });
       continue;
@@ -264,7 +265,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
   if (touched.size === 0) {
     const waiting = open.find((row) => row.status === "waiting_customer") ?? open[0];
     // "Still not fixed" names no request type: it is about the request most recently resolved on this thread.
-    const undone = !waiting && UNDONE.test(message.text) ? recent.find((row) => !isOpen(row) && row.status === "resolved" && row.conversation.address === message.from) : undefined;
+    const undone = !waiting && UNDONE.test(straightQuotes(message.text)) ? recent.find((row) => !isOpen(row) && row.status === "resolved" && row.conversation.address === message.from) : undefined;
     if (undone) {
       const reopened = await reopenRequest(ctx, await received(undone, message.text), `${authority.name} wrote again: "${message.text.slice(0, 160)}"`);
       touched.set(reopened._id, { request: reopened, text: message.text, answer: false });

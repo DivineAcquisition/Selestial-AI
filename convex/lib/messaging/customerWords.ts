@@ -3,7 +3,7 @@
  * owner's review set of customer conversations (docs/agents/message-voice.md). Pure: safe to load anywhere.
  */
 
-const straight = (text: string) => text.replace(/[\u2018\u2019\u02bc]/g, "'");
+import { straightQuotes as straight } from "../text";
 
 const OTHER_COMPANY = /\b(?:(?:last|previous|prior|old|former|other|another|current|different) (?:cleaning )?(?:company|companies|vendor|contractor)|(?:previous|prior|old|former) (?:cleaners?|housekeepers?|cleaning (?:lady|service|crew)|maids?|maid service))\b/i;
 
