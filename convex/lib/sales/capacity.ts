@@ -16,6 +16,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { localParts } from "../availability";
 import { whoIsFree } from "../cleaners/free";
+import { dispatchSettings } from "../dispatch/settings";
 import { BUSY_WARNING, calendarBusy, isBusy } from "../google/busy";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
@@ -45,7 +46,8 @@ const NEAR_READ = 1000;
 
 /**
  * The place a visit is for, when known: only cleaners Dispatch would ask for it count as free, the ones who work in
- * its ZIP code and have the skills its service needs (the same rules as lib/dispatch/eligibility.ts `assess`).
+ * its ZIP code, have the skills its service needs, and have the time the company keeps between two jobs on both sides
+ * of it (the same rules as lib/dispatch/eligibility.ts `assess`).
  */
 export type CapacityPlace = { postalCode: string; skills: string[] };
 
@@ -88,7 +90,9 @@ async function checkCrew(
   if (span.startsAt < Date.now()) blockers.push("This time has already passed.");
   if (blockers.length) return { state: "closed", freeCleaners: 0, promised: 0, crew, why: blockers[0]!, blockers };
 
-  const free = await whoIsFree(ctx, company, span);
+  const keepMinutes = place ? dispatchSettings(company).travelBufferMinutes : 0;
+  const near = { startsAt: span.startsAt - keepMinutes * 60_000, endsAt: span.endsAt + keepMinutes * 60_000 };
+  const free = await whoIsFree(ctx, company, span, keepMinutes);
   let open = free.filter((row) => row.available && row.ready);
   let elsewhere = false;
   if (place) {
@@ -108,11 +112,11 @@ async function checkCrew(
   // busy day's cancelled and finished ones never crowd one out.
   const jobs = await ctx.db
     .query("jobs")
-    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "scheduled").gte("startsAt", span.startsAt - 24 * 3_600_000).lt("startsAt", span.endsAt))
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "scheduled").gte("startsAt", near.startsAt - 24 * 3_600_000).lt("startsAt", near.endsAt))
     .take(NEAR_READ);
   let promised = 0;
   for (const job of jobs) {
-    if (job.endsAt <= span.startsAt) continue;
+    if (job.endsAt <= near.startsAt) continue;
     const assignments = await ctx.db
       .query("assignments")
       .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
@@ -120,7 +124,7 @@ async function checkCrew(
     const staffed = assignments.filter((row) => ACTIVE_ASSIGNMENT.includes(row.status)).length;
     promised += Math.max(0, (job.requiredCrew ?? 1) - staffed);
   }
-  promised += await heldCrew(ctx, company, span, ignoreBooking);
+  promised += await heldCrew(ctx, company, near, ignoreBooking);
 
   if (free.length === 0) return { state: "unknown", freeCleaners: 0, promised, crew, why: "No cleaners have set their availability yet, so capacity can't be checked.", blockers: ["Cleaners' availability is not set up."] };
   const left = freeCleaners - promised;
@@ -130,7 +134,7 @@ async function checkCrew(
     freeCleaners === 0 && elsewhere
       ? `No cleaner free then works in ${normalizePostalCode(place!.postalCode)}${place!.skills.length ? " with the skills this service needs" : ""}.`
       : left <= 0
-        ? "No cleaners are free for this time after other commitments."
+        ? `No cleaners are free for this time after other commitments${keepMinutes ? ` and the ${keepMinutes} minutes kept between visits` : ""}.`
         : `Only ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`;
   return { state: "full", freeCleaners, promised, crew, why, blockers: [why] };
 }

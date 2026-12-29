@@ -8,7 +8,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, giveDetails, records, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
-import { NOW, refusal, start, type T } from "../tests/harness";
+import { AREA, NOW, refusal, start, type T } from "../tests/harness";
+import { agentSetup, flush, PROSPECT, quoteLink } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { localInstant } from "./lib/sales/cadence";
@@ -150,4 +151,92 @@ describe("one crew, sold through every door", () => {
     });
     expect(crew).toBeLessThanOrEqual(1);
   }, 120_000);
+});
+
+describe("a time is sold only when Dispatch could ask somebody for it", () => {
+  const cleanerOf = async (t: T) => (await t.run((ctx) => ctx.db.query("cleaners").first()))!._id;
+
+  // Before the repair both sold the morning, and Dispatch then found nobody: "Cleaner 1 is booked into a training on the Calendar then."
+  it("offers nothing while the only cleaner is in a training session on the Calendar", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const owner = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    await c.as.mutation(api.calendarEvents.create, { companyId: c.companyId, kind: "training", title: "Refresher", startsAt: localInstant(TUESDAY, 8 * 60, TZ), endsAt: localInstant(TUESDAY, 12 * 60, TZ), memberIds: [], leadMemberId: owner, cleanerIds: [await cleanerOf(t)] });
+    expect(await open(t, await onThePage(t, c, "visitor-1"))).toEqual(["12:00 PM", "1:00 PM", "2:00 PM"]);
+    expect(await refusal(request(c, await officeDraft(c, 9 * 60)))).toMatch(/No cleaners are free/);
+    const { bookingId } = await request(c, await officeDraft(c, 13 * 60));
+    expect((await t.run((ctx) => ctx.db.get(bookingId)))?.status).toBe("confirmed");
+  }, 60_000);
+
+  // docs/integrations/jobber/phase-3.md: a linked cleaner on a Jobber visit is never booked over it. Only Dispatch kept to that.
+  it("offers nothing while the only cleaner is on a visit in Jobber", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    const cleanerId = await cleanerOf(t);
+    await t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").first())!;
+      const connectionId = await ctx.db.insert("connectorConnections", { companyId: c.companyId, system: "jobber", status: "connected", connectedBy: member._id, connectedAt: NOW });
+      const row = { companyId: c.companyId, connectionId, accountId: "acct-1", parent: {}, fetchedAt: NOW };
+      await ctx.db.insert("jobberRecords", { ...row, kind: "user", jobberId: "U1", name: "Cleaner 1", cleanerId });
+      await ctx.db.insert("jobberRecords", { ...row, kind: "visit", jobberId: "V1", startsAt: localInstant(TUESDAY, 8 * 60, TZ), endsAt: localInstant(TUESDAY, 12 * 60, TZ), assignedUserIds: ["U1"] });
+    });
+    expect(await open(t, await onThePage(t, c, "visitor-1"))).toEqual(["12:00 PM", "1:00 PM", "2:00 PM"]);
+    expect(await refusal(request(c, await officeDraft(c, 9 * 60)))).toMatch(/No cleaners are free/);
+  }, 60_000);
+
+  // Before the repair the office was told one cleaner was free, and Dispatch then said they had "another job within 30 minutes of this one".
+  it("keeps the company's time between two visits when the office books, as the booking page does", async () => {
+    const t = start();
+    const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
+    await request(c, await officeDraft(c, 9 * 60));
+    await settle(t);
+    const [visit] = (await records(t, c.companyId)).jobs;
+    const cleanerId = await cleanerOf(t);
+    await t.run((ctx) => ctx.db.insert("assignments", { companyId: c.companyId, jobId: visit!._id, cleanerId, status: "accepted", scope: "Standard clean", payCents: 0, offeredAt: NOW, respondBy: NOW + HOUR, respondedAt: NOW, jobStartsAt: visit!.startsAt }));
+    // The first visit ends at 10:45, and 30 minutes are kept between visits.
+    expect(await refusal(request(c, await officeDraft(c, 11 * 60)))).toMatch(/30 minutes kept between visits/);
+    const { bookingId } = await request(c, await officeDraft(c, 11 * 60 + 15));
+    expect((await t.run((ctx) => ctx.db.get(bookingId)))?.status).toBe("confirmed");
+  }, 60_000);
+
+  // Before the repair the quote page counted every free cleaner in the company, and the booking for the time the customer chose was refused.
+  it("offers a quote's customer only times a cleaner who works in their ZIP code can take", async () => {
+    process.env.MESSAGING_PROVIDER = "mock";
+    process.env.EMAIL_PROVIDER = "mock";
+    const s = await agentSetup({ autonomous: true, cleaners: 2 });
+    const [lena, rosa] = await s.t.run((ctx) => ctx.db.query("cleaners").collect());
+    await s.t.run((ctx) => ctx.db.patch(rosa!._id, { serviceAreas: ["78799"] }));
+    await s.t.run((ctx) => ctx.db.insert("timeOff", { companyId: s.companyId, cleanerId: lena!._id, startsAt: localInstant("2027-03-09", 8 * 60, TZ), endsAt: localInstant("2027-03-09", 13 * 60, TZ), createdAt: NOW } as never));
+    await s.text(PROSPECT.phone, `Hi, a house cleaning please: 3 bedrooms and 2 bathrooms, in ${AREA}.`);
+    await flush(s.t);
+    const token = quoteLink(PROSPECT.phone);
+    const page = (await s.t.query(api.quotePage.view, { token }))!;
+    const morning = localInstant("2027-03-09", 9 * 60, TZ);
+    const afternoon = localInstant("2027-03-09", 13 * 60, TZ);
+    expect(page.times.map((time) => time.startsAt)).toContain(afternoon);
+    expect(page.times.map((time) => time.startsAt)).not.toContain(morning);
+    const accepted = await s.t.mutation(api.quotePage.accept, { token, hash: page.quote.hash!, name: "Maria Lopez", startsAt: afternoon, address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: AREA }, access: "Key under the mat." });
+    expect(accepted).toEqual({ status: "accepted", time: "chosen" });
+    await flush(s.t);
+    expect((await s.opportunities())[0]).toMatchObject({ stage: "won" });
+  }, 60_000);
+
+  // Before the repair the customer was sent back, and reminded, to choose from a page with no times on it.
+  it("asks a person, not the customer, to settle a time when none is open", async () => {
+    process.env.MESSAGING_PROVIDER = "mock";
+    process.env.EMAIL_PROVIDER = "mock";
+    const s = await agentSetup({ autonomous: true });
+    await s.text(PROSPECT.phone, `Hi, a house cleaning please: 3 bedrooms and 2 bathrooms, in ${AREA}.`);
+    await flush(s.t);
+    const token = quoteLink(PROSPECT.phone);
+    const lena = (await s.t.run((ctx) => ctx.db.query("cleaners").first()))!;
+    await s.t.run((ctx) => ctx.db.insert("timeOff", { companyId: s.companyId, cleanerId: lena._id, startsAt: NOW, endsAt: NOW + 40 * 24 * HOUR, createdAt: NOW } as never));
+    const page = (await s.t.query(api.quotePage.view, { token }))!;
+    expect(page.times).toEqual([]);
+    await s.t.mutation(api.quotePage.accept, { token, hash: page.quote.hash!, name: "Maria Lopez", address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: AREA }, access: "Key under the mat." });
+    const before = s.textsTo(PROSPECT.phone).length;
+    await flush(s.t);
+    expect((await s.opportunities())[0]).toMatchObject({ nextBy: "owner", nextAction: expect.stringContaining("No time in the next two weeks is open for this visit") });
+    expect(s.textsTo(PROSPECT.phone).slice(before).join(" ")).not.toMatch(/choose a time/);
+  }, 60_000);
 });

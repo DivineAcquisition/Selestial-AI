@@ -23,7 +23,7 @@ import { addDays, cadenceLabel, localInstant, weekdayOf, type Cadence } from "./
 import type { DraftBody } from "./draft";
 import { factOf, known, ONE_TIME, quoteInputFrom } from "./facts";
 import { newLinkId } from "./links";
-import { checkCapacity } from "./capacity";
+import { checkCapacity, placeOf, type CapacityPlace } from "./capacity";
 import { priceBooking, type BookingPricing, type PricedVisit } from "./pricing";
 import { businessSettingsOf } from "../settings/business";
 import { depositFor, salesSettings } from "./settings";
@@ -361,6 +361,18 @@ export function earliestDate(company: Doc<"companies">, now = Date.now()): strin
 }
 
 /**
+ * Where a quoted visit is and the skills it needs, so only cleaners who can take it are counted, as when the booking is
+ * requested (bookings.ts requestFromAgent). Before the address is given it is the ZIP code the quote was priced for.
+ */
+export async function placeOfQuote(ctx: QueryCtx | MutationCtx, quote: Doc<"salesQuotes">): Promise<CapacityPlace | undefined> {
+  const opportunity = quote.opportunityId ? await ctx.db.get(quote.opportunityId) : null;
+  const propertyId = opportunity?.propertyId ?? quote.propertyId;
+  const property = propertyId ? await ctx.db.get(propertyId) : null;
+  const postalCode = property?.address.postalCode ?? (opportunity?.facts ?? []).find((fact) => fact.key === "postalCode")?.value;
+  return postalCode ? placeOf(ctx, String(postalCode), quote.first ?? quote.visit) : undefined;
+}
+
+/**
  * Times the customer may choose: inside the company's hours, after the Playbook's minimum notice, with
  * capacity open now. Each is checked again when the booking is requested.
  */
@@ -374,6 +386,7 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
   // The notice runs from this moment, not from the start of the first day (platform review: with 24 hours' notice,
   // tomorrow morning's times 18 hours away were offered and could be accepted).
   const notBefore = now + salesSettings(company).booking.minimumNoticeHours * 60 * 60_000;
+  const place = await placeOfQuote(ctx, quote);
   const out: { startsAt: number; endsAt: number }[] = [];
   for (let day = 0; day < 14 && out.length < limit; day += 1) {
     const date = addDays(first, day);
@@ -384,7 +397,7 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
         const startsAt = localInstant(date, minute, company.timezone);
         if (startsAt <= now || startsAt < notBefore) continue;
         const span = { startsAt, endsAt: startsAt + minutes * 60_000 };
-        const answer = await checkCapacity(ctx, company, span, crew);
+        const answer = await checkCapacity(ctx, company, span, crew, undefined, place);
         // A time on a busy block of the Owner's Google Calendar is not offered (convex/lib/google/busy.ts).
         if ((answer.state === "fits" || answer.state === "tight") && !answer.calendarBusy) out.push(span);
       }
