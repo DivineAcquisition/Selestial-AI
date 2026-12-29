@@ -52,6 +52,14 @@ backend keys and no route off the machine.
 | Set up on a computer, applied to on a phone, found, asked, called and held; phone to active cleaner with no click at the company; hundreds on a phone | `tests/journey/screening.journey.ts` |
 | 10,000 applications, then 10, 50 and 100 people working for ten minutes | `tests/load/screening.load.ts` |
 
+### Results on December 29, 2026
+
+- Unit suite: 953 files and 9,050 tests passed, 2 files and 28 tests skipped as before this work. Run with a 30-second limit
+  a test: on this machine one test in `recruiterForms.test.ts` takes longer than the default 5 seconds with or without these changes.
+- Browser journeys: the three here, and 22 existing ones (recruiter, onboarding, existing, responsive, chat, public pages).
+  The other journey files were not run.
+- Production build with no keys and no backend, whole-app typecheck, and lint of every changed file: clean.
+
 ### The load run
 
 December 29, 2026, on one 4-core machine: 10,000 applications for one company and 200 for another, then ten minutes with 10,
