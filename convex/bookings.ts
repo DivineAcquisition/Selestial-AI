@@ -200,7 +200,7 @@ export const request = companyMutation({
     // The time: held now in the same transaction as the check, or carried as a proposal.
     if (!proposed) {
       // Only cleaners who serve this place count, as in the times offered for it (salesTimes.ts).
-      const place = await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit);
+      const place = { ...(await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit)), byPerson: true };
       const held = await holdCapacity(ctx, ctx.company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, place });
       if (!held.ok) throw userError(`${held.answer.why} Choose another time, or send it as a proposed date.`);
       await patchRequirement(ctx, booking, "schedule", { state: "held", holdId: held.holdId });
@@ -319,9 +319,10 @@ async function startAgreement(ctx: MemberCtx, booking: Doc<"bookings">, pricing:
 // ── Confirming ───────────────────────────────────────────────────────────────────────────────────
 
 /** The place a booking's crew must serve: its property's ZIP code and the skills its first visit's service needs. */
-async function bookingPlace(ctx: MutationCtx, booking: Doc<"bookings">): Promise<CapacityPlace | undefined> {
+async function bookingPlace(ctx: MutationCtx, booking: Doc<"bookings">, byPerson = false): Promise<CapacityPlace | undefined> {
   const property = await ctx.db.get(booking.propertyId);
-  return property ? placeOf(ctx, property.address.postalCode, { versionId: booking.first?.versionId ?? booking.versionId }) : undefined;
+  // A booking somebody at the company made keeps the time they chose (lib/sales/capacity.ts byPerson).
+  return property ? { ...(await placeOf(ctx, property.address.postalCode, { versionId: booking.first?.versionId ?? booking.versionId })), byPerson: byPerson || booking.createdBy !== undefined } : undefined;
 }
 
 /**
@@ -497,7 +498,7 @@ export const setTime = companyMutation({
     const booking = await owned(ctx, args.bookingId);
     if (booking.status === "confirmed" || booking.status === "cancelled") throw userError("Move a confirmed visit from Dispatch.");
     const length = booking.slot.endsAt - booking.slot.startsAt;
-    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew, place: await bookingPlace(ctx, booking) });
+    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew, place: await bookingPlace(ctx, booking, true) });
     if (!held.ok) throw userError(held.answer.why);
     await ctx.db.patch(booking._id, { slot: { ...booking.slot, startsAt: args.startsAt, endsAt: args.startsAt + length, proposed: false }, requirements: { ...booking.requirements, schedule: { state: "held", holdId: held.holdId } }, problem: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "booking.time_set", actor: byMember(ctx), subject: { table: "bookings", id: booking._id } });

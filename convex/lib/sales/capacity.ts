@@ -32,6 +32,8 @@ export type CapacityAnswer = {
   /** Plain words for the person booking. */
   why: string;
   blockers: string[];
+  /** Open only by keeping less than the company's time between visits: said to a person choosing it, never offered to anyone else. */
+  close?: true;
   /**
    * The time overlaps a busy time on a Google calendar the Owner chose for availability. Not a blocker: a
    * person may still book it (with `calendarNote` shown); times Selestial offers on its own skip it.
@@ -49,7 +51,15 @@ const NEAR_READ = 1000;
  * its ZIP code, have the skills its service needs, and have the time the company keeps between two jobs on both sides
  * of it (the same rules as lib/dispatch/eligibility.ts `assess`).
  */
-export type CapacityPlace = { postalCode: string; skills: string[] };
+export type CapacityPlace = {
+  postalCode: string;
+  skills: string[];
+  /**
+   * Someone at the company is choosing the time. The time kept between two visits is the company's own rule, so a person may
+   * book closer than it, and is told so. A customer, and the Sales agent, are never given such a time.
+   */
+  byPerson?: boolean;
+};
 
 /** The property's ZIP code and the skills its priced service needs (what a booked visit carries, lib/sales/visits.ts). */
 export async function placeOf(ctx: QueryCtx | MutationCtx, postalCode: string, priced: { versionId: Id<"serviceVersions"> } | null): Promise<CapacityPlace> {
@@ -77,6 +87,7 @@ async function checkCrew(
   crew: number,
   ignoreBooking?: Id<"bookings">,
   place?: CapacityPlace,
+  keepMinutes = place ? dispatchSettings(company).travelBufferMinutes : 0,
 ): Promise<Omit<CapacityAnswer, "calendarBusy" | "calendarNote">> {
   const tz = company.timezone;
   const settings = businessSettingsOf(company);
@@ -90,7 +101,6 @@ async function checkCrew(
   if (span.startsAt < Date.now()) blockers.push("This time has already passed.");
   if (blockers.length) return { state: "closed", freeCleaners: 0, promised: 0, crew, why: blockers[0]!, blockers };
 
-  const keepMinutes = place ? dispatchSettings(company).travelBufferMinutes : 0;
   const near = { startsAt: span.startsAt - keepMinutes * 60_000, endsAt: span.endsAt + keepMinutes * 60_000 };
   const free = await whoIsFree(ctx, company, span, keepMinutes);
   let open = free.filter((row) => row.available && row.ready);
@@ -136,6 +146,10 @@ async function checkCrew(
       : left <= 0
         ? `No cleaners are free for this time after other commitments${keepMinutes ? ` and the ${keepMinutes} minutes kept between visits` : ""}.`
         : `Only ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`;
+  if (place?.byPerson && keepMinutes) {
+    const closer = await checkCrew(ctx, company, span, crew, ignoreBooking, place, 0);
+    if (closer.state === "fits" || closer.state === "tight") return { ...closer, state: "tight", close: true, why: `This leaves less than the ${keepMinutes} minutes you keep between visits. Dispatch won't ask a cleaner for it by itself, so offer it from the visit.` };
+  }
   return { state: "full", freeCleaners, promised, crew, why, blockers: [why] };
 }
 

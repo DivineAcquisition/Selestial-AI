@@ -35,7 +35,7 @@ async function visitOf(ctx: QueryCtx & MemberAccess, draftId: Id<"salesDrafts">)
   const property = draft.propertyId ? await owned(ctx, draft.propertyId) : null;
   const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null, bookingDetails(property, draft.body as DraftBody));
   if (pricing.durationMinutes === null || pricing.crew === null) return null;
-  return { minutes: pricing.durationMinutes, crew: pricing.crew, ...(property ? { place: await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit) } : {}) };
+  return { minutes: pricing.durationMinutes, crew: pricing.crew, ...(property ? { place: { ...(await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit)), byPerson: true } } : {}) };
 }
 
 export const day = companyQuery({

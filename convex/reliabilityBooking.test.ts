@@ -186,7 +186,8 @@ describe("a time is sold only when Dispatch could ask somebody for it", () => {
   }, 60_000);
 
   // Before the repair the office was told one cleaner was free, and Dispatch then said they had "another job within 30 minutes of this one".
-  it("keeps the company's time between two visits when the office books, as the booking page does", async () => {
+  // The time between visits is the company's own rule: somebody at the company may still book closer, and is told what it means first.
+  it("tells the office when a time leaves less than the company keeps between visits, and still lets a person book it", async () => {
     const t = start();
     const c = await bookingCompany(t, { ...ALPHA, cleaners: 1 });
     await request(c, await officeDraft(c, 9 * 60));
@@ -195,8 +196,18 @@ describe("a time is sold only when Dispatch could ask somebody for it", () => {
     const cleanerId = await cleanerOf(t);
     await t.run((ctx) => ctx.db.insert("assignments", { companyId: c.companyId, jobId: visit!._id, cleanerId, status: "accepted", scope: "Standard clean", payCents: 0, offeredAt: NOW, respondBy: NOW + HOUR, respondedAt: NOW, jobStartsAt: visit!.startsAt }));
     // The first visit ends at 10:45, and 30 minutes are kept between visits.
-    expect(await refusal(request(c, await officeDraft(c, 11 * 60)))).toMatch(/30 minutes kept between visits/);
-    const { bookingId } = await request(c, await officeDraft(c, 11 * 60 + 15));
+    const shown = async (draft: { draftId: Id<"salesDrafts"> }) => (await c.as.query(api.sales.price, { companyId: c.companyId, draftId: draft.draftId })).capacity;
+    const after = await officeDraft(c, 11 * 60 + 15);
+    const close = await officeDraft(c, 11 * 60);
+    const over = await officeDraft(c, 10 * 60 + 30);
+    expect(await shown(after)).toMatchObject({ state: "tight", why: "Exactly 1 cleaner free after other commitments; this visit needs 1." });
+    expect(await shown(after)).not.toHaveProperty("close");
+    expect(await shown(close)).toMatchObject({ state: "tight", close: true, why: "This leaves less than the 30 minutes you keep between visits. Dispatch won't ask a cleaner for it by itself, so offer it from the visit." });
+    expect((await shown(over))?.state).toBe("full");
+    // A customer is never given the close time; the office may still choose it, and never one where the visits overlap.
+    expect(await open(t, await onThePage(t, c, "visitor-1"))).not.toContain("11:00 AM");
+    expect(await refusal(request(c, over))).toMatch(/No cleaners are free/);
+    const { bookingId } = await request(c, close);
     expect((await t.run((ctx) => ctx.db.get(bookingId)))?.status).toBe("confirmed");
   }, 60_000);
 
