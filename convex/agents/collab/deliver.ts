@@ -653,7 +653,7 @@ async function goalOf(ctx: MutationCtx, continuation: Continuation, conversation
   for (const row of await notesOf(ctx, conversation, origin.createdAt)) notes.push(row);
   const threadId = threadOfRun(origin);
   const person = conversation.memberId ? ((await ctx.db.get(conversation.memberId))?.name ?? null) : null;
-  return continueGoal({ asked: await askedWords(ctx, origin, threadId), person, rows, disagreements: disagreements(answers), restrictions: joinRestrictions(origin.restrictions, conversation.restrictions), missing, audience: threadId ? "chat" : "record", notes });
+  return continueGoal({ asked: await askedWords(ctx, origin, conversation, threadId), person, rows, disagreements: disagreements(answers), restrictions: joinRestrictions(origin.restrictions, conversation.restrictions), missing, audience: threadId ? "chat" : "record", notes });
 }
 
 /** What a person added to the shared work while it was going on. */
@@ -666,17 +666,24 @@ async function notesOf(ctx: MutationCtx, conversation: Conversation, since: numb
   return rows.filter((row) => row.kind === "instruction" && row.at >= since && !row.redactedAt).reverse().map((row) => `They added: <said by="the person">${row.text}</said>`);
 }
 
-/** The person's own request in the chat, in their words: what every answer here is finally for. */
-async function askedWords(ctx: MutationCtx, origin: Doc<"agentRuns">, threadId: Id<"agentThreads"> | null): Promise<string | null> {
+/**
+ * The person's own request in the chat, in their words: what every answer here is finally for. Only what they wrote for
+ * this work, with their later answers and changes to it; something else they asked meanwhile was answered on its own.
+ */
+async function askedWords(ctx: MutationCtx, origin: Doc<"agentRuns">, conversation: Conversation, threadId: Id<"agentThreads"> | null): Promise<string | null> {
   if (!threadId) return origin.goal.slice(0, 1500);
   const rows = await ctx.db
     .query("agentThreadMessages")
     .withIndex("by_thread_created", (q) => q.eq("threadId", threadId))
     .order("desc")
-    .take(30);
-  const asked = rows.filter((row) => row.role === "user").reverse();
-  const from = asked.findIndex((row) => row.runId === origin._id);
-  return (from === -1 ? asked.slice(-1) : asked.slice(from)).map((row) => row.text).join("\n").slice(0, 3000) || null;
+    .take(40);
+  const out: string[] = [];
+  for (const row of rows.reverse()) {
+    if (row.role !== "user" || !row.runId) continue;
+    const run = row.runId === origin._id ? origin : await ctx.db.get(row.runId);
+    if (run && (run._id === origin._id || run.collab?.conversationId === conversation._id)) out.push(row.text);
+  }
+  return out.join("\n").slice(0, 3000) || null;
 }
 
 /** Where the work goes on in the chat: one line from Selestial with the run under it. Never a message the person didn't write. */

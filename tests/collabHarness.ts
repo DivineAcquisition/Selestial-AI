@@ -56,6 +56,20 @@ export async function soon(t: T, ms = 2 * MINUTE): Promise<void> {
   throw new Error("Work kept scheduling more work.");
 }
 
+/** Steps the scheduler one due moment at a time until `there`, so a test can act between two transactions. */
+export async function until(t: T, there: () => Promise<boolean>, ms = 10 * MINUTE): Promise<void> {
+  const end = Date.now() + ms;
+  for (let round = 0; round < 400; round += 1) {
+    await t.finishInProgressScheduledFunctions();
+    if (await there()) return;
+    const next = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.state.kind === "pending" && row.scheduledTime <= end).map((row) => row.scheduledTime));
+    if (!next.length) break;
+    vi.advanceTimersByTime(Math.max(1, Math.min(...next) - Date.now()));
+  }
+  await t.finishInProgressScheduledFunctions();
+  if (!(await there())) throw new Error("It never got there.");
+}
+
 export type Shown = { system: string; messages: LLMMessage[]; tools: LLMTool[] };
 /** What the model was last given: its goal (first message) and, after a tool, that tool's parsed answer. */
 export const goalOf = (shown: Pick<Shown, "messages">) => (shown.messages[0].role === "user" ? shown.messages[0].text : "");
