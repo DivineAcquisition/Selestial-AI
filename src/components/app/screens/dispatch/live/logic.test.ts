@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundsOf, byUrgency, cluster, CLUSTER_MAX_ZOOM, markerLabel, matches, NO_FILTERS, readParams, shapeOf, stacks, stepWords, visible, worldPixel, worstShape, writeParams, type VisitLike } from "./logic";
+import { boundsOf, byUrgency, cluster, CLUSTER_MAX_ZOOM, markerLabel, matches, NO_FILTERS, readParams, shapeOf, stacks, stepWords, type CheckInSteps, visible, worldPixel, worstShape, writeParams, type VisitLike } from "./logic";
 
 let n = 0;
 function visit(over: Omit<Partial<VisitLike>, "field"> & { field?: Partial<VisitLike["field"]> } = {}): VisitLike {
@@ -27,8 +27,8 @@ function visit(over: Omit<Partial<VisitLike>, "field"> & { field?: Partial<Visit
 }
 
 describe("a missing check-in", () => {
-  const steps = { deadlineAt: 0, contactAt: 10, alertAt: 20, noShowAt: 40, moved: false, ask: "not_due", askWhy: null, askedAt: null };
-  const say = (over: Partial<typeof steps> & { askWhy?: string | null; askedAt?: number | null }, now = 5) => stepWords({ ...steps, ...over } as never, (at) => `:${at}`, now);
+  const steps: CheckInSteps = { deadlineAt: 0, contactAt: 10, alertAt: 20, noShowAt: 40, moved: false, ask: "not_due", askWhy: null, askedAt: null };
+  const say = (over: Partial<CheckInSteps>, now = 5) => stepWords({ ...steps, ...over }, (at) => `:${at}`, now);
 
   it("counts down on the server's own times, and says a text went only when it did", () => {
     expect(say({}).words).toBe("Dispatch asks them at :10 if there is no check-in.");
