@@ -865,7 +865,9 @@ export const merge = staffMutation({
         const msgs = await ctx.db.query("growthMessages").withIndex("by_conversation", (q) => q.eq("conversationId", fromConv._id)).take(500);
         for (const m of msgs) await ctx.db.patch(m._id, { conversationId: into._id });
         await ctx.db.patch(into._id, { unread: into.unread + fromConv.unread, needsReply: into.needsReply || fromConv.needsReply, lastMessageAt: Math.max(into.lastMessageAt, fromConv.lastMessageAt), ...(into.takeover || !fromConv.takeover ? {} : { takeover: fromConv.takeover }) });
-        await ctx.db.delete(fromConv._id);
+        // Kept, empty and closed: emails already sent carry its reply address, and an answer to one (an unsubscribe too)
+        // is filed on the surviving record (lib/growth/inbound.ts).
+        await ctx.db.patch(fromConv._id, { unread: 0, needsReply: false, status: "closed", preview: undefined, takeover: undefined, ownerStaffId: undefined });
       } else await ctx.db.patch(fromConv._id, { prospectId: survivor._id });
     }
     await exitEnrollments(ctx, merged._id, "Merged into another record");

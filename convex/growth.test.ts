@@ -19,7 +19,8 @@ import type { Id } from "./_generated/dataModel";
 import { mapRow, suggestMapping, validateRow } from "./lib/growth/importer";
 import { channelOf } from "./growthCampaigns";
 import { checkSend } from "./lib/growth/outbound";
-import { triggerJourneys } from "./lib/growth/records";
+import { receiveGrowthEmail } from "./lib/growth/inbound";
+import { ensureConversation, triggerJourneys } from "./lib/growth/records";
 import { upsertProspect } from "./lib/prospects/records";
 import { cac, classifyChange, summarizeCash } from "./lib/growth/revenue";
 
@@ -215,6 +216,30 @@ describe("growth", () => {
     });
     expect(await auditKinds(t)).toContain("merge");
     expect(await refusal(admin.mutation(api.growthInbox.send, { prospectId: merged, channel: "email", subject: "Hi", body: "Hello" }))).toMatch(/no longer exists/);
+  });
+
+  it("files a reply to an email sent before a merge on the record that was kept, an unsubscribe included", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const first = await contact(admin, { email: "lena@example.com" });
+    const second = await contact(admin, { name: "Lena", email: "lena.o@example.com" });
+    const last = await contact(admin, { name: "Lena O", email: "lena.work@example.com" });
+    const keyOf = (prospectId: Id<"prospects">) => t.run(async (ctx) => (await ensureConversation(ctx, prospectId)).replyKey!);
+    const [, key] = [await keyOf(first), await keyOf(second), await keyOf(last)];
+    await admin.mutation(api.growth.merge, { survivorId: first, mergedId: second, reason: "Same person, second email" });
+    await admin.mutation(api.growth.merge, { survivorId: last, mergedId: first, reason: "Same person, a third email" });
+    const reply = (id: string, text: string) => t.run((ctx) => receiveGrowthEmail(ctx, { providerId: id, from: "Lena <lena.o@example.com>", recipients: [`g-${key}@reply.selestial.test`], subject: "Re: Selestial", text, automatic: false, failedAuthentication: false, receivedAt: NOW }));
+    expect(await reply("in-1", "Sounds good, Tuesday works")).toMatchObject({ taken: true, why: "growth" });
+    expect(await reply("in-2", "Please unsubscribe me")).toMatchObject({ taken: true, why: "growth" });
+    await t.run(async (ctx) => {
+      const messages = await ctx.db.query("growthMessages").withIndex("by_prospect", (q) => q.eq("prospectId", last)).collect();
+      expect(messages.map((message) => message.body)).toEqual(["Sounds good, Tuesday works", "Please unsubscribe me"]);
+      expect(new Set(messages.map((message) => message.conversationId)).size).toBe(1);
+      expect((await ctx.db.query("growthSuppressions").collect()).map((row) => row.address)).toEqual(["lena.o@example.com"]);
+    });
+    // The inbox shows the one record that was kept.
+    const inbox = await admin.query(api.growthInbox.threads, { filter: "all", paginationOpts: { numItems: 20, cursor: null } });
+    expect(inbox.page.map((row) => row.prospectId)).toEqual([last]);
   });
 
   it("a yes to texts stays with the number it was given for: through a merge, an edit and a new booking", async () => {
