@@ -16,7 +16,9 @@ import { conversationAt, ensureConversation, highlevelEmailRoute, smsRouteFor } 
 import { sendThroughHighLevel } from "./lib/highlevel/send";
 import { sendThroughQuo } from "./lib/quo/send";
 import { readProfile } from "./lib/compliance/profile";
+import { overtaken } from "./lib/dispatch/atSend";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
+import { afterPromptSent } from "./lib/dispatch/prompts";
 import { afterSalesMessage, salesClaim } from "./lib/sales/outbox";
 import { jobberClaim } from "./jobberActions";
 import { customerClaim } from "./lib/finance/outbox";
@@ -176,6 +178,13 @@ export const claim = internalMutation({
         await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: wanted.code } });
         return null;
       }
+    }
+    // A text to a cleaner about a visit is asked whether it is still true: they may have checked in, or sent a new ETA.
+    const stale = message.reconcile ? null : await overtaken(ctx, message);
+    if (stale) {
+      await ctx.db.patch(message._id, { status: "not_sent", problem: stale, refusal: "overtaken", holdReason: undefined });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "overtaken" } });
+      return null;
     }
     // Prepared under a built-in workflow the company put on hold: it waits, with its words kept, until that is resumed.
     const onHold = await heldFor(ctx, message);
@@ -651,6 +660,7 @@ export const settle = internalMutation({
       await logStep(ctx, message, { type: "message.sent", data: { purpose: message.purpose, attempt: message.attempts } });
       if (result.delivered) await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
       if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "accepted");
+      await afterPromptSent(ctx, (await ctx.db.get(message._id))!);
       await sendRest(ctx, message._id);
       // A delivery report that arrived before this settled is applied now instead of being lost.
       if (message.earlyReceipt && !result.delivered) {

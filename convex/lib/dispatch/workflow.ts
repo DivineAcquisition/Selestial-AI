@@ -28,7 +28,7 @@ import { nextRole, requiredCrew, staffing } from "./crew";
 import { DISPATCH_RULES, isStaffingGap, rankCleaners, type Candidate, type Excluded } from "./eligibility";
 import { jobAssignments, jobFacts, jobHistory, readyCleanerFacts } from "./facts";
 import { handOff } from "./handoffs";
-import { carryOutReminder } from "./live";
+import { carryOutQuestion, carryOutReminder } from "./live";
 import { offerProblem, placeOffer, type OfferKind } from "./offers";
 import { money, payFor } from "./pay";
 import { crewPayOf, dispatchPolicy } from "./policy";
@@ -661,6 +661,7 @@ export type CarriedOut = { ok: boolean; detail: string };
 export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">, decision: "approved" | "changed" | "skipped", decidedBy: Actor): Promise<CarriedOut | null> {
   const proposal = approval.proposal;
   if (proposal?.kind === "send_reminder") return decision === "approved" ? carryOutReminder(ctx, approval, proposal.assignmentId) : null;
+  if (proposal?.kind === "ask_cleaner") return decision === "approved" ? carryOutQuestion(ctx, approval, proposal) : null;
   if (!proposal || proposal.kind !== "offer_assignment") return null;
   const job = await ctx.db.get(proposal.jobId);
   const cleaner = await ctx.db.get(proposal.cleanerId);

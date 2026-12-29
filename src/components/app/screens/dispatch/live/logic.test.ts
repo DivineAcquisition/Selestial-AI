@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundsOf, byUrgency, cluster, CLUSTER_MAX_ZOOM, markerLabel, matches, NO_FILTERS, readParams, shapeOf, stacks, visible, worldPixel, worstShape, writeParams, type VisitLike } from "./logic";
+import { boundsOf, byUrgency, cluster, CLUSTER_MAX_ZOOM, markerLabel, matches, NO_FILTERS, readParams, shapeOf, stacks, stepWords, visible, worldPixel, worstShape, writeParams, type VisitLike } from "./logic";
 
 let n = 0;
 function visit(over: Omit<Partial<VisitLike>, "field"> & { field?: Partial<VisitLike["field"]> } = {}): VisitLike {
@@ -25,6 +25,18 @@ function visit(over: Omit<Partial<VisitLike>, "field"> & { field?: Partial<Visit
     },
   };
 }
+
+describe("a missing check-in", () => {
+  const steps = { deadlineAt: 0, contactAt: 10, alertAt: 20, noShowAt: 40, moved: false, ask: "not_due", askWhy: null, askedAt: null };
+  const say = (over: Partial<typeof steps> & { askWhy?: string | null; askedAt?: number | null }, now = 5) => stepWords({ ...steps, ...over } as never, (at) => `:${at}`, now);
+
+  it("counts down on the server's own times, and says a text went only when it did", () => {
+    expect(say({}).words).toBe("Dispatch asks them at :10 if there is no check-in.");
+    expect(say({ ask: "delivered", askedAt: 11 }, 12).words).toBe("Asked at :11. You're told at :20 if there is still no check-in.");
+    expect(say({ ask: "sent", askedAt: 11 }, 25).words).toBe("Asked at :11, delivery not confirmed. A no-show can be decided from :40 if there is still no check-in.");
+    for (const [ask, words] of [["blocked", "Nobody has asked them. Dispatch is paused. Call them."], ["failed", "The text asking them did not go. Dispatch is paused. Call them."], ["held", "The text asking them is waiting. Dispatch is paused."], ["awaiting_review", "The text asking them waits for your approval."]] as const) expect(say({ ask, askWhy: "Dispatch is paused" }), ask).toEqual({ words, problem: true });
+  });
+});
 
 describe("filters", () => {
   it("narrows by needs attention, area, service, status, Quality group and team", () => {

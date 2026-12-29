@@ -9,6 +9,7 @@ import type { Actor } from "../events";
 import { messageByKey } from "../messaging/outbox";
 import { endAssignment } from "./assignmentState";
 import { ruleForRequest } from "./coverRule";
+import { afterPromptFailed } from "./prompts";
 import { assignmentLinks } from "./links";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { coverJob } from "./workflow";
@@ -116,6 +117,7 @@ export async function afterMessageFailed(ctx: MutationCtx, message: Doc<"message
     if (assignment) return endUndelivered(ctx, assignment, message);
     return;
   }
+  await afterPromptFailed(ctx, message);
   const what =
     message.purpose === "reminder" ? "A reminder could not be delivered." : message.purpose === "assignment_confirmed" ? "The confirmation with the job link could not be delivered." : "A text could not be delivered.";
   await contactHandoff(ctx, message, what);

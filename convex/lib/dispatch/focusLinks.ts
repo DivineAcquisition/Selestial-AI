@@ -47,7 +47,7 @@ const MAX_TRIES = 10;
  * The text already planned under this key, or the key a send goes under now. A text that was not sent is tried
  * again only once a text to the cleaner could go: until then the refused one stands and nothing new is planned.
  */
-async function claim(ctx: MutationCtx, visit: Visit, key: string, actor: Actor): Promise<{ planned: Doc<"messages"> } | { key: string }> {
+export async function claimText(ctx: MutationCtx, visit: Pick<Visit, "company" | "cleaner">, key: string, actor: Actor): Promise<{ planned: Doc<"messages"> } | { key: string }> {
   let row = await messageByKey(ctx, visit.company._id, key);
   if (!row) return { key };
   for (let tries = 1; row.status === "not_sent" && tries < MAX_TRIES; tries += 1) {
@@ -68,7 +68,7 @@ async function couldText(ctx: MutationCtx, companyId: Id<"companies">, cleaner: 
 }
 
 function stillOn({ job, assignment }: Visit): boolean {
-  return assignment.status === "accepted" && !assignment.completion && (job.status === "scheduled" || job.status === "in_progress");
+  return assignment.status === "accepted" && !assignment.completion && !job.migration?.held && (job.status === "scheduled" || job.status === "in_progress");
 }
 
 /** When this cleaner's visit is expected to finish: their check-in plus the visit's length, or the planned end. */
@@ -79,7 +79,7 @@ export function expectedFinish(job: Pick<Doc<"jobs">, "startsAt" | "endsAt">, as
 /** Texts the checklist link once, if the job has a checklist. Returns the message, or null when there is nothing to send. */
 export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: Actor): Promise<Doc<"messages"> | null> {
   const { company, job, assignment, cleaner } = visit;
-  const claimed = await claim(ctx, visit, checklistKey(assignment._id), actor);
+  const claimed = await claimText(ctx, visit, checklistKey(assignment._id), actor);
   if ("planned" in claimed) return claimed.planned;
   if (!stillOn(visit)) return null;
   const items = await jobChecklist(ctx, job);
@@ -96,7 +96,7 @@ export function wantsPhotos(policy: DispatchPolicy, kind: PhotoKind): boolean {
 /** Texts one photos link once. Nothing goes out when that kind of photo is already on the job from this cleaner. */
 export async function sendPhotoLink(ctx: MutationCtx, visit: Visit, kind: PhotoKind, actor: Actor): Promise<Doc<"messages"> | null> {
   const { company, job, assignment, cleaner } = visit;
-  const claimed = await claim(ctx, visit, photoKey(assignment._id, kind), actor);
+  const claimed = await claimText(ctx, visit, photoKey(assignment._id, kind), actor);
   if ("planned" in claimed) return claimed.planned;
   if (!stillOn(visit)) return null;
   const policy = dispatchPolicy(company);

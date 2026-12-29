@@ -185,6 +185,8 @@ export const proposalValidator = v.union(
   }),
   /** Text the before-service reminder to the cleaner on this assignment. */
   v.object({ kind: v.literal("send_reminder"), assignmentId: v.id("assignments") }),
+  /** Text the cleaner on this assignment one question about it. Checked again, in full, when approved (lib/dispatch/prompts.ts). */
+  v.object({ kind: v.literal("ask_cleaner"), assignmentId: v.id("assignments"), question: v.literal("missing_check_in"), cycleAt: v.number() }),
   // Recruiter (convex/lib/recruiter/approvals.ts carries these out).
   /** Email the application link to the applicant at the address recorded on the application. */
   v.object({ kind: v.literal("send_invitation"), applicationId: v.id("applications") }),
@@ -307,6 +309,8 @@ export const dispatchPolicyValidator = v.object({
   /** Text the before-photo link after check-in. */
   sendBeforePhotoLink: v.optional(v.boolean()),
 });
+
+export const promptValidator = v.object({ cycleAt: v.number(), approvalId: v.optional(v.id("approvals")) });
 
 export const checkInValidator = v.object({
   at: v.number(),
@@ -1038,11 +1042,17 @@ export default defineSchema({
     contact: v.optional(
       v.object({
         stage: v.union(v.literal("contacted"), v.literal("operator_alerted"), v.literal("no_show_suspected")),
-        contactedAt: v.number(),
+        /** When the text asking them was handed to the provider. Absent: nobody has asked them, whatever the stage. */
+        contactedAt: v.optional(v.number()),
         alertedAt: v.optional(v.number()),
         suspectedAt: v.optional(v.number()),
       }),
     ),
+    /**
+     * Questions put to this cleaner that wait for a person's decision (lib/dispatch/prompts.ts). `cycleAt` names what is
+     * being asked about, so a new ETA asks afresh. What was sent is on the messages, never here.
+     */
+    prompts: v.optional(v.object({ missing_check_in: v.optional(promptValidator) })),
     reminderQueuedAt: v.optional(v.number()),
     completion: v.optional(v.object({ submittedAt: v.number(), incomplete: v.boolean(), note: v.optional(v.string()) })),
     /** The job's start when this was offered, so an answer about an old time is not held against a new one. */

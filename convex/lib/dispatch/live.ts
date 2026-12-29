@@ -18,9 +18,10 @@ import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
-import { messageByKey, queueMessage } from "../messaging/outbox";
+import { queueMessage } from "../messaging/outbox";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { clock } from "../time";
+import { arrivalClock, arrivalEndsAt, reachedBy, sameEta, type ArrivalClock } from "./arrival";
 import { endAssignment } from "./assignmentState";
 import { openCoverageRequest } from "./coverage";
 import { jobAssignments } from "./facts";
@@ -28,27 +29,23 @@ import { handOff } from "./handoffs";
 import { photoCadence, sendPhotoLink } from "./focusLinks";
 import { liveLink } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
+import { askCleaner, latestText, missingCheckIn, SEND_REMINDER, withdrawPrompts, type Asked } from "./prompts";
 import { dispatchSettings } from "./settings";
 import { agentSender } from "../messaging/sender";
-import { arrivalWords, checkInNudgeSms, endedSms, lateDraft, reminderSms } from "./sms";
+import { arrivalWords, endedSms, lateDraft, reminderSms } from "./sms";
 import { coverJob, whenWords, type CarriedOut } from "./workflow";
 
 const MINUTE = 60_000;
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const SYSTEM: Actor = { kind: "system" };
 
-export const SEND_REMINDER = "dispatch.send_reminder";
+export { arrivalEndsAt, SEND_REMINDER };
 export const DECLARE_NO_SHOW = "dispatch.declare_no_show";
 /** A cleaner can check in from this long before the start. Earlier than that is refused as a mistake. */
 export const EARLY_CHECK_IN_MINUTES = 120;
 
 export const noCheckInKey = (assignmentId: Id<"assignments">) => `dispatch.no_check_in:${assignmentId}`;
 export const delayKey = (assignmentId: Id<"assignments">) => `dispatch.delay:${assignmentId}`;
-
-/** The latest moment the cleaner is expected: the end of the arrival window, not its start. */
-export function arrivalEndsAt(job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowMinutes">): number {
-  return job.startsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE;
-}
 
 type Loaded = { assignment: Doc<"assignments">; job: Doc<"jobs">; company: Doc<"companies">; cleaner: Doc<"cleaners"> };
 
@@ -157,6 +154,7 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
   const now = Date.now();
   if (now < job.startsAt - EARLY_CHECK_IN_MINUTES * MINUTE) throw userError(`It is too early to check in. This job is ${arrivalWords(job, company.timezone)}.`);
   const at = { at: now, ...checkedPosition(position) };
+  await withdrawPrompts(ctx, assignment, "They checked in, so there is nothing to ask.");
   await ctx.db.patch(assignment._id, { checkIn: at, contact: undefined });
   // Check-in also opens the cleaner's own work session (lib/field/time.ts). A session still running at another
   // visit refuses the check-in, and the transaction leaves nothing behind.
@@ -242,38 +240,68 @@ async function raiseDownstream(ctx: MutationCtx, loaded: Loaded, affected: Affec
  */
 export async function reportDelay(ctx: MutationCtx, assignmentId: Id<"assignments">, input: { etaMinutes: number; reason?: string }, actor: Actor) {
   const loaded = await liveAssignment(ctx, assignmentId);
-  const { assignment, job, company, cleaner } = loaded;
-  if (assignment.checkIn) throw userError("You are already checked in for this job.");
+  if (loaded.assignment.checkIn) throw userError("You are already checked in for this job.");
   if (!Number.isInteger(input.etaMinutes) || input.etaMinutes < 1 || input.etaMinutes > 8 * 60) throw userError("Give your ETA in minutes, from 1 to 480.");
   const reason = input.reason?.trim().slice(0, 500) || undefined;
+  return recordEta(ctx, loaded, { etaAt: Date.now() + input.etaMinutes * MINUTE, reason }, actor);
+}
+
+const delayUpdateKey = (assignment: Doc<"assignments">, job: Doc<"jobs">) => `customer_care.delay:${assignment._id}:${job.startsAt}`;
+
+/** Closes a task the latest ETA answered. */
+async function settle(ctx: MutationCtx, companyId: Id<"companies">, key: string, outcome: string, actor: Actor) {
+  const task = await liveTaskByKey(ctx, companyId, key);
+  if (task) await setTaskState(ctx, task, "done", { outcome: outcome.slice(0, 500), closedAt: Date.now(), withPersonSince: null }, actor);
+}
+
+/**
+ * Records when a cleaner now expects to arrive, whoever said it: their own link, their text, or a person who reached
+ * them. The latest ETA replaces the one before, with everything built on it: the steps for a missing check-in start
+ * over from the new time, anything still waiting to be sent or decided about the old one ends, and the customer's
+ * update and the later visits at risk are worked out again. The original window is never changed. The same news twice
+ * changes nothing.
+ */
+export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt: number; reason?: string }, actor: Actor, by: "cleaner" | "office" = "cleaner") {
+  const { assignment, job, company, cleaner } = loaded;
+  const { etaAt, reason } = input;
   const now = Date.now();
-  const etaAt = now + input.etaMinutes * MINUTE;
-  await ctx.db.patch(assignment._id, { late: { reportedAt: now, etaAt, reason }, contact: undefined });
-  await recordEvent(ctx, { companyId: company._id, type: "assignment.delay_reported", actor, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, etaAt, minutesPastWindow: Math.max(0, Math.round((etaAt - arrivalEndsAt(job)) / MINUTE)) } });
-
-  const waiting = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
-  if (waiting) await setTaskState(ctx, waiting, "done", { outcome: `${cleaner.name} answered: arriving about ${clock(etaAt, company.timezone)}.`, closedAt: now, withPersonSince: null }, DISPATCH);
-
-  const pastWindow = etaAt > arrivalEndsAt(job);
-  if (pastWindow) {
-    const customer = await ctx.db.get(job.customerId);
-    await handOff(ctx, {
-      companyId: company._id,
-      to: "customer_care",
-      key: `customer_care.delay:${assignment._id}:${job.startsAt}`,
-      title: `Tell ${customer?.name ?? "the customer"} their cleaner is running late`,
-      question: `${cleaner.name} expects to arrive about ${clock(etaAt, company.timezone)} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta: clock(etaAt, company.timezone) })}" Send it, or call them.`,
-      trigger: "A cleaner reported a delay past the arrival window.",
-      completionCondition: "The customer has been told, or a person decided not to",
-      escalation: "Dispatch does not message customers here. If nobody acts, the customer has not been told.",
-      dueAt: arrivalEndsAt(job),
-      about: { table: "jobs", id: job._id },
-      actor: DISPATCH,
-    });
-  }
+  const windowEndsAt = arrivalEndsAt(job);
+  const pastWindow = etaAt > windowEndsAt;
   const freeAt = etaAt + (job.endsAt - job.startsAt);
   const affected = await affectedLaterJobs(ctx, loaded, freeAt);
-  await raiseDownstream(ctx, loaded, affected, `${cleaner.name} reported a delay.`);
+  if (assignment.late && sameEta(assignment.late.etaAt, etaAt) && assignment.late.reason === reason && !assignment.contact) return { etaAt: assignment.late.etaAt, affected: affected.length, pastWindow };
+
+  await withdrawPrompts(ctx, assignment, "They gave a new ETA, so this was about an old time.");
+  await ctx.db.patch(assignment._id, { late: { reportedAt: now, etaAt, reason }, contact: undefined });
+  const data = { jobId: job._id, etaAt, ...(assignment.late ? { replacedEtaAt: assignment.late.etaAt } : {}) };
+  await recordEvent(ctx, { companyId: company._id, type: by === "office" ? "assignment.delay_recorded" : "assignment.delay_reported", actor, subject: { table: "assignments", id: assignment._id }, data: { ...data, cleanerId: cleaner._id, minutesPastWindow: Math.max(0, Math.round((etaAt - windowEndsAt) / MINUTE)) } });
+  const eta = clock(etaAt, company.timezone);
+  await settle(ctx, company._id, noCheckInKey(assignment._id), by === "office" ? `Reached by a person: ${reason ?? `arriving about ${eta}`}` : `${cleaner.name} answered: arriving about ${eta}.`, by === "office" ? actor : DISPATCH);
+
+  const updateKey = delayUpdateKey(assignment, job);
+  if (pastWindow) {
+    const customer = await ctx.db.get(job.customerId);
+    const question = `${cleaner.name} expects to arrive about ${eta} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta })}" Send it, or call them.`;
+    const existing = await liveTaskByKey(ctx, company._id, updateKey);
+    // The draft a person sends always names the latest ETA, never the first one.
+    if (existing) await setTaskState(ctx, existing, "needs_decision", { openQuestion: question.slice(0, 1000), dueAt: Math.max(windowEndsAt, now) }, DISPATCH, { sameStatus: true });
+    else
+      await handOff(ctx, {
+        companyId: company._id,
+        to: "customer_care",
+        key: updateKey,
+        title: `Tell ${customer?.name ?? "the customer"} their cleaner is running late`,
+        question,
+        trigger: "A cleaner reported a delay past the arrival window.",
+        completionCondition: "The customer has been told, or a person decided not to",
+        escalation: "Dispatch does not message customers here. If nobody acts, the customer has not been told.",
+        dueAt: windowEndsAt,
+        about: { table: "jobs", id: job._id },
+        actor: DISPATCH,
+      });
+  } else await settle(ctx, company._id, updateKey, `${cleaner.name} now expects to arrive about ${eta}, inside the arrival window, so there is no delay to tell the customer about.`, DISPATCH);
+  if (affected.length) await raiseDownstream(ctx, loaded, affected, `${cleaner.name} reported a delay.`);
+  else await settle(ctx, company._id, delayKey(assignment._id), `${cleaner.name} now expects to arrive about ${eta}, in time for their later visits.`, DISPATCH);
   return { etaAt, affected: affected.length, pastWindow };
 }
 
@@ -282,6 +310,7 @@ export async function reportDelay(ctx: MutationCtx, assignmentId: Id<"assignment
 async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show", reason: string, actor: Actor) {
   const { assignment, job, company, cleaner } = loaded;
   const dropped = cause === "drop";
+  await withdrawPrompts(ctx, assignment, "They are no longer on this visit.");
   // Ending the assignment closes its links in the same step, so the outgoing cleaner's access is gone at once.
   await endAssignment(ctx, assignment, "cancelled", actor, {
     endReason: dropped ? `The cleaner said they cannot attend: ${reason}` : `No-show: ${reason}`,
@@ -311,16 +340,22 @@ export async function cannotAttend(ctx: MutationCtx, assignmentId: Id<"assignmen
   return { status: "released" as const };
 }
 
-/** The conditions for a no-show, read from the record. `missing` says which are not met yet. */
-export function noShowConditions(assignment: Doc<"assignments">, job: Doc<"jobs">, policy: DispatchPolicy, now: number, contactText: Doc<"messages"> | null) {
+/**
+ * The conditions for a no-show, read from the record. `missing` says which are not met yet. All of them count from the
+ * one arrival clock (arrival.ts), so an ETA moves every one. A text that is waiting, held, refused, failed or unknown is
+ * not an unanswered text: only one the provider took counts as having asked.
+ */
+export function noShowConditions(assignment: Doc<"assignments">, job: Doc<"jobs">, policy: DispatchPolicy, now: number, contactText: Pick<Doc<"messages">, "status" | "problem"> | null) {
   const missing: string[] = [];
+  const steps = arrivalClock(job, assignment, policy);
+  const asked = assignment.contact?.contactedAt !== undefined;
+  const reached = reachedBy(contactText);
   if (assignment.checkIn) missing.push("the cleaner checked in");
-  if (assignment.late && now < assignment.late.etaAt + policy.contactAfterMinutes * MINUTE) missing.push("the cleaner gave an ETA that has not passed");
-  if (!assignment.contact) missing.push("the cleaner has not been asked yet");
-  else if (assignment.contact.alertedAt === undefined) missing.push("the operator has not been alerted yet");
-  if (now < arrivalEndsAt(job) + policy.noShowAfterMinutes * MINUTE) missing.push(`${policy.noShowAfterMinutes} minutes have not passed since the arrival window closed`);
-  // A text that did not go is not an unanswered text.
-  const reached = contactText !== null && (contactText.status === "sent" || contactText.status === "delivered");
+  if (steps.etaAt !== null && now < steps.etaAt + policy.contactAfterMinutes * MINUTE) missing.push("the cleaner gave an ETA that has not passed");
+  if (!asked) missing.push("the cleaner has not been asked yet");
+  else if (!reached) missing.push("the text asking them did not reach them");
+  if (assignment.contact?.alertedAt === undefined || (asked && assignment.contact.alertedAt < assignment.contact.contactedAt!)) missing.push("the operator has not been alerted yet");
+  if (now < steps.noShowAt) missing.push(steps.moved ? "the cleaner has not had the full wait since they were asked" : `${policy.noShowAfterMinutes} minutes have not passed since ${steps.deadlineAt > steps.windowEndsAt ? "their ETA" : "the arrival window closed"}`);
   return { met: missing.length === 0, missing, reached };
 }
 
@@ -330,70 +365,132 @@ export async function declareNoShow(ctx: MutationCtx, assignmentId: Id<"assignme
   await vacate(ctx, loaded, "no_show", note?.trim().slice(0, 500) || "No check-in and no answer after the contact steps.", actor);
 }
 
-async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPolicy, now: number) {
-  const { assignment, job, company, cleaner } = loaded;
-  if (assignment.checkIn) return;
-  // A communicated delay is not silence. The steps start again only once the ETA they gave has passed.
-  const from = assignment.late ? Math.max(arrivalEndsAt(job), assignment.late.etaAt) : arrivalEndsAt(job);
-  const since = now - from;
-  const contact = assignment.contact;
-  const nudgeKey = `check_in_nudge:${assignment._id}:${from}`;
+/** What is known about the question to the cleaner, for the person who is told. */
+function askedWords(asked: Asked): string {
+  const text = asked.text;
+  if (text?.status === "delivered") return "The text asking them was delivered.";
+  if (text?.status === "sent") return "The text asking them was sent; delivery is not confirmed.";
+  if (text?.status === "unconfirmed") return "Nobody knows whether the text asking them went.";
+  if (text?.status === "queued" || text?.status === "sending") return "The text asking them has not gone yet.";
+  if (text?.status === "held") return `The text asking them is waiting: ${text.problem ?? "it goes when it can."}`;
+  if (text?.status === "failed" || text?.status === "not_sent") return `The text asking them did not go: ${text.problem ?? text.status}.`;
+  if (asked.awaitingReview) return "The text asking them waits for your approval, so nobody has asked them yet.";
+  if (asked.skipped) return "Nobody has asked them: the text was not approved.";
+  return `Nobody has asked them yet. ${asked.blocked ?? "The text could not be sent."}`;
+}
 
-  if (!contact) {
-    if (since < policy.contactAfterMinutes * MINUTE) return;
-    // Asking the cleaner is the first step. Paused means Dispatch sends nothing, and the step is recorded as not taken.
-    const paused = company.pausedAgents.includes("dispatch");
-    if (!paused) {
-      await queueMessage(ctx, { companyId: company._id, purpose: "check_in_nudge", cleaner, jobId: job._id, assignmentId: assignment._id, link: await liveLink(ctx, assignment, "job"), linkPath: "/delay", body: checkInNudgeSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: nudgeKey, actor: DISPATCH });
-    }
-    await ctx.db.patch(assignment._id, { contact: { stage: "contacted", contactedAt: now } });
-    await recordEvent(ctx, { companyId: company._id, type: "assignment.no_check_in_contacted", actor: DISPATCH, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, textQueued: !paused } });
+/**
+ * The steps for a missing check-in: ask the cleaner, tell a person, and only then consider a no-show. Each counts from
+ * the one arrival clock. A cleaner who could not be asked (Dispatch paused, texts down, no approval) stays unasked,
+ * however late it gets: a person is told the visit is at risk, and no no-show follows from the company's own silence.
+ */
+async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPolicy, now: number) {
+  const { job, company, cleaner } = loaded;
+  let assignment = loaded.assignment;
+  if (assignment.checkIn) return;
+  const planned = arrivalClock(job, { late: assignment.late }, policy);
+  if (now < planned.contactAt) return;
+
+  const question = await missingCheckIn(ctx, loaded);
+  let asked: Asked = { text: await latestText(ctx, company._id, question.key), awaitingReview: false, skipped: false, blocked: null };
+  if (assignment.contact?.contactedAt === undefined) {
+    asked = await askCleaner(ctx, loaded, question, {
+      summary: `Ask ${cleaner.name} about the missing check-in for the visit on ${whenWords(job.startsAt, company.timezone)}`,
+      reason: `${cleaner.name} has not checked in. ${planned.etaAt !== null && planned.etaAt >= planned.windowEndsAt ? `Their ETA was ${clock(planned.etaAt, company.timezone)}` : `The arrival window closed at ${clock(planned.windowEndsAt, company.timezone)}`}, and your wait before asking is ${policy.contactAfterMinutes} minutes.`,
+      ifWaiting: `Nobody asks ${cleaner.name}. You are told at ${clock(planned.alertAt, company.timezone)} if there is still no check-in, and Dispatch cannot treat this as a no-show.`,
+      decideBy: Math.max(planned.noShowAt, now + policy.noShowAfterMinutes * MINUTE),
+    });
+    assignment = (await ctx.db.get(assignment._id))!;
+  }
+
+  const contact = assignment.contact;
+  const steps = arrivalClock(job, assignment, policy);
+  const isAsked = contact?.contactedAt !== undefined;
+  // Told once about each: that nobody could ask the cleaner, and that the cleaner was asked and has not answered.
+  const alerted = contact?.alertedAt !== undefined && (!isAsked || contact.alertedAt >= contact.contactedAt!);
+  if (!alerted) {
+    if (now < (isAsked ? steps.alertAt : planned.alertAt)) return;
+    await alertOperator(ctx, { ...loaded, assignment }, steps, asked, now);
     return;
   }
 
-  const text = await messageByKey(ctx, company._id, nudgeKey);
-  const textWords = !text ? "No text was sent (Dispatch was paused)." : text.status === "delivered" ? "The text asking them was delivered." : text.status === "sent" ? "The text asking them was sent; delivery is not confirmed." : `The text asking them did not go: ${text.problem ?? text.status}.`;
+  if (contact?.stage !== "operator_alerted" || !isAsked) return;
+  const conditions = noShowConditions(assignment, job, policy, now, asked.text);
+  if (!conditions.met) return;
+  const authority = await authorityFor(ctx, company._id, DECLARE_NO_SHOW);
+  // Dispatch declares it only when allowed, and only when the cleaner was actually reached. Otherwise a person confirms.
+  if (authority.kind === "level" && (authority.level === "execute" || authority.level === "execute_and_report")) {
+    await declareNoShow(ctx, assignment._id, DISPATCH);
+    return;
+  }
+  await ctx.db.patch(assignment._id, { contact: { ...contact, stage: "no_show_suspected", suspectedAt: now } });
+  await recordEvent(ctx, { companyId: company._id, type: "assignment.no_show_suspected", actor: DISPATCH, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, reached: conditions.reached } });
+  const task = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
+  if (task) {
+    const since = Math.round((now - steps.deadlineAt) / MINUTE);
+    const words = `${cleaner.name} still has not checked in, ${since} minutes after ${steps.deadlineAt > steps.windowEndsAt ? `the ETA they gave (${clock(steps.deadlineAt, company.timezone)})` : "the arrival window closed"}. ${askedWords(asked)} Confirm the no-show to start cover, or record that they are coming.`;
+    await setTaskState(ctx, task, "needs_decision", { openQuestion: words.slice(0, 1000), dueAt: now }, DISPATCH, { sameStatus: true });
+  }
+}
 
-  if (contact.stage === "contacted") {
-    if (since < policy.alertAfterMinutes * MINUTE) return;
-    const customer = await ctx.db.get(job.customerId);
-    const question = `${cleaner.name} has not checked in for ${customer?.name ?? "a customer"}'s visit due ${arrivalWords(job, company.timezone)}. ${textWords} Call ${cleaner.name}. The customer has been waiting since ${clock(arrivalEndsAt(job), company.timezone)}. This is not yet a no-show.`;
-    const taskId = await openTask(ctx, {
+/** Tells a person to call: with what is known about the text, how long the customer has waited, and what happens next. */
+async function alertOperator(ctx: MutationCtx, loaded: Loaded, steps: ArrivalClock, asked: Asked, now: number) {
+  const { assignment, job, company, cleaner } = loaded;
+  const isAsked = assignment.contact?.contactedAt !== undefined;
+  const customer = await ctx.db.get(job.customerId);
+  const eta = steps.etaAt !== null && steps.etaAt > steps.windowEndsAt ? ` Their last ETA was ${clock(steps.etaAt, company.timezone)}.` : "";
+  const question = `${cleaner.name} has not checked in for ${customer?.name ?? "a customer"}'s visit due ${arrivalWords(job, company.timezone)}.${eta} ${askedWords(asked)} Call ${cleaner.name}. The customer has been waiting since ${clock(steps.windowEndsAt, company.timezone)}. ${isAsked ? "This is not yet a no-show." : "This is not a no-show: they have not been asked."}`;
+  // Nothing automatic is coming for a cleaner nobody asked, so a person has it now.
+  const dueAt = isAsked ? steps.noShowAt : now;
+  const existing = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
+  const taskId =
+    existing?._id ??
+    (await openTask(ctx, {
       companyId: company._id,
       agent: "dispatch",
       title: `No check-in: ${cleaner.name}, ${arrivalWords(job, company.timezone)}`,
       nextAction: "Reach the cleaner",
-      dueAt: from + policy.noShowAfterMinutes * MINUTE,
+      dueAt,
       completionCondition: "The cleaner checked in or gave an ETA, or a no-show was declared and cover started",
       about: { table: "assignments", id: assignment._id },
       key: noCheckInKey(assignment._id),
       actor: DISPATCH,
-    });
-    await ctx.db.patch(taskId, { trigger: "No check-in after the arrival window closed, and no answer to the text.", escalation: `After ${policy.noShowAfterMinutes} minutes a no-show can be declared and cover started.` });
-    await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question.slice(0, 1000), dueAt: from + policy.noShowAfterMinutes * MINUTE }, DISPATCH);
-    await ctx.db.patch(assignment._id, { contact: { ...contact, stage: "operator_alerted", alertedAt: now } });
-    await recordEvent(ctx, { companyId: company._id, type: "assignment.no_check_in_alerted", actor: DISPATCH, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, customerWaitingSince: arrivalEndsAt(job) } });
-    return;
-  }
+    }));
+  await ctx.db.patch(taskId, {
+    trigger: isAsked ? "No check-in after the arrival window closed, and no answer to the text." : "No check-in after the arrival window closed, and nobody could ask the cleaner.",
+    escalation: isAsked ? `From ${clock(steps.noShowAt, company.timezone)} a no-show can be declared and cover started.` : "Dispatch declares no no-show until the cleaner has been asked and has had time to answer. The visit is at risk until a person reaches them.",
+  });
+  await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question.slice(0, 1000), dueAt }, DISPATCH, { sameStatus: true });
+  await ctx.db.patch(assignment._id, { contact: { ...assignment.contact, stage: "operator_alerted", alertedAt: now } });
+  await recordEvent(ctx, { companyId: company._id, type: "assignment.no_check_in_alerted", actor: DISPATCH, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, customerWaitingSince: steps.windowEndsAt, asked: isAsked } });
+}
 
-  if (contact.stage === "operator_alerted") {
-    const conditions = noShowConditions(assignment, job, policy, now, text);
-    if (!conditions.met) return;
-    const authority = await authorityFor(ctx, company._id, DECLARE_NO_SHOW);
-    const may = authority.kind === "level" && (authority.level === "execute" || authority.level === "execute_and_report");
-    // Dispatch declares it only when allowed and only when the cleaner was actually reached. Otherwise a person confirms.
-    if (may && conditions.reached) {
-      await declareNoShow(ctx, assignment._id, DISPATCH);
-      return;
-    }
-    await ctx.db.patch(assignment._id, { contact: { ...contact, stage: "no_show_suspected", suspectedAt: now } });
-    await recordEvent(ctx, { companyId: company._id, type: "assignment.no_show_suspected", actor: DISPATCH, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, reached: conditions.reached } });
-    const task = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
-    if (task) {
-      const question = `${cleaner.name} still has not checked in, ${policy.noShowAfterMinutes} minutes after the arrival window closed. ${textWords} Confirm the no-show to start cover, or record that they are coming.`;
-      await setTaskState(ctx, task, "needs_decision", { openQuestion: question.slice(0, 1000), dueAt: now }, DISPATCH, { sameStatus: true });
+/** An approved question goes only if it is still the one to ask. Everything is read again now. */
+export async function carryOutQuestion(ctx: MutationCtx, approval: Doc<"approvals">, proposal: { assignmentId: Id<"assignments">; cycleAt: number }): Promise<CarriedOut> {
+  const now = Date.now();
+  const assignment = await ctx.db.get(proposal.assignmentId);
+  const job = assignment ? await ctx.db.get(assignment.jobId) : null;
+  const company = await ctx.db.get(approval.companyId);
+  const cleaner = assignment ? await ctx.db.get(assignment.cleanerId) : null;
+  let ok = false;
+  let detail: string;
+  if (!assignment || !job || !company || !cleaner || assignment.companyId !== approval.companyId) detail = "Not carried out. The assignment no longer exists.";
+  else if (assignment.status !== "accepted") detail = `Not carried out. ${cleaner.name} is no longer assigned to this visit.`;
+  else if (job.status !== "scheduled" && job.status !== "in_progress") detail = "Not carried out. The visit is closed.";
+  else if (assignment.checkIn) detail = `Not carried out. ${cleaner.name} has already checked in.`;
+  else {
+    const loaded = { assignment, job, company, cleaner };
+    const question = await missingCheckIn(ctx, loaded);
+    if (question.cycleAt !== proposal.cycleAt) detail = `Not carried out. ${cleaner.name} gave a new ETA after this was proposed.`;
+    else {
+      const asked = await askCleaner(ctx, loaded, question, { summary: approval.summary, reason: approval.reason, ifWaiting: approval.ifWaiting ?? "", decideBy: approval.decideBy });
+      ok = asked.text !== null && asked.text.status !== "not_sent" && asked.text.status !== "failed";
+      detail = ok ? `The text to ${cleaner.name} was handed to the text service.` : `Not carried out yet. ${asked.blocked ?? asked.text?.problem ?? "The text could not be sent."} It goes once it can, if it is still needed.`;
     }
   }
+  await ctx.db.patch(approval._id, { carriedOut: { ok, detail, at: now } });
+  await recordEvent(ctx, { companyId: approval.companyId, type: ok ? "approval.carried_out" : "approval.not_carried_out", actor: DISPATCH, subject: { table: "approvals", id: approval._id }, data: { action: approval.action } });
+  return { ok, detail };
 }
 
 async function watchOverrun(ctx: MutationCtx, loaded: Loaded, now: number) {

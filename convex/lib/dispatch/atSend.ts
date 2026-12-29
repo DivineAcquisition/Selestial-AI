@@ -1,0 +1,40 @@
+/**
+ * Whether a planned text to a cleaner is still true at the moment it goes. A text can wait: for quiet hours, an
+ * approval, a paused company, a provider outage. By then the cleaner may have checked in, sent a new ETA or finished,
+ * so the sender asks this last (convex/messaging.ts claim). A closed link stops a text on its own; this is for what a
+ * link doesn't say. The answer is why it no longer goes, or null.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import { arrivalClock, inCycle } from "./arrival";
+import { dispatchPolicy } from "./policy";
+
+const TO_CLEANERS = new Set<Doc<"messages">["purpose"]>(["offer", "backup_offer", "assignment_confirmed", "reminder", "before_photos", "after_photos", "checklist_link", "check_in_nudge"]);
+
+export async function overtaken(ctx: Pick<QueryCtx, "db">, message: Doc<"messages">, now = Date.now()): Promise<string | null> {
+  if (!message.assignmentId || !TO_CLEANERS.has(message.purpose)) return null;
+  const assignment = await ctx.db.get(message.assignmentId);
+  const job = assignment ? await ctx.db.get(assignment.jobId) : null;
+  if (!assignment || !job) return null;
+  if (job.migration?.held) return "This visit came from a migration and is held until you release it, so nothing about it is sent.";
+  if (assignment.status !== "accepted") return null;
+  switch (message.purpose) {
+    case "reminder":
+      if (assignment.checkIn) return "They checked in before the reminder went.";
+      if (now >= job.startsAt) return "The visit had started before the reminder went.";
+      return null;
+    case "check_in_nudge": {
+      if (assignment.checkIn) return "They checked in before this went.";
+      const company = await ctx.db.get(assignment.companyId);
+      const automatic = message.dedupeKey.startsWith("check_in_nudge:");
+      if (company && automatic && !inCycle(message.dedupeKey, assignment._id, arrivalClock(job, assignment, dispatchPolicy(company)))) return "They gave a new ETA before this went.";
+      return null;
+    }
+    case "before_photos":
+    case "after_photos":
+    case "checklist_link":
+      return assignment.completion ? "They had already submitted the visit." : null;
+    default:
+      return null;
+  }
+}

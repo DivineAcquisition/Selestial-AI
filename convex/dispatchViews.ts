@@ -17,6 +17,7 @@ import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { linkState } from "./lib/dispatch/links";
 import { jobAreas } from "./lib/checklist/records";
+import { arrivalClock, askState, inCycle } from "./lib/dispatch/arrival";
 import { affectedLaterJobs, arrivalEndsAt, jobChecklist, jobEvidence, noShowConditions } from "./lib/dispatch/live";
 import { isManager } from "./lib/roles";
 import { photoLinksReady, signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
@@ -42,13 +43,18 @@ export function boardGroup(input: { status: Doc<"jobs">["status"]; completionRep
   return input.accepted > 0 ? "partially_staffed" : "needs_staffing";
 }
 
-/** What is known about a text: its last reported state. "none" means no text was ever planned. */
-export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
-  const rows = await ctx.db
+async function assignmentTexts(ctx: Ctx, assignmentId: Id<"assignments">) {
+  return ctx.db
     .query("messages")
     .withIndex("by_company_assignment", (q) => q.eq("companyId", ctx.companyId).eq("assignmentId", assignmentId))
     .take(50);
-  return rows.map((row) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null }));
+}
+
+const textRow = (row: Doc<"messages">) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null });
+
+/** What is known about a text: its last reported state. "none" means no text was ever planned. */
+export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
+  return (await assignmentTexts(ctx, assignmentId)).map(textRow);
 }
 
 export async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
@@ -295,15 +301,32 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
     else if (member.late && now < member.late.etaAt) arrival = "late_with_eta";
     else if (now < job.startsAt) arrival = "not_due";
     else arrival = now <= row.arrivalEndsAt ? "due" : "not_checked_in";
+    const texts = await assignmentTexts(ctx, member.assignmentId);
+    // The same clock the sweep runs on (lib/dispatch/arrival.ts), so a countdown here never differs from what happens.
+    const clock = arrivalClock(job, assignment, policy, now);
+    const question = texts.filter((text) => text.purpose === "check_in_nudge" && inCycle(text.dedupeKey, assignment._id, clock)).at(-1) ?? null;
+    const review = assignment.prompts?.missing_check_in?.cycleAt === clock.deadlineAt ? assignment.prompts.missing_check_in.approvalId : undefined;
+    const reviewed = review ? await ctx.db.get(review) : null;
+    const asked = askState({
+      clock,
+      now,
+      checkedIn: member.checkedInAt !== null,
+      text: question,
+      awaitingReview: reviewed?.status === "pending",
+      skipped: reviewed !== null && (reviewed.status === "skipped" || reviewed.status === "changed" || reviewed.status === "expired"),
+      blocked: ctx.company.pausedAgents.includes("dispatch") ? "Dispatch is paused, so nobody has asked them." : null,
+    });
     const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: ctx.company }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
     const cleaner = await ctx.db.get(member.cleanerId);
     // What still stands between this cleaner and a no-show, so a person confirms one knowing it.
-    const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, null).missing.filter((row) => !row.startsWith("the cleaner checked in"));
+    const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, question).missing.filter((row) => !row.startsWith("the cleaner checked in"));
     crew.push({
       ...member,
       arrival,
       affectedLaterJobs: affected,
-      messages: await delivery(ctx, member.assignmentId),
+      messages: texts.map(textRow),
+      /** When each step for a missing check-in comes due, and where asking the cleaner stands. Null once they checked in. */
+      steps: member.checkedInAt === null ? { deadlineAt: clock.deadlineAt, contactAt: clock.contactAt, alertAt: clock.alertAt, noShowAt: clock.noShowAt, moved: clock.moved, ask: asked.state, askWhy: asked.why, askedAt: assignment.contact?.contactedAt ?? null } : null,
       /** A phone number is shown to Owners and Managers, who are the ones who call. */
       phone: isManager(ctx.role) ? (cleaner?.phone ?? null) : null,
       hasPhone: Boolean(cleaner?.phone),

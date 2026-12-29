@@ -174,6 +174,7 @@ import type * as developerStaff from "../developerStaff.js";
 import type * as developerWebhooks from "../developerWebhooks.js";
 import type * as dispatch from "../dispatch.js";
 import type * as dispatchOps from "../dispatchOps.js";
+import type * as dispatchReadiness from "../dispatchReadiness.js";
 import type * as dispatchReplies from "../dispatchReplies.js";
 import type * as dispatchTools from "../dispatchTools.js";
 import type * as dispatchViews from "../dispatchViews.js";
@@ -1718,6 +1719,7 @@ declare const fullApi: ApiFromModules<{
   developerWebhooks: typeof developerWebhooks;
   dispatch: typeof dispatch;
   dispatchOps: typeof dispatchOps;
+  dispatchReadiness: typeof dispatchReadiness;
   dispatchReplies: typeof dispatchReplies;
   dispatchTools: typeof dispatchTools;
   dispatchViews: typeof dispatchViews;

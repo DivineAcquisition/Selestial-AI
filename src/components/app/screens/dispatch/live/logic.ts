@@ -102,6 +102,36 @@ export const SUMMARY_DEFS: { key: "scheduled" | "awaitingConfirmation" | "inProg
   { key: "completed", label: "Completed", def: "Closed by a person." },
 ];
 
+// ── A missing check-in ──────────────────────────────────────────────────────────────────────────────
+
+/** When each step comes due and where asking the cleaner stands, from the server's one arrival clock (convex/lib/dispatch/arrival.ts). */
+export type CheckInSteps = { deadlineAt: number; contactAt: number; alertAt: number; noShowAt: number; moved: boolean; ask: string; askWhy: string | null; askedAt: number | null };
+
+/** What Dispatch does next about a cleaner who has not checked in, and when. A text is only said to have gone when it went. */
+export function stepWords(steps: CheckInSteps, clockOf: (at: number) => string, now: number): { words: string; problem: boolean } {
+  const why = steps.askWhy ? ` ${steps.askWhy.replace(/\.?$/, ".")}` : "";
+  const after = now < steps.alertAt ? `You're told at ${clockOf(steps.alertAt)}` : now < steps.noShowAt ? `A no-show can be decided from ${clockOf(steps.noShowAt)}` : "The full wait has passed";
+  switch (steps.ask) {
+    case "delivered":
+    case "sent":
+      return { words: `Asked at ${clockOf(steps.askedAt ?? steps.contactAt)}${steps.ask === "sent" ? ", delivery not confirmed" : ""}. ${after} if there is still no check-in.`, problem: false };
+    case "queued":
+      return { words: "The text asking them has not gone yet.", problem: false };
+    case "held":
+      return { words: `The text asking them is waiting.${why}`, problem: true };
+    case "awaiting_review":
+      return { words: "The text asking them waits for your approval.", problem: true };
+    case "failed":
+      return { words: `The text asking them did not go.${why} Call them.`, problem: true };
+    case "unknown":
+      return { words: `Nobody knows whether the text asking them went. Call them.`, problem: true };
+    case "blocked":
+      return { words: `Nobody has asked them.${why || " The text could not be sent."} Call them.`, problem: true };
+    default:
+      return { words: `Dispatch asks them at ${clockOf(steps.contactAt)} if there is no check-in.`, problem: false };
+  }
+}
+
 // ── Filters ─────────────────────────────────────────────────────────────────────────────────────────
 
 export type Filters = { area: string; team: string; service: string; status: string; quality: string; attention: boolean };

@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../../convex/_generated/api";
 import { deliveryOf } from "../shared";
+import { stepWords } from "./logic";
 
 type LiveJob = FunctionReturnType<typeof api.fieldOps.visit>["row"];
 type Member = LiveJob["crew"][number];
@@ -53,6 +54,7 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
   const [note, setNote] = useState<string | null>(null);
   const state = ARRIVAL[member.arrival];
   const manager = canManage(role);
+  const step = member.steps && member.arrival !== "not_due" ? stepWords(member.steps, (at) => clock(at, timezone), now) : null;
   const waiting = member.checkedInAt === null && member.arrival !== "not_due" && member.arrival !== "due";
   const lastText = member.messages.length > 0 ? deliveryOf(member.messages) : null;
   const close = () => {
@@ -84,6 +86,7 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
           </span>
         ) : null}
         {member.completion ? <span>{member.completion.incomplete ? "Submitted with work left unfinished" : "Submitted as done"} · {clock(member.completion.submittedAt, timezone)}</span> : member.checkedInAt !== null ? <span>Has not submitted yet</span> : null}
+        {step ? <span className={cn("tabular-nums", step.problem && "font-medium text-warning-foreground")}>{step.words}</span> : null}
         {lastText ? (
           <span className={cn(lastText.failed && "text-destructive-foreground")} title={lastText.problem ?? undefined}>
             Last text: {lastText.label}
