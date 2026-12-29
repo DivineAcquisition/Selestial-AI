@@ -9,6 +9,15 @@ import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
 import { RunDetail } from "@/components/app/agent-runtime/runs";
+import { AgreementDetail } from "@/components/app/agreements/detail";
+import { AgreementsLayout } from "@/components/app/agreements/layout";
+import { Library, type Preset } from "@/components/app/agreements/library";
+import { NewAgreement } from "@/components/app/agreements/new";
+import { AgreementsOverview } from "@/components/app/agreements/overview";
+import { TemplateEditor } from "@/components/app/agreements/template";
+import { Templates } from "@/components/app/agreements/templates";
+import { DocumentsTab } from "@/components/app/clients/documents";
+import { SignPage } from "@/components/public/sign-page";
 import { AgentChatDock } from "@/components/app/agent-dock";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
@@ -116,6 +125,7 @@ import { QualityInsightsScreen } from "@/components/app/screens/quality/insights
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
 import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, teamState, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { agreementAnswers, agreementCalls, agreementIds, agreementTemplates, signingAnswer } from "./agreements-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { inboxAnswers } from "./inbox-fixture";
@@ -512,7 +522,17 @@ function AgentArtScreen() {
   );
 }
 
+// Agreements, as the test backend answered them (./agreements-fixture.ts).
+if (screen.startsWith("agreement")) Object.assign((window as HarnessWindow).__answers!, agreementAnswers(role, params), { "sign:view": signingAnswer(params) });
+const inAgreements = (page: React.ReactNode) => <AgreementsLayout>{page}</AgreementsLayout>;
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "agreements": () => inAgreements(<AgreementsOverview />),
+  "agreements-list": () => inAgreements(<Library preset={(params.get("preset") ?? "all") as Preset} />),
+  "agreements-new": () => inAgreements(<NewAgreement />),
+  "agreements-templates": () => inAgreements(<Templates />),
+  "agreements-template": () => inAgreements(<TemplateEditor templateId={agreementTemplates[(params.get("which") ?? "homes") as "homes"]} />),
+  "agreements-one": () => inAgreements(<AgreementDetail agreementId={agreementIds[params.get("who") ?? "priya"]} />),
+  "agreements-client": () => <DocumentsTab profile={{ id: "customer_visual", name: "Hannah Morales" } as never} />,
   "retention-home": () => <AgentWorkspace agent="retention">{null}</AgentWorkspace>,
   "retention-clear": () => <AgentWorkspace agent="retention">{null}</AgentWorkspace>,
   "retention-operations": () => <RetentionOverviewScreen />,
@@ -766,6 +786,7 @@ function SiteButtons() {
 // An agent's home reads the address (a thread, a filter): the harness's own parameters are taken off it first.
 // The preview's test booking has no server here: it starts with no session, so the draft is drawn on its own.
 (window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = {
+  ...(screen.startsWith("agreement") ? agreementCalls : {}),
   "bookingExperiences:startTest": () => ({ token: null }),
   "prospectorTouches:record": (_answers: unknown, args: { outcome: string }) => ({ opportunityId: args.outcome === "walkthrough" ? "opp1" : null, againAt: null }),
 };
@@ -779,6 +800,7 @@ function Decisions({ children }: { children: (count: number) => React.ReactNode 
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
   screen === "company-form" ? <Onboarding /> :
+  screen === "agreement-sign" ? <SignPage token="visual" /> :
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
   screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
   screen === "commercial-client" ? <ProposalPage token="visual" /> :

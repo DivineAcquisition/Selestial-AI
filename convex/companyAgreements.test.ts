@@ -368,6 +368,9 @@ describe("signing", () => {
     expect(detail.provenance).toBe("unsigned");
     const events = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((e) => e.type === "agreement.partially_signed"));
     expect(events).toHaveLength(1);
+    // The next signer getting it and opening it are not signatures, and are not written down as one.
+    await s.deliver(await s.event("viewed", requestId, { signerEmail: "dana@example.com" }));
+    expect((await s.as.query(api.companyAgreements.activity, { companyId: s.companyId, agreementId: id })).map((row) => row.text).filter((text) => /signature/.test(text))).toEqual(["recorded 1 of 2 signatures"]);
 
     // A provider saying "completed" while a signer is unreported does not make it signed.
     await s.deliver(await s.event("completed", requestId));
@@ -724,6 +727,28 @@ describe("Selestial-hosted signing", () => {
       expect((await s.get(s.as, id)).workflow).toBe("signed");
       const signed = await s.t.run((ctx) => ctx.db.get(dana._id));
       expect(signed?.signature).toMatchObject({ typedName: "Dana Whitfield", version: view.version, hash });
+      // Selestial's own signing has no separate signed file: the copy is the signed version with each signature under it.
+      const copy = await s.as.mutation(api.companyAgreements.exportVersion, { companyId: s.companyId, agreementId: id, version: view.version!, format: "pdf" });
+      expect(copy.signatures.map((row) => [row.name, row.typedName]).sort()).toEqual([["Dana Whitfield", "Dana Whitfield"], ["Pat Owner", "Pat Owner"]]);
+    });
+  });
+
+  it("puts no signature on a copy of a version nobody signed, and says why a signer said no", async () => {
+    delete process.env.SIGNATURE_PROVIDER;
+    await withLinkSecret(async () => {
+      const s = await setup();
+      const id = await s.ready();
+      const version = (await s.get(s.as, id)).currentVersion;
+      expect((await s.as.mutation(api.companyAgreements.exportVersion, { companyId: s.companyId, agreementId: id, version, format: "pdf" })).signatures).toEqual([]);
+      await s.as.mutation(api.agreementSigning.send, { companyId: s.companyId, agreementId: id });
+      await s.settle();
+      const dana = (await s.t.run((ctx) => ctx.db.query("agreementSigningLinks").collect())).find((l) => l.signerEmail === "dana@example.com")!;
+      await s.t.mutation(api.sign.decline, { token: (await linkToken("sign", dana.publicId))!, reason: "The price is different from the quote" });
+      await s.settle();
+      const after = await s.get(s.as, id);
+      expect(after.workflow).toBe("declined");
+      expect(after.declineReason).toBe("The price is different from the quote");
+      expect((await s.as.mutation(api.companyAgreements.exportVersion, { companyId: s.companyId, agreementId: id, version, format: "pdf" })).signatures).toEqual([]);
     });
   });
 });
