@@ -9,6 +9,7 @@ import { CalendarPlus, CopySimple, FileText, Gift, Receipt, ShareNetwork, Ticket
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Checkbox } from "@/components/ui/selection";
+import { copiedLabel, COPY_REFUSED, useCopy } from "@/lib/app/clipboard";
 
 import { useBooking, type Result, type SessionView } from "./context";
 import { Field, Notice } from "./parts";
@@ -328,7 +329,7 @@ export function SignedAgreement() {
 export function ShareBox() {
   const { view, company, actions } = useBooking();
   const [link, setLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { state: copyState, copy } = useCopy();
   const { busy, error, ask } = useAsk();
   const share = view?.confirmation.share;
   if (!share) return null;
@@ -349,8 +350,8 @@ export function ShareBox() {
             <input id="bk-share-link" className="bk-input" readOnly value={link} onFocus={(e) => e.target.select()} />
           </Field>
           <div className="flex gap-2">
-            <button type="button" onClick={async () => setCopied(await navigator.clipboard.writeText(link).then(() => true, () => false))} className="bk-btn-outline h-11 flex-1 text-sm">
-              <CopySimple className="h-4 w-4" aria-hidden /> {copied ? "Copied" : "Copy"}
+            <button type="button" onClick={() => void copy(link)} className="bk-btn-outline h-11 flex-1 text-sm">
+              <CopySimple className="h-4 w-4" aria-hidden /> {copiedLabel(copyState, "Copy")}
             </button>
             {canShare ? (
               <button type="button" onClick={() => void navigator.share({ title: company.name, url: link }).catch(() => undefined)} className="bk-btn-outline h-11 flex-1 text-sm">
@@ -359,7 +360,7 @@ export function ShareBox() {
             ) : null}
           </div>
           <p role="status" className="sr-only">
-            {copied ? "The link was copied." : ""}
+            {copyState === "copied" ? "The link was copied." : copyState === "failed" ? COPY_REFUSED : ""}
           </p>
         </>
       ) : (

@@ -85,8 +85,10 @@ describe.each([["360", { width: 360, height: 740 }], ["820", { width: 820, heigh
     await page.getByText("Booking confirmed").waitFor();
     expect(await page.getByRole("region", { name: "First visit", exact: true }).count()).toBe(1);
     expect(await page.getByRole("region", { name: "Second visit", exact: true }).count()).toBe(1);
-    const file = decodeURIComponent((await page.getByRole("link", { name: "Add to calendar" }).getAttribute("href"))!);
+    const file = decodeURIComponent((await page.getByRole("link", { name: /\.ics/ }).getAttribute("href"))!);
     expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    // Each visit has its own entry in an online calendar too.
+    for (const which of ["first", "second"]) expect(await page.getByRole("link", { name: `Google Calendar, ${which} visit` }).getAttribute("href")).toMatch(/visit\+[12]\+of\+2/);
     await shot(page, `pair-confirmed-${label}`);
 
     await w.settle();

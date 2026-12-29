@@ -8,6 +8,7 @@ import type { Page } from "playwright";
 
 import { ALPHA, bookingCompany, cleanSpec, connectStripe, editForm, records, saveRules, type BookingCompany } from "../bookingHarness";
 import { flatSpec, HALF, offerToo } from "../offerHarness";
+import { PAY_LATER } from "../payLater";
 import { address, contact, details, enterZip, forward, heading, shot, size, time, world, type World } from "./journey";
 
 let w: World;
@@ -19,7 +20,7 @@ beforeAll(async () => {
   w = await world();
   shop = await bookingCompany(w.t, { ...ALPHA, cleaners: 8, everyDay: true, spec: cleanSpec({ pricing: { method: "bed_bath", baseCents: 20000, includedBedrooms: 1, includedBathrooms: 1, perBedroomCents: 4000, perBathroomCents: 5000, perHalfBathCents: 2000, baseLaborMinutes: 90, perBedroomMinutes: 15, perBathroomMinutes: 15, perHalfBathMinutes: 10 } }) });
   await connectStripe(shop, w.stripe, w.settle);
-  await saveRules(shop, { paymentPolicies: [HALF, FULL] });
+  await saveRules(shop, { paymentPolicies: [HALF, FULL, PAY_LATER] });
   focused = await offerToo(
     shop,
     flatSpec({
