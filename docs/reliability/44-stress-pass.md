@@ -35,6 +35,18 @@ files. Four more were added for the balance, and GitHub's own checks (every test
 browser stress 13 of 13, after one test that still pressed Request balance by hand was changed to expect it done. The ten-minute
 load, the fuzz seeds and the double-size stress were not repeated on the merged code.
 
+**Read by others before release (`d582f3c`):** one session read all changed product code, and a reviewer who hadn't seen this report
+read the payment code and ran about 850 random runs against stand-ins. Neither found a fault with money. What they found was made worse
+here, and is repaired with a test each:
+
+- A quote for a fully booked team of 30 stopped the lead's page from opening (and, before this pass, the customer's quote): each of 56
+  times read the whole team and two weeks again. A week is read once now (`crewBetween` in `convex/lib/sales/capacity.ts`); old and new
+  answers were the same for 25 random fortnights, over 20,000 questions.
+- A plan start could wait 4.5 hours when the Owner changed the card while Stripe's answer to the $1 check was lost.
+- One automatic top-up that was never paid held back every later one, also once its invoice was voided.
+- A dispute Stripe calls "prevented" read as money kept. Stripe says that too when it refunded the customer, so a refund is refused again.
+- Handing messages back to a reconnected inbox read everything a company wrote in two weeks. It has an index of its own now.
+
 "Not run" is not "passed". The 28 skipped tests are 19 that call a paid model, 3 dry runs over a customer's exported files,
 5 recorders and 1 with no sample file.
 
@@ -341,6 +353,11 @@ STRESS=2 npx vitest run --config tests/stress/vitest.config.ts
 | An old, slow Stripe read could take a payment back to unpaid for 20 minutes | the refund case was repaired | the same guard for payments |
 | A refund that fails at the bank later keeps its credit | the invoice reads overpaid | a test with the late failure notice |
 | Tips on two visits bought together go to the first crew | pay | reproduce, then ask |
+| A saved-card charge whose answer was lost, on a Stripe account then disconnected | the payment stays "processing", and the invoice can't be voided or paid | reproduce with `fakeStripe`, then let the Owner settle it |
+| A lost dispute still counts as money received | the invoice stays paid | decide with Malik what the invoice should say |
+| An early-user place is released in the middle of a purchase (`reservePlace` keeps an old trial end) | a promised price | a test with an old trial end |
+| An unpaid payment page of a plan doesn't stop a second plan start | both could be paid | the same rule as hosted purchases |
+| A messaging top-up's dispute that arrives before its invoice is matched | the funds aren't held back | a test with the notices the other way round |
 | Billing screens use the device's time zone | dates near midnight | compare with the company's |
 | Double charges made before the plan repair | past customers | look for visits cancelled with "Replaced by a change to the plan's series." whose invoice was paid |
 

@@ -1459,6 +1459,8 @@ export default defineSchema({
     .index("by_company_assignment", ["companyId", "assignmentId"])
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_queued", ["companyId", "queuedAt"])
+    // Messages held until one thing is put right, handed back when it is (lib/inbox/events.ts waitingOn).
+    .index("by_company_status_refusal", ["companyId", "status", "refusal", "queuedAt"])
     // When the provider reported it delivered: the Impact collector reads delivered work in order (convex/impact.ts).
     .index("by_company_delivered", ["companyId", "deliveredAt"])
     .index("by_company_application", ["companyId", "applicationId"])

@@ -3,6 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { inParts } from "../src/lib/app/in-parts";
 import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -335,8 +336,9 @@ describe("Team Pay release", () => {
     });
     const { rows } = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" });
     expect(rows).toHaveLength(150);
-    const answer = await s.as.mutation(api.teamPay.approveMany, { companyId: s.companyId, items: rows.map((row) => ({ earningId: row.id, bindsTo: row.bindsTo! })) });
-    expect(answer.approved).toBe(150);
+    // As the page sends them (components/app/finance/team-pay.tsx).
+    const parts = await inParts(rows.map((row) => ({ earningId: row.id, bindsTo: row.bindsTo! })), 100, (items) => s.as.mutation(api.teamPay.approveMany, { companyId: s.companyId, items }));
+    expect(parts.map((part) => part.approved)).toEqual([100, 50]);
     expect((await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" })).rows).toEqual([]);
   });
 

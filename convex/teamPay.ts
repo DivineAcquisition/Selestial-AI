@@ -440,8 +440,7 @@ export const approveMany = ownerMutation({
   args: { items: v.array(v.object({ earningId: v.id("earnings"), bindsTo: v.string() })) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "approve_earnings");
-    // "Approve all" sends every job the page lists.
-    if (args.items.length > SHOWN) throw userError(`Approve up to ${SHOWN} at a time.`);
+    if (args.items.length > 100) throw userError("Approve up to 100 at a time.");
     const results = [];
     for (const item of args.items) results.push({ earningId: item.earningId, ...(await approveOne(ctx, item.earningId, item.bindsTo)) });
     return { results, approved: results.filter((r) => r.ok).length };

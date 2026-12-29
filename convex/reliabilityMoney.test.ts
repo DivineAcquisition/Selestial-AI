@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { inParts } from "../src/lib/app/in-parts";
 import { company, dispatchJob, dispatchPlace, NOW, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { agentSetup, agentTestEnv, flush, PROSPECT, quoteLink } from "../tests/salesHarness";
@@ -339,6 +340,17 @@ describe("a dispute that is over", () => {
     expect(await asked()).toBe(false);
   });
 
+  // Stripe says "prevented" when the bank blocked the dispute, and also when it was settled by refunding the customer.
+  it("doesn't return money for one Stripe prevented, which may have been refunded already, and says where to look", async () => {
+    const { s, paymentId, dispute, asked, refund, shown } = await disputed();
+    const plan = await refund();
+    await dispute("charge.dispute.created", "prevented");
+    expect(await asked()).toBe(false);
+    expect(await shown()).toBe("prevented");
+    expect((await refund()).blocked).toContain("may have refunded the customer");
+    await expect(s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 5000, reason: "Goodwill.", alsoCredit: false, bindsTo: plan.bindsTo, clientKey: "refund-after-0003" })).rejects.toThrow();
+  });
+
   it("never returns money the bank already took back in a lost one", async () => {
     const { s, paymentId, dispute, asked, refund, shown } = await disputed();
     await dispute("charge.dispute.created", "needs_response");
@@ -378,8 +390,9 @@ describe("doing at once everything a page lists", () => {
     await s.t.mutation(internal.financeMessages.sweep, {});
     const { waiting } = await s.as.query(api.financeMessages.queue, { companyId: s.companyId });
     expect(waiting).toHaveLength(80);
-    const { results } = await s.as.mutation(api.financeMessages.approveAll, { companyId: s.companyId, items: waiting.map((row) => ({ draftId: row.id, bindsTo: row.bindsTo! })) });
-    expect(results).toHaveLength(80);
+    // As the page sends them (components/app/finance/messages.tsx).
+    const parts = await inParts(waiting.map((row) => ({ draftId: row.id, bindsTo: row.bindsTo! })), 50, (items) => s.as.mutation(api.financeMessages.approveAll, { companyId: s.companyId, items }));
+    expect(parts.map((part) => part.results.length)).toEqual([50, 30]);
     expect((await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting).toEqual([]);
   });
 });

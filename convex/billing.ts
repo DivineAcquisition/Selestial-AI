@@ -1515,8 +1515,9 @@ async function automaticTopUps(ctx: QueryCtx | MutationCtx, account: Doc<"billin
       .withIndex("by_company_created", (q) => q.eq("companyId", account.companyId).gte("createdAt", since))
       .collect()
   ).filter((row) => row.automatic && row.env === account.env);
-  const paidInvoices = new Set(account.invoices.filter((invoice) => invoice.status === "paid" && invoice.stripeId).map((invoice) => invoice.stripeId!));
-  const holds = rows.map((row) => holdsBackNext(row, { now, window: OPEN_PURCHASE_WINDOW, paidInvoices }));
+  // Paid, or closed by Stripe with nothing left to charge.
+  const settledInvoices = new Set(account.invoices.filter((invoice) => ["paid", "void", "uncollectible"].includes(invoice.status) && invoice.stripeId).map((invoice) => invoice.stripeId!));
+  const holds = rows.map((row) => holdsBackNext(row, { now, window: OPEN_PURCHASE_WINDOW, month, settledInvoices }));
   return { used: rows.filter((row) => row.stage === "done" && row.createdAt >= month).length, holding: holds.includes("owed") ? "owed" : holds.includes("busy") ? "busy" : null };
 }
 

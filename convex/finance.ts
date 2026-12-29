@@ -370,12 +370,13 @@ export const overview = ownerQuery({
     }
     const teamPay = await teamPayWaiting(ctx, now, range);
     const expenses = await expensesSummary(ctx, now, range);
-    // Where the visit of each paid deposit stands. One call may look up only so many: past those, nothing is said to be ready.
-    const visitOf = new Map<string, "ahead" | "cancelled">();
+    // Where the visit of each paid deposit stands. One call may look up only so many: past those, nothing is said about them.
+    const visitOf = new Map<string, "ahead" | "cancelled" | "unread">();
     for (const [i, invoice] of invoices.filter((row) => invoiceState(row, now) === "deposit_paid").entries()) {
       const jobIds = invoice.coveredJobIds ?? (invoice.jobId ? [invoice.jobId] : []);
       const states = i < 300 ? await Promise.all(jobIds.map(async (jobId) => (await ctx.db.get(jobId))?.status)) : [];
-      if (i >= 300 || states.some((state) => state && state !== "completed" && state !== "cancelled")) visitOf.set(invoice._id, "ahead");
+      if (i >= 300) visitOf.set(invoice._id, "unread");
+      else if (states.some((state) => state && state !== "completed" && state !== "cancelled")) visitOf.set(invoice._id, "ahead");
       else if (states.length && states.every((state) => state === "cancelled")) visitOf.set(invoice._id, "cancelled");
     }
     const input = (customerName: FindingInput["customerName"]): FindingInput => ({

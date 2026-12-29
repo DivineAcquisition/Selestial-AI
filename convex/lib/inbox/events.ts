@@ -15,16 +15,12 @@ import { agentsOf, PURPOSE_INFO, purposesOf, WAITING_FOR_INBOX } from "./mailbox
 /** How far back a message still waiting is looked for. Past three days it only closes, with the reason (lib/messaging/heldAge.ts). */
 export const WAITING_BACK_MS = 14 * 24 * 60 * 60 * 1000;
 
-/**
- * Messages of this company held for `refusal`, newest first. Read through everything it wrote in that time, not only its
- * newest messages: a busy company's waiting ones were otherwise never handed back.
- */
+/** Messages of this company held for `refusal`, newest first, however many it has written since. */
 export async function waitingOn(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, refusal: string): Promise<Doc<"messages">[]> {
   return ctx.db
     .query("messages")
-    .withIndex("by_company_queued", (q) => q.eq("companyId", companyId).gte("queuedAt", Date.now() - WAITING_BACK_MS))
+    .withIndex("by_company_status_refusal", (q) => q.eq("companyId", companyId).eq("status", "held").eq("refusal", refusal).gte("queuedAt", Date.now() - WAITING_BACK_MS))
     .order("desc")
-    .filter((q) => q.and(q.eq(q.field("status"), "held"), q.eq(q.field("refusal"), refusal)))
     .take(500);
 }
 

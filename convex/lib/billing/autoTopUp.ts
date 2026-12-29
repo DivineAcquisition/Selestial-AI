@@ -38,10 +38,15 @@ export type EarlierTopUp = { stage: string; unconfirmed?: boolean; fulfilledAt?:
  *   busy   it is on its way, it was charged and its credits haven't shown yet, or billing never said whether it went
  *          through. It may have been paid for, so nothing is bought on top of it. Past `window` its invoice is no longer
  *          looked for, and it stops counting.
- *   owed   it couldn't be charged. It waits until it is paid, so a card that fails is never tried in a loop.
+ *   owed   it couldn't be charged. It waits until its invoice is settled, paid or voided, so a card that fails is never
+ *          tried in a loop and an old invoice paid late never comes on top of a new pack. One with no invoice to follow
+ *          waits for the next month, at least `window`.
  */
-export function holdsBackNext(row: EarlierTopUp, input: { now: number; window: number; paidInvoices: ReadonlySet<string> }): "busy" | "owed" | null {
-  if (row.stage === "payment_needed") return row.stripeInvoiceId !== undefined && input.paidInvoices.has(row.stripeInvoiceId) ? null : "owed";
+export function holdsBackNext(row: EarlierTopUp, input: { now: number; window: number; month: number; settledInvoices: ReadonlySet<string> }): "busy" | "owed" | null {
+  if (row.stage === "payment_needed") {
+    if (row.stripeInvoiceId !== undefined) return input.settledInvoices.has(row.stripeInvoiceId) ? null : "owed";
+    return row.createdAt < input.month && input.now - row.createdAt >= input.window ? null : "owed";
+  }
   if (row.stage === "done" && input.now - row.updatedAt < SETTLING_MS) return "busy";
   if (input.now - row.createdAt >= input.window) return null;
   if (row.stage === "done") return row.fulfilledAt === undefined ? "busy" : null;

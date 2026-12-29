@@ -40,7 +40,7 @@ export type FindingInput = {
   /** Completed visits with a price and no invoice that is not void. */
   uninvoicedJobs: { job: Doc<"jobs">; customer: string; label: string }[];
   /** Invoices with a deposit paid whose visit is still ahead, or was cancelled (a task of its own says so, lib/booking/purchase.ts). Any other is ready for its balance. */
-  visitOf: ReadonlyMap<string, "ahead" | "cancelled">;
+  visitOf: ReadonlyMap<string, "ahead" | "cancelled" | "unread">;
   /** Card payments that failed or need checking, on invoices still open. */
   troubledPayments: Doc<"payments">[];
   stripe: { state: "not_available" | "not_connected" | "onboarding" | "active" | "restricted" | "disconnected"; problem: string | null };

@@ -11,7 +11,7 @@ import { company, NOW, refusal, start, TERMS, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { creditAutoTopUpWording } from "./lib/billing/autoTopUp";
+import { creditAutoTopUpWording, holdsBackNext } from "./lib/billing/autoTopUp";
 import { setAutumnTransportForTests } from "./lib/billing/autumn";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
@@ -185,6 +185,18 @@ describe("automatic top-ups when the month turns", () => {
     await sync(s.t, s.companyId);
     await settle(s.t);
     expect((await automatic(s.t)).map((row) => row.stage)).toEqual(["done", "done"]);
+  });
+
+  it("waits for an unpaid one until its invoice is paid or voided, and never for good", () => {
+    const [march, april] = [Date.UTC(2027, 2, 31, 22, 0), Date.UTC(2027, 3, 1)];
+    const row = { stage: "payment_needed", createdAt: march, updatedAt: march, stripeInvoiceId: "in_1" };
+    const ask = (at: number, settled: string[] = [], over: Partial<typeof row> = {}) => holdsBackNext({ ...row, ...over }, { now: at, window: 7 * 86_400_000, month: april, settledInvoices: new Set(settled) });
+    expect(ask(april + 40 * 86_400_000)).toBe("owed");
+    expect(ask(april + 86_400_000, ["in_1"])).toBeNull();
+    // No invoice to follow: a week, and never twice in one month.
+    expect(ask(april + 86_400_000, [], { stripeInvoiceId: undefined })).toBe("owed");
+    expect(ask(april + 8 * 86_400_000, [], { stripeInvoiceId: undefined })).toBeNull();
+    expect(ask(april + 20 * 86_400_000, [], { stripeInvoiceId: undefined, createdAt: april + 3_600_000 })).toBe("owed");
   });
 
   it("one dip at midnight buys one pack, not one for each month", async () => {

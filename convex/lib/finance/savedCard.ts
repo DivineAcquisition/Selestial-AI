@@ -202,7 +202,7 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
     .query("payments")
     .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
     .take(200);
-  if (payments.some((p) => ["open", "lost"].includes(disputeState(p)))) return done({ state: "person", why: "The customer disputed a payment on this invoice with their bank." });
+  if (payments.some((p) => ["open", "lost", "prevented"].includes(disputeState(p)))) return done({ state: "person", why: "The customer disputed a payment on this invoice with their bank." });
   // Once. A declined card is never tried again by itself, and two requests for the same charge are one.
   const tried = payments.filter((p) => p.automatic);
   if (tried.some((p) => !(p.status === "canceled" && p.stripe?.createTries === 0))) return done({ state: "settled", why: "The saved card was already charged, or tried, for this invoice." });
@@ -342,7 +342,7 @@ export async function askForRest(ctx: MutationCtx, jobId: Id<"jobs">): Promise<v
     .query("payments")
     .withIndex("by_company_invoice", (q) => q.eq("companyId", company._id).eq("invoiceId", invoice._id))
     .take(200);
-  if (payments.some((p) => ["open", "lost"].includes(disputeState(p)))) return;
+  if (payments.some((p) => ["open", "lost", "prevented"].includes(disputeState(p)))) return;
   const now = Date.now();
   await ctx.db.patch(invoice._id, { balanceRequestedAt: now, dueAt: dueAfterDays(now, settings.paymentTermsDays, company.timezone), updatedAt: now });
   await recordEvent(ctx, { companyId: company._id, type: "invoice.balance_requested", actor: SYSTEM, subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.balanceCents, automatic: true } });
