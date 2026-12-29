@@ -13,6 +13,7 @@ import { queueMessage } from "../messaging/outbox";
 import { assertChange, ASSIGNMENT_CHANGES, type AssignmentStatus, type EndCause } from "../statuses";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
 import { requiredCrew, staffing } from "./crew";
+import { emailAssignment } from "../notices/crew";
 import { sendChecklistLink } from "./focusLinks";
 import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, jobberAround, jobFacts, standingProblem } from "./facts";
 import { cleanerJobberSpans } from "../jobber/busy";
@@ -54,6 +55,18 @@ export async function endAssignment(
 }
 
 /**
+ * Whether an offer ever reached its cleaner: a text about it went, or nobody knows that it didn't. An offer whose text was
+ * refused, failed or is still waiting is one they have never heard of, so ending it needs no word to them.
+ */
+export async function offerReached(ctx: Pick<MutationCtx, "db">, offer: Pick<Doc<"assignments">, "_id" | "companyId">): Promise<boolean> {
+  const texts = await ctx.db
+    .query("messages")
+    .withIndex("by_company_assignment", (q) => q.eq("companyId", offer.companyId).eq("assignmentId", offer._id))
+    .take(20);
+  return texts.some((row) => row.status === "sending" || row.status === "sent" || row.status === "delivered" || row.status === "unconfirmed");
+}
+
+/**
  * Tells a cleaner, once, that their place on a visit or their open offer for it ended because of something on the
  * office's side (a cancellation, a person taking them off). Without it a confirmed cleaner's link closes silently and
  * they go to the house (platform review P2-020). Pass the assignment as it was before it ended. An offer whose text
@@ -64,13 +77,7 @@ export async function tellCleanerEnded(ctx: MutationCtx, before: Doc<"assignment
   const [job, company, cleaner] = await Promise.all([ctx.db.get(before.jobId), ctx.db.get(before.companyId), ctx.db.get(before.cleanerId)]);
   if (!job || !company || !cleaner?.phone || job.endsAt <= Date.now()) return;
   const accepted = before.status === "accepted";
-  if (!accepted) {
-    const texts = await ctx.db
-      .query("messages")
-      .withIndex("by_company_assignment", (q) => q.eq("companyId", before.companyId).eq("assignmentId", before._id))
-      .take(20);
-    if (!texts.some((row) => row.status === "sending" || row.status === "sent" || row.status === "delivered" || row.status === "unconfirmed")) return;
-  }
+  if (!accepted && !(await offerReached(ctx, before))) return;
   await queueMessage(ctx, {
     companyId: job.companyId,
     purpose: accepted ? "assignment_ended" : "offer_withdrawn",
@@ -179,6 +186,7 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
     dedupeKey: `confirmed:${assignment._id}`,
     actor,
   });
+  if (own) await emailAssignment(ctx, own, job, accepted, cleaner, actor);
   // The checklist goes on its own link, in its own text, so the cleaner can open just the list on the day.
   await sendChecklistLink(ctx, { company, job, assignment: accepted, cleaner }, actor);
   await coverJob(ctx, assignment.jobId);
@@ -194,10 +202,11 @@ export async function withdrawOpenOffers(ctx: MutationCtx, company: Doc<"compani
   let withdrawn = 0;
   for (const other of rows) {
     if (other.status !== "offered") continue;
+    const reached = await offerReached(ctx, other);
     await endAssignment(ctx, other, "cancelled", actor, { endReason, endCause: "job_covered", data: { cause: "job_covered" } });
     withdrawn += 1;
     const otherCleaner = await ctx.db.get(other.cleanerId);
-    if (otherCleaner?.phone) {
+    if (otherCleaner?.phone && reached) {
       await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner: otherCleaner, jobId: job._id, assignmentId: other._id, body: withdrawnSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `withdrawn:${other._id}`, actor });
     }
   }

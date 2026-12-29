@@ -35,6 +35,10 @@ import { elapsed, forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
 import { driveBetween, pointOf } from "./travel";
 import { agentSender } from "../messaging/sender";
+import { chaseReport } from "../notices/crew";
+import { clientArrived, clientLate, clientOnTheWay, clientVacated, remindClient } from "../notices/dayOf";
+import { delayTaskKey, supersede } from "../notices/engine";
+import { noticesReleased } from "../notices/settings";
 import { arrivalWords, endedSms, lateDraft, reminderSms } from "./sms";
 import { coverJob, whenWords, type CarriedOut } from "./workflow";
 
@@ -186,6 +190,8 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
 
   // The before-photos link, unless the watch already sent it shortly before the start: whichever is first sends it.
   await sendPhotoLink(ctx, { company, job: (await ctx.db.get(job._id))!, assignment: (await ctx.db.get(assignment._id))!, cleaner }, "before", SYSTEM);
+  // Nobody is late or on the way any more: a draft or a message still saying so ends here.
+  await clientArrived(ctx, { company: await wholeCompany(ctx, company), job: (await ctx.db.get(job._id))!, assignment: (await ctx.db.get(assignment._id))!, cleaner }, now);
   await coverJob(ctx, job._id);
   return { status: "checked_in", at: now };
 }
@@ -230,6 +236,8 @@ export async function recordDeparture(ctx: MutationCtx, assignmentId: Id<"assign
   // The first departure stands; a later word only adds or changes the time.
   await ctx.db.patch(assignment._id, { departed: { at: before?.at ?? now, via: before?.via ?? via, ...(etaAt !== undefined ? { etaAt } : {}) } });
   if (!before) await recordEvent(ctx, { companyId: company._id, type: "assignment.departed", actor, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, via, ...(etaAt !== undefined ? { etaAt } : {}) } });
+  // In time for the window: the client can hear they are coming. Late is a different message, decided with the ETA below.
+  if (!before && !pastWindow) await clientOnTheWay(ctx, { ...loaded, company: await wholeCompany(ctx, company), assignment: (await ctx.db.get(assignment._id))! }, etaAt);
   if (etaAt !== undefined && (pastWindow || assignment.late)) await recordEta(ctx, { ...loaded, assignment: (await ctx.db.get(assignment._id))! }, { etaAt, reason: input.words ?? "On the way" }, actor);
   return { status: before ? "already_on_the_way" : "on_the_way", at: before?.at ?? now, etaAt: etaAt ?? null, pastWindow };
 }
@@ -305,7 +313,10 @@ export async function reportDelay(ctx: MutationCtx, assignmentId: Id<"assignment
   return recordEta(ctx, loaded, { etaAt: Date.now() + input.etaMinutes * MINUTE, reason }, actor);
 }
 
-const delayUpdateKey = (assignment: Doc<"assignments">, job: Doc<"jobs">) => `customer_care.delay:${assignment._id}:${job.startsAt}`;
+const delayUpdateKey = (assignment: Doc<"assignments">, job: Doc<"jobs">) => delayTaskKey(assignment._id, job.startsAt);
+
+/** The company as it is stored. Dispatch's own steps read it with the visit's playbook laid over it, which is never saved. */
+const wholeCompany = async (ctx: MutationCtx, company: Doc<"companies">) => (await ctx.db.get(company._id)) ?? company;
 
 /** Closes a task the latest ETA answered. */
 async function settle(ctx: MutationCtx, companyId: Id<"companies">, key: string, outcome: string, actor: Actor) {
@@ -359,7 +370,12 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
         about: { table: "jobs", id: job._id },
         actor: DISPATCH,
       });
-  } else await settle(ctx, company._id, updateKey, `${cleaner.name} now expects to arrive about ${eta}, inside the arrival window, so there is no delay to tell the customer about.`, DISPATCH);
+    // Where the company turned it on, its own choice for this decides whether the client is told now or a person is asked first.
+    await clientLate(ctx, { ...loaded, company: await wholeCompany(ctx, company), assignment: (await ctx.db.get(assignment._id))! }, etaAt);
+  } else {
+    await supersede(ctx, company._id, { jobId: job._id }, "They now expect to arrive inside the window.", { rules: ["running_late"], assignmentId: assignment._id });
+    await settle(ctx, company._id, updateKey, `${cleaner.name} now expects to arrive about ${eta}, inside the arrival window, so there is no delay to tell the customer about.`, DISPATCH);
+  }
   if (affected.length) await raiseDownstream(ctx, loaded, affected, `${cleaner.name} reported a delay.`);
   else await settle(ctx, company._id, delayKey(assignment._id), `${cleaner.name} now expects to arrive about ${eta}, in time for their later visits.`, DISPATCH);
   return { etaAt, affected: affected.length, pastWindow };
@@ -385,6 +401,7 @@ async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show
     const task = await liveTaskByKey(ctx, company._id, key);
     if (task) await setTaskState(ctx, task, "done", { outcome: dropped ? `${cleaner.name} said they cannot attend. Cover is being arranged.` : `Recorded as a no-show. Cover is being arranged.`, closedAt: Date.now(), withPersonSince: null }, DISPATCH);
   }
+  await clientVacated(ctx, { ...loaded, company: await wholeCompany(ctx, company) });
   await coverJob(ctx, job._id);
   await reportWhenEveryoneHas(ctx, company, job, actor);
 }
@@ -570,6 +587,8 @@ export async function watchJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<voi
   const company = await forVisit(ctx, own, job);
   const policy = dispatchPolicy(company);
   const now = Date.now();
+  // The client's reminder, whether or not anyone has taken the visit yet.
+  if (noticesReleased()) await remindClient(ctx, own, job, now);
   for (const row of await jobAssignments(ctx, job)) {
     if (row.status !== "accepted") continue;
     const assignment = (await ctx.db.get(row._id))!;
@@ -584,6 +603,7 @@ export async function watchJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<voi
     if (after && after.status === "accepted") await watchOverrun(ctx, { ...loaded, assignment: after }, now);
     const current = await ctx.db.get(assignment._id);
     if (current && current.status === "accepted") await photoCadence(ctx, { ...loaded, assignment: current }, now, DISPATCH);
+    if (current && current.status === "accepted" && noticesReleased()) await chaseReport(ctx, own, (await ctx.db.get(jobId))!, current, cleaner, now);
   }
 }
 

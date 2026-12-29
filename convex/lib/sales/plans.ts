@@ -12,7 +12,9 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { endAssignment } from "../dispatch/assignmentState";
+import { endAssignment, tellCleanerEnded } from "../dispatch/assignmentState";
+import { tellCrewTogether, type Displaced } from "../dispatch/displaced";
+import { supersede } from "../notices/engine";
 import { coverJob } from "../dispatch/workflow";
 import { refreshClient } from "../clients/directory";
 import type { Pause } from "../clients/pauses";
@@ -274,11 +276,15 @@ export async function closeDateTask(ctx: MutationCtx, visit: Pick<Doc<"planVisit
   }
 }
 
-/** Cancels one scheduled visit the way Dispatch does: its offers and acceptances end, with the reason. */
-export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason: string, actor: Actor): Promise<boolean> {
+/**
+ * Cancels one scheduled visit the way Dispatch does: its offers and acceptances end, with the reason, and everyone who had
+ * the place is told. A change that cancels several passes `displaced` and tells each cleaner once (lib/dispatch/displaced.ts).
+ */
+export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason: string, actor: Actor, displaced?: Displaced[]): Promise<boolean> {
   if (job.status !== "scheduled") return false;
   await ctx.db.patch(job._id, { status: "cancelled", cancelReason: reason.slice(0, 500) });
   await recordEvent(ctx, { companyId: job.companyId, type: "job.cancelled", actor, subject: { table: "jobs", id: job._id }, data: { from: job.status, reason: reason.slice(0, 200) } });
+  await supersede(ctx, job.companyId, { jobId: job._id }, "The visit was cancelled before this went.");
   const assignments = await ctx.db
     .query("assignments")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -286,6 +292,8 @@ export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason:
   for (const assignment of assignments) {
     if (!ACTIVE_ASSIGNMENT.includes(assignment.status)) continue;
     await endAssignment(ctx, assignment, "cancelled", actor, { endReason: reason.slice(0, 200), endCause: "job_cancelled", data: { cause: "job_cancelled" } });
+    if (displaced) displaced.push(assignment);
+    else await tellCleanerEnded(ctx, assignment, actor);
   }
   await coverJob(ctx, job._id);
   return true;
@@ -317,11 +325,13 @@ export async function futureVisits(ctx: QueryCtx | MutationCtx, plan: Doc<"recur
 /** Replaces the scheduled visits from a date so the next sweep makes them again from the plan's current versions. */
 export async function replaceFrom(ctx: MutationCtx, plan: Doc<"recurringPlans">, effectiveFrom: string, reason: string, actor: Actor): Promise<number> {
   let replaced = 0;
+  const displaced: Displaced[] = [];
   for (const row of await futureVisits(ctx, plan, effectiveFrom)) {
-    await cancelVisitJob(ctx, row.job, reason, actor);
+    await cancelVisitJob(ctx, row.job, reason, actor, displaced);
     await ctx.db.patch(row.visit._id, { state: "cancelled", exception: `Replaced: ${reason}`.slice(0, 300), updatedAt: Date.now() });
     replaced += 1;
   }
+  await tellCrewTogether(ctx, plan.companyId, displaced, actor);
   // Dates that were skipped or excepted from the date on are also made again.
   const others = await ctx.db
     .query("planVisits")

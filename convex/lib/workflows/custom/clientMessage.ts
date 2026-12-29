@@ -1,6 +1,6 @@
 /**
  * A message a workflow sends an existing client: an update about their visit, or a check-in. Planned into the same
- * `messages` table as everything the team sends a client (clientConversations.ts, calendar/customerNotice.ts) and sent
+ * `messages` table as everything the team sends a client (clientConversations.ts, notices/engine.ts) and sent
  * through the same door, so permission, quiet hours, pauses and suppressions decide here too. The agent it belongs to
  * is named on it, so pausing that agent holds it.
  */
@@ -27,6 +27,8 @@ export type ClientMessage = {
   body: string;
   about?: Doc<"messages">["about"];
   jobId?: Id<"jobs">;
+  /** The visit's start, when the words name it and it is still to come. */
+  visitAt?: number;
   dedupeKey: string;
   workflowRunId: Id<"customWorkflowRuns">;
   /** An invitation to come back, not word about a service they have: it needs their yes to marketing, the mailing address and a way to stop. */
@@ -72,6 +74,8 @@ export async function queueClientUpdate(ctx: MutationCtx, planned: ClientMessage
     agent: planned.agent,
     ...(planned.about ? { about: planned.about } : {}),
     ...(planned.jobId ? { jobId: planned.jobId } : {}),
+    // The time its words name, asked again as it goes: a visit moved while it waited is never reminded at its old time.
+    ...(planned.visitAt !== undefined ? { visitAt: planned.visitAt } : {}),
     workflowRunId: planned.workflowRunId,
     to: start.status === "not_sent" ? undefined : (to ?? undefined),
     body: planned.body,

@@ -15,6 +15,13 @@ import { forVisit } from "./residential";
 const TO_CLEANERS = new Set<Doc<"messages">["purpose"]>(["offer", "backup_offer", "assignment_confirmed", "reminder", "before_photos", "after_photos", "checklist_link", "check_in_nudge", "reconfirm", "departure_check"]);
 
 export async function overtaken(ctx: Pick<QueryCtx, "db">, message: Doc<"messages">, now = Date.now()): Promise<string | null> {
+  // A client's message that names a visit's time (a company's own workflow reminding them, say) is only true while the visit
+  // still has it. A notice of convex/lib/notices is asked more than this, in its own step.
+  if (message.visitAt !== undefined && message.jobId && message.customerId && !message.obligationId) {
+    const visit = await ctx.db.get(message.jobId);
+    if (!visit || visit.status === "cancelled") return "The visit was cancelled before this went.";
+    if (visit.startsAt !== message.visitAt) return "The visit moved to another time before this went.";
+  }
   if (!message.assignmentId || !TO_CLEANERS.has(message.purpose)) return null;
   const assignment = await ctx.db.get(message.assignmentId);
   const job = assignment ? await ctx.db.get(assignment.jobId) : null;

@@ -36,7 +36,7 @@ import { codeFor, ownCode, tidyCode } from "./lib/booking/referral";
 import { newCode } from "./lib/cleaners/portal";
 import { sha256 } from "./lib/agreements/hash";
 import { authorizationFor, stop } from "./lib/finance/savedCard";
-import { newToken, tokenHash } from "./lib/booking/tokens";
+import { newToken, revokeBookingLinks, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
@@ -878,6 +878,7 @@ export const rotateLink = bookingMutation({
   handler: async (ctx) => {
     const token = newToken();
     await ctx.db.patch(ctx.session._id, { tokenHash: tokenHash(token), linkTokenHash: undefined, tokenIssuedAt: Date.now() });
+    await revokeBookingLinks(ctx, ctx.session);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "booking.link_rotated", actor: { kind: "system" }, subject: { table: "bookingSessions", id: ctx.session._id } });
     return { token };
   },

@@ -24,7 +24,7 @@ import type { FunctionReturnType } from "convex/server";
 import { FollowUpPlanCard } from "./follow-up-plan";
 import { ReturnOffersWorkflow } from "./return-offers-workflow";
 import { NotConnected } from "./shared";
-import { Checkbox, CheckboxRow } from "@/components/ui/selection";
+import { Checkbox, CheckboxRow, RadioGroup } from "@/components/ui/selection";
 import { NumberField } from "@/components/ui/fields";
 
 type Settings = FunctionReturnType<typeof api.retentionAgent.settings>;
@@ -36,13 +36,16 @@ const SECTIONS: { title: string; lead: string; keys: string[] }[] = [
   { title: "Work with other agents", lead: "Handing a case's work to Dispatch, Sales, Quality or Revenue.", keys: ["retention.hand_off", "retention.draft_review_reply"] },
 ];
 
-type RulesForm = { guarantee: string; days: string; review: string; first: boolean; inbox: boolean; linkDays: string; due: string; quiet: string; lead: string; offered: string[] };
+type RulesForm = { guarantee: string; days: string; review: string; first: boolean; later: string; every: string; inbox: boolean; linkDays: string; due: string; quiet: string; lead: string; offered: string[] };
 
 const toRules = (s: Settings["settings"]): RulesForm => ({
   guarantee: s.guarantee?.text ?? "",
   days: String(s.guarantee?.days ?? 3),
   review: s.reviewUrl ?? "",
   first: s.feedbackAfterFirstService,
+  // A version saved before this choice existed has neither: it asked only when a person did.
+  later: s.feedbackLater ?? "none",
+  every: String(s.feedbackEveryDays ?? 90),
   inbox: s.readCareInbox,
   linkDays: String(s.linkDays),
   due: String(s.recoveryDueHours),
@@ -51,10 +54,18 @@ const toRules = (s: Settings["settings"]): RulesForm => ({
   offered: [...s.selfService],
 });
 
+const LATER = [
+  { value: "none", label: "Only when a person asks", description: "How it has always worked." },
+  { value: "service_change", label: "When the service changes", description: "After the first visit of a different service." },
+  { value: "periodic", label: "Once in a while", description: "At most once in the days you set." },
+  { value: "every", label: "After every visit", description: "Three requests in a row with no answer, and Retention stops asking that customer." },
+] as const;
+
 const REVIEW_FIELDS: ChangeField<RulesForm>[] = [
   { key: "guarantee", label: "Service guarantee", read: (f) => (f.guarantee.trim() ? `${f.guarantee.trim()} (${f.days} days)` : null), format: (v) => (v ? String(v) : "Not set: no guarantee is applied") },
   { key: "review", label: "Public review page", read: (f) => f.review.trim() || null },
   { key: "first", label: "Feedback after the first service", read: (f) => f.first },
+  { key: "later", label: "Feedback after later visits", read: (f) => (f.later === "periodic" ? `At most every ${f.every} days` : LATER.find((one) => one.value === f.later)!.label) },
   { key: "offered", label: "Plan link choices", read: (f) => [...f.offered].sort() },
   { key: "inbox", label: "Read customer email", read: (f) => f.inbox },
   { key: "linkDays", label: "Customer link stays open", read: (f) => f.linkDays, format: (v) => `${v} days` },
@@ -89,7 +100,7 @@ function Policies({ data, rules }: { data: Settings; rules: ReturnType<typeof us
         <Field label="Public review page" hint="Shown to everyone who gives feedback, whatever they answered.">
           <TextInput type="url" placeholder="https://" disabled={!edit} value={f.review} onChange={(event) => rules.set("review", event.target.value)} />
         </Field>
-        <CheckboxRow disabled={!edit} checked={f.first} onCheckedChange={(checked) => rules.set("first", checked)} title="Ask for feedback after a customer’s first service" description="Only after it is completed and reviewed. Later visits are asked only when a person chooses to." />
+        <CheckboxRow disabled={!edit} checked={f.first} onCheckedChange={(checked) => rules.set("first", checked)} title="Ask for feedback after a customer’s first service" description="Only after it is completed and reviewed, and never while they have an open concern." />
         {f.first ? (
           <MessagePreview
             channel="sms"
@@ -98,6 +109,15 @@ function Policies({ data, rules }: { data: Settings; rules: ReturnType<typeof us
             note="With a sample customer. Sent once, after a first service is completed and reviewed."
           />
         ) : null}
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium text-strong">After later visits</legend>
+          <RadioGroup aria-label="Ask for feedback after later visits" value={f.later} onValueChange={(next) => rules.set("later", next)} disabled={!edit} options={LATER.map((one) => (one.value === "none" || data.laterFeedbackAvailable ? one : { ...one, disabled: true, disabledReason: "Not available on this account yet." }))} />
+          {f.later === "periodic" ? (
+            <Field label="Fewest days between requests" className="max-w-48">
+              <NumberField disabled={!edit} value={f.every} onChange={(text) => rules.set("every", text)} suffix="days" stepper />
+            </Field>
+          ) : null}
+        </fieldset>
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium text-strong">What a customer may ask for from their plan link</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
@@ -174,7 +194,7 @@ function firstServiceFlow(f: RulesForm, companyName: string): PlaybookFlow {
     label: "First visit",
     title: "After a customer’s first visit",
     steps: [
-      { id: "done", kind: "trigger", when: "First", title: "The visit is done and reviewed", summary: "Once for each customer, after their first completed and reviewed visit.", fixed: "Later visits are asked about only when a person chooses to." },
+      { id: "done", kind: "trigger", when: "First", title: "The visit is done and reviewed", summary: "Once for each customer, after their first completed and reviewed visit.", fixed: f.later === "none" ? "Later visits are asked about only when a person chooses to." : "Later visits follow your rule under Policies. Nobody is asked while they have an open concern." },
       f.first
         ? {
             id: "ask",
@@ -272,7 +292,7 @@ export function RetentionPlaybookScreen() {
                   if (!f) return;
                   await save({
                     companyId,
-                    settings: { feedbackAfterFirstService: f.first, readCareInbox: f.inbox, linkDays: Number(f.linkDays), recoveryDueHours: Number(f.due), quietDays: Number(f.quiet), renewalLeadDays: Number(f.lead), selfService: f.offered as never, ...(f.guarantee.trim() ? { guarantee: { text: f.guarantee, days: Number(f.days) } } : {}), ...(f.review.trim() ? { reviewUrl: f.review } : {}) },
+                    settings: { feedbackAfterFirstService: f.first, feedbackLater: f.later as never, feedbackEveryDays: Number(f.every), readCareInbox: f.inbox, linkDays: Number(f.linkDays), recoveryDueHours: Number(f.due), quietDays: Number(f.quiet), renewalLeadDays: Number(f.lead), selfService: f.offered as never, ...(f.guarantee.trim() ? { guarantee: { text: f.guarantee, days: Number(f.days) } } : {}), ...(f.review.trim() ? { reviewUrl: f.review } : {}) },
                     clear: [...(f.guarantee.trim() ? [] : (["guarantee"] as const)), ...(f.review.trim() ? [] : (["reviewUrl"] as const))],
                   });
                   rules.draft.reset();

@@ -15,12 +15,12 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
-import { noticeBody, noticePlan, queueMoveNotice } from "./lib/calendar/customerNotice";
 import { dispatchPolicy } from "./lib/dispatch/policy";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
 import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { userError } from "./lib/errors";
+import { choiceValidator, previewMoved, resultOf, tellMoved } from "./lib/notices/visitChange";
 import { byMember, recordEvent } from "./lib/events";
 import { syncCalendarSoon } from "./lib/google/syncSoon";
 import { localParts } from "./lib/availability";
@@ -98,7 +98,6 @@ export const previewVisit = companyQuery({
     const move = span(args.startsAt, args.endsAt);
     const { plan } = await planMove(ctx, ctx.company, job, move);
     const property = await ctx.db.get(job.propertyId);
-    const customer = await ctx.db.get(job.customerId);
     const timezone = ctx.company.timezone;
     const rules = await forVisit(ctx, ctx.company, job);
     const commitments: string[] = [];
@@ -106,7 +105,7 @@ export const previewVisit = companyQuery({
     if (plan.hardDeadlineAt !== null) commitments.push(`It must be finished by ${dayName(plan.hardDeadlineAt, timezone)} at ${clock(plan.hardDeadlineAt, timezone)}${property?.kind === "short_term_rental" ? ", before the next guest" : ""}.`);
     commitments.push(`The client was told ${dayName(job.startsAt, timezone)} at ${clock(job.startsAt, timezone)}.`);
     const series = await seriesOf(ctx, job, move.startsAt);
-    const notice = customer ? await noticePlan(ctx, customer) : null;
+    const notice = await previewMoved(ctx, ctx.company, job, move.startsAt, byMember(ctx));
     return {
       plan,
       blocking: [...plan.problems, ...businessProblems(ctx, property, move)],
@@ -119,7 +118,7 @@ export const previewVisit = companyQuery({
             : { assignmentId: row.assignmentId, name: row.name, kind: "ended" as const, optional: true, words: `${row.name} can't work the new time (${row.reason}). Their place reopens and they are texted unless you tell them yourself.` },
         ),
       ],
-      customerNotice: notice ? { ready: notice.ready, words: notice.ready ? `${notice.words}: “${noticeBody(ctx.company, job, job.startsAt, move.startsAt)}”` : `Not possible: ${notice.words}` } : { ready: false, words: "The visit has no client on record." },
+      customerNotice: { ready: notice.ready, words: notice.ready && notice.message ? `${notice.words}: “${notice.message.body}”` : notice.words, channel: notice.channel, message: notice.message, ...(notice.nothing ? { nothing: true as const } : {}) },
       travel: dispatchPolicy(rules).driveTime
         ? `${dispatchSettings(rules).travelBufferMinutes} minutes and about the drive are kept between a cleaner's visits at homes. Where an address isn't on the map, only the minutes are.`
         : `${dispatchSettings(rules).travelBufferMinutes} minutes are kept between a cleaner's visits. Drive times between properties are not looked up, so whether a cleaner can get there in time is not checked beyond that.`,
@@ -135,7 +134,7 @@ export const previewVisit = companyQuery({
  */
 export const moveVisit = companyMutation({
   fullPlan: true,
-  args: { jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), version: v.string(), notifyCustomer: v.boolean(), quiet: v.array(v.id("assignments")), reason: v.optional(v.string()) },
+  args: { jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), version: v.string(), notifyCustomer: v.boolean(), /** What they chose about the client, when it is more than yes or no: they may have told them already. */ client: v.optional(choiceValidator), quiet: v.array(v.id("assignments")), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
     const move = span(args.startsAt, args.endsAt);
@@ -147,13 +146,14 @@ export const moveVisit = companyMutation({
     const quiet = new Set<string>(args.quiet);
     const plan = await commitMove(ctx, ctx.company, job, move, args.version, byMember(ctx), { quiet });
     const customer = await ctx.db.get(job.customerId);
-    const notice = args.notifyCustomer && customer ? await queueMoveNotice(ctx, { company: ctx.company, customer, job: (await ctx.db.get(job._id))!, from: job.startsAt, to: move.startsAt, member: ctx.member, actor: byMember(ctx) }) : null;
+    const told = await tellMoved(ctx, ctx.company, (await ctx.db.get(job._id))!, job.startsAt, { actor: byMember(ctx), member: ctx.member, choice: args.client ?? (args.notifyCustomer ? "notify" : "none") });
+    const notice = resultOf(told, customer?.name ?? "The client");
     await recordEvent(ctx, {
       companyId: ctx.companyId,
       type: "job.moved_from_calendar",
       actor: byMember(ctx),
       subject: { table: "jobs", id: job._id },
-      data: { from: job.startsAt, to: move.startsAt, customerNotice: notice ? notice.status : "not_chosen", crewNoticesSkipped: quiet.size, reason: reason ?? null },
+      data: { from: job.startsAt, to: move.startsAt, customerNotice: notice.status, crewNoticesSkipped: quiet.size, reason: reason ?? null },
     });
     // The connected calendar follows now rather than at the next sweep. The move does not wait on it.
     await syncCalendarSoon(ctx, ctx.companyId, ctx.member._id);
@@ -161,7 +161,7 @@ export const moveVisit = companyMutation({
       askedAgain: plan.crew.filter((row) => row.outcome === "asked_again").length,
       placesReopened: plan.crew.filter((row) => row.outcome === "place_reopens").length,
       offersWithdrawn: plan.offersWithdrawn.length,
-      customerNotice: notice ? { status: notice.status, words: notice.words } : { status: "not_chosen" as const, words: "The client was not told from here." },
+      customerNotice: notice,
     };
   },
 });

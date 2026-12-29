@@ -43,6 +43,7 @@ import { prepareRenewal, prepareReturn, reactivationCandidates, relationshipSumm
 import { CHANNEL_WORDS, planProblem } from "./lib/retention/followUpPlan";
 import { ACTION_KINDS, DIAGNOSES, OUTCOMES, PLAN_CHANGES, planRefValidator, retentionSettingsValidator, type CaseStatus } from "./lib/retention/schema";
 import { checkedSettings, retentionSettings } from "./lib/retention/settings";
+import { noticesReleased } from "./lib/notices/settings";
 import { attachSignal, SIGNAL_WORDS } from "./lib/retention/signals";
 import { runCaseTool, TOOL_NAMES, TOOL_WORDS } from "./lib/retention/tools";
 import { isManager, isOwner } from "./lib/roles";
@@ -438,7 +439,7 @@ async function careInboxAddress(ctx: { db: QueryCtx["db"]; companyId: Id<"compan
 
 export const settings = companyQuery({
   args: {},
-  handler: async (ctx) => ({ settings: retentionSettings(ctx.company), careInbox: await careInboxAddress(ctx), set: { guarantee: ctx.company.retention?.guarantee !== undefined, reviewUrl: ctx.company.retention?.reviewUrl !== undefined }, changes: PLAN_CHANGES.filter((c) => c !== "pause_billing").map((c) => ({ id: c, words: CHANGE_WORDS[c] })), canEdit: isOwner(ctx.role), readiness: await readiness(ctx), missing: MISSING_DATA }),
+  handler: async (ctx) => ({ settings: retentionSettings(ctx.company), careInbox: await careInboxAddress(ctx), set: { guarantee: ctx.company.retention?.guarantee !== undefined, reviewUrl: ctx.company.retention?.reviewUrl !== undefined }, changes: PLAN_CHANGES.filter((c) => c !== "pause_billing").map((c) => ({ id: c, words: CHANGE_WORDS[c] })), canEdit: isOwner(ctx.role), readiness: await readiness(ctx), missing: MISSING_DATA, /** Whether this deployment lets a company ask about later visits by rule. */ laterFeedbackAvailable: noticesReleased() }),
 });
 
 /** What a plan change would do, before anything is changed. Amounts due are shown to the Owner only. */

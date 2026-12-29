@@ -12,7 +12,8 @@ import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { queueMessage } from "../messaging/outbox";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
-import { endAssignment } from "./assignmentState";
+import { supersede } from "../notices/engine";
+import { endAssignment, offerReached } from "./assignmentState";
 import { jobAssignments, jobHistory } from "./facts";
 import { exactWindow, offerProblem, personRules, placeOffer, type OfferRequest } from "./offers";
 import { payFor } from "./pay";
@@ -128,9 +129,11 @@ export async function commitMove(ctx: MutationCtx, company: Doc<"companies">, jo
 
   for (const offer of plan.offersWithdrawn) {
     const row = byId.get(offer.assignmentId)!;
+    const reached = await offerReached(ctx, row);
     await endAssignment(ctx, row, "cancelled", actor, { endReason: "The visit was moved to another time.", endCause: "job_moved", data: { cause: "job_moved" } });
     const cleaner = await ctx.db.get(row.cleanerId);
-    if (cleaner?.phone && !quiet.has(row._id)) await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner, jobId: job._id, assignmentId: row._id, body: withdrawnSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `withdrawn:${row._id}`, actor });
+    // An offer they never heard of is closed without a word: a withdrawal would be the first they knew of it.
+    if (cleaner?.phone && reached && !quiet.has(row._id)) await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner, jobId: job._id, assignmentId: row._id, body: withdrawnSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `withdrawn:${row._id}`, actor });
   }
   for (const member of plan.crew) {
     const row = byId.get(member.assignmentId)!;
@@ -142,7 +145,10 @@ export async function commitMove(ctx: MutationCtx, company: Doc<"companies">, jo
     }
   }
 
-  await ctx.db.patch(job._id, { startsAt: move.startsAt, endsAt: move.endsAt, hardDeadlineAt: plan.hardDeadlineAt ?? undefined });
+  const elsewhen = move.startsAt !== job.startsAt;
+  await ctx.db.patch(job._id, { startsAt: move.startsAt, endsAt: move.endsAt, hardDeadlineAt: plan.hardDeadlineAt ?? undefined, ...(elsewhen ? { scheduleRevision: (job.scheduleRevision ?? 0) + 1, movedAt: Date.now() } : {}) });
+  // Whatever still waits to be said about the old time is dropped in the same step that makes it old.
+  if (elsewhen) await supersede(ctx, job.companyId, { jobId: job._id }, "The visit moved to another time before this went.");
   const moved = (await ctx.db.get(job._id))!;
   await recordEvent(ctx, {
     companyId: job.companyId,
@@ -157,7 +163,7 @@ export async function commitMove(ctx: MutationCtx, company: Doc<"companies">, jo
   for (const member of plan.crew) {
     const request = requests.get(member.assignmentId);
     if (!request) continue;
-    await placeOffer(ctx, { ...request, job: moved }, actor, { movedFrom: job.startsAt }, { moved: true, windowMinutes });
+    await placeOffer(ctx, { ...request, job: moved }, actor, { movedFrom: job.startsAt }, { moved: true, movedFrom: job.startsAt, windowMinutes });
   }
   await afterReschedule(ctx, moved);
   return plan;

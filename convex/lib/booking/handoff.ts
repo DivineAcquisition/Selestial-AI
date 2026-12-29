@@ -38,6 +38,9 @@ import { wantsOf } from "./holding";
 import { lineVisit } from "./purchase";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
+import { acknowledges } from "./definition";
+import { textConfirmed } from "../notices/booking";
+import { tellOfficeOfBooking, tellOfficeOfRequest } from "../notices/office";
 import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { addressLine, addressUnplaced, customerName, finishReason, load, openTeamFor, quotedRow, recalc, summaryOf, timeLater, visitSummary, type Loaded, questionsOf } from "./session";
 import { cadenceWords, extraWords, summaryScope } from "./summary";
@@ -385,6 +388,10 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   await coverJob(ctx, jobId);
   if (second) await coverJob(ctx, second._id);
   await queueBookingMessage(ctx, { sessionId, purpose: "booking_confirmation", dedupeKey: `booking:${sessionId}:confirmation` });
+  // A text beside the email and word to the office, for a company that turned them on. Each is owed once for the booking.
+  const received = invoice ? ((await ctx.db.get(invoice._id))?.totals ?? invoice.totals) : null;
+  await textConfirmed(ctx, L.company, { customerId, jobIds: second ? [jobId, second._id] : [jobId], sessionId, paidCents: received ? received.paidCents - received.refundedCents : 0, totalCents: quote.grandTotalCents ?? null });
+  await tellOfficeOfBooking(ctx, session);
   return jobId;
 }
 
@@ -456,7 +463,10 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
   await ctx.db.patch(sessionId, { status: "requested", confirmationState: "requested", requestedAt: now, taskId, blockers: [], updatedAt: now });
   await recordEvent(ctx, { companyId: session.companyId, type: "booking.requested", actor: SYSTEM, subject: { table: "bookingSessions", id: sessionId }, data: { outOfArea: fresh.inArea === false } });
   await funnel(ctx, (await ctx.db.get(sessionId))!, "request_sent", { detail: reason });
-  if (customerId && L.def.behavior.notifyOfficeOnRequest) await queueBookingMessage(ctx, { sessionId, purpose: "booking_request_received", dedupeKey: `booking:${sessionId}:request` });
+  // Two switches on the form, each with its own message: one tells the person their request arrived, the other tells the
+  // office. The to-do above is made whatever either says.
+  if (customerId && acknowledges(L.def.behavior)) await queueBookingMessage(ctx, { sessionId, purpose: "booking_request_received", dedupeKey: `booking:${sessionId}:request` });
+  if (L.def.behavior.notifyOfficeOnRequest) await tellOfficeOfRequest(ctx, company, (await ctx.db.get(sessionId))!);
 }
 
 /** A paid booking that couldn't be committed: visible to the office as a task, honest to the customer. */

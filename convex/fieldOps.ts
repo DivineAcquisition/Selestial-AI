@@ -27,6 +27,7 @@ import { userError } from "./lib/errors";
 import { describeEvents } from "./lib/eventWords";
 import { recordEvent } from "./lib/events";
 import { needsLookup } from "./lib/field/geo";
+import { visitNotices } from "./lib/notices/visitBlock";
 import { saidAbout } from "./lib/field/history";
 import { DEFAULT_EMERGENCY, ISSUE_RULES, OWNER_WORDS, responseWords, type IssueOwner } from "./lib/field/issues";
 import { visitFacts } from "./lib/field/project";
@@ -248,6 +249,7 @@ export const visit = companyQuery({
     const reminders = await authorityFor(ctx, ctx.companyId, SEND_REMINDER);
     const hold = reminders.kind === "paused" ? "Dispatch is paused, so nothing goes until it's resumed." : reminders.kind !== "level" || reminders.level === "off" ? "Dispatch isn't allowed to text cleaners about their visits, so this doesn't go." : reminders.level === "propose" ? "It waits for your approval first." : null;
     const said = await saidAbout(ctx, job, customer, ctx.role === "owner");
+    const notices = await visitNotices(ctx, ctx.company, job, customer, row.crew.map((c) => ({ assignmentId: c.assignmentId, name: c.name })), said, now);
 
     return {
       asOf: now,
@@ -291,6 +293,8 @@ export const visit = companyQuery({
       activity,
       /** What each cleaner and, apart from them, the customer were sent about this visit. */
       said,
+      /** What the client and crew are owed about it, who has it, and what became of each. */
+      notices,
       waiting: waiting.sort((a, b) => a.dueAt - b.dueAt),
       review: [...review].map(([assignmentId, entry]) => ({ assignmentId: assignmentId as Id<"assignments">, ...entry })),
       hold,

@@ -13,6 +13,7 @@
  * Employees are paid through payroll and supplier workers through their company: never in a contractor release.
  * Classification is the worker's relationship type, never inferred from how they are paid.
  */
+import { cleanerPayment } from "./lib/notices/crew";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -462,6 +463,7 @@ async function settleNotPaid(ctx: MutationCtx, paymentId: Id<"teamPayments">, st
     if (job) await syncJobEarnings(ctx, job, actor);
   }
   await recordEvent(ctx, { companyId: payment.companyId, type: `team_payment.${state}`, actor, subject: { table: "teamPayments", id: payment._id }, data: { amountCents: payment.amountCents, cleanerId: payment.cleanerId, reason: reason.slice(0, 120) } });
+  if (state !== "canceled") await cleanerPayment(ctx, payment._id, "pay_problem", actor);
 }
 
 /** Submits each reserved recipient once, with its operation key. Runs at the scheduled time. */

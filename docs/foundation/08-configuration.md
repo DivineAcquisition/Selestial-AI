@@ -320,6 +320,7 @@ the code has a safe default.
 | `RELEASE_EMAILS`, `RELEASE_EMAIL_FROM` | Product news from HQ (docs/releases/00-runbook.md): whether it may really send (unset: never), and its own address, with no fallback | Config | Prod only |
 | `UPDATES_ORIGIN` | On Convex too, the same value as the site's: where update emails link to. Unset: `/updates` on `SITE_ORIGIN` | Config | Optional |
 | `DOCS_ORIGIN` | On Convex too, the same value as the site's: where the public changelog is read, and where product news links go. Unset: `SITE_ORIGIN` | Config | Optional |
+| `VISIT_NOTICES` | `on` lets companies turn on automatic notices to customers, cleaners and the office (docs/notifications/02-rollout.md). Unset: every automatic one is off and can only be previewed. A message a person chooses to send is not behind it | Config | Unset until the rollout is approved |
 | `DEMO_SEQUENCE_SENDING`, `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | Whether emails and texts around sales calls really send (unset: never), and the one inbox and phone for tests | Config | Prod only |
 | `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and the address copied on every booking email and told when something is waiting | Config | Prod only |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and messaging profile for sales call texts. Never the sign-in code, notice, Growth or a company's number | Config | Prod only |

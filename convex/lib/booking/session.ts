@@ -6,6 +6,7 @@
  * The public view never carries internal costs, margins, cleaner names, staffing, other customers, team
  * notes or anything from another company. Access answers are shown back only as "saved".
  */
+import { DEFAULT_PREP } from "../field/prep";
 import { milesBetween, type Place } from "../coverage";
 import { bookingArea } from "./area";
 import { coverageConfig } from "../settings/business";
@@ -1088,6 +1089,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
           windowMinutes: shown.windowMinutes,
         }
       : null,
+    /** What to do before the team comes, once a visit is booked: the company's own words, or the standard ones. */
+    prep: session.status === "confirmed" ? company.fieldOps?.customerPrep?.trim() || DEFAULT_PREP : null,
     accepted: session.accepted ?? null,
     /** What moved since it was accepted, when something did. */
     changed: quote && session.accepted && session.quoteState === "changed" ? whatChanged(session.accepted, { serviceKey: quote.serviceKey, grandTotalCents: quote.grandTotalCents, dueNowCents: quote.dueNowCents, startsAt: session.schedule?.startsAt, followUpStartsAt: session.followUp?.startsAt }) : null,

@@ -20,7 +20,10 @@ import { commitMove, planMove } from "./lib/dispatch/reschedule";
 import { SCOPE_LIMIT } from "./lib/booking/summary";
 import { withdrawOpenOffers } from "./lib/dispatch/assignmentState";
 import { coverJob } from "./lib/dispatch/workflow";
+import { crewAffected } from "./lib/dispatch/displaced";
+import { visitReviewed } from "./lib/notices/crew";
 import { userError } from "./lib/errors";
+import { choiceValidator, previewCancelled, previewMoved, resultOf, tellCancelled, tellMoved } from "./lib/notices/visitChange";
 import { rememberCancelledDay } from "./lib/clients/plans";
 import { cancelVisit, createVisit, createVisitArgs } from "./lib/jobs/visits";
 import { byMember, recordEvent } from "./lib/events";
@@ -106,7 +109,10 @@ export const reschedulePreview = companyQuery({
   args: { jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), hardDeadlineAt: v.optional(v.union(v.number(), v.null())) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
-    return (await planMove(ctx, ctx.company, job, { startsAt: args.startsAt, endsAt: args.endsAt, hardDeadlineAt: args.hardDeadlineAt })).plan;
+    const { plan } = await planMove(ctx, ctx.company, job, { startsAt: args.startsAt, endsAt: args.endsAt, hardDeadlineAt: args.hardDeadlineAt });
+    const notice = await previewMoved(ctx, ctx.company, job, args.startsAt, byMember(ctx));
+    // The same answer Calendar gives for the same move: who the client's message goes to, how, and exactly what it says.
+    return { ...plan, customerNotice: { ready: notice.ready, words: notice.ready && notice.message ? `${notice.words}: “${notice.message.body}”` : notice.words, channel: notice.channel, message: notice.message, ...(notice.nothing ? { nothing: true as const } : {}) } };
   },
 });
 
@@ -118,7 +124,7 @@ export const reschedulePreview = companyQuery({
  */
 export const reschedule = companyMutation({
   fullPlan: true,
-  args: { jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), hardDeadlineAt: v.optional(v.union(v.number(), v.null())), version: v.optional(v.string()) },
+  args: { jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), hardDeadlineAt: v.optional(v.union(v.number(), v.null())), version: v.optional(v.string()), /** What the person chose about the client after seeing the message. Absent: nobody was asked, and nobody is told from here. */ client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
     const move = { ...span(args.startsAt, args.endsAt), hardDeadlineAt: args.hardDeadlineAt === undefined || args.hardDeadlineAt === null ? args.hardDeadlineAt : instant(args.hardDeadlineAt, "The deadline") };
@@ -132,7 +138,9 @@ export const reschedule = companyMutation({
     const touches = plan.offersWithdrawn.length + plan.crew.length > 0;
     if (touches && args.version === undefined) throw userError("A cleaner has an offer or has accepted this time. Review what the move does to them, then confirm it.");
     await commitMove(ctx, ctx.company, job, move, args.version ?? plan.version, byMember(ctx));
-    return { offersWithdrawn: plan.offersWithdrawn.length, askedAgain: plan.crew.filter((row) => row.outcome === "asked_again").length, placesReopened: plan.crew.filter((row) => row.outcome === "place_reopens").length };
+    const customer = await ctx.db.get(job.customerId);
+    const told = await tellMoved(ctx, ctx.company, (await ctx.db.get(job._id))!, job.startsAt, { actor: byMember(ctx), member: ctx.member, choice: args.client });
+    return { customerNotice: resultOf(told, customer?.name ?? "The client"), offersWithdrawn: plan.offersWithdrawn.length, askedAgain: plan.crew.filter((row) => row.outcome === "asked_again").length, placesReopened: plan.crew.filter((row) => row.outcome === "place_reopens").length };
   },
 });
 
@@ -300,6 +308,7 @@ export const reviewCompletion = managerMutation({
     await ctx.db.patch(job._id, { completionReview: { decision: "closed", by: ctx.member._id, at: now, note } });
     await change(ctx, job, "completed", { review: "reviewed" });
     await settleReview(ctx, job, note ? `Reviewed and closed: ${note}` : "Reviewed and closed.");
+    await visitReviewed(ctx, ctx.company, (await ctx.db.get(job._id))!, await assignmentsOf(ctx, job), byMember(ctx));
     await coverJob(ctx, job._id);
     return { status: "closed" as const };
   },
@@ -326,14 +335,34 @@ export const closeWithoutReview = managerMutation({
   },
 });
 
+/** What cancelling would tell the client, and who on the crew it takes off, before anything is done. */
+export const cancelPreview = companyQuery({
+  args: { jobId: v.id("jobs") },
+  handler: async (ctx, args) => {
+    const job = await owned(ctx, args.jobId);
+    const notice = await previewCancelled(ctx, ctx.company, job, byMember(ctx));
+    return {
+      startsAt: job.startsAt,
+      status: job.status,
+      customerNotice: { ready: notice.ready, words: notice.ready && notice.message ? `${notice.words}: “${notice.message.body}”` : notice.words, channel: notice.channel, message: notice.message, ...(notice.nothing ? { nothing: true as const } : {}) },
+      crew: await crewAffected(ctx, ctx.company, [job]),
+    };
+  },
+});
+
 /** Cancelling a job also ends every offer and acceptance on it, each with its own event. */
 export const cancel = companyMutation({
   fullPlan: true,
-  args: { jobId: v.id("jobs"), reason: v.string() },
+  args: { jobId: v.id("jobs"), reason: v.string(), client: v.optional(choiceValidator), /** The start they were looking at. Moved since, the client would be told of a time that isn't theirs: it is shown again first. */ expectedStartsAt: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
+    if (args.expectedStartsAt !== undefined && args.expectedStartsAt !== job.startsAt) throw userError("This visit was moved since you opened it. Look at it again before cancelling it.", "conflict");
+    const crew = await crewAffected(ctx, ctx.company, [job]);
     await cancelVisit(ctx, job, text(args.reason, "The reason", 500), byMember(ctx));
     await rememberCancelledDay(ctx, job);
-    return null;
+    // The visit is cancelled whatever becomes of its notice.
+    const customer = await ctx.db.get(job.customerId);
+    const told = await tellCancelled(ctx, ctx.company, (await ctx.db.get(job._id))!, { actor: byMember(ctx), member: ctx.member, choice: args.client });
+    return { customerNotice: resultOf(told, customer?.name ?? "The client"), crewTold: crew.length };
   },
 });

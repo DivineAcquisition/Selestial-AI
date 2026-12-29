@@ -10,12 +10,14 @@ import type { MutationCtx } from "../../_generated/server";
 import { owned } from "../access";
 import { refreshClient, visitBooked } from "../clients/directory";
 import { endAssignment, tellCleanerEnded } from "../dispatch/assignmentState";
+import type { Displaced } from "../dispatch/displaced";
 import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { purchaseVisitCancelled } from "../booking/purchase";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { syncJobEarnings } from "../finance/teamPay";
+import { supersede } from "../notices/engine";
 import { businessSettingsOf, checkArea, checkHours, findService } from "../settings/business";
 import type { Quote, QuoteInput } from "../services/engine";
 import { quote as runQuote, saveQuote, visitInput, visitScope } from "../services/operations";
@@ -182,11 +184,16 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
     return jobId;
 }
 
-/** Cancels a visit and ends every offer and acceptance on it. A skipped plan visit is marked so, kept apart from a cancellation. */
-export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"> }, job: Doc<"jobs">, reason: string, actor: Actor, skipped = false) {
+/**
+ * Cancels a visit and ends every offer and acceptance on it. A skipped plan visit is marked so, kept apart from a cancellation.
+ * Its crew are told here, one visit at a time; a change that cancels several passes `displaced` and tells each of them once
+ * for all of it (lib/dispatch/displaced.ts).
+ */
+export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"> }, job: Doc<"jobs">, reason: string, actor: Actor, skipped = false, displaced?: Displaced[]) {
   assertChange(JOB_CHANGES, job.status, "cancelled", "job");
   await ctx.db.patch(job._id, { status: "cancelled", cancelReason: reason, ...(skipped ? { skipped: true } : {}) });
   await recordEvent(ctx, { companyId: job.companyId, type: skipped ? "job.skipped" : "job.cancelled", actor, subject: { table: "jobs", id: job._id }, data: { from: job.status } });
+  await supersede(ctx, job.companyId, { jobId: job._id }, "The visit was cancelled before this went.");
   const assignments = await ctx.db
     .query("assignments")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -194,7 +201,8 @@ export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"
   for (const assignment of assignments) {
     if (!ACTIVE_ASSIGNMENT.includes(assignment.status)) continue;
     await endAssignment(ctx, assignment, "cancelled", actor, { endReason: skipped ? "The visit was skipped." : "The job was cancelled.", endCause: "job_cancelled", data: { cause: "job_cancelled" } });
-    await tellCleanerEnded(ctx, assignment, actor);
+    if (displaced) displaced.push(assignment);
+    else await tellCleanerEnded(ctx, assignment, actor);
   }
   // A cleaner who had already checked in is owed something for their time: Team Pay puts it in front of the Owner.
   if (assignments.some((row) => row.checkIn !== undefined && ACTIVE_ASSIGNMENT.includes(row.status))) await syncJobEarnings(ctx, (await ctx.db.get(job._id))!);

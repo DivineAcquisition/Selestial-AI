@@ -108,7 +108,7 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
 
     const rosaAgain = await offer(s, jobId, "Rosa");
     const fresh = await s.as.query(api.jobs.reschedulePreview, { companyId: s.companyId, jobId, ...to });
-    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...to, version: fresh.version })).toEqual({ offersWithdrawn: 1, askedAgain: 1, placesReopened: 0 });
+    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...to, version: fresh.version })).toEqual({ offersWithdrawn: 1, askedAgain: 1, placesReopened: 0, customerNotice: { status: "not_chosen", words: "Dana Whitfield was not told from here.", obligationId: null } });
     await flush(s.t);
 
     const moved = await s.job(jobId);
@@ -120,7 +120,7 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
     expect(asked).toMatchObject([{ cleanerId: s.cleaners.Lena, payCents: 9100, role: "lead", jobStartsAt: to.startsAt }]);
     expect(moved.staffing).toMatchObject({ required: 2, accepted: 0, offersOut: 1 });
     const toLena = mockOutbox.filter((row) => row.to === PHONES.Lena).at(-1)!;
-    expect(toLena.body).toContain("Alpha Cleaning: the job you accepted has moved. Please confirm the new time. standard, Tue, Mar 2 at 11:00 AM");
+    expect(toLena.body).toContain("Alpha Cleaning: the job you accepted for Tue, Mar 2 at 10:00 AM has moved, so please don't go then. Confirm the new time. standard, Tue, Mar 2 at 11:00 AM");
     expect(mockOutbox.filter((row) => row.to === PHONES.Rosa).at(-1)!.body).toContain("is no longer open");
     // Her old link is closed, and being moved does not count against asking Rosa again.
     expect((await s.record(jobId)).links.filter((link) => link.assignmentId === lena).every((link) => link.status === "revoked")).toBe(true);
@@ -132,12 +132,12 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
     const late = await s.as.query(api.jobs.reschedulePreview, { companyId: s.companyId, jobId, ...evening });
     expect(late.crew).toMatchObject([{ name: "Lena", outcome: "place_reopens", respondBy: null }]);
     expect(late.crew[0].reason).toMatch(/^This cleaner /);
-    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...evening, version: late.version })).toEqual({ offersWithdrawn: 1, askedAgain: 0, placesReopened: 1 });
+    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...evening, version: late.version })).toMatchObject({ offersWithdrawn: 1, askedAgain: 0, placesReopened: 1, customerNotice: { status: "not_chosen" } });
     expect((await s.job(jobId)).staffing).toMatchObject({ accepted: 0, offersOut: 0, open: 2 });
 
     // A visit nobody holds is simply moved, and the past is never a new time.
     const back = await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...to });
-    expect(back).toEqual({ offersWithdrawn: 0, askedAgain: 0, placesReopened: 0 });
+    expect(back).toMatchObject({ offersWithdrawn: 0, askedAgain: 0, placesReopened: 0, customerNotice: { status: "not_chosen" } });
     expect(await refusal(s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, startsAt: NOW - HOUR, endsAt: NOW }))).toBe("The new start must be in the future.");
   });
 

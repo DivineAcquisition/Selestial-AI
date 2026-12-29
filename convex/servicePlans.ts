@@ -17,9 +17,12 @@ import { addDays } from "./lib/agreements/store";
 import { companyQuery, managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
 import { refreshClient } from "./lib/clients/directory";
 import { joinPause } from "./lib/clients/pauses";
-import { bookAhead, HORIZON_DAYS, pausedNow, seriesDays, upcomingPlanVisits } from "./lib/clients/plans";
+import { bookAhead, HORIZON_DAYS, instantOn, pausedNow, seriesDays, upcomingPlanVisits } from "./lib/clients/plans";
 import { visitSummary } from "./lib/clients/signals";
+import { crewAffected, tellCrewTogether, type Displaced } from "./lib/dispatch/displaced";
 import { userError } from "./lib/errors";
+import { windowWords } from "./lib/notices/facts";
+import { choiceValidator, previewPlanNotice, resultOf, tellPlanChanged, type Choice, type PlanChange } from "./lib/notices/visitChange";
 import { byMember, recordEvent } from "./lib/events";
 import { cancelVisit } from "./lib/jobs/visits";
 import { isManager } from "./lib/roles";
@@ -239,14 +242,63 @@ async function cancelShown(ctx: MutationCtx & MemberAccess, plan: Doc<"servicePl
   const visits = (await upcomingPlanVisits(ctx, plan, from)).filter((job) => !until || (job.planDate ?? "") < until);
   const now = visits.map((j) => j._id as string).sort().join(",");
   if (now !== [...shown].map(String).sort().join(",")) throw userError("The plan's booked visits changed after you looked. Review the visits again before changing the plan.");
-  for (const job of visits) await cancelVisit(ctx, job, reason, byMember(ctx), skipped);
-  return visits.length;
+  // Each cleaner hears of all of it once, not once for every visit.
+  const displaced: Displaced[] = [];
+  for (const job of visits) await cancelVisit(ctx, job, reason, byMember(ctx), skipped, displaced);
+  await tellCrewTogether(ctx, ctx.companyId, displaced, byMember(ctx));
+  return visits;
 }
+
+/** The start of a plan's day on the company's clock. */
+const at = (day: string, time: string, ctx: Pick<MemberAccess, "company">) => instantOn(day, time, ctx.company.timezone);
+const planRefOf = (plan: Pick<Doc<"servicePlans">, "_id">) => `servicePlans:${plan._id}`;
+
+/** How a series reads to its client: "every 2 weeks, between 9 and 10 AM". */
+function scheduleWords(ctx: Pick<MemberAccess, "company">, terms: { cadence: Schedule | null; startTime: string; arrivalWindowMinutes: number }, day: string): string {
+  const time = windowWords({ startsAt: at(day, terms.startTime, ctx), arrivalWindowMinutes: terms.arrivalWindowMinutes }, ctx.company.timezone);
+  return `${terms.cadence ? `${scheduleLabel(terms.cadence).toLowerCase()}, ` : ""}${time}`;
+}
+
+/** Tells the client once about a change to their plan, as the person making it chose. */
+async function tellClient(ctx: MutationCtx & MemberAccess, plan: Doc<"servicePlans">, change: PlanChange, choice: Choice | undefined, firstAt: number | null) {
+  const service = await ctx.db.get(plan.serviceId);
+  const customer = await ctx.db.get(plan.customerId);
+  const told = await tellPlanChanged(ctx, ctx.company, { customerId: plan.customerId, service: service?.name ?? "Your service", change, timezone: ctx.company.timezone, planRef: planRefOf(plan), revision: `${change.kind}:${plan.revision + 1}`, firstAt }, { actor: byMember(ctx), member: ctx.member, choice });
+  return resultOf(told, customer?.name ?? "The client");
+}
+
+const changeKind = v.union(v.literal("skip"), v.literal("pause"), v.literal("resume"), v.literal("end"), v.literal("change"));
+
+/**
+ * Who a change to the plan would tell, before it is made: the client's message exactly as it would read, and every cleaner
+ * who would lose a visit, with the dates.
+ */
+export const changeNotice = managerQuery({
+  args: { planId: v.id("servicePlans"), kind: changeKind, from: v.string(), until: v.optional(v.string()), jobId: v.optional(v.id("jobs")), cadence: v.optional(scheduleValidator), startTime: v.optional(v.string()), arrivalWindowMinutes: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const plan = await owned(ctx, args.planId);
+    checkDay(args.from, "The day");
+    if (args.until) checkDay(args.until, "The day it resumes");
+    const service = await ctx.db.get(plan.serviceId);
+    const jobs = args.kind === "resume" ? [] : args.kind === "skip" ? (await upcomingPlanVisits(ctx, plan, "0000-00-00")).filter((job) => job._id === args.jobId) : (await upcomingPlanVisits(ctx, plan, args.from)).filter((job) => !args.until || (job.planDate ?? "") < args.until);
+    const dates = jobs.map((job) => job.startsAt);
+    const terms = { cadence: args.cadence ?? plan.cadence, startTime: args.startTime && TIME.test(args.startTime) ? args.startTime : plan.startTime, arrivalWindowMinutes: args.arrivalWindowMinutes ?? plan.arrivalWindowMinutes };
+    const change: PlanChange | null =
+      args.kind === "skip" ? (dates.length ? { kind: "skip", date: dates[0] } : null)
+      : args.kind === "pause" ? { kind: "pause", from: at(args.from, plan.startTime, ctx), until: args.until ? at(args.until, plan.startTime, ctx) : null, dates }
+      : args.kind === "resume" ? { kind: "resume", from: at(args.from, plan.startTime, ctx) }
+      : args.kind === "end" ? { kind: "end", lastDay: null, dates }
+      : { kind: "change", from: at(args.from, terms.startTime, ctx), schedule: scheduleWords(ctx, terms, args.from), dates };
+    const crew = await crewAffected(ctx, ctx.company, jobs);
+    if (!change) return { client: { ready: false, words: "That visit is no longer booked.", channel: null, message: null }, crew };
+    return { client: await previewPlanNotice(ctx, ctx.company, { customerId: plan.customerId, service: service?.name ?? "Your service", change, timezone: ctx.company.timezone }, byMember(ctx)), crew };
+  },
+});
 
 /** "This visit only": skips one of the plan's visits. The day is never booked again. */
 export const skipVisit = managerMutation({
   fullPlan: true,
-  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), jobId: v.id("jobs"), reason: v.optional(v.string()) },
+  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), jobId: v.id("jobs"), reason: v.optional(v.string()), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     const job = await owned(ctx, args.jobId);
@@ -255,14 +307,14 @@ export const skipVisit = managerMutation({
     await cancelVisit(ctx, job, optionalText(args.reason, "The reason", 300) ?? "Skipped (this visit only).", byMember(ctx), true);
     await ctx.db.patch(plan._id, { skipped: [...new Set([...plan.skipped, job.planDate])].sort(), revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.visit_skipped", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { day: job.planDate } });
-    return null;
+    return { customerNotice: await tellClient(ctx, plan, { kind: "skip", date: job.startsAt }, args.client, job.startsAt) };
   },
 });
 
 /** Pauses a plan from a day, until a day or until resumed. The visits in the pause are cancelled, as shown. */
 export const pause = managerMutation({
   fullPlan: true,
-  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), until: v.optional(v.string()), shown: v.array(v.id("jobs")), reason: v.optional(v.string()) },
+  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), until: v.optional(v.string()), shown: v.array(v.id("jobs")), reason: v.optional(v.string()), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     if (plan.kind !== "recurring" || plan.state !== "active") throw userError("Only a running recurring plan can be paused.");
@@ -273,43 +325,47 @@ export const pause = managerMutation({
     }
     const joined = joinPause(plan.pausedFrom ? { from: plan.pausedFrom, until: plan.pausedUntil } : null, { from: args.from, until: args.until }, dayOf(Date.now(), ctx.company.timezone));
     if ("refused" in joined) throw userError(joined.refused);
-    const cancelled = await cancelShown(ctx, plan, args.from, args.until, args.shown, optionalText(args.reason, "The reason", 300) ?? "The plan is paused.", true);
+    const gone = await cancelShown(ctx, plan, args.from, args.until, args.shown, optionalText(args.reason, "The reason", 300) ?? "The plan is paused.", true);
+    const cancelled = gone.length;
     await ctx.db.patch(plan._id, { ...pausedNow(plan, joined.pause), revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.paused", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, until: args.until ?? "until resumed", cancelled } });
     await refreshClient(ctx, plan.customerId);
-    return { cancelled };
+    return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "pause", from: at(args.from, plan.startTime, ctx), until: args.until ? at(args.until, plan.startTime, ctx) : null, dates: gone.map((job) => job.startsAt) }, args.client, gone[0]?.startsAt ?? null) };
   },
 });
 
 /** Resumes a paused plan from today, and books ahead again. */
 export const resume = managerMutation({
   fullPlan: true,
-  args: { planId: v.id("servicePlans"), expectedRevision: v.number() },
+  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     if (plan.state !== "paused" && !plan.pausedFrom) throw userError("This plan is not paused.");
     // Booking starts again from today. Days the pause cancelled keep their skipped visits, so they are not booked again.
     await ctx.db.patch(plan._id, { state: "active", pausedFrom: undefined, pausedUntil: undefined, bookedThrough: undefined, revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.resumed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId } });
-    return bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
+    const result = await bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
+    const next = (await upcomingPlanVisits(ctx, (await ctx.db.get(plan._id))!, dayOf(Date.now(), ctx.company.timezone)))[0];
+    return { ...result, customerNotice: await tellClient(ctx, plan, { kind: "resume", from: next?.startsAt ?? Date.now() }, args.client, next?.startsAt ?? null) };
   },
 });
 
 /** Ends a plan from a day. The visits from then on are cancelled, as shown. History is kept. */
 export const end = managerMutation({
   fullPlan: true,
-  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), shown: v.array(v.id("jobs")), reason: v.string() },
+  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), shown: v.array(v.id("jobs")), reason: v.string(), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     if (plan.state === "ended") throw userError("This plan has already ended.");
     checkDay(args.from, "The day it ends");
     const reason = optionalText(args.reason, "The reason", 300);
     if (!reason) throw userError("Say why the plan ends.");
-    const cancelled = await cancelShown(ctx, plan, args.from, undefined, args.shown, `The plan ended: ${reason}`, false);
+    const gone = await cancelShown(ctx, plan, args.from, undefined, args.shown, `The plan ended: ${reason}`, false);
+    const cancelled = gone.length;
     await ctx.db.patch(plan._id, { state: "ended", endsOn: args.from, revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.ended", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, cancelled, reason } });
     await refreshClient(ctx, plan.customerId);
-    return { cancelled };
+    return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "end", lastDay: null, dates: gone.map((job) => job.startsAt) }, args.client, gone[0]?.startsAt ?? null) };
   },
 });
 
@@ -320,7 +376,7 @@ export const end = managerMutation({
  */
 export const changeSeries = managerMutation({
   fullPlan: true,
-  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), shown: v.array(v.id("jobs")), cadence: v.optional(scheduleValidator), startTime: v.optional(v.string()), arrivalWindowMinutes: v.optional(v.number()), scopeNote: v.optional(v.string()) },
+  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), shown: v.array(v.id("jobs")), cadence: v.optional(scheduleValidator), startTime: v.optional(v.string()), arrivalWindowMinutes: v.optional(v.number()), scopeNote: v.optional(v.string()), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     if (plan.kind !== "recurring" || plan.state !== "active") throw userError("Only a running recurring plan's series can be changed.");
@@ -328,7 +384,8 @@ export const changeSeries = managerMutation({
     if (args.from < dayOf(Date.now(), ctx.company.timezone)) throw userError("A change cannot start in the past.");
     if (args.startTime !== undefined && !TIME.test(args.startTime)) throw userError("The start time must be a time of day.");
     if (args.arrivalWindowMinutes !== undefined && (!Number.isInteger(args.arrivalWindowMinutes) || args.arrivalWindowMinutes < 0 || args.arrivalWindowMinutes > 720)) throw userError("The arrival window must be from 0 to 720 minutes.");
-    const cancelled = await cancelShown(ctx, plan, args.from, undefined, args.shown, "Replaced by a change to the plan's series.", false);
+    const gone = await cancelShown(ctx, plan, args.from, undefined, args.shown, "Replaced by a change to the plan's series.", false);
+    const cancelled = gone.length;
     // Only a new cadence starts the series again from the day of the change. A new time, window or note keeps the
     // series on its own days (platform review P3-008: Calendar's "whole series" passes today, and a Tuesday client
     // became a Monday client). Either way the days a client skipped or cancelled stay skipped: a new cadence that
@@ -347,7 +404,11 @@ export const changeSeries = managerMutation({
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.series_changed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, cancelled } });
     const result = await bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
-    return { cancelled, ...result };
+    const terms = { cadence: args.cadence ?? plan.cadence, startTime: args.startTime ?? plan.startTime, arrivalWindowMinutes: args.arrivalWindowMinutes ?? plan.arrivalWindowMinutes };
+    // A note for the crew alone is nothing to the client.
+    const theirs = args.cadence !== undefined || args.startTime !== undefined || args.arrivalWindowMinutes !== undefined;
+    const customerNotice = theirs ? await tellClient(ctx, plan, { kind: "change", from: at(args.from, terms.startTime, ctx), schedule: scheduleWords(ctx, terms, args.from), dates: gone.map((job) => job.startsAt) }, args.client, gone[0]?.startsAt ?? null) : null;
+    return { cancelled, ...result, customerNotice };
   },
 });
 

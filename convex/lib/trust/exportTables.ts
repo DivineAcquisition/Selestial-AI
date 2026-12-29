@@ -538,6 +538,11 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "bookingExperienceVersions", index: "by_company_experience_version" },
   { table: "bookingSessions", index: "by_company_created", omit: ["tokenHash"], why: "A hash of a customer's private booking link." },
   { table: "bookingHolds", index: "by_company_start" },
+  { table: "bookingLinks", index: "by_company_session", omit: ["tokenHash"], why: "A hash of a customer's private booking link; the message that carried it and the dates are exported." },
+  // What each client and cleaner was owed word of, the company's switches and its own words (convex/lib/notices/schema.ts).
+  { table: "noticeSettings", index: "by_company" },
+  { table: "noticeTemplates", index: "by_company_rule" },
+  { table: "noticeObligations", index: "by_company_key" },
   { table: "bookingWaitlist", index: "by_company_created" },
   { table: "paymentAuthorizations", index: "by_company_customer" },
   { table: "customerCredits", index: "by_company_customer" },

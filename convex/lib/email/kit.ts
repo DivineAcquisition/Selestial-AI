@@ -288,7 +288,11 @@ export type Identity =
    */
   | { kind: "platform"; markUrl?: string | null }
   /** A cleaning company writing to its customers, applicants or cleaners. */
-  | { kind: "company"; name: string; logoUrl?: string | null; accent?: string | null; viaSelestial: boolean; address?: string | null; /** The company's own help address and privacy page, when it has them. */ supportEmail?: string | null; privacyUrl?: string | null };
+  | { kind: "company"; name: string; logoUrl?: string | null; accent?: string | null; /** "powered": customer mail, with the badge under the message. "via": mail to the company's own people and applicants. "none": the company's own mailbox. */ attribution: Attribution; address?: string | null; /** The company's own help address and privacy page, when it has them. */ supportEmail?: string | null; privacyUrl?: string | null };
+
+export type Attribution = "powered" | "via" | "none";
+/** The whole of what a customer's email says about Selestial. One line, the same in every version of it. */
+export const POWERED_BY = "Powered by Selestial";
 
 export type Footer = {
   /** Why this person got it: "You're getting this because you're the Owner of Sparkle Cleaning." */
@@ -336,15 +340,24 @@ function footerParts(identity: Identity, f: Footer): { reason: string; help: str
     reason: oneLine(f.reason),
     help: platform ? PLATFORM_HELP : support && /^[^\s@<>"]+@[^\s@<>"]+$/.test(support) ? `Questions? Contact ${support}.` : null,
     links: candidates.filter((c): c is { label: string; url: string } => c.url !== null),
-    sender: platform ? `${platformSenderLine()}${f.postalAddress ? ` · ${oneLine(f.postalAddress)}` : ""}` : `${oneLine(identity.name)}${identity.viaSelestial ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`,
+    sender: platform ? `${platformSenderLine()}${f.postalAddress ? ` · ${oneLine(f.postalAddress)}` : ""}` : `${oneLine(identity.name)}${identity.attribution === "via" ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`,
   };
 }
 
 /** The footer as plain text, for a message that goes without the frame (a company's own Gmail or HighLevel). */
 export function footerText(identity: Identity, f: Footer): string {
   const { reason, help, links, sender } = footerParts(identity, f);
-  return [reason, help, ...links.map((l) => `${l.label}: ${l.url}`), sender].filter(Boolean).join("\n");
+  return [...(powered(identity) ? [POWERED_BY, ""] : []), ...[reason, help, ...links.map((l) => `${l.label}: ${l.url}`), sender].filter(Boolean)].join("\n");
 }
+
+const powered = (identity: Identity) => identity.kind === "company" && identity.attribution === "powered";
+
+/**
+ * The attribution under a customer's email: words in a small outlined label, never an image and never a link, so it reads
+ * the same with pictures off and is not taken for something to press.
+ */
+const badge = () =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px 0;"><tr><td style="border:1px solid ${TOKENS.border};border-radius:999px;padding:4px 11px;font-family:${FONT};font-size:12px;line-height:16px;color:${TOKENS.secondary};" class="sx-panel sx-sub">${POWERED_BY}</td></tr></table>`;
 
 function footer(identity: Identity, f: Footer): Block {
   const { reason, help, links, sender } = footerParts(identity, f);
@@ -352,6 +365,7 @@ function footer(identity: Identity, f: Footer): Block {
   const anchors = links.map((l) => `<a href="${escapeHtml(l.url)}" target="_blank" style="color:${TOKENS.secondary};text-decoration:underline;" class="sx-sub">${l.label}</a>`);
   return {
     html: [
+      powered(identity) ? badge() : "",
       `<p style="margin:0;${style}" class="sx-sub">${escapeHtml(reason)}</p>`,
       help ? `<p style="margin:6px 0 0;${style}" class="sx-sub">${escapeHtml(help)}</p>` : "",
       anchors.length ? `<p style="margin:8px 0 0;${style}" class="sx-sub">${anchors.join(" &nbsp;·&nbsp; ")}</p>` : "",

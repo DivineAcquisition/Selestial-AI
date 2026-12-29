@@ -15,11 +15,13 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/dispatch.test.ts",
     "convex/dispatchFlow.test.ts",
     "convex/dispatchHandover.test.ts",
-    "convex/linkAudit.test.ts"
+    "convex/linkAudit.test.ts",
+    "convex/noticeDefects.test.ts"
   ],
   "dispatch.run_backup_coverage": [
     "convex/dispatchHandover.test.ts",
     "convex/linkAudit.test.ts",
+    "convex/noticeDefects.test.ts",
     "convex/notifications.test.ts",
     "convex/workflows.test.ts",
     "convex/workflowsRuntimeOwnership.test.ts"
@@ -48,7 +50,10 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/dispatchReplies.test.ts",
     "convex/reviewDispatch.test.ts"
   ],
-  "dispatch.notify_running_late": [],
+  "dispatch.notify_running_late": [
+    "convex/noticeSamples.test.ts",
+    "convex/notices.test.ts"
+  ],
   "dispatch.close_visit": [
     "convex/authority.test.ts",
     "convex/controls.test.ts",
@@ -103,6 +108,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/support.test.ts"
   ],
   "retention.request_feedback": [
+    "convex/noticesLifecycle.test.ts",
     "convex/presenterRetention.test.ts",
     "convex/recordOnly.test.ts",
     "convex/retentionAgent.test.ts",

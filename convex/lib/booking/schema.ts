@@ -376,6 +376,23 @@ export const bookingTables = {
     .index("by_status_updated", ["status", "updatedAt"])
     .index("by_company_invoice", ["companyId", "invoiceId"]),
 
+  /**
+   * The private links a booking's messages carried, one row for each message, by the hash of its token. Each opens the
+   * same booking and none closes another, so an email's link still works after the text that followed it. All of them end
+   * with the session, when the customer asks for a new link, or when the office revokes it.
+   */
+  bookingLinks: defineTable({
+    companyId: v.id("companies"),
+    sessionId: v.id("bookingSessions"),
+    /** The message that carries it. Absent: a link sent before these rows were kept. */
+    messageId: v.optional(v.id("messages")),
+    tokenHash: v.string(),
+    createdAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_token", ["tokenHash"])
+    .index("by_company_session", ["companyId", "sessionId", "createdAt"]),
+
   /** A time a session is holding for a crew while the customer finishes. Acquired and released in one transaction each. */
   bookingHolds: defineTable({
     companyId: v.id("companies"),

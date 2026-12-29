@@ -12,16 +12,18 @@ import { MotionPreferences } from "@/components/motion/preferences";
 import { usePathname, useSearchParams, Redirect } from "./mocks/next-navigation";
 import { townMap } from "./mocks/town-map";
 
-type Module = { default: React.ComponentType<{ children?: React.ReactNode; params?: Promise<Record<string, string>>; searchParams?: Promise<Record<string, string>> }> };
+type Module = { default: React.ComponentType<{ children?: React.ReactNode; params?: Promise<Params>; searchParams?: Promise<Record<string, string>> }> };
 const ROOT = "../../src/app/(product)/app";
 const pages = import.meta.glob<Module>("../../src/app/(product)/app/**/page.tsx");
 const layouts = import.meta.glob<Module>(["../../src/app/(product)/app/**/layout.tsx", "!../../src/app/(product)/app/layout.tsx"]);
 
 const segmentsOf = (file: string, leaf: string) => file.slice(ROOT.length + 1, -leaf.length).split("/").filter((part) => part && !/^\(.*\)$/.test(part));
-function match(pattern: string[], path: string[]): Record<string, string> | null {
-  const params: Record<string, string> = {};
+type Params = Record<string, string | string[]>;
+function match(pattern: string[], path: string[]): Params | null {
+  const params: Params = {};
   for (const [index, part] of pattern.entries()) {
-    if (/^\[\[?\.\.\./.test(part)) return { ...params, [part.replace(/[[\].]/g, "")]: path.slice(index).join("/") };
+    // As Next.js gives it: the parts as a list, and nothing at all when an optional one has none.
+    if (/^\[\[?\.\.\./.test(part)) return path.length > index ? { ...params, [part.replace(/[[\].]/g, "")]: path.slice(index).map(decodeURIComponent) } : part.startsWith("[[") ? params : null;
     if (path[index] === undefined) return null;
     if (/^\[/.test(part)) params[part.slice(1, -1)] = decodeURIComponent(path[index]);
     else if (part !== path[index]) return null;

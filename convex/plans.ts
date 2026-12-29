@@ -7,21 +7,24 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { requestApproval } from "./lib/approvalQueue";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { activeVersions, scopeAt } from "./lib/commercial/contracts";
 import { neverDue } from "./lib/commercial/scope";
 import { coverageOf } from "./lib/dispatch/crew";
+import { crewAffected, tellCrewTogether, type Displaced } from "./lib/dispatch/displaced";
 import { userError } from "./lib/errors";
+import { windowWords } from "./lib/notices/facts";
+import { choiceValidator, previewPlanNotice, resultOf, tellPlanChanged, type Choice, type PlanChange } from "./lib/notices/visitChange";
 import { addDays } from "./lib/agreements/store";
 import { refreshClient } from "./lib/clients/directory";
 import { joinPause, standingPause } from "./lib/clients/pauses";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { cadenceValidator } from "./lib/sales/schema";
-import { cadenceLabel, cadenceProblem, cadenceRate, type Cadence } from "./lib/sales/cadence";
+import { cadenceLabel, cadenceProblem, cadenceRate, localInstant, type Cadence } from "./lib/sales/cadence";
 import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, pausedPlan, pauseOf, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
 import { priceChoice } from "./lib/sales/pricing";
 import { pricingSchedule } from "./lib/sales/cadence";
@@ -30,6 +33,59 @@ import { formatCents } from "./lib/services/words";
 import { optionalText, text } from "./lib/text";
 
 type Ctx = MutationCtx & MemberAccess;
+
+const planRefOf = (plan: Pick<Doc<"recurringPlans">, "_id">) => `recurringPlans:${plan._id}`;
+
+/** How a series reads to its client: "weekly on Tuesday, between 9 and 10 AM". */
+function scheduleWords(terms: { cadence: Cadence; arrivalMinute: number; arrivalWindowMinutes: number }, day: string, timezone: string): string {
+  const words = cadenceLabel(terms.cadence);
+  return `${words.charAt(0).toLowerCase()}${words.slice(1)}, ${windowWords({ startsAt: localInstant(day, terms.arrivalMinute, timezone), arrivalWindowMinutes: terms.arrivalWindowMinutes }, timezone)}`;
+}
+
+/** The service's name as its client knows it, from the version in effect. */
+async function serviceName(ctx: QueryCtx, plan: Doc<"recurringPlans">, day: string): Promise<string> {
+  const versions = await versionsOf(ctx, plan._id);
+  const version = versionFor(versions, day) ?? versions[0];
+  const spec = version ? await ctx.db.get(version.versionId) : null;
+  return spec?.spec.name ?? "Your service";
+}
+
+/** Tells the client once about a change to their plan, as the person making it chose. */
+async function tellClient(ctx: Ctx, plan: Doc<"recurringPlans">, change: PlanChange, revision: string, choice: Choice | undefined, firstAt: number | null) {
+  const customer = await ctx.db.get(plan.customerId);
+  const told = await tellPlanChanged(ctx, ctx.company, { customerId: plan.customerId, service: await serviceName(ctx, plan, todayIn(plan.timezone)), change, timezone: plan.timezone, planRef: planRefOf(plan), revision, firstAt }, { actor: byMember(ctx), member: ctx.member, choice });
+  return resultOf(told, customer?.name ?? "The client");
+}
+
+/** Midday on a plan's day, for saying which day it is whatever the clocks do. */
+const noon = (day: string, timezone: string) => localInstant(day, 12 * 60, timezone);
+
+/**
+ * Who a change to the plan would tell, before it is made: the client's message exactly as it would read, and every cleaner
+ * who would lose a visit, with the dates.
+ */
+export const changeNotice = companyQuery({
+  args: { planId: v.id("recurringPlans"), kind: v.union(v.literal("skip"), v.literal("pause"), v.literal("resume"), v.literal("end"), v.literal("change")), from: v.string(), until: v.optional(v.string()), visitId: v.optional(v.id("planVisits")), cadence: v.optional(cadenceValidator), arrivalMinute: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const plan = await owned(ctx, args.planId);
+    if (!isDate(args.from) || (args.until && !isDate(args.until))) throw userError("Choose a calendar day.");
+    const tz = plan.timezone;
+    const rows = await futureVisits(ctx, plan, args.kind === "skip" ? todayIn(tz) : args.from);
+    const gone = rows.filter(({ visit }) => (args.kind === "skip" ? visit._id === args.visitId : args.kind === "pause" ? !args.until || visit.date <= args.until : args.kind === "end" ? visit.date > args.from : true));
+    const dates = gone.map(({ job }) => job.startsAt);
+    const versions = await versionsOf(ctx, plan._id);
+    const current = versionFor(versions, args.from) ?? versions[versions.length - 1];
+    let change: PlanChange | null = null;
+    if (args.kind === "skip") change = dates.length ? { kind: "skip", date: dates[0] } : null;
+    else if (args.kind === "pause") change = { kind: "pause", from: noon(args.from, tz), until: args.until ? noon(addDays(args.until, 1), tz) : null, dates };
+    else if (args.kind === "resume") change = { kind: "resume", from: noon(args.from, tz) };
+    else if (args.kind === "end") change = { kind: "end", lastDay: noon(args.from, tz), dates };
+    else if (current) change = { kind: "change", from: noon(args.from, tz), schedule: scheduleWords({ cadence: (args.cadence ?? current.cadence) as Cadence, arrivalMinute: args.arrivalMinute ?? current.arrivalMinute, arrivalWindowMinutes: current.arrivalWindowMinutes }, args.from, tz), dates };
+    const crew = await crewAffected(ctx, ctx.company, gone.map(({ job }) => job));
+    if (!change) return { client: { ready: false, words: "That visit is no longer booked.", channel: null, message: null }, crew };
+    return { client: await previewPlanNotice(ctx, ctx.company, { customerId: plan.customerId, service: await serviceName(ctx, plan, args.from), change, timezone: tz }, byMember(ctx)), crew };
+  },
+});
 
 export const get = companyQuery({
   args: { planId: v.id("recurringPlans") },
@@ -145,26 +201,29 @@ async function visitOf(ctx: Ctx, visitId: Id<"planVisits">) {
 
 /** Skips one visit. Its job is cancelled the way Dispatch cancels one; the rest of the series is untouched. */
 export const skipVisit = companyMutation({
-  args: { visitId: v.id("planVisits"), reason: v.string() },
+  args: { visitId: v.id("planVisits"), reason: v.string(), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const { visit, plan } = await visitOf(ctx, args.visitId);
     const reason = text(args.reason, "The reason", 300);
     if (visit.state !== "scheduled" && visit.state !== "exception") throw userError("Only an upcoming visit can be skipped.");
+    let startedAt: number | null = null;
     if (visit.jobId) {
       const job = await ctx.db.get(visit.jobId);
+      startedAt = job?.startsAt ?? null;
       if (job && job.status !== "scheduled") throw userError("This visit has started or finished, so it can't be skipped.");
       if (job) await cancelVisitJob(ctx, job, `Skipped: ${reason}`, byMember(ctx));
     }
     await ctx.db.patch(visit._id, { state: "skipped", exception: reason, updatedAt: Date.now() });
     await closeDateTask(ctx, visit, `Skipped: ${reason}`, byMember(ctx));
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.visit_skipped", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { date: visit.date } });
-    return { effect: plan.billing === "per_visit" ? "Nothing is billed for a skipped visit." : "A skipped visit is left out of the month's invoice." };
+    const customerNotice = startedAt === null ? null : await tellClient(ctx, plan, { kind: "skip", date: startedAt }, `skip:${visit._id}`, args.client, startedAt);
+    return { customerNotice, effect: plan.billing === "per_visit" ? "Nothing is billed for a skipped visit." : "A skipped visit is left out of the month's invoice." };
   },
 });
 
 /** Pauses the plan from a date: scheduled visits in the pause are cancelled, and none are made until it ends. */
 export const pause = companyMutation({
-  args: { planId: v.id("recurringPlans"), from: v.string(), until: v.optional(v.string()), reason: v.string() },
+  args: { planId: v.id("recurringPlans"), from: v.string(), until: v.optional(v.string()), reason: v.string(), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
     if (plan.status !== "active") throw userError("Only an active plan can be paused.");
@@ -174,20 +233,25 @@ export const pause = companyMutation({
     const joined = joinPause(pauseOf(plan), { from: args.from, until: args.until ? addDays(args.until, 1) : undefined }, todayIn(plan.timezone));
     if ("refused" in joined) throw userError(joined.refused);
     let cancelled = 0;
+    const displaced: Displaced[] = [];
+    const dates: number[] = [];
     for (const row of await futureVisits(ctx, plan, args.from)) {
       if (args.until && row.visit.date > args.until) continue;
-      await cancelVisitJob(ctx, row.job, `Plan paused: ${reason}`, byMember(ctx));
+      await cancelVisitJob(ctx, row.job, `Plan paused: ${reason}`, byMember(ctx), displaced);
+      dates.push(row.job.startsAt);
       await ctx.db.patch(row.visit._id, { state: "skipped", exception: "Paused", updatedAt: Date.now() });
       cancelled += 1;
     }
     await ctx.db.patch(plan._id, { ...pausedPlan(plan, joined.pause, reason), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.paused", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { from: args.from, until: args.until ?? null, cancelled } });
-    return { cancelled };
+    await tellCrewTogether(ctx, ctx.companyId, displaced, byMember(ctx));
+    const customerNotice = await tellClient(ctx, plan, { kind: "pause", from: noon(args.from, plan.timezone), until: args.until ? noon(addDays(args.until, 1), plan.timezone) : null, dates }, `pause:${plan.updatedAt}`, args.client, dates[0] ?? null);
+    return { cancelled, customerNotice };
   },
 });
 
 export const resume = companyMutation({
-  args: { planId: v.id("recurringPlans"), from: v.string() },
+  args: { planId: v.id("recurringPlans"), from: v.string(), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
     if (!standingPause(pauseOf(plan), todayIn(plan.timezone)) && plan.status !== "paused") throw userError("This plan isn't paused.");
@@ -197,7 +261,8 @@ export const resume = companyMutation({
     await replaceFrom(ctx, fresh, args.from, "Plan resumed", byMember(ctx));
     const made = await generateVisits(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.resumed", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { from: args.from, made } });
-    return { made };
+    const customerNotice = await tellClient(ctx, plan, { kind: "resume", from: noon(args.from, plan.timezone) }, `resume:${plan.updatedAt}`, args.client, null);
+    return { made, customerNotice };
   },
 });
 
@@ -238,6 +303,7 @@ export const changeFuture = companyMutation({
     serviceKey: v.optional(v.string()),
     quoteInput: v.optional(quoteInputValidator),
     reason: v.string(),
+    client: v.optional(choiceValidator),
   },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
@@ -298,11 +364,16 @@ export const changeFuture = companyMutation({
         proposal: { kind: "plan_change", planId: plan._id, version },
         about: { table: "customers", id: plan.customerId },
       });
+      // Nothing has changed for the client yet, so nobody is told until the price is approved.
       await ctx.db.patch(versionId, { approvalId });
-      return { applied: false, waitingForApproval: true, replaced: 0 };
+      return { applied: false, waitingForApproval: true, replaced: 0, customerNotice: null };
     }
+    const dates = (await futureVisits(ctx, plan, args.effectiveFrom)).map(({ job }) => job.startsAt);
     const replaced = await applyVersion(ctx, plan, args.effectiveFrom, version, reason);
-    return { applied: true, waitingForApproval: false, replaced };
+    // A change to what is cleaned or its price alone, at the same times, is Sales' to agree with the client, not a schedule notice.
+    const retimed = args.cadence !== undefined || args.arrivalMinute !== undefined;
+    const customerNotice = retimed ? await tellClient(ctx, plan, { kind: "change", from: noon(args.effectiveFrom, plan.timezone), schedule: scheduleWords({ cadence, arrivalMinute: args.arrivalMinute ?? current.arrivalMinute, arrivalWindowMinutes: current.arrivalWindowMinutes }, args.effectiveFrom, plan.timezone), dates }, `version:${version}`, args.client, dates[0] ?? null) : null;
+    return { applied: true, waitingForApproval: false, replaced, customerNotice };
   },
 });
 
@@ -335,24 +406,36 @@ export async function afterPlanDecision(ctx: MutationCtx, approval: Doc<"approva
     await ctx.db.patch(row._id, { state: "declined" });
     return { ok: false, detail: "The change's start date has passed. Make the change again with a new date.", at };
   }
+  const before = versionFor(await versionsOf(ctx, plan._id), row.effectiveFrom);
+  const dates = (await futureVisits(ctx, plan, row.effectiveFrom)).map(({ job }) => job.startsAt);
   await ctx.db.patch(row._id, { state: "active" });
   const replaced = await applyVersion(ctx, plan, row.effectiveFrom, row.version, row.reason ?? "Approved price change");
-  return { ok: true, detail: `The new price applies from ${row.effectiveFrom}; ${replaced} scheduled visit${replaced === 1 ? " was" : "s were"} made again at it.`, at };
+  // The times may have changed with the price. Whoever approved it wasn't shown a message, so the company's own rule decides.
+  const retimed = !before || JSON.stringify(before.cadence) !== JSON.stringify(row.cadence) || before.arrivalMinute !== row.arrivalMinute;
+  const company = await ctx.db.get(plan.companyId);
+  const told =
+    retimed && company
+      ? await tellPlanChanged(ctx, company, { customerId: plan.customerId, service: await serviceName(ctx, plan, row.effectiveFrom), change: { kind: "change", from: noon(row.effectiveFrom, plan.timezone), schedule: scheduleWords({ cadence: row.cadence as Cadence, arrivalMinute: row.arrivalMinute, arrivalWindowMinutes: row.arrivalWindowMinutes }, row.effectiveFrom, plan.timezone), dates }, timezone: plan.timezone, planRef: planRefOf(plan), revision: `version:${row.version}`, firstAt: dates[0] ?? null }, { actor: { kind: "system" } })
+      : null;
+  return { ok: true, detail: `The new price applies from ${row.effectiveFrom}; ${replaced} scheduled visit${replaced === 1 ? " was" : "s were"} made again at it.${retimed && !told ? " The client has not been told of the new times from here." : ""}`, at };
 }
 
 /** Ends the plan after a date. Visits after it are cancelled; nothing already done or invoiced changes. */
 export const end = companyMutation({
-  args: { planId: v.id("recurringPlans"), lastDate: v.string(), reason: v.string() },
+  args: { planId: v.id("recurringPlans"), lastDate: v.string(), reason: v.string(), client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
-    if (plan.status === "ended") return { cancelled: 0 };
+    if (plan.status === "ended") return { cancelled: 0, customerNotice: null };
     if (!isDate(args.lastDate)) throw userError("Choose the last date of service.");
     const reason = text(args.reason, "The reason", 300);
     let cancelled = 0;
+    const displaced: Displaced[] = [];
+    const dates: number[] = [];
     const after = args.lastDate < todayIn(plan.timezone) ? todayIn(plan.timezone) : args.lastDate;
     for (const row of await futureVisits(ctx, plan, after)) {
       if (row.visit.date <= args.lastDate) continue;
-      await cancelVisitJob(ctx, row.job, `Plan ended: ${reason}`, byMember(ctx));
+      await cancelVisitJob(ctx, row.job, `Plan ended: ${reason}`, byMember(ctx), displaced);
+      dates.push(row.job.startsAt);
       await ctx.db.patch(row.visit._id, { state: "cancelled", exception: "Plan ended", updatedAt: Date.now() });
       cancelled += 1;
     }
@@ -366,7 +449,9 @@ export const end = companyMutation({
     await ctx.db.patch(plan._id, { endDate: args.lastDate, ...(ended ? { status: "ended" as const, endedReason: reason } : {}), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.ended", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { lastDate: args.lastDate, cancelled } });
     await refreshClient(ctx, plan.customerId);
-    return { cancelled, effect: "Completed visits, issued invoices, deposits and payments are unchanged. Anything still owed stays on its invoice." };
+    await tellCrewTogether(ctx, ctx.companyId, displaced, byMember(ctx));
+    const customerNotice = await tellClient(ctx, plan, { kind: "end", lastDay: noon(args.lastDate, plan.timezone), dates }, `end:${plan.updatedAt}`, args.client, dates[0] ?? null);
+    return { cancelled, customerNotice, effect: "Completed visits, issued invoices, deposits and payments are unchanged. Anything still owed stays on its invoice." };
   },
 });
 

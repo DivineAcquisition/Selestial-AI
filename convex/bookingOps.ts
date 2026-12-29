@@ -3,6 +3,7 @@
  * keeping sessions honest when a customer walks away. Each step is idempotent, so the scheduler, a
  * webhook and a sweep can all ask for the same thing and it happens once.
  */
+import { noticesReleased } from "./lib/notices/settings";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -159,6 +160,8 @@ export const sweep = internalMutation({
       if (session?.status === "active") await recalc(ctx, session._id);
     }
     await markStale(ctx, now, null);
+    // Companies that let Selestial remind people to finish: each in its own step (convex/notices.ts).
+    if (noticesReleased()) await ctx.scheduler.runAfter(0, internal.notices.remindUnfinishedBookings, { now });
   },
 });
 
