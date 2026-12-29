@@ -143,4 +143,26 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     await runSteps(t, { "partners:sweepPayouts": internal.partners.sweepPayouts });
     expect(await asked(t, "partners:sendPayout")).toEqual([{ payoutId }]);
   });
+
+  it("goes on with a due sales reminder past the ones that stay planned while a person holds the conversation", async () => {
+    const t = start();
+    const [held, waiting] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    const reminder = async (companyId: Id<"companies">, key: string, dueAt: number) =>
+      t.run(async (ctx) => {
+        const customerId = await ctx.db.insert("customers", { companyId, name: "Dana Reed", kind: "home", status: "active", createdAt: NOW } as never);
+        const opportunityId = await ctx.db.insert("salesOpportunities", { companyId, title: "House cleaning", segment: "residential", customerId, stage: "qualifying", followUps: "on", createdAt: NOW, updatedAt: NOW } as never);
+        return ctx.db.insert("salesFollowUps", { companyId, opportunityId, customerId, purpose: "quote", attempt: 1, maxAttempts: 3, dueAt, status: "scheduled", reason: "No answer yet", preview: "Hi", key, basis: {}, createdBy: { kind: "system" }, createdAt: NOW } as never) as Promise<Id<"salesFollowUps">>;
+      });
+    for (let i = 0; i < 100; i += 1) {
+      const followUpId = await reminder(held.companyId, `held-${i}`, NOW - 5 * DAY);
+      await t.run(async (ctx) => {
+        const { opportunityId } = (await ctx.db.get(followUpId))!;
+        await ctx.db.insert("salesRuns", { companyId: held.companyId, opportunityId, trigger: "follow_up_due", key: `follow-up:${followUpId}`, status: "skipped", steps: [], attempt: 1, startedAt: NOW - 5 * DAY, createdAt: NOW - 5 * DAY } as never);
+      });
+    }
+    const followUpId = await reminder(waiting.companyId, "waiting", NOW - DAY);
+    await t.mutation(internal.salesAgent.sweep, {});
+    await runSteps(t, { "salesAgent:sweep": internal.salesAgent.sweep, "salesAgent:dueReminders": internal.salesAgent.dueReminders });
+    expect(await asked(t, "salesFollowUps:due")).toContainEqual({ followUpId });
+  });
 });

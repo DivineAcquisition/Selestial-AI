@@ -321,11 +321,7 @@ export const sweep = internalMutation({
       await setNext(ctx, opportunity, { what: "The quote expired without an answer. Have the agent send a fresh quote, defer it, or close it.", by: "owner", dueAt: now + 24 * 60 * MINUTE });
       touched += 1;
     }
-    const due = await ctx.db
-      .query("salesFollowUps")
-      .withIndex("by_status_due", (q) => q.eq("status", "scheduled").lt("dueAt", now - 2 * MINUTE))
-      .take(100);
-    for (const followUp of due) await ctx.scheduler.runAfter(0, internal.salesFollowUps.due, { followUpId: followUp._id });
+    await ctx.scheduler.runAfter(0, internal.salesAgent.dueReminders, { asOf: now });
     for (const stage of ["new", "qualifying", "quoting"] as const) {
       const rows = await ctx.db
         .query("salesOpportunities")
@@ -341,6 +337,23 @@ export const sweep = internalMutation({
     }
     await ctx.scheduler.runAfter(0, internal.salesAgent.pickUp, { asOf: now });
     return touched;
+  },
+});
+
+/**
+ * Reminders whose moment passed without their timer, a page at a time. One on hold, or whose run already met a person
+ * holding the texts, stays planned and in the list for as long as that lasts: a bounded read stopped at the first of them.
+ */
+export const dueReminders = internalMutation({
+  args: { asOf: v.number(), cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<null> => {
+    const page = await ctx.db
+      .query("salesFollowUps")
+      .withIndex("by_status_due", (q) => q.eq("status", "scheduled").lt("dueAt", args.asOf - 2 * MINUTE))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    for (const followUp of page.page) if (await reminderComing(ctx, followUp)) await ctx.scheduler.runAfter(0, internal.salesFollowUps.due, { followUpId: followUp._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.salesAgent.dueReminders, { asOf: args.asOf, cursor: page.continueCursor });
+    return null;
   },
 });
 
