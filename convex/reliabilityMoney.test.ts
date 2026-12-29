@@ -201,3 +201,30 @@ describe("a company with thousands of invoices", () => {
     expect((await s.as.query(api.finance.invoiceSources, { companyId: s.companyId })).jobs.map((j) => j.id)).toEqual([jobId]);
   });
 });
+
+describe("the sweep that reads back unfinished payments", () => {
+  it("reaches another company's payment, however many are stuck on an account that can no longer be read", async () => {
+    const t = start();
+    const gone = await connected(t, "owner-b", "Beta Cleaning");
+    const stuck = await issued(gone);
+    const { paymentId: one } = await opened(gone, stuck);
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(one))!;
+      for (let i = 0; i < 80; i += 1) await ctx.db.insert("payments", { ...row, clientKey: `stuck-${i}`, stripe: { ...row.stripe!, paymentIntentId: `pi_gone_${i}` } });
+    });
+    // The company ended Selestial's access in Stripe: every question about its payments is refused from now on.
+    stripe.state.accounts.delete(gone.accountId);
+    vi.setSystemTime(NOW + 5 * 60_000);
+    const s = await connected(t, "owner-a", "Alpha Cleaning");
+    const invoiceId = await issued(s);
+    const { intentId } = await opened(s, invoiceId);
+    // The customer paid and Stripe's notice never came. The sweep runs every ten minutes for two hours.
+    stripe.settle(intentId, "succeeded");
+    for (let i = 0; i < 12; i += 1) {
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await t.mutation(internal.financeStripe.reconcile, {});
+      await soon(t);
+    }
+    expect((await t.run((ctx) => ctx.db.get(invoiceId)))!).toMatchObject({ status: "paid" });
+  });
+});
