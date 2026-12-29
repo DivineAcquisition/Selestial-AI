@@ -23,6 +23,7 @@ import { currentVersion } from "./lib/trust/documents";
 import { reconnectAfterSignInMove } from "./lib/reconnect";
 import { presenterEnvironment } from "./lib/presenter/identity";
 import { queueSignupAlert } from "./signupAlerts";
+import { dueIn } from "./lib/messaging/planning";
 import { powersOf, type WorkflowPower } from "./lib/workflows/powers";
 
 function timezone(value: string): string {
@@ -240,7 +241,7 @@ export const resumeMessaging = ownerMutation({
     let released = 0;
     for (const message of held) {
       if (message.status !== "held") continue;
-      await ctx.db.patch(message._id, { status: "queued", holdReason: undefined });
+      await ctx.db.patch(message._id, { status: "queued", holdReason: undefined, ...dueIn(released * 200) });
       // Every message passes the whole sending policy again as it goes (quiet hours, STOP, funds).
       await ctx.scheduler.runAfter(released * 200, internal.messaging.deliver, { messageId: message._id });
       released += 1;

@@ -1448,6 +1448,10 @@ export default defineSchema({
     /** Set when the sending policy refused this text: the policy's code (convex/lib/messaging/policy.ts). */
     refusal: v.optional(v.string()),
     queuedAt: v.number(),
+    /** While it waits to go: when its next try is due (a retry, or its turn in a busy queue). `scheduledFor` when it was planned for later. */
+    nextTryAt: v.optional(v.number()),
+    /** Its try never came, so the sweep gave it another (messaging.ts sweepWaiting). Counted from here, it is given up after an hour. */
+    pickedUpAt: v.optional(v.number()),
     attemptedAt: v.optional(v.number()),
     /** The first attempt's time. Telnyx's 24-hour replay window runs from here, whatever later attempts did. */
     firstAttemptedAt: v.optional(v.number()),
