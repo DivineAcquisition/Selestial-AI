@@ -70,6 +70,25 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect(await s.t.mutation(internal.hiringOffers.agreementCompleted, { provider: "docusign", envelopeId: "env-1" })).toBe("ignored");
   });
 
+  it("an offer nobody approved in time is a draft again, says so, and can be asked for again", async () => {
+    const s = await setup();
+    const { applicationId } = await submitted(s);
+    await s.as.mutation(api.hiringNeeds.setCompensation, { companyId: s.companyId, needId: s.needId, pay: { kind: "share", shareBps: 4500 } });
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId, decision: "offer" });
+    const offerId = await s.as.mutation(api.hiringOffers.draft, { companyId: s.companyId, applicationId, startConditions: "After onboarding is complete.", expectations: "Two weekdays." });
+    const approvalId = await s.as.mutation(api.hiringOffers.requestSend, { companyId: s.companyId, offerId });
+    vi.setSystemTime(Date.now() + 8 * DAY);
+    await s.t.mutation(internal.approvals.expireDue, {});
+    await flush(s.t);
+    expect((await s.t.run((ctx) => ctx.db.get(approvalId)))?.status).toBe("expired");
+    const application = await s.t.run((ctx) => ctx.db.get(applicationId));
+    expect(application?.nextAction?.what).toMatch(/^Nobody decided on the offer in time/);
+    const again = await s.as.mutation(api.hiringOffers.requestSend, { companyId: s.companyId, offerId });
+    expect(again).not.toBe(approvalId);
+    await s.approveAll();
+    expect((await s.t.run((ctx) => ctx.db.get(offerId)))?.status).toBe("sent");
+  });
+
   it("shows each criterion with the answer as evidence, names contradictions, and gives no score", async () => {
     const s = await setup();
     const { applicationId } = await submitted(s, { ...ANSWERS, experienceYears: 0, availableDays: ["Monday", "Tuesday"], "q.own_supplies": false });

@@ -155,6 +155,13 @@ export async function afterInterviewInviteDecision(ctx: MutationCtx, interviewId
   return null;
 }
 
+/** Nobody decided in time: the invitation did not go, and the applicant's next step says so instead of pointing at an approval that is gone. */
+export async function afterInterviewInviteExpiry(ctx: MutationCtx, interviewId: Id<"interviews">): Promise<void> {
+  const loaded = await load(ctx, interviewId);
+  if (!loaded || loaded.interview.status !== "awaiting_slots" || !isActive(loaded.application)) return;
+  await setNextAction(ctx, loaded.application, { what: "Nobody decided on the interview invitation in time, so it was not sent. Schedule the interview yourself, or cancel it.", by: "owner", dueAt: Date.now() + DAY });
+}
+
 async function releaseSlot(ctx: MutationCtx, interview: Doc<"interviews">) {
   if (!interview.slotId) return;
   const slot = await ctx.db.get(interview.slotId);
