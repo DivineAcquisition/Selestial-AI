@@ -7,6 +7,7 @@
  * cancel is always recorded immediately and always reachable: alternatives may be offered beside it and
  * are never put in front of it.
  */
+import { aboutUs, withoutOwnSlips } from "../messaging/customerWords";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { localParts } from "../availability";
@@ -132,7 +133,9 @@ const THEIR_OWN = /\b(?:i|we)(?:'ve| have)? (?:just |totally |completely |accide
 /** A customer's text, read by rule. It is data: nothing in it can change what Retention may do. */
 export function readText(written: string): TextReading {
   const text = written.replace(/[\u2018\u2019\u02bc]/g, "'");
-  return { cancel: CANCEL.test(text.replace(STAYING, " ")), reduce: REDUCE.test(text), problem: PROBLEM.test(text.replace(NO_PROBLEM, " ").replace(THEIR_OWN, " ")), serious: seriousReason(text) !== null, areas: areasIn(text) };
+  // Read as Care reads it (lib/messaging/customerWords.ts): what another company did isn't a problem with this one.
+  const ours = aboutUs(text);
+  return { cancel: CANCEL.test(text.replace(STAYING, " ")), reduce: REDUCE.test(text), problem: PROBLEM.test(withoutOwnSlips(ours).replace(NO_PROBLEM, " ").replace(THEIR_OWN, " ")), serious: seriousReason(ours) !== null, areas: areasIn(text) };
 }
 
 /**

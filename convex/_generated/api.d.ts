@@ -855,6 +855,7 @@ import type * as lib_mcp_clients from "../lib/mcp/clients.js";
 import type * as lib_mcp_schema from "../lib/mcp/schema.js";
 import type * as lib_messaging_campaign from "../lib/messaging/campaign.js";
 import type * as lib_messaging_companyMail from "../lib/messaging/companyMail.js";
+import type * as lib_messaging_customerWords from "../lib/messaging/customerWords.js";
 import type * as lib_messaging_email from "../lib/messaging/email.js";
 import type * as lib_messaging_fingerprint from "../lib/messaging/fingerprint.js";
 import type * as lib_messaging_heldAge from "../lib/messaging/heldAge.js";
@@ -2400,6 +2401,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mcp/schema": typeof lib_mcp_schema;
   "lib/messaging/campaign": typeof lib_messaging_campaign;
   "lib/messaging/companyMail": typeof lib_messaging_companyMail;
+  "lib/messaging/customerWords": typeof lib_messaging_customerWords;
   "lib/messaging/email": typeof lib_messaging_email;
   "lib/messaging/fingerprint": typeof lib_messaging_fingerprint;
   "lib/messaging/heldAge": typeof lib_messaging_heldAge;

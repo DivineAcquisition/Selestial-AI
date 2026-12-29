@@ -355,6 +355,18 @@ describe("Care", () => {
     expect((await s.t.run((ctx) => ctx.db.query("careSteps").collect())).filter((step) => step.status === "failed")).toEqual([]);
   });
 
+  it("says sorry nobody came, not that a visit wasn't right, and doesn't take \"I forgot\" for a complaint", async () => {
+    const s = await careSetup();
+    await s.text("your cleaner never came. I was home the whole time");
+    expect(s.replies().join(" ")).toMatch(/I'm so sorry, that's not ok\. I've asked the team what happened, and I'll update you by/);
+    expect((await s.requests())[0]).toMatchObject({ category: "complaint" });
+    const other = await careSetup();
+    const before = other.replies().length;
+    await other.text("omg I'm so sorry, I completely forgot and was at the dentist");
+    expect((await other.requests())[0].category).not.toBe("complaint");
+    expect(other.replies().slice(before).join(" ")).not.toMatch(/sorry it wasn't right|not ok/);
+  });
+
   it("answers a question about automation plainly and passes it to a person", async () => {
     const s = await careSetup();
     await s.text("Is this a bot?");

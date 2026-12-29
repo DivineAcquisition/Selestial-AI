@@ -15,6 +15,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
 import { recordEvent } from "../events";
 import { knownFirstName } from "../greeting";
+import { pricePushback, stillDeciding } from "../messaging/customerWords";
 import { asksForPerson, asksIfAutomated, automationAnswer } from "../messaging/smsVoice";
 import { publishedCatalog } from "../services/store";
 import { openTask } from "../taskState";
@@ -35,7 +36,7 @@ import { asFacts, asksAnotherWay, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
 import { quoteReminderDesign } from "./quoteRule";
 import { salesSettings } from "./settings";
-import { askTogether, shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, roomsHeard, serviceQuestion } from "./words";
+import { askTogether, noRushMessage, priceQuestionMessage, shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, roomsHeard, serviceQuestion } from "./words";
 
 export const TOOLS = ["read_opportunity", "read_services", "record_facts", "ask_customer", "answer_question", "calculate_quote", "prepare_quote", "request_approval", "send_message", "schedule_follow_up", "cancel_follow_ups", "check_booking_readiness", "request_booking", "escalate", "close_opportunity", "defer_opportunity"] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -383,6 +384,15 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       if (reading.intent === "accept" && !honest) {
         await act({ kind: "reply", channel, subject: `Your quote from ${voice.company}`, body: acceptOnPageMessage(onRecord, voice), quoteId: quote._id, summary: `Point ${first} to the quote page to accept.`, reason: "A yes by message does not say which quote was accepted. The quote page records the exact price and scope.", evidence: input.messageText ? [{ label: `${first} wrote`, detail: input.messageText.slice(0, 280) }] : [], nextStep: "When they accept on the page, the agent starts the booking.", permission: REPLY_AND_QUOTE });
         return done("Pointed the customer to the quote page to accept.");
+      }
+      // Too much, or still deciding: asked about once, in the owner's own playbook's words. What they say to that is a person's to
+      // answer, because the next step may be a smaller service or a price.
+      const wrote = input.messageText ?? "";
+      const pushed = !answered && reading.intent !== "question" ? (pricePushback(wrote) ? "price" : stillDeciding(wrote) ? "deciding" : null) : null;
+      if (pushed && !opportunity.agent.asked.some((row) => row.key === `quote:${pushed}`)) {
+        await ctx.db.patch(opportunity._id, { asked: [...opportunity.agent.asked, { key: `quote:${pushed}`, at: Date.now(), times: 1 }].slice(-30) });
+        await act({ kind: "reply", channel, subject: `Your quote from ${voice.company}`, body: pushed === "price" ? priceQuestionMessage(onRecord, voice) : noRushMessage(onRecord, voice), quoteId: quote._id, summary: pushed === "price" ? `Ask ${first} what is behind the price concern.` : `Tell ${first} there is no rush, and offer to clear anything up.`, reason: pushed === "price" ? "They said the price is more than they hoped, and haven't said no." : "They have the quote and are still deciding.", evidence: [{ label: `${first} wrote`, detail: wrote.slice(0, 280) }], nextStep: "What they answer comes to you: a smaller service or another price is yours to decide.", permission: REPLY_AND_QUOTE });
+        return done(pushed === "price" ? "Asked what is behind the price concern." : "Said there is no rush, and offered to clear anything up.");
       }
       if (answered) {
         await act({ kind: "reply", channel, subject: `Your quote from ${voice.company}`, body: answerMessage(onRecord, voice, answered, "Your quote is here whenever you're ready: {link}"), quoteId: quote._id, summary: answer ? `Answer ${first}'s question from an approved answer.` : `Tell ${first} they are writing with an assistant.`, reason: answer ? "The Playbook has an approved answer for what they asked." : "They asked whether they are talking to a machine.", evidence: answer ? [{ label: `${first} asked`, detail: answer.question }, { label: "Approved answer", detail: answer.answer.slice(0, 280) }] : [], nextStep: "The quote stays open for them to accept.", permission: REPLY_AND_QUOTE });

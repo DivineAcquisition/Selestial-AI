@@ -76,7 +76,7 @@ describe("what a person asks", () => {
 
 describe("how a message reads", () => {
   it("accepts what a friendly office would text", () => {
-    for (const text of ["Got it, 3 bedrooms. How many bathrooms? Count a half bath as 0.5.", "No problem! I've got Thu, Mar 4 at 10:00 AM or Fri, Mar 5 at 1:00 PM open. Either work?", "Hi Dana, it's Alpha Cleaning. Still good for tomorrow, 9 to 10am? Same plan for getting in as last time?", "Got it, I'll make sure Maria has the updated code. See you tomorrow!", "Absolutely, we bring supplies.", "Your cleaner's 30-minute window starts at 9."]) expect(styleProblem(text, "sms"), text).toBeNull();
+    for (const text of ["Got it, 3 bedrooms. How many bathrooms? Count a half bath as 0.5.", "No problem! I've got Thu, Mar 4 at 10:00 AM or Fri, Mar 5 at 1:00 PM open. Either work?", "Hi Dana, it's Alpha Cleaning. Still good for tomorrow, 9 to 10am? Same plan for getting in as last time?", "Got it, I'll make sure Maria has the updated code. See you tomorrow!", "Absolutely, we bring supplies.", "Please don't text card numbers here, the link is the safe way.", "Can you call the office with the new one so the crew can get in?", "Could you give the crew the gate code when they arrive?", "Your cleaner's 30-minute window starts at 9."]) expect(styleProblem(text, "sms"), text).toBeNull();
   });
 
   it("refuses stock phrases, pressure, markup, lists, long texts and access codes", () => {
@@ -94,6 +94,8 @@ describe("how a message reads", () => {
       ["**Your quote** is ready.", /plain text/],
       ["Thanks! \u{1F389}\u{1F389}", /emoji/],
       ["Got it, the gate code is 4821.", /access code/],
+      ["Can you text me your card number?", /card number or an entry code/],
+      ["Please send the new gate code.", /card number or an entry code/],
       ["Bedrooms? Bathrooms? Pets?", /one question/],
       ["We clean. ".repeat(60), /too long/],
     ];

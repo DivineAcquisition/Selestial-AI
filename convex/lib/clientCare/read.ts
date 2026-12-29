@@ -12,6 +12,7 @@
  */
 import { straightQuotes } from "../text";
 import { localParts } from "../availability";
+import { aboutUs, withoutOwnSlips } from "../messaging/customerWords";
 import { areasIn, seriousReason } from "../retention/cases";
 import { addLocalDays, startOfLocalDay } from "../time";
 import type { Ask, CancelKind, CareCategory, PreferenceScope } from "./schema";
@@ -66,8 +67,8 @@ const REFUSES = /\b(?:neither|none|not|cannot|(?:ca|do|does|wo|is|are)n['’]?t)
 /** What says a number is a time, not the number of a choice. */
 const TIME_AFTER = String.raw`(?!:\d|\s?(?:[ap]\.?m\b|o['’]?clock|(?:day|week|month|hour)s?\b))`;
 
-const RESCHEDULE = /\b(reschedul\w*|move (?:my|our|the|it|this|friday|monday|tuesday|wednesday|thursday|saturday|sunday)\b|move\b.*\bto\b|push (?:it|back|the)|change (?:the )?(?:day|date|time)|different (?:day|time|date)|another (?:day|time)|come (?:on|a) (?:different|another)|instead of|switch (?:it )?to|can (?:you|we) (?:come|do (?:it|that)) (?:on|at)\b.*\binstead)/i;
-const SKIP = /\b(skip|don'?t come|no (?:need to come|cleaning)|won'?t need (?:you|cleaning|the cleaning)|not need (?:you|cleaning))\b/i;
+const RESCHEDULE = /\b(reschedul\w*|move (?:my|our|the|it|this|friday|monday|tuesday|wednesday|thursday|saturday|sunday)\b|move\b.*\bto\b|(?:push|bump) (?:it|back(?! on\b)|the|this|that|my|our|to|until|till)\b|change (?:the )?(?:day|date|time)|different (?:day|time|date)|another (?:day|time)|come (?:on|a) (?:different|another)|instead of|switch (?:it )?to|can (?:you|we) (?:come|do (?:it|that)) (?:on|at)\b.*\binstead)/i;
+const SKIP = /\b(skip|leave it (?:this|for this) (?:time|week|month|visit)|don'?t come|no (?:need to come|cleaning)|won'?t need (?:you|cleaning|the cleaning)|not need (?:you|cleaning))\b/i;
 const CANCEL_WORD = /\bcancel\w*\b/i;
 const PAUSE = /\b(pause|put (?:it |the service |us )?on hold|hold off|take a break|on vacation|away until|until (?:we|i)'?(?:re| am| are)? back)\b/i;
 const END_PLAN = /\b(cancel (?:my|our|the) (?:service|plan|account|subscription|recurring|cleanings)|stop (?:the |my |our )?(?:service|cleanings|recurring)|end (?:my|our|the) (?:service|plan)|no longer need (?:you|the service|cleaning)|don'?t need (?:you|the service|cleaning) (?:any ?more|anymore)|cancel (?:everything|all (?:future|the) (?:visits|cleanings))|cancel (?:it )?(?:permanently|for good|going forward)|(?:we'?re|i'?m) moving (?:out|away))\b/i;
@@ -91,13 +92,13 @@ function askedFor(text: string): string {
   return WANTS.test(kept) ? kept : kept.replace(CANCELLED, " ");
 }
 
-const APPOINTMENT = /\b(when (?:are|is|will) (?:you|the cleaner|someone|they|my|our)|what time|(?:is|has) (?:my|our|the) (?:cleaning|visit|appointment|service)\b.*\b(?:confirmed|booked|scheduled|still on)|(?:are|is) (?:you|they|we) (?:still )?(?:coming|on for)|who(?:'s| is) (?:coming|assigned|cleaning)|which cleaner|eta\b|on (?:the|their) way|running late|next (?:cleaning|visit|appointment)|what(?:'s| is) included|does (?:it|the (?:clean|cleaning|service)) include|is .* included|what do you clean|confirm (?:my|our|the) (?:cleaning|visit|appointment))\b/i;
-const BILLING = /\b(invoice|bill(?:ed|ing)?\b|receipt|balance|how much (?:do|did) (?:i|we) owe|amount due|payment|pay (?:my|the|online|link)|paid|charge(?:d)?|deposit|refund|credit card|card on file|statement)\b/i;
+const APPOINTMENT = /\b(when (?:are|is|will) (?:you|the cleaner|someone|they|my|our)|what time|(?:is|has) (?:my|our|the) (?:cleaning|visit|appointment|service)\b.*\b(?:confirmed|booked|scheduled|still on)|(?:are|is) (?:you|they|we) (?:still )?(?:coming|on for)|who(?:'s| is) (?:coming|assigned|cleaning)|which cleaner|eta\b|on (?:the|their) way|running late|next (?:cleaning|visit|appointment)|what(?:'s| is) included|does (?:it|the (?:clean|cleaning|service)) include|is .* included|what do you clean|(?:is|are) (?:someone|anyone|anybody|somebody|you(?: guys)?|(?:the|my|our) (?:crew|team|cleaners?)) (?:still )?coming|(?:you'?re|you are|they'?re) still coming|will (?:you|they|\w+) be (?:the one )?coming|confirm (?:my|our|the) (?:cleaning|visit|appointment))\b/i;
+const BILLING = /\b(invoice|bill(?:ed|ing)?\b|receipt|balance|how much (?:do|did) (?:i|we) owe|amount due|payment|pay (?:my|the|online|link)|paid|charge(?:d)?|deposit|refund|credit card|card on file|statement|overcharg\w*|charging|how (?:do|can|should) (?:i|we) pay|send (?:me |us )?(?:the|a) (?:pay(?:ment)? )?link)\b/i;
 const PREFERENCE = /\b(fragrance|scent(?:ed)?|unscented|perfume|bleach|products?|allerg\w*|chemicals?|eco|green products|shoes|pets?|dog|cat|don'?t (?:clean|touch|vacuum|mop|move|use|go in)|(?:please )?(?:skip|avoid|leave) the\b|focus on|extra attention|please (?:also )?make sure|prefer(?:ence)?|instead of the usual|do not (?:clean|touch|use|go in))\b/i;
 const ACCESS = /\b(gate code|door code|garage code|lock ?box|lockbox|key ?(?:pad|code|safe)|alarm (?:code)?|access code|entry code|code (?:is|changed|to)|new code|the key (?:is|will be)|hidden key|spare key|key under)\b/i;
 const EXTRA = /\b(add (?:on|an?|the)?|also (?:clean|do)|inside (?:the )?(?:oven|fridge|refrigerator|cabinets|windows)|(?:interior )?windows|laundry|fold(?:ing)? (?:the )?laundry|change (?:the )?(?:sheets|linens|bed)|extra (?:hour|room|service)|deep clean (?:the|this time))\b/i;
 const NEW_SERVICE = /\b(quote|estimate|another (?:property|house|home|location|office|unit)|second (?:property|home|house|location)|my (?:office|business|rental|airbnb)|move[- ]?out|move[- ]?in|post[- ]?construction|commercial|how much (?:would|does|is) (?:it|a)|new (?:service|location))\b/i;
-const COMPLAINT = /\b(missed|didn'?t (?:clean|do|get|vacuum|mop|dust|wipe|empty|make|touch)|(?:not|never|wasn'?t|weren'?t|was not|were not|hasn'?t been|haven'?t been) (?:clean|cleaned|done|wiped|vacuumed|mopped|dusted|emptied|made|touched|scrubbed)|still (?:looks |is |was )?dirty|dirty|forgot|unhappy|disappointed|not happy|poor (?:job|work)|terrible|awful|complain\w*|streak\w*|left (?:a mess|it dirty)|not (?:up to|good enough))\b/i;
+const COMPLAINT = /\b(missed|didn'?t (?:clean|do|get|vacuum|mop|dust|wipe|empty|make|touch|show|come)|(?:nobody|no one|no-one) (?:came|showed|turned up|told (?:me|us)|called)|said (?:you|they)(?:[\u2019']d| would| were going to) (?:come|be) back|never (?:came|come|showed|turned up|arrived|finished)|(?:come|came|coming) back (?:and|to) (?:finish|fix|redo)|(?:want|need) (?:someone|somebody|them) to come back|(?:wasn'?t|weren'?t|was not|were not) (?:very |really |that )?(?:good|great)|untouched|(?:was|were|got) skipped|(?:asked|told) (?:you|them|for)\b.*\b(?:skip|skipped|leave|left|not)\b.*\banyway|(?:not|never|wasn'?t|weren'?t|was not|were not|hasn'?t been|haven'?t been) (?:(?:really|actually|even|properly|very|fully) )?(?:clean|cleaned|done|wiped|vacuumed|mopped|dusted|emptied|made|touched|scrubbed)|still (?:looks |is |was )?dirty|dirty|forgot|unhappy|disappointed|not happy|poor (?:job|work)|terrible|awful|complain\w*|streak\w*|left (?:a mess|it dirty)|not (?:up to|good enough))\b/i;
 
 const SCOPE_ONE = /\b(just (?:this|for this|that|friday|monday|tuesday|wednesday|thursday|saturday|sunday|next)|this (?:time|once|week|visit|friday|monday|tuesday|wednesday|thursday|saturday|sunday) only|only (?:this|for this|that|on friday|on monday|tomorrow|today|next)|for (?:this|that|tomorrow'?s?|friday'?s?|monday'?s?|tuesday'?s?|wednesday'?s?|thursday'?s?|saturday'?s?|sunday'?s?) (?:visit|cleaning|clean|appointment)|one[- ]time)\b/i;
 const SCOPE_ALL = /\b(from now on|going forward|every (?:time|visit|cleaning)|all (?:future )?(?:visits|cleanings)|always|permanently|each (?:time|visit)|in (?:the )?future|ongoing)\b/i;
@@ -140,6 +141,15 @@ function daysIn(text: string, now: number, timezone: string): { day: string; wee
   };
   for (const match of lower.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/g)) dated(Number(match[1]), Number(match[2]), match[0], match.index ?? 0);
   for (const match of lower.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b/g)) dated(MONTHS.indexOf(match[1].slice(0, 3)) + 1, Number(match[2]), match[0], match.index ?? 0);
+  // "The 8th", or "28th" on its own: the next one to come.
+  const alone = /^(?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)[\s!.]*$/.exec(lower.trim());
+  for (const match of alone ? [alone] : lower.matchAll(/\b(?:on|for|to|by|until|till|before) the (\d{1,2})(?:st|nd|rd|th)\b(?! (?:floor|street|st|ave|avenue|unit|time|visit|clean))/g)) {
+    const date = Number(match[1]);
+    const [thisYear, thisMonth, thisDate] = localParts(now, timezone).day.split("-").map(Number);
+    const month = date >= thisDate ? thisMonth : (thisMonth % 12) + 1;
+    const last = new Date(Date.UTC(thisYear + (month < thisMonth ? 1 : 0), month, 0)).getUTCDate();
+    if (date <= last && !out.some((row) => Number(row.day.slice(8)) === date)) dated(month, date, `the ${match[1]}`, match.index ?? 0);
+  }
   return out.sort((a, b) => a.index - b.index);
 }
 
@@ -200,10 +210,14 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
   const out: Intent[] = [];
   const add = (category: CareCategory, ask: Ask) => out.push({ category, ask, words });
 
-  const access = ACCESS.test(clause);
+  // What another company did isn't ours to answer for.
+  const serious = seriousReason(aboutUs(clause));
+  // "The alarm wasn't set" is a serious lapse, not an entry detail.
+  const access = ACCESS.test(clause) && !(serious && !withholdAccess(clause).withheld);
   if (access) add("access", { detail: withholdAccess(clause).text.slice(0, 300), ...(scope ? { scope } : {}) });
 
-  const asked = askedFor(clause);
+  // "You came on a Friday instead of Wednesday" and "they kept rescheduling" say what went wrong. Neither asks for it.
+  const asked = askedFor(clause).replace(/\b(?:kept|keeps?|always) (?:on )?(?:reschedul\w*|cancel\w*|moving)\b/gi, " ").replace(/\b(?:came|showed up|arrived|cleaned|was|were)\b[^.?!]*\binstead of\b/gi, " ");
   const ends = END_PLAN.test(asked);
   const pause = PAUSE.test(asked);
   const skip = SKIP.test(asked);
@@ -235,19 +249,22 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
     add("appointment", { question: days[0] ? "confirmed" : "when", ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
   }
 
-  const serious = seriousReason(clause);
-  if (serious || COMPLAINT.test(clause)) add("complaint", { ...(serious ? { serious } : {}), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}), detail: clause.slice(0, 300) });
+  // "I completely forgot" is their slip.
+  const complains = COMPLAINT.test(withoutOwnSlips(aboutUs(clause)));
+  if (serious || complains) add("complaint", { ...(serious ? { serious } : {}), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}), detail: clause.slice(0, 300) });
 
   if (BILLING.test(clause) && !/\b(?:quote|estimate)\b/i.test(clause)) add("billing", {});
   if (APPOINTMENT.test(clause) && !moving && !out.some((i) => i.category === "appointment")) {
-    const question: Ask["question"] = /\bwho\b|which cleaner/i.test(clause) ? "who" : /\binclud|what do you clean/i.test(clause) ? "included" : /confirm|booked|scheduled|still on/i.test(clause) ? "confirmed" : "when";
+    const question: Ask["question"] = /\bwho\b|which cleaner/i.test(clause) || /\b[Ww]ill \p{Lu}\p{L}+ be\b/u.test(clause) ? "who" : /\binclud|what do you clean/i.test(clause) ? "included" : /confirm|booked|scheduled|still (?:on|coming)|(?:someone|anyone) coming/i.test(clause) ? "confirmed" : "when";
     add("appointment", { question, ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
   }
-  if (!access && PREFERENCE.test(clause.replace(/\bdon['’]?t move (?:it|that|us|(?:my|our|the) (?:cleaning|visit|appointment|service|time))\b/gi, " ")) && !COMPLAINT.test(clause) && !moving && !(skip && !/\bthe\b/i.test(clause))) {
+  if (!access && PREFERENCE.test(clause.replace(/\bdon['’]?t move (?:it|that|us|(?:my|our|the) (?:cleaning|visit|appointment|service|time))\b/gi, " ")) && !complains && !moving && !/\b(?:i|we) forgot to\b/i.test(clause) && !(skip && !/\bthe\b/i.test(clause))) {
     add("preference", { detail: clause.slice(0, 300), ...(scope ? { scope } : {}), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
   }
-  if (EXTRA.test(clause) && !COMPLAINT.test(clause)) add("extra", { detail: clause.slice(0, 300), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
-  if (NEW_SERVICE.test(clause) && !out.some((i) => i.category === "extra")) add("new_service", { detail: clause.slice(0, 300) });
+  if (EXTRA.test(clause) && !complains) add("extra", { detail: clause.slice(0, 300), ...(days[0] ? { target: { day: days[0].day, weekday: days[0].weekday, words: days[0].words } } : {}) });
+  // "Still coming tomorrow for the move-in clean?" is about a visit they have, and a bad move-out clean is a complaint.
+  const newWork = !out.some((i) => i.category === "extra" || i.category === "complaint") && (!out.some((i) => i.category === "appointment") || /\b(?:quote|estimate|price|how much)\b/i.test(clause));
+  if (NEW_SERVICE.test(clause) && newWork) add("new_service", { detail: clause.slice(0, 300) });
   // A preference that is really "skip the guest room" is not a skipped visit.
   if (out.some((i) => i.category === "preference") && out.some((i) => i.category === "cancellation" && i.ask.cancel === "skip_visit" && /\bskip the\b/i.test(clause))) {
     return out.filter((i) => i.category !== "cancellation");
@@ -311,7 +328,7 @@ export function readByRule(written: string, now: number, timezone: string): Read
   const changes = intents.some((intent) => intent.category === "cancellation" || intent.category === "reschedule");
   const named = daysIn(body, now, timezone)[0];
   const keeps = !changes && (declined || NEVER_MIND.test(body)) ? { declined, ...(named ? { target: { day: named.day, weekday: named.weekday, words: named.words } } : {}) } : undefined;
-  return { ...(keeps ? { keeps } : {}), intents, ack, answer: ack ? (FINE.test(body) ? { fine: true } : null) : answerIn(body, now, timezone), serious: seriousReason(body), access, areas: areasIn(body), reader: "rules" };
+  return { ...(keeps ? { keeps } : {}), intents, ack, answer: ack ? (FINE.test(body) ? { fine: true } : null) : answerIn(body, now, timezone), serious: seriousReason(aboutUs(body)), access, areas: areasIn(body), reader: "rules" };
 }
 
 /**

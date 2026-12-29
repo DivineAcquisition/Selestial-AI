@@ -574,6 +574,9 @@ async function planRefOf(ctx: Ctx, job: Doc<"jobs">) {
 
 // ── F. Complaints ───────────────────────────────────────────────────────────────────────────────
 
+/** "Your cleaner never came": there was no visit for anything to be wrong with. */
+const NOBODY_CAME = /\b(?:nobody|no one|no-one) (?:came|showed|turned up)\b|\b(?:never|didn['\u2019]?t) (?:came|come|show|showed|turn up|turned up|arrive|arrived)\b/i;
+
 async function complaint(ctx: Ctx, w: W) {
   const { request, company } = w;
   const tz = company.timezone;
@@ -615,7 +618,7 @@ async function complaint(ctx: Ctx, w: W) {
   });
   if (serious) await ctx.db.insert("careEntries", { companyId: company._id, requestId: request._id, kind: "found", text: "A serious concern (safety, damage, theft, injury or conduct). It goes to the Owner now; Care states nothing about fault.", actor: CARE, at: w.now });
   // Acknowledged without findings, fault, refunds or a re-clean time: Quality and Retention own those.
-  const body = acknowledgmentWords(w.voice, { serious: Boolean(serious), visit: job ? visitLabel(job, null, tz, false) : null, promise, now: w.now, timezone: tz });
+  const body = acknowledgmentWords(w.voice, { serious: Boolean(serious), noShow: NOBODY_CAME.test(request.ask.detail ?? w.text), visit: job ? visitLabel(job, null, tz, false) : null, promise, now: w.now, timezone: tz });
   await step(ctx, { ...w, request: fresh }, { kind: "complaint", key: "complaint", permission: "care.complaint_intake", summary: `Acknowledge ${request.authority.name}'s concern and open the recovery case${job ? ` for the visit on ${visitLabel(job, null, tz, false)}` : ""}`, payload: { jobId: job?._id, propertyId: job?.propertyId ?? request.propertyId, text: (request.ask.detail ?? w.text).slice(0, 600), staleSafe: true }, message: { channel: request.conversation.channel, body } });
 }
 
