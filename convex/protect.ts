@@ -40,7 +40,7 @@ async function offerFor(ctx: QueryCtx | MutationCtx, invoice: Doc<"invoices">, c
   if (no) return { ok: false as const, why: no };
   const name = await customerFacingName(ctx, company);
   const now = Date.now();
-  const terms: HoldTerms = { company: name, paidNowCents: 0, capCents: owed, leadHours, startsAt: job.startsAt };
+  const terms: HoldTerms = { company: name, paidNowCents: 0, capCents: owed, leadHours, startsAt: job.startsAt, booked: true };
   const words = holdWords(terms, now);
   const policyVersion = rule?.version ?? 1;
   const quoteHash = `${invoice._id}:${invoice.revision}:${invoice.totals.totalCents}`;
@@ -68,7 +68,7 @@ export const view = protectQuery({
       visit: job ? { startsAt: job.startsAt, label: new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(job.startsAt)), status: job.status } : null,
       timezone: tz,
       money: { totalCents: invoice.totals.totalCents, paidCents: invoice.totals.paidCents - invoice.totals.refundedCents, creditCents: invoice.totals.creditedCents, leftCents: Math.max(0, invoice.totals.balanceCents) },
-      offer: offer?.ok ? { words: offer.words, hash: offer.hash, capCents: offer.capCents, leadHours: offer.leadHours, placedAt: offer.placedAt } : null,
+      offer: offer?.ok ? { words: offer.words, hash: offer.hash, capCents: offer.capCents, leadHours: offer.leadHours, placedAt: offer.placedAt, soon: offer.placedAt <= Date.now() } : null,
       noOffer: offer && !offer.ok ? offer.why : null,
       hold,
       expiresAt: link.expiresAt,

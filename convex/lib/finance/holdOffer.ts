@@ -15,6 +15,8 @@ export type HoldTerms = {
   capCents: number;
   leadHours: LeadHours;
   startsAt: number;
+  /** The visit is on the calendar already: the customer agrees on the private card page, not while booking. */
+  booked?: boolean;
   /** A plan's later visits: how often, and the most each hold may be. */
   later?: { often: string; capCents: number };
 };
@@ -22,7 +24,7 @@ export type HoldTerms = {
 export function holdWords(t: HoldTerms, now: number): string {
   const cap = dollars(t.capCents);
   const soon = holdDueAt(t.startsAt, t.leadHours, now) <= now;
-  const when = soon ? "right after this booking is confirmed, because my cleaning is less than " + `${t.leadHours} hours away` : `about ${t.leadHours} hours before my cleaning`;
+  const when = soon ? `${t.booked ? "as soon as my card is saved" : "right after this booking is confirmed"}, because my cleaning is less than ${t.leadHours} hours away` : `about ${t.leadHours} hours before my cleaning`;
   const start = t.paidNowCents > 0 ? `Pay ${dollars(t.paidNowCents)} today. I authorize ${t.company} to save my card` : `Pay nothing today. I authorize ${t.company} to save my card`;
   const later = t.later ? ` For each later visit (${t.later.often}), ${t.company} may do the same with a hold of up to ${dollars(t.later.capCents)}, about ${t.leadHours} hours before that visit.` : "";
   const retry = soon ? "If my bank doesn't approve the hold, it isn't tried again by itself." : `If my bank doesn't approve the hold, it may be tried again before the visit, ${MAX_ATTEMPTS} times in all.`;

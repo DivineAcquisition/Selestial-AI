@@ -52,7 +52,7 @@ export function ProtectPage({ token }: { token: string }) {
           <Line label="Still owed" value={usd(view.money.leftCents)} strong />
         </dl>
       </Panel>
-      <Panel>{view.hold && !view.offer ? <Existing token={token} view={view} hold={view.hold} /> : view.offer ? <Offer token={token} view={view} offer={view.offer} /> : <p className="text-sm text-muted-foreground">{view.noOffer ?? "There's nothing to do here right now."}</p>}</Panel>
+      <Panel>{view.hold && !view.offer ? <Existing token={token} view={view} hold={view.hold} /> : view.offer ? <Offer token={token} view={view} offer={view.offer} ended={view.hold} /> : <p className="text-sm text-muted-foreground">{view.noOffer ?? "There's nothing to do here right now."}</p>}</Panel>
       <p className="px-2 text-center text-xs text-muted-foreground">
         Questions? {view.company.phone ? `Call ${view.company.phone}. ` : ""}{view.company.email ? `Email ${view.company.email}.` : view.company.phone ? "" : `Contact ${view.company.name}.`} Your card is typed into Stripe&apos;s form. {view.company.name} never sees the number.
       </p>
@@ -98,7 +98,8 @@ function Existing({ token, view, hold }: { token: string; view: View; hold: NonN
   );
 }
 
-function Offer({ token, view, offer }: { token: string; view: View; offer: NonNullable<View["offer"]> }) {
+/** `ended`: what became of an earlier hold, said first. Agreeing again is a new decision, and nobody has to. */
+function Offer({ token, view, offer, ended }: { token: string; view: View; offer: NonNullable<View["offer"]>; ended: View["hold"] }) {
   const agree = useMutation(api.protect.agree);
   const returned = useMutation(api.protect.returned);
   const [ticked, setTicked] = useState(false);
@@ -127,9 +128,19 @@ function Offer({ token, view, offer }: { token: string; view: View; offer: NonNu
   };
   return (
     <div className="space-y-4">
+      {ended ? (
+        <div className="space-y-3 border-b border-border pb-4">
+          <div role="status">
+            <p className="font-semibold text-strong">{ended.title}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{ended.body}</p>
+          </div>
+          {ended.payUrl ? <a href={ended.payUrl} className={LOOK.quiet}>Pay {usd(ended.askedCents)} now instead</a> : null}
+        </div>
+      ) : null}
+      {ended ? <h2 className="font-semibold text-strong">Would you like to agree to a new hold?</h2> : null}
       <dl className="grid gap-2 text-sm">
         <Line label="Charged today" value={usd(0)} />
-        <Line label="Temporary hold" value={`Up to ${usd(offer.capCents)}, around ${day}`} strong />
+        <Line label="Temporary hold" value={`Up to ${usd(offer.capCents)}, ${offer.soon ? "once your card is saved" : `around ${day}`}`} strong />
         <Line label="Collected" value="Only after your finished visit is reviewed" />
         <Line label="If you cancel" value="The hold is released" />
       </dl>

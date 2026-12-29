@@ -19,6 +19,7 @@ export type CustomerHold = {
   method: string | null;
   words: string | null;
   action: "card" | "approve" | null;
+  actionLabel: string;
   noAction: string | null;
   canStop: boolean;
   payUrl: string | null;
@@ -138,7 +139,8 @@ export function HoldStatus({ hold, look, brand, money, formId, onFormId: setForm
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const key = useRef<string | null>(null);
-  const settled = form?.status === "done" || !hold.action;
+  // An open form stays until it is finished, whatever the hold says meanwhile.
+  const settled = form !== undefined && (form?.status === "done" || (!hold.action && form?.status !== "open"));
   // Back from the bank's own page: Stripe is asked now, once.
   const back = useRef(false);
   useEffect(() => {
@@ -157,7 +159,6 @@ export function HoldStatus({ hold, look, brand, money, formId, onFormId: setForm
     key.current = null;
     setFormId(answer.formId);
   };
-  const actionWords = hold.action === "approve" ? "Approve the hold" : "Use another card";
   return (
     <section aria-label="Card hold" className="space-y-3">
       <div role="status" aria-live="polite">
@@ -170,7 +171,7 @@ export function HoldStatus({ hold, look, brand, money, formId, onFormId: setForm
         <CardForm form={form} look={look} brand={brand} label={form?.kind === "approve" ? "Approve the hold" : "Save this card"} onReturned={() => returned(formId)} onAgain={() => { setFormId(null); void begin(); }} />
       ) : hold.action ? (
         <button type="button" disabled={busy} onClick={() => void begin()} className={hold.kind === "attention" ? look.button : look.quiet}>
-          {busy ? "Opening…" : actionWords}
+          {busy ? "Opening…" : hold.actionLabel}
         </button>
       ) : null}
       {hold.payUrl ? (

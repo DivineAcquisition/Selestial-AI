@@ -54,7 +54,7 @@ export function ProtectionPanel({ policies, on, holds, provider, testMode, forms
           {holds.why} {holds.code === "not_connected" ? <Link href="/app/finance/setup" className="font-medium text-brand-300 hover:underline">Open payment setup</Link> : null}
         </Notice>
       )}
-      {firstTime && holds.ready ? <Notice tone="info" title="Protected Booking is recommended for a new business">Look it over and change what you like. It only starts once you press Save rules.</Notice> : null}
+      {firstTime && holds.ready ? <Notice tone="info" title="Protected Booking is recommended for a new business">Look it over and change what you like. It only starts once you press Save booking rules.</Notice> : null}
       <SelectionCards
         type="single"
         compact

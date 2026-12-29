@@ -265,6 +265,8 @@ describe("T06: when the bank says no", () => {
     expect(again.formId).toBe(opened.formId);
     await b.soon();
     expect((await b.hold())!.state).toBe("authorizing");
+    // The page goes on offering it, after a reload too, and doesn't say the bank is deciding.
+    expect((await see(b.t, b.token)).confirmation.hold).toMatchObject({ kind: "attention", title: "Approve the temporary hold", action: "approve", actionLabel: "Approve the hold" });
     await b.to(Date.now() + 40 * 60_000);
     expect(await b.hold()).toMatchObject({ state: "action_required", attempts: 2 });
     expect(stripe.holdBooks().reserved).toEqual([]);

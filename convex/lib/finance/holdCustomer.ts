@@ -23,6 +23,17 @@ function canDo(hold: Doc<"paymentHolds">, now: number, job: Doc<"jobs"> | null):
   return holdDueAt(hold.visitStartsAt, hold.leadHours, 0) <= now ? "approve" : "card";
 }
 
+/** The approval form the customer has open for the request that is under way, if that is what it waits for. */
+async function openApproval(ctx: Ctx, hold: Doc<"paymentHolds">): Promise<Doc<"cardForms"> | null> {
+  if (!hold.operationId) return null;
+  const form = await ctx.db
+    .query("cardForms")
+    .withIndex("by_hold", (q) => q.eq("holdId", hold._id))
+    .order("desc")
+    .first();
+  return form?.status === "open" && form.operationId === hold.operationId ? form : null;
+}
+
 export async function customerHold(ctx: Ctx, invoice: Doc<"invoices">) {
   const hold = await holdForInvoice(ctx, invoice);
   if (!hold) return null;
@@ -48,17 +59,21 @@ export async function customerHold(ctx: Ctx, invoice: Doc<"invoices">) {
     reconciliation_required: { kind: "checking", title: "Checking with your bank", body: "We're confirming what your bank answered. Please don't pay again: nothing is charged twice." },
     not_needed: { kind: "ended", title: "No hold is needed", body: "Nothing was held on your card." },
   };
-  const action = canDo(hold, now, f.job);
+  // Their own form to approve it is still open, here or after a reload: it is theirs to finish, not the bank's to answer yet.
+  const open = await openApproval(ctx, hold);
+  const action = open ? ("approve" as const) : canDo(hold, now, f.job);
   const token = !invoice.protection && amountRequested(invoice) > 0 ? await payToken(invoice) : null;
   return {
     id: hold._id,
     state: hold.state,
-    ...WORDS[hold.state],
+    ...(open ? { kind: "attention" as const, title: "Approve the temporary hold", body: `Finish it in the secure form. Nothing is charged, and your visit is still booked.` } : WORDS[hold.state]),
     heldCents: RESERVED.has(hold.state) ? (hold.capturableCents ?? 0) : 0,
     method: hold.methodLabel ?? null,
     words: f.authorization?.words ?? null,
     agreedAt: f.authorization?.grantedAt ?? null,
     action,
+    /** A card the bank refused is replaced; a hold the bank asked them about is approved. The form takes either card. */
+    actionLabel: open || (action === "approve" && hold.refusal === "authentication") ? "Approve the hold" : "Use another card",
     /** Nothing can be updated here any more, and what to do instead. */
     noAction: action || !["action_required", "failed"].includes(hold.state) ? null : `The card can't be changed here any more. ${token ? "You can pay with the link below, or contact" : "Please contact"} ${company}.`,
     canStop: f.authorization?.status === "active" && !["captured", "capture_pending"].includes(hold.state) && f.job?.status !== "cancelled",
@@ -78,14 +93,8 @@ export async function openHoldForm(ctx: MutationCtx, invoice: Doc<"invoices">, c
   const authorization = hold ? await ctx.db.get(hold.authorizationId) : null;
   const job = hold ? await ctx.db.get(hold.jobId) : null;
   // Two tabs: the form that is already open is the one to finish.
-  if (hold?.operationId) {
-    const open = await ctx.db
-      .query("cardForms")
-      .withIndex("by_hold", (q) => q.eq("holdId", hold._id))
-      .order("desc")
-      .first();
-    if (open?.status === "open" && open.operationId === hold.operationId) return open._id;
-  }
+  const open = hold ? await openApproval(ctx, hold) : null;
+  if (open) return open._id;
   const action = hold ? canDo(hold, Date.now(), job) : null;
   if (!hold || !authorization?.hold || authorization.status !== "active" || !action) throw userError("There's nothing to change on this card right now. Reload the page to see where it stands.");
   return action === "approve" ? openApproveForm(ctx, hold, authorization, clientKey) : openSaveForm(ctx, { authorization, clientKey, holdId: hold._id });

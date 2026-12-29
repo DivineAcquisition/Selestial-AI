@@ -104,11 +104,25 @@ export async function world(): Promise<World> {
         if (message.type() === "error" && !/Failed to load resource|ERR_|WebSocket|\[CONVEX|Failed to load Stripe|<link rel=preload>/.test(message.text())) problems.push(`console at ${new URL(page.url()).pathname}: ${message.text().slice(0, 300)}`);
       });
     });
-    await context.exposeBinding("__bank", async (_source, asked: { clientSecret: string; account: string; returnUrl: string }) => {
+    await context.exposeBinding("__bank", async (_source, asked: { setup?: boolean; clientSecret: string; account: string; returnUrl: string }) => {
+      if (asked.setup) {
+        const setup = [...stripe.state.holds.setups.values()].find((row) => row.client_secret === asked.clientSecret);
+        if (!setup || setup.account !== asked.account) return { error: { type: "invalid_request_error", message: "No such card form on this account." } };
+        if (setup.status !== "requires_payment_method") return { error: { type: "invalid_request_error", message: "This card form is finished." } };
+        bank.confirmed.push({ account: asked.account, returnUrl: asked.returnUrl, intent: setup.id });
+        if (bank.answer === "declined") return { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } };
+        stripe.saveCard(setup.id);
+        return bank.answer === "lost" ? { error: { type: "api_connection_error", message: "The connection dropped." } } : { setupIntent: { id: setup.id, status: "succeeded" } };
+      }
       const intent = [...stripe.state.intents.values()].find((row) => row.client_secret === asked.clientSecret);
       if (!intent || intent.account !== asked.account) return { error: { type: "invalid_request_error", message: "No such payment on this account." } };
       bank.confirmed.push({ account: asked.account, returnUrl: asked.returnUrl, intent: intent.id });
       if (intent.status === "canceled") return { error: { type: "invalid_request_error", message: "This payment was canceled." } };
+      // A hold their bank wants them to approve: approved, it is held and not paid.
+      if (intent.manual) {
+        stripe.approveHold(intent.id, bank.answer !== "declined");
+        return bank.answer === "declined" ? { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } } : { paymentIntent: { id: intent.id, status: "requires_capture" } };
+      }
       if (bank.answer === "declined") {
         stripe.settle(intent.id, "declined");
         return { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } };

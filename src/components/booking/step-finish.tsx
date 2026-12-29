@@ -413,7 +413,7 @@ function HoldTerms() {
         <div className="space-y-2">
           <p className="text-xs text-[color:var(--bk-muted-text)]">{company.name} asks for this hold to book online. Rather not? Send your booking as a request and agree another way to pay with them. Nothing is charged.</p>
           <button type="button" disabled={busy} className="bk-btn-outline h-11 w-full text-sm" onClick={() => void act(() => actions.arrangePayment(true))}>
-            Arrange payment with {company.name}
+            Arrange another way to pay
           </button>
         </div>
       )}

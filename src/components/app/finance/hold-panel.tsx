@@ -97,8 +97,12 @@ export function HoldPanel({ detail, hold }: { detail: Detail; hold: Hold }) {
                 act(async () => {
                   if (step === "collect") return (await collect({ companyId, invoiceId: detail.id })).ok ? "Stripe is being asked to collect it. This updates by itself." : hold.next;
                   if (step === "release") return (await release({ companyId, holdId: hold.id, reason: reason.trim(), askByLink: byLink })).state === "release_pending" ? "Stripe is being asked to release it. This updates by itself." : "No hold will be placed.";
-                  if (step === "ask_by_link") return void (await ask({ companyId, holdId: hold.id })) ?? "The pay link asks for the balance now. Send it from below.";
-                  return void (await goAhead({ companyId, holdId: hold.id, reason: reason.trim() })) ?? "Written down. The visit stays as it is.";
+                  if (step === "ask_by_link") {
+                    await ask({ companyId, holdId: hold.id });
+                    return "The pay link asks for the balance now. Send it from below.";
+                  }
+                  await goAhead({ companyId, holdId: hold.id, reason: reason.trim() });
+                  return "Written down. The visit stays as it is.";
                 })
               }
             >

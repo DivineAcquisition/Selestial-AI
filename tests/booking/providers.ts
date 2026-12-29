@@ -37,6 +37,7 @@ window.Stripe = function (key, options) {
   const nothing = async () => ({});
   return {
     elements, createToken: nothing, createPaymentMethod: nothing, confirmCardPayment: nothing, _registerWrapper() {}, registerAppInfo() {},
+    confirmSetup: ({ elements: form, confirmParams }) => window.__bank({ setup: true, clientSecret: form.clientSecret, key, account: options && options.stripeAccount, returnUrl: confirmParams && confirmParams.return_url }),
     confirmPayment: ({ elements: form, confirmParams }) => window.__bank({ clientSecret: form.clientSecret, key, account: options && options.stripeAccount, returnUrl: confirmParams && confirmParams.return_url }),
   };
 };`;
