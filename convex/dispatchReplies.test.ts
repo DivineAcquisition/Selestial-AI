@@ -124,4 +124,56 @@ describe("Dispatch: reading a cleaner's text back", () => {
     expect(await read("no thanks", [offer])).toMatchObject({ intent: "decline_offer", clear: true });
     expect(await read("how much does it pay?", [offer])).toMatchObject({ intent: "other", clear: false });
   });
+
+  const JOB: ReplyOption = { ref: "V1", kind: "job", when: "Tue, Mar 2 at 10:00 AM", day: "today", service: "standard", area: "Austin", state: "Not checked in yet." };
+  const said = (body: string, option: ReplyOption = JOB) => rulesReplyModel.read({ text: body, options: [option] });
+
+  it.each([
+    "My kid is sick but I'll still be there",
+    "The client is sick, should I still go?",
+    "I can't make it before 10",
+    "I can\u2019t go in, nobody is answering the door",
+    "Maria can't make it, I'll do it alone",
+    "I might not be able to make it",
+    "If I can't make it I'll let you know",
+    "can't make it tomorrow",
+    "I can't work Friday",
+    "I'm sick of this traffic",
+    "Is there an emergency number?",
+    "I can't do it without the key",
+  ])("never takes a cleaner off the visit, and asks a person, for \"%s\"", async (body) => {
+    expect(await said(body)).toMatchObject({ clear: false });
+  });
+
+  it.each(["I can't make it today", "so sorry I can't make it today, my kid is sick", "Sorry can't come", "I won't be able to make it", "I'm not able to come", "I\u2019m sick", "calling in sick today", "I have a family emergency", "I can't make it Tuesday"])("still reads \"%s\" as not coming", async (body) => {
+    expect(await said(body)).toMatchObject({ intent: "cannot_attend", clear: true });
+  });
+
+  it("reads tomorrow against a visit tomorrow", async () => {
+    expect(await said("can't make it tomorrow", { ...JOB, day: "tomorrow" })).toMatchObject({ intent: "cannot_attend", clear: true });
+    expect(await said("can't make it today", { ...JOB, day: "tomorrow" })).toMatchObject({ clear: false });
+  });
+
+  it.each([
+    ["Running 20 min late, my kid is sick", 20],
+    ["running late, 1 hour 30 minutes", 90],
+    ["stuck in traffic, 10-15 min", 15],
+    ["on my way, be there in 25 minutes", 25],
+  ])("reads \"%s\" as %i minutes late", async (body, minutes) => {
+    expect(await said(body)).toMatchObject({ intent: "running_late", etaMinutes: minutes, clear: true });
+  });
+
+  it.each(["The client says she's running 30 minutes late", "I won't be late, 10 min away", "On my way, be there 15 min early", "Last job ran 45 min behind, be there in 20 min", "running late, an hour and 20 minutes", "I'll be 30 min late tomorrow"])("records no delay, and asks a person, for \"%s\"", async (body) => {
+    expect(await said(body)).toMatchObject({ clear: false });
+  });
+
+  it("tells the reader which visit is today and which is tomorrow", async () => {
+    process.env.DISPATCH_MODEL = "mock";
+    const s = await setup();
+    await accepted(s);
+    vi.setSystemTime(JOB_START - 24 * HOUR);
+    await text(s, PHONES.Lena, "can't make it tomorrow");
+    await flush(s.t);
+    expect(mockReply.seen.at(-1)!.options.map((option) => option.day)).toEqual(["tomorrow"]);
+  });
 });
