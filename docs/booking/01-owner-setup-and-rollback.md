@@ -46,7 +46,7 @@ mode, on a connected account:
 ## Turning it off
 
 - **One company:** turn the switch off in Booking rules. New customers stop seeing it at once.
-- **Every company:** add the names to `BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`, `credits`, `referrals`).
+- **Every company:** add the names to `BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`, `credits`, `referrals`, `holds`).
 - **What was already bought carries on.** Paid bookings are confirmed, even when the payment arrives after the switch. Plans keep their
   visits and are paused or ended in Clients. Finished work is still invoiced. Credit already used stays used.
 - **Going back to the site before this:** promote the older site and leave the backend as it is, the usual way

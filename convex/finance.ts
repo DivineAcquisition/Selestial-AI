@@ -23,7 +23,7 @@ import { findings, type FindingInput } from "./lib/finance/findings";
 import { capabilityOn } from "./lib/booking/capabilities";
 import { settingsRow as bookingSettingsRow } from "./lib/booking/settings";
 import { holdForInvoice, holdsReady, look } from "./lib/finance/holds";
-import { invoiceHold } from "./lib/finance/holdStaff";
+import { HOLD_HISTORY, invoiceHold } from "./lib/finance/holdStaff";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
@@ -413,6 +413,7 @@ export const overview = ownerQuery({
 const FINANCE_EVENT = /^(?:(?:invoice|payment|payment_hold|refund|credit|stripe|square|finance_settings|collection|team_payment|tip)\.|expense\.(?:recorded|filed_by_rule|edited|voided|repaid|imported)$)/;
 
 const EVENT_WORDS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(HOLD_HISTORY).map(([name, words]) => [`payment_hold.${name}`, words])),
   "invoice.created": "Draft invoice created",
   "invoice.issued": "Invoice issued",
   "invoice.shared": "Pay link shared",

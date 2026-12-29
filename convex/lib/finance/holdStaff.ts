@@ -10,7 +10,8 @@ import { badgeOf, isProtected, RESERVED } from "./holdRules";
 import { factsOf, holdForInvoice, holdForJob, permittedActions } from "./holds";
 import { whyNotYet } from "./savedCard";
 
-const HISTORY: Record<string, string> = {
+/** What happened to a hold, by the name of its event. */
+export const HOLD_HISTORY: Record<string, string> = {
   scheduled: "Hold scheduled",
   authorizing: "Asked the bank for the hold",
   authorized: "Held on the card",
@@ -75,7 +76,7 @@ export async function invoiceHold(ctx: QueryCtx & MemberAccess, invoice: Doc<"in
     goAhead: hold.goAhead ? { at: hold.goAhead.at, reason: hold.goAhead.reason, risk: hold.goAhead.risk } : null,
     // Collecting is offered once the server would do it, never as a button that can only refuse.
     actions: (hold.operationId ? (["check"] as const).slice() : permittedActions(hold)).filter((action) => action !== "collect" || !notYet),
-    history: events.map((event) => ({ id: event._id, at: event.at, title: HISTORY[event.type.replace("payment_hold.", "")] ?? "Updated", detail: typeof event.data?.reason === "string" ? event.data.reason : null, amountCents: typeof event.data?.amountCents === "number" ? event.data.amountCents : null })),
+    history: events.map((event) => ({ id: event._id, at: event.at, title: HOLD_HISTORY[event.type.replace("payment_hold.", "")] ?? "Updated", detail: typeof event.data?.reason === "string" ? event.data.reason : null, amountCents: typeof event.data?.amountCents === "number" ? event.data.amountCents : null })),
   };
 }
 

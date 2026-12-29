@@ -81,18 +81,31 @@ async function toReview(page: Page, c: BookingCompany, i: number) {
   await page.getByLabel("Price breakdown").first().waitFor();
 }
 
+/**
+ * Ticking the box replaces the open card form with one for the new terms. Whoever pressed Pay in that moment is charged nothing
+ * (the server asks whether the form is still the one) and, like a person, presses it on the new one.
+ */
+async function pay(page: Page) {
+  const done = page.getByText("Booking confirmed");
+  const press = page.getByRole("button", { name: /^Pay \$75\.00/ }).and(page.locator("button:enabled"));
+  for (let i = 0; i < 60 && !(await done.isVisible()); i += 1) {
+    await press.click({ timeout: 1_000 }).catch(() => undefined);
+    await done.waitFor({ timeout: 1_500 }).catch(() => undefined);
+  }
+  await done.waitFor();
+}
+
 /** Everybody at once. Answers with how long each waited between pressing Pay and seeing the booking confirmed. */
 async function crowd(c: BookingCompany, protect: boolean): Promise<{ pages: Page[]; waits: number[] }> {
   const waits: number[] = [];
   const pages = await Promise.all(
     Array.from({ length: CROWD }, async (_, i) => {
       const { page, context } = await w.open({ viewport: SIZES[i % SIZES.length] });
-      context.setDefaultTimeout(60_000);
+      context.setDefaultTimeout(Number(process.env.STRESS_WAIT_MS ?? 60_000));
       await toReview(page, c, i);
       if (protect) await page.getByRole("region", { name: "Card hold before your visit" }).getByRole("checkbox").click();
       await page.getByLabel("Test card").waitFor();
-      await page.getByRole("button", { name: /^Pay \$75\.00/ }).click();
-      await timed(waits, () => page.getByText("Booking confirmed").waitFor());
+      await timed(waits, () => pay(page));
       return page;
     }),
   );
@@ -108,9 +121,12 @@ describe("a crowd", () => {
 
     const all = await records(w.t, held.companyId);
     const holds = await w.t.run((ctx) => ctx.db.query("paymentHolds").collect());
-    expect([all.jobs.length, all.invoices.length, holds.length]).toEqual([CROWD, CROWD, CROWD]);
+    // Ticking the box closed the invoice behind the first card form. Those took nothing; one live invoice each is left.
+    const live = all.invoices.filter((i) => i.status !== "void");
+    expect(all.invoices.filter((i) => i.status === "void" && i.totals.paidCents !== 0)).toEqual([]);
+    expect([all.jobs.length, live.length, holds.length]).toEqual([CROWD, CROWD, CROWD]);
     expect(new Set(holds.map((h) => h.jobId)).size).toBe(CROWD);
-    expect(all.invoices.map((i) => [i.totals.totalCents, i.totals.paidCents])).toEqual(Array.from({ length: CROWD }, () => [30000, 7500]));
+    expect(live.map((i) => [i.totals.totalCents, i.totals.paidCents])).toEqual(Array.from({ length: CROWD }, () => [30000, 7500]));
 
     // Every hold comes due in the same ten minutes.
     const lag = performance.now();
@@ -143,7 +159,7 @@ describe("a crowd", () => {
     }
     await expect.poll(async () => (await states()).filter((s) => s !== "captured"), { timeout: 30_000 }).toEqual([]);
     expect(w.stripe.holdBooks(account)).toEqual({ reserved: [], taken: Array.from({ length: CROWD }, () => 22500), released: 0 });
-    expect((await records(w.t, held.companyId)).invoices.map((i) => [i.status, i.totals.paidCents, i.totals.balanceCents])).toEqual(Array.from({ length: CROWD }, () => ["paid", 30000, 0]));
+    expect((await records(w.t, held.companyId)).invoices.filter((i) => i.status !== "void").map((i) => [i.status, i.totals.paidCents, i.totals.balanceCents])).toEqual(Array.from({ length: CROWD }, () => ["paid", 30000, 0]));
     for (const page of pages) await expect.poll(() => page.getByRole("region", { name: "Card hold", exact: true }).innerText(), { timeout: 30_000 }).toMatch(/Collected/i);
 
     console.log([

@@ -21,6 +21,7 @@ import { dispatchPolicy } from "./lib/dispatch/policy";
 import { forVisit } from "./lib/dispatch/residential";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { coverKey } from "./lib/dispatch/workflow";
+import { holdForJob } from "./lib/finance/holds";
 import { isManager, isOwner } from "./lib/roles";
 import type { Agent } from "./lib/statuses";
 import { liveTaskByKey } from "./lib/taskState";
@@ -217,7 +218,8 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
     // Codes, keys and alarms are for Owners and Managers (and the assigned crew, on their own job page).
     { label: "Access instructions", value: !property?.accessInstructions ? "None recorded" : isManager(ctx.role) ? property.accessInstructions : "On file. Owners and Managers can see it.", ref: null, missing: !property?.accessInstructions },
     { label: "Price", value: price ?? "No price set", ref: null, missing: !price },
-    { label: "Payment", value: "Payments are not connected yet", ref: null, missing: true },
+    // A visit with a card hold says how its payment stands in its own part of the record (visitPayment.forJob).
+    ...((await holdForJob(ctx, job)) ? [] : [{ label: "Payment", value: "Payments are not connected yet", ref: null, missing: true }]),
     { label: "Conversation", value: "On the client's Conversations tab", ref: null },
   ];
 

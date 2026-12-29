@@ -270,6 +270,15 @@ describe("T16: Dispatch on the day", () => {
   });
 });
 
+describe("agents", () => {
+  it("have no way to agree to a hold, place one, collect it or let it go", () => {
+    const sources = import.meta.glob(["./agents/**/*.ts", "./lib/agents/**/*.ts", "./lib/chat/**/*.ts", "./chat*.ts", "./agentChat.ts", "./mcp*.ts", "!./**/*.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(Object.keys(sources).length).toBeGreaterThan(20);
+    const reaches = Object.entries(sources).filter(([, text]) => /paymentHolds|holdOperations|cardForms|api\.protect|internal\.protect|agreeHold|openHold\b|financeAutopay|lib\/finance\/holds"/.test(text)).map(([file]) => file);
+    expect(reaches).toEqual([]);
+  });
+});
+
 describe("ten companies, a thousand bookings", () => {
   it("holds and collects each one for its own company, to the cent, and reports how long the work took here", async () => {
     const b = await bookProtected(stripe);
