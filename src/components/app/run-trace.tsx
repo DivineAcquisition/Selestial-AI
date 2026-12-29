@@ -6,7 +6,7 @@ import type { RunStep } from "../../../convex/lib/dispatch/run";
 const LOOK: Record<RunStep["state"], { ring: string; text: string; word: string }> = {
   done: { ring: "border-success/50 bg-success/10 text-success", text: "text-strong", word: "Done" },
   waiting: { ring: "border-info/50 bg-info/10 text-info", text: "text-strong", word: "Waiting on an answer" },
-  needs_you: { ring: "border-warning/60 bg-warning/15 text-warning", text: "text-strong", word: "Waiting on you" },
+  needs_you: { ring: "border-brand-500/60 bg-brand-500/14 text-state-selected-ink", text: "text-strong", word: "Waiting on you" },
   blocked: { ring: "border-destructive/50 bg-destructive/10 text-destructive", text: "text-strong", word: "Stopped here" },
   todo: { ring: "border-dashed border-border bg-background text-muted-foreground", text: "text-muted-foreground", word: "Not reached" },
 };
@@ -16,7 +16,7 @@ function Mark({ state, index }: { state: RunStep["state"]; index: number }) {
   return (
     <span className={cn("relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border text-2xs font-semibold tabular-nums", LOOK[state].ring)} aria-label={LOOK[state].word}>
       {state === "done" ? <Check className="size-3.5" aria-hidden /> : state === "waiting" ? <Hourglass className="size-3.5" aria-hidden /> : state === "needs_you" ? <Hand className="size-3.5" aria-hidden /> : state === "blocked" ? <X className="size-3.5" aria-hidden /> : index + 1}
-      {live ? <span className={cn("live-pulse absolute -inset-1 -z-10 rounded-full", state === "needs_you" ? "bg-warning/25" : "bg-info/25")} aria-hidden /> : null}
+      {live ? <span className={cn("live-pulse absolute -inset-1 -z-10 rounded-full", state === "needs_you" ? "bg-brand-500/25" : "bg-info/25")} aria-hidden /> : null}
     </span>
   );
 }

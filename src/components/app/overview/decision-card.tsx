@@ -88,7 +88,7 @@ export function DecisionCard({
             <span className="block">{decision.department} · waiting on you</span>
           </span>
         </span>
-        <Badge variant={due.late ? "error" : due.soon ? "warning" : "outline"} size="sm">
+        <Badge variant={due.late ? "error" : "outline"} size="sm" className={due.soon && !due.late ? "border-brand-500/25 bg-brand-500/14 text-state-selected-ink" : undefined}>
           <Clock aria-hidden />
           {due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}
         </Badge>

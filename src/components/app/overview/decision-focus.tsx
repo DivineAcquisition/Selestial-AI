@@ -77,7 +77,7 @@ function Focus({ decision, now, timezone, busy, error, onApprove, onSkip, onOpen
   const point = decision.recommended ?? firstSentence(decision.situation);
   return (
     <article data-decision={decision.ref.id} className="live-enter grid justify-items-center px-4 pt-6 pb-5 text-center sm:px-8 sm:pt-8 sm:pb-7">
-      <Badge variant={due.late ? "error" : due.soon ? "warning" : "outline"} size="sm">
+      <Badge variant={due.late ? "error" : "outline"} size="sm" className={due.soon && !due.late ? "border-brand-500/25 bg-brand-500/14 text-state-selected-ink" : undefined}>
         <Clock aria-hidden />
         {due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}
       </Badge>

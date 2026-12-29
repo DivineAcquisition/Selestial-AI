@@ -36,7 +36,8 @@ export { current, linked } from "@/components/app/nav-row";
 
 const BADGE: Record<Badge["kind"], { icon: LucideIcon; tone: string; word: string }> = {
   urgent: { icon: SirenIcon, tone: "bg-status-danger-soft text-status-danger", word: "Urgent" },
-  decision: { icon: Hand, tone: "bg-status-warning-soft text-status-warning", word: "Needs your decision" },
+  // Violet, with an edge so it still reads as a badge on the chosen row, which is violet too.
+  decision: { icon: Hand, tone: "bg-brand-500/14 text-state-selected-ink ring-1 ring-brand-500/25 ring-inset", word: "Needs your decision" },
   attention: { icon: CircleDashed, tone: "bg-status-info-soft text-status-info", word: "To look at" },
   working: { icon: LightningIcon, tone: "bg-surface-secondary text-fg-secondary", word: "In progress" },
 };

@@ -11,4 +11,5 @@ the Pipeline. The pieces are in `src/components/app/glass.ts`.
 
 On Approvals (`approvals/desk.tsx`), the Sales home's tickets (`sales/look.tsx`, `paint="glass"`) and the Pipeline (`sales/stage-columns.tsx`).
 `Mark`, the initials Sales draws, is also used by Retention and Marketing, so those initials are violet too.
-The menu's "for you" badges and the agents' portraits keep their colors.
+"Needs your decision" is violet everywhere it is a badge or a dot: the menu's "3 to decide" and "1 for you", open or collapsed, the dot on an
+agent's portrait, Home's "3 things need you" and the deadline on its decisions, and a step waiting on you. An urgent badge stays red. The portraits keep their own colors.
