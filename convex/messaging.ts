@@ -1136,38 +1136,54 @@ async function backToUnconfirmed(ctx: MutationCtx, message: Doc<"messages">, pro
 /** Run on a schedule: a send that started and never settled is marked unconfirmed and handed on. */
 export const sweepStuck = internalMutation({
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<number> => {
     const stuck = await ctx.db
       .query("messages")
       .withIndex("by_status_attempted", (q) => q.eq("status", "sending").lt("attemptedAt", Date.now() - STUCK_AFTER))
       .take(100);
-    for (const message of stuck) {
-      const problem = "The send was started and never finished, so it is not known whether the message went. It was not sent again.";
-      // A check with the provider that itself never answered is over: clearing it lets Selestial or a person check again.
-      await ctx.db.patch(message._id, { status: "unconfirmed", problem, reconcile: undefined });
-      // Not known whether the provider took it: the hold stays until it is reconciled, and is released uncharged if it never is.
-      const charge = await ctx.db
-        .query("messagingCharges")
-        .withIndex("by_message", (q) => q.eq("messageId", message._id))
-        .first();
-      if (charge) await markPending(ctx, charge._id);
-      await logStep(ctx, message, { type: "message.unconfirmed", data: { purpose: message.purpose } });
-      // A Quo text is checked against Quo's own message list (convex/quoSend.ts), never sent again blindly.
-      if (message.provider === "quo") await ctx.scheduler.runAfter(0, internal.quoSend.reconcile, { messageId: message._id });
-      // A HighLevel text likewise, against its HighLevel conversation (convex/highlevelSend.ts).
-      if (message.provider === "highlevel") await ctx.scheduler.runAfter(0, internal.highlevelSend.reconcile, { messageId: message._id });
-      if (message.purpose === "member_notice") {
-        await onNotice(ctx, message._id);
-        continue;
+    for (const { _id: messageId } of stuck) {
+      try {
+        await ctx.runMutation(internal.messaging.settleStuck, { messageId });
+      } catch {
+        // One message's trouble stays its own: tried again in a step of its own, where its error is seen, and every other
+        // company's messages are still settled.
+        await ctx.scheduler.runAfter(0, internal.messaging.settleStuck, { messageId });
       }
-      if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
-      else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "unconfirmed", problem });
-      else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "unconfirmed", problem });
-      else if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "unconfirmed", problem });
-      else if (!message.invoiceId && !message.bookingSessionId && !message.salesLinks && message.purpose !== "earnings_statement") await afterMessageFailed(ctx, { ...message, status: "unconfirmed", problem });
-    else if (message.opportunityId) await afterSalesMessage(ctx, { ...message, status: "unconfirmed", problem });
     }
     return stuck.length;
+  },
+});
+
+/** One send that started and never finished: marked unconfirmed, and what was waiting on it goes on. */
+export const settleStuck = internalMutation({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args): Promise<void> => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || message.status !== "sending" || (message.attemptedAt ?? 0) >= Date.now() - STUCK_AFTER) return;
+    const problem = "The send was started and never finished, so it is not known whether the message went. It was not sent again.";
+    // A check with the provider that itself never answered is over: clearing it lets Selestial or a person check again.
+    await ctx.db.patch(message._id, { status: "unconfirmed", problem, reconcile: undefined });
+    // Not known whether the provider took it: the hold stays until it is reconciled, and is released uncharged if it never is.
+    const charge = await ctx.db
+      .query("messagingCharges")
+      .withIndex("by_message", (q) => q.eq("messageId", message._id))
+      .first();
+    if (charge) await markPending(ctx, charge._id);
+    await logStep(ctx, message, { type: "message.unconfirmed", data: { purpose: message.purpose } });
+    // A Quo text is checked against Quo's own message list (convex/quoSend.ts), never sent again blindly.
+    if (message.provider === "quo") await ctx.scheduler.runAfter(0, internal.quoSend.reconcile, { messageId: message._id });
+    // A HighLevel text likewise, against its HighLevel conversation (convex/highlevelSend.ts).
+    if (message.provider === "highlevel") await ctx.scheduler.runAfter(0, internal.highlevelSend.reconcile, { messageId: message._id });
+    if (message.purpose === "member_notice") {
+      await onNotice(ctx, message._id);
+      return;
+    }
+    if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
+    else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "unconfirmed", problem });
+    else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "unconfirmed", problem });
+    else if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "unconfirmed", problem });
+    else if (!message.invoiceId && !message.bookingSessionId && !message.salesLinks && message.purpose !== "earnings_statement") await afterMessageFailed(ctx, { ...message, status: "unconfirmed", problem });
+    else if (message.opportunityId) await afterSalesMessage(ctx, { ...message, status: "unconfirmed", problem });
   },
 });
 

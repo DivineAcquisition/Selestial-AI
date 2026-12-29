@@ -22,6 +22,12 @@ vi.mock("./lib/dispatch/workflow", async (original) => {
   return { ...real, afterExpiry: async (...args: Parameters<typeof real.afterExpiry>) => { if (args[1].companyId === broken.companyId) throw new Error("A record this needs is missing."); return real.afterExpiry(...args); } };
 });
 
+// The same for what follows a text whose send never finished.
+vi.mock("./lib/dispatch/delivery", async (original) => {
+  const real = await original<typeof import("./lib/dispatch/delivery")>();
+  return { ...real, afterMessageFailed: async (...args: Parameters<typeof real.afterMessageFailed>) => { if (args[1].companyId === broken.companyId) throw new Error("A record this needs is missing."); return real.afterMessageFailed(...args); } };
+});
+
 describe("approvals nobody decided in time", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -71,6 +77,32 @@ const rows = <N extends TableNames>(t: T, table: N, count: number, make: (i: num
   });
 /** The rows a sweep has just asked to be worked on, by the step it asked for. */
 const asked = (t: T, step: string) => t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === step).map((row) => row.args[0] as Record<string, unknown>));
+
+describe("sends that never finished", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    broken.companyId = null;
+  });
+
+  it("are settled for every other company when what follows one company's can't be done", async () => {
+    const t = start();
+    const [first, second] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
+    const send = async (companyId: Id<"companies">, dedupeKey: string) => (await rows(t, "messages", 1, () => ({ companyId, purpose: "missed_call_reply", channel: "sms", to: "+15125550100", body: "Sorry we missed you.", status: "sending", attempts: 1, attemptedAt: NOW - HOUR, dedupeKey, queuedAt: NOW - HOUR }) as never))[0]!;
+    const [stuck, other] = [await send(first.companyId, "a"), await send(second.companyId, "b")];
+    broken.companyId = first.companyId;
+    await t.mutation(internal.messaging.sweepStuck, {});
+    const status = async (id: Id<"messages">) => (await t.run((ctx) => ctx.db.get(id)))!.status;
+    expect([await status(stuck), await status(other)]).toEqual(["sending", "unconfirmed"]);
+    // Once what it needs is right again, the next run settles it.
+    broken.companyId = null;
+    await t.mutation(internal.messaging.sweepStuck, {});
+    expect(await status(stuck)).toBe("unconfirmed");
+  });
+});
 
 describe("a scheduled job reaches what is behind rows that keep their place in its list", () => {
   beforeEach(() => {
