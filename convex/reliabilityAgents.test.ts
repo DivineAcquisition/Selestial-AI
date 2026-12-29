@@ -19,6 +19,7 @@ import type { MutationCtx } from "./_generated/server";
 import { mockAgentLLM, resetMockAgentLLM } from "./agents/runtime/providers/mock";
 import { enqueueAgentRun } from "./agents/runtime/runs";
 import { load, SALES } from "./lib/sales/agentOpportunity";
+import { raiseSignal } from "./lib/retention/signals";
 import { priceOpportunity, saveAgentQuote } from "./lib/sales/agentQuotes";
 import { templateOf } from "./lib/workflows/custom/templates";
 import type { Definition } from "./lib/workflows/custom/types";
@@ -323,5 +324,43 @@ describe("a message a company's own workflow prepared about a visit", { timeout:
     await s.move();
     await until(s.t, WEDNESDAY_10 + 2 * MINUTE);
     expect(s.told().join()).not.toContain("Wed, Mar 3");
+  });
+});
+
+describe("a client a company's own workflow has worked with many times", { timeout: 30_000 }, () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it("isn't checked in with twice at once, however many times it has been worked before", async () => {
+    const s = await careSetup();
+    const w = studio(s);
+    await w.enable();
+    await s.allow("retention.request_feedback");
+    const template = templateOf("reengage");
+    if (template?.status !== "ready") throw new Error("no template");
+    const again = { ...template.definition, settings: { ...template.definition.settings, again: true, stopWhen: [] } } as Definition;
+    const workflowId = await w.live("Check in with quiet clients", again);
+    vi.setSystemTime(WEDNESDAY_10);
+    const signal = async (key: string) => {
+      await s.t.run((ctx) => raiseSignal(ctx as never, { companyId: s.companyId, kind: "plan_missing_visit", key, basis: "fact", customerId: s.place.customerId, segment: "residential_recurring", what: "Their weekly plan has no visit booked.", source: { table: "customers", id: s.place.customerId, label: "Dana" }, occurredAt: Date.now(), suggestedAction: "Check in." }));
+      await flush(s.t);
+    };
+    await signal("test:first");
+    const [first] = await w.runs();
+    expect(first.status).toBe("active");
+    // A year of finished check-ins came before the one under way.
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(first.id as Id<"customWorkflowRuns">))!;
+      await ctx.db.delete(_id);
+      for (let i = 0; i < 60; i += 1) await ctx.db.insert("customWorkflowRuns", { ...row, key: `old:${i}`, status: "completed", nextAt: undefined, pending: undefined, endedAt: Date.now() });
+      await ctx.db.insert("customWorkflowRuns", row);
+      expect(_creationTime).toBeGreaterThan(0);
+    });
+    await signal("test:second");
+    const open = await s.t.run(async (ctx) => (await ctx.db.query("customWorkflowRuns").collect()).filter((row) => row.workflowId === workflowId && row.status === "active"));
+    expect(open).toHaveLength(1);
   });
 });
