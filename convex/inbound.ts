@@ -288,7 +288,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       await withdrawChannel(ctx, { companyId, recipient: asRecipient(person), channel: "sms", source: "text_reply", recordedBy: byRecipient, stopKeyword: true, evidence: "Asked in their own words to stop texts.", actor: SYSTEM, at });
     }
     await reviewTask(ctx, companyId, from, people, suppression);
-    await salesOptedOut(ctx, companyId, people);
+    await salesOptedOut(ctx, companyId, people, args.body);
     await file("opt_out", (await liveTaskByKey(ctx, companyId, `consent.review:${from}`))?._id);
     return { kind, replied: false };
   }
