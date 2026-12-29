@@ -75,6 +75,7 @@ import { objectiveTables } from "./lib/objectives/schema";
 import { researchTables } from "./lib/research/schema";
 import { mcpTables } from "./lib/mcp/schema";
 import { providerTables } from "./lib/providers/schema";
+import { releaseTables } from "./lib/releases/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { customWorkflowTables } from "./lib/workflows/custom/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
@@ -1731,6 +1732,8 @@ export default defineSchema({
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─
   ...tutorialTables,
   ...docsTables,
+  // ── Release notes: product news, its approvals and its delivery (convex/lib/releases/schema.ts) ─
+  ...releaseTables,
   ...searchVisibilityTables,
   ...formVerificationTables,
   // ── Operations: incidents, their history, and when each monitoring check last ran (convex/lib/operations) ─

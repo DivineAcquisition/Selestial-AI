@@ -14,7 +14,8 @@
     "test:e2e:auth": "node tests/e2e/auth.mjs",
     "test:journeys": "vitest run --config tests/journey/vitest.config.ts",
     "test:load": "k6 run tests/load/public.k6.js",
-    "learning:eval": "node scripts/learning-eval.mjs"
+    "learning:eval": "node scripts/learning-eval.mjs",
+    "release:notes": "node scripts/release-notes.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

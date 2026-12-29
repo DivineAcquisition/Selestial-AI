@@ -39,7 +39,7 @@ export function NoticeUnsubscribe() {
   return (
     <Frame title={`Stop ${info.label.toLowerCase()} emails?`}>
       <p>{info.about}</p>
-      <p>This is only for {info.company}. Everything stays visible in Selestial.</p>
+      <p>{"everywhere" in info ? "This stops them for every company you use Selestial with. Notices about your account still come." : `This is only for ${info.company}. Everything stays visible in Selestial.`}</p>
       <button
         type="button"
         disabled={state === "busy"}

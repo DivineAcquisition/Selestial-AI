@@ -14,7 +14,7 @@ import { useNavOwner } from "@/components/app/nav-owner";
 import { agentPortrait } from "@/components/app/agent";
 import { LogoMark } from "@/components/brand/logo";
 import { heading, MARK, row } from "@/components/app/nav-row";
-import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
+import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NEWS_WORDS, NewsDot, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
 import { SidebarRail } from "@/components/app/sidebar-rail";
 import { useSidebarStore } from "@/components/app/sidebar-state";
 import { Check, ChevronDown, ChevronRight } from "@/components/icons";
@@ -72,7 +72,7 @@ function Disclosure({ open, controls, label, onToggle }: { open: boolean; contro
  * A company-wide destination. One that is not built is listed and says so; it is not a link. `onOpen` makes a
  * plain click open a panel instead (Help & Support); a new-tab click still follows the link to the full page.
  */
-function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }: { item: NavItem; active: boolean; badge?: Badge | null; onNavigate?: () => void; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
+function ItemRow({ item, active, badge, news, onNavigate, onOpen, expanded, launcher }: { item: NavItem; active: boolean; badge?: Badge | null; /** A quiet dot, in words for a screen reader, when nothing on this row needs the person. */ news?: string | null; onNavigate?: () => void; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
   const Icon = ITEM_ICON[item.id];
   const palette = useCommandPalette();
   const href = hrefFor(item);
@@ -82,7 +82,7 @@ function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }
         <Icon className={cn("size-[18px]", active && "text-state-selected-ink")} aria-hidden />
       </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {href === null ? <NotBuilt /> : badge ? <span className="flex max-w-[55%] min-w-0 justify-end">{<NavBadge badge={badge} />}</span> : null}
+      {href === null ? <NotBuilt /> : badge ? <span className="flex max-w-[55%] min-w-0 justify-end">{<NavBadge badge={badge} />}</span> : news ? <NewsDot words={news} /> : null}
     </>
   );
   // Search has no page of its own; inside the workspace its row opens the command palette.
@@ -471,6 +471,7 @@ export function Sidebar({
   facts,
   onNavigate,
   helpAttention = 0,
+  helpNews = false,
   recruiterOnly = false,
   agentAccess,
 }: {
@@ -486,6 +487,8 @@ export function Sidebar({
   onNavigate?: () => void;
   /** Help & Support requests that need this person: a reply not yet read, or a question waiting on them. */
   helpAttention?: number;
+  /** What's new has a note this person hasn't been shown (help/whats-new.tsx). Shown only while nothing there needs them. */
+  helpNews?: boolean;
   /** The plan opens Recruiter alone: start on Team, and say which agents need Operate. */
   recruiterOnly?: boolean;
   /** Each agent's state from the one entitlement policy (billing.entitlements). Undefined while it loads. */
@@ -525,6 +528,7 @@ export function Sidebar({
         facts={facts}
         agentAccess={agentAccess}
         helpAttention={helpAttention}
+        helpNews={helpNews}
         scroller={scroller}
       />
     );
@@ -595,13 +599,14 @@ export function Sidebar({
                   item={item}
                   active={active.item === item.id}
                   badge={helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null}
+                  news={helpNews ? NEWS_WORDS : null}
                   onOpen={() => (help.open ? help.closeHelp() : help.openHelp())}
                   expanded={help.open}
                   launcher={help.launcher as React.Ref<HTMLAnchorElement>}
                   onNavigate={onNavigate}
                 />
               ) : (
-                <ItemRow item={item} active={active.item === item.id} badge={item.id === "help" && helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null} onNavigate={onNavigate} />
+                <ItemRow item={item} active={active.item === item.id} badge={item.id === "help" && helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null} news={item.id === "help" && helpNews ? NEWS_WORDS : null} onNavigate={onNavigate} />
               )}
             </li>
           ))}

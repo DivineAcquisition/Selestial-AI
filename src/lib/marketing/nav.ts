@@ -91,7 +91,7 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
             { href: "/using-selestial", label: "Using Selestial", description: "Guides for owners and teams, one task at a time.", icon: "guide" },
             { href: "/walkthroughs", label: "Walkthroughs", description: "Short recorded tours of the product.", icon: "video" },
             { href: "/developers", label: "Developers", description: "The API for inquiries, applications and signed webhooks.", icon: "code" },
-            { href: "/changelog", label: "What’s new", description: "Every change to the product, as it ships.", icon: "news" },
+            { href: "/updates", label: "What’s new", description: "Every change to the product, week by week.", icon: "news" },
             { href: "/using-selestial/get-help", label: "Help", description: "How to reach us and what to include.", icon: "help" },
             { href: "mailto:support@selestial.io", label: "Contact", description: "support@selestial.io", icon: "contact" },
           ],

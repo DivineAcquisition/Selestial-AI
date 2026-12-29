@@ -7,6 +7,8 @@
  * Dates: a page gets `lastModified` only when there is a real date behind it (a legal document's effective date, a
  * guide's check date). Marketing pages have none, so they carry none: a made-up date teaches crawlers to ignore it.
  */
+import { CHANGELOG } from "../../../convex/lib/docs/changelog";
+import { weeksOf } from "../../../convex/lib/docs/weeks";
 import { currentVersion, type DocumentKind } from "../../../convex/lib/trust/documents";
 import { FOUNDING_PATH, hostMap, hrefFor, type HostMap } from "../hosts";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "../marketing/agent-pages";
@@ -66,12 +68,14 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   { path: "/partners", section: "programs", title: "Selestial Partners", changeFrequency: "monthly", priority: 0.5 },
 ];
 
-/** The documentation's own front pages; each published guide is added from the published list. */
+/** The documentation's own front pages and the weekly updates; each published guide is added from the published list. */
 export const DOCS_HOMES: readonly PublicPage[] = [
   { path: "/using-selestial", section: "docs", title: "Using Selestial", changeFrequency: "weekly", priority: 0.6 },
   { path: "/developers", section: "docs", title: "Developers", changeFrequency: "weekly", priority: 0.6 },
   { path: "/walkthroughs", section: "docs", title: "Walkthroughs", changeFrequency: "weekly", priority: 0.5 },
-  { path: "/changelog", section: "docs", title: "What's new", changeFrequency: "weekly", priority: 0.5 },
+  { path: "/changelog", section: "docs", title: "Changelog", changeFrequency: "weekly", priority: 0.5 },
+  { path: "/updates", section: "docs", title: "Updates, week by week", changeFrequency: "weekly", priority: 0.6, lastModified: weeksOf(CHANGELOG)[0]?.entries.map((entry) => entry.date).sort().at(-1) },
+  ...weeksOf(CHANGELOG).map((week): PublicPage => ({ path: `/updates/${week.week}`, section: "docs", title: `Updates, ${week.words}`, changeFrequency: "monthly", priority: 0.4, lastModified: week.entries.map((entry) => entry.date).sort().at(-1) })),
 ];
 
 /**

@@ -58,7 +58,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
   const go = (next: HelpView) => {
     if (next.name === "request") return router.push(`/app/help/requests/${next.id}`);
     if (next.name === "home") return choose("answers");
-    const nextTab: HelpTab = next.name === "report" ? "report" : next.name === "requests" ? "requests" : next.name === "health" ? "health" : "answers";
+    const nextTab: HelpTab = next.name === "report" ? "report" : next.name === "requests" ? "requests" : next.name === "health" ? "health" : next.name === "updates" ? "updates" : "answers";
     setTab(nextTab);
     setView(next);
     router.replace(nextTab === "answers" ? "/app/help" : `/app/help?tab=${nextTab}`, { scroll: false });
@@ -121,6 +121,7 @@ function viewFor(tab: HelpTab, area?: string): HelpView {
   if (tab === "report") return { name: "report", ...(isArea(area) ? { area } : {}) };
   if (tab === "requests") return { name: "requests" };
   if (tab === "health") return { name: "health" };
+  if (tab === "updates") return { name: "updates" };
   return { name: "answers" };
 }
 

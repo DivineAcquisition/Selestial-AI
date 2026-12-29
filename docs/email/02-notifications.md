@@ -92,6 +92,11 @@ Where a suppression lands:
 - **No unsubscribe on essential notices.** Security and account notices never carry the link or the
   headers, and the endpoint refuses them.
 
+**Product news** is the one kind here that isn't a `messages` row: it is written to a person, not to one of their companies
+(docs/releases/00-runbook.md). It uses the same category switch, address blocks, link and one-click door. Its token is signed for
+its own row, and stops the category in every company the address is in. A spam report on it does the same, and does not block
+the address: a payment notice still has to arrive. A bounce blocks the address as usual.
+
 ## Also fixed here
 
 - A sign-in code is never held, or retried, without its code. It is marked not sent with a reason

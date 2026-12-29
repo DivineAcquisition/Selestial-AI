@@ -55,7 +55,8 @@ export function HqShell({ me, children }: { me: StaffMe; children: React.ReactNo
   const [jump, setJump] = useState(false);
   const toggleJump = useCallback(() => setJump((open) => !open), []);
   useJumpKey(toggleJump);
-  const status = useQuery(api.growthSettings.status, allowed ? {} : "skip");
+  // Sales messages and product news are stopped apart: the sales switch isn't drawn where it would seem to stop the news.
+  const status = useQuery(api.growthSettings.status, allowed && pathname.startsWith(HQ_HOME) ? {} : "skip");
   const groups = useMemo(() => (allowed ? navFor(me) : []), [allowed, me]);
   const item = allowed ? activeHqItem(pathname) : null;
   const group = item ? groupOfHqItem(item) : undefined;
@@ -145,7 +146,7 @@ function HqSidebar({ me, groups, pathname, onNavigate }: { me: StaffMe; groups: 
           <LogoMark className="size-7 shrink-0" />
           <span className="min-w-0">
             <span className="block text-sm leading-snug font-semibold text-strong">Selestial HQ</span>
-            <span className="block text-2xs text-muted-foreground">Our own sales and growth</span>
+            <span className="block text-2xs text-muted-foreground">Our own sales, growth and news</span>
           </span>
         </Link>
       </div>

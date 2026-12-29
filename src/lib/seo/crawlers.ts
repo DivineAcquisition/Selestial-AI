@@ -55,6 +55,9 @@ export const PRIVATE_PATHS: readonly string[] = [
   "/sales$",
   "/sales?",
   "/sales/",
+  "/releases$",
+  "/releases?",
+  "/releases/",
   // Sign-in, account creation, password reset and invitations.
   "/login",
   "/signup",

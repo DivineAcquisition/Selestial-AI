@@ -8,6 +8,7 @@ import Link from "next/link";
 import { ArrowRight, Check, CircleAlertIcon, Info } from "@/components/icons";
 import { INTEGRATIONS } from "@/lib/app/integrations";
 import { IMPORT_TEMPLATES } from "@/lib/docs/templates";
+import { formatShipped as formatDay } from "@/lib/app/shipped-day";
 import { cn } from "@/lib/utils";
 
 import { FIELD_LABELS, GUESSES, type ImportField } from "../../../convex/lib/clients/importing";
@@ -360,8 +361,4 @@ function Fact({ children, icon }: { children: React.ReactNode; icon?: "ok" | "no
 }
 
 /** "2026-12-06" as "December 6, 2026", in UTC. */
-export function formatDay(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  if (!year || !month || !day) return iso;
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-}
+export { formatDay };

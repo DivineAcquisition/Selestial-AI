@@ -5,6 +5,7 @@
  * Public:
  *   mine            this person's settings, their recent notices and whether their address is blocked
  *   setEmail        turn one category on or off for yourself
+ *   setProductNews  whether developer changes come with product news. Only major updates are emailed, so nobody is asked how often
  *   clearBlock      a person confirms their own address works again after a bounce
  *   unsubscribeInfo what the unsubscribe link in a notice would turn off (no sign-in; the token is the key)
  *   unsubscribe     turn it off, from the page's button, through Selestial's web server
@@ -24,12 +25,15 @@ import { companyMutation, companyQuery, publicQuery, serverMutation } from "./li
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { CATEGORY_INFO, EVENT_INFO, noticeCategoryValidator, noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
-import { DEFAULT_SMS_QUIET, noticeSuppression, preferenceView, preferencesOf, setEmail as storeEmail, setSms as storeSms, SMS_CATEGORIES, smsOn, SUPPRESSION_WORDS, type Via } from "./lib/notify/preferences";
+import { DEFAULT_SMS_QUIET, emailOn, noticeSuppression, preferenceView, preferencesOf, setEmail as storeEmail, setSms as storeSms, SMS_CATEGORIES, smsOn, SUPPRESSION_WORDS, type Via } from "./lib/notify/preferences";
 import { approvalAudience } from "./lib/notify/fromEvents";
 import { notifyMembers } from "./lib/notify/route";
 import { lastWeekStart } from "./lib/notify/digest";
 import { localParts } from "./lib/availability";
-import { noticeForToken } from "./lib/notify/unsubscribe";
+import { productFrequencyValidator } from "./lib/notify/schema";
+import { newsForToken, noticeForToken } from "./lib/notify/unsubscribe";
+import { developerAccessOf } from "./lib/developer/access";
+import { newsOn, stopNews } from "./lib/releases/receipts";
 import { roleOf } from "./lib/roles";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
@@ -48,6 +52,8 @@ export const mine = companyQuery({
       blocked: block ? { reason: block.reason, words: SUPPRESSION_WORDS[block.reason], at: block.at } : null,
       categories: preferenceView(row, ctx.role).map((category) => ({ ...category, text: smsOn(row, category.category), textable: SMS_CATEGORIES.includes(category.category) })),
       textQuiet: row?.smsQuiet ?? DEFAULT_SMS_QUIET,
+      // Developer changes are offered to the Owner of a company with developer access: nobody else could act on one.
+      productNews: { frequency: row?.productNews?.frequency ?? ("major" as const), developers: row?.productNews?.developers ?? false, developersOffered: ctx.role === "owner" && (await developerAccessOf(ctx, ctx.companyId))?.status === "granted" },
       recent: recent.map((m) => ({
         id: m._id,
         event: m.notice?.event ?? null,
@@ -69,6 +75,20 @@ export const setEmail = companyMutation({
     if (result.refused) throw userError(result.refused, "not_allowed");
     if (result.changed) await recordEvent(ctx, { companyId: ctx.companyId, type: "notifications.changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "members", id: ctx.member._id }, data: { category: args.category, on: args.on, via: "settings" } });
     return { changed: result.changed };
+  },
+});
+
+/** How often product news comes, for someone who has it on. It never turns it on: that is the category's own switch. */
+export const setProductNews = companyMutation({
+  args: { frequency: productFrequencyValidator, developers: v.boolean() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const row = await preferencesOf(ctx, ctx.companyId, ctx.member._id);
+    if (!row || !emailOn(row, "product", ctx.role)) throw userError("Turn on Product news first.");
+    if (row.productNews?.frequency === args.frequency && row.productNews.developers === args.developers) return null;
+    await ctx.db.patch(row._id, { productNews: { frequency: args.frequency, developers: args.developers, at: now }, updatedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "notifications.changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "members", id: ctx.member._id }, data: { category: "product", frequency: args.frequency, developers: args.developers, via: "settings" } });
+    return null;
   },
 });
 
@@ -126,6 +146,9 @@ async function unsubscribeTarget(ctx: QueryCtx | MutationCtx, token: string) {
 export const unsubscribeInfo = publicQuery({
   args: { token: v.string() },
   handler: async (ctx, args) => {
+    const news = await newsForToken(ctx, args.token);
+    // Product news is written to a person, not to one of their companies, so it stops for all of them.
+    if (news) return { company: "Selestial", label: CATEGORY_INFO.product.label, about: CATEGORY_INFO.product.about, off: !(await newsOn(ctx, news.address)), locked: false, everywhere: true as const };
     const target = await unsubscribeTarget(ctx, args.token);
     if (!target) return null;
     const { category, role, member, company } = target;
@@ -136,6 +159,13 @@ export const unsubscribeInfo = publicQuery({
 });
 
 async function turnOff(ctx: MutationCtx, token: string, via: Via): Promise<{ ok: true } | { ok: false; why: string }> {
+  const news = await newsForToken(ctx, token);
+  if (news) {
+    const now = Date.now();
+    await stopNews(ctx, news.address, via, now);
+    if (news.unsubscribedAt === undefined) await ctx.db.patch(news._id, { unsubscribedAt: now });
+    return { ok: true };
+  }
   const target = await unsubscribeTarget(ctx, token);
   if (!target) return { ok: false, why: "This unsubscribe link isn't valid. You can change notifications in Selestial's settings." };
   if (!CATEGORY_INFO[target.category].unsubscribable) return { ok: false, why: "Security and account notices can't be turned off." };

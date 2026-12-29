@@ -2156,6 +2156,8 @@ const { checkSupport } = await import("./check-support.mjs");
 await checkSupport({ check, base, shots });
 const { checkSupportEmail } = await import("./check-support-email.mjs");
 await checkSupportEmail({ check, base, shots });
+const { checkReleases } = await import("./check-releases.mjs");
+await checkReleases({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));
