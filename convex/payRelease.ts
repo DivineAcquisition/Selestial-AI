@@ -69,6 +69,13 @@ async function loadEarnings(ctx: Ctx, fromStart: number, toEnd: number) {
       .order("desc")
       .take(600)),
   );
+  // A tip that came late for a job after the period is listed too, for its own period.
+  const after = await ctx.db
+    .query("earnings")
+    .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("jobStartsAt", toEnd))
+    .order("desc")
+    .take(500);
+  out.push(...after.filter((e) => owedOn(e).lateTipCents > 0));
   return out;
 }
 

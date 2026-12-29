@@ -18,6 +18,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
 import { requireFinance } from "./lib/finance/authority";
+import { readOnce } from "./lib/readOnce";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { localDateKey, settingsOf, settingsRow, startOfLocalDate } from "./lib/finance/settings";
 import { TEAM_PAY_METHODS, teamPayMethodValidator, type TeamPayMethod } from "./lib/finance/schema";
@@ -98,6 +99,12 @@ async function earningRow(ctx: QueryCtx, earning: Doc<"earnings">, timezone: str
   };
 }
 
+/** What is counted in each state, and how many of those the list shows at once. */
+const COUNTED = 1500;
+const SHOWN = 500;
+/** The most jobs one payment covers. */
+const PER_PAYMENT = 200;
+
 const FILTERS = ["review", "approved", "started", "paid", "all"] as const;
 const filterValidator = v.union(...FILTERS.map((f) => v.literal(f)));
 const IN_FILTER: Record<(typeof FILTERS)[number], readonly Doc<"earnings">["status"][]> = {
@@ -107,10 +114,6 @@ const IN_FILTER: Record<(typeof FILTERS)[number], readonly Doc<"earnings">["stat
   paid: ["paid"],
   all: ["calculated", "needs_review", "approved", "payment_started", "paid"],
 };
-
-/** How much of each state is added up, and how much of it is listed. What is owed is the whole of it, not of the list. */
-const ADDED_UP = 1500;
-const LISTED = 400;
 
 /** The Team Pay tab: earnings by state, what is owed to whom, and the counts behind each filter. */
 export const overview = ownerQuery({
@@ -127,12 +130,15 @@ export const overview = ownerQuery({
           .query("earnings")
           .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? since : 0))
           .order("desc")
-          .take(ADDED_UP),
+          .take(COUNTED),
       );
     }
+    // Everything is counted; the newest are listed. One call may look up only so many records.
+    const once = readOnce(ctx);
     const cache = new Map<string, Doc<"cleaners"> | null>();
     const rows = [];
-    for (const status of IN_FILTER[args.filter]) for (const earning of (byStatus.get(status) ?? []).slice(0, LISTED)) rows.push(await earningRow(ctx, earning, tz, cache));
+    const listed = IN_FILTER[args.filter].flatMap((status) => byStatus.get(status) ?? []).sort((a, b) => b.jobStartsAt - a.jobStartsAt);
+    for (const earning of listed.slice(0, SHOWN)) rows.push(await earningRow(once, earning, tz, cache));
     rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.cleaner.localeCompare(b.cleaner)));
     const sum = (list: Doc<"earnings">[] | undefined, f: (e: Doc<"earnings">) => number) => (list ?? []).reduce((s, e) => s + f(e), 0);
     const review = [...(byStatus.get("calculated") ?? []), ...(byStatus.get("needs_review") ?? [])];
@@ -151,7 +157,7 @@ export const overview = ownerQuery({
       const owed = owedOn(e);
       const cents = owed.jobCents + owed.lateTipCents;
       if (!cents) continue;
-      const name = cache.get(e.cleanerId)?.name ?? (await ctx.db.get(e.cleanerId))?.name ?? "Cleaner";
+      const name = (await once.db.get(e.cleanerId))?.name ?? "Cleaner";
       const row = owedBy.get(e.cleanerId) ?? { cleanerId: e.cleanerId, cleaner: name, cents: 0, count: 0 };
       row.cents += cents;
       row.count += 1;
@@ -431,7 +437,7 @@ export const approveMany = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "approve_earnings");
     // "Approve all" sends every job the page lists.
-    if (args.items.length > LISTED) throw userError(`Approve up to ${LISTED} at a time.`);
+    if (args.items.length > SHOWN) throw userError(`Approve up to ${SHOWN} at a time.`);
     const results = [];
     for (const item of args.items) results.push({ earningId: item.earningId, ...(await approveOne(ctx, item.earningId, item.bindsTo)) });
     return { results, approved: results.filter((r) => r.ok).length };
@@ -454,9 +460,6 @@ export const unapprove = ownerMutation({
 
 // ── Paying, outside Selestial, recorded here ─────────────────────────────────────────────────────
 
-/** As many jobs as one cleaner's own list shows (`cleaner`), so everything they are owed fits in one payment. */
-const JOBS_IN_A_PAYMENT = 200;
-
 async function paymentFacts(earnings: Doc<"earnings">[]) {
   return { list: earnings.map((e) => `${e._id}:${e.status}:${e.approved?.totalCents ?? ""}:${e.tipCents}:${e.tipsPaidCents ?? 0}`).join(","), count: earnings.length };
 }
@@ -470,7 +473,7 @@ export const paymentPreview = ownerQuery({
     const earnings = [];
     for (const id of args.earningIds) earnings.push(await owned(ctx, id));
     const parts = earnings.map((e) => ({ earning: e, owed: owedOn(e) }));
-    const blocked = earnings.length > JOBS_IN_A_PAYMENT ? `Record up to ${JOBS_IN_A_PAYMENT} jobs in one payment.` : earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
+    const blocked = earnings.length > PER_PAYMENT ? `One payment covers up to ${PER_PAYMENT} jobs. Record the rest as another payment.` : earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
     const total = parts.reduce((s, p) => s + p.owed.jobCents + p.owed.lateTipCents, 0);
     return {
       blocked,
@@ -514,7 +517,7 @@ export const recordPayment = ownerMutation({
     if (!TEAM_PAY_METHODS.includes(args.method)) throw userError("Choose how you paid.");
     const cleaner = await owned(ctx, args.cleanerId);
     if (!args.earningIds.length) throw userError("Choose the jobs this payment is for.");
-    if (args.earningIds.length > JOBS_IN_A_PAYMENT) throw userError(`Record up to ${JOBS_IN_A_PAYMENT} jobs in one payment.`);
+    if (args.earningIds.length > PER_PAYMENT) throw userError(`One payment covers up to ${PER_PAYMENT} jobs. Record the rest as another payment.`);
     // One job once: listed twice, it was recorded as a payment of twice its amount (platform review P4-017).
     if (new Set(args.earningIds).size !== args.earningIds.length) throw userError("A job is listed twice. Choose each job once.");
     const earnings = [];

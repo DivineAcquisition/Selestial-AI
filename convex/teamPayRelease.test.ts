@@ -45,8 +45,8 @@ async function payMethod(t: T, companyId: Id<"companies">, cleanerId: Id<"cleane
 }
 
 /** Journey 6: $350 and $230 approved and verified, $120 approved but its pay method isn't verified. */
-async function setup() {
-  const t = start();
+async function setup(limits = false) {
+  const t = start(limits);
   const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
   const ownerId = (await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!._id))!;
   const c1 = await dispatchCleaner(as, companyId, "Ana Lopez");
@@ -76,6 +76,41 @@ async function release(s: S, cleanerIds: Id<"cleaners">[], route: "outside" | "t
 
 const paymentsOf = (s: S) => s.t.run((ctx) => ctx.db.query("teamPayments").collect());
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+
+/** Copies of Ana's job from the week, each with its pay in this state, for whoever and whenever. */
+async function copies(s: S, cleanerId: Id<"cleaners">, count: number, status: "calculated" | "needs_review" | "approved" | "payment_started" | "paid", at: (i: number) => number, extra: { tipCents?: number; tipsPaidCents?: number } = {}) {
+  const without = <R extends { _id: unknown; _creationTime: unknown }>({ _id, _creationTime, ...rest }: R) => (void [_id, _creationTime], rest);
+  for (let from = 0; from < count; from += 250)
+    await s.t.run(async (ctx) => {
+      const like = (await ctx.db.query("earnings").withIndex("by_company_cleaner", (q) => q.eq("companyId", s.companyId).eq("cleanerId", s.c1)).first())!;
+      const job = without((await ctx.db.get(like.jobId))!);
+      for (let i = from; i < Math.min(from + 250, count); i += 1) {
+        const jobId = await ctx.db.insert("jobs", { ...job, startsAt: at(i), endsAt: at(i) + 2 * HOUR });
+        await ctx.db.insert("earnings", { ...without(like), jobId, cleanerId, status, jobStartsAt: at(i), totalCents: 1000, approved: { ...like.approved!, totalCents: 1000 }, ...extra });
+      }
+    });
+}
+
+describe("what Team Pay reads at once", () => {
+  it.each(["review", "all"] as const)("opens under Convex's limits with thousands of jobs waiting to be reviewed and paid: %s", async (filter) => {
+    const s = await setup(true);
+    for (const status of ["calculated", "needs_review"] as const) await copies(s, s.c1, 500, status, (i) => JOB - i * 60_000);
+    for (const status of ["approved", "payment_started"] as const) await copies(s, s.c2, 1490, status, (i) => JOB - i * 60_000);
+    // Paid, with a tip that came after.
+    await copies(s, s.c2, 1490, "paid", (i) => JOB - i * 60_000, { tipCents: 700, tipsPaidCents: 0 });
+    const team = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter });
+    // Ana's, Ben's and Cam's jobs from the week were approved before.
+    expect(team.counts).toMatchObject({ review: 1000, approved: 1493, started: 1490, paid: 1490 });
+    expect(team.owed.find((row) => row.cleanerId === s.c2)).toMatchObject({ cleaner: "Ben Ortiz", cents: 23000 + 1490 * 1000 + 1490 * 700 });
+  }, 60_000);
+
+  it("lists a tip that came late for a job after the period, and says why it isn't paid with it", async () => {
+    const s = await setup();
+    await copies(s, s.c2, 1, "paid", () => JOB + 7 * 24 * HOUR - HOUR, { tipCents: 700, tipsPaidCents: 0 });
+    const items = (await s.view()).contractors.find((row) => row.cleanerId === s.c2)!.items;
+    expect(items.map((item) => [item.date, item.owedCents, item.state, item.why])).toEqual([["2027-03-02", 23000, "ready", null], ["2027-03-09", 700, "excluded", "After this pay period."]]);
+  });
+});
 
 describe("Team Pay release", () => {
   it("journey 6: period and eligible amounts, a pause, resume without reselecting, and the reviewed total", async () => {
