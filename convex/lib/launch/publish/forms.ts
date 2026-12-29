@@ -13,7 +13,8 @@ import { defaultDefinition, KIND_LABELS, questionsFor, upgradeDefinition, type C
 import { instantBlocker } from "../../booking/logic";
 import { blockersOf, catalogOf, readiness, FIX_LINKS } from "../../booking/readiness";
 import { agreementFor, answersComplete, load, recalc, requestReason } from "../../booking/session";
-import { bookingSettingsOf, settingsRow } from "../../booking/settings";
+import { onlinePaymentState } from "../../finance/provider";
+import { bookingSettingsOf, paymentFor, settingsRow } from "../../booking/settings";
 import { canonical, neutralAnswers } from "../../services/store";
 import { stateName } from "../../usStates";
 import type { Line } from "../creative/concepts";
@@ -111,7 +112,10 @@ export async function publishForm(env: Env): Promise<Outcome> {
     if (!taken) await ctx.db.patch(page._id, { slug: SLUG[line], name: page.name === KIND_LABELS[line].label ? (line === "residential" ? "Home cleaning" : "Commercial cleaning") : page.name });
   }
   const terms = await termsFor(env, services);
-  const instant = line === "residential" && terms.complete && priced.some(Boolean);
+  // Booking online takes a deposit unless the Owner allowed paying after the visit, so it waits for card payments. Until then the page takes requests.
+  const payment = paymentFor({ mode: "instant", paymentPolicyId: page.draft.behavior.paymentPolicyId }, await bookingSettingsOf(ctx, company));
+  const payable = payment?.kind === "none" || (await onlinePaymentState(ctx, ctx.companyId)).ready;
+  const instant = line === "residential" && terms.complete && payable && priced.some(Boolean);
   const ours = page.draftSavedBy === "Selestial" || page.draftRevision <= 1;
   if (page._id === found.live?._id) how = "changed";
   const def: Definition = structuredClone(upgradeDefinition(page.draft));
@@ -132,6 +136,7 @@ export async function publishForm(env: Env): Promise<Outcome> {
   // Never a page that books on terms nobody approved: without them it takes requests, which bind nobody.
   def.behavior.mode = line === "commercial" ? "walkthrough_request" : instant ? (ours || def.behavior.mode === "instant" ? "instant" : def.behavior.mode) : "estimate_request";
   if (def.behavior.mode !== "instant") { def.behavior.paymentPolicyId = null; def.behavior.agreementId = null; }
+  else def.behavior.paymentPolicyId ??= payment?.id ?? null;
   if (def.behavior.mode === "instant" && terms.rows.length) { def.behavior.serviceAgreements = terms.rows; def.behavior.agreementId = null; } else delete def.behavior.serviceAgreements;
   if (ours && def.behavior.mode !== "instant") {
     // A page that takes a request says so from its first screen to its last.
@@ -153,7 +158,7 @@ export async function publishForm(env: Env): Promise<Outcome> {
   if (path) throw new Error(`The page's own test failed: ${path}`);
   return {
     state: "working", how, words: "Published. Checking that it opens from outside.", ref: { table: "bookingExperiences", id: live._id }, links: linksOf(live),
-    facts: [...factsOf(def), { label: "Services", value: services.map((row) => row.name).join(", ") }, { label: "Version", value: String(version) }, ...(line === "residential" && !terms.complete && terms.missing.length ? [{ label: "Books online when", value: `terms are reviewed for ${terms.missing.join(", ")}` }] : [])],
+    facts: [...factsOf(def), { label: "Services", value: services.map((row) => row.name).join(", ") }, { label: "Version", value: String(version) }, ...(line === "residential" && !terms.complete && terms.missing.length ? [{ label: "Books online when", value: `terms are reviewed for ${terms.missing.join(", ")}` }] : []), ...(line === "residential" && terms.complete && !payable ? [{ label: "Books online when", value: "card payments are set up in Revenue, for the deposit" }] : [])],
     live: { published: true, running: true }, watch: { kind: "page", id: live._id, until: env.now + 10 * 60_000 },
     undo: [...(item.undo ?? []), { how: before === null ? "made" : "changed", table: "bookingExperiences", id: live._id, before: { publishedVersion: before, status: page.status } }],
     log: { what: "published", words: `${live.name} is live at version ${version}.` },

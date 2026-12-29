@@ -30,6 +30,7 @@ import { optionalEmail, optionalText, text } from "./lib/text";
 import { addressValidator } from "./schema";
 import { locateIfNeeded } from "./lib/locate";
 import { cleanAddress } from "./properties";
+import { customerNumberChanged } from "./lib/compliance/permissions";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 
 type Ctx = QueryCtx & MemberAccess;
@@ -564,7 +565,10 @@ export const saveContact = companyMutation({
     if (becomesPrimary) {
       for (const other of contacts) if (other._id !== contactId && other.roles.includes("primary")) await ctx.db.patch(other._id, { roles: other.roles.filter((r) => r !== "primary"), updatedAt: now });
     }
-    if (roles.includes("primary")) await ctx.db.patch(customer._id, { email, phone, phoneKey: phoneKeyOf(phone), revision: (customer.revision ?? 0) + 1, updatedAt: now });
+    if (roles.includes("primary")) {
+      await ctx.db.patch(customer._id, { email, phone, phoneKey: phoneKeyOf(phone), revision: (customer.revision ?? 0) + 1, updatedAt: now });
+      await customerNumberChanged(ctx, { companyId: ctx.companyId, customerId: customer._id, before: customer.phone, after: phone, actor: byMember(ctx) });
+    }
     await recordEvent(ctx, { companyId: ctx.companyId, type: existing ? "customer.contact_updated" : "customer.contact_added", actor: byMember(ctx), subject: { table: "customers", id: customer._id }, data: { contact: fields.name, roles: roles.join(", ") } });
     await refreshClient(ctx, customer._id);
     return { contactId };

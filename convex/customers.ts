@@ -10,6 +10,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { recordStatusValidator, workKindValidator } from "./lib/statuses";
 import { userError } from "./lib/errors";
 import { optionalEmail, optionalText, text } from "./lib/text";
+import { customerNumberChanged } from "./lib/compliance/permissions";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 
 /**
@@ -97,6 +98,7 @@ export const update = companyMutation({
       ...(args.phone !== undefined ? { phone: optionalText(args.phone, "Phone", 40), phoneKey: phoneKeyOf(args.phone) } : {}),
       ...(args.preferences !== undefined ? { preferences: optionalText(args.preferences, "Preferences") } : {}),
     });
+    if (args.phone !== undefined) await customerNumberChanged(ctx, { companyId: ctx.companyId, customerId: customer._id, before: customer.phone, after: args.phone, actor: byMember(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "customer.updated", actor: byMember(ctx), subject: { table: "customers", id: customer._id } });
     await refreshClient(ctx, customer._id);
     return null;

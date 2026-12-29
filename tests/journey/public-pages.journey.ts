@@ -4,6 +4,7 @@ import type { Page } from "playwright";
 
 import { decide, items, outside, ready, approve, SERVER_KEY } from "../goLiveHarness";
 import { dispatchCleaner } from "../harness";
+import { cardPaymentsReady, publishedPayLater } from "../payLater";
 import { begin, shot, sound, type Journey } from "./journey";
 
 describe("the pages a launch opens", () => {
@@ -14,15 +15,20 @@ describe("the pages a launch opens", () => {
     vi.stubEnv("LINK_ORIGIN", "https://app.launch.test");
     vi.stubEnv("PUBLIC_FORM_SECRET", SERVER_KEY);
     vi.stubEnv("EMAIL_PROVIDER", "mock");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
+    vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_fake");
     outside();
     const owner = await ready(j.t, { subject: "owner-a" });
     await dispatchCleaner(owner.as, owner.companyId, "Ana Ruiz", { areas: ["21201"] });
+    await cardPaymentsReady(j.t, owner.companyId);
     await decide(owner, (d) => { d.authorize = { ...d.authorize, media: false, workflows: false, research: false, support: false, emails: false }; });
     await approve(owner);
     const until = Date.now() + 50_000;
     const open = async () => { const rows = await items(j.t, owner.companyId); return ["form:residential", "form:commercial", "apply:residential", "apply:commercial"].map((key) => `${key} ${rows.get(key)?.state}`); };
     while ((await open()).some((row) => !row.endsWith("done")) && Date.now() < until) await new Promise((done) => setTimeout(done, 200));
     expect((await open()).filter((row) => !row.endsWith("done"))).toEqual([]);
+    // These journeys are about the pages. Paying has its own (tests/booking), so this Owner lets customers pay after the visit.
+    await publishedPayLater(j.t, owner.companyId);
   }, 90_000);
   afterEach(async () => {
     vi.unstubAllGlobals();

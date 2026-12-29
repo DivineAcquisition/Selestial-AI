@@ -14,7 +14,7 @@ import type { MemberAccess } from "../builders";
 import { createWorker } from "../cleaners/enroll";
 import { cleanerCommitments } from "../cleaners/schedule";
 import { refreshClient } from "../clients/directory";
-import { addSuppression } from "../compliance/permissions";
+import { addSuppression, customerNumberChanged } from "../compliance/permissions";
 import { type Actor } from "../events";
 import { quote } from "../services/engine";
 import { visitScope } from "../services/operations";
@@ -264,6 +264,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     if (fields.includes("category") && category) patch.kind = kinds(category).customer;
     const now = Date.now();
     await ctx.db.patch(existing._id, { ...patch, revision: (existing.revision ?? 0) + 1, updatedAt: now });
+    if (fields.includes("phone")) await customerNumberChanged(ctx, { companyId: ctx.companyId, customerId: existing._id, before: existing.phone, after: phone, actor });
     if (address) {
       const list = await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", existing._id)).take(100);
       if (!list.some((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values))) {

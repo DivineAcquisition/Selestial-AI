@@ -14,6 +14,7 @@ import type { Id } from "./_generated/dataModel";
 import { type Definition } from "./lib/booking/definition";
 import { setStripeTransportForTests, signForTests } from "./lib/finance/stripe";
 import { blankSpec, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 const SECRET = "public-form-secret-for-tests-0123456789";
 const WEBHOOK_SECRET = "whsec_booking_tests";
@@ -73,7 +74,7 @@ const RULES = (patch: Record<string, unknown> = {}) => ({
   handle: "alpha-clean",
   profile: { displayName: "Alpha Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", website: "alpha.example", brandColor: "#1f6feb", accentColor: "#8e5bff" },
   scheduling: { mode: "capacity" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
-  paymentPolicies: [] as { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[],
+  paymentPolicies: [PAY_LATER] as { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[],
   agreements: [],
   ...patch,
 });
@@ -105,6 +106,7 @@ async function setup(options: { kind?: "residential" | "commercial" | "short_ter
   for (let i = 0; i < (options.cleaners ?? 1); i += 1) await dispatchCleaner(as, companyId, `Cleaner ${i + 1}`);
   await saveRules(as, companyId);
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: options.kind ?? "residential", name: "Home cleaning" });
+  await choosePayLater(t, experienceId);
   return { t, as, companyId, serviceKey, experienceId };
 }
 

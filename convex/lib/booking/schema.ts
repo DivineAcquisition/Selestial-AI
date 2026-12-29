@@ -81,7 +81,7 @@ export const bookingSettingsFields = {
     holdMinutes: v.number(),
     /** Arrival window when the service has none. */
     defaultWindowMinutes: v.number(),
-    /** With no ready cleaner who has said when they work, the company's opening hours can still be booked, one visit at a time: held, paid and confirmed like any open time, and staffed afterwards. Absent: such a booking is a request and takes no money. */
+    /** With no ready cleaner who has said when they work, the company's opening hours can still be booked, one visit at a time: held, paid and confirmed like any open time, and staffed afterwards. On unless this is false (lib/booking/settings.ts opensHours); then such a booking is a request and takes no money. */
     payForPreferred: v.optional(v.boolean()),
   }),
   paymentPolicies: v.array(paymentPolicyValidator),

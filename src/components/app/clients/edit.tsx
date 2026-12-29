@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { Notice } from "@/components/app/services/shared";
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
@@ -167,6 +168,10 @@ export function ContactForm({ customerId, contact, properties, onDone }: { custo
   const [roles, setRoles] = useState<string[]>(contact?.roles ?? []);
   const [sites, setSites] = useState<string[]>(contact?.propertyIds ?? []);
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  // The main contact's number is the one texts go to. A yes to texts is for one number, so a new one ends it.
+  const consent = useQuery(api.consent.forRecipient, roles.includes("primary") ? { companyId, recipient: { kind: "customer", id: customerId } } : "skip");
+  const digits = (phone: string | null | undefined) => (phone ?? "").replace(/\D/g, "").slice(-10);
+  const endsTexts = Boolean(consent?.recipient.phone && digits(form.phone) !== digits(consent.recipient.phone) && consent.permissions.some((row) => row.channel === "sms" && row.status === "granted"));
   return (
     <form
       className="grid gap-3"
@@ -192,6 +197,11 @@ export function ContactForm({ customerId, contact, properties, onDone }: { custo
           <PhoneInput value={form.phone} onChange={(text) => set("phone")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} />
         </Field>
       </div>
+      {endsTexts ? (
+        <Notice tone="warning" title="They'll need to agree to texts again">
+          They agreed to texts on their old number. Once you save, texts to them stop until they agree on the new one. Only record a new yes if they gave you one.
+        </Notice>
+      ) : null}
       <fieldset className="grid gap-2 sm:grid-cols-2">
         <legend className="mb-1 text-sm font-medium text-strong">Roles</legend>
         {ROLES.map((role) => (

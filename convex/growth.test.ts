@@ -18,6 +18,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { checkSend } from "./lib/growth/outbound";
 import { triggerJourneys } from "./lib/growth/records";
+import { upsertProspect } from "./lib/prospects/records";
 import { cac, classifyChange, summarizeCash } from "./lib/growth/revenue";
 
 // Thursday 3 December 2026, 11:00 in Chicago: inside the default sending window.
@@ -181,6 +182,67 @@ describe("growth", () => {
     });
     expect(await auditKinds(t)).toContain("merge");
     expect(await refusal(admin.mutation(api.growthInbox.send, { prospectId: merged, channel: "email", subject: "Hi", body: "Hello" }))).toMatch(/no longer exists/);
+  });
+
+  it("a yes to texts stays with the number it was given for: through a merge, an edit and a new booking", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const text = (prospectId: Id<"prospects">) => admin.mutation(api.growthInbox.send, { prospectId, channel: "sms", body: "Hello" });
+    const consentOf = (id: Id<"prospects">) => t.run(async (ctx) => (await ctx.db.get(id))!.consent.sms);
+
+    // The other record's number agreed. This one's never did, and it is the one that would be texted.
+    const survivor = await contact(admin, { email: "lena@example.com", phone: "+15125550141" });
+    const merged = await contact(admin, { name: "Lena", email: "lena.o@example.com", phone: "+15125550142", consentSms: true });
+    await admin.mutation(api.growth.merge, { survivorId: survivor, mergedId: merged, reason: "Same person, second number" });
+    expect(await consentOf(survivor)).toBe("unknown");
+    expect(await refusal(text(survivor))).toMatch(/No text consent/);
+
+    // The number that agreed fills an empty one: its yes comes with it.
+    const noPhone = await contact(admin, { email: "kai@example.com" });
+    const agreed = await contact(admin, { name: "Kai", email: "kai.b@example.com", phone: "+15125550150", consentSms: true });
+    await admin.mutation(api.growth.merge, { survivorId: noPhone, mergedId: agreed, reason: "Same person, met twice" });
+    expect(await consentOf(noPhone)).toBe("granted");
+    await text(noPhone);
+
+    // Written another way it is the same number; a different one has to agree for itself.
+    await admin.mutation(api.growth.updateContact, { prospectId: noPhone, phone: "(512) 555-0150" });
+    expect(await consentOf(noPhone)).toBe("granted");
+    await admin.mutation(api.growth.updateContact, { prospectId: noPhone, phone: "+15125550151" });
+    expect(await consentOf(noPhone)).toBe("unknown");
+    expect(await refusal(text(noPhone))).toMatch(/No text consent/);
+    await t.run(async (ctx) => {
+      const events = await ctx.db.query("growthConsentEvents").withIndex("by_prospect", (q) => q.eq("prospectId", noPhone)).collect();
+      expect(events.at(-1)).toMatchObject({ channel: "sms", state: "unknown", note: expect.stringContaining("changed") });
+    });
+
+    // A booking that brings another number for someone who agreed on their old one.
+    const booked = await contact(admin, { email: "ana@example.com", phone: "+15125550160", consentSms: true });
+    await t.run((ctx) => upsertProspect(ctx, { email: "ana@example.com", phone: "+15125550161" }));
+    expect(await consentOf(booked)).toBe("unknown");
+    await settle(t);
+  });
+
+  it("a merge keeps a second number, a pause and a takeover, and an opt-out on either record", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const survivor = await contact(admin, { company: "Ortiz Cleaning", phone: "+15125550141", consentSms: true });
+    const merged = await contact(admin, { name: "Lena", company: "Ortiz Cleaning", phone: "+15125550142" });
+    await admin.mutation(api.growthInbox.note, { prospectId: survivor, body: "Met at the expo" });
+    await admin.mutation(api.growth.pauseAutomation, { prospectId: merged, paused: true, reason: "Asked for no automatic messages" });
+    await admin.mutation(api.growthInbox.takeover, { prospectId: merged, take: true });
+    await admin.mutation(api.growth.recordConsent, { prospectId: merged, channel: "sms", state: "revoked", source: "verbal", note: "Asked on the phone" });
+    await admin.mutation(api.growth.merge, { survivorId: survivor, mergedId: merged, reason: "Same person, second number" });
+    await t.run(async (ctx) => {
+      const kept = (await ctx.db.get(survivor))!;
+      expect(kept).toMatchObject({ automationPausedReason: "Asked for no automatic messages", consent: { sms: "revoked" } });
+      expect(kept.automationPausedAt).toBeTypeOf("number");
+      const contacts = await ctx.db.query("growthContacts").withIndex("by_prospect", (q) => q.eq("prospectId", survivor)).collect();
+      expect(contacts).toMatchObject([{ phone: "+15125550142", consent: { sms: "revoked" } }]);
+      const thread = await ctx.db.query("growthConversations").withIndex("by_prospect", (q) => q.eq("prospectId", survivor)).collect();
+      expect(thread).toHaveLength(1);
+      expect(thread[0]!.takeover).toBeDefined();
+    });
+    await settle(t);
   });
 
   it("never makes a customer from a drag: only verified billing does", async () => {
