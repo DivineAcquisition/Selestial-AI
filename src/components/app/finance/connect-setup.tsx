@@ -22,6 +22,7 @@ import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { FEE_RATE_WORDS } from "../../../../convex/lib/finance/connectFees";
 import { Chip, PayNote } from "./ach-parts";
 import { PayFace } from "./pay-shared";
 
@@ -95,7 +96,7 @@ export function ConnectSetup({ data }: { data: ConnectView }) {
         ) : <p className="rounded-[1.25rem] border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">No independent contractors yet. Employees are paid through payroll.</p>}
       </section>
       <p className="text-[13px] leading-snug text-muted-foreground">
-        One run can be up to {usd(data.runLimitCents)}. {data.sandbox ? "This is Stripe's test mode: no real money moves." : data.sending ? "Selestial adds no fee and takes nothing from contractor pay." : "Bank transfers are turned off right now, so nothing can be charged."}
+        Each run has a transfer fee of {FEE_RATE_WORDS}, charged with the pay.{data.feesDueCents ? ` Your next run also has ${usd(data.feesDueCents)}, what Stripe charged when your bank refused an earlier one.` : ""} One run can be up to {usd(data.runLimitCents)}. {data.sandbox ? "This is Stripe's test mode: no real money moves." : data.sending ? "Nothing is taken from contractor pay." : "Bank transfers are turned off right now, so nothing can be charged."}
       </p>
     </div>
   );

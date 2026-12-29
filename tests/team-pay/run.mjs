@@ -431,9 +431,9 @@ check("Connect, ready: the panel names the bank, and approving needs the box and
   truthy(await page.getByText("From CHASE ending 6789").count(), "the bank isn't named");
   const dialog = await review(page);
   const steps = await dialog.getByRole("region", { name: "What happens after you approve" }).innerText();
-  truthy(/\$1,180\.00 is charged to CHASE ending 6789/.test(steps) && /About Mar 15/.test(steps) && /About Mar 17/.test(steps), `the three steps read: ${steps}`);
-  truthy(/I authorize Selestial to charge \$1,180\.00 once to Alpha Cleaning's CHASE account ending 6789/.test(await dialog.innerText()), "the authorization isn't in full");
-  const go = dialog.getByRole("button", { name: /Approve and charge · \$1,180\.00/ });
+  truthy(/\$1,186\.00 is charged to CHASE ending 6789/.test(steps) && /About Mar 15/.test(steps) && /About Mar 17/.test(steps), `the three steps read: ${steps}`);
+  truthy(/I authorize Selestial to charge \$1,186\.00 once to Alpha Cleaning's CHASE account ending 6789/.test(await dialog.innerText()), "the authorization isn't in full");
+  const go = dialog.getByRole("button", { name: /Approve and charge · \$1,186\.00/ });
   truthy(await go.isDisabled(), "it can be approved before the box is ticked");
   await dialog.getByRole("checkbox").click();
   await go.click();
@@ -445,7 +445,7 @@ check("Connect, on its way: leaving the bank, then clearing, and never called pa
   truthy(/The money is leaving your bank/.test(await heading(page)), "the title doesn't say where the money is");
   const sheet = await behind(page, /Past runs/);
   const steps = await sheet.getByRole("list", { name: "Where the money is" }).innerText();
-  truthy(/Bank charged/.test(steps) && /Money cleared\s*(, not yet)?\s*Not yet/.test(steps), `the steps read: ${steps}`);
+  truthy(/\$1,186\.00 charged/.test(steps) && /Money cleared\s*(, not yet)?\s*Not yet/.test(steps), `the steps read: ${steps}`);
   truthy(!/Fee buffer|Actual Stripe fees/.test(await sheet.innerText()), "it shows fees that don't belong to this way of paying");
   await sheet.getByRole("button", { name: "Cancel run" }).click();
   truthy(/goes back to it after the money clears/.test(await page.getByRole("dialog", { name: /Cancel this run/ }).innerText()), "canceling doesn't say what happens to the money");
@@ -463,7 +463,7 @@ check("Connect, bounced: nobody was paid, why, and it can be tried again", "conn
 });
 check("Connect, taken back after paying: contractors keep it, the amount owed is plain, and nothing new can be charged", "connectOwed", async (page) => {
   const text = await (await bankPart(page)).innerText();
-  truthy(/\$580\.00 is owed for an earlier run/.test(text) && /contractors keep their pay/i.test(text) && /Contact Selestial Support/.test(text), "what is owed isn't plain");
+  truthy(/\$600\.80 is owed for an earlier run/.test(text) && /contractors keep their pay/i.test(text) && /Contact Selestial Support/.test(text), "what is owed isn't plain");
   await page.keyboard.press("Escape");
   same(await page.getByText("From CHASE ending").count(), 0, "a bank that can't be charged is offered");
 });

@@ -25,7 +25,8 @@ import { achAlert, refuseImpersonation } from "./lib/finance/achRuns";
 import { stopWords } from "./lib/finance/achWords";
 import { requireFinance } from "./lib/finance/authority";
 import { bankDaysAfter } from "./lib/finance/bankDays";
-import { bankRow, HOLD_BANK_DAYS, payeeRow, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
+import { addFeesDue, bankRow, feesOf, HOLD_BANK_DAYS, payeeRow, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
+import { REFUSED_CENTS, TAKEN_BACK_CENTS } from "./lib/finance/connectFees";
 import { bankIsStopped, bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./lib/finance/connectWords";
 import { AchError } from "./lib/finance/stripeAch";
 import * as stripe from "./lib/finance/stripeConnectPay";
@@ -68,6 +69,7 @@ export const setup = ownerQuery({
       sending: stripe.connectSending(mode),
       ready: bank.ok && contractors.some((c) => c.ready),
       bank: bank.ok ? { ok: true as const, name: bank.bank.name, last4: bank.bank.last4, addedAt: bank.bank.addedAt } : { ok: false as const, code: bank.code, ...bankWords(bank.code), owedCents: row?.owedCents ?? null },
+      feesDueCents: row?.mode === mode ? row.feesDueCents ?? 0 : 0,
       /** Stripe's own page, once it is ready to open. `opening` while Stripe is being asked for it. */
       page: page?.url ? { url: page.url } : null,
       opening: page !== null && !page.url,
@@ -357,7 +359,7 @@ async function startProblem(ctx: MutationCtx, batch: Batch, c: Collection): Prom
   const ready = stripe.connectReady(batch.companyId);
   if (!ready.ok) return ready.problem === "sending_off" ? "sending_off" : "setup_changed";
   if (ready.platform.mode !== c.mode || ready.platform.deployment !== c.deployment) return "setup_changed";
-  if (c.cents !== batch.totalCents || c.cents > ready.platform.maxRunCents) return "over_limit";
+  if (c.cents !== batch.totalCents + feesOf(c) || c.cents > ready.platform.maxRunCents) return "over_limit";
   const problem = await approvalProblem(ctx, batch);
   if (problem) return problem;
   const bank = usableBank(await bankRow(ctx, batch.companyId), c.mode);
@@ -450,7 +452,7 @@ export const claim = internalMutation({
       await leaveOut(ctx, batch, next, code);
       return wait(0);
     }
-    const left = c.cents - outCents(payments) - wentBack(c);
+    const left = c.cents - feesOf(c) - outCents(payments) - wentBack(c);
     if (left > 0 && !c.bounced) return wait(0, { state: "returning", returnedBefore: wentBack(c), returned: { n: (c.returned?.n ?? 0) + 1, cents: left, at: now, state: "asked" } });
     return wait(DAY, { state: "done" });
   },
@@ -616,6 +618,7 @@ export const record = internalMutation({
         return go(0, { returned: { ...c.returned!, n: c.returned!.n + 1, askedAt: undefined } });
       case "not_charged":
         await ctx.db.patch(batchId, { collection: { ...c, state: "failed", leaseUntil: 0, checkedAt: now } });
+        await addFeesDue(ctx, batch.companyId, c.fee.dueCents);
         // Canceled by the Owner already: everyone is owed again, and now it is certain the bank wasn't charged.
         if (batch.undo) return;
         return stopRun(ctx, (await ctx.db.get(batchId))!, answer.code);
@@ -634,7 +637,7 @@ export const record = internalMutation({
         for (const paymentId of reversed) await takenBack(ctx, batch, paymentId);
         if (reversed.length) {
           // That money is back in Selestial's account and it is the company's, so it goes back to them.
-          const left = c.cents - outCents(await paymentsOf(ctx, batch)) - wentBack(c);
+          const left = c.cents - feesOf(c) - outCents(await paymentsOf(ctx, batch)) - wentBack(c);
           return c.state === "done" ? go(0, { ...known, state: "paying" }) : go(DAY, { ...known, returned: { ...c.returned!, cents: left } });
         }
         return go(now - (c.clearedAt ?? now) < 10 * DAY ? DAY : 7 * DAY, known);
@@ -676,9 +679,13 @@ async function bounce(ctx: MutationCtx, batch: Batch, c: Collection, reason: str
   const code = `bounced:${reason}`;
   await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.bank_bounced", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, reason, cents: c.cents, paidOutCents } });
   const bank = await bankRow(ctx, batch.companyId);
+  // What the bank's answer costs is this company's: on what it owes when contractors were paid, or else on its next run.
+  const tookBack = reason === "disputed";
+  const owes = paidOutCents + backCents ? paidOutCents + backCents + feesOf(c) + (tookBack ? TAKEN_BACK_CENTS : REFUSED_CENTS) : 0;
   // The record of what is owed outlives the bank it came from, and even the company's own setup.
-  if (!bank && paidOutCents + backCents) await ctx.db.insert("connectBanks", { companyId: batch.companyId, mode: c.mode, status: "stopped", problem: "bank_problem", owedCents: paidOutCents + backCents, attempt: 0, updatedAt: now });
-  if (bank) await ctx.db.patch(bank._id, { ...(bankIsStopped(reason) && bank.bank?.id === c.bank ? { status: "stopped" as const, problem: "bank_problem" } : {}), ...(paidOutCents + backCents ? { owedCents: (bank.owedCents ?? 0) + paidOutCents + backCents } : {}), updatedAt: now });
+  if (!bank && owes) await ctx.db.insert("connectBanks", { companyId: batch.companyId, mode: c.mode, status: "stopped", problem: "bank_problem", owedCents: owes, attempt: 0, updatedAt: now });
+  if (bank) await ctx.db.patch(bank._id, { ...(bankIsStopped(reason) && bank.bank?.id === c.bank ? { status: "stopped" as const, problem: "bank_problem" } : {}), ...(owes ? { owedCents: (bank.owedCents ?? 0) + owes } : {}), updatedAt: now });
+  if (!owes) await addFeesDue(ctx, batch.companyId, c.fee.dueCents + (tookBack ? TAKEN_BACK_CENTS + (c.feeCents ?? 0) : REFUSED_CENTS));
   if (!paidOutCents && !asked && !backCents) {
     await ctx.db.patch(batch._id, { collection: { ...kept, bounced, state: "failed", leaseUntil: 0, checkedAt: now } });
     // Already canceled by the Owner: everyone is owed again, and there is nothing to send back.

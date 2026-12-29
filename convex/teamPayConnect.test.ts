@@ -13,19 +13,22 @@ const collection = async (s: ConnectCompany, id: Parameters<ConnectCompany["run"
 /** What a person would be told, or null when it went through. */
 const refused = (work: Promise<unknown>): Promise<string | null> => work.then(() => null, (e: { data?: { message?: string }; message?: string }) => e.data?.message ?? e.message ?? "refused");
 
+/** 1% of the $580.00 both are owed: what is left in Selestial's account, and all that ever is. */
+const FEE = 580;
+
 describe("one run, start to finish", () => {
   it("charges the company's bank once for exactly the pay, waits, then pays each contractor from that charge", async () => {
     const s = await connectCompany();
     const p = await s.preview();
     expect(p.gate).toEqual({ ok: true });
-    expect(p.charge).toMatchObject({ cents: 58000, bank: "CHASE", last4: "6789", clearsOn: "2027-03-15", paysOn: "2027-03-17" });
-    expect(p.lines.join(" ")).toContain("I authorize Selestial to charge $580.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9");
+    expect(p.charge).toMatchObject({ cents: 58580, payCents: 58000, feeCents: 580, dueCents: 0, bank: "CHASE", last4: "6789", clearsOn: "2027-03-15", paysOn: "2027-03-17" });
+    expect(p.lines.join(" ")).toContain("I authorize Selestial to charge $585.80 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $580.00 for these contractors, paid after it clears, and $5.80 in fees");
     expect(p.recipients.map((r) => [r.name, r.method, r.amountCents])).toEqual([["Ana Lopez", "Bank ending 1111", 35000], ["Ben Ortiz", "Bank ending 2222", 23000]]);
 
     const { batchId } = await s.approve();
     await runDue(s.t);
     expect(s.stripe.posts("payment_intents")).toHaveLength(1);
-    expect(s.stripe.posts("payment_intents")[0]).toMatchObject({ key: `cpay_collect_${batchId}`, auth: `Bearer ${PAY_KEY}`, body: { amount: "58000", currency: "usd", off_session: "true", confirm: "true" } });
+    expect(s.stripe.posts("payment_intents")[0]).toMatchObject({ key: `cpay_collect_${batchId}`, auth: `Bearer ${PAY_KEY}`, body: { amount: "58580", currency: "usd", off_session: "true", confirm: "true" } });
     expect((await s.runs())[0].run).toMatchObject({ stage: "collecting", canCancel: true });
 
     const payFrom = await s.clearAndWait(batchId);
@@ -38,7 +41,7 @@ describe("one run, start to finish", () => {
     await s.finish(batchId);
     const charge = s.stripe.chargeOf().chargeId;
     expect(paidOut(s)).toEqual([{ to: await s.accountOf(s.ana), cents: 35000, from: charge }, { to: await s.accountOf(s.ben), cents: 23000, from: charge }]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE);
     expect(s.stripe.posts("refunds")).toHaveLength(0);
     const [b] = await s.runs();
     expect(b.run).toMatchObject({ stage: "sent" });
@@ -65,7 +68,6 @@ describe("off until it is opened, and never on the wrong key", () => {
     ["not opened for this company", () => vi.stubEnv("CONNECT_PAY_COMPANIES", "some_other_company")],
     ["the switch is off", () => vi.stubEnv("CONNECT_PAY_SEND", "")],
     ["the switch is for real money", () => vi.stubEnv("CONNECT_PAY_SEND", "live")],
-    ["the key plans and bookings use", () => vi.stubEnv("STRIPE_SECRET_KEY", PAY_KEY)],
     ["a live key outside production", () => vi.stubEnv("CONNECT_PAY_KEY", PAY_KEY.replace("test", "live"))],
     ["test money on the live deployment", () => vi.stubEnv("CONNECT_PAY_LIVE_URL", process.env.CONVEX_CLOUD_URL!)],
     ["something that isn't a key", () => vi.stubEnv("CONNECT_PAY_KEY", "whsec_nope")],
@@ -234,7 +236,7 @@ describe("a lost answer never becomes a second charge or a second payment", () =
     await s.clearAndWait(batchId);
     await s.finish(batchId);
     expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE);
   });
 
   it.each<Behavior>(["lost", "never", "error", "wrong"])("paying a contractor: %s", async (behavior) => {
@@ -245,7 +247,7 @@ describe("a lost answer never becomes a second charge or a second payment", () =
     await s.clearAndWait(batchId);
     await s.finish(batchId);
     expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE);
     expect((await s.payments()).map((p) => p.provider!.state)).toEqual(["submitted", "submitted"]);
   });
 
@@ -325,7 +327,7 @@ describe("the bank doesn't pay", () => {
     await s.finish(batchId);
     s.stripe.dispute();
     await later(s.t, 2 * DAY, 6 * HOUR);
-    expect(await s.bank()).toMatchObject({ status: "stopped", owedCents: 58000 });
+    expect(await s.bank()).toMatchObject({ status: "stopped", owedCents: 58000 + FEE + 1500 });
     expect((await s.payments()).map((p) => p.provider!.state)).toEqual(["submitted", "submitted"]);
     expect(s.stripe.world.calls.some((c) => c.path.includes("reversal"))).toBe(false);
     expect((await s.runs())[0].run).toMatchObject({ stage: "needs_attention", words: expect.stringContaining("They keep their pay") });
@@ -335,7 +337,7 @@ describe("the bank doesn't pay", () => {
     await approveAll(s.as, s.companyId);
     expect((await s.preview({ who: [s.ana] })).gate).toMatchObject({ ok: false, words: expect.stringContaining("Contact Selestial Support") });
     expect(await refused(s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 1, evidence: "Wire received on March 20, reference 1234" }))).toContain("isn't the amount");
-    await s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 58000, evidence: "Wire received on March 20, reference 1234" });
+    await s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 58000 + FEE + 1500, evidence: "Wire received on March 20, reference 1234" });
     expect((await s.preview({ who: [s.ana] })).gate).toEqual({ ok: true });
   });
 
@@ -352,7 +354,7 @@ describe("the bank doesn't pay", () => {
     s.stripe.dispute();
     await later(s.t, 2 * DAY, 6 * HOUR);
     expect(await found()).toEqual([["contractor_pay_owed", "high"]]);
-    await s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 58000, evidence: "Wire received on March 20, reference 1234" });
+    await s.t.mutation(internal.connectPay.settleOwed, { companyId: s.companyId, cents: 58000 + FEE + 1500, evidence: "Wire received on March 20, reference 1234" });
     expect(await found()).toEqual([]);
   });
 
@@ -387,7 +389,67 @@ describe("the bank doesn't pay", () => {
     await s.finish(batchId);
     expect(paidOut(s).map((p) => p.cents)).toEqual([35000]);
     expect(await s.ready(s.ben)).toBe(23000);
-    expect((await s.bank())!.owedCents).toBe(35000);
+    expect((await s.bank())!.owedCents).toBe(35000 + FEE + 1500);
+  });
+});
+
+describe("the company covers what its own charges cost", () => {
+  const due = async (s: ConnectCompany) => (await s.bank())!.feesDueCents ?? 0;
+  const bounceOnce = async (s: ConnectCompany) => {
+    await s.approve();
+    await runDue(s.t);
+    s.stripe.refuse("insufficient_funds");
+    await later(s.t, 10 * MIN);
+  };
+
+  it("a refused charge's cost is on the next run, shown before it is approved, and only once", async () => {
+    const s = await connectCompany();
+    await bounceOnce(s);
+    expect(await due(s)).toBe(400);
+    const p = await s.preview();
+    expect(p.charge).toMatchObject({ cents: 58000 + FEE + 400, dueCents: 400 });
+    expect(p.lines.join(" ")).toContain("charge $589.80 once");
+    const { batchId } = await s.approve();
+    expect(await due(s)).toBe(0);
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(paidOut(s).map((x) => x.cents)).toEqual([35000, 23000]);
+    expect(s.stripe.world.refunds.size).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE + 400);
+    await worked(s.t, s.as, s.companyId, s.ana, 10000);
+    await approveAll(s.as, s.companyId);
+    expect((await s.preview({ who: [s.ana] })).charge).toMatchObject({ cents: 10200, feeCents: 200, dueCents: 0 });
+  });
+
+  it.each<[string, (s: ConnectCompany, id: Parameters<ConnectCompany["run"]>[0]) => Promise<unknown>, number]>([
+    ["is canceled before its charge", (s, id) => s.cancel(id), 400],
+    ["is stopped before its charge", async (s) => { vi.stubEnv("CONNECT_PAY_SEND", ""); await s.at(AFTER + DAY + MIN); }, 400],
+    ["is refused by the bank too", async (s) => { await s.at(AFTER + DAY + MIN); s.stripe.refuse("account_closed"); await later(s.t, 10 * MIN); }, 800],
+    ["is refused by Stripe", async (s) => { s.stripe.world.next.set("payment_intents", ["refuse"]); await s.at(AFTER + DAY + MIN); }, 400],
+  ])("waits for the one after when the next run %s", async (_, end, left) => {
+    const s = await connectCompany();
+    await bounceOnce(s);
+    const { batchId } = await s.approve({ at: AFTER + DAY });
+    expect(await due(s)).toBe(0);
+    await end(s, batchId);
+    expect(await due(s)).toBe(left);
+  });
+
+  it("money taken back before anyone was paid costs the company Stripe's $15 and its charge, not Selestial", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    const payFrom = await s.clearAndWait(batchId);
+    s.stripe.dispute();
+    await s.at(payFrom + MIN);
+    await s.finish(batchId);
+    expect(await due(s)).toBe(1500 + 500);
+  });
+
+  it("makes contractors' accounts so that Stripe answers for them and charges nothing for them", async () => {
+    const s = await connectCompany();
+    for (const c of s.stripe.posts("accounts")) expect(c.body).toMatchObject({ controller: { fees: { payer: "account" }, losses: { payments: "stripe" }, stripe_dashboard: { type: "express" }, requirement_collection: "stripe" } });
   });
 });
 
@@ -405,7 +467,7 @@ describe("what isn't used goes back to the company", () => {
     await s.finish(batchId);
     expect(paidOut(s).map((p) => p.cents)).toEqual([35000]);
     expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([23000]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE);
     expect((await s.paymentOf(s.ben)).status).toBe("canceled");
     expect((await s.runs())[0].run!.collection!.steps.at(-1)).toMatchObject({ id: "returned", label: "$230.00 back to your bank", done: false });
   });
@@ -419,7 +481,7 @@ describe("what isn't used goes back to the company", () => {
     await s.clearAndWait(batchId);
     await s.finish(batchId);
     expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([58000]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE);
   });
 
   it("still returns it when everything was switched off for two days just as it was due", async () => {
@@ -435,7 +497,7 @@ describe("what isn't used goes back to the company", () => {
     vi.stubEnv("CONNECT_PAY_SEND", "test");
     await later(s.t, 2 * HOUR, 30 * MIN);
     expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([58000]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE);
   });
 
   it("canceled before the charge: the bank is never asked", async () => {
@@ -465,7 +527,7 @@ describe("what isn't used goes back to the company", () => {
     await s.clearAndWait(again.batchId);
     await s.finish(again.batchId);
     expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(2 * FEE);
   });
 });
 
@@ -615,7 +677,7 @@ describe("what the Owner takes back stays taken back", () => {
     await later(s.t, 10 * MIN);
     await s.clearAndWait(batchId);
     await s.finish(batchId);
-    expect([s.stripe.world.charges.size, paidOut(s).length, s.stripe.world.balance]).toEqual([1, 0, 0]);
+    expect([s.stripe.world.charges.size, paidOut(s).length, s.stripe.world.balance]).toEqual([1, 0, FEE]);
   });
 });
 
@@ -635,7 +697,7 @@ describe("whose money it is stays right when several things go wrong", () => {
     await s.finish(batchId);
     expect(s.stripe.posts("refunds")).toHaveLength(0);
     expect(s.stripe.world.balance).toBe(-35000);
-    expect((await s.bank())!.owedCents).toBe(35000);
+    expect((await s.bank())!.owedCents).toBe(35000 + FEE + 1500);
     expect(await s.incidents()).toEqual(["contractor_pay_owed"]);
   });
 
@@ -646,7 +708,7 @@ describe("whose money it is stays right when several things go wrong", () => {
     expect(await s.incidents()).toEqual(["contractor_pay_return_failed"]);
     s.stripe.dispute();
     await later(s.t, 2 * DAY, 6 * HOUR);
-    expect((await s.bank())!.owedCents).toBe(35000);
+    expect((await s.bank())!.owedCents).toBe(35000 + FEE + 1500);
     expect(await s.incidents()).toEqual(["contractor_pay_owed"]);
   });
 
@@ -659,7 +721,7 @@ describe("whose money it is stays right when several things go wrong", () => {
     s.stripe.dispute();
     await later(s.t, 2 * DAY, 6 * HOUR);
     expect(s.stripe.world.balance).toBe(-58000);
-    expect((await s.bank())!.owedCents).toBe(58000);
+    expect((await s.bank())!.owedCents).toBe(58000 + FEE + 1500);
   });
 
   it("pay somebody reversed at Stripe goes back to the company, once", async () => {
@@ -673,7 +735,7 @@ describe("whose money it is stays right when several things go wrong", () => {
     s.stripe.world.balance += ben.cents;
     await later(s.t, 3 * DAY, 6 * HOUR);
     expect([...s.stripe.world.refunds.values()].map((r) => r.cents)).toEqual([23000]);
-    expect(s.stripe.world.balance).toBe(0);
+    expect(s.stripe.world.balance).toBe(FEE);
     expect(await s.ready(s.ben)).toBe(23000);
   });
 
@@ -717,7 +779,7 @@ describe("whose money it is stays right when several things go wrong", () => {
     await s.t.run(async (ctx) => ctx.db.delete((await ctx.db.query("connectBanks").first())!._id));
     s.stripe.dispute();
     await later(s.t, 2 * DAY, 6 * HOUR);
-    expect((await s.bank())!.owedCents).toBe(58000);
+    expect((await s.bank())!.owedCents).toBe(58000 + FEE + 1500);
     expect(await s.incidents()).toEqual(["contractor_pay_owed"]);
     expect((await state()).state).toBe("blocking");
   });

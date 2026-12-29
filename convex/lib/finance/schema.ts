@@ -194,11 +194,15 @@ export const payoutStateValidator = v.union(...PAYOUT_STATES.map((s) => v.litera
 export const COLLECTION_STATES = ["ready", "asked", "processing", "held", "paying", "returning", "done", "failed"] as const;
 export const connectCollectionValidator = v.object({
   mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), customer: v.string(), bank: v.string(), mandate: v.string(), last4: v.string(), bankName: v.string(),
+  /** What the bank is charged: the contractors' pay and `fee`. */
   cents: v.number(),
+  /** The company's transfer fee for this run, and what earlier refused charges cost (connectFees.ts). Selestial's, once the charge clears. */
+  fee: v.object({ cents: v.number(), dueCents: v.number() }),
   state: literals(COLLECTION_STATES),
   askedAt: v.optional(v.number()), intent: v.optional(v.string()), charge: v.optional(v.string()), clearedAt: v.optional(v.number()),
   /** Contractors are paid from here on, never before. */
   payFrom: v.optional(v.number()),
+  /** What Stripe took for the charge. */
   feeCents: v.optional(v.number()),
   /** The bank refused the charge, or took it back. `paidOutCents` is what contractors had already been paid: it stays theirs. */
   bounced: v.optional(v.object({ at: v.number(), reason: v.string(), paidOutCents: v.number() })),
@@ -991,6 +995,8 @@ export const financeTables = {
     problem: v.optional(v.string()),
     /** Contractors were paid from a charge the bank later took back. Nothing new runs until an operator records it settled. */
     owedCents: v.optional(v.number()),
+    /** What Stripe charged for this company's refused charges, added to its next run. Set aside while a run carries it. */
+    feesDueCents: v.optional(v.number()),
     bank: v.optional(v.object({ id: v.string(), mandate: v.string(), last4: v.string(), name: v.string(), addedBy: v.id("members"), addedAt: v.number() })),
     page: v.optional(v.object({ session: v.optional(v.string()), url: v.optional(v.string()), expiresAt: v.optional(v.number()), openedBy: v.id("members") })),
     attempt: v.number(),

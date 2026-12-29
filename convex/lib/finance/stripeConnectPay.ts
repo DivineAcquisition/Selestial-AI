@@ -38,7 +38,6 @@ export function connectPlatform(): { ok: true; platform: Platform } | { ok: fals
   const found = platformKey();
   if (!found || (found.mode === "live" && isNonProduction())) return no("bad_key");
   const billing = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
-  if (billing === found.key) return no("shared_key");
   if (found.mode === "live") {
     // Real contractor pay never shares a Stripe balance with plans, bookings or partner payouts. Can't tell counts as shared.
     const [own, other] = [accountInStripeKey(found.key), accountInStripeKey(billing)];
@@ -150,11 +149,15 @@ export async function chosenBank(input: { company: string; customer: string; ses
 
 // ── A contractor's payout account ────────────────────────────────────────────────────────────────
 
-/** One Stripe account for one contractor at one company. Stripe collects who they are, their bank and their tax details. */
+/**
+ * One Stripe account for one contractor at one company. Stripe collects who they are, their bank and their tax details.
+ * `fees` and `losses` make Stripe itself answer for the account: it charges no Connect fees for it, and a loss on it isn't
+ * Selestial's (docs.stripe.com/connect/direct-charges-fee-payer-behavior). Neither can be changed afterwards.
+ */
 export async function createPayee(input: { company: string; cleaner: string; email?: string }): Promise<string> {
   const a = await call<{ id?: unknown }>("POST", "accounts", {
     country: "US", email: input.email,
-    controller: { stripe_dashboard: { type: "express" }, fees: { payer: "application" }, losses: { payments: "application" }, requirement_collection: "stripe" },
+    controller: { stripe_dashboard: { type: "express" }, fees: { payer: "account" }, losses: { payments: "stripe" }, requirement_collection: "stripe" },
     capabilities: { transfers: { requested: true } },
     metadata: { selestial_company: input.company, selestial_cleaner: input.cleaner },
   }, `cpay_payee_${input.company}_${input.cleaner}`);

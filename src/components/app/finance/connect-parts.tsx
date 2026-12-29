@@ -14,6 +14,11 @@ type Collection = NonNullable<NonNullable<FunctionReturnType<typeof api.payRelea
 
 /** What approving does, in the three days that matter: the charge, when it clears, and when contractors are paid. */
 export function ChargeSteps({ charge, fees }: { charge: Charge; fees: string }) {
+  const parts = [
+    { label: "For your contractors", cents: charge.payCents },
+    { label: "Transfer fee", cents: charge.feeCents },
+    ...(charge.dueCents ? [{ label: "What your bank's refused charge cost", cents: charge.dueCents }] : []),
+  ];
   const steps = [
     { when: charge.onWords, what: <><span className="font-semibold tabular-nums">{usd(charge.cents)}</span> is charged to {charge.bank} ending {charge.last4}.</> },
     { when: `About ${calendarDate(charge.clearsOn, false)}`, what: "The money clears." },
@@ -30,7 +35,13 @@ export function ChargeSteps({ charge, fees }: { charge: Charge; fees: string }) 
           </li>
         ))}
       </ol>
-      <p className="mt-2 border-t border-border/70 pt-2 text-xs leading-snug text-muted-foreground">{fees} The dates are estimates. Nobody is paid until the money clears and your bank&apos;s 2 business days to take it back have passed.</p>
+      <dl aria-label="What the charge is made of" className="mt-3 grid gap-1 border-t border-border/70 pt-2.5 text-[13px]">
+        {parts.map((p) => (
+          <div key={p.label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{p.label}</dt><dd className="tabular-nums text-strong">{usd(p.cents)}</dd></div>
+        ))}
+        <div className="flex justify-between gap-4 font-semibold text-strong"><dt>Your bank is charged</dt><dd className="tabular-nums">{usd(charge.cents)}</dd></div>
+      </dl>
+      <p className="mt-2.5 border-t border-border/70 pt-2 text-xs leading-snug text-muted-foreground">{fees} The dates are estimates. Nobody is paid until the money clears and your bank&apos;s 2 business days to take it back have passed.</p>
     </section>
   );
 }

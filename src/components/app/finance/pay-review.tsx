@@ -172,7 +172,7 @@ export function PayReview({ period, people, routes, methods, start, onSetup, onC
       <FormError message={error} />
       <div className="grid gap-2">
         <Button variant="primary" size="xl" loading={busy} disabled={!preview || !confirmed || !preview.gate.ok} onClick={() => void approve()}>
-          {connect ? (later ? "Approve and schedule" : "Approve and charge") : live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}{preview ? ` · ${usd(preview.totalCents)}` : ""}
+          {connect ? (later ? "Approve and schedule" : "Approve and charge") : live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}{preview ? ` · ${usd(preview.charge?.cents ?? preview.totalCents)}` : ""}
         </Button>
         <p className="text-center text-xs text-muted-foreground">Approving sets these jobs aside. If anything changes before you approve, it asks you to look again.</p>
       </div>

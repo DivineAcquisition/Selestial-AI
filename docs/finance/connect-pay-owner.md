@@ -15,11 +15,13 @@ Press **Pay**, check who is in it, and read the three dates. Tick the box and ap
 
 | When | What happens |
 | --- | --- |
-| The day you approve, or the day you choose | Your bank is charged once, for exactly the total shown |
+| The day you approve, or the day you choose | Your bank is charged once, for exactly the total shown, fee included |
 | About 4 business days later | The money clears |
 | 2 business days after that | Your contractors are paid. Their bank can take 2 more |
 
-Your contractors always get the full amount. No fee is added to your charge.
+Your contractors always get the full amount.
+
+**What it costs you:** 1% of the run, from $2 to $6, charged with the pay. You see it before you approve. It isn't returned once your bank is charged. If your bank refuses a charge, the $4 that costs is added to your next run.
 
 **Plan for about a week.** To pay people on a Friday, approve the run the Thursday of the week before.
 

@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PayNote, Sandbox, STAGE_LOOK } from "./ach-parts";
+import { transferFee } from "../../../../convex/lib/finance/connectFees";
 import { connectNote, ConnectSetup, useBackFromBank, useConnectSetup, type ConnectView } from "./connect-setup";
 import { AchSetup, stepsLeft, useAchRefresh, useAchSetup, type AchSetupView, type ContractorBank as Bank } from "./ach-setup";
 import { Autopay } from "./autopay";
@@ -142,7 +143,7 @@ type ReadyProps = { data: PayView; setup: AchSetupView; connect: ConnectView | n
 function funding({ setup, connect, able, byBank }: Pick<ReadyProps, "setup" | "connect" | "able" | "byBank">) {
   const payCents = able.reduce((s, w) => s + w.readyCents, 0);
   if (!byBank) return { kind: "outside" as const, payCents };
-  if (connect?.bank.ok) return { kind: "charge" as const, payCents, bank: connect.bank };
+  if (connect?.bank.ok) return { kind: "charge" as const, payCents, feeCents: transferFee(payCents) + connect.feesDueCents, bank: connect.bank };
   const balance = setup.balance, buffer = (setup.limits?.bufferPerTransferCents ?? 0) * able.length;
   if (!balance?.ok) return { kind: "unknown" as const, payCents, buffer, words: balance && "words" in balance ? balance.words : null };
   const left = balance.availableCents - balance.committedCents - payCents - buffer;
@@ -176,7 +177,7 @@ function ReadyFlow(props: ReadyProps) {
   const funds = setup.steps.find((s) => s.id === "funds")?.link;
   const panel = (keeps: boolean) =>
     f.kind === "charge" ? (
-      <Panel label={`From ${f.bank.name} ending ${f.bank.last4}`} amount={usd(f.payCents)} words="Your bank is charged once, after you approve. Contractors are paid when it clears.">
+      <Panel label={`From ${f.bank.name} ending ${f.bank.last4}`} amount={usd(f.payCents)} words={`Your bank is charged once, after you approve, with ${usd(f.feeCents)} in fees. Contractors are paid when it clears.`}>
         <button type="button" className={cn(onViolet, "min-h-12")} onClick={pay}>{payWords}</button>
       </Panel>
     ) : f.kind === "outside" ? (

@@ -11,6 +11,7 @@ import { DAY, JOBS_EACH } from "./achFunding";
 import type { Stage, StageView } from "./achRuns";
 import { stopWords } from "./achWords";
 import { bankDaysAfter } from "./bankDays";
+import { transferFee } from "./connectFees";
 import { bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./connectWords";
 import { connectPlatform, connectReady, type Mode, type Platform } from "./stripeConnectPay";
 
@@ -55,9 +56,15 @@ export function usablePayee(cleaner: Pick<Doc<"cleaners">, "engagement">, row: D
   return row.status === "ready" && row.last4 ? { ok: true, account: row.account, last4: row.last4 } : { ok: false, code: row.code ?? "payee_unfinished" };
 }
 
+/** Puts what earlier refused charges cost back on the company's next run, when the run that carried it collected nothing. */
+export async function addFeesDue(ctx: MutationCtx, companyId: Id<"companies">, cents: number): Promise<void> {
+  const row = cents > 0 ? await bankRow(ctx, companyId) : null;
+  if (row) await ctx.db.patch(row._id, { feesDueCents: (row.feesDueCents ?? 0) + cents });
+}
+
 // ── The review ───────────────────────────────────────────────────────────────────────────────────
 
-export type ConnectPlan = { gate: Gate; platform: Platform | null; bank: ReadyBank | null; payees: PayeeTarget[]; cents: number; dates: { charge: number; clears: number; pays: number } };
+export type ConnectPlan = { gate: Gate; platform: Platform | null; bank: ReadyBank | null; payees: PayeeTarget[]; /** Contractor pay, and what is charged on top of it. */ cents: number; fee: { cents: number; dueCents: number }; dates: { charge: number; clears: number; pays: number } };
 
 /** Everything one run stands on, on the server's own records. `now` decides what is still ahead. */
 export async function connectPlan(ctx: Ctx & Pick<MemberAccess, "companyId" | "support">, f: { cut: boolean; cleaners: Map<string, { cleaner: Doc<"cleaners"> }> }, going: { cleanerId: Id<"cleaners">; name: string; cents: number; jobs: number }[], now: number, scheduledFor: number | undefined): Promise<ConnectPlan> {
@@ -66,10 +73,12 @@ export async function connectPlan(ctx: Ctx & Pick<MemberAccess, "companyId" | "s
   const found = connectPlatform();
   const charge = scheduledFor ?? now;
   const clears = bankDaysAfter(charge, CLEARS_BANK_DAYS);
-  const plan = { cents: going.reduce((sum, g) => sum + g.cents, 0), dates: { charge, clears, pays: bankDaysAfter(clears, HOLD_BANK_DAYS) } };
+  const row = await bankRow(ctx, ctx.companyId);
+  const cents = going.reduce((sum, g) => sum + g.cents, 0);
+  const plan = { cents, fee: { cents: transferFee(cents), dueCents: cents > 0 ? row?.feesDueCents ?? 0 : 0 }, dates: { charge, clears, pays: bankDaysAfter(clears, HOLD_BANK_DAYS) } };
   if (!found.ok) return { ...plan, gate, platform: null, bank: null, payees: going.map(() => ({ ok: false as const, code: "payee_none" })) };
   const { platform } = found;
-  const bank = usableBank(await bankRow(ctx, ctx.companyId), platform.mode);
+  const bank = usableBank(row, platform.mode);
   if (!bank.ok) stop(`${bankWords(bank.code).words} ${bankWords(bank.code).next}`);
   const payees = [];
   for (const g of going) {
@@ -80,23 +89,28 @@ export async function connectPlan(ctx: Ctx & Pick<MemberAccess, "companyId" | "s
   }
   if (f.cut) stop("There are too many approved jobs to check in one run. Pay some of them first.");
   if (scheduledFor !== undefined && (scheduledFor <= now || scheduledFor > now + 30 * DAY)) stop("Choose a future time within 30 days, or charge your bank now.");
-  if (going.length > MOST || plan.cents > platform.maxRunCents) stop(`This run is over your limit of ${MOST} contractors and ${money(platform.maxRunCents)}.`);
+  if (going.length > MOST || chargeOf(plan) > platform.maxRunCents) stop(`This run is over your limit of ${MOST} contractors and ${money(platform.maxRunCents)}.`);
   return { ...plan, gate, platform, bank: bank.ok ? bank.bank : null, payees };
 }
+
+/** What the company's bank is charged for this run. */
+export const chargeOf = (plan: Pick<ConnectPlan, "cents" | "fee">): number => plan.cents + plan.fee.cents + plan.fee.dueCents;
+/** What of a run's charge is the company's fee, never contractor pay. */
+export const feesOf = (c: NonNullable<Batch["collection"]>): number => c.fee.cents + c.fee.dueCents;
 
 /** What the approval is bound to: who approves, which bank is charged how much, and each contractor's own account and amounts. */
 export const connectBinding = (plan: ConnectPlan, owner: string, amounts: string[]) => ({
   owner, environment: plan.platform ? `${plan.platform.deployment}|${plan.platform.mode}|${plan.platform.maxRunCents}` : "", source: plan.bank ? `${plan.bank.customer}|${plan.bank.id}|${plan.bank.mandate}` : "",
-  destinations: plan.payees.map((p) => (p.ok ? `${p.account}:${p.last4}` : `blocked:${p.code}`)).join("|"), amounts: amounts.join("|"), charge: plan.cents, currency: "usd", fees: "none_added", terms: 1,
+  destinations: plan.payees.map((p) => (p.ok ? `${p.account}:${p.last4}` : `blocked:${p.code}`)).join("|"), amounts: amounts.join("|"), charge: chargeOf(plan), currency: "usd", fees: `${plan.fee.cents}+${plan.fee.dueCents}`, terms: 2,
 });
 
 export const connectSource = (plan: ConnectPlan): string => (plan.bank ? `${plan.bank.name} account ending ${plan.bank.last4}${plan.platform?.mode === "test" ? " (test money only)" : ""}` : "No company bank connected");
 const dateWords = (at: number, tz: string) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: tz });
 
 /** The sentence the Owner agrees to. It names the amount, the bank, the day and what happens to what isn't used. */
-export function connectConsent(plan: ConnectPlan, company: string, cents: number, tz: string): string {
+export function connectConsent(plan: ConnectPlan, company: string, tz: string): string {
   if (!plan.bank) return "Connect your company bank first.";
-  const terms = `I authorize Selestial to charge ${money(cents)} once to ${company}'s ${plan.bank.name} account ending ${plan.bank.last4} on ${dateWords(plan.dates.charge, tz)}, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back.`;
+  const terms = `I authorize Selestial to charge ${money(chargeOf(plan))} once to ${company}'s ${plan.bank.name} account ending ${plan.bank.last4} on ${dateWords(plan.dates.charge, tz)}: ${money(plan.cents)} for these contractors, paid after it clears, and ${money(plan.fee.cents + plan.fee.dueCents)} in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs.`;
   return plan.platform?.mode === "test" ? `Test money only: nothing real is charged or paid. ${terms}` : terms;
 }
 
@@ -105,7 +119,7 @@ export function connectApproved(plan: ConnectPlan | undefined, startsAt: number)
   if (!plan?.gate.ok || !plan.platform || !plan.bank) throw userError("Review the run again.");
   const { mode, deployment } = plan.platform;
   return {
-    collection: { mode, deployment, customer: plan.bank.customer, bank: plan.bank.id, mandate: plan.bank.mandate, last4: plan.bank.last4, bankName: plan.bank.name, cents: plan.cents, state: "ready", token: 0, leaseUntil: 0, nextAt: startsAt },
+    collection: { mode, deployment, customer: plan.bank.customer, bank: plan.bank.id, mandate: plan.bank.mandate, last4: plan.bank.last4, bankName: plan.bank.name, cents: chargeOf(plan), fee: plan.fee, state: "ready", token: 0, leaseUntil: 0, nextAt: startsAt },
     payees: plan.payees.map((p) => { if (!p.ok) throw userError("Review the run again."); return { mode, account: p.account, last4: p.last4 }; }),
   };
 }
@@ -166,14 +180,14 @@ export function connectRunStage(batch: Batch, stages: readonly Stage[], schedule
 
 export type TimelineStep = { id: "charged" | "cleared" | "paid" | "returned" | "bounced"; label: string; at: number | null; done: boolean; words: string | null };
 /** The company's money in order: charged, cleared, paid out, and anything that went back. Only what is known, never a guess. */
-export function connectTimeline(batch: Batch): { cents: number; bank: string; payFrom: number | null; steps: TimelineStep[] } {
+export function connectTimeline(batch: Batch): { cents: number; feeCents: number; bank: string; payFrom: number | null; steps: TimelineStep[] } {
   const c = batch.collection!;
   const past = (states: string[]) => states.includes(c.state);
-  const steps: TimelineStep[] = [{ id: "charged", label: "Bank charged", at: c.intent ? c.askedAt ?? null : null, done: c.intent !== undefined, words: null }];
+  const steps: TimelineStep[] = [{ id: "charged", label: `${money(c.cents)} charged`, at: c.intent ? c.askedAt ?? null : null, done: c.intent !== undefined, words: null }];
   if (c.bounced) steps.push({ id: "bounced", label: c.clearedAt ? "Bank took it back" : "Bank refused", at: c.bounced.at, done: true, words: `${bounceWords(c.bounced.reason)}.` });
   if (!c.bounced || c.clearedAt) steps.splice(1, 0, { id: "cleared", label: "Money cleared", at: c.clearedAt ?? null, done: c.clearedAt !== undefined, words: null });
   if (!c.bounced && !batch.undo) steps.push({ id: "paid", label: "Contractors paid", at: null, done: past(["returning", "done"]), words: null });
   if (c.returned) steps.push({ id: "returned", label: `${money(c.returned.cents + (c.returnedBefore ?? 0))} back to your bank`, at: c.returned.at, done: c.returned.state === "succeeded", words: c.returned.state === "failed" ? "Stripe couldn't return it. Selestial has to send it another way." : c.returned.state === "succeeded" ? null : "On its way back." });
   else if (batch.undo && !c.bounced && c.intent) steps.push({ id: "returned", label: "Back to your bank", at: null, done: false, words: null });
-  return { cents: c.cents, bank: `${c.bankName} ending ${c.last4}`, payFrom: c.payFrom ?? null, steps };
+  return { cents: c.cents, feeCents: feesOf(c), bank: `${c.bankName} ending ${c.last4}`, payFrom: c.payFrom ?? null, steps };
 }

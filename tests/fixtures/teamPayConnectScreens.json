@@ -263,6 +263,7 @@
      "words": "Hasn't set up their payout account."
     }
    ],
+   "feesDueCents": 0,
    "open": true,
    "opening": false,
    "page": null,
@@ -286,12 +287,12 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "f6fa22c5d8404185308df8af",
+    "bindsTo": "66d43d39858486f925fc4b94",
     "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "No company bank connected",
     "gate": {
      "ok": false,
@@ -364,12 +365,12 @@
     }
    },
    "later": {
-    "bindsTo": "6be91545c9129a9d9a69f936",
+    "bindsTo": "52a401d8f4a955d5110b7ab9",
     "charge": null,
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "No company bank connected",
     "gate": {
      "ok": false,
@@ -1020,6 +1021,7 @@
      "words": "Set up by them on Stripe."
     }
    ],
+   "feesDueCents": 0,
    "open": true,
    "opening": false,
    "page": null,
@@ -1043,26 +1045,29 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "12895eda143111b633e949f7",
+    "bindsTo": "32e0b572912405a0aeff322c",
     "charge": {
      "bank": "CHASE",
-     "cents": 118000,
+     "cents": 118600,
      "clearsOn": "2027-03-15",
+     "dueCents": 0,
+     "feeCents": 600,
      "last4": "6789",
      "onWords": "Tue, Mar 9, 2027, 9:00 AM CST",
+     "payCents": 118000,
      "paysOn": "2027-03-17"
     },
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$1,180.00 to 4 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,180.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,186.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $1,180.00 for these contractors, paid after it clears, and $6.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -1185,26 +1190,29 @@
     }
    },
    "later": {
-    "bindsTo": "f2545f3f560189407810c187",
+    "bindsTo": "254a2c18c8e62ae40ab7659b",
     "charge": {
      "bank": "CHASE",
-     "cents": 118000,
+     "cents": 118600,
      "clearsOn": "2027-03-18",
+     "dueCents": 0,
+     "feeCents": 600,
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
+     "payCents": 118000,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$1,180.00 to 4 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,180.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,186.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $1,180.00 for these contractors, paid after it clears, and $6.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -1969,6 +1977,7 @@
      "words": "Set up by them on Stripe."
     }
    ],
+   "feesDueCents": 0,
    "open": true,
    "opening": false,
    "page": null,
@@ -2109,14 +2118,15 @@
      "canCancel": true,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 118000,
+      "cents": 118600,
+      "feeCents": 600,
       "payFrom": null,
       "steps": [
        {
         "at": 1804604400005,
         "done": true,
         "id": "charged",
-        "label": "Bank charged",
+        "label": "$1,186.00 charged",
         "words": null
        },
        {
@@ -2140,7 +2150,7 @@
      "shortfallCents": null,
      "stage": "collecting",
      "startedAt": 1804604400005,
-     "words": "$1,180.00 is on its way from your bank. This usually takes about 4 business days."
+     "words": "$1,186.00 is on its way from your bank. This usually takes about 4 business days."
     },
     "scheduledFor": 1804604400003,
     "scheduledWords": "Tue, Mar 9, 2027, 9:00 AM CST",
@@ -2163,13 +2173,16 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "58a685a91e52a9c94da467e7",
+    "bindsTo": "21f0c50df056000446729e3c",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
      "clearsOn": "2027-03-15",
+     "dueCents": 0,
+     "feeCents": 0,
      "last4": "6789",
      "onWords": "Tue, Mar 9, 2027, 9:00 AM CST",
+     "payCents": 0,
      "paysOn": "2027-03-17"
     },
     "currency": "USD",
@@ -2200,14 +2213,14 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [],
@@ -2223,13 +2236,16 @@
     }
    },
    "later": {
-    "bindsTo": "44cb715d57ed91c0a02ffee8",
+    "bindsTo": "1807e1bc04fbf6bdcfbaba89",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
      "clearsOn": "2027-03-18",
+     "dueCents": 0,
+     "feeCents": 0,
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
+     "payCents": 0,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -2260,14 +2276,14 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [],
@@ -2843,6 +2859,7 @@
      "words": "Set up by them on Stripe."
     }
    ],
+   "feesDueCents": 0,
    "open": true,
    "opening": false,
    "page": null,
@@ -2983,14 +3000,15 @@
      "canCancel": true,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 118000,
+      "cents": 118600,
+      "feeCents": 600,
       "payFrom": 1804773600000,
       "steps": [
        {
         "at": 1804604400005,
         "done": true,
         "id": "charged",
-        "label": "Bank charged",
+        "label": "$1,186.00 charged",
         "words": null
        },
        {
@@ -3037,13 +3055,16 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "1acbc1765103b2892c52f0c3",
+    "bindsTo": "de34bfaae112fe32f481ed45",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
      "clearsOn": "2027-03-15",
+     "dueCents": 0,
+     "feeCents": 0,
      "last4": "6789",
      "onWords": "Tue, Mar 9, 2027, 9:01 AM CST",
+     "payCents": 0,
      "paysOn": "2027-03-17"
     },
     "currency": "USD",
@@ -3074,14 +3095,14 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [],
@@ -3097,13 +3118,16 @@
     }
    },
    "later": {
-    "bindsTo": "44cb715d57ed91c0a02ffee8",
+    "bindsTo": "1807e1bc04fbf6bdcfbaba89",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
      "clearsOn": "2027-03-18",
+     "dueCents": 0,
+     "feeCents": 0,
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
+     "payCents": 0,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -3134,14 +3158,14 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [],
@@ -3462,7 +3486,7 @@
      "warnings": []
     },
     {
-     "bind": "000000000000000000010123cleaners:contractor:000000000010145payoutPreferences:confirmed:bank_transfer:1804604400003:000000000000000000010199payHolds",
+     "bind": "000000000000000000010123cleaners:contractor:000000000010145payoutPreferences:confirmed:bank_transfer:1804604400003:000000000000000000010200payHolds",
      "blockedCents": 19000,
      "cleanerId": "000000000000000000010123cleaners",
      "dueOn": "2027-03-16",
@@ -3472,7 +3496,7 @@
      "holds": [
       {
        "category": "verification",
-       "holdId": "000000000000000000010199payHolds",
+       "holdId": "000000000000000000010200payHolds",
        "overdue": false,
        "reason": "Checking hours with the client",
        "reviewOn": "2027-03-15",
@@ -3733,6 +3757,7 @@
      "words": "Set up by them on Stripe."
     }
    ],
+   "feesDueCents": 0,
    "open": true,
    "opening": false,
    "page": null,
@@ -3908,14 +3933,15 @@
      "canCancel": false,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 118000,
+      "cents": 118600,
+      "feeCents": 600,
       "payFrom": 1804773600000,
       "steps": [
        {
         "at": 1804604400005,
         "done": true,
         "id": "charged",
-        "label": "Bank charged",
+        "label": "$1,186.00 charged",
         "words": null
        },
        {
@@ -3969,13 +3995,16 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "db4eaa3f7fa71beaed5bef47",
+    "bindsTo": "0ed33316189f7ba5fe7fea69",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
      "clearsOn": "2027-03-17",
+     "dueCents": 0,
+     "feeCents": 0,
      "last4": "6789",
      "onWords": "Thu, Mar 11, 2027, 8:01 AM CST",
+     "payCents": 0,
      "paysOn": "2027-03-19"
     },
     "currency": "USD",
@@ -4006,14 +4035,14 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [],
@@ -4029,13 +4058,16 @@
     }
    },
    "later": {
-    "bindsTo": "44cb715d57ed91c0a02ffee8",
+    "bindsTo": "1807e1bc04fbf6bdcfbaba89",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
      "clearsOn": "2027-03-18",
+     "dueCents": 0,
+     "feeCents": 0,
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
+     "payCents": 0,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -4066,14 +4098,14 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [],
@@ -4406,6 +4438,7 @@
      "words": "Set up by them on Stripe."
     }
    ],
+   "feesDueCents": 400,
    "open": true,
    "opening": false,
    "page": null,
@@ -4500,14 +4533,15 @@
      "canCancel": false,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 58000,
+      "cents": 58580,
+      "feeCents": 580,
       "payFrom": null,
       "steps": [
        {
         "at": 1804773660006,
         "done": true,
         "id": "charged",
-        "label": "Bank charged",
+        "label": "$585.80 charged",
         "words": null
        },
        {
@@ -4547,26 +4581,29 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "400e541b7f3c56887e00f889",
+    "bindsTo": "998de26d0928db501e675a44",
     "charge": {
      "bank": "CHASE",
-     "cents": 58000,
+     "cents": 58980,
      "clearsOn": "2027-03-17",
+     "dueCents": 400,
+     "feeCents": 580,
      "last4": "6789",
      "onWords": "Thu, Mar 11, 2027, 8:11 AM CST",
+     "payCents": 58000,
      "paysOn": "2027-03-19"
     },
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $580.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $589.80 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11: $580.00 for these contractors, paid after it clears, and $9.80 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -4625,26 +4662,29 @@
     }
    },
    "later": {
-    "bindsTo": "5588ab4db44ca5ad5bb1bbd3",
+    "bindsTo": "6746b12373008e28c3455716",
     "charge": {
      "bank": "CHASE",
-     "cents": 58000,
+     "cents": 58980,
      "clearsOn": "2027-03-18",
+     "dueCents": 400,
+     "feeCents": 580,
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
+     "payCents": 58000,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
     "excluded": [],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "CHASE account ending 6789 (test money only)",
     "gate": {
      "ok": true
     },
     "lines": [
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $580.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12, and to pay these contractors from it after it clears. Anything not paid out goes back to that account. Our company covers a charge our bank takes back."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $589.80 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $580.00 for these contractors, paid after it clears, and $9.80 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -4799,12 +4839,12 @@
        "approvedAt": 1805288402010,
        "baseCents": 21000,
        "basis": "50% of the $420.00 job price",
-       "bind": "000000000000000000010117earnings:approved:21000:0:0",
+       "bind": "000000000000000000010120earnings:approved:21000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010117earnings",
+       "earningId": "000000000000000000010120earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010111jobs",
+       "jobId": "0000000000000000000000010114jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 21000,
@@ -5039,7 +5079,7 @@
     "code": "bank_owed",
     "next": "Contact Selestial Support to settle it. Your contractors keep their pay, and no new run can start until it's settled.",
     "ok": false,
-    "owedCents": 58000,
+    "owedCents": 60080,
     "words": "Your bank took back the money for an earlier pay run after your contractors were paid."
    },
    "contractors": [
@@ -5060,6 +5100,7 @@
      "words": "Set up by them on Stripe."
     }
    ],
+   "feesDueCents": 0,
    "open": true,
    "opening": false,
    "page": null,
@@ -5164,14 +5205,15 @@
      "canCancel": false,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 58000,
+      "cents": 58580,
+      "feeCents": 580,
       "payFrom": 1805115600000,
       "steps": [
        {
         "at": 1804774260012,
         "done": true,
         "id": "charged",
-        "label": "Bank charged",
+        "label": "$585.80 charged",
         "words": null
        },
        {
@@ -5218,7 +5260,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "0ead6c0dc65681822d629e8d",
+    "bindsTo": "ca461f68b44ce9fe2d7d97a6",
     "charge": null,
     "currency": "USD",
     "excluded": [
@@ -5230,7 +5272,7 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "No company bank connected",
     "gate": {
      "ok": false,
@@ -5252,7 +5294,7 @@
         "baseCents": 21000,
         "basis": "50% of the $420.00 job price",
         "date": "2027-03-02",
-        "earningId": "000000000000000000010117earnings",
+        "earningId": "000000000000000000010120earnings",
         "lateTipCents": 0,
         "owedCents": 21000,
         "service": "standard",
@@ -5276,7 +5318,7 @@
     }
    },
    "later": {
-    "bindsTo": "7dada6f02fec90d98dbc39c2",
+    "bindsTo": "ff960b5b6dac4fc4732a3e16",
     "charge": null,
     "currency": "USD",
     "excluded": [
@@ -5288,7 +5330,7 @@
      }
     ],
     "feesCents": 0,
-    "feesWords": "No fee is added to this charge, and nothing is taken from contractor pay.",
+    "feesWords": "Nothing is taken from contractor pay.",
     "funding": "No company bank connected",
     "gate": {
      "ok": false,
@@ -5310,7 +5352,7 @@
         "baseCents": 21000,
         "basis": "50% of the $420.00 job price",
         "date": "2027-03-02",
-        "earningId": "000000000000000000010117earnings",
+        "earningId": "000000000000000000010120earnings",
         "lateTipCents": 0,
         "owedCents": 21000,
         "service": "standard",
@@ -5334,7 +5376,7 @@
     }
    },
    "outside": {
-    "bindsTo": "949cb089fd0a78a61a270a0c",
+    "bindsTo": "d0c2d1db33d5d38dc7ebff3f",
     "charge": null,
     "currency": "USD",
     "excluded": [
@@ -5367,7 +5409,7 @@
         "baseCents": 21000,
         "basis": "50% of the $420.00 job price",
         "date": "2027-03-02",
-        "earningId": "000000000000000000010117earnings",
+        "earningId": "000000000000000000010120earnings",
         "lateTipCents": 0,
         "owedCents": 21000,
         "service": "standard",

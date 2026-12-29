@@ -697,6 +697,7 @@ import type * as lib_finance_categories from "../lib/finance/categories.js";
 import type * as lib_finance_cleanerOutbox from "../lib/finance/cleanerOutbox.js";
 import type * as lib_finance_collections from "../lib/finance/collections.js";
 import type * as lib_finance_confirm from "../lib/finance/confirm.js";
+import type * as lib_finance_connectFees from "../lib/finance/connectFees.js";
 import type * as lib_finance_connectRuns from "../lib/finance/connectRuns.js";
 import type * as lib_finance_connectWords from "../lib/finance/connectWords.js";
 import type * as lib_finance_expenses from "../lib/finance/expenses.js";
@@ -2273,6 +2274,7 @@ declare const fullApi: ApiFromModules<{
   "lib/finance/cleanerOutbox": typeof lib_finance_cleanerOutbox;
   "lib/finance/collections": typeof lib_finance_collections;
   "lib/finance/confirm": typeof lib_finance_confirm;
+  "lib/finance/connectFees": typeof lib_finance_connectFees;
   "lib/finance/connectRuns": typeof lib_finance_connectRuns;
   "lib/finance/connectWords": typeof lib_finance_connectWords;
   "lib/finance/expenses": typeof lib_finance_expenses;

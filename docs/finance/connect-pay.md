@@ -13,7 +13,7 @@ This replaced Stripe Global Payouts as the way forward on December 29, 2026, by 
 | No automatic bank withdrawals | **Changed.** A company's bank may be charged, but only for a run its Owner just approved, for the amount and bank shown |
 | No company money in Selestial's balance | **Changed.** It passes through, in a Stripe account kept only for this |
 | No mixing of companies' money | Kept. Every payment names that company's charge, and Stripe refuses more than is left of it |
-| No taking from contractor pay | Kept. No fee is added or deducted, and pay already sent is never taken back |
+| No taking from contractor pay | Kept. The fee is charged to the company on top of pay, and pay already sent is never taken back |
 | Nothing says "paid" because Stripe accepted it | Kept. Only the Owner's own confirmation does |
 
 ## One run, step by step
@@ -33,11 +33,25 @@ Every five minutes a sweep picks up any run that should have moved and didn't, s
 
 If the bank takes the money back **after** contractors were paid, they keep it. The company owes that amount, no new run can start, and staff get a high-severity incident.
 
+## The fee
+
+The company pays **1% of the contractor pay in a run, from $2 to $6**, charged with the pay and shown before it approves (`convex/lib/finance/connectFees.ts`). It is set so contractor pay never costs Selestial anything.
+
+| What Stripe charges Selestial | Covered by |
+| --- | --- |
+| Charging the bank: 0.8%, at most $5.00. Kept even if all the pay goes back | The fee, always. It isn't returned once the bank is charged |
+| Confirming a bank when it is connected: $1.50 | What is left of the fee, within the first runs |
+| A charge the bank refuses: $4.00 | Added to that company's next run |
+| A charge the bank takes back: $15.00 | Added to what the company owes, or to its next run if nobody had been paid |
+| Paying contractors, their accounts and their tax forms: nothing | Their accounts are made with Stripe handling pricing. Stripe says it charges "no Connect fees" for those, and a loss on one is Stripe's |
+
+Prices were read on December 29, 2026. Look again if Stripe changes them. **Check the first Stripe invoice:** Stripe's own pages say contractor accounts made this way are free, but no bill has shown it yet. If they aren't, it is $2 a month for each contractor paid, plus 0.25% and 25¢ for each payout, and the fee has to go up.
+
 ## Settings (Convex, per deployment)
 
 | Name | What it is |
 | --- | --- |
-| `CONNECT_PAY_KEY` | A secret or restricted key of a Stripe account used **only** for contractor pay. Refused if it is `STRIPE_SECRET_KEY`. A live one is also refused if it belongs to the same Stripe account, or if that can't be told |
+| `CONNECT_PAY_KEY` | A secret or restricted key of a Stripe account used **only** for contractor pay. A live one is refused if it belongs to the same Stripe account as `STRIPE_SECRET_KEY`, or if that can't be told. In test mode the two may be the same |
 | `CONNECT_PAY_COMPANIES` | The company IDs it is open to, separated by commas. Unset: nobody |
 | `CONNECT_PAY_SEND` | `test` or `live`, matching the key. Unset (the default) stops every charge, payment and return at once. Reading carries on |
 | `CONNECT_PAY_LIVE_URL` | The exact URL of the one deployment that may use real money. A test key is refused there and on the production backend, and a live key everywhere else |
@@ -49,13 +63,13 @@ A restricted key needs write access to Customers, Checkout Sessions, PaymentInte
 
 ## Before any real company
 
-- [ ] **A lawyer** has said whether passing other companies' payroll money through Selestial needs a license, in each state it would be used. Stripe's own licenses may not cover it.
-- [ ] **Stripe** has confirmed in writing that this account may charge a business by ACH and pay its contractors this way, and who files the contractors' 1099s.
-- [ ] A **separate Stripe account** for contractor pay, with Connect and ACH Direct Debit turned on.
-- [ ] Who pays Stripe's fees is decided. Today Selestial does: 0.8% of each charge up to $5, plus Connect's own fees for each contractor paid.
+- [x] Whether passing other companies' payroll money through Selestial needs a license: the owner says it doesn't (December 29, 2026). Nobody else has confirmed it.
+- [x] Whether Stripe allows this use: the owner says Stripe approved it by giving the platform access (December 29, 2026). It isn't in writing here.
+- [x] Who pays the fees: the company does (above).
+- [ ] A **separate live Stripe account** for contractor pay, with Connect and ACH Direct Debit turned on. Only the owner can open it: Stripe asks for their identity, their bank and their agreement.
+- [ ] Ask Stripe who files the contractors' 1099s.
 - [ ] Selestial can cover a run that bounces after contractors are paid, and there is an agreement that lets it collect from the company.
 - [ ] Terms and the privacy notice cover it.
-- [ ] A sandbox run by a person, on Stripe's own pages, from connecting a bank to a contractor seeing the payout.
 
 ## When something needs a person
 

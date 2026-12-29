@@ -31,7 +31,7 @@ import { autopayProblem } from "./lib/finance/autopay";
 import * as ach from "./lib/finance/stripeAch";
 import { accountWords, contractorWords, stopWords, stripeReason } from "./lib/finance/achWords";
 import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, JOBS_EACH, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, sendable, takeLane, unanswered, UNDO_JOBS, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
-import { connectApproved, connectBinding, connectConsent, connectGate, connectIsTest, connectPlan, connectRecipientStage, connectRunStage, connectSource, connectTimeline, type ConnectPlan } from "./lib/finance/connectRuns";
+import { addFeesDue, bankRow, chargeOf, connectApproved, connectBinding, connectConsent, connectGate, connectIsTest, connectPlan, connectRecipientStage, connectRunStage, connectSource, connectTimeline, type ConnectPlan } from "./lib/finance/connectRuns";
 import { payeeWords } from "./lib/finance/connectWords";
 import { memberMayUse } from "./lib/areas";
 import { holds, requireFinance } from "./lib/finance/authority";
@@ -424,7 +424,7 @@ export const preview = ownerQuery({
       excluded: sel.excluded,
       totalCents: total,
       feesCents: s ? null : 0,
-      feesWords: connect ? "No fee is added to this charge, and nothing is taken from contractor pay." : s ? "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial." : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+      feesWords: connect ? "Nothing is taken from contractor pay." : s ? "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial." : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
       currency: "USD",
       funding: connect ? connectSource(connect) : s ? `${s.mode === "test" ? "Sandbox" : "Your company's"} Stripe balance, account ${ach.suffix(s.account)}` : args.route === "test_provider" ? "Test balance. No real money." : "Paid by you, outside Selestial, the way you usually pay.",
       /** The money this run needs from the company's own account. Null for a run that isn't sent by ACH. */
@@ -436,11 +436,11 @@ export const preview = ownerQuery({
         projected: chosen !== undefined,
       } : null,
       /** The one charge to the company's bank, and when contractors can expect it. Null for any other way of paying. */
-      charge: connect?.bank ? { cents: total, bank: connect.bank.name, last4: connect.bank.last4, onWords: momentWords(connect.dates.charge, f.tz), clearsOn: localDateKey(connect.dates.clears, f.tz), paysOn: localDateKey(connect.dates.pays, f.tz) } : null,
+      charge: connect?.bank ? { cents: chargeOf(connect), payCents: total, feeCents: connect.fee.cents, dueCents: connect.fee.dueCents, bank: connect.bank.name, last4: connect.bank.last4, onWords: momentWords(connect.dates.charge, f.tz), clearsOn: localDateKey(connect.dates.clears, f.tz), paysOn: localDateKey(connect.dates.pays, f.tz) } : null,
       when: { scheduledFor, scheduled: chosen !== undefined, words: momentWords(scheduledFor, f.tz), timezone: f.tz, arrival: connect ? "This is when your bank is charged. Contractors are paid after it clears." : s ? "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
       lines: [
         `${money(total)} to ${people} for ${dayWords(args.from)} to ${dayWords(args.to)}.`,
-        connect ? connectConsent(connect, ctx.company.name, total, f.tz) :
+        connect ? connectConsent(connect, ctx.company.name, f.tz) :
         s ? s.mode === "live" ? "I authorize these ACH transfers from our company's own Stripe balance. Our company pays Stripe's fees. Each transfer can succeed or fail on its own." : "Stripe sandbox only. No real money moves." :
         args.route === "test_provider" ? "Test mode: sent to the test provider only. No real money moves." : "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived.",
       ],
@@ -556,8 +556,10 @@ export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pic
   const total = recipients.reduce((s, r) => s + r.amountCents, 0);
   if (s && (total !== plan.funding!.contractorPayCents || total + plan.funding!.feeBufferCents > s.maxRunCents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0)))
     throw userError("Payment amounts changed. Review the run again.");
-  if (connect && (total !== connect.collection.cents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0))) throw userError("Payment amounts changed. Review the run again.");
+  if (connect && (total !== plan.connect!.cents || total + connect.collection.fee.cents + connect.collection.fee.dueCents !== connect.collection.cents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0))) throw userError("Payment amounts changed. Review the run again.");
   await ctx.db.patch(batchId, { recipients, totalCents: total });
+  // What earlier refused charges cost is on this run now, so no other run can carry it too.
+  if (connect && connect.collection.fee.dueCents) await ctx.db.patch((await bankRow(ctx, ctx.companyId))!._id, { feesDueCents: undefined });
   await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.released", actor: input.autopay ? SYSTEM : byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId, route, ...(input.autopay ? { autopayRevision: input.autopay.revision, payday: input.autopay.dueOn } : {}), recipients: recipients.length, amountCents: total, scheduledFor, test: route === "test_provider" || s?.mode === "test" } });
   if (route !== "outside") await ctx.scheduler.runAt(scheduledFor, internal.payRelease.dispatch, { batchId });
   return { batchId, repeated: false, recipients: recipients.length, totalCents: total };
@@ -591,6 +593,7 @@ export async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatch
   if (!unsent) return 0;
   const now = Date.now();
   await ctx.db.patch(batch._id, { undo: { state: "canceled", reason, ...(actor.kind === "member" ? { by } : {}), at: now }, ...(batch.status === "scheduled" ? { status: "canceled" as const, canceled: { at: now, by, reason }, ...neverCharged(batch) } : {}) });
+  if (batch.collection?.state === "ready") await addFeesDue(ctx, batch.companyId, batch.collection.fee.dueCents);
   await undoUnsent(ctx, batch._id);
   // The company's money may already be on its way: whatever isn't paid out has to go back.
   if (batch.route === "connect" && batch.status === "submitted") await ctx.scheduler.runAfter(0, internal.connectPay.look, { batchId: batch._id });
@@ -738,6 +741,7 @@ export async function stopRun(ctx: MutationCtx, batch: Batch, code: string, shor
   const reason = `${stopWords(code).words} Nothing was sent.`;
   const now = Date.now();
   await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: now, by: batch.approvedBy, reason }, undo: { state: "failed", reason, code, at: now }, stopped: { code, at: now, ...(shortfallCents ? { shortfallCents } : {}) }, ...neverCharged(batch) });
+  if (batch.collection?.state === "ready") await addFeesDue(ctx, batch.companyId, batch.collection.fee.dueCents);
   await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.release_stopped", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, code, ...(shortfallCents ? { shortfallCents } : {}) } });
   await achAlert(ctx, batch.companyId, `run:${batch._id}:stopped`, "A pay run didn't send", `${stopWords(code).words} Nothing was sent and everyone's pay is owed again. ${stopWords(code).next}`);
   await undoUnsent(ctx, batch._id);
