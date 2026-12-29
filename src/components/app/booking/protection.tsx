@@ -40,7 +40,8 @@ export function ProtectionPanel({ policies, on, holds, provider, testMode, forms
   const choose = (next: Preset, rule: HoldRule = hold) => onChange({ policies: withPreset(policies, next, rule), on: next !== "traditional" });
   const example = policies.find((policy) => (preset === "protected" ? policy.hold && policy.kind !== "none" : policy.hold)) ?? policies.find((policy) => policy.kind !== "none") ?? policies[0];
   const split = example ? splitOf(preset === "traditional" ? { ...example, hold: undefined } : example, exampleCents) : { todayCents: 0, heldCents: 0 };
-  const blocked = !holds.ready ? (holds.why ?? "Not available yet.") : undefined;
+  // The whole reason is said once, above. Each choice only says what is in its way.
+  const blocked = holds.ready ? undefined : holds.code === "reconnect" ? "Connect Square again first." : holds.code === "not_connected" ? "Connect your payment account first." : "Not available yet.";
   return (
     <section aria-labelledby="payment-protection" className="space-y-4 rounded-xl border border-border p-4">
       <div>

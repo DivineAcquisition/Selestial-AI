@@ -211,7 +211,7 @@ export function SquareCard({ data }: { data: Settings }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-start gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            Card details are entered on Square&apos;s checkout, never in Selestial. Payouts, disputes and your bank stay in your Square Dashboard.
+            Card details are entered on Square&apos;s checkout or in Square&apos;s own card form, never in Selestial. Payouts, disputes and your bank stay in your Square Dashboard.
           </p>
           {square.state !== "unavailable" && square.state !== "not_connected" && square.state !== "disconnected" ? (
             <Button variant="ghost" size="sm" onClick={() => setDisconnecting(true)}>

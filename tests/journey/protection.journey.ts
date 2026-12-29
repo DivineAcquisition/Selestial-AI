@@ -10,11 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 
 import { api, internal } from "../../convex/_generated/api";
-import { BOOKING_ENV } from "../bookingHarness";
+import { setSquareTransportForTests } from "../../convex/lib/finance/square";
+import { BOOKING_ENV, connectSquare } from "../bookingHarness";
 import { flush, linkFor, PHONES } from "../dispatchHarness";
+import { fakeSquare } from "../fakeSquare";
 import { addMember, NOW, readyMessaging } from "../harness";
+import { flatSpec, shopWith } from "../offerHarness";
 import { sync } from "../onboardingHarness";
-import { bookProtected, HOUR, PROTECT_ENV } from "../protectionHarness";
+import { bookProtected, HOUR, PROTECT_ENV, settleAll } from "../protectionHarness";
 import { billing } from "../setupBilling";
 import { begin, shot, sound, type Journey } from "./journey";
 
@@ -184,4 +187,50 @@ describe("a protected booking in the company's own app", () => {
     expect(row).toMatchObject({ status: "scheduled" });
   });
   void internal;
+});
+
+describe("a company that connected Square before card holds", () => {
+  it.each([SIZES[0], SIZES[2]])("is told in Booking rules and in payment setup to connect it once more, and can still save its rules, at %spx", async (label, viewport) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const j = await begin();
+    const square = fakeSquare();
+    square.state.scopes = square.state.scopes.filter((scope) => !scope.startsWith("CUSTOMERS"));
+    setSquareTransportForTests(square.fetch);
+    for (const [name, value] of Object.entries({ ...BOOKING_ENV, ...PROTECT_ENV, AGENT_PLAN_REQUIRED: "off", LINK_ORIGIN: "https://link.test" })) vi.stubEnv(name, value);
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      const { t, c } = await shopWith(flatSpec());
+      await connectSquare(t, c, square, () => settleAll(t));
+      await t.run(async (ctx) => {
+        for (const row of await ctx.db.query("companySetups").collect()) await ctx.db.delete(row._id);
+      });
+      const at = Date.now();
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(at);
+      j.bridge.t = t;
+      billing.seed(c.companyId, { plan: "operate", grant: 1000, cardOnFile: true });
+      await sync(t, c.companyId);
+      const { page } = await j.open(OWNER, { viewport });
+      await page.goto("/app/agents/sales/booking-forms?panel=rules");
+      const box = page.getByRole("region", { name: "Payment Protection" });
+      await box.getByText("Connect Square again to use this").waitFor({ timeout: 30_000 });
+      expect(await box.getByRole("radio", { name: /Protected Booking/ }).isDisabled()).toBe(true);
+      expect(await box.getByRole("radio", { name: /Traditional Billing/ }).isDisabled()).toBe(false);
+      await box.scrollIntoViewIfNeeded();
+      await shot(page, `protect-square-rules-${label}`, false);
+      await box.getByRole("link", { name: "Open payment setup" }).click();
+      await page.getByText("Connect Square again to hold customers' cards").waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: "Connect Square again" }).scrollIntoViewIfNeeded();
+      await sound(page, `payment setup ${label}`);
+      await shot(page, `protect-square-setup-${label}`, false);
+      expect(j.problems.splice(0)).toEqual([]);
+    } finally {
+      setSquareTransportForTests(null);
+      await j.close();
+      vi.useRealTimers();
+    }
+  });
 });
