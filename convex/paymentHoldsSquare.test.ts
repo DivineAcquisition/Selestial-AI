@@ -211,6 +211,37 @@ describe("the card", () => {
     expect((await b.hold())?.state).toBe("scheduled");
   });
 
+  it("isn't asked for twice while Square is down for hours, and the booking is made when it is back", async () => {
+    const { t, c } = await shop();
+    const token = await toCheckout(t, c, 8);
+    await agreeHold(t, token);
+    const paymentId = await start(t, token);
+    // The first request went through, and nothing Square says arrives for two hours.
+    square.state.losses.push({ path: /^POST \/v2\/payments$/, when: "after", times: 1 }, { path: /./, when: "before", times: 500 });
+    await press(t, token, paymentId);
+    await soon(t);
+    for (let i = 0; i < 12; i += 1) {
+      vi.advanceTimersByTime(10 * 60_000);
+      await soon(t);
+      await t.mutation(internal.financeSquarePay.reconcile, {});
+      await soon(t);
+    }
+    expect((await t.run((ctx) => ctx.db.get(paymentId)))!.status).toBe("processing");
+    // One line of tries, not one more for each time it was looked at.
+    const before = square.state.calls.length;
+    vi.advanceTimersByTime(11 * 60_000);
+    await soon(t);
+    await t.mutation(internal.financeSquarePay.reconcile, {});
+    await soon(t);
+    expect(square.state.calls.length - before).toBeLessThanOrEqual(3);
+    square.state.losses.length = 0;
+    vi.advanceTimersByTime(11 * 60_000);
+    await t.mutation(internal.financeSquarePay.reconcile, {});
+    await soon(t);
+    expect([...square.state.payments.values()].filter((p) => p.status === "COMPLETED")).toHaveLength(1);
+    expect((await records(t, c.companyId)).invoices.find((i) => i.status !== "void")!.totals.paidCents).toBe(7500);
+  });
+
   it("is replaced before the hold is due, and after the bank refused one", async () => {
     const b = await book();
     const change = async (last4: string) => {

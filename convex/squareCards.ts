@@ -237,7 +237,8 @@ export const chargeUnclear = internalMutation({
   handler: async (ctx, args) => {
     const payment = (await ctx.db.get(args.paymentId))!;
     if (payment.status !== "processing" || payment.square?.card?.tries !== args.tries) return;
-    const wait = BACKOFF[Math.min(payment.square.card.asks, BACKOFF.length) - 1] ?? BACKOFF[0]!;
-    await ctx.scheduler.runAfter(wait, internal.squareCards.charge, args);
+    // After these the ten-minute reconciliation goes on asking (financeSquarePay.reconcile), so there is only ever one line of tries.
+    const wait = BACKOFF[payment.square.card.asks - 1];
+    if (wait !== undefined) await ctx.scheduler.runAfter(wait, internal.squareCards.charge, args);
   },
 });
