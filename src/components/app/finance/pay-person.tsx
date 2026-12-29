@@ -18,10 +18,10 @@ import { calendarDate, todayKey, usd } from "@/lib/app/finance";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Chip } from "./ach-parts";
-import type { AchSetupView } from "./ach-setup";
+import type { ContractorBank } from "./ach-setup";
 import { addDays, JOB_STATE, jobs, PayFace, PaySheet, periodWords, type Period, type Worker } from "./pay-shared";
 
-export function PayPerson({ worker: w, period, bank, payable, onPay, onClose }: { worker: Worker; period: Period; /** What Stripe says about their bank, when the company pays by bank transfer. */ bank: AchSetupView["contractors"][number] | null; /** How they can be paid now: with everyone, only by the Owner's own hand, or not yet. */ payable: "run" | "yourself" | "no"; onPay: () => void; onClose: () => void }) {
+export function PayPerson({ worker: w, period, bank, payable, onPay, onClose }: { worker: Worker; period: Period; /** What Stripe says about their bank, when the company pays by bank transfer. */ bank: ContractorBank | null; /** How they can be paid now: with everyone, only by the Owner's own hand, or not yet. */ payable: "run" | "yourself" | "no"; onPay: () => void; onClose: () => void }) {
   const [pausing, setPausing] = useState(false);
   const [resuming, setResuming] = useState<Id<"payHolds"> | null>(null);
   const first = w.name.split(" ")[0];
