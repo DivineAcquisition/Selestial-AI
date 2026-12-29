@@ -77,6 +77,11 @@ bounce or a spam report, and wait for sending hours, except where the row says o
 | `hold_released` | The hold ended unpaid | Booking | Text, then email | At once | Nothing | hold |
 | Feedback | `retention/messages.ts` | Retention | As Retention's settings | After the first visit; later ones as the Owner chose | Stops after three with no answer | visit |
 
+**Two kinds of hold.** `hold_expiring` and `hold_released` are about a *time* kept while a booking waits for its deposit, and stop
+once the booking is confirmed (`notices/booking.ts` `aboutHold`). Payment Protection's notices are about *money* set aside on a
+card, which starts only when a visit is confirmed (`finance/holds.ts` `openHold`, `finance/holdNotices.ts`). With both
+`VISIT_NOTICES` and `PAYMENT_HOLDS` on, each side sends only its own, and one booking is never in both at once.
+
 ### Cleaners
 
 | Notice | What sets it off | Channel | When | If it can't go | Key |
