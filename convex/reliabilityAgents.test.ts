@@ -5,13 +5,14 @@
  * read again when somebody decides: a visit that moved, a quote that was changed or a client who wrote again since means
  * the person decides on what is true now. Everything here goes through the real functions with stand-in senders.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup, WEDNESDAY_10 } from "../tests/careHarness";
 import { dispatchTestEnv, flush, setup as dispatchSetup } from "../tests/dispatchHarness";
 import { dispatchJob, HOUR, JOB_END, JOB_START } from "../tests/harness";
 import { indeedApplication, recruiterTestEnv, setup as recruiterSetup, zipApplication } from "../tests/recruiterHarness";
 import { agentSetup, agentTestEnv, homeSpec, PROSPECT, republish } from "../tests/salesHarness";
+import { studio } from "../tests/workflowHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -19,6 +20,8 @@ import { mockAgentLLM, resetMockAgentLLM } from "./agents/runtime/providers/mock
 import { enqueueAgentRun } from "./agents/runtime/runs";
 import { load, SALES } from "./lib/sales/agentOpportunity";
 import { priceOpportunity, saveAgentQuote } from "./lib/sales/agentQuotes";
+import { templateOf } from "./lib/workflows/custom/templates";
+import type { Definition } from "./lib/workflows/custom/types";
 
 const DAY = 24 * HOUR;
 
@@ -250,5 +253,75 @@ describe("clearing out applicants with the Owner's approval", { timeout: 30_000 
     const late = after.find((row) => row[0] === "late")!;
     expect(late[1]).not.toBe("closed");
     expect(late[2]).toBe("Jordan Kim");
+  });
+});
+
+describe("a message a company's own workflow prepared about a visit", { timeout: 30_000 }, () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  const MINUTE = 60_000;
+  const until = async (t: Awaited<ReturnType<typeof careSetup>>["t"], at: number) => {
+    while (Date.now() < at) {
+      vi.advanceTimersByTime(Math.min(HOUR, at - Date.now()));
+      await flush(t);
+    }
+    await flush(t);
+  };
+
+  /** The day-before reminder, waiting for a person's approval. */
+  async function reminderAsked() {
+    const s = await careSetup();
+    const w = studio(s);
+    await w.enable();
+    await s.allow("care.send_update", "propose");
+    const template = templateOf("remind_visit");
+    if (template?.status !== "ready") throw new Error("no template");
+    await w.live("Remind a customer of a visit", template.definition as Definition);
+    const jobId = await s.visit(WEDNESDAY_10);
+    await until(s.t, WEDNESDAY_10 - 16 * HOUR);
+    const pending = async () => (await s.as.query(api.approvals.list, { companyId: s.companyId })).filter((row) => row.proposal?.kind === "workflow_step");
+    const approve = async () => {
+      const [row] = await pending();
+      const out = await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: row._id, decision: "approved" });
+      return out.carriedOut;
+    };
+    const told = () => s.replies().filter((body) => body.includes("Still good for"));
+    const move = () => s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, startsAt: WEDNESDAY_10 + DAY, endsAt: WEDNESDAY_10 + DAY + 2 * HOUR });
+    return { ...s, w, jobId, pending, approve, told, move };
+  }
+
+  it("goes with the time that was approved", async () => {
+    const s = await reminderAsked();
+    expect((await s.pending())[0].authorizes).toContain("Wed, Mar 3, arriving at 10:00 AM");
+    expect(await s.approve()).toMatchObject({ ok: true });
+    await until(s.t, WEDNESDAY_10 - HOUR);
+    expect(s.told()).toEqual([expect.stringContaining("Wed, Mar 3, arriving at 10:00 AM")]);
+  });
+
+  it("is prepared and asked again when the visit moved before it was approved", async () => {
+    const s = await reminderAsked();
+    await s.move();
+    const carried = await s.approve();
+    expect(carried).toMatchObject({ ok: false });
+    await flush(s.t);
+    expect(s.told()).toEqual([]);
+    const [again] = await s.pending();
+    expect(again.authorizes).toContain("Thu, Mar 4, arriving at 10:00 AM");
+  });
+
+  it("doesn't go with the old time when the visit moved after it was approved and before it went", async () => {
+    const s = await reminderAsked();
+    // Approved in the evening: it waits for the workflow's own hours.
+    await until(s.t, WEDNESDAY_10 - 12 * HOUR);
+    expect(await s.approve()).toMatchObject({ ok: true });
+    await flush(s.t);
+    expect(s.told()).toEqual([]);
+    await s.move();
+    await until(s.t, WEDNESDAY_10 + 2 * MINUTE);
+    expect(s.told().join()).not.toContain("Wed, Mar 3");
   });
 });
