@@ -38,13 +38,17 @@ export type Next =
   | { kind: "wait" }
   | { kind: "build" }
   | { kind: "resume"; note: string }
-  | { kind: "failed"; note: string };
+  | { kind: "failed"; note: string }
+  /** The plan it bought is gone again (refunded, cancelled, a trial that ended) before anything was built from it. */
+  | { kind: "ended" };
 
 /**
  * What to do about a setup purchase after billing's record was read. `verified` is the company's plan as Autumn reported
  * it, `stage` the purchase's own stage ("done" only once billing accepted it), `inputsKey` the answers as they are now.
  */
 export function afterSync(attempt: Attempt, input: { verified: PlanId | null; bonuses?: readonly { agent: string }[]; stage: string; unconfirmed?: boolean; problem?: string; inputsKey: string; setup: Pick<Doc<"companySetups">, "priority" | "secondary" | "deferred">; built: boolean; now: number }): Next {
+  // "Your plan is active, there's nothing more to pay" is said only while billing still shows a plan.
+  if ((attempt.state === "verified" || attempt.state === "resume") && input.verified === null) return { kind: "ended" };
   if (attempt.state === "verified" || attempt.state === "built" || attempt.state === "resume") return { kind: "wait" };
   const paid = input.stage === "done" && input.verified === attempt.plan;
   if (!paid) {

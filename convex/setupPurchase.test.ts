@@ -180,6 +180,50 @@ describe("a plan bought from setup", () => {
     expect(attaches()).toHaveLength(1);
   });
 
+  it("a plan that ends before anything was built from it is never still called active, with nothing more to pay", async () => {
+    const t = start();
+    await launchOnSale(t);
+    const owner = await newOwner(t, { stripe });
+    await answer(owner, "sales", ["retention"], { answers: { "services.cadence": "biweekly" } });
+    await buyFromSetup(t, owner);
+    const revision = (await setupRow(t, owner.companyId)).revision;
+    await owner.as.mutation(api.setup.save, { companyId: owner.companyId, expectedRevision: revision, step: "context", answers: { "services.cadence": "monthly" } });
+    await soon(t, 90);
+    const purchase = () => owner.as.query(api.setup.purchase, { companyId: owner.companyId });
+    expect(await purchase()).toMatchObject({ state: "resume", words: expect.stringMatching(/Your plan is active/) });
+    // Refunded and ended in billing before the Owner came back to build.
+    billing.customerFor(`company_${owner.companyId}`).plan = null;
+    await sync(t, owner.companyId);
+    expect(await purchase()).toBeNull();
+    expect(await owner.as.query(api.setup.planReview, { companyId: owner.companyId })).toMatchObject({ needsPlan: true, current: null });
+    expect(await activationsOf(t, owner.companyId)).toEqual([]);
+    // The same plan started again in billing is not mistaken for this purchase.
+    billing.customerFor(`company_${owner.companyId}`).plan = "operate";
+    await sync(t, owner.companyId);
+    expect(await purchase()).toBeNull();
+    await owner.as.mutation(api.setup.build, { companyId: owner.companyId });
+    expect((await setupRow(t, owner.companyId)).build).toBeDefined();
+  });
+
+  it("a plan refunded between the payment and its build builds nothing, and says nothing about retrying", async () => {
+    const t = start();
+    await launchOnSale(t);
+    const owner = await newOwner(t, { stripe });
+    await answer(owner, "sales", ["retention"]);
+    const intentId = await buyFromSetup(t, owner);
+    // The payment is verified, and the plan is gone again before the build that follows it ran.
+    for (let step = 0; step < 60 && (await setupRow(t, owner.companyId)).attempt?.state === "open"; step += 1) await soon(t, 1);
+    const row = await setupRow(t, owner.companyId);
+    await t.run((ctx) => ctx.db.patch(row._id, { build: undefined, attempt: { ...row.attempt!, state: "verified", verifiedAt: Date.now(), closedAt: undefined, activationId: undefined } }));
+    billing.customerFor(`company_${owner.companyId}`).plan = null;
+    await sync(t, owner.companyId);
+    await t.action(internal.setup.runContinue, { companyId: owner.companyId, intentId });
+    await soon(t, 400);
+    expect((await setupRow(t, owner.companyId)).build).toBeUndefined();
+    expect((await setupRow(t, owner.companyId)).attempt).toBeUndefined();
+    expect(await owner.as.query(api.setup.purchase, { companyId: owner.companyId })).toBeNull();
+  });
+
   it("leaving with Save and exit, or moving between steps, is not a change of answers", async () => {
     const t = start();
     await launchOnSale(t);
