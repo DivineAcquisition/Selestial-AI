@@ -14,6 +14,7 @@ import { revokeApplicationLinks } from "./links";
 import { ACTIVE_STAGES, STAGE_CHANGES, type ClosureReason, type Stage } from "./schema";
 import { DAY, recruiterSettings } from "./settings";
 import { refresh } from "./findings";
+import { withdrawStanding } from "./match/agreement";
 import { lookAgain } from "./match/route";
 
 export const RECRUITER: Actor = { kind: "agent", agent: "recruiter" };
@@ -126,6 +127,10 @@ export async function closeApplication(ctx: MutationCtx, application: Doc<"appli
     closure: { reason, note: options.note, by: options.by, at: Date.now() },
     retainUntil: reason === "hired" ? undefined : await retainUntil(ctx, application.companyId),
   });
+  if (reason !== "hired") {
+    const handoff = await ctx.db.query("onboardingHandoffs").withIndex("by_company_application", (q) => q.eq("companyId", application.companyId).eq("applicationId", application._id)).first();
+    if (handoff) await withdrawStanding(ctx, handoff, "The application was closed.");
+  }
   await lookAgain(ctx, application._id);
 }
 
@@ -152,6 +157,7 @@ async function endOnboarding(ctx: MutationCtx, application: Doc<"applications">,
   await ctx.db.patch(handoff._id, { status: "cancelled" });
   const link = handoff.portalLinkId ? await ctx.db.get(handoff.portalLinkId) : null;
   if (link) await revokePortalLink(ctx, link, "The new hire withdrew.", actor);
+  await withdrawStanding(ctx, handoff, "The new hire withdrew.");
   const cleaner = await ctx.db.get(handoff.cleanerId);
   await openTask(ctx, {
     companyId: application.companyId,

@@ -176,6 +176,27 @@ describe("from application to active cleaner", () => {
     expect(await routeState(s, applicationId)).toMatchObject({ state: "activated" });
   });
 
+  it("activates nobody under an approval that came after they applied: the Owner says so for them", async () => {
+    const s = await ready({ path: "skip_interview_review" });
+    const { applicationId, email } = await s.apply("earlier@example.test");
+    await s.settle();
+    const token = await accept(s, email);
+    // New rules, and then the fully automatic path, approved while they are still onboarding.
+    const draft = (await s.t.run((ctx) => ctx.db.query("screeningRubrics").first()))!;
+    await s.as.mutation(api.screeningRules.save, { companyId: s.companyId, needId: s.needId, rubric: { ...draft.draft, threshold: 70 }, expectedRevision: draft.draftRevision });
+    await approveScreening(s);
+    const shown = await s.as.query(api.hiringPath.preview, { companyId: s.companyId, needId: s.needId, path: "skip_interview_auto", ...ASKED, seats: 2 });
+    expect(shown.from).toContain("Nobody who already applied is added");
+    await approvePath(s, "skip_interview_auto");
+    await onboard(s, token);
+    expect(await routeState(s, applicationId)).toMatchObject({ state: "waiting_owner", who: "owner", code: "ready_not_covered" });
+    expect((await cleaners(s))[0].status).toBe("onboarding");
+    // Someone who applies after it goes all the way.
+    const later = await s.apply("after@example.test", {}, { name: "Nia Cole" });
+    await s.settle();
+    expect(await routeState(s, later.applicationId)).toMatchObject({ state: "awaiting_acceptance", policyVersion: 2 });
+  });
+
   it("asks once for a missing answer, then offers when it arrives", async () => {
     const s = await ready();
     await s.as.mutation(api.permissions.set, { companyId: s.companyId, action: "recruiter.acknowledge_and_collect", level: "execute" });
