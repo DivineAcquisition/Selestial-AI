@@ -340,6 +340,17 @@ export async function afterPlanDecision(ctx: MutationCtx, approval: Doc<"approva
   return { ok: true, detail: `The new price applies from ${row.effectiveFrom}; ${replaced} scheduled visit${replaced === 1 ? " was" : "s were"} made again at it.`, at };
 }
 
+/** Nobody decided in time: the change was not made, and the plan stops saying it waits for the Owner. */
+export async function afterPlanExpiry(ctx: MutationCtx, approval: Doc<"approvals">): Promise<void> {
+  if (approval.proposal?.kind !== "plan_change") return;
+  const { planId, version } = approval.proposal;
+  const row = await ctx.db
+    .query("recurringPlanVersions")
+    .withIndex("by_plan_version", (q) => q.eq("planId", planId).eq("version", version))
+    .unique();
+  if (row?.state === "pending" && row.approvalId === approval._id) await ctx.db.patch(row._id, { state: "declined" });
+}
+
 /** Ends the plan after a date. Visits after it are cancelled; nothing already done or invoiced changes. */
 export const end = companyMutation({
   args: { planId: v.id("recurringPlans"), lastDate: v.string(), reason: v.string() },

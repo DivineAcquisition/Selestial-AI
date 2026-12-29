@@ -415,6 +415,18 @@ describe("recurring plans", () => {
     expect(plan.upcoming.find((v) => v.date === "2027-03-16")?.job?.priceCents).toBe(16650);
   });
 
+  it("stops saying a new price waits for the Owner once nobody approved it in time", async () => {
+    const { t, as, companyId, planId } = await confirmedPlan();
+    const manager = await addMember(t, as, companyId, "manager-1", "manager");
+    await manager.mutation(api.plans.changeFuture, { companyId, planId, effectiveFrom: "2027-03-29", quoteInput: { bedrooms: 4, bathrooms: 2 }, reason: "Added a bedroom" });
+    expect((await as.query(api.plans.get, { companyId, planId })).pendingVersions).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 4 * 86_400_000);
+    await t.mutation(internal.approvals.expireDue, {});
+    const plan = await as.query(api.plans.get, { companyId, planId });
+    expect(plan.pendingVersions).toEqual([]);
+    expect(plan.upcoming.find((v) => v.date === "2027-03-30")?.job?.priceCents).toBe(16650);
+  });
+
   it("ends the plan and cancels only the visits after the last date", async () => {
     const { as, companyId, planId } = await confirmedPlan({ kind: "weekly", weekdays: [2] });
     const result = await as.mutation(api.plans.end, { companyId, planId, lastDate: "2027-03-16", reason: "Moving away" });

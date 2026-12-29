@@ -20,7 +20,7 @@ import { isOwner } from "./lib/roles";
 import { afterMarketingDecision, afterMarketingExpiry, isMarketingProposal, marketingOwnerOnly } from "./lib/marketing/execution";
 import { afterSalesDecision, afterSalesExpiry } from "./bookings";
 import { afterAgentDecision, afterAgentExpiry, isAgentProposal } from "./lib/sales/agentApprovals";
-import { afterPlanDecision } from "./plans";
+import { afterPlanDecision, afterPlanExpiry } from "./plans";
 import { afterProposalDecision } from "./proposals";
 import { decided as workflowDecided } from "./lib/workflows/custom/runner";
 import { afterRecruiterDecision, afterRecruiterExpiry, isRecruiterProposal } from "./lib/recruiter/approvals";
@@ -314,6 +314,7 @@ export const expireDue = internalMutation({
       else if (approval.proposal?.kind === "send_cleaner_follow_up") await afterFollowUpExpiry(ctx, { ...approval, status: "expired" });
       else if (isRecruiterProposal(approval)) await afterRecruiterExpiry(ctx, { ...approval, status: "expired" });
       else if (approval.proposal?.kind === "sales_payment_link" || approval.proposal?.kind === "sales_price_override") await afterSalesExpiry(ctx, approval);
+      else if (approval.proposal?.kind === "plan_change") await afterPlanExpiry(ctx, approval);
       else if (isAgentProposal(approval)) await afterAgentExpiry(ctx, { ...approval, status: "expired" });
       else if (isRetentionProposal(approval)) await afterRetentionExpiry(ctx, { ...approval, status: "expired" });
       else if (isQualityProposal(approval)) await afterQualityExpiry(ctx, { ...approval, status: "expired" });
