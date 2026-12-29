@@ -24,7 +24,7 @@ import { normalizePostalCode } from "../lib/settings/business";
 import { ACTIVE_ASSIGNMENT } from "../lib/statuses";
 import { recordEvent, type Actor } from "../lib/events";
 import { setTaskState } from "../lib/taskState";
-import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastAreas, forecastCapacity, forecastSkills, HORIZON_DAYS, judgeCapacity, staffingDays, type AreaDemand, type CapacityFinding, type Forecast } from "./capacity";
+import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastAreas, forecastCapacity, forecastSkills, HORIZON_DAYS, judgeCapacity, staffingDays, teamTime, type AreaDemand, type CapacityFinding, type Forecast } from "./capacity";
 import { ContractError, closeHandoff, openHandoff, type Opened } from "./handoffs";
 import { dismissDetected } from "./detectors";
 import { recordOutcome } from "./outcomes";
@@ -172,9 +172,10 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   if (!company || company.deletedAt !== undefined || company.closingAt !== undefined) return { situationId: null, outcome: "none" };
 
   const supply = await loadSupply(ctx, company, now, now + (HORIZON_DAYS + 1) * DAY);
-  const forecast = forecastCapacity(supply, now);
+  const time = teamTime(supply.timezone, now);
+  const forecast = forecastCapacity(supply, now, HORIZON_DAYS, time);
   const areaRead = await loadAreaDemand(ctx, companyId, now, now + (HORIZON_DAYS + 1) * DAY);
-  const groups = { areas: forecastAreas(supply, areaRead.demand, now), skills: forecastSkills(supply, areaRead.demand, now) };
+  const groups = { areas: forecastAreas(supply, areaRead.demand, now, HORIZON_DAYS, time), skills: forecastSkills(supply, areaRead.demand, now, HORIZON_DAYS, time) };
   const finding = judgeCapacity(forecast, groups);
   // Shadow experiments judge the same forecast with other thresholds and only count how they compare.
   await shadowCapacity(ctx, companyId, forecast, groups, finding, now);
@@ -192,7 +193,7 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   const reliability = capacityReliability(forecast, finding, { areasCut: areaRead.cut, sharedCleaners: supply.cleaners.some((c) => c.areas.length > 1), multiSkilled: supply.cleaners.some((c) => c.skills.length > 1) });
   const capacity = { horizonDays: HORIZON_DAYS, days: forecast.days, cleanersNeeded: finding.cleanersNeeded, firstShortDay: finding.firstShortDay ?? finding.nearDays[0]!.day, ...(finding.areaShort.length > 0 ? { areas: finding.areaShort } : {}), ...(finding.skillShort.length > 0 ? { skills: finding.skillShort } : {}),
     // What would clear it, tried on a copy of the forecast (simulate.ts). Nothing is changed.
-    ...(finding.needsStaffing ? (({ options, assessment }) => ({ options, ...(assessment ? { assessment } : {}) }))(simulateCapacity(supply, areaRead.demand, now)) : {}) };
+    ...(finding.needsStaffing ? (({ options, assessment }) => ({ options, ...(assessment ? { assessment } : {}) }))(simulateCapacity(supply, areaRead.demand, now, time)) : {}) };
   const { title, summary } = describe(forecast, finding);
 
   if (!open) {

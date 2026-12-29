@@ -78,37 +78,65 @@ function minutesLess(span: Span, cut: Span[]): number {
   return Math.max(0, span.endsAt - span.startsAt - covered) / MINUTE;
 }
 
-/** One cleaner's minutes on one company-local day: what they said they can work (less time off), and what is booked. */
-function cleanerDay(cleaner: CleanerSupply, dayStart: number, window: Span, weekday: number, tz: string): { available: number; busy: number } {
-  let available = 0;
-  for (const w of cleaner.windows) {
-    if (w.weekday !== weekday) continue;
-    const span = { startsAt: Math.max(atLocalMinute(dayStart, w.startMinute, tz), window.startsAt), endsAt: Math.min(atLocalMinute(dayStart, w.endMinute, tz), window.endsAt) };
-    if (span.endsAt > span.startsAt) available += minutesLess(span, cleaner.off);
-  }
-  let busy = 0;
-  for (const b of cleaner.busy) busy += overlapMinutes(b, window);
-  return { available, busy };
+/** One day of a forecast: from now, or midnight, to the next midnight on the company's clock. */
+type ForecastDay = { day: string; weekday: number; dayStart: number; window: Span };
+type CleanerMinutes = { available: number; busy: number };
+
+/**
+ * The days ahead, and what each cleaner has in each of them, worked out once and kept. Reading a clock is nearly all the
+ * work in a forecast, and one pass asks for the same cleaners and days up to 180 times (the team, its areas and its
+ * skills, for each way out simulate.ts tries). Asked afresh each time, a team of three ran past Convex's one second.
+ */
+export type TeamTime = { days: ForecastDay[]; of: (cleaner: CleanerSupply) => CleanerMinutes[] };
+
+export function teamTime(timezone: string, now: number, days = HORIZON_DAYS): TeamTime {
+  const today = startOfLocalDay(now, timezone);
+  const ahead: ForecastDay[] = Array.from({ length: days }, (_, i) => {
+    const dayStart = addLocalDays(today, i, timezone);
+    const { weekday, day } = localParts(dayStart, timezone);
+    return { day, weekday, dayStart, window: { startsAt: Math.max(dayStart, now), endsAt: addLocalDays(dayStart, 1, timezone) } };
+  });
+  // Most of a team starts and ends at the same few times.
+  const edges = ahead.map(() => new Map<number, number>());
+  const edge = (i: number, minute: number): number => {
+    let at = edges[i]!.get(minute);
+    if (at === undefined) edges[i]!.set(minute, (at = atLocalMinute(ahead[i]!.dayStart, minute, timezone)));
+    return at;
+  };
+  const known = new Map<CleanerSupply, CleanerMinutes[]>();
+  const work = (cleaner: CleanerSupply): CleanerMinutes[] =>
+    ahead.map(({ weekday, window }, i) => {
+      let available = 0;
+      for (const w of cleaner.windows) {
+        if (w.weekday !== weekday) continue;
+        const span = { startsAt: Math.max(edge(i, w.startMinute), window.startsAt), endsAt: Math.min(edge(i, w.endMinute), window.endsAt) };
+        if (span.endsAt > span.startsAt) available += minutesLess(span, cleaner.off);
+      }
+      let busy = 0;
+      for (const b of cleaner.busy) busy += overlapMinutes(b, window);
+      return { available, busy };
+    });
+  return {
+    days: ahead,
+    of: (cleaner) => {
+      let minutes = known.get(cleaner);
+      if (!minutes) known.set(cleaner, (minutes = work(cleaner)));
+      return minutes;
+    },
+  };
 }
 
 /** The forecast for `days` company-local days starting today. Today counts only from `now` on. Pure. */
-export function forecastCapacity(supply: Supply, now: number, days = HORIZON_DAYS): Forecast {
-  const tz = supply.timezone;
-  const today = startOfLocalDay(now, tz);
+export function forecastCapacity(supply: Supply, now: number, days = HORIZON_DAYS, time = teamTime(supply.timezone, now, days)): Forecast {
   const out: CapacityDay[] = [];
   const holdsOnlyShortDays: string[] = [];
   let workedMinutes = 0;
   let workedDays = 0;
-  for (let i = 0; i < days; i += 1) {
-    const dayStart = addLocalDays(today, i, tz);
-    const dayEnd = addLocalDays(dayStart, 1, tz);
-    const window: Span = { startsAt: Math.max(dayStart, now), endsAt: dayEnd };
-    const { weekday, day } = localParts(dayStart, tz);
-
+  for (const [i, { day, window }] of time.days.entries()) {
     let available = 0;
     let committed = 0;
     for (const cleaner of supply.cleaners) {
-      const mine = cleanerDay(cleaner, dayStart, window, weekday, tz);
+      const mine = time.of(cleaner)[i]!;
       if (mine.available > 0) {
         workedMinutes += mine.available;
         workedDays += 1;
@@ -170,29 +198,25 @@ type GroupDay = { group: string; day: string; freeMinutes: number; openMinutes: 
  * For each group with unaccepted visits (an area, a skill), per day: the free time of the cleaners who can serve it
  * (what they said they can work less what they accepted) against the visits it holds. Only short days are returned.
  */
-function forecastGroups(supply: Supply, demand: AreaDemand[], now: number, days: number, groupsOf: (d: AreaDemand) => string[], serves: (c: CleanerSupply, group: string) => boolean): GroupDay[] {
-  const tz = supply.timezone;
+function forecastGroups(supply: Supply, demand: AreaDemand[], groupsOf: (d: AreaDemand) => string[], serves: (c: CleanerSupply, group: string) => boolean, time: TeamTime): GroupDay[] {
   const groups = [...new Set(demand.filter((d) => d.crew > 0).flatMap(groupsOf))].sort();
   if (groups.length === 0) return [];
-  const today = startOfLocalDay(now, tz);
+  const asked = demand.map((d) => ({ d, groups: [...new Set(groupsOf(d))] }));
+  const serving = new Map(groups.map((group) => [group, supply.cleaners.filter((c) => serves(c, group))]));
   const out: GroupDay[] = [];
-  for (let i = 0; i < days; i += 1) {
-    const dayStart = addLocalDays(today, i, tz);
-    const window: Span = { startsAt: Math.max(dayStart, now), endsAt: addLocalDays(dayStart, 1, tz) };
-    const { weekday, day } = localParts(dayStart, tz);
-    const free = new Map<string, number>();
-    for (const cleaner of supply.cleaners) {
-      const mine = cleanerDay(cleaner, dayStart, window, weekday, tz);
-      free.set(cleaner.id, Math.max(0, mine.available - mine.busy));
+  for (const [i, { day, window }] of time.days.entries()) {
+    const openOf = new Map<string, number>();
+    for (const { d, groups: into } of asked) {
+      const minutes = overlapMinutes(d.span, window) * d.crew;
+      if (minutes > 0) for (const group of into) openOf.set(group, (openOf.get(group) ?? 0) + minutes);
     }
     for (const group of groups) {
-      let open = 0;
-      for (const d of demand) if (groupsOf(d).includes(group)) open += overlapMinutes(d.span, window) * d.crew;
+      const open = openOf.get(group) ?? 0;
       if (open <= 0) continue;
-      const serving = supply.cleaners.filter((c) => serves(c, group));
-      const freeMinutes = serving.reduce((sum, c) => sum + (free.get(c.id) ?? 0), 0);
+      const team = serving.get(group)!;
+      const freeMinutes = team.reduce((sum, c) => sum + Math.max(0, time.of(c)[i]!.available - time.of(c)[i]!.busy), 0);
       const short = Math.max(0, Math.round(open - freeMinutes));
-      if (short > 0) out.push({ group, day, freeMinutes: Math.round(freeMinutes), openMinutes: Math.round(open), shortMinutes: short, cleaners: serving.length });
+      if (short > 0) out.push({ group, day, freeMinutes: Math.round(freeMinutes), openMinutes: Math.round(open), shortMinutes: short, cleaners: team.length });
     }
   }
   return out;
@@ -202,8 +226,8 @@ function forecastGroups(supply: Supply, demand: AreaDemand[], now: number, days:
  * Per service area, for the areas with unaccepted visits. A cleaner counts in every area they serve, so a cleaner
  * shared by two areas can hide a shortfall in one; that errs toward fewer false alarms. Pure.
  */
-export function forecastAreas(supply: Supply, demand: AreaDemand[], now: number, days = HORIZON_DAYS): AreaDay[] {
-  return forecastGroups(supply, demand, now, days, (d) => (d.postalCode ? [d.postalCode] : []), (c, area) => c.areas.includes(area)).map(({ group, ...rest }) => ({ area: group, ...rest }));
+export function forecastAreas(supply: Supply, demand: AreaDemand[], now: number, days = HORIZON_DAYS, time = teamTime(supply.timezone, now, days)): AreaDay[] {
+  return forecastGroups(supply, demand, (d) => (d.postalCode ? [d.postalCode] : []), (c, area) => c.areas.includes(area), time).map(({ group, ...rest }) => ({ area: group, ...rest }));
 }
 
 /**
@@ -211,8 +235,8 @@ export function forecastAreas(supply: Supply, demand: AreaDemand[], now: number,
  * checked on its own: it can show that nobody with a skill is free, never that one cleaner covers two skills at once,
  * so a cleaner with several skills counts for each. Pure.
  */
-export function forecastSkills(supply: Supply, demand: AreaDemand[], now: number, days = HORIZON_DAYS): SkillDay[] {
-  return forecastGroups(supply, demand, now, days, (d) => d.skills ?? [], (c, skill) => c.skills.includes(skill)).map(({ group, ...rest }) => ({ skill: group, ...rest }));
+export function forecastSkills(supply: Supply, demand: AreaDemand[], now: number, days = HORIZON_DAYS, time = teamTime(supply.timezone, now, days)): SkillDay[] {
+  return forecastGroups(supply, demand, (d) => d.skills ?? [], (c, skill) => c.skills.includes(skill), time).map(({ group, ...rest }) => ({ skill: group, ...rest }));
 }
 
 export type Groups = { areas?: AreaDay[]; skills?: SkillDay[] };
