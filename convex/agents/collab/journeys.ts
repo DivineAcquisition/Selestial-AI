@@ -213,6 +213,8 @@ export async function trackShared(ctx: MutationCtx, event: Happened): Promise<vo
       break;
   }
   const now = (await ctx.db.get(row._id))!;
+  // An early report learns which visit it is about later (lib/retention/early.ts): the visit then shows this too.
+  if (now.jobId) await linkRecords(ctx, conversation, [{ table: "jobs", id: now.jobId }]);
   await qualityBefore(ctx, conversation, now);
   await holdFor(ctx, conversation, now);
 }

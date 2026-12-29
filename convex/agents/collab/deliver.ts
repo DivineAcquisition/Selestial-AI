@@ -32,6 +32,8 @@ import { objectiveStopReason } from "../../lib/objectives/guard";
 import { mayWork } from "../../lib/objectives/lifecycle";
 import { liveTaskByKey, openTask, setTaskState } from "../../lib/taskState";
 import type { Agent } from "../../lib/statuses";
+import { workOf } from "../../lib/workflows/custom/agentStep";
+import { wakeRunsFor } from "../../lib/workflows/custom/wake";
 import { mayRun } from "../../intelligence/router";
 import { threadOfRun } from "../chat/feed";
 import { finish } from "../runtime/finish";
@@ -351,6 +353,8 @@ async function unparkRun(ctx: MutationCtx, runId: Id<"agentRuns">, to: "done" | 
   const run = await ctx.db.get(runId);
   if (run?.status !== "waiting_reply") return;
   await ctx.db.patch(runId, to === "done" ? { status: "done" } : { status: "stopped", endReason: "cancelled", error: (words ?? "Stopped.").slice(0, 2000) });
+  // A company's own workflow may be waiting for this work (lib/workflows/custom/agentStep.ts).
+  await wakeRunsFor(ctx, run.companyId, [runId]);
 }
 
 async function unparkAll(ctx: MutationCtx, continuation: Continuation, to: "done" | "stopped", words?: string): Promise<void> {
@@ -412,6 +416,8 @@ export async function afterRun(ctx: MutationCtx, run: Doc<"agentRuns">, status: 
     else if (status === "done") await askerFinished(ctx, run, conversation, words);
     await refresh(ctx, collab.conversationId);
   }
+  // A company's own workflow may be waiting for this work (lib/workflows/custom/agentStep.ts).
+  await wakeRunsFor(ctx, run.companyId, [run._id]);
   const next = await ctx.db
     .query("agentContinuations")
     .withIndex("by_company_entity_state", (q) => q.eq("companyId", run.companyId).eq("agent", run.agent).eq("entityKey", run.entityKey).eq("state", "ready"))
@@ -992,6 +998,28 @@ export async function cancelConversation(ctx: MutationCtx, conversation: Convers
   await noteEvent(ctx, conversation, "cancelled", by ? { kind: "member", memberId: by._id } : { kind: "system" });
   return { stopped, done };
 }
+
+/**
+ * A company's own workflow no longer needs the work its step asked an agent for: the record left the workflow, or the work
+ * took too long (lib/workflows/custom/runs.ts `withdraw`). It is stopped, with every question it still had open. Asked only
+ * for work the step started itself: work it joined goes on.
+ */
+export const takeBack = internalMutation({
+  args: { workflowRunId: v.id("customWorkflowRuns"), runId: v.id("agentRuns"), why: v.string() },
+  handler: async (ctx, args): Promise<boolean> => {
+    const [asker, first] = await Promise.all([ctx.db.get(args.workflowRunId), ctx.db.get(args.runId)]);
+    // Read again: the same work may be waited for anew, after a person's "try again".
+    if (!first || asker?.pending?.agentRunId === args.runId) return false;
+    const work = await workOf(ctx, first, Date.now());
+    if (work.kind !== "working") return false;
+    const words = `No longer needed by the workflow that asked: ${args.why}`.slice(0, 500);
+    const conversation = first.collab ? await ctx.db.get(first.collab.conversationId) : null;
+    // The shared work is this step's own only when it began with it.
+    if (conversation && conversation.origin.runId === first._id && conversation.status !== "cancelled") await cancelConversation(ctx, conversation, null, words);
+    for (const runId of work.refs) await stopRun(ctx, runId, words);
+    return true;
+  },
+});
 
 /** What the conversation's runs really carried out, from their logs. */
 export async function doneIn(ctx: MutationCtx, conversation: Conversation): Promise<string[]> {

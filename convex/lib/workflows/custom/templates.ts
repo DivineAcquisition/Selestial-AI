@@ -17,7 +17,7 @@ const all = (...conditions: Condition[]) => ({ match: "all" as const, conditions
 const wait = (id: string, amount: number, unit: "minutes" | "hours" | "days" | "business_days", next: string): Step => ({ id, kind: "wait", wait: { amount, unit }, next });
 const act = (id: string, action: string, next: string, more: Partial<Extract<Step, { kind: "action" }>> = {}): Step => ({ id, kind: "action", action, control: "automatic", next, onFailure: "person", ...more });
 const task = (id: string, title: string, note: string, due_hours: number, next = "done"): Step => act(id, "team.open_task", next, { title, inputs: { title, note, due_hours } });
-const askAgent = (id: string, agent: string, title: string, note: string, next = "done"): Step => act(id, "team.ask_agent", next, { title, inputs: { agent, note } });
+const askAgent = (id: string, agent: string, title: string, note: string, next = "done"): Step => act(id, "team.ask_agent", next, { title, inputs: { agent, note, then: "go_on" } });
 const done = (note?: string): Step => ({ id: "done", kind: "end", outcome: "done", ...(note ? { note } : {}) });
 const person = (note: string): Step => ({ id: "person", kind: "end", outcome: "person", note });
 const flow = (key: string, stopWhen: string[], steps: Step[], settings: Partial<Definition["settings"]> = {}, only?: ReturnType<typeof all>): Definition => ({

@@ -46,6 +46,7 @@ import { bumpUsage, forPerson, settingsOf, stopReason, usageToday } from "./sett
 import { objectiveStopReason } from "../../lib/objectives/guard";
 import { END_REASONS } from "../../lib/executionLifecycle";
 import { literals } from "../../lib/statuses";
+import { wakeRunsFor } from "../../lib/workflows/custom/wake";
 
 const TRANSCRIPT_CHARS = 600_000;
 const MAX_TOKENS = 4096;
@@ -208,6 +209,8 @@ export const begin = internalMutation({
     const messages = JSON.parse(run.transcript) as LLMMessage[];
     if (run.inbox?.length) messages.push({ role: "user", text: `Since your last step:\n${run.inbox.join("\n\n")}` });
     await ctx.db.patch(run._id, { status: "running", startedAt: now, heartbeatAt: now, inbox: [], transcript: fitTranscript(messages) });
+    // A company's own workflow that shows this run waits for an approval is told it goes on.
+    if (run.waitingOn?.length) await wakeRunsFor(ctx, run.companyId, [run._id]);
     // The answers this run was started with have been read, and a question that waited on an approval is worked on again.
     if (run.collab) {
       await acknowledge(ctx, run);
@@ -410,6 +413,7 @@ export const settleTurn = internalMutation({
       await ctx.db.patch(run._id, { status: "waiting_approval", waitingOn: pending });
       await postRunState(ctx, run._id, "waiting", "");
       await noteApprovalWait(ctx, run, true);
+      await wakeRunsFor(ctx, run.companyId, [run._id]);
       return "waiting";
     }
     if (run.waitingOn?.length) await ctx.db.patch(run._id, { waitingOn: [] });

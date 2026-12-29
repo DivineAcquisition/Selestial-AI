@@ -243,6 +243,88 @@ describe("Care, Quality, Retention and Dispatch: a service recovery", () => {
     expect(shown.milestones[1]).toMatchObject({ key: "evidence", state: "waiting" });
   }, LONG);
 
+  /** The crew has reported the visit done and nobody has closed it yet when the customer writes. */
+  async function early(options: { off?: boolean; between?: boolean } = {}) {
+    const s = await qualitySetup();
+    if (!options.off) await switchOn(s.t, s.companyId);
+    await s.publishCompany();
+    const visit = await s.submitted({ scope: SCOPE, checklist: [{ label: "Clean the shower", state: "skipped", skipReason: "Not done" }, { label: "Wipe kitchen counters", state: "done" }], after: 3 });
+    // A second visit since, so the report could be about either.
+    if (options.between) await s.submitted({ startsAt: (await s.t.run((ctx) => ctx.db.get(visit)))!.startsAt + 30 * MINUTE, scope: SCOPE, after: 1 });
+    const text = async (body: string, eventId: string) => {
+      await s.t.mutation(internal.inbound.telnyx, { eventId, to: s.smsNumber, from: CUSTOMER_PHONE, body, receivedAt: Date.now() });
+      await flush(s.t);
+      await flush(s.t);
+    };
+    await text("The shower still looks dirty from the last visit", "evt-early");
+    const recoveries = async () => (await s.cases()).filter((row) => row.kind === "recovery");
+    const shared = async () => (await all(s.t, "agentConversations")).filter((row) => row.key?.startsWith("retentionCases:"));
+    const opened = await recoveries();
+    const close = async () => {
+      await s.as.mutation(api.jobs.reviewCompletion, { companyId: s.companyId, jobId: visit, decision: "close" });
+      await flush(s.t);
+    };
+    /** A person confirms what the checklist shows, and proposes the correction. */
+    const correct = async () => {
+      if (!(await s.qcases()).some((row) => row.jobId === visit)) await s.as.mutation(api.quality.reportConcern, { companyId: s.companyId, jobId: visit, words: "The shower was marked skipped." });
+      await flush(s.t);
+      const qcase = (await s.qcases()).find((row) => row.jobId === visit)!;
+      const finding = (await s.findings()).find((row) => row.caseId === qcase._id && row.category === "service_miss")!;
+      await s.as.mutation(api.quality.reviewFindingAction, { companyId: s.companyId, findingId: finding._id, action: "confirm" });
+      await s.as.mutation(api.quality.proposeCorrectionAction, { companyId: s.companyId, caseId: qcase._id, findingIds: [finding._id], areas: ["shower"], scope: "targeted", afterPhotos: 1, checklistLabels: ["shower"], inspection: false });
+      await flush(s.t);
+      return qcase._id;
+    };
+    return { ...s, visit, text, recoveries, shared, opened, close, correct };
+  }
+
+  it("keeps one case and one conversation when the customer writes before the visit is closed", async () => {
+    const s = await early();
+    expect(s.opened).toHaveLength(1);
+    expect(s.opened[0].jobId).toBeUndefined();
+    await s.close();
+    const qcase = await s.correct();
+    const cases = await s.recoveries();
+    expect(cases).toHaveLength(1);
+    expect(cases[0]).toMatchObject({ _id: s.opened[0]._id, jobId: s.visit });
+    expect((await s.qcases()).find((row) => row._id === qcase)!.retentionCaseId).toBe(cases[0]._id);
+    const shared = await s.shared();
+    expect(shared).toHaveLength(1);
+    // Seen from the visit too, and the correction is on this case.
+    const links = await s.as.query(api.agentCollab.forRecord, { companyId: s.companyId, table: "jobs", id: s.visit });
+    expect(JSON.stringify(links)).toContain(shared[0]._id);
+    // Written again once it is closed: the same case still.
+    await s.text("The shower is still dirty", "evt-again");
+    expect(await s.recoveries()).toHaveLength(1);
+    expect(await s.shared()).toHaveLength(1);
+  }, LONG);
+
+  it("joins the early report when the office writes the same concern down after the visit is closed, and Quality looks at it once", async () => {
+    const s = await early();
+    await s.close();
+    for (const words of ["They called: the shower was missed.", "They called again about the shower."]) {
+      await s.as.mutation(api.retentionAgent.openCase, { companyId: s.companyId, customerId: s.place.customerId, jobId: s.visit, description: words, origin: "staff" });
+      await flush(s.t);
+    }
+    const cases = await s.recoveries();
+    expect(cases).toHaveLength(1);
+    expect(cases[0]).toMatchObject({ _id: s.opened[0]._id, jobId: s.visit });
+    expect((await s.qcases()).filter((row) => row.jobId === s.visit && row.retentionCaseId === cases[0]._id)).toHaveLength(1);
+    expect(await s.shared()).toHaveLength(1);
+  }, LONG);
+
+  it("ties nothing when the report could be about a later visit, or while agents don't work together", async () => {
+    const two = await early({ between: true });
+    await two.close();
+    await two.correct();
+    expect((await two.recoveries()).find((row) => row._id === two.opened[0]._id)!.jobId).not.toBe(two.visit);
+    const off = await early({ off: true });
+    await off.close();
+    await off.correct();
+    expect((await off.recoveries()).find((row) => row._id === off.opened[0]._id)!.jobId).toBeUndefined();
+    expect(await off.recoveries()).toHaveLength(2);
+  }, LONG);
+
   it("tells the responsible person once when the promise is past its time", async () => {
     const s = await complaint();
     const row = await s.shared();

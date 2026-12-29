@@ -10,6 +10,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { readable } from "./agents/collab/access";
 import { authorityFor } from "./lib/authority";
 import { workflowBuilders, type MemberAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
@@ -408,6 +409,9 @@ export const run = workflowQuery({
         steps.map(async (step) => {
           const message = step.messageId ? await ctx.db.get(step.messageId) : null;
           const approval = step.approvalId ? await ctx.db.get(step.approvalId) : null;
+          const worked = step.agentRunId ? await ctx.db.get(step.agentRunId) : null;
+          // Only what this person may open under "Agent conversations" is linked.
+          const conversation = worked?.collab ? await readable(ctx, ctx, worked.collab.conversationId) : null;
           return {
             id: step._id,
             stepId: step.stepId,
@@ -420,6 +424,7 @@ export const run = workflowQuery({
             approval: approval ? { id: approval._id, status: approval.status } : null,
             task: step.taskId ?? null,
             agentRun: step.agentRunId ?? null,
+            conversation: conversation?._id ?? null,
           };
         }),
       ),

@@ -199,7 +199,7 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
             {run.workflow}
           </Link>
           , version {run.revision} · started {stamp(run.startedAt, timezone)}
-          {run.nextAt && !run.endedAt ? ` · looks again ${stamp(run.nextAt, timezone)}` : ""}
+          {run.nextAt && !run.endedAt ? (run.doing === "agent" ? ` · waits for the agent until ${stamp(run.nextAt, timezone)} at the latest` : ` · looks again ${stamp(run.nextAt, timezone)}`) : ""}
         </p>
       </header>
       {can.decide || can.hold || can.resume || can.end ? (
@@ -254,6 +254,11 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
                   {step.message.at ? ` at ${stamp(step.message.at, timezone)}` : ""}
                   {step.message.problem ? `. ${step.message.problem}` : ""}
                 </p>
+              ) : null}
+              {step.conversation ? (
+                <Link href={`/app/agents/conversations?open=${step.conversation}`} className="w-fit text-xs font-medium text-brand-300 underline-offset-2 hover:underline">
+                  See what the agents asked each other
+                </Link>
               ) : null}
               {step.approval ? (
                 <Link href={`/app/approvals?open=approval:${step.approval.id}`} className="w-fit text-xs font-medium text-brand-300 underline-offset-2 hover:underline">

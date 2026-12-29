@@ -21,6 +21,7 @@ import { workflowsOn } from "../../dispatch/coverRule";
 import { recordEvent } from "../../events";
 import type { Agent } from "../../statuses";
 import { forDisplay } from "../messageDesign";
+import { AGENT_WITHIN, workOf } from "./agentStep";
 import { actionOf, AGENT_LABELS, RECORD_TYPES, triggerOf, type ActionDef, type RecordKind } from "./catalog";
 import { stepWords } from "./describe";
 import { aiPart, carryOut, RECORD_PERMISSION, taskFor, wordsFor, type AiPart, type Words } from "./effects";
@@ -80,6 +81,7 @@ export async function look(ctx: MutationCtx, runId: Id<"customWorkflowRuns">, ep
       return;
     }
     if (step?.kind !== "action") return needsPerson(ctx, run, "The step it was on isn't in this revision.", { loaded, workflow: workflow.name });
+    if (pending.agentRunId) return agentWork(ctx, run, now);
     if (run.doing === "paused_agent") return perform(ctx, env, step);
     if (run.doing === "writing" && now >= pending.at + WRITING) {
       await wrote(ctx, run, pending.opKey, { written: null, why: "AI took too long to answer." });
@@ -226,9 +228,34 @@ async function decide(ctx: MutationCtx, env: Env, step: StepOf<"action">, action
   if (current.pending?.opKey !== pending.opKey) return;
   if (effect.kind === "failed") return settleRun(ctx, current, pending.opKey, { kind: "failed", words: effect.words });
   if (effect.kind === "done") return settleRun(ctx, current, pending.opKey, { kind: "done", words: effect.words }, { ...(effect.taskId ? { taskId: effect.taskId } : {}), ...(effect.agentRunId ? { agentRunId: effect.agentRunId } : {}), ...(approvedBy ? { by: approvedBy } : {}) });
+  if (effect.kind === "agent") {
+    const waiting = { ...current, pending: { ...current.pending!, agentRunId: effect.agentRunId, agentOwn: effect.own, at: now } };
+    await ctx.db.patch(run._id, { pending: waiting.pending });
+    await note(ctx, current, { stepId: step.id, kind: "agent", words: effect.words, opKey: pending.opKey, agentRunId: effect.agentRunId, at: now });
+    return agentWork(ctx, waiting, now);
+  }
   const { message } = effect;
   if (message.status === "not_sent") return settleRun(ctx, current, pending.opKey, { kind: "failed", words: `Not sent. ${message.problem ?? "It was refused."}` }, { messageId: message._id });
   await park(ctx, current, { doing: "sending", words: message.status === "held" ? (message.problem ?? "Waiting to be sent") : "Handed to be sent", pending: { ...current.pending!, messageId: message._id } });
+}
+
+/**
+ * Reads how far the agent is that this step waits for, and moves on once its work has ended. Asked whenever one of its runs
+ * ends or waits (wake.ts), and at the step's latest moment. Safe to ask at any time: an operation is settled once.
+ */
+async function agentWork(ctx: MutationCtx, run: Run, now: number): Promise<void> {
+  const pending = run.pending!;
+  const first = await ctx.db.get(pending.agentRunId!);
+  if (!first) return settleRun(ctx, run, pending.opKey, { kind: "failed", words: "The agent's work was removed before it finished." });
+  const work = await workOf(ctx, first, now);
+  const evidence: Evidence = { ...(pending.approvedBy ? { by: pending.approvedBy } : {}) };
+  if (work.kind !== "working") return settleRun(ctx, run, pending.opKey, { kind: work.kind, words: work.words }, { ...evidence, agentRunId: work.runId });
+  const latest = pending.at + AGENT_WITHIN;
+  if (now >= latest) return settleRun(ctx, run, pending.opKey, { kind: "failed", words: `${AGENT_LABELS[first.agent] ?? "The agent"} didn't finish within 3 days, so the workflow stopped waiting.` }, { ...evidence, agentRunId: first._id });
+  await watch(ctx, run, work.refs);
+  const at = Math.min(latest, work.again ?? latest);
+  if (run.doing === "agent" && run.words === work.words && run.nextAt === at) return;
+  await schedule(ctx, run, { doing: "agent", words: work.words }, at);
 }
 
 /** What AI wrote, or why it didn't. The step goes on with its words, or with the fallback the owner was shown. */
@@ -412,6 +439,7 @@ export async function decided(ctx: MutationCtx, approval: Doc<"approvals">, deci
   await perform(ctx, { ...env, run: (await ctx.db.get(run._id))! }, step, member?._id);
   const after = await ctx.db.get(run._id);
   if (after?.status === "needs_person" || after?.status === "stopped") return say(false, after.words);
+  if (after?.doing === "agent") return say(true, `${after.words} The workflow goes on when it has finished.`);
   return say(true, after?.doing === "sending" ? "Handed to be sent. Delivery is shown on the workflow run." : "Done.");
 }
 

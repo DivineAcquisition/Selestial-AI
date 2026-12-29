@@ -59,6 +59,19 @@ describe("what AI writes", () => {
     }
   });
 
+  it("keeps an older step that asks an agent going on straight away when AI rewrites the whole workflow, and makes a new one wait", () => {
+    const template = TEMPLATES.find((row) => row.status === "ready" && row.definition.steps.some((step) => step.kind === "action" && step.action === "team.ask_agent"))!;
+    if (template.status !== "ready") throw new Error("no template");
+    // As published before the step had the choice.
+    const older: Definition = { ...template.definition, steps: template.definition.steps.map((step) => (step.kind === "action" && step.action === "team.ask_agent" ? { ...step, inputs: { agent: step.inputs!.agent, note: step.inputs!.note } } : step)) };
+    const asks = (def: Definition) => def.steps.flatMap((step) => (step.kind === "action" && step.action === "team.ask_agent" ? [step.inputs?.then] : []));
+    expect(asks(older)).toEqual([undefined]);
+    expect(asks(built(askedFrom(older)))).toEqual(["go_on"]);
+    const form = askedFrom(older);
+    const fresh = { ...form, steps: form.steps!.map((step) => ({ ...step, ...(step.settings ? { settings: step.settings.filter((row) => row.key !== "then") } : {}) })) };
+    expect(asks(built(fresh))).toEqual(["wait"]);
+  });
+
   it("changes only what was named", () => {
     const def = built(COMMERCIAL);
     const next = built({ changes: [{ do: "edit", step: { id: "wait_2", amount: 5 } }] }, def);

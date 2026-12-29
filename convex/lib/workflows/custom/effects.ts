@@ -31,6 +31,7 @@ import { clock, dayName } from "../../time";
 import { cleanDesign, compose, LINK, MESSAGE_SPECS, type MergeValues, type MessageKind } from "../messageDesign";
 import type { WriteInput, WritingAgent } from "../messageWriter";
 import { AGENT_LABELS, RECORD_TYPES, type ActionDef, type RecordKind } from "./catalog";
+import { answersSoFar } from "./agentStep";
 import type { Loaded } from "./records";
 import { operationKey } from "./runs";
 import type { StepOf } from "./types";
@@ -164,6 +165,8 @@ export async function writingFor(ctx: Ctx, company: Doc<"companies">, step: Step
 
 export type Effect =
   | { kind: "done"; words: string; taskId?: Id<"tasks">; agentRunId?: Id<"agentRuns"> }
+  /** An agent works on it and the step waits for the end of that work (agentStep.ts). `own`: this step started it. */
+  | { kind: "agent"; words: string; agentRunId: Id<"agentRuns">; own: boolean }
   /** In the outbox. What became of it comes back as the message's own events. */
   | { kind: "message"; message: Doc<"messages"> }
   | { kind: "failed"; words: string };
@@ -290,18 +293,25 @@ export async function carryOut(ctx: MutationCtx, d: Doer, step: StepOf<"action">
     }
     case "team.ask_agent": {
       const to = text(step.inputs?.agent) as Agent;
+      const waits = step.inputs?.then === "wait";
+      const earlier = await answersSoFar(ctx, run);
       const started = await enqueueAgentRun(ctx, {
         companyId: company._id,
         agent: to,
         trigger: { kind: "event", name: "workflow.step" },
         entityKey: loaded.about ? `${loaded.about.table}:${loaded.about.id}` : `${loaded.kind}:${loaded.id}`,
         dedupKey: dedupeKey,
+        ...(earlier.length ? { untrusted: earlier } : {}),
         goal: `The company's workflow “${d.workflow.name}” asks you to work on this ${RECORD_TYPES[loaded.kind].label.toLowerCase()}: ${loaded.label} (${loaded.about ? `${loaded.about.table}:${loaded.about.id}` : loaded.id}).\n\nWhat the owner wrote for this step:\n${text(step.inputs?.note)}\n\nWork within your own permissions. Don't change a price, move money or decide anything about hiring.`,
       });
+      if (started && waits) return { kind: "agent", words: `${AGENT_LABELS[to]} is working on it.`, agentRunId: started.runId, own: started.outcome === "started" };
       if (started) return { kind: "done", words: `${AGENT_LABELS[to]} was asked to work on it.`, agentRunId: started.runId };
+      // The step was to wait for the work, so it can't count as done. Its own rule for a failure decides, and that puts it to a person.
+      if (waits && step.onFailure === "person") return { kind: "failed", words: `${AGENT_LABELS[to]} can't take work right now.` };
       // The agent can't take work right now. The request isn't lost: a person gets it.
       const taskId = await taskFor(ctx, d, { title: `${AGENT_LABELS[to]} can't take this now: ${loaded.label}`, note: text(step.inputs?.note), dueAt: now + DAY, agent: to, actor });
-      return { kind: "done", words: `${AGENT_LABELS[to]} can't take work right now, so a person has a task for it.`, taskId };
+      const words = `${AGENT_LABELS[to]} can't take work right now, so a person has a task for it.`;
+      return waits ? { kind: "failed", words } : { kind: "done", words, taskId };
     }
     default:
       return { kind: "failed", words: `“${action.label}” isn't something Selestial can do.` };

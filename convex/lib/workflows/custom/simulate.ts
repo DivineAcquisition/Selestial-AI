@@ -13,7 +13,7 @@
  */
 import type { WeeklyWindow } from "../../availability";
 import { compose, forDisplay, MESSAGE_SPECS, sampleValues } from "../messageDesign";
-import { actionOf, factOf, RECORD_TYPES, stopsOf, triggerOf, type RecordKind } from "./catalog";
+import { actionOf, AGENT_LABELS, factOf, RECORD_TYPES, stopsOf, triggerOf, type RecordKind } from "./catalog";
 import { checkDefinition, reachable } from "./check";
 import { money, stepWords } from "./describe";
 import { advance, groupTruth, settle, startState, windowOpens, type Facts, type Outcome, type Trail, type Truth } from "./engine";
@@ -250,7 +250,8 @@ function runWorld(def: Definition, record: RecordKind, world: World, env: Env): 
         if (message) messages.push(message);
         result = { kind: "done", words: `Would ${message?.channel === "sms" ? "text" : "email"} ${action.message.to}${move.ask ? ", once you approve it" : ""}`, message: true };
       }
-      outcome = result ?? { kind: "done", words: step.control === "manual" ? "Would give a person the task" : `Would do: ${action.label.charAt(0).toLowerCase()}${action.label.slice(1)}` };
+      const waits = action.key === "team.ask_agent" && step.inputs?.then === "wait" && step.control !== "manual";
+      outcome = result ?? { kind: "done", words: step.control === "manual" ? "Would give a person the task" : waits ? `Would ask ${AGENT_LABELS[String(step.inputs?.agent)] ?? "the agent"}, and go on once it has finished` : `Would do: ${action.label.charAt(0).toLowerCase()}${action.label.slice(1)}` };
       seen.set(step.id, (seen.get(step.id) ?? 0) + 1);
     }
     const settled = settle(def, state, outcome, now);
