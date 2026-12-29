@@ -21,6 +21,15 @@ export async function discardUpload(ctx: MutationCtx, storageId: Id<"_storage">)
 }
 
 /**
+ * Deletes a stored file a record still names. One that is already gone is fine: intake deletes the contents of a file it
+ * quarantined after 30 days (convex/fileChecks.ts) and the record keeps the id. Asking storage for it again throws, which
+ * undid the whole step around it: one such file stopped a scheduled removal for every company.
+ */
+export async function deleteStored(ctx: MutationCtx, storageId: Id<"_storage">): Promise<void> {
+  if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+}
+
+/**
  * Whether any record keeps this stored file: a photo, an attachment, an image, an agreement or its signed copy,
  * a receipt, a Chat or migration upload, texting evidence, a data export, a tax form, a support attachment or a
  * file an owner gave Marketing.

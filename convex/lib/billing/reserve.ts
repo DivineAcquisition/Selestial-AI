@@ -26,6 +26,7 @@ const OUTAGE = "Billing could not be checked just now, so this AI work was not s
 export async function syncAccount(ctx: ActionCtx, companyId: Id<"companies">): Promise<boolean> {
   const target = await ctx.runQuery(internal.billing.syncTarget, { companyId });
   if (!target) return false;
+  const readAt = Date.now();
   const answer = await getOrCreateCustomer(target.customerId, target.companyName);
   if (answer.kind !== "ok") {
     await ctx.runMutation(internal.billing.syncFailed, { companyId, env: target.env, problem: answer.kind === "refused" || answer.kind === "unavailable" ? answer.message : "Autumn did not confirm the account." });
@@ -46,7 +47,7 @@ export async function syncAccount(ctx: ActionCtx, companyId: Id<"companies">): P
     read = { kind: "unknown" };
   }
   const card = read.kind === "known" ? { card: read.card, ...(read.stripeCustomerId ? { stripeCustomerId: read.stripeCustomerId } : {}) } : {};
-  await ctx.runMutation(internal.billing.storeAccount, { companyId, env: target.env, customerId: target.customerId, projection: JSON.stringify(projection), invoices: JSON.stringify(invoices), ledger, ...card });
+  await ctx.runMutation(internal.billing.storeAccount, { companyId, env: target.env, customerId: target.customerId, projection: JSON.stringify(projection), invoices: JSON.stringify(invoices), ledger, readAt, ...card });
   return true;
 }
 

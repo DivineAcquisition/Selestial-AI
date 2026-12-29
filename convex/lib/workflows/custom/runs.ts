@@ -19,7 +19,7 @@ import { liveTaskByKey, openTask, setTaskState } from "../../taskState";
 import { mayRunCustom } from "./access";
 import { RECORD_TYPES, TRIGGERS, type RecordKind } from "./catalog";
 import { claimsOf } from "./check";
-import { keeps } from "./claims";
+import { keeps, runsFor } from "./claims";
 import { groupTruth, settle, startState, type Outcome, type Trail } from "./engine";
 import { loadRecord, type Loaded } from "./records";
 import { OPEN_RUNS, type Tally } from "./schema";
@@ -196,7 +196,7 @@ async function startRuns(ctx: MutationCtx, company: Doc<"companies">, event: Hea
     const loaded = await loadRecord(ctx, company, trigger.record, recordId, now, now);
     // An imported record not moved over yet keeps the rules it was imported under.
     if (!loaded || loaded.imported) continue;
-    const earlier = await ctx.db.query("customWorkflowRuns").withIndex("by_company_record", (q) => q.eq("companyId", company._id).eq("recordId", recordId)).take(50);
+    const holding = await runsFor(ctx, company._id, recordId);
     const live: { workflow: Doc<"customWorkflows">; revision: number; def: Definition }[] = [];
     for (const workflow of workflows) {
       const row = workflow.liveRevision ? await revisionOf(ctx, workflow._id, workflow.liveRevision) : null;
@@ -205,7 +205,6 @@ async function startRuns(ctx: MutationCtx, company: Doc<"companies">, event: Hea
     // The narrower rule goes first, then the one that has been live longer.
     const narrow = (def: Definition) => def.trigger.only?.conditions.length ?? 0;
     live.sort((a, b) => narrow(b.def) - narrow(a.def) || (a.workflow.liveSince ?? 0) - (b.workflow.liveSince ?? 0));
-    const holding = earlier.filter((run) => run.status !== "skipped");
     for (const { workflow, revision, def } of live) {
       if (groupTruth(def.trigger.only, loaded.facts) !== "yes") continue;
       const mine = holding.filter((run) => run.workflowId === workflow._id);

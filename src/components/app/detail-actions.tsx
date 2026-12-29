@@ -324,8 +324,8 @@ function JobActions({ detail, now }: { detail: Detail; now: number }) {
         </div>
       ) : null}
       {job.status === "in_progress" ? <CompletionReview detail={detail} /> : null}
-      {/* Staffing stays available for as long as a place is open, however many cleaners have already accepted. */}
-      {job.status === "scheduled" && staffing.open > 0 ? (
+      {/* Staffing stays available for as long as a place is open, however many cleaners have already accepted or checked in. */}
+      {(job.status === "scheduled" || (job.status === "in_progress" && job.completion.reportedAt === null)) && staffing.open > 0 ? (
         <>
           {staffing.required > 1 ? (
             <p className="text-sm font-medium text-strong">

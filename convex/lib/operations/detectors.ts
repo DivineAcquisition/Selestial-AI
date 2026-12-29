@@ -344,13 +344,22 @@ const SENDING_STUCK = 20 * MINUTE;
  */
 export const QUEUED_STUCK = 2 * HOUR;
 
-/** Messages queued longer than QUEUED_STUCK, oldest first. Queued rows that were never attempted sort first in the index. */
+const QUEUED_READ = 2000;
+
+/**
+ * Messages queued longer than QUEUED_STUCK, oldest first. Queued rows that were never attempted sort first in the index.
+ * One planned for a later time (Recruiter's sending hours, a follow-up someone scheduled) is stuck only once that time
+ * is as long past: until then it waits as it should, and calling it lost would have someone send it a second time.
+ */
 export async function stuckQueued(ctx: QueryCtx, now: number, limit = 20): Promise<Doc<"messages">[]> {
-  const rows = await ctx.db
-    .query("messages")
-    .withIndex("by_status_attempted", (q) => q.eq("status", "queued"))
-    .take(200);
-  return rows.filter((row) => Math.max(row.queuedAt, row.attemptedAt ?? 0) < now - QUEUED_STUCK).slice(0, limit);
+  const out: Doc<"messages">[] = [];
+  let read = 0;
+  for await (const row of ctx.db.query("messages").withIndex("by_status_attempted", (q) => q.eq("status", "queued"))) {
+    if (Math.max(row.queuedAt, row.attemptedAt ?? 0, row.scheduledFor ?? 0) < now - QUEUED_STUCK) out.push(row);
+    read += 1;
+    if (out.length >= limit || read >= QUEUED_READ) break;
+  }
+  return out;
 }
 
 const stuckSends: Detector = {

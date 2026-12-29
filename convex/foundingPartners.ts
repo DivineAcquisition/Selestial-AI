@@ -514,16 +514,17 @@ export const deliveryChecked = internalMutation({
 
 // ── The reminder, and the end of the months ─────────────────────────────────────────────────────
 
-/** Hourly (convex/crons.ts). Each step is idempotent: a second run changes nothing twice. */
+/** Hourly (convex/crons.ts), a page of active grants at a time. Each step is idempotent: a second run changes nothing twice. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<void> => {
     const now = Date.now();
     const active = await ctx.db
       .query("foundingPartnerGrants")
       .withIndex("by_state", (q) => q.eq("state", "active"))
-      .take(500);
-    for (const grant of active) {
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    if (!active.isDone) await ctx.scheduler.runAfter(0, internal.foundingPartners.sweep, { cursor: active.continueCursor });
+    for (const grant of active.page) {
       if (!grant.endsAt || !grant.companyId) continue;
       // One reminder, about 30 days before the end. Marked before it is scheduled, so it goes at most once.
       if (!grant.reminderSentAt && grant.endsAt - now <= FOUNDING_PARTNER.reminderDays * DAY && grant.endsAt > now) {

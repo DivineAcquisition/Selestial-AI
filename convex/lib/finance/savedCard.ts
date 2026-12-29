@@ -21,6 +21,8 @@ import { bookingSettingsOf } from "../booking/settings";
 import { recordEvent, type Actor } from "../events";
 import { sha256 } from "../agreements/hash";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { prepareDraft } from "./collections";
+import { disputeState, inDepositStage } from "./invoiceState";
 import { recompute } from "./ledger";
 import { dollars } from "./money";
 import { invoiceForVisit } from "./planBilling";
@@ -135,6 +137,9 @@ export async function savedCardView(ctx: Ctx, invoice: Doc<"invoices">, payments
   return { words: row.words, method: row.stripe.methodLabel ?? "The card they paid with", maxCents: row.maxCents, grantedAt: row.grantedAt, tried: tried ? { status: tried.status, problem: tried.problem ?? null } : null };
 }
 
+/** The booking rule a saved card is charged under: a plan's own, or the one for the rest of a booking. */
+const chargedUnder = (authorization: Pick<Doc<"paymentAuthorizations">, "scope">) => (authorization.scope.kind === "plan" ? "plans" : "auto_balance");
+
 export type Collected = { state: "charging"; paymentId: Id<"payments"> } | { state: "settled" | "waiting" | "person" | "off"; why: string };
 
 /** Open work on the visit that says something was wrong with it. A person settles that before money is taken for it. */
@@ -180,7 +185,7 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
   if (invoice.status !== "open") return done({ state: "settled", why: invoice.status === "paid" ? "It is already paid." : "It isn't open." });
   const company = (await ctx.db.get(invoice.companyId))!;
   const settings = await bookingSettingsOf(ctx, company);
-  if (company.suspendedAt || !capabilityOn(settings, authorization.scope.kind === "plan" ? "plans" : "auto_balance")) return done({ state: "off", why: "Automatic collection is switched off in the booking rules, so the customer pays by link." });
+  if (company.suspendedAt || !capabilityOn(settings, chargedUnder(authorization))) return done({ state: "off", why: "Automatic collection is switched off in the booking rules, so the customer pays by link." });
   const account = await savedCardAccount(ctx, invoice.companyId);
   if (!account || account.accountId !== authorization.stripe.accountId || account.livemode !== authorization.stripe.livemode) return done(await ask(ctx, invoice, "The saved card is on a Stripe account that isn't connected any more."));
 
@@ -197,7 +202,7 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
     .query("payments")
     .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
     .take(200);
-  if (payments.some((p) => p.dispute && !["won", "warning_closed", "prevented"].includes(p.dispute.status))) return done({ state: "person", why: "The customer disputed a payment on this invoice with their bank." });
+  if (payments.some((p) => ["open", "lost", "prevented"].includes(disputeState(p)))) return done({ state: "person", why: "The customer disputed a payment on this invoice with their bank." });
   // Once. A declined card is never tried again by itself, and two requests for the same charge are one.
   const tried = payments.filter((p) => p.automatic);
   if (tried.some((p) => !(p.status === "canceled" && p.stripe?.createTries === 0))) return done({ state: "settled", why: "The saved card was already charged, or tried, for this invoice." });
@@ -287,6 +292,7 @@ export async function collectSoon(ctx: MutationCtx, invoiceId: Id<"invoices">): 
 
 /** A visit was finished and reviewed: what its invoice still asks for is looked at. A plan's visit gets its invoice first. */
 export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.financeAutopay.afterVisit, { jobId: job._id });
   // Whoever sent this customer is thanked once their first visit was finished and looked at.
   const referral = await referralOfVisit(ctx, job);
   if (referral) await settleReferral(ctx, referral);
@@ -302,6 +308,45 @@ export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise
         .then((invoice) => (invoice?.bookingSessionId ? ctx.db.get(invoice.bookingSessionId) : null));
   const invoice = session?.invoiceId ? await ctx.db.get(session.invoiceId) : null;
   if (invoice && invoice.companyId === job.companyId) await collectSoon(ctx, invoice._id);
+}
+
+/**
+ * A visit was closed and its invoice still asks for the deposit only: the rest is asked for now, as customers are told when they
+ * book ("Invoiced after the visit"), unless the company switched that off. From here the pay link asks for it. The message with
+ * it waits for the Owner like every other. Left to a person: a card that will be charged for it instead, another visit on the
+ * same invoice still ahead or cancelled and not credited, and an open concern or a dispute. Finance shows those as finished
+ * visits with the balance not requested.
+ */
+export async function askForRest(ctx: MutationCtx, jobId: Id<"jobs">): Promise<void> {
+  const job = await ctx.db.get(jobId);
+  const company = job ? await ctx.db.get(job.companyId) : null;
+  if (!job || job.status !== "completed" || !company || company.suspendedAt || company.closingAt) return;
+  const settings = settingsOf(await settingsRow(ctx, company._id));
+  if (!settings.requestBalance) return;
+  const own = await ctx.db
+    .query("invoices")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", jobId))
+    .take(10);
+  // The second of two visits bought together is on the first one's invoice.
+  const bought = job.purchase ? (await ctx.db.get(job.purchase.sessionId))?.invoiceId : undefined;
+  const invoice = own.find((row) => row.status === "open") ?? (bought ? await ctx.db.get(bought) : null);
+  if (!invoice || invoice.companyId !== company._id || invoice.status !== "open" || !inDepositStage(invoice)) return;
+  if (invoice.totals.balanceCents - invoice.totals.processingCents <= 0) return;
+  const card = await authorizationFor(ctx, invoice);
+  if (card && capabilityOn(await bookingSettingsOf(ctx, company), chargedUnder(card))) return;
+  const visits = await visitsOf(ctx, invoice);
+  for (const visit of visits) {
+    if (visit.status === "cancelled" ? (afterCancelling(invoice, visit._id)?.creditCents ?? 0) > 0 : visit.status !== "completed" || (await disputedVisit(ctx, visit))) return;
+  }
+  const payments = await ctx.db
+    .query("payments")
+    .withIndex("by_company_invoice", (q) => q.eq("companyId", company._id).eq("invoiceId", invoice._id))
+    .take(200);
+  if (payments.some((p) => ["open", "lost", "prevented"].includes(disputeState(p)))) return;
+  const now = Date.now();
+  await ctx.db.patch(invoice._id, { balanceRequestedAt: now, dueAt: dueAfterDays(now, settings.paymentTermsDays, company.timezone), updatedAt: now });
+  await recordEvent(ctx, { companyId: company._id, type: "invoice.balance_requested", actor: SYSTEM, subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.balanceCents, automatic: true } });
+  await prepareDraft(ctx, { invoice: (await ctx.db.get(invoice._id))!, stage: "invoice", preparedBy: { kind: "selestial" }, actor: SYSTEM });
 }
 
 /** The customer, or the company for them, takes the permission back. A charge already with Stripe is not undone by it. */

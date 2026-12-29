@@ -547,6 +547,9 @@ export const publish = ownerMutation({
 
 const taskArgs = { onboardingId: v.id("recruiterOnboardings"), key: literals(PREP_KEYS), version: v.number() };
 
+/** Whether Recruiter's setup is prepared for this company now: it is open, and Recruiter is on its plan. */
+const mayPrepare = (company: Doc<"companies"> | null): boolean => company !== null && company.deletedAt === undefined && company.closingAt === undefined && recruiterVerified(company);
+
 /** Holds one task for one run. False when it's done, running elsewhere or was asked for an older version. */
 export const claimTask = internalMutation({
   args: taskArgs,
@@ -554,7 +557,7 @@ export const claimTask = internalMutation({
     const row = await ctx.db.get(args.onboardingId);
     if (!row) return false;
     const company = await ctx.db.get(row.companyId);
-    if (!company || company.deletedAt !== undefined || company.closingAt !== undefined || !recruiterVerified(company)) return false;
+    if (!mayPrepare(company)) return false;
     const tasks = claim(row.tasks, args.key, args.version, Date.now());
     if (!tasks) return false;
     await ctx.db.patch(row._id, { tasks, nextAt: nextAtOf(tasks), updatedAt: Date.now() });
@@ -630,27 +633,29 @@ export const execute = internalAction({
 
 /** Picks up work that is due or whose run died (the browser never needs to stay open). Every five minutes. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
+  // Work of a company whose Recruiter ended part way stays due, so what is due is read to the end, a page at a time.
+  args: { status: v.optional(v.union(v.literal("in_progress"), v.literal("complete"))), cursor: v.optional(v.string()), asOf: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<{ started: number }> => {
+    const now = args.asOf ?? Date.now();
+    const status = args.status ?? "in_progress";
     let started = 0;
-    for (const status of ["in_progress", "complete"] as const) {
-      const due = await ctx.db
-        .query("recruiterOnboardings")
-        // Settled records have no nextAt, and missing values sort before every number: start the range at 0
-        // so they never fill the page ahead of work that is due.
-        .withIndex("by_status_next", (q) => q.eq("status", status).gte("nextAt", 0).lte("nextAt", now))
-        .take(50);
-      for (const row of due) {
-        if (row.nextAt === undefined) continue;
-        for (const task of row.tasks) {
-          const ready = ((task.state === "queued" || task.state === "retrying") && (task.nextAt ?? 0) <= now) || (task.state === "working" && (task.leaseUntil ?? 0) <= now);
-          if (!ready) continue;
-          await ctx.scheduler.runAfter(0, internal.recruiterOnboarding.execute, { onboardingId: row._id, key: task.key, version: task.version });
-          started += 1;
-        }
+    const due = await ctx.db
+      .query("recruiterOnboardings")
+      // Settled records have no nextAt, and missing values sort before every number: start the range at 0
+      // so they never fill the page ahead of work that is due.
+      .withIndex("by_status_next", (q) => q.eq("status", status).gte("nextAt", 0).lte("nextAt", now))
+      .paginate({ cursor: args.cursor ?? null, numItems: 50 });
+    for (const row of due.page) {
+      if (!mayPrepare(await ctx.db.get(row.companyId))) continue;
+      for (const task of row.tasks) {
+        const ready = ((task.state === "queued" || task.state === "retrying") && (task.nextAt ?? 0) <= now) || (task.state === "working" && (task.leaseUntil ?? 0) <= now);
+        if (!ready) continue;
+        await ctx.scheduler.runAfter(0, internal.recruiterOnboarding.execute, { onboardingId: row._id, key: task.key, version: task.version });
+        started += 1;
       }
     }
+    if (!due.isDone) await ctx.scheduler.runAfter(0, internal.recruiterOnboarding.sweep, { status, cursor: due.continueCursor, asOf: now });
+    else if (status === "in_progress") await ctx.scheduler.runAfter(0, internal.recruiterOnboarding.sweep, { status: "complete", asOf: now });
     return { started };
   },
 });

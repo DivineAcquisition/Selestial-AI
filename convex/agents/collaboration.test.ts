@@ -230,6 +230,25 @@ function simpleScene(options: { ask?: Record<string, unknown>; dispatch?: Parame
 }
 
 describe("one answer, one way back", () => {
+  it.each([
+    { how: "shared", collaboration: true, needAnswer: true },
+    { how: "one way", collaboration: true, needAnswer: false },
+    { how: "one way, switched off", collaboration: false, needAnswer: true },
+  ])("says what came of it in the chat once: $how", async ({ how, collaboration, needAnswer }) => {
+    const s = await world({ collaboration });
+    const shared = how === "shared";
+    play({
+      Sales: (shown) => (goalOf(shown).includes("Your work in this chat was waiting for") ? { text: "Final: Friday works." } : calledBefore(shown, "ask_agent") ? { text: "Asked Dispatch." } : { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", task: "Can we do Friday?", needAnswer } }] }),
+      Dispatch: (shown) => (shared && !calledBefore(shown, "reply_to_agent") ? { toolCalls: [{ name: "reply_to_agent", input: { requestId: requestIn(goalOf(shown)), answer: "Dispatch says Friday works." } }] } : { text: "Dispatch says Friday works." }),
+    });
+    const { threadId } = await s.chat("Can we do Friday?");
+    await soon(s.t);
+    // Shared, Sales answers with it, and nothing is posted beside that. One way nobody brings it back, so Dispatch says it.
+    const posted = (await s.thread(threadId)).messages.filter((row) => row.role === "agent").map((row) => row.text);
+    expect(posted.filter((text) => text.includes("Dispatch says"))).toEqual(shared ? [] : ["Dispatch: Dispatch says Friday works."]);
+    expect((await s.answers(threadId)).filter((text) => text.startsWith("Final"))).toHaveLength(shared ? 1 : 0);
+  }, LONG);
+
   it("keeps two private chats about the same customer apart", async () => {
     const s = await world();
     const manager = await addMember(s.t, s.as, s.companyId, "manager-b", "manager");

@@ -12,7 +12,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { jobCoverageRequests, openCoverageRequest } from "../../lib/dispatch/coverage";
 import { DISPATCH_RULES } from "../../lib/dispatch/eligibility";
 import { jobAssignments } from "../../lib/dispatch/facts";
-import { exactWindow, offerProblem, placeOffer } from "../../lib/dispatch/offers";
+import { respondByFor } from "../../lib/dispatch/coverRule";
+import { exactWindow, lateCover, offerProblem, placeOffer } from "../../lib/dispatch/offers";
 import { money } from "../../lib/dispatch/pay";
 import { dispatchPolicy } from "../../lib/dispatch/policy";
 import { forVisit } from "../../lib/dispatch/residential";
@@ -24,6 +25,7 @@ import { askTimezone, coverageLines, firstDate, MAX_VISITS, MAX_WEEKDAYS, recurr
 import { publishedCatalog } from "../../lib/services/store";
 import { figuresOf } from "../collab/evidence";
 import { addMessage, agentSpeaker } from "../collab/store";
+import { stableHash } from "../../lib/chat/fields";
 import type { Actor } from "../../lib/events";
 import { coverOwnedBy } from "../../lib/workflows/ownership";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
@@ -70,8 +72,9 @@ async function planOffer(ctx: ToolCtx, action: string, jobId: unknown, cleanerId
   if (staff.offersOut + pending.length >= staff.open) return { ok: false, why: "Every open place on this visit already has an offer or a proposal." };
   const rules = await forVisit(ctx, ctx.company, job);
   const windowMinutes = action === RUN_BACKUP ? dispatchPolicy(rules).backupOfferWindowMinutes : dispatchSettings(rules).offerWindowMinutes;
-  const respondBy = Math.min(Date.now() + windowMinutes * MINUTE, job.startsAt);
-  const problem = await offerProblem(ctx, { company: ctx.company, job, cleaner, respondBy, payCents: candidate.pay.payCents, rules: DISPATCH_RULES });
+  const afterStart = action === RUN_BACKUP && lateCover(job);
+  const respondBy = respondByFor(Date.now(), windowMinutes, job, afterStart);
+  const problem = await offerProblem(ctx, { company: ctx.company, job, cleaner, respondBy, payCents: candidate.pay.payCents, rules: DISPATCH_RULES, afterStart });
   if (problem) return { ok: false, why: problem };
   return { ok: true, planned: { job, cleaner, payCents: candidate.pay.payCents, respondBy, windowMinutes, reasons: candidate.reasons } };
 }
@@ -97,6 +100,8 @@ function offerTool(name: string, action: string, description: string): AgentTool
         recipientOnRecord: isRunEntity(ctx.run, "jobs", job._id),
         // A visit within a day: the owner hears at once if it waits for them.
         urgent: job.startsAt - Date.now() < 24 * 60 * MINUTE,
+        // The offer the person read: this time, at this pay, with this long to answer.
+        bindsTo: stableHash([job.startsAt, job.endsAt, job.arrivalWindowMinutes ?? 0, job.serviceType, payCents, windowMinutes]),
       };
     },
     async execute(ctx, input) {

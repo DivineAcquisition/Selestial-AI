@@ -156,17 +156,28 @@ export const stepBack = internalMutation({
   },
 });
 
-/** The conversation is back with the agents: Sales answers the customer's last text, if nobody has. */
+/**
+ * The conversation is back with the agents: Sales answers the customer's last text, if nobody has. When somebody has, or
+ * there is none, the reminders and the check-in that stopped meanwhile carry on, as when a lead is handed back.
+ */
 export const pickUp = internalMutation({
   args: { companyId: v.id("companies"), address: v.string() },
   handler: async (ctx, args) => {
-    for (const { opportunity } of await byTextWith(ctx, args.companyId, args.address)) {
-      if (!isOpen(opportunity.agent.stage) || (await salesHold(ctx, opportunity))) continue;
+    for (const { opportunity, name } of await byTextWith(ctx, args.companyId, args.address)) {
+      if (await salesHold(ctx, opportunity)) continue;
       const waiting = await unansweredMessage(ctx, opportunity);
-      if (!waiting) continue;
       // A person's own texts aren't in Sales' history. One after the customer's last text already answered it.
       const conversation = await conversationAt(ctx, args.companyId, args.address);
-      if (Math.max(conversation?.lastExternalAt ?? 0, conversation?.lastOutboundAt ?? 0) >= waiting.at) continue;
+      if (!waiting || Math.max(conversation?.lastExternalAt ?? 0, conversation?.lastOutboundAt ?? 0) >= waiting.at) {
+        // Before a quote, Sales would ask again for what the customer told the person. The person says what is next.
+        if (waiting && !["quote_sent", "booking_pending", "deferred"].includes(opportunity.agent.stage)) {
+          await setNext(ctx, opportunity, { what: `You answered ${name} yourself, so Sales hasn't read their last text. Add what they told you to this lead and ask Sales to work on it, or close it.`, by: "owner", dueAt: Date.now() + 24 * HOUR });
+          continue;
+        }
+        const back = await setNext(ctx, opportunity, { what: "Pick the conversation back up", by: "sales", dueAt: Date.now() });
+        await enqueueRun(ctx, back, { trigger: "resume", key: `returned:${opportunity._id}:${opportunity.agent.revision}:${conversation?.ownerChangedAt ?? 0}` });
+        continue;
+      }
       await enqueueRun(ctx, opportunity, { trigger: "reply", key: `returned:${opportunity._id}:${opportunity.agent.revision}:${waiting._id}`, messageId: waiting._id });
     }
     return null;

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { billing } from "../tests/setupBilling";
-import { addMember, company, drainScheduled, refusal, start, TEST_LINK_SECRET, type T } from "../tests/harness";
+import { addMember, company, drainScheduled, refusal, runSteps, start, TEST_LINK_SECRET, type T } from "../tests/harness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
 import { fakeGoogle } from "../tests/fakeGoogle";
@@ -228,6 +228,28 @@ describe("Prospector · campaigns", () => {
     const other = await s.as.mutation(api.prospectorCampaigns.create, { companyId: s.companyId, name: "Clinics" });
     const otherView = await view(s, other);
     expect(await refusal(s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id: other, hash: otherView!.review.hash }))).toMatch(/Only one campaign sends at a time/);
+  });
+
+  it("goes on finding matches each week for the campaign that asked for it, past 500 others that are running", async () => {
+    const s = await setup(t);
+    const { id } = await readyToApprove(s);
+    await connectOutreach(s);
+    await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: (await view(s, id))!.review.hash });
+    await drainScheduled(t);
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(id))!;
+      void [_id, _creationTime];
+      for (let i = 0; i < 500; i += 1) await ctx.db.insert("prospectorCampaigns", { ...row, updatedAt: row.updatedAt - 1000, keepFinding: { on: false, weeklyTarget: 5 } });
+      await ctx.db.patch(id, { keepFinding: { on: true, weeklyTarget: 5 } });
+    });
+    const runs = async () => (await t.run((ctx) => ctx.db.query("prospectorRuns").collect())).filter((run) => run.key.startsWith(`keep:${id}:`)).length;
+    await t.mutation(internal.prospectorCampaigns.keepFinding, {});
+    await runSteps(t, { "prospectorCampaigns:keepFinding": internal.prospectorCampaigns.keepFinding });
+    expect(await runs()).toBe(1);
+    // At most one a week.
+    await t.mutation(internal.prospectorCampaigns.keepFinding, {});
+    await runSteps(t, { "prospectorCampaigns:keepFinding": internal.prospectorCampaigns.keepFinding });
+    expect(await runs()).toBe(1);
   });
 
   it("pauses itself when what was approved changes, and resumes only after a new approval", async () => {

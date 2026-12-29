@@ -114,7 +114,7 @@ async function work(c: BookingCompany, job: Doc<"jobs">, crew: Id<"cleaners">[])
   await w.t.run((ctx) => ctx.db.patch(job._id, { completionReportedAt: Date.now() }));
   await as.mutation(api.jobs.reviewCompletion, { companyId, jobId: job._id, decision: "close" });
 }
-/** After a deposit, the rest is owed once the Owner asks for it: the pay page takes nothing before that. */
+/** The Owner presses Request balance in the moment the visit is closed, before it is asked for by itself: it is asked for once. */
 async function askForRest(c: BookingCompany, session: Doc<"bookingSessions">) {
   await c.as.mutation(api.finance.requestBalance, { companyId: c.companyId, invoiceId: session.invoiceId!, dueDate: null });
 }
@@ -307,7 +307,8 @@ describe("a company that sells every newer offer", () => {
       const agreed = who.kind === "plan" || who.kind === "rest" || who.kind === "monthly";
       expect(auto.map((p) => p.status), facts).toEqual(on && agreed ? ["succeeded"] : []);
       if (!auto.length) {
-        await askForRest(shop, got.session);
+        // Closing the visit asked for it, for a booking whose card isn't charged: nobody has to press Request balance.
+        expect(got.invoices[0]!.balanceRequestedAt, facts).toEqual(expect.any(Number));
         const { page, context } = await w.open();
         await payRest(page, await invoiceLink(got.session));
         await context.close();

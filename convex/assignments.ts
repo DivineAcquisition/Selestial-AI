@@ -15,7 +15,7 @@ import { companyMutation, type MemberAccess } from "./lib/builders";
 import { answerOffer, endAssignment, tellCleanerEnded } from "./lib/dispatch/assignmentState";
 import { expireOffer } from "./lib/dispatch/delivery";
 import { reportWhenEveryoneHas } from "./lib/dispatch/live";
-import { offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
+import { lateCover, offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
 import { coverJob, holdForPerson } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
 import { byMember } from "./lib/events";
@@ -40,6 +40,8 @@ export const offer = companyMutation({
     const job = await owned(ctx, args.jobId);
     const cleaner = await owned(ctx, args.cleanerId);
     const tight = args.allowTightSchedule === true;
+    // A visit that has started can still be offered until it would end, as it can still be accepted.
+    const afterStart = lateCover(job);
     const request = {
       company: ctx.company,
       job,
@@ -47,6 +49,7 @@ export const offer = companyMutation({
       respondBy: instant(args.respondBy, "The response deadline"),
       payCents: cents(args.payCents, "The cleaner's pay"),
       rules: personRules(tight),
+      afterStart,
     };
     const problem = await offerProblem(ctx, request);
     if (problem) throw userError(problem);
@@ -118,15 +121,31 @@ export const expireOne = internalMutation({
   },
 });
 
-/** Run on a schedule: offers nobody answered in time become expired, and Dispatch looks at each job again. */
+/**
+ * Run on a schedule: offers nobody answered in time become expired, and Dispatch looks at each job again. Each offer is
+ * its own step, so one visit's trouble never keeps every other company's offers from ending, and a long list goes on
+ * where it left off rather than waiting for the next run.
+ */
 export const expireDue = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const due = await ctx.db
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
+    const page = await ctx.db
       .query("assignments")
-      .withIndex("by_status_respondBy", (q) => q.eq("status", "offered").lt("respondBy", Date.now()))
-      .take(100);
-    for (const assignment of due) await expireOffer(ctx, assignment);
-    return due.length;
+      .withIndex("by_status_respondBy", (q) => q.eq("status", "offered").lt("respondBy", now))
+      .paginate({ numItems: 100, cursor: args.cursor ?? null });
+    const [first, ...rest] = page.page;
+    if (first) {
+      try {
+        await ctx.runMutation(internal.assignments.expireOne, { assignmentId: first._id });
+      } catch {
+        // Tried again in a step of its own, where its error is seen and stops nobody else's.
+        rest.unshift(first);
+      }
+    }
+    for (const assignment of rest) await ctx.scheduler.runAfter(0, internal.assignments.expireOne, { assignmentId: assignment._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.assignments.expireDue, { cursor: page.continueCursor, now });
+    return page.page.length;
   },
 });

@@ -63,6 +63,8 @@ export const pendingValidator = v.object({
   /** The amount and words an approval was asked for. Approved, they must still be true and go exactly as shown. */
   amountCents: v.optional(v.number()),
   words: v.optional(v.object({ subject: v.optional(v.string()), body: v.string(), channel: v.optional(v.union(v.literal("email"), v.literal("sms"))), byAi: v.optional(v.boolean()), note: v.optional(v.string()) })),
+  /** The record's own details those words state (the visit's day and time, the quote's date), by field. They must still be true when it goes. */
+  states: v.optional(v.array(v.string())),
   approvalId: v.optional(v.id("approvals")),
   approvedBy: v.optional(v.id("members")),
   messageId: v.optional(v.id("messages")),

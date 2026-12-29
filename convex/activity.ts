@@ -16,6 +16,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { privateTo } from "./agents/chat/feed";
 import { mayUse } from "./agents/chat/start";
 import { stepWords } from "./agents/runtime/stepWords";
 import { AGENT_PROFILES } from "./lib/departments";
@@ -55,11 +56,7 @@ export type ActivityItem = {
 type Access = QueryCtx & { member: Doc<"members">; role: Parameters<typeof isOwner>[0]; companyId: Id<"companies"> };
 
 async function hiddenChat(ctx: Access, run: Doc<"agentRuns">): Promise<boolean> {
-  const ref = run.trigger.ref;
-  if (ref?.table !== "agentThreads" || isOwner(ctx.role)) return false;
-  const threadId = ctx.db.normalizeId("agentThreads", ref.id);
-  const thread = threadId ? await ctx.db.get(threadId) : null;
-  return !thread || thread.memberId !== ctx.member._id;
+  return !isOwner(ctx.role) && (await privateTo(ctx, run));
 }
 
 /** A run's state as a person should read it. Pure. */

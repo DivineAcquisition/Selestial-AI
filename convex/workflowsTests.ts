@@ -16,6 +16,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { memberMayUse } from "./lib/areas";
@@ -314,35 +315,51 @@ export const promote = ownerMutation({
 
 /**
  * Once a day: ends tests whose revision is no longer live, whose company switched Workflows off, that ran their full
- * length, or whose guardrail found the change doing clearly worse.
+ * length, or whose guardrail found the change doing clearly worse. Every running test, each in a step of its own: what a
+ * test is judged by is read from its company's whole record.
  */
 export const guard = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ checked: number; ended: number }> => {
     const running = await ctx.db
       .query("workflowTests")
       .withIndex("by_status", (q) => q.eq("status", "running"))
-      .take(200);
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    if (!running.isDone) await ctx.scheduler.runAfter(0, internal.workflowsTests.guard, { cursor: running.continueCursor });
     let ended = 0;
-    const now = Date.now();
-    for (const test of running) {
-      const company = await ctx.db.get(test.companyId);
-      const testing = Object.values(TESTS).find((row) => row.entry.def.key === test.workflowKey);
-      if (!company || !testing) continue;
-      const reason = !workflowsOn(company) ? "workflows_off" : testing.entry.def.live(company).revision !== test.revision ? "new_revision" : now - test.startedAt >= MAX_DAYS * DAY ? "full_length" : null;
-      if (reason) {
-        await endTest(ctx, test, reason);
-        ended += 1;
-        continue;
-      }
-      const reader = readerFor(testing.entry.name)!;
-      const { rows } = await reader.rows(ctx, company._id, test.startedAt);
-      const results = measureTest(rows, { testId: test._id, revision: test.revision, textCents: null, outcomeWords: reader.outcomeWords });
-      if (results.guard) {
-        await endTest(ctx, test, "guardrail", { guardWords: results.guard });
-        ended += 1;
+    const [first, ...others] = running.page;
+    if (first) {
+      try {
+        if (await ctx.runMutation(internal.workflowsTests.guardOne, { testId: first._id })) ended += 1;
+      } catch {
+        // Tried again in a step of its own, where its error is seen and stops nobody else's.
+        others.unshift(first);
       }
     }
-    return { checked: running.length, ended };
+    for (const { _id: testId } of others) await ctx.scheduler.runAfter(0, internal.workflowsTests.guardOne, { testId });
+    return { checked: running.page.length, ended };
+  },
+});
+
+/** One running test: ended when its workflow is off or has a new revision, after its full length, or when the change does clearly worse. */
+export const guardOne = internalMutation({
+  args: { testId: v.id("workflowTests") },
+  handler: async (ctx, args): Promise<boolean> => {
+    const now = Date.now();
+    const test = await ctx.db.get(args.testId);
+    const company = test ? await ctx.db.get(test.companyId) : null;
+    const testing = Object.values(TESTS).find((row) => row.entry.def.key === test?.workflowKey);
+    if (!test || test.status !== "running" || !company || !testing) return false;
+    const reason = !workflowsOn(company) ? "workflows_off" : testing.entry.def.live(company).revision !== test.revision ? "new_revision" : now - test.startedAt >= MAX_DAYS * DAY ? "full_length" : null;
+    if (reason) {
+      await endTest(ctx, test, reason);
+      return true;
+    }
+    const reader = readerFor(testing.entry.name)!;
+    const { rows } = await reader.rows(ctx, company._id, test.startedAt);
+    const results = measureTest(rows, { testId: test._id, revision: test.revision, textCents: null, outcomeWords: reader.outcomeWords });
+    if (!results.guard) return false;
+    await endTest(ctx, test, "guardrail", { guardWords: results.guard });
+    return true;
   },
 });

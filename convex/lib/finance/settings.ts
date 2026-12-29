@@ -24,6 +24,8 @@ export type FinanceSettings = {
   allowPartialPayments: boolean;
   invoiceNote: string | null;
   remindersOn: boolean;
+  /** Closing a visit asks for what is left after its deposit. */
+  requestBalance: boolean;
   replyTo: string | null;
   tipsOn: boolean;
   /** Which provider takes new online payment requests (docs/finance/square.md). */
@@ -50,6 +52,7 @@ export function settingsOf(row: Doc<"financeSettings"> | null): FinanceSettings 
     allowPartialPayments: row?.allowPartialPayments ?? DEFAULTS.allowPartialPayments,
     invoiceNote: row?.invoiceNote ?? null,
     remindersOn: row?.remindersOn ?? true,
+    requestBalance: row?.requestBalance ?? true,
     replyTo: row?.replyTo ?? null,
     tipsOn: row?.tipsOn ?? true,
     paymentProvider: row?.paymentProvider ?? "stripe",

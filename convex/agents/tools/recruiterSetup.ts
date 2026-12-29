@@ -12,7 +12,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import { agentVerdict } from "../../lib/billing/access";
-import { activeOf, ensureSetup, publicLink, publishSetup, readiness, type SetupCtx } from "../../lib/recruiter/setupWork";
+import { activeOf, ensureSetup, publicLink, publishSetup, readiness, workspaceRevision, type SetupCtx } from "../../lib/recruiter/setupWork";
 import { defineTool, type AgentTool, type ToolCtx } from "../runtime/tool";
 import { ownerOf } from "./workspace";
 
@@ -47,6 +47,8 @@ export const RECRUITER_SETUP_TOOLS: AgentTool[] = [
         summary: `Publish the "${need.title || "new role"}" application (${questions} question${questions === 1 ? "" : "s"}) and open the role. Nothing is emailed by this.${ready.open.length ? ` Still open: ${ready.open.join(" ")}` : ""}`.slice(0, 600),
         propose: "Publishing an application is always the Owner's decision.",
         ownerOnly: true,
+        // The role and questions as they were when this was asked: an edit since is reviewed before it is published.
+        bindsTo: `${need._id}:${workspaceRevision(setup, need, form)}`,
       };
     },
     async execute(ctx) {

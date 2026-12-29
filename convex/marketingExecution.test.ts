@@ -428,6 +428,33 @@ describe("Marketing execution", () => {
     expect((await campaignOf(s, campaignId))!.execution).toMatchObject({ state: "paused", pausedBy: "emergency" });
   });
 
+  it("pauses a campaign that reached the total its Owner authorized, however many others are running", async () => {
+    const s = await setup(t);
+    await connectAds(s);
+    const campaignId = await approvedCampaign(s);
+    await createdPaused(s, campaignId);
+    await authorize(s, campaignId);
+    await s.as.mutation(api.marketingExecution.campaignStep, { companyId: s.companyId, campaignId, kind: "activate" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await runAdsJob(s, "ENABLED", 2500);
+    // 200 other companies' authorizations, all ending sooner than this one's.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...campaign } = (await ctx.db.get(campaignId))!;
+      void [_id, _creationTime];
+      const { _id: _auth, _creationTime: _at, ...auth } = (await ctx.db.query("marketingAdAuthorizations").first())!;
+      void [_auth, _at];
+      for (let i = 0; i < 200; i += 1) {
+        const other = await ctx.db.insert("marketingCampaigns", { ...campaign, alias: `other-${i}`, trackingCode: `other-${i}`, execution: { ...campaign.execution!, state: "paused" } });
+        await ctx.db.insert("marketingAdAuthorizations", { ...auth, campaignId: other, key: `other-${i}`, terms: { ...auth.terms, endsAt: auth.terms.endsAt - DAY } });
+      }
+      await ctx.db.insert("marketingResults", { companyId: s.companyId, campaignId, source: "google", day: "2027-03-01", spendCents: 100_000, impressions: 1, clicks: 1, platformLeads: 0, updatedAt: Date.now() });
+    });
+    await t.mutation(internal.marketingExecution.sweep, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const pause = (await steps(s)).find((step) => step.campaignId === campaignId && step.kind === "pause");
+    expect(pause).toMatchObject({ reason: expect.stringContaining("It reached the total spend you authorized.") });
+  });
+
   it("an Owner turning a step down after it was queued stops it before it runs", async () => {
     const s = await setup(t);
     await connectAds(s);

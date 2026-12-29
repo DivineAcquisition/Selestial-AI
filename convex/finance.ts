@@ -20,11 +20,11 @@ import { requireFinance } from "./lib/finance/authority";
 import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings, type FindingInput } from "./lib/finance/findings";
-import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { amountRequested, depositOutstanding, disputeState, disputeStopsRefund, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
 import { savedCardView } from "./lib/finance/savedCard";
-import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
+import { cancelStartedPayments, closeOversizedPayments, emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
 import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/finance/money";
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
 import { invoiceLineValidator, MANUAL_METHODS, paymentMethodValidator, type InvoiceLine, type PaymentMethod } from "./lib/finance/schema";
@@ -35,6 +35,8 @@ import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
+
+export { cancelStartedPayments, closeOversizedPayments };
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { ownerMutation, ownerQuery } = areaBuilders("finance");
@@ -171,8 +173,10 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
   for (const e of review) if (e.method === "none" && (await cleanerRow(e.cleanerId))?.engagement !== "subcontractor") noPay.set(e.cleanerId, (noPay.get(e.cleanerId) ?? 0) + 1);
   const reviewRows = [];
   for (const e of review.slice(0, 50)) reviewRows.push(await describe(e));
+  // As for the review list: the total is of everything unpaid, though only the first ones are described.
   const unpaidRows = [];
   for (const e of unpaid.slice(0, 50)) unpaidRows.push(await describe(e));
+  for (const earning of unpaid.slice(50)) unpaidRows.push({ earning, cleaner: "Cleaner", job: "Job" });
   const startedRows = [];
   for (const p of started.filter((p) => now - p.startedAt > 3 * DAY)) startedRows.push({ payment: p, cleaner: await cleanerName(p.cleanerId) });
   const noPayRows = [];
@@ -253,6 +257,10 @@ async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: nu
   return out;
 }
 
+/** The most payments and invoices one page adds up. A company with more in the period is told so (`complete`). */
+const PAYMENTS_ADDED_UP = 5000;
+const INVOICES_ADDED_UP = 3000;
+
 /** The overview: where the money stands, what changed in the period and what needs the Owner. */
 export const overview = ownerQuery({
   args: { period: periodValidator },
@@ -265,29 +273,6 @@ export const overview = ownerQuery({
     const invoices = await companyInvoices(ctx, ctx.companyId);
     const open = invoices.filter((invoice) => invoice.status === "open");
 
-    // Money in during the period: payments that succeeded, by the day they arrived.
-    const received = await ctx.db
-      .query("payments")
-      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", range.from).lte("succeededAt", range.to))
-      .take(2000);
-    const counted = received.filter((p) => p.status === "succeeded");
-    const refundRows = await ctx.db
-      .query("refunds")
-      .withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", range.from).lte("settledAt", range.to))
-      .take(2000);
-    const refunded = refundRows.filter((r) => REFUND_COUNTS.includes(r.status));
-    const issued = await ctx.db
-      .query("invoices")
-      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", range.from).lte("issuedAt", range.to))
-      .take(2000);
-    const invoicedRows = issued.filter((invoice) => invoice.status !== "void" && invoice.status !== "draft");
-
-    const outstanding = open.filter((invoice) => invoice.totals.balanceCents > 0);
-    const overdue = open.filter((invoice) => invoiceState(invoice, now) === "overdue");
-    // Fees are known only from the provider's own record; a fee it hasn't reported is counted as missing, never as zero.
-    const feeKnown = counted.filter((p) => p.source === "stripe" || p.source === "square");
-    const feeOf = (p: Doc<"payments">) => p.stripe?.feeCents ?? p.square?.feeCents;
-
     // Eight weeks, Monday to Sunday on the company's clock, ending with this week.
     const todayStart = startOfLocalDay(now, tz);
     const weekday = (new Date(todayStart + 12 * 3_600_000).getUTCDay() + 6) % 7;
@@ -296,19 +281,42 @@ export const overview = ownerQuery({
       const from = addLocalDays(thisWeek, (i - 7) * 7, tz);
       return { from, to: addLocalDays(from, 7, tz) - 1 };
     });
-    const trendPayments = await ctx.db
+    // The period and the eight weeks are read together, newest first. Read from the oldest, a busy company's year stopped
+    // growing at its first two thousand payments, and nothing said so.
+    const since = Math.min(range.from, weeks[0].from);
+    const during = (at: number | undefined) => at !== undefined && at >= range.from && at <= range.to;
+
+    // Money in during the period: payments that succeeded, by the day they arrived.
+    const arrived = await ctx.db
       .query("payments")
-      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", weeks[0].from))
-      .take(4000);
-    const trendIssued = await ctx.db
+      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", since))
+      .order("desc")
+      .take(PAYMENTS_ADDED_UP);
+    const received = arrived.filter((p) => during(p.succeededAt));
+    const counted = received.filter((p) => p.status === "succeeded");
+    const refundRows = await ctx.db
+      .query("refunds")
+      .withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", range.from).lte("settledAt", range.to))
+      .take(2000);
+    const refunded = refundRows.filter((r) => REFUND_COUNTS.includes(r.status));
+    const issued = await ctx.db
       .query("invoices")
-      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", weeks[0].from))
-      .take(4000);
+      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", since))
+      .order("desc")
+      .take(INVOICES_ADDED_UP);
+    const invoicedRows = issued.filter((invoice) => during(invoice.issuedAt) && invoice.status !== "void" && invoice.status !== "draft");
+
+    const outstanding = open.filter((invoice) => invoice.totals.balanceCents > 0);
+    const overdue = open.filter((invoice) => invoiceState(invoice, now) === "overdue");
+    // Fees are known only from the provider's own record; a fee it hasn't reported is counted as missing, never as zero.
+    const feeKnown = counted.filter((p) => p.source === "stripe" || p.source === "square");
+    const feeOf = (p: Doc<"payments">) => p.stripe?.feeCents ?? p.square?.feeCents;
+
     const trend = weeks.map((week) => ({
       from: week.from,
       label: new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(week.from)),
-      collectedCents: trendPayments.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + p.amountCents, 0),
-      invoicedCents: trendIssued.filter((invoice) => invoice.status !== "void" && invoice.issuedAt! >= week.from && invoice.issuedAt! <= week.to).reduce((s, invoice) => s + invoice.totals.totalCents, 0),
+      collectedCents: arrived.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + p.amountCents, 0),
+      invoicedCents: issued.filter((invoice) => invoice.status !== "void" && invoice.issuedAt! >= week.from && invoice.issuedAt! <= week.to).reduce((s, invoice) => s + invoice.totals.totalCents, 0),
     }));
 
     const upcoming = open
@@ -316,23 +324,33 @@ export const overview = ownerQuery({
       .sort((a, b) => a.dueAt! - b.dueAt!)
       .slice(0, 6);
 
-    const troubled = (
+    const recent = (
       await Promise.all(
-        (["failed", "checking", "succeeded"] as const).map((status) =>
+        (["failed", "checking"] as const).map((status) =>
           ctx.db
             .query("payments")
             .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("updatedAt", now - 30 * DAY))
+            .order("desc")
             .take(300),
         ),
       )
-    )
-      .flat()
-      .filter((p) => (p.status === "succeeded" ? p.dispute !== undefined || (p.source === "square" && Boolean(p.problem)) : true))
-      .filter((p) => p.status !== "failed" || open.some((invoice) => invoice._id === p.invoiceId));
+    ).flat();
+    // A dispute has a deadline, so it is asked for by itself and for as long as it is open. Looked for among the month's
+    // received payments, it was past the first 300 at a busy company and nobody was told.
+    const disputes = await ctx.db
+      .query("payments")
+      .withIndex("by_company_dispute", (q) => q.eq("companyId", ctx.companyId).gte("dispute.status", ""))
+      .order("desc")
+      .take(1000);
+    const troubled = [
+      ...recent.filter((p) => p.status !== "failed" || open.some((invoice) => invoice._id === p.invoiceId)),
+      ...disputes.filter((p) => p.status === "succeeded" && disputeState(p) === "open"),
+      ...arrived.filter((p) => p.status === "succeeded" && p.source === "square" && Boolean(p.problem) && !p.dispute && p.succeededAt! >= now - 30 * DAY),
+    ];
     // A failed attempt that was followed by a successful one is not a problem any more.
     const failedStill = troubled.filter((p) => p.status !== "failed" || !received.some((r) => r.invoiceId === p.invoiceId && r.createdAt > p.createdAt));
 
-    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, [...invoices, ...trendIssued]);
+    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, [...invoices, ...issued]);
     const jobNames = await namesFor(ctx, jobs.map((job) => job.customerId));
     const stripe = await stripeState(ctx, ctx.companyId);
     const square = await squareState(ctx, ctx.companyId, await secretsConfigured());
@@ -352,7 +370,17 @@ export const overview = ownerQuery({
     }
     const teamPay = await teamPayWaiting(ctx, now, range);
     const expenses = await expensesSummary(ctx, now, range);
+    // Where the visit of each paid deposit stands. One call may look up only so many: past those, nothing is said about them.
+    const visitOf = new Map<string, "ahead" | "cancelled" | "unread">();
+    for (const [i, invoice] of invoices.filter((row) => invoiceState(row, now) === "deposit_paid").entries()) {
+      const jobIds = invoice.coveredJobIds ?? (invoice.jobId ? [invoice.jobId] : []);
+      const states = i < 300 ? await Promise.all(jobIds.map(async (jobId) => (await ctx.db.get(jobId))?.status)) : [];
+      if (i >= 300) visitOf.set(invoice._id, "unread");
+      else if (states.some((state) => state && state !== "completed" && state !== "cancelled")) visitOf.set(invoice._id, "ahead");
+      else if (states.length && states.every((state) => state === "cancelled")) visitOf.set(invoice._id, "cancelled");
+    }
     const input = (customerName: FindingInput["customerName"]): FindingInput => ({
+      visitOf,
       expenses: expenses.findings,
       sentByMessage,
       scheduleDone,
@@ -387,9 +415,9 @@ export const overview = ownerQuery({
     return {
       period: { id: args.period, label: range.label, from: range.from, to: range.to },
       metrics: {
-        collected: { cents: counted.reduce((s, p) => s + p.amountCents, 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length },
+        collected: { cents: counted.reduce((s, p) => s + p.amountCents, 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length, complete: arrived.length < PAYMENTS_ADDED_UP || arrived[arrived.length - 1]!.succeededAt! < range.from },
         refunded: { cents: refunded.reduce((s, r) => s + r.amountCents, 0), count: refunded.length },
-        invoiced: { cents: invoicedRows.reduce((s, invoice) => s + invoice.totals.totalCents, 0), count: invoicedRows.length },
+        invoiced: { cents: invoicedRows.reduce((s, invoice) => s + invoice.totals.totalCents, 0), count: invoicedRows.length, complete: issued.length < INVOICES_ADDED_UP || issued[issued.length - 1]!.issuedAt! < range.from },
         outstanding: { cents: outstanding.reduce((s, invoice) => s + invoice.totals.balanceCents, 0), count: outstanding.length, processingCents: open.reduce((s, invoice) => s + invoice.totals.processingCents, 0) },
         overdue: { cents: overdue.reduce((s, invoice) => s + amountRequested(invoice), 0), count: overdue.length },
       },
@@ -556,6 +584,8 @@ function paymentView(payment: Doc<"payments">, timezone: string) {
     refundedCents: payment.refundedCents,
     refundableCents: Math.max(0, refundable),
     dispute: payment.dispute ?? null,
+    /** "open", or how it ended: "kept" (won, or closed without a chargeback) or "lost". */
+    disputeState: disputeState(payment),
     voided: payment.voided ? { at: payment.voided.at, reason: payment.voided.reason } : null,
     createdAt: payment.createdAt,
     succeededAt: payment.succeededAt ?? null,
@@ -1110,65 +1140,6 @@ export const voidInvoice = ownerMutation({
   },
 });
 
-/**
- * Payments a customer started and never finished are stopped, so they can't complete for money no longer
- * owed. A declined card payment counts: Stripe keeps it open for another try, so a tab left open could
- * still pay it after a new payment was started. It is cancelled at Stripe like an unfinished one.
- */
-export async function cancelStartedPayments(ctx: MutationCtx, invoiceId: Id<"invoices">, except?: Id<"payments">) {
-  for (const payment of await paymentsOn(ctx, invoiceId)) if (payment._id !== except) await closeStarted(ctx, payment);
-}
-
-/**
- * Closes a started payment that asks for more than is still owed: money came in another way, or a credit was given,
- * while the customer had the card form open. What still fits stays open, newest first; the page then shows the new balance.
- */
-export async function closeOversizedPayments(ctx: MutationCtx, invoiceId: Id<"invoices">) {
-  const invoice = (await ctx.db.get(invoiceId))!;
-  if (invoice.status !== "open") return;
-  let room = invoice.totals.balanceCents - invoice.totals.processingCents;
-  for (const payment of (await paymentsOn(ctx, invoiceId)).sort((a, b) => b.createdAt - a.createdAt)) {
-    if (!isStarted(payment)) continue;
-    if (payment.amountCents <= room) room -= payment.amountCents;
-    else await closeStarted(ctx, payment);
-  }
-}
-
-async function paymentsOn(ctx: MutationCtx, invoiceId: Id<"invoices">) {
-  const invoice = (await ctx.db.get(invoiceId))!;
-  return ctx.db
-    .query("payments")
-    .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
-    .take(200);
-}
-
-/** A card payment whose start Stripe never clearly answered: whether it exists there isn't known yet. */
-const startUnclear = (payment: Doc<"payments">) => payment.source !== "square" && payment.status === "checking" && payment.stripe !== undefined && !payment.stripe.paymentIntentId;
-/** Whether the customer could still pay this one: a form or checkout that is open, or a declined card Stripe would try again. */
-function isStarted(payment: Doc<"payments">): boolean {
-  const declinedButOpen = payment.status === "failed" && Boolean(payment.stripe?.paymentIntentId);
-  // A Square checkout being confirmed may still be open for the buyer: it is closed too, then read back.
-  const squareOpen = payment.source === "square" && (payment.status === "awaiting_customer" || (payment.status === "checking" && !payment.square?.linkClosed));
-  return payment.status === "awaiting_customer" || declinedButOpen || squareOpen || startUnclear(payment);
-}
-
-async function closeStarted(ctx: MutationCtx, payment: Doc<"payments">) {
-  if (!isStarted(payment)) return;
-  // Its retry would hand the customer a second live payment (platform review). Canceled now; the retry still learns
-  // which payment Stripe made and cancels it there.
-  if (startUnclear(payment)) {
-    await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now(), stripe: { ...payment.stripe!, clientSecret: undefined } });
-    return;
-  }
-  if (payment.source === "square") {
-    // Marked canceled now, so a checkout Square is still making is closed the moment it exists (financeSquarePay.linkCreated).
-    if (!payment.square?.linkId) await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now() });
-    await ctx.scheduler.runAfter(0, internal.financeSquarePay.closeLink, { paymentId: payment._id });
-    return;
-  }
-  await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
-}
-
 // ── Payments recorded by hand ────────────────────────────────────────────────────────────────────
 
 /** The Owner records money they received outside Selestial. They confirm it arrived; it is never assumed. */
@@ -1358,7 +1329,7 @@ async function refundFacts(ctx: Ctx, payment: Doc<"payments">, amountCents: numb
     .take(100);
   const inFlight = refunds.filter((r) => REFUND_IN_FLIGHT.includes(r.status)).reduce((s, r) => s + r.amountCents, 0);
   const invoice = (await ctx.db.get(payment.invoiceId))!;
-  return { payment: payment._id, status: payment.status, amount: amountCents, refunded: payment.refundedCents, inFlight, alsoCredit, balance: invoice.totals.balanceCents, disputed: payment.dispute !== undefined };
+  return { payment: payment._id, status: payment.status, amount: amountCents, refunded: payment.refundedCents, inFlight, alsoCredit, balance: invoice.totals.balanceCents, disputed: disputeStopsRefund(payment) !== null };
 }
 
 function refundRoom(payment: Doc<"payments">, inFlight: number): number {
@@ -1383,8 +1354,8 @@ export async function refundPlan(ctx: Ctx, args: { paymentId: Id<"payments">; am
     const blocked =
       payment.status !== "succeeded"
         ? "Only a payment that was received can be refunded."
-        : payment.dispute
-          ? "This payment is disputed. Handle it in your Stripe Dashboard instead."
+        : disputeStopsRefund(payment)
+          ? disputeStopsRefund(payment)
           : payment.source === "square" && !payment.square?.paymentId
             ? "Selestial doesn't have Square's reference for this payment yet. Try again in a few minutes."
           : !Number.isInteger(args.amountCents) || args.amountCents <= 0
@@ -1433,7 +1404,8 @@ export async function startRefund(ctx: MutationCtx & MemberAccess, args: { payme
     const facts = await refundFacts(ctx, payment, args.amountCents, args.alsoCredit);
     await requireSame(args.bindsTo, "refund", facts);
     if (payment.status !== "succeeded") throw userError("Only a payment that was received can be refunded.");
-    if (payment.dispute) throw userError("This payment is disputed. Handle it in your Stripe Dashboard instead.");
+    const disputed = disputeStopsRefund(payment);
+    if (disputed) throw userError(disputed);
     if (payment.source === "square" && !payment.square?.paymentId) throw userError("Selestial doesn't have Square's reference for this payment yet. Try again in a few minutes.");
     if (!Number.isInteger(args.amountCents) || args.amountCents <= 0 || args.amountCents > refundRoom(payment, facts.inFlight)) throw userError("That amount can't be refunded from this payment.");
     const reason = args.reason.trim();

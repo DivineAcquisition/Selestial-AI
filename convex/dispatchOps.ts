@@ -20,11 +20,14 @@ import { reissueFocusLinks } from "./lib/dispatch/focusLinks";
 import { cannotAttend, declareNoShow, jobChecklist, liveAssignment, noShowConditions, recordEta, watchJob } from "./lib/dispatch/live";
 import { latestText, missingCheckIn } from "./lib/dispatch/prompts";
 import { checkedPolicy, dispatchPolicy, POLICY_LIMITS, type DispatchPolicy } from "./lib/dispatch/policy";
+import { jobCoverageRequests } from "./lib/dispatch/coverage";
+import { lateCover, takesOffers } from "./lib/dispatch/offers";
 import { offerMiles } from "./lib/dispatch/rankingFacts";
 import { forVisit } from "./lib/dispatch/residential";
 import { checkedSettings } from "./lib/dispatch/settings";
 import { beforePhotosSms, checkInNudgeSms, confirmedSms, endedSms, offerSms, reminderSms, withdrawnSms } from "./lib/dispatch/sms";
 import { newest, serviceKey, serviceRefOf } from "./lib/dispatch/templates";
+import { coverJob } from "./lib/dispatch/workflow";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { messageByKey, queueMessage } from "./lib/messaging/outbox";
@@ -41,6 +44,10 @@ export const watch = internalMutation({
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     await watchJob(ctx, args.jobId);
+    // Dispatch's own check for uncovered visits looks at visits that have not started (dispatch.sweep). A place lost near
+    // the start while Dispatch was paused is picked up here, so resuming finds cover for it as the task says it will.
+    const job = await ctx.db.get(args.jobId);
+    if (job && takesOffers(job) && lateCover(job) && (await jobCoverageRequests(ctx, job)).some((row) => row.status === "open")) await coverJob(ctx, job._id);
     return null;
   },
 });

@@ -47,10 +47,16 @@ export type Review = {
   /** Only the Owner may decide the approval this call waits on (a price the rules did not produce). Money always is. */
   ownerOnly?: boolean;
   /**
-   * What the preview a person approves is bound to (a Company Chat preview's bindsTo). Kept with the proposal; when
-   * the approval is carried out the review runs again, and if this changed, nothing is done.
+   * What the preview a person approves is bound to: a Company Chat preview's bindsTo, or what the summary says and the
+   * words rest on (the visit's time and pay, the quote's price, the conversation as it stood). Kept with the proposal;
+   * when the approval is carried out the review runs again, and if this changed, nothing is done.
    */
   bindsTo?: string;
+  /**
+   * The input as it is approved, when the model named records by a filter ("every one older than 30 days"): the same
+   * call naming exactly the records the summary counts, so a record that arrives later is never part of the approval.
+   */
+  frozen?: Record<string, unknown>;
   /**
    * `propose` is set only because nobody asked for this in chat (use_app_action), so an Owner's standing grant for this
    * exact Selestial action may cover it (lib/controls/grants.ts). Never set for any other reason to ask.

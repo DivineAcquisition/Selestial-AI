@@ -9,7 +9,7 @@
  * agents never answer the same customer at once. The same checks run again as the message goes, and its
  * private link is made only then.
  */
-import { highlevelEmailProvider, textingProvider } from "../quo/route";
+import { conversationAt, highlevelEmailProvider, ownerBlocks, textingProvider } from "../quo/route";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -40,8 +40,13 @@ export function careIntent(customer: Pick<Doc<"customers">, "_id">, purpose: Car
  * Whose conversation this is right now. Retention writes to a customer only when nobody else is: a person
  * who took over, or Sales working an open request with them, comes first.
  */
-export async function conversationOwner(ctx: Ctx, customer: Doc<"customers">): Promise<{ free: true } | { free: false; who: "person" | "sales" | "care"; words: string }> {
+export async function conversationOwner(ctx: Ctx, customer: Doc<"customers">, channel?: Channel): Promise<{ free: true } | { free: false; who: "person" | "sales" | "care"; words: string }> {
   if (customer.conversationHeld) return { free: false, who: "person", words: "A person is handling this customer's conversation, so Retention sends nothing until it is handed back." };
+  // Their text conversation was assigned to someone, answered from Quo or HighLevel, or has agent replies paused: the same
+  // person's turn, kept on the conversation instead of the client (convex/smsConversations.ts).
+  const phone = channel === "sms" ? addressFor(customer, "sms") : null;
+  const theirs = phone ? ownerBlocks(await conversationAt(ctx, customer.companyId, phone), { origin: "agent", agent: "retention", category: "operational", conversation: true }) : null;
+  if (theirs) return { free: false, who: "person", words: theirs };
   // Care asked the client something and is waiting on their answer: Retention's own outreach waits, so the client hears one voice.
   const care = await ctx.db
     .query("careRequests")
@@ -126,7 +131,7 @@ export async function queueCareMessage(ctx: MutationCtx, planned: PlannedCareMes
   else if (!provider) problem = email ? "Email isn't connected for Selestial yet." : "Texting isn't connected for Selestial yet.";
   // An agent's message waits for whoever holds the conversation. A person sending by hand is not stopped by this.
   if (!problem && planned.actor.kind === "agent") {
-    const owner = await conversationOwner(ctx, customer);
+    const owner = await conversationOwner(ctx, customer, channel);
     if (!owner.free) {
       problem = owner.words;
       refusal = owner.who === "person" ? "conversation_held" : owner.who === "care" ? "conversation_with_care" : "conversation_with_sales";
@@ -187,12 +192,14 @@ export async function careClaim(ctx: MutationCtx, message: Doc<"messages">): Pro
   if (!action || action.companyId !== message.companyId) return { problem: "The case this message belongs to no longer exists." };
   const row = await ctx.db.get(action.caseId);
   if (!row || row.status === "closed") return { problem: "The case was closed before the message went out." };
-  if (action.status !== "underway") return { problem: "This message was withdrawn before it went out." };
+  // Asked again only whether it went (lib/operations/reconcile.ts): the action is set aside because nobody knows, not withdrawn.
+  const asking = message.reconcile !== undefined && action.status === "blocked" && action.messageId === message._id;
+  if (action.status !== "underway" && !asking) return { problem: "This message was withdrawn before it went out." };
   const customer = message.customerId ? await ctx.db.get(message.customerId) : null;
   if (!customer) return { problem: "The customer no longer exists." };
   if (message.draftedBy === "agent") {
     if (row.heldBy || row.serious) return { problem: "A person took over this case before the message went out, so Retention did not send it." };
-    const owner = await conversationOwner(ctx, customer);
+    const owner = await conversationOwner(ctx, customer, message.channel ?? "sms");
     if (!owner.free) return { problem: owner.words };
   }
   let body = message.body;

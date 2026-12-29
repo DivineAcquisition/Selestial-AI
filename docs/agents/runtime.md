@@ -36,6 +36,8 @@ workflows handle everything as before.
    action's owner and level (an approval satisfies Ask me first once; it never overrides Off, a pause or an unavailable
    action), what the tool needs connected, both agents' send caps, the schema, and the review, bound to the preview
    (`bindsTo`), the recipient (`recipientKey`, a fingerprint, never the address) and the amount the person saw.
+   Every tool that sends says what its words rest on: an offer its time and pay, an answer the conversation as it stood
+   and the client's next visits, a quote its price. Once that changed, nothing goes and the run looks again.
    The run then resumes with the outcome.
    A decline with a note becomes a `rejection` memory.
 

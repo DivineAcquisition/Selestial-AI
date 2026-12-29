@@ -3,8 +3,9 @@
  * no-show) and everything that says when a step is due (tasks, message keys, countdowns, approval previews, the audit
  * trail) reads its times here, so no two of them can disagree. Pure: convex/lib/dispatch/arrival.test.ts.
  *
- * The clock starts at the later of the arrival window's end and the latest ETA given for this assignment. The original
- * window never moves: `windowEndsAt` is what the customer was told, and is what "waiting since" is counted from.
+ * The clock starts at the later of the arrival window's end and the latest ETA given for this assignment. Someone who took
+ * the visit after its window had closed was not late before they were on it: their clock starts when they accepted. The
+ * original window never moves: `windowEndsAt` is what the customer was told, and is what "waiting since" is counted from.
  *
  * A step that ran late moves the ones after it. If the cleaner could only be asked at 11:30, they still get the whole
  * wait the Owner set between being asked and a no-show, however long Dispatch was paused or the texts were down.
@@ -20,14 +21,14 @@ export function arrivalEndsAt(job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindow
 }
 
 type Waits = Pick<DispatchPolicy, "contactAfterMinutes" | "alertAfterMinutes" | "noShowAfterMinutes">;
-type Arriving = Pick<Doc<"assignments">, "late" | "contact">;
+type Arriving = Pick<Doc<"assignments">, "late" | "contact" | "respondedAt">;
 
 export type ArrivalClock = {
   /** The end of the original arrival window. An ETA never moves it. */
   windowEndsAt: number;
   /** The latest ETA given for this assignment, or null. */
   etaAt: number | null;
-  /** The later of the two: when the cleaner is overdue. */
+  /** The latest of the two and when they took the visit: when the cleaner is overdue. */
   deadlineAt: number;
   contactAt: number;
   alertAt: number;
@@ -47,7 +48,7 @@ const minuteOf = (at: number) => Math.floor(at / MINUTE) * MINUTE;
 export function arrivalClock(job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowMinutes">, assignment: Arriving, waits: Waits, now?: number): ArrivalClock {
   const windowEndsAt = arrivalEndsAt(job);
   const etaAt = assignment.late && Number.isFinite(assignment.late.etaAt) ? assignment.late.etaAt : null;
-  const deadlineAt = Math.max(windowEndsAt, etaAt ?? windowEndsAt);
+  const deadlineAt = Math.max(windowEndsAt, etaAt ?? windowEndsAt, assignment.respondedAt !== undefined ? minuteOf(assignment.respondedAt) : windowEndsAt);
   const due = (minutes: number) => deadlineAt + minutes * MINUTE;
   const contactAt = due(waits.contactAfterMinutes);
   const contacted = assignment.contact?.contactedAt;
@@ -57,6 +58,12 @@ export function arrivalClock(job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowM
   const told = contacted !== undefined && assignment.contact?.alertedAt !== undefined && assignment.contact.alertedAt >= contacted ? minuteOf(assignment.contact.alertedAt) : alertAt;
   const noShowAt = Math.max(due(waits.noShowAfterMinutes), asked + (waits.noShowAfterMinutes - waits.contactAfterMinutes) * MINUTE, told + (waits.noShowAfterMinutes - waits.alertAfterMinutes) * MINUTE);
   return { windowEndsAt, etaAt, deadlineAt, contactAt, alertAt, noShowAt, moved: alertAt > due(waits.alertAfterMinutes) || noShowAt > due(waits.noShowAfterMinutes) };
+}
+
+/** What the clock started from, to finish "40 minutes after …" and "since …". `clockOf` says a time, where it is worth saying. */
+export function startedFrom(clock: Pick<ArrivalClock, "deadlineAt" | "windowEndsAt" | "etaAt">, clockOf: (at: number) => string): string {
+  if (clock.deadlineAt === clock.windowEndsAt) return "the arrival window closed";
+  return clock.deadlineAt === clock.etaAt ? `the ETA they gave (${clockOf(clock.etaAt)})` : `they took the visit (${clockOf(clock.deadlineAt)})`;
 }
 
 /** Names the question one cycle asks. A new ETA starts a new cycle, so an old text can never stand in for its answer. */

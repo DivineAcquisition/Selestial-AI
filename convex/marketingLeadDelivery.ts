@@ -753,11 +753,12 @@ export const sweep = internalMutation({
  * Leads that were held (the Page was disconnected, the plan had lapsed, delivery was switched off) go on by themselves once nothing
  * holds them. They waited, so a person answers them: nobody is written to on their own days late.
  */
-async function releaseHeld(ctx: MutationCtx, now: number): Promise<number> {
-  const rows = await ctx.db.query("marketingLeadDeliveries").withIndex("by_state_next", (q) => q.eq("state", "held")).take(500);
+async function releaseHeld(ctx: MutationCtx, now: number, cursor: string | null): Promise<number> {
+  // A lead stays held for as long as its company's Page is disconnected or its plan is off: the list is read to the end, a page at a time.
+  const rows = await ctx.db.query("marketingLeadDeliveries").withIndex("by_state_next", (q) => q.eq("state", "held")).paginate({ cursor, numItems: 100 });
+  if (!rows.isDone) await ctx.scheduler.runAfter(0, internal.marketingLeadDelivery.releaseMore, { cursor: rows.continueCursor });
   let released = 0;
-  for (const row of rows) {
-    if (released >= 100) break;
+  for (const row of rows.page) {
     const company = await ctx.db.get(row.companyId);
     if (!company || company.deletedAt || company.closingAt || company.suspendedAt || !workspaceState(company).ok) continue;
     const grant = (await grantsOnPage(ctx, row.pageId)).find((g) => g.companyId === row.companyId);
@@ -769,13 +770,18 @@ async function releaseHeld(ctx: MutationCtx, now: number): Promise<number> {
   return released;
 }
 
+export const releaseMore = internalMutation({
+  args: { cursor: v.string() },
+  handler: async (ctx, args): Promise<number> => releaseHeld(ctx, Date.now(), args.cursor),
+});
+
 /** Once a day per form in use: Meta's list for the last three days against what arrived, so a missed notice isn't a lost lead. */
 export const reconcileSweep = internalMutation({
   args: {},
   handler: async (ctx) => {
     if (!switchedOnHere("leads")) return { queued: 0, released: 0 };
     const now = Date.now();
-    const released = await releaseHeld(ctx, now);
+    const released = await releaseHeld(ctx, now, null);
     let queued = 0;
     for (const state of ["active", "needs_review"] as const) {
       const due = await ctx.db.query("marketingLeadForms").withIndex("by_state", (q) => q.eq("state", state).lt("reconciledAt", now - 20 * HOUR)).take(50);

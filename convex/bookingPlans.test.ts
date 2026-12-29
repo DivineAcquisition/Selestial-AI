@@ -258,6 +258,50 @@ describe("later visits charged one by one", () => {
     expect(got.invoices).toMatchObject([{ status: "paid", totals: { totalCents: 10000 } }, { status: "paid", totals: { totalCents: 10000 }, jobId: made[1]!._id, servicePlan: { planId: made[1]!.planId } }]);
   });
 
+  // Before the repair the paid first visit was cancelled and made again without its invoice: $50 was paid online, $100 more was
+  // taken from the card for the same visit, and the invoice still asked for the other $50.
+  it.each([
+    ["is moved to another time of day", "2027-03-01", { startTime: "11:00" }, "11", "2027-03-17"],
+    ["comes more often from that visit on", "2027-03-03", { cadence: "every_7_days" as const }, "08", "2027-03-10"],
+  ])("charges a first visit already paid for once when its series %s", async (_how, from, change, hour, next) => {
+    const { t, c, token, plan } = await enrolled(repeatSpec(), every14);
+    const before = await visits(t, c);
+    expect(before[0]).toMatchObject({ planDate: "2027-03-03" });
+    await c.as.mutation(api.servicePlans.changeSeries, { companyId: c.companyId, planId: plan._id, expectedRevision: plan.revision, from, shown: await shown(c, plan._id, from), ...change });
+    await soon(t);
+    const [first, second] = (await visits(t, c)).filter((j) => j.status === "scheduled");
+    // The very visit they paid for, moved with the rest, and the only one on its day.
+    expect(first).toMatchObject({ _id: before[0]!._id, planDate: "2027-03-03", priceCents: 10000 });
+    expect(new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", hourCycle: "h23" }).format(new Date(first!.startsAt))).toBe(hour);
+    expect(second!.planDate).toBe(next);
+    // Their own page shows the visit at its new time, not a cancelled one.
+    expect((await see(t, token)).confirmation.visits).toMatchObject([{ startsAt: first!.startsAt }]);
+    await finish(t, c, first!._id);
+    for (const invoice of (await records(t, c.companyId)).invoices) await t.mutation(internal.financeAutopay.run, { invoiceId: invoice._id });
+    await soon(t);
+    expect(taken()).toEqual([5000, 5000]);
+    expect((await records(t, c.companyId)).invoices).toMatchObject([{ status: "paid", jobId: first!._id, totals: { totalCents: 10000, paidCents: 10000 } }]);
+  });
+
+  it("refuses a series change that would take the paid first visit somewhere it can't go, and changes nothing", async () => {
+    const { t, c, plan } = await enrolled(repeatSpec(), every14);
+    await t.run(async (ctx) => {
+      const company = (await ctx.db.get(c.companyId))!;
+      await ctx.db.patch(c.companyId, { businessSettings: { ...company.businessSettings!, hours: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 420, endMinute: 1080 })) } });
+    });
+    const before = await visits(t, c);
+    expect(await expectRefusal(c.as.mutation(api.servicePlans.changeSeries, { companyId: c.companyId, planId: plan._id, expectedRevision: plan.revision, from: "2027-03-01", shown: await shown(c, plan._id, "2027-03-01"), startTime: "19:00" }))).toMatch(/already sold to the client.*outside the company's operating hours/);
+    expect(await visits(t, c)).toEqual(before);
+  });
+
+  it("asks nobody to pay the first visit's rest by link when the plan's card pays it", async () => {
+    const { t, c } = await enrolled(repeatSpec(), every14);
+    await finish(t, c, (await visits(t, c))[0]!._id);
+    expect(taken()).toEqual([5000, 5000]);
+    expect(await t.run((ctx) => ctx.db.query("financeMessages").collect())).toEqual([]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === "invoice.balance_requested"))).toEqual([]);
+  });
+
   it("stops with a pause and with the end, and charges what was already done", async () => {
     const { t, c, plan } = await enrolled(repeatSpec(), every14);
     const made = await visits(t, c);
@@ -398,6 +442,35 @@ describe("a month's fee", () => {
     await soon(t);
     expect((await records(t, c.companyId)).invoices).toMatchObject([{ status: "draft", totals: { totalCents: 30000 } }]);
     await expect(c.as.query(api.servicePlans.preview, { ...input, cadence: "every_7_days" })).rejects.toThrow("every 14 days");
+  });
+
+  it("bills the first month of a plan that was set up first and started later, from the day it starts", async () => {
+    const { t, c } = await shop(flatSpec());
+    const key = await alsoOffer(c, packageSpec());
+    const { customerId, propertyId, serviceId } = await t.run(async (ctx) => {
+      const customerId = await ctx.db.insert("customers", { companyId: c.companyId, name: "Pat Lane", kind: "home", status: "active", createdAt: Date.now() });
+      const propertyId = await ctx.db.insert("properties", { companyId: c.companyId, customerId, address: { line1: "5 Elm St", city: "Boston", region: "MA", postalCode: "02108" }, kind: "home", status: "active", createdAt: Date.now() });
+      return { customerId, propertyId, serviceId: (await ctx.db.query("services").collect()).find((s) => s.key === key)!._id };
+    });
+    const { planId } = await c.as.mutation(api.servicePlans.create, { companyId: c.companyId, propertyId, serviceId, customerId, kind: "recurring", cadence: "every_14_days", startsOn: "2027-03-08", startTime: "10:00", arrivalWindowMinutes: 30, quoteInput: {}, start: false });
+    const daily = async (day: string) => {
+      vi.setSystemTime(Date.parse(`${day}T18:00:00Z`));
+      await t.mutation(internal.servicePlans.billMonths, {});
+      await soon(t);
+    };
+    const billed = async () => (await records(t, c.companyId)).invoices.map((i) => i.servicePlan?.month?.from);
+    // The first day comes and goes with nobody starting it: no service, no bill.
+    await daily("2027-03-08");
+    expect(await billed()).toEqual([]);
+    vi.setSystemTime(Date.parse("2027-03-20T18:00:00Z"));
+    await c.as.mutation(api.servicePlans.start, { companyId: c.companyId, planId, expectedRevision: (await plans(t))[0]!.revision });
+    expect((await visits(t, c))[0]!.planDate).toBe("2027-03-20");
+    await daily("2027-03-21");
+    expect(await billed()).toEqual(["2027-03-20"]);
+    await daily("2027-04-08");
+    expect(await billed()).toEqual(["2027-03-20"]);
+    await daily("2027-04-20");
+    expect(await billed()).toEqual(["2027-03-20", "2027-04-20"]);
   });
 });
 

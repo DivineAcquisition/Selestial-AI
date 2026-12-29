@@ -650,6 +650,30 @@ describe("a residential booking with no payment", () => {
     }
   });
 
+  it("sends a finish-your-booking reminder that was refused before, once the customer has given permission", async () => {
+    process.env.EMAIL_PROVIDER = "mock";
+    try {
+      const s = await setup();
+      await publish(s.as, s.companyId, s.experienceId);
+      await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, emailFromAddress: "hello@alpha.example", quietHours: null });
+      await saveRules(s.as, s.companyId, { profile: { ...RULES().profile, mailingAddress: "100 Congress Ave\nAustin, TX 78701" } });
+      const customerId = await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Dana Whitfield", kind: "home", email: "dana@example.com" });
+      const token = await begin(s, "known");
+      await contact(s.t, token, "dana@example.com");
+      const sessionId = await s.t.run(async (ctx) => (await ctx.db.query("bookingSessions").collect()).find((x) => x.contact?.email === "dana@example.com")!._id);
+      const remind = () => s.as.mutation(api.bookingExperiences.sendRecovery, { companyId: s.companyId, sessionId });
+      expect(await remind()).toMatchObject({ status: "not_sent", problem: expect.stringContaining("permission") });
+      await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: customerId }, channel: "email", category: "marketing", status: "granted", source: "web_form" });
+      expect(await remind()).toMatchObject({ status: "queued" });
+      expect(await refusal(remind())).toBe("A reminder was already sent for this booking.");
+      mockEmails.length = 0;
+      await settle(s.t);
+      expect(mockEmails.filter((mail) => mail.to === "dana@example.com")).toHaveLength(1);
+    } finally {
+      delete process.env.EMAIL_PROVIDER;
+    }
+  });
+
   it("asks again when a price-affecting answer changes after the price was accepted", async () => {
     const s = await setup();
     await publish(s.as, s.companyId, s.experienceId);

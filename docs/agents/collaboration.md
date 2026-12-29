@@ -166,7 +166,7 @@ steps, and go out again if the plan changes meanwhile. A target or an unsigned q
 | Where | What |
 |---|---|
 | **Agents › Agent conversations** (`/app/agents/conversations`), from Home's Recent activity, an agent's Activity, the run log, a chat | The list, with Needs you, Waiting, Active, Resolved, filters and search. One open beside it, or in its place on a phone |
-| An agent's chat | One card under the latest thing said about it, with the one question for you |
+| An agent's chat | One card under the latest thing said about it, with the one question for you. The other agent's own words aren't posted beside it; those of a one-way ask are |
 | Selestial AI's chat | The same card under the question to several agents, with the combined answer |
 | A client, a cleaner's Activity, a visit's Activity and panel, an objective | The same conversations, when there are any |
 | **Settings › Agents › Agents working together** | On or off, the budget, notices, and who can't answer now and why |

@@ -279,6 +279,8 @@ export const jobberTables = {
         done: v.boolean(),
         fetched: v.number(),
         problem: v.optional(v.string()),
+        /** It ended before its last page: the rest of this record type was not read. */
+        stopped: v.optional(v.boolean()),
       }),
     ),
     /** Work and quotes from before this are left out (12 months, the Owner's decision). Upcoming work is all read. */

@@ -396,7 +396,7 @@ function Payments({ detail, onRefund, onVoid }: { detail: Detail; onRefund: (id:
                 <span className="font-medium tabular-nums">{usd(p.amountCents)}</span>
                 <span className="text-muted-foreground">{p.methodWords}</span>
                 <Chip tone={PAYMENT_TONE[p.status] ?? "muted"}>{p.statusWords}</Chip>
-                {p.dispute ? <Chip tone="danger">Disputed</Chip> : null}
+                {p.disputeState === "open" ? <Chip tone="danger">Disputed</Chip> : p.disputeState === "lost" ? <Chip tone="danger">Dispute lost</Chip> : p.disputeState === "kept" ? <Chip tone="muted">Dispute closed</Chip> : p.disputeState === "prevented" ? <Chip tone="muted">Dispute prevented: check Stripe</Chip> : null}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {p.receivedOn ? `Received ${calendarDate(p.receivedOn)}` : `Started ${moment(p.createdAt, timezone, true)}`}
@@ -427,7 +427,7 @@ function Payments({ detail, onRefund, onVoid }: { detail: Detail; onRefund: (id:
               ) : null}
             </div>
             <div className="flex gap-1.5">
-              {p.refundableCents > 0 && !p.dispute ? (
+              {p.refundableCents > 0 && (p.disputeState === "none" || p.disputeState === "kept") ? (
                 <Button size="xs" variant="outline" onClick={() => onRefund(p.id, p.refundableCents)}>
                   Refund
                 </Button>

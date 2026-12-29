@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accepted, dispatchTestEnv, flush, PHONES, setup } from "../tests/dispatchHarness";
 import { HOUR, JOB_START, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
-import { mockReply, rulesReplyModel, type ReplyOption } from "./lib/dispatch/replyReader";
+import { expectedAt, mockReply, rulesReplyModel, type ReplyOption } from "./lib/dispatch/replyReader";
+import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
 
 type S = Awaited<ReturnType<typeof setup>>;
 
@@ -268,5 +269,96 @@ describe("Dispatch: reading 'on my way' and 'still coming'", () => {
     }
     const now = await row(s, a.assignmentId);
     expect([now.reconfirmed, now.departed]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("Dispatch: when they will arrive, and what a no is to", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+    mockReply.answer = null;
+  });
+  afterEach(() => {
+    delete process.env.DISPATCH_MODEL;
+    undo();
+  });
+  const MINUTE = 60_000;
+  const lateFor = (s: S, id: string) => s.t.run(async (ctx) => ((await ctx.db.get(id as never)) as unknown as { late?: { etaAt: number } }).late);
+
+  it("counts \"20 min late\" from the visit's start when it hasn't started, and tells the client", async () => {
+    const s = await setup();
+    const a = await accepted(s);
+    await s.allow("dispatch.act_on_cleaner_reply", "execute");
+    vi.setSystemTime(JOB_START - 40 * MINUTE);
+    await text(s, PHONES.Lena, "Running 20 min late, sorry");
+    await flush(s.t);
+    // Read as twenty minutes from now it was 9:40 for a 10:00 visit: early, so nobody told the client.
+    expect(Math.round(((await lateFor(s, a.assignmentId))!.etaAt - JOB_START) / MINUTE)).toBe(20);
+    const [update] = await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision" });
+    expect(update.openQuestion).toContain("New arrival time is around 10:20 AM.");
+    // She said 10:20, so at 10:11 she isn't asked where she is.
+    vi.setSystemTime(JOB_START + 11 * MINUTE);
+    await s.t.mutation(internal.dispatchOps.watch, { jobId: a.jobId });
+    await flush(s.t);
+    expect((await s.job(a.jobId)).assignments[0].contact).toBeUndefined();
+  });
+
+  it("asks a person when a late text before the visit can't be turned into a time", async () => {
+    const job = { startsAt: JOB_START };
+    const at = (excerpt: string, etaMinutes: number, minutesBefore: number, arrivalWindowMinutes = 0) => {
+      const when = expectedAt({ intent: "running_late", excerpt, etaMinutes, receivedAt: JOB_START - minutesBefore * MINUTE }, { ...job, arrivalWindowMinutes });
+      return when === null ? null : (when - JOB_START) / MINUTE;
+    };
+    expect(at("running 20 min late", 20, 40)).toBe(20);
+    expect(at("stuck in traffic, 25 min", 25, 10)).toBe(15);
+    // Late, and there before it starts: one of the two is misread.
+    expect(at("running late, 15 min", 15, 40)).toBeNull();
+    // Late against a window could be past either end of it.
+    expect(at("running 20 min late", 20, 40, 30)).toBeNull();
+    // Once it has started, late is from now.
+    expect(at("running 20 min late", 20, -5)).toBe(25);
+  });
+
+  it("keeps the time they gave when a person approves it later, and asks for a new one once it has passed", async () => {
+    const s = await setup();
+    const a = await accepted(s);
+    vi.setSystemTime(JOB_START + 5 * MINUTE);
+    await text(s, PHONES.Lena, "running 20 min late sorry, traffic");
+    await flush(s.t);
+    const first = (await reading(s, (await replyTask(s, "Lena"))!._id))!;
+    vi.setSystemTime(JOB_START + 20 * MINUTE);
+    // Fifteen minutes later she is still expected at 10:25, not at 10:40.
+    expect((await s.as.mutation(api.dispatchReplies.apply, { companyId: s.companyId, readingId: first.readingId })).words).toContain("expected about 10:25 AM");
+    expect(Math.round(((await lateFor(s, a.assignmentId))!.etaAt - JOB_START) / MINUTE)).toBe(25);
+
+    await text(s, PHONES.Lena, "running 10 min late");
+    await flush(s.t);
+    const second = (await reading(s, (await replyTask(s, "Lena"))!._id))!;
+    vi.setSystemTime(JOB_START + 45 * MINUTE);
+    expect(await refusal(s.as.mutation(api.dispatchReplies.apply, { companyId: s.companyId, readingId: second.readingId }))).toBe("It could not be recorded: The time they gave, about 10:30 AM, has already passed. Ask them for a new one.");
+  });
+
+  it("never turns down an offer with a \"No\" that could answer whether they are still coming", async () => {
+    const s = await setup(["Lena"]);
+    await s.as.mutation(api.dispatchPlaybook.apply, { companyId: s.companyId, settings: RESIDENTIAL_PRESET.settings, policy: RESIDENTIAL_PRESET.policy, expectedRevision: null });
+    await s.allow("dispatch.act_on_cleaner_reply", "execute");
+    const a = await accepted(s);
+    // The day before, she is asked if she is still good for the 10 AM. Then the 3 PM is offered to her.
+    vi.setSystemTime(JOB_START - 24 * HOUR + MINUTE);
+    await s.t.mutation(internal.dispatchOps.watch, { jobId: a.jobId });
+    await flush(s.t);
+    const later = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "x", startsAt: JOB_START + 5 * HOUR, endsAt: JOB_START + 6 * HOUR, priceCents: 16000 });
+    await flush(s.t);
+    await text(s, PHONES.Lena, "No");
+    await flush(s.t);
+    // It was recorded as a no to the 3 PM and closed, with nobody told she may not come at 10.
+    expect((await s.job(later)).assignments.map((row) => row.status)).toEqual(["offered"]);
+    expect((await replyTask(s, "Lena"))!.openQuestion).toContain("Says no, but it could be about the open offer or the visit they were asked about.");
+    // A model is held to the same.
+    process.env.DISPATCH_MODEL = "mock";
+    mockReply.answer = (input) => ({ intent: "decline_offer", ref: input.options.find((row) => row.kind === "offer")!.ref, etaMinutes: null, clear: true, reason: "Says no.", reader: "mock" });
+    await text(s, PHONES.Lena, "nope");
+    await flush(s.t);
+    expect((await s.job(later)).assignments.map((row) => row.status)).toEqual(["offered"]);
   });
 });

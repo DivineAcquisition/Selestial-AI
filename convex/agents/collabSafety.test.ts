@@ -286,6 +286,20 @@ describe("who may see it", () => {
     await expect(other.as.mutation(api.agentCollabWork.cancel, { companyId: other.companyId, conversationId: conversation._id })).rejects.toThrow(/Not found/);
   }, LONG);
 
+  it("keeps every run it took out of other people's Activity and run pages, the one that finished it included", async () => {
+    const { s, manager } = await privateWork();
+    const second = await addMember(s.t, s.as, s.companyId, "manager-d", "manager");
+    const args = { companyId: s.companyId };
+    const runs = await s.runs();
+    // The question, Dispatch's answer, and Sales going on with it.
+    expect(runs.map((run) => run.collab?.role).sort()).toEqual(["answer", "ask", "continue"]);
+    const everything = async (who: typeof manager) => JSON.stringify([await who.query(api.activity.feed, args), await who.query(api.agentRuntime.runs, args), ...(await Promise.all(runs.map((run) => who.query(api.agentRuntime.run, { ...args, runId: run._id }))))]);
+    for (const who of [manager, s.as]) for (const words of ["Final.", "Secret figure 42", "private question"]) expect(await everything(who), words).toContain(words);
+    const seen = await everything(second);
+    for (const words of ["Final.", "Secret figure 42", "private question", "Can we do Friday?"]) expect(seen, words).not.toContain(words);
+    expect(seen).toContain("worked on a private chat");
+  }, LONG);
+
   it("says nothing of it to an agent working for someone else", async () => {
     const { s, conversation } = await privateWork();
     play({ Retention: tries([{ name: "get_shared_context", input: { about: `customers:${s.customerId}` } }, { name: "get_agent_activity", input: { sinceHours: 24 } }]) });

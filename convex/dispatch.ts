@@ -10,6 +10,7 @@ import { owned } from "./lib/access";
 import { authorityFor } from "./lib/authority";
 import { companyMutation, companyQuery, ownerMutation } from "./lib/builders";
 import { coverageOf, staffing } from "./lib/dispatch/crew";
+import { takesOffers } from "./lib/dispatch/offers";
 import { forVisit } from "./lib/dispatch/residential";
 import { checkedSettings, DISPATCH_LIMITS, dispatchSettings } from "./lib/dispatch/settings";
 import { candidatesFor, coverAction, coverJob, coverKey, holdForPerson, jobApprovals, withoutCrew } from "./lib/dispatch/workflow";
@@ -129,7 +130,7 @@ export const takeOver = companyMutation({
   args: { jobId: v.id("jobs"), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
-    if (job.status !== "scheduled") throw userError("Only a scheduled visit can be taken over.");
+    if (!takesOffers(job)) throw userError("Only a scheduled visit can be taken over.");
     const note = optionalText(args.note, "The note", 2000);
     const pending = (await jobApprovals(ctx, job)).filter((row) => row.status === "pending");
     if (pending.length > 0 && !isManager(ctx.role)) notAllowed();

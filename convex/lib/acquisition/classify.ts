@@ -15,6 +15,8 @@
  *
  * A zero-amount invoice (a 100% discount, a trial) is never a purchase: nothing was paid.
  */
+import { CREDIT_PURCHASE_PLANS } from "../billing/catalog";
+
 export const REVENUE_KINDS = ["first_payment", "renewal", "upgrade", "plan_change", "credit_purchase", "messaging_purchase", "refund", "cancellation"] as const;
 export type RevenueKind = (typeof REVENUE_KINDS)[number];
 
@@ -49,7 +51,7 @@ export function productOfPlan(autumnPlanId: string | null | undefined): Product 
   if (!autumnPlanId) return "unknown";
   if (autumnPlanId === "recruiter" || autumnPlanId === "recruiter_intro") return "recruiter";
   if (autumnPlanId === "essentials" || autumnPlanId === "operate" || autumnPlanId === "operate_early" || autumnPlanId === "expand") return "platform";
-  if (autumnPlanId === "credit_top_up") return "credits";
+  if (CREDIT_PURCHASE_PLANS.has(autumnPlanId)) return "credits";
   if (autumnPlanId === "messaging_top_up") return "messaging";
   return "unknown";
 }

@@ -15,14 +15,17 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/dispatch.test.ts",
     "convex/dispatchFlow.test.ts",
     "convex/dispatchHandover.test.ts",
-    "convex/linkAudit.test.ts"
+    "convex/linkAudit.test.ts",
+    "convex/reliabilityBusinessJourney.test.ts",
+    "convex/reliabilityMixedLoad.test.ts"
   ],
   "dispatch.run_backup_coverage": [
     "convex/dispatchHandover.test.ts",
     "convex/linkAudit.test.ts",
     "convex/notifications.test.ts",
-    "convex/workflows.test.ts",
-    "convex/workflowsRuntimeOwnership.test.ts"
+    "convex/reliabilityDispatch.test.ts",
+    "convex/reliabilityMixedLoad.test.ts",
+    "convex/reliabilitySuspended.test.ts"
   ],
   "dispatch.broadcast_offer": [
     "convex/dispatchFlow.test.ts",
@@ -90,7 +93,9 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "sales.draft_ad_campaign": [
     "convex/lib/controls/resolve.test.ts"
   ],
-  "sales.confirm_booking": [],
+  "sales.confirm_booking": [
+    "convex/reliabilityBooking.test.ts"
+  ],
   "sales.jobber_quote_follow_up": [
     "convex/jobberActions.test.ts",
     "convex/reviewJobberField.test.ts",
@@ -105,13 +110,16 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "retention.request_feedback": [
     "convex/presenterRetention.test.ts",
     "convex/recordOnly.test.ts",
+    "convex/reliabilityAgents.test.ts",
+    "convex/reliabilityBusinessJourney.test.ts",
     "convex/retentionAgent.test.ts",
     "convex/workflowRunsAgents.test.ts"
   ],
   "retention.offer_recurring_plan": [
     "convex/objectivesCompose.test.ts",
     "convex/objectivesTeam.test.ts",
-    "convex/retentionAgent.test.ts"
+    "convex/retentionAgent.test.ts",
+    "convex/retentionComplaintHold.test.ts"
   ],
   "retention.recover_payment": [
     "convex/controls.test.ts",
@@ -172,7 +180,8 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/authority.test.ts",
     "convex/careScreens.test.ts",
     "convex/clientTriage.test.ts",
-    "convex/objectivesService.test.ts"
+    "convex/objectivesService.test.ts",
+    "convex/reliabilityAgents.test.ts"
   ],
   "care.acknowledge": [
     "convex/authority.test.ts",
@@ -186,15 +195,16 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   ],
   "care.complaint_intake": [
     "convex/authority.test.ts",
+    "convex/retentionComplaintHold.test.ts",
     "convex/workflowsRuntimeOwnership.test.ts"
   ],
   "care.send_update": [
     "convex/earnedTrust.test.ts",
     "convex/notifications.test.ts",
+    "convex/reliabilityAgents.test.ts",
     "convex/workflowRunsAgents.test.ts",
     "convex/workflowRunsCover.test.ts",
-    "convex/workflowsCare.test.ts",
-    "convex/workflowsHoldStop.test.ts"
+    "convex/workflowsCare.test.ts"
   ],
   "care.update_preferences": [
     "convex/careScreens.test.ts",
@@ -208,17 +218,20 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/clientTriage.test.ts",
     "convex/jobberInvites.test.ts",
     "convex/presenterCare.test.ts",
-    "convex/retentionAgent.test.ts"
+    "convex/reliabilityAgents.test.ts"
   ],
   "care.skip_visit": [
     "convex/clientCare.test.ts",
+    "convex/reliabilityCareReplies.test.ts",
     "convex/reviewSalesCare.test.ts"
   ],
   "care.change_plan": [
     "convex/clientCare.test.ts",
     "convex/clientTriage.test.ts"
   ],
-  "care.add_extra": [],
+  "care.add_extra": [
+    "convex/reliabilityCareReplies.test.ts"
+  ],
   "care.apply_fee": [
     "convex/clientTriage.test.ts"
   ],
@@ -341,7 +354,8 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/recruiterHiring.test.ts"
   ],
   "recruiter.close_applications": [
-    "convex/agents/recruiterRecords.test.ts"
+    "convex/agents/recruiterRecords.test.ts",
+    "convex/reliabilityAgents.test.ts"
   ],
   "recruiter.send_invitation": [
     "convex/agentVoice.test.ts",
@@ -355,9 +369,9 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/intelligence/intelligence.test.ts",
     "convex/recruiterInvite.test.ts",
     "convex/recruiterPolicy.test.ts",
+    "convex/reliabilityHiring.test.ts",
     "convex/workflowRuns.test.ts",
-    "convex/workflowsApplicationReminders.test.ts",
-    "convex/workflowsRuntimeOwnership.test.ts"
+    "convex/workflowsApplicationReminders.test.ts"
   ],
   "recruiter.reply_inquiry": [
     "convex/agents/api.test.ts",

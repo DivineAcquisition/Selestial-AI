@@ -28,12 +28,21 @@ export type Answer = {
   /** A time said without morning or afternoon ("10 works", "2:30"), in minutes on a twelve-hour clock. */
   clock?: number;
   part?: "morning" | "afternoon";
+  /** Several days that would each do ("Thursday or Friday"), in the order they were named. `day` is then left out. */
+  days?: string[];
+  /** The day was named by its weekday alone, so for a visit already done it is the last one, not the next. */
+  weekdayOnly?: boolean;
   /** Which of the times offered, without naming one. */
   pick?: "earlier" | "later" | "either";
   /** "Sounds good", "ok", "perfect". It answers "does that work?" and nothing that costs money. */
   fine?: boolean;
   /** Something doesn't work, wherever it says so ("Thursday doesn't work"). */
   refuses?: boolean;
+  /**
+   * A day, a time or a number is in there, but not as an answer ("I'm out until 9 on Thursday"), or it can't be told
+   * which is meant. Nothing is moved, cancelled or added on it: Care asks again, and then a person does.
+   */
+  unsure?: boolean;
   scope?: PreferenceScope;
   cancel?: CancelKind;
 };
@@ -43,6 +52,11 @@ export type Reading = {
   ack: boolean;
   /** What the message could be answering, if Care asked something. */
   answer: Answer | null;
+  /**
+   * The same, from what is left once the requests it raises are taken out. "The bathroom was dirty last Thursday" takes
+   * no time Care offered for Thursday; "Thursday works, and can you send my invoice?" does.
+   */
+  beside: Answer | null;
   serious: string | null;
   /** The message gives new access details (a code, a key place). Their words are withheld from storage. */
   access: boolean;
@@ -63,9 +77,19 @@ const ACK = /^(?:ok(?:ay)?|k|thanks?(?: you)?(?: so much)?|thank u|thx|ty|great|
 const YES = /^(?:yes|yep|yeah|yup|sure|correct|that'?s right|confirm(?:ed)?|please do|go ahead|that works|works for me|do it)\b/i;
 const NO = /^(?:no|nope|nah|not really|don'?t|never ?mind|cancel that)\b/i;
 const FINE = /^(?:ok(?:ay)?|k|great|perfect|sounds good|cool|awesome|👍)(?=$|[\s.!,])/i;
-const REFUSES = /\b(?:neither|none|not|cannot|(?:ca|do|does|wo|is|are)n['’]?t)\b/i;
+const REFUSES = /\b(?:neither|none|not|cannot|(?:ca|do|does|wo|is|are)n['’]?t|no good|bad|busy|unavailable)\b/i;
+/** Agreement at the start, with what they chose after it: "Yes, the second one", "OK, 9". */
+const AGREES = /^(?:(?:yes|yep|yeah|yup|sure|ok(?:ay)?|k|great|perfect|cool|awesome|fine|correct|sounds good|that(?:'?s| is) (?:good|great|fine|perfect)|that works|works for (?:me|us)|please|thanks|thank you|👍)(?:[\s,.!:;-]+|$))+/i;
+/** What can follow a number or a day that is an answer: "9 works", "the second is better". */
+const AFTER_PICK = String.raw`(?=[\s,]*(?:$|[.!?;,]|(?:works?|is|please|pls|would|sounds|for|if|thanks|then|better|best|it|and|or|but|on|sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\b))`;
+const DAY_WORDS = String.raw`(?:(?:next |this |coming |last )?(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?(?:'?s)?|today|tonight|tomorrow|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d{1,2}(?:st|nd|rd|th)?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|(?:the )?\d{1,2}(?:st|nd|rd|th))`;
+const TIME_WORDS = String.raw`(?:(?:at |around |about |@ ?)?\d{1,2}(?::[0-5]\d)?(?:ish)?\s?(?:[ap]\.?m\.?|o['’]?clock)?|noon|(?:in the )?(?:morning|afternoon)|first thing(?: in the morning)?)`;
+/** The words an answer about a time is made of. Anything else in the message means it may be about something else. */
+const ANSWER_WORDS = /^(?:i|we|you|it|me|us|can|could|do|does|would|will|be|is|are|am|that|this|the|one|ones|let['’]?s|lets|take|go|with|for|on|at|to|in|of|a|an|around|about|by|works?|working|good|great|fine|perfect|best|better|ideal|ok|okay|k|yes|yep|yeah|yup|sure|please|pls|thanks?|thx|first|second|third|fourth|fifth|option|slot|choice|visit|cleaning|clean|appointment|either|both|any|time|day|later|earlier|latest|earliest|last|prefer|rather|like|love|want|pick|choose|and|or|but|if|possible|then|sounds|see|just|only|so|no|nope|not|neither|none|cannot|n['’]?t|don['’]?t|doesn['’]?t|can['’]?t|won['’]?t|isn['’]?t|instead|how|what|come|stop|swing|drop|make|move|there|hi|hey|hello|i['’](?:ll|d|m)|we['’](?:ll|d|re)|it['’](?:s|ll)|that['’](?:s|ll))$/i;
+/** Words that say a named day or time is wanted, whatever else is said around it. */
+const APPROVES = /\b(?:works?|good|great|fine|perfect|best|better|ideal|yes|yep|yeah|yup|sure|ok(?:ay)?|let['’]?s do|i['’]?ll take|go with|prefer|rather|see you|sounds good)\b/i;
 /** What says a number is a time, not the number of a choice. */
-const TIME_AFTER = String.raw`(?!:\d|\s?(?:[ap]\.?m\b|o['’]?clock|(?:day|week|month|hour)s?\b))`;
+const TIME_AFTER = String.raw`(?!:\d|\s?-\s?\d|\s?(?:[ap]\.?m\b|o['’]?clock|(?:day|week|month|hour)s?\b))`;
 
 const RESCHEDULE = /\b(reschedul\w*|move (?:my|our|the|it|this|friday|monday|tuesday|wednesday|thursday|saturday|sunday)\b|move\b.*\bto\b|(?:push|bump) (?:it|back(?! on\b)|the|this|that|my|our|to|until|till)\b|change (?:the )?(?:day|date|time)|different (?:day|time|date)|another (?:day|time)|come (?:on|a) (?:different|another)|instead of|switch (?:it )?to|can (?:you|we) (?:come|do (?:it|that)) (?:on|at)\b.*\binstead)/i;
 const SKIP = /\b(skip|leave it (?:this|for this) (?:time|week|month|visit)|don'?t come|no (?:need to come|cleaning)|won'?t need (?:you|cleaning|the cleaning)|not need (?:you|cleaning))\b/i;
@@ -272,28 +296,50 @@ function readClause(clause: string, now: number, timezone: string): Intent[] {
   return out;
 }
 
+/** Whether a day or time named here reads as an answer about it, not as part of something else they are telling us. */
+function readsAsAnswer(lower: string): boolean {
+  if (APPROVES.test(lower)) return true;
+  const rest = lower.replace(new RegExp(String.raw`\b${DAY_WORDS}\b`, "g"), " ").replace(new RegExp(TIME_WORDS, "g"), " ");
+  return rest.split(/[^\p{L}'’]+/u).filter(Boolean).every((word) => ANSWER_WORDS.test(word));
+}
+
 /** What a short reply might be answering: a numbered choice, yes or no, a day or time, a scope. */
 function answerIn(text: string, now: number, timezone: string): Answer | null {
   const trimmed = text.trim().toLowerCase();
+  const chosen = trimmed.replace(AGREES, "");
   const answer: Answer = {};
-  const choice = new RegExp(`^(?:option\\s*)?#?([1-5])\\b${TIME_AFTER}|^(?:the )?(first|second|third|fourth|fifth)(?: one| option)?\\b`).exec(trimmed);
-  if (choice) answer.choice = choice[1] ? Number(choice[1]) : ["first", "second", "third", "fourth", "fifth"].indexOf(choice[2]) + 1;
+  const number = new RegExp(`^(?:option\\s*)?#?([1-5])\\b${TIME_AFTER}${chosen === trimmed ? "" : AFTER_PICK}`).exec(chosen);
+  const ordinals = [...new Set([...chosen.matchAll(new RegExp(String.raw`\b(first|second|third|fourth|fifth|(?:1st|2nd|3rd|4th|5th)(?= (?:one|option|time|slot|choice)\b))\b(?: (?:one|option|time|slot|choice|visit))?${AFTER_PICK}`, "g"))].map((match) => match[1]))];
+  if (number) answer.choice = Number(number[1]);
+  else if (ordinals.length === 1) answer.choice = Number(/^\d/.exec(ordinals[0])?.[0] ?? ["first", "second", "third", "fourth", "fifth"].indexOf(ordinals[0]) + 1);
   if (YES.test(trimmed)) answer.yes = true;
   else if (NO.test(trimmed)) answer.no = true;
   const days = daysIn(text, now, timezone);
   if (days.length === 1) {
     answer.day = days[0].day;
     answer.weekday = days[0].weekday;
+    if (/^(?:sun|mon|tue|wed|thu|fri|sat)/.test(days[0].words)) answer.weekdayOnly = true;
+  } else if (days.length > 1) {
+    // "Thursday or Friday" takes either. Any other two days ("Thursday is out, Friday at 10") say more than can be told apart here.
+    const lower = text.toLowerCase();
+    const between = days.slice(1).map((day, i) => lower.slice(days[i].index + days[i].words.length, day.index));
+    if (between.every((words) => /^\s*(?:,|or|and|&|\/)?\s*(?:or|and)?\s*(?:on )?(?:the )?$/.test(words))) answer.days = days.map((day) => day.day);
+    else answer.unsure = true;
   }
   const time = timeIn(text);
   if (time?.words === "morning" || time?.words === "afternoon") answer.part = time.words;
   if (time) answer.minute = time.minute;
-  const clock = time ? null : /^(?:(?:the|around|about|let['’]?s do|how about|can we do) )?(\d{1,2})(?::([0-5]\d))?\b(?!\/)/.exec(trimmed);
-  if (clock && Number(clock[1]) >= 1 && Number(clock[1]) <= 12) answer.clock = (Number(clock[1]) % 12) * 60 + Number(clock[2] ?? 0);
-  if (/\b(?:later|latest|last) (?:one|time|slot|option)\b|^(?:the )?later\b/.test(trimmed)) answer.pick = "later";
-  else if (/\b(?:earlier|earliest) (?:one|time|slot|option)\b|^(?:the )?earlier\b/.test(trimmed)) answer.pick = "earlier";
-  else if (/\b(?:either|whichever|both work|you (?:pick|choose)|any ?time)\b/.test(trimmed)) answer.pick = "either";
+  const spoken = time ? null : (new RegExp(String.raw`^(?:(?:the|around|about|let['’]?s do|how about|can we do|i['’]?ll take|we['’]?ll take|i can do|we can do) )?(\d{1,2})(?::([0-5]\d))?(?:ish)?\b(?!\/)`).exec(chosen) ?? new RegExp(String.raw`\b(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?,? (?:around |about )?(\d{1,2})(?::([0-5]\d))?(?:ish)?\b(?!\/)${AFTER_PICK}`).exec(chosen));
+  // "Friday 5" on the 5th is the day said twice as likely as a time.
+  const dated = spoken && !spoken[2] && days.some((day) => Number(day.day.slice(8)) === Number(spoken[1]));
+  if (spoken && !dated && Number(spoken[1]) >= 1 && Number(spoken[1]) <= 12) answer.clock = (Number(spoken[1]) % 12) * 60 + Number(spoken[2] ?? 0);
+  if (/\b(?:later|latest|last) (?:one|time|slot|option)\b|^(?:the )?later\b/.test(chosen)) answer.pick = "later";
+  else if (/\b(?:earlier|earliest) (?:one|time|slot|option)\b|^(?:the )?earlier\b|\bfirst thing\b|\bearliest\b/.test(chosen)) answer.pick = "earlier";
+  else if (/\b(?:either|whichever|both work|you (?:pick|choose)|any ?time)\b/.test(chosen)) answer.pick = "either";
   if (REFUSES.test(trimmed)) answer.refuses = true;
+  // A number that is no choice, no time and no part of a day: "Yes, there are 2 dogs" takes no time offered.
+  if (answer.choice === undefined && answer.clock === undefined && /\b\d{1,2}\b/.test(trimmed.replace(new RegExp(String.raw`\b${DAY_WORDS}\b`, "g"), " ").replace(/\b(?:at )?\d{1,2}(?::\d{2})?\s?(?:[ap]\.?m\b\.?|o['’]?clock)|\bat \d{1,2}(?::\d{2})?\b|\d{3,}/g, " "))) answer.unsure = true;
+  if ((answer.day || answer.days || time || answer.clock !== undefined) && !answer.refuses && !readsAsAnswer(trimmed)) answer.unsure = true;
   const scope = scopeIn(text);
   if (scope) answer.scope = scope;
   const asked = askedFor(text);
@@ -304,6 +350,13 @@ function answerIn(text: string, now: number, timezone: string): Answer | null {
   else if (END_PLAN.test(asked) || (whole.test(asked) && !answer.refuses)) answer.cancel = "end_plan";
   else if (PAUSE.test(asked)) answer.cancel = "pause_plan";
   return Object.keys(answer).length ? answer : null;
+}
+
+/** An answer said beside the requests a message raises, from the parts of it that raise none. */
+function answerBeside(text: string, now: number, timezone: string): Answer | null {
+  const parts = clauses(text).flatMap((clause) => (readClause(clause, now, timezone).length ? clause.split(/,\s*|\s+(?:and|but)\s+/i).filter((part) => part.trim().length > 1 && !readClause(part, now, timezone).length) : [clause]));
+  const said = parts.map((part) => part.trim()).filter((part) => readsAsAnswer(part.toLowerCase()));
+  return said.length ? answerIn(said.join(", "), now, timezone) : null;
 }
 
 export function readByRule(written: string, now: number, timezone: string): Reading {
@@ -332,7 +385,8 @@ export function readByRule(written: string, now: number, timezone: string): Read
   const changes = intents.some((intent) => intent.category === "cancellation" || intent.category === "reschedule");
   const named = daysIn(body, now, timezone)[0];
   const keeps = !changes && (declined || NEVER_MIND.test(body)) ? { declined, ...(named ? { target: { day: named.day, weekday: named.weekday, words: named.words } } : {}) } : undefined;
-  return { ...(keeps ? { keeps } : {}), intents, ack, answer: ack ? (FINE.test(body) ? { fine: true } : null) : answerIn(body, now, timezone), serious: seriousReason(aboutUs(body)), access, areas: areasIn(body), reader: "rules" };
+  const answer = ack ? (FINE.test(body) ? { fine: true } : null) : answerIn(body, now, timezone);
+  return { ...(keeps ? { keeps } : {}), intents, ack, answer, beside: intents.length ? answerBeside(text, now, timezone) : answer, serious: seriousReason(aboutUs(body)), access, areas: areasIn(body), reader: "rules" };
 }
 
 /**
