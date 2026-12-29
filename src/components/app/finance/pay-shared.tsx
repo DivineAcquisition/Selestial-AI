@@ -33,7 +33,7 @@ export const JOB_STATE: Record<string, { label: string; tone: Tone }> = {
   excluded: { label: "Can't be paid yet", tone: "danger" },
 };
 
-const TONES = ["bg-[linear-gradient(145deg,#d8d0ff,#a694fb)] text-[#3a2391]", "bg-[linear-gradient(145deg,#d8deff,#9aa9fa)] text-[#26399a]", "bg-[linear-gradient(145deg,#eed9ff,#cb9bf6)] text-[#5a1d8a]", "bg-[linear-gradient(145deg,#ece6ff,#c6b8ff)] text-[#44309c]", "bg-[linear-gradient(145deg,#d9caf7,#9c7fdf)] text-[#2c1466]"];
+const TONES = ["bg-[linear-gradient(145deg,#d8d0ff,#a694fb)] text-[#3a2391]", "bg-[linear-gradient(145deg,#d8deff,#9aa9fa)] text-[#213288]", "bg-[linear-gradient(145deg,#eed9ff,#cb9bf6)] text-[#5a1d8a]", "bg-[linear-gradient(145deg,#ece6ff,#c6b8ff)] text-[#44309c]", "bg-[linear-gradient(145deg,#d9caf7,#9c7fdf)] text-[#2c1466]"];
 /** Someone's initials in the violet family, the same one for the same name every time. */
 export const PayFace = ({ name, size = "sm", className }: { name: string; size?: "sm" | "md"; className?: string }) => <Avatar name={name} initials={initialsOf(name)} size={size} className={cn(TONES[steadyIndex(name, TONES.length)], className)} />;
 

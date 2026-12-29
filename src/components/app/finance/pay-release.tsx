@@ -411,7 +411,7 @@ function DaysDialog({ chosen, timezone, onPeriod, onClose }: { chosen: Period; t
   );
 }
 
-function ScheduleDialog({ current, onClose }: { current: View["schedule"]; onClose: () => void }) {
+function ScheduleDialog({ current, onClose }: { current: PayView["schedule"]; onClose: () => void }) {
   const { companyId, timezone } = useCompany();
   const save = useMutation(api.payRelease.saveSchedule);
   const { busy, error, run } = useRun();
