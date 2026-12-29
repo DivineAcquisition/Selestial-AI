@@ -438,6 +438,16 @@ describe("one company whose record is broken", () => {
     expect(await t.run((ctx) => ctx.db.query("financeMessages").collect())).toMatchObject([{ companyId: bravo.companyId, invoiceId: second.id, stage: "overdue_1", status: "draft" }]);
   });
 
+  it("doesn't stop reminders of approvals about to run out for everyone else", async () => {
+    const t = start();
+    const [alpha, bravo] = await two(t);
+    await t.run((ctx) => ctx.db.patch(alpha.companyId, { timezone: "Nowhere/City" }));
+    const [approvalId] = await rows(t, "approvals", 1, () => ({ companyId: bravo.companyId, agent: "dispatch", action: "dispatch.offer", summary: "Ask Rosa", reason: "She is free", status: "pending", decideBy: NOW + HOUR, createdAt: NOW - DAY }) as never);
+    await t.mutation(internal.notifications.hourly, {});
+    await eachAlone(t);
+    expect(await t.run((ctx) => ctx.db.get(approvalId!))).toMatchObject({ expiryRemindedAt: expect.any(Number) });
+  });
+
   /** Someone invited to apply three weeks ago whose link has closed. */
   const invited = async (t: T, companyId: Id<"companies">, invitedAt: number) => {
     const createdBy = (await t.run((ctx) => ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first()))!._id;
