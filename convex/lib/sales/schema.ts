@@ -159,6 +159,8 @@ export const salesTables = {
     .index("by_followup_due", ["followUps", "nextActionAt"])
     .index("by_company_dedupe", ["companyId", "dedupeKey"])
     .index("by_stage_updated", ["stage", "updatedAt"])
+    // What Sales owes, longest overdue first, whatever else has moved since (convex/salesAgent.ts pickUp).
+    .index("by_next_due", ["nextBy", "nextActionAt"])
     .index("by_replyKey", ["replyKey"]),
 
   salesDrafts: defineTable({

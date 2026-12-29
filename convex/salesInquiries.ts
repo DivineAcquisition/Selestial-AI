@@ -389,7 +389,11 @@ export const move = companyMutation({
     row = await load(ctx, row._id);
     if (args.to === "closed_lost" || args.to === "deferred") await quiet(ctx, row, args.to === "deferred" ? "The opportunity was deferred." : "The opportunity was closed.", byMember(ctx));
     row = await setStage(ctx, await load(ctx, row._id), args.to, byMember(ctx), { reason: args.reason, note: optionalText(args.note, "The note", 500), deferredUntil: args.deferredUntil });
-    if (args.to === "deferred" && args.deferredUntil) {
+    if (args.to === "deferred" && args.deferredUntil && row.agent.takeover) {
+      // Sales writes nothing while a person has the conversation. Handed back before the date, the check-in is planned then.
+      const customer = await ctx.db.get(row.customerId);
+      await setNext(ctx, row, { what: `Check back with ${customer?.name ?? "the customer"} on the date you chose. You have this conversation, so the agent won't.`, by: "owner", dueAt: args.deferredUntil }, byMember(ctx));
+    } else if (args.to === "deferred" && args.deferredUntil) {
       const customer = await ctx.db.get(row.customerId);
       const planned = await planFollowUp(ctx, ctx.company, row, { purpose: "deferred", attempt: 1, reason: `Deferred by a person until this date${args.note?.trim() ? `: ${args.note.trim().slice(0, 160)}` : "."}`, preview: `The agent will check back with ${customer?.name ?? "the customer"} once, then leave it with you.`, at: args.deferredUntil, actor: byMember(ctx) });
       await setNext(ctx, row, { what: "Check back once on the date chosen", by: "sales", dueAt: planned?.dueAt ?? args.deferredUntil }, byMember(ctx));

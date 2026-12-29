@@ -28,15 +28,15 @@ import { reserveExecution } from "./lib/billing/reserve";
 import { recordEvent } from "./lib/events";
 import { routeAction } from "./lib/sales/actions";
 import { advance, wantsWork } from "./lib/sales/agent";
-import { stopFollowUps } from "./lib/sales/agentFollowUps";
-import { isOpen, load, setNext, SYSTEM, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
+import { openFollowUps, stopFollowUps } from "./lib/sales/agentFollowUps";
+import { currentQuote, isOpen, load, setNext, SYSTEM, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
 import { salesHold } from "./lib/quo/route";
 import { expireDue } from "./lib/sales/agentQuotes";
 import { readingValidator, type RunStep } from "./lib/sales/agentSchema";
 import { kindOfService, requirementsFor, type Requirement } from "./lib/sales/facts";
 import { checked, readByRule, type ReadInput } from "./lib/sales/interpret";
 import { salesModel, type WordingInput } from "./lib/sales/model";
-import { enqueueRun, stillWriting, wholeText } from "./lib/sales/runs";
+import { enqueueRun, reminderComing, stillWriting, wholeText } from "./lib/sales/runs";
 import { salesSettings } from "./lib/sales/settings";
 import { acceptWording } from "./lib/sales/words";
 import { agentNames, agentSender } from "./lib/messaging/sender";
@@ -87,9 +87,10 @@ export const begin = internalMutation({
     }
     // Not on the plan, or the plan ended: the inquiry and its messages stay on file, and a person answers them.
     const may = await agentMayAct(ctx, company, "sales");
+    const live = isOpen(opportunity.agent.stage) || opportunity.agent.stage === "deferred";
     if (!may.ok) {
       await end(ctx, run, "skipped", `${may.words} The inquiry is kept on file; Sales took no steps.`);
-      if (isOpen(opportunity.agent.stage)) await setNext(ctx, opportunity, { what: "Sales isn't working on this because it isn't part of your current plan. Answer this inquiry yourself, or upgrade to Operate.", by: "owner", dueAt: Date.now() + 4 * 60 * MINUTE });
+      if (live) await setNext(ctx, opportunity, { what: "Sales isn't working on this because it isn't part of your current plan. Answer this inquiry yourself, or upgrade to Operate.", by: "owner", dueAt: Date.now() + 4 * 60 * MINUTE });
       return null;
     }
     if (opportunity.agent.takeover) {
@@ -101,13 +102,13 @@ export const begin = internalMutation({
     const hold = await salesHold(ctx, opportunity);
     if (hold) {
       await end(ctx, run, "skipped", `${hold} Sales did nothing.`);
-      if (isOpen(opportunity.agent.stage) && (run.trigger === "reply" || run.trigger === "inquiry")) {
+      if (live && (run.trigger === "reply" || run.trigger === "inquiry")) {
         const name = (await ctx.db.get(opportunity.customerId))?.name ?? "The customer";
         await setNext(ctx, opportunity, { what: `${name} wrote, and a person has this text conversation, so Sales isn't answering. Reply to them, or return the conversation to the agents in the Inbox.`, by: "owner", dueAt: Date.now() + 4 * 60 * MINUTE });
       }
       return null;
     }
-    if (!isOpen(opportunity.agent.stage) && opportunity.agent.stage !== "deferred") {
+    if (!live) {
       await end(ctx, run, "skipped", "The opportunity is closed.");
       return null;
     }
@@ -125,7 +126,8 @@ export const begin = internalMutation({
     if (message && message.companyId === company._id && message.direction === "in" && message.author.kind === "customer") {
       const latest = opportunity.agent.asked.reduce((max, row) => Math.max(max, row.at), 0);
       const open = opportunity.agent.asked.filter((row) => row.at === latest && !row.key.startsWith("booking:"));
-      read = { text: words, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, askedRooms: open.length === 2 && open.every((row) => row.key === "bedrooms" || row.key === "bathrooms"), quoteOut: opportunity.agent.stage === "quote_sent", now: Date.now() };
+      const held = await currentQuote(ctx, opportunity);
+      read = { text: words, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, askedRooms: open.length === 2 && open.every((row) => row.key === "bedrooms" || row.key === "bathrooms"), quoteOut: opportunity.agent.stage === "quote_sent" || (opportunity.agent.stage === "deferred" && held?.status === "sent" && held.expiresAt > Date.now()), now: message.at };
     }
     // An AI reading is one billable unit. It is opened here and held in the action; without a hold, the rules read.
     let executionId: Id<"aiExecutions"> | null = null;
@@ -168,7 +170,7 @@ export const apply = internalMutation({
     const company = await ctx.db.get(run.companyId);
     if (!company) return null;
     const message = args.messageId ? await ctx.db.get(args.messageId) : null;
-    const output = await advance(ctx, company, run.opportunityId, { trigger: run.trigger, runId: run._id, reading: args.reading, messageRef: message?._id, messageText: message?.direction === "in" ? await wholeText(ctx, message) : undefined, followUpId: args.followUpId, route: args.route, written: args.writing?.written, writingNote: args.writing?.note });
+    const output = await advance(ctx, company, run.opportunityId, { trigger: run.trigger, runId: run._id, reading: args.reading, messageRef: message?._id, messageText: message?.direction === "in" ? await wholeText(ctx, message) : undefined, messageAt: message?.at, followUpId: args.followUpId, route: args.route, written: args.writing?.written, writingNote: args.writing?.note });
     // AI's words for a reminder are charged only when the reminder was prepared with them, in this same transaction.
     if (args.writing?.executionId) await finishExecution(ctx, args.writing.executionId, args.writing.charged && output.usedWritten ? { completedUnits: 1 } : { ended: "failed" });
     const steps = [...args.notes.map((text) => note("read_opportunity", "read", text)), ...output.steps];
@@ -231,7 +233,7 @@ export const failed = internalMutation({
     }
     await end(ctx, run, "failed", "Sales could not finish working on this after three tries. Nothing was sent. You can have Sales try again, or handle it yourself.");
     const opportunity = await load(ctx, run.opportunityId).catch(() => null);
-    if (opportunity && isOpen(opportunity.agent.stage)) await setNext(ctx, opportunity, { what: "The agent could not finish working on this. Have it try again, or handle it yourself.", by: "owner", dueAt: Date.now() + 60 * MINUTE });
+    if (opportunity && (isOpen(opportunity.agent.stage) || opportunity.agent.stage === "deferred")) await setNext(ctx, opportunity, { what: "The agent could not finish working on this. Have it try again, or handle it yourself.", by: "owner", dueAt: Date.now() + 60 * MINUTE });
     await recordEvent(ctx, { companyId: run.companyId, type: "opportunity.run_failed", actor: SYSTEM, subject: { table: "salesOpportunities", id: run.opportunityId } });
     return null;
   },
@@ -332,17 +334,51 @@ export const sweep = internalMutation({
         .take(200);
       for (const row of rows) {
         const opportunity = view(row);
-        if (!opportunity || opportunity.agent.stage === "deferred" || !wantsWork(opportunity, now)) continue;
-        const company = await ctx.db.get(opportunity.companyId);
-        if (!company || company.pausedAgents.includes("sales")) continue;
-        // One pick-up per opportunity per revision per hour, so a sweep that finds nothing new starts nothing.
-        // A message that arrived while Sales was paused, or before a run failed, is still unanswered: read it.
-        const unanswered = await unansweredMessage(ctx, opportunity);
-        const key = `resume:${opportunity._id}:${opportunity.agent.revision}:${Math.floor(now / (60 * MINUTE))}`;
-        const runId = await enqueueRun(ctx, opportunity, unanswered ? { trigger: "reply", key, messageId: unanswered._id } : { trigger: "resume", key });
-        if (runId) touched += 1;
+        // What Sales owes by a time is found by that time (`pickUp`); this is for one with no next step at all.
+        if (!opportunity || opportunity.agent.next || !wantsWork(opportunity, now)) continue;
+        if (await pickBackUp(ctx, opportunity, now)) touched += 1;
       }
     }
+    await ctx.scheduler.runAfter(0, internal.salesAgent.pickUp, { asOf: now });
     return touched;
+  },
+});
+
+/** Starts Sales on an opportunity again. One pick-up per opportunity per revision per hour, so a sweep that finds nothing new starts nothing. */
+async function pickBackUp(ctx: MutationCtx, opportunity: Opp, now: number): Promise<boolean> {
+  const company = await ctx.db.get(opportunity.companyId);
+  if (!company || company.pausedAgents.includes("sales")) return false;
+  // A message that arrived while Sales was paused, or before a run failed, is still unanswered: read it.
+  const unanswered = await unansweredMessage(ctx, opportunity);
+  const key = `resume:${opportunity._id}:${opportunity.agent.revision}:${Math.floor(now / (60 * MINUTE))}`;
+  return (await enqueueRun(ctx, opportunity, unanswered ? { trigger: "reply", key, messageId: unanswered._id } : { trigger: "resume", key })) !== null;
+}
+
+/** Deferred, overdue, and no reminder of it is coming any more. */
+async function lostCheckIn(ctx: MutationCtx, opportunity: Opp): Promise<boolean> {
+  if (opportunity.agent.stage !== "deferred" || !opportunity.intake || opportunity.agent.takeover) return false;
+  for (const row of await openFollowUps(ctx, opportunity)) if (await reminderComing(ctx, row)) return false;
+  return true;
+}
+
+/**
+ * Every opportunity whose next step is the agent's and overdue, a page at a time: read by when it was due, so one
+ * waiting since a pause is reached however many others moved after it. A deferred one is here when its check-in was
+ * lost, never while it is still coming.
+ */
+export const pickUp = internalMutation({
+  args: { asOf: v.number(), cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("salesOpportunities")
+      .withIndex("by_next_due", (q) => q.eq("nextBy", "sales").lte("nextActionAt", args.asOf))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    for (const row of page.page) {
+      const opportunity = view(row);
+      if (!opportunity) continue;
+      if (wantsWork(opportunity, args.asOf) || (await lostCheckIn(ctx, opportunity))) await pickBackUp(ctx, opportunity, args.asOf);
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.salesAgent.pickUp, { asOf: args.asOf, cursor: page.continueCursor });
+    return null;
   },
 });
