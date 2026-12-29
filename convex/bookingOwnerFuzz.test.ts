@@ -139,7 +139,7 @@ async function journey(seed: number) {
     () => go("hide a service", () => editForm(c, (def) => { const row = r.pick(def.services.offered); row.hidden = !row.hidden; })),
     () => go("area", () => saveCoverage(c, { serviceAreas: r.pick([["02108", "02109"], ["02108", "02109"], ["02108"], ["02109", "02111"]]) })),
     () => go("notice", () => saveRules(c, { scheduling: { mode: "capacity", noticeHours: r.pick([12, 48]), horizonDays: 30, slotMinutes: 60, holdMinutes: r.pick([5, 15]), defaultWindowMinutes: 60 } })),
-    () => go("crew", () => as.mutation(api.cleaners.setStatus, { companyId, cleanerId: r.pick(crew), status: r.pick(["ready", "ready", "onboarding"]) })),
+    () => go("crew", () => as.mutation(api.cleaners.setStatus, { companyId, cleanerId: r.pick(crew), status: r.pick(["ready", "ready", "onboarding"] as const) })),
     () => go("take the form down", async () => { await as.mutation(api.bookingExperiences.unpublish, { companyId, experienceId: c.experienceId }); if (r.chance(0.8)) { await soon(1); await editForm(c, () => undefined); } }),
     () => go("stripe restricts the account", async () => {
       const row = (await t.run((ctx) => ctx.db.query("stripeAccounts").collect())).find((x) => x.companyId === companyId)!;
