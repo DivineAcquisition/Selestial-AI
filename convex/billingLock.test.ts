@@ -473,9 +473,9 @@ describe("a plan payment that is processing", () => {
   });
 
   it.each([
-    ["paid", "whose payment Selestial was never told about"],
-    ["processing", "that started settling after staff looked"],
-  ] as const)("asks Stripe before canceling, and keeps a plan that is %s (%s)", async (state) => {
+    { state: "paid", why: "whose payment Selestial was never told about" },
+    { state: "processing", why: "that started settling after staff looked" },
+  ])("asks Stripe before canceling, and keeps a plan that is $state ($why)", async ({ state }) => {
     const s = await lockedWithProcessingPayment();
     const invoice = s.stripe.state.invoices.get("in_plan_1")!;
     // The bank returned the first payment, so the account is locked again.
