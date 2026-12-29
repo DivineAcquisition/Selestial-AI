@@ -13,6 +13,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
 import { PlanCard } from "@/components/app/plans/plan-workspace";
 import { ObjectivePlanCard } from "@/components/app/objectives/plan-card";
+import { ConversationCard } from "@/components/app/agent-collab/card";
 import { AgentOrb, SelestialOrb, type Activity } from "@/components/app/agent-chat/orb";
 import { Time } from "@/components/app/agent-chat/messages";
 import {
@@ -211,6 +212,7 @@ function WorkLog({ steps }: { steps: Step[] }) {
   const shown = expanded ?? (working || waiting || steps.length === 1);
   const specialists = [...new Set(steps.map((step) => step.agent).filter((agent): agent is string => Boolean(agent)))];
   const handoffs = steps.filter((step) => step.tool === "hand_to_agent" && step.status === "done" && handoffOf(step));
+  const shared = steps.flatMap((step) => (step.tool === "ask_team" && step.status === "done" ? (sharedOf(step) ?? []) : []));
   return (
     <div className="grid gap-2">
     <section aria-label="Work done for this answer" className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -259,6 +261,7 @@ function WorkLog({ steps }: { steps: Step[] }) {
       ) : null}
     </section>
     {handoffs.map((step) => <HandoffCard key={step.stepId} handoff={handoffOf(step)!} />)}
+    {shared.map((id) => <ConversationCard key={id} conversationId={id} showOutcome />)}
     </div>
   );
 }
@@ -269,6 +272,17 @@ function handoffOf(step: Step): Handoff | null {
   try {
     const data = JSON.parse(step.result) as Partial<Handoff>;
     return data.agent && data.threadId ? { agent: data.agent, name: data.name ?? SPECIALIST_NAMES[data.agent] ?? data.agent, threadId: data.threadId } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The conversation a question to several agents opened (convex/lib/chat/agentTeamTools.ts, ask_team). */
+function sharedOf(step: Step): string | null {
+  if (!step.result) return null;
+  try {
+    const data = JSON.parse(step.result) as { conversationId?: unknown };
+    return typeof data.conversationId === "string" ? data.conversationId : null;
   } catch {
     return null;
   }
@@ -285,8 +299,8 @@ function HandoffCard({ handoff }: { handoff: Handoff }) {
   const thread = useQuery(api.agentChat.thread, { companyId, threadId: handoff.threadId as Id<"agentThreads"> });
   const run = thread?.messages.map((message) => message.run).filter((row) => row !== null).at(-1) ?? null;
   const status = run?.status ?? "queued";
-  const activity: Activity = status === "running" || status === "queued" ? "working" : status === "waiting_approval" ? "waiting" : "idle";
-  const words = activity === "working" ? "Working on it…" : activity === "waiting" ? "Waiting on your approval" : status === "done" ? "Done" : "Stopped";
+  const activity: Activity = status === "running" || status === "queued" ? "working" : status === "waiting_approval" || status === "waiting_reply" ? "waiting" : "idle";
+  const words = activity === "working" ? "Working on it…" : status === "waiting_reply" ? "Waiting for another agent" : activity === "waiting" ? "Waiting on your approval" : status === "done" ? "Done" : "Stopped";
   const answer = status === "done" ? run?.result : null;
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-(--panel-border) bg-card p-3">

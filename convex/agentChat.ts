@@ -14,8 +14,11 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { feedThread, THREAD_PREFIX } from "./agents/chat/feed";
 import { availability, mayUse, readableThread, sentBefore, startAgentChat, type Access } from "./agents/chat/start";
-import { withdrawRunProposals } from "./agents/runtime/approvals";
-import { finish } from "./agents/runtime/loop";
+import { cancelConversation } from "./agents/collab/deliver";
+import { eraseConversation } from "./agents/collab/erase";
+import { openFromThread } from "./agents/collab/store";
+import { withdrawRunProposals } from "./agents/runtime/withdraw";
+import { finish } from "./agents/runtime/finish";
 import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
 import { pendingLabels, stepWords, type StepWords } from "./agents/runtime/stepWords";
@@ -75,7 +78,7 @@ export const agents = companyQuery({
         feedPreview: feed?.preview ?? null,
         unread: feed ? feed.lastAt > (await readAt(ctx, feed._id)) && feed.preview !== undefined : false,
         /** What the agent is doing now: the orb's state. */
-        activity: working.some((run) => run.status === "running" || run.status === "queued") ? ("working" as const) : working.some((run) => run.status === "waiting_approval") ? ("waiting" as const) : ("idle" as const),
+        activity: working.some((run) => run.status === "running" || run.status === "queued") ? ("working" as const) : working.some((run) => run.status === "waiting_approval" || run.status === "waiting_reply") ? ("waiting" as const) : ("idle" as const),
       });
     }
     return out;
@@ -174,7 +177,7 @@ async function displayOf(ctx: QueryCtx, json: string | undefined): Promise<Step[
   if (!Array.isArray(parsed)) return [];
   for (const item of parsed) {
     if (item.kind !== "images") {
-      if (["records", "stats", "chart", "plan"].includes(item.kind)) out.push(item);
+      if (["records", "stats", "chart", "plan", "collab"].includes(item.kind)) out.push(item);
       continue;
     }
     const urls: string[] = [];
@@ -228,6 +231,8 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
     startedAt: run.startedAt ?? run.createdAt,
     finishedAt: run.finishedAt ?? null,
     steps,
+    /** The shared work this run is part of, for its card (convex/agentCollab.ts `card` checks who may read it). */
+    collabId: run.collab?.conversationId ?? null,
   };
 }
 
@@ -268,7 +273,7 @@ export const thread = companyQuery({
         run = await runView(ctx, ctx.companyId, message.runId);
         runs.set(message.runId, run);
       }
-      messages.push({ id: message._id, role: message.role, via: message.via ?? null, text: message.text, images, files, held, context: message.context ?? null, contextRefs: message.contextRefs ?? [], createdAt: message.createdAt, run });
+      messages.push({ id: message._id, role: message.role, via: message.via ?? null, text: message.text, images, files, held, context: message.context ?? null, contextRefs: message.contextRefs ?? [], createdAt: message.createdAt, collabId: message.collabId ?? null, run });
     }
     const state = await availability(ctx, ctx, thread.agent);
     // The conversation that handed this work over, while the person still has it.
@@ -328,8 +333,12 @@ export const stop = companyMutation({
     const thread = await readable(ctx, args.threadId);
     if (!thread || thread.kind !== "chat") notFound();
     const run = await activeRun(ctx, ctx.companyId, thread.agent, `${THREAD_PREFIX}${thread._id}`);
-    if (!run || !ACTIVE_RUN_STATUSES.includes(run.status)) return null;
     const who = ctx.member.name || "a team member";
+    // Nothing working here, but it waits for other agents: stopping ends that too.
+    if (!run || !ACTIVE_RUN_STATUSES.includes(run.status)) {
+      for (const conversation of await openFromThread(ctx, ctx.companyId, thread._id)) await cancelConversation(ctx, conversation, ctx.member, `Stopped by ${who}.`);
+      return null;
+    }
     await finish(ctx, run, "stopped", `Stopped by ${who}.`, "cancelled");
     // What it proposed and nobody has decided yet is withdrawn too: stopping means none of it happens.
     await withdrawRunProposals(ctx, run, ctx.member, `Withdrawn: ${who} stopped this work before anyone decided.`);
@@ -401,6 +410,16 @@ export const remove = companyMutation({
       .order("desc")
       .take(50);
     for (const row of runs) if (row.waitingOn?.length) await withdrawRunProposals(ctx, row, ctx.member, `Withdrawn: ${ctx.member.name || "a team member"} deleted the chat this came from.`);
+    // What it asked other agents ends with it, and goes with its words.
+    for (;;) {
+      const shared = await ctx.db
+        .query("agentConversations")
+        .withIndex("by_thread", (q) => q.eq("origin.threadId", thread._id))
+        .first();
+      if (!shared || shared.companyId !== ctx.companyId) break;
+      await cancelConversation(ctx, shared, ctx.member, "The chat it came from was deleted.");
+      await eraseConversation(ctx, shared._id);
+    }
     // The runs stay in the run log; only the conversation goes.
     const messages = await ctx.db
       .query("agentThreadMessages")

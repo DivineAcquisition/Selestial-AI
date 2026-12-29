@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { CollaborationSettings } from "@/components/app/agent-collab/settings";
 import { AGENT_NAME } from "@/components/app/agent";
 import { AgentControls } from "@/components/app/agent-operations/controls";
 import { SETTINGS_AGENTS } from "@/components/app/agent-operations/views";
@@ -97,6 +98,7 @@ function AgentSettingsBody() {
     <div className="grid gap-6">
       <AgentPermissions />
       <TeamRuntime />
+      <CollaborationSettings />
       <ComingSoon />
       <p className="text-sm text-muted-foreground">
         AI features like photo review and image creation are switched on in{" "}

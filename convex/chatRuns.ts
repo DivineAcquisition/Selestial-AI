@@ -12,6 +12,7 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
+import { collaborationOn } from "./agents/collab/settings";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { settingFor } from "./lib/ai/media";
@@ -160,7 +161,7 @@ export const load = internalQuery({
         person: personContext(now.member, now.role, company.timezone),
         focus: conversation ? await conversationFocus(ctx, conversation) : null,
       }),
-      tools: toolSpecs(now.role, company, conversation?.origin?.kind === "recruiter_setup" ? "recruiter" : conversation?.origin?.kind === "marketing" ? "marketing" : undefined, now.member),
+      tools: toolSpecs(now.role, company, conversation?.origin?.kind === "recruiter_setup" ? "recruiter" : conversation?.origin?.kind === "marketing" ? "marketing" : undefined, now.member, await collaborationOn(ctx, run.companyId)),
       history,
       currentMessageId: userMessage._id,
       companyId: company._id,

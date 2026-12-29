@@ -16,6 +16,7 @@ import { ALL_TOOLS, specialistBlock, toolsFor } from "./lib/chat/tools";
 /** Writes and drafts with no single agent owner, and why each is ordinary work on every full plan (or its own check). */
 const SHARED: Record<string, string> = {
   create_task: "A task for a person.",
+  ask_team: "Questions only: each agent's own availability, plan and the person's access are checked for each one, and none can act on it.",
   compose_objective: "An objective draft; nothing runs until the Owner starts it.",
   save_draft: "A document draft.",
   revise_draft: "A document draft.",

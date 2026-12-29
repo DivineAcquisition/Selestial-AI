@@ -31,8 +31,7 @@ Paths on the left are in the Novara repository at that commit.
 - **#569** merged to main on December 29, 2026 (`4ecc44a7`), while this was being built. Main was then brought in here: five
   files conflicted (`lib/recruiter/{offers,approvals}.ts`, `lib/trust/exportTables.ts`, and two generated files), each because
   both sides had added something, and both additions were kept. Everything below was run again on the result.
-- **#571** (open draft) touches `lib/chat/tools.ts`, the agent runtime's approvals, `crons.ts`, `schema.ts` and
-  `lib/recruiter/retention.ts`. Nothing here depends on it.
+- **#571** merged later the same day (`ff64e6b1`). One import line conflicted (`lib/chat/tools.ts`).
 
 ## Proof
 

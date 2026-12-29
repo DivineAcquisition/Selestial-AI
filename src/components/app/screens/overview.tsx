@@ -1,5 +1,6 @@
 "use client";
 
+import { ConversationsLine } from "@/components/app/agent-collab/on-record";
 import { IntakeReview } from "@/components/app/intake/review";
 import { MigrationBanner } from "@/components/app/migration/entry";
 import { SetupContinuation } from "@/components/app/setup/checklist";
@@ -111,6 +112,7 @@ export function OverviewScreen() {
   if (!scope || !entitlements) return <Skeleton className="h-56 rounded-2xl" />;
   return (
     <OverviewView
+      activityNote={<ConversationsLine className="-mt-1 mb-3" />}
       key={companyId}
       connected={isWebSocketConnected}
       agentsWorking={

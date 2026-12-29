@@ -57,6 +57,8 @@ describe("Objectives' screens", () => {
       "objectives:list": await s.as.query(api.objectives.list, { ...args, limit: 20 }),
       "objectives:plan": await s.as.query(api.objectives.plan, { ...args, objectiveId }),
       "objectives:detail": detail,
+      // Nothing was asked between agents about it, so the page shows no section for that.
+      "agentCollab:forRecord": await s.as.query(api.agentCollab.forRecord, { ...args, table: "objectives", id: objectiveId }),
     };
     expect(started["objectives:list"].map((row) => row.id)).toEqual([objectiveId]);
 

@@ -313,7 +313,7 @@ function ActionSetup({ step, def, record, disabled, set, ...props }: ActionProps
         return (
           <Field key={input.key} label={input.label} hint={input.hint} required={input.required} error={!unanswered && problem?.includes(`“${input.label}”`) ? problem : null}>
             {input.type === "choice" ? (
-              <Select value={typeof value === "string" ? value : null} options={input.choices} disabled={disabled} onValueChange={(next) => set({ inputs: { [input.key]: next } })} />
+              <Select value={typeof value === "string" ? value : (input.absent ?? null)} options={input.choices} disabled={disabled} onValueChange={(next) => set({ inputs: { [input.key]: next } })} />
             ) : input.type === "number" ? (
               <StoredNumberField number={typeof value === "number" ? value : null} min={input.min} max={input.max} suffix={input.unit} disabled={disabled} onNumber={(next) => set({ inputs: { [input.key]: next } })} />
             ) : (

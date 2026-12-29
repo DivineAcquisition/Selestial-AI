@@ -15,27 +15,27 @@ import { memberMayUse, outsideAreaWords, type Area } from "../areas";
  * tools, hiring needs), so a chat cannot do anything the product's own rules would not allow.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import type { MutationCtx } from "../../_generated/server";
 import { checkedNeed, openNeed } from "../../hiringNeeds";
 import { authorityFor, pausedWords } from "../authority";
 import { agentVerdict } from "../billing/access";
 import { jobChecklist } from "../checklist/records";
 import { AGENT_PROFILES } from "../departments";
 import { runTool as dispatchTool, type ToolInput as DispatchInput, type ToolName as DispatchToolName } from "../dispatch/tools";
-import { coverKey, currentCoverAction } from "../dispatch/workflow";
+import { currentCoverAction } from "../dispatch/workflow";
 import { jobAssignments } from "../dispatch/facts";
 import { money } from "../dispatch/pay";
 import { userError } from "../errors";
 import type { Actor } from "../events";
 import { runTool as recruiterTool, type ToolInput as RecruiterInput, type ToolName as RecruiterToolName } from "../recruiter/tools";
-import { isManager, isOwner, type Role } from "../roles";
+import { isManager, type Role } from "../roles";
 import { AGENTS, type Agent } from "../statuses";
 import { assistantAuthor, chatRecord } from "./origin";
 
 export { assistantAuthor, chatRecord };
-import { qualityTaskHidden } from "../quality/cases";
+export { describeRecord, type RecordTable } from "./describe";
 import { liveTaskByKey, openTask } from "../taskState";
-import { addLocalDays, atLocalMinute, clock, dayName } from "../time";
+import { addLocalDays, atLocalMinute, clock } from "../time";
 import { createArtifact, readableArtifact, reviseArtifact, setArtifactState, STATE_WORDS, unresolvedFields, versionOf } from "./artifacts";
 import { CalcError, evaluate } from "./calc";
 import { check, jsonSchema, stableHash, type Field } from "./fields";
@@ -50,10 +50,10 @@ import { KNOWLEDGE_TOOLS } from "./knowledgeTools";
 import { MARKETING_TOOLS } from "./marketingTools";
 import { PROSPECTOR_TOOLS } from "./prospectorTools";
 import { SALES_TOOLS } from "./salesTools";
-import { describeOpportunity, opportunityLink, PIPELINE_TOOLS } from "./pipelineTools";
+import { describeRecord, nameOf, type RecordTable, visibleTasks, when } from "./describe";
+import { PIPELINE_TOOLS } from "./pipelineTools";
 import { APPLICANT_LIST_TOOLS } from "./applicantListTools";
 import { SCREENING_TOOLS } from "./screeningTools";
-import { view } from "../sales/agentOpportunity";
 import { FINANCE_TOOLS } from "./financeTools";
 import { CLIENT_TOOLS } from "./clientTools";
 import { ACTION_TOOLS } from "./actionTools";
@@ -76,7 +76,6 @@ import { allowanceRow, mediaAllowance, monthKey } from "../ai/usage";
 import { priceSummary, scheduleFacts } from "../services/engine";
 import type { Schedule } from "../services/spec";
 import { publishedCatalog } from "../services/store";
-import { amountRequested, invoiceState, STATE_WORDS as FINANCE_STATE_WORDS } from "../finance/invoiceState";
 import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "../workflows/powers";
 
 // ── Types ────────────────────────────────────────────────────────────────────────────────────────
@@ -125,6 +124,8 @@ export type ChatTool = {
   alsoIn?: readonly ("recruiter" | "marketing")[];
   /** The access area the tool reads or changes. Recruiter's tools are Recruiting unless they say otherwise. */
   area?: Area;
+  /** Offered only while agents may work together for the company (agents/collab/settings.ts). It checks that again itself. */
+  together?: true;
   /** The person approves the exact preview before anything happens. */
   confirm?: boolean;
   /** For a `confirm` tool: what approving will do, bound to the state it was shown for. */
@@ -157,21 +158,6 @@ function localInstant(value: string, timezone: string): number {
   return atLocalMinute(day, hour * 60 + minute, timezone);
 }
 
-/**
- * The tasks this person may see. A restricted Quality case's task names the customer and the concern, so it stays
- * with those who may see the case, in Chat as on the Tasks page and the overview (platform review P2-068).
- */
-async function visibleTasks(ctx: (QueryCtx | MutationCtx) & { role: Role; member?: Pick<Doc<"members">, "_id"> }, rows: Doc<"tasks">[]): Promise<Doc<"tasks">[]> {
-  const out: Doc<"tasks">[] = [];
-  for (const row of rows) if (!(await taskHidden(ctx, row))) out.push(row);
-  return out;
-}
-
-/** Without a member to check against (a caller that names only a role), only the Owner sees a restricted case's task. */
-function taskHidden(ctx: (QueryCtx | MutationCtx) & { role: Role; member?: Pick<Doc<"members">, "_id"> }, task: Doc<"tasks">): Promise<boolean> {
-  return qualityTaskHidden(ctx, task, { role: ctx.role, memberId: ctx.member?._id ?? ("" as Id<"members">) });
-}
-
 function idOf<T extends "customers" | "cleaners" | "jobs" | "tasks" | "applications" | "hiringNeeds" | "properties">(ctx: ToolCtx, table: T, value: unknown): Id<T> | null {
   return typeof value === "string" ? ctx.db.normalizeId(table, value) : null;
 }
@@ -181,14 +167,6 @@ async function ownedRow<T extends "customers" | "cleaners" | "jobs" | "tasks" | 
   const row = id ? ((await ctx.db.get(id)) as (Doc<T> & { companyId: Id<"companies"> }) | null) : null;
   return row && row.companyId === ctx.company._id ? row : null;
 }
-
-async function nameOf(ctx: (QueryCtx | MutationCtx) & { company: Doc<"companies"> }, id: Id<"customers"> | Id<"cleaners"> | undefined): Promise<string> {
-  if (!id) return "—";
-  const row = await ctx.db.get(id);
-  return row && row.companyId === ctx.company._id ? row.name : "Unknown";
-}
-
-const when = (at: number, timezone: string) => `${dayName(at, timezone)} ${clock(at, timezone)}`;
 
 const CHAT_ACTOR = (ctx: ToolCtx): Actor => ({ kind: "member", memberId: ctx.member._id });
 
@@ -949,129 +927,6 @@ const TOOLS: ChatTool[] = [
   },
 ];
 
-export type RecordTable = "customers" | "properties" | "cleaners" | "jobs" | "tasks" | "applications" | "hiringNeeds" | "invoices" | "salesOpportunities";
-
-/** A short, role-appropriate description of one record. Null when it is not this company's. Used for tools and attached context. */
-export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: Doc<"companies">; role: Role; member?: Pick<Doc<"members">, "_id"> }, table: RecordTable, id: string): Promise<{ label: string; data: Record<string, unknown>; record?: RecordRef; link?: Link } | null> {
-  const tz = ctx.company.timezone;
-  // Finance is the Owner's: anyone else gets nothing about an invoice, as if it were not there.
-  if (table === "invoices" && !isOwner(ctx.role)) return null;
-  const normalized = ctx.db.normalizeId(table, id);
-  const row = normalized ? ((await ctx.db.get(normalized)) as (Doc<RecordTable> & { companyId: Id<"companies"> }) | null) : null;
-  if (!row || row.companyId !== ctx.company._id) return null;
-  switch (table) {
-    case "customers": {
-      const customer = row as Doc<"customers">;
-      const properties = await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20);
-      const jobs = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).order("desc").take(10);
-      // What the profile shows this person, and no more: never access details, private notes or office notes; billing only for the Owner.
-      const contacts = await ctx.db.query("clientContacts").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20);
-      const plans = await ctx.db.query("servicePlans").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20);
-      const planRows = [];
-      for (const plan of plans.filter((p) => p.state !== "ended")) planRows.push({ service: (await ctx.db.get(plan.serviceId))?.name ?? "A service", kind: plan.kind, state: plan.state, cadence: plan.cadence, price: plan.priceCents === null ? "set per visit" : money(plan.priceCents), bookedThrough: plan.bookedThrough ?? null });
-      const deals = (await ctx.db.query("salesOpportunities").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20)).filter((d) => d.stage !== "won" && d.stage !== "lost");
-      const salesPlans = (await ctx.db.query("recurringPlans").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20)).filter((p) => p.status !== "ended");
-      const openTasks = await visibleTasks(ctx, (await ctx.db.query("tasks").withIndex("by_company_about", (q) => q.eq("companyId", ctx.company._id).eq("about.id", customer._id)).take(30)).filter((t) => t.status !== "done" && t.status !== "cancelled"));
-      const invoices = isOwner(ctx.role) ? (await ctx.db.query("invoices").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(200)).filter((i) => i.status === "open") : [];
-      return {
-        label: `client ${customer.name}`,
-        data: {
-          customerId: customer._id,
-          name: customer.name,
-          type: customer.type ?? null,
-          kind: customer.kind,
-          status: customer.status,
-          relationship: customer.relationship ?? (customer.status === "archived" ? "former" : "active"),
-          email: customer.email ?? null,
-          phone: customer.phone ?? null,
-          communication: customer.communication ?? null,
-          preferences: customer.preferences ?? null,
-          contacts: contacts.filter((c) => c.status === "active").map((c) => ({ name: c.name, title: c.title ?? null, roles: c.roles, email: c.email ?? null, phone: c.phone ?? null })),
-          properties: properties.map((p) => ({ propertyId: p._id, label: p.label ?? null, kind: p.kind, city: p.address.city, postalCode: p.address.postalCode, status: p.status })),
-          plans: planRows,
-          salesPlans: salesPlans.map((p) => ({ planId: p._id, status: p.status, startDate: p.startDate, endDate: p.endDate ?? null, billing: p.billing, managedIn: "Sales" })),
-          openDeals: deals.map((d) => ({ title: d.title, stage: d.stage, milestone: d.milestone ?? null, nextAction: d.nextAction ?? null, nextActionAt: d.nextActionAt ? when(d.nextActionAt, tz) : null })),
-          openTasks: openTasks.map((t) => ({ taskId: t._id, title: t.title, status: t.status, nextAction: t.nextAction ?? null })),
-          recentVisits: jobs.map((job) => ({ jobId: job._id, when: when(job.startsAt, tz), service: job.serviceType, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents) })),
-          conversation: customer.conversationHeld ? "A person has taken over this client's conversation: do not draft agent follow-ups." : null,
-          billing: isOwner(ctx.role) ? { openInvoices: invoices.length, owedCents: invoices.reduce((sum, i) => sum + Math.max(0, i.totals.balanceCents), 0) } : "Shown to the Owner only.",
-          accessDetails: "Kept on the property page for Owners and Managers. Never shared in Chat.",
-        },
-        link: { href: `/app/clients/${customer._id}`, label: `Open ${customer.name}` },
-      };
-    }
-    case "properties": {
-      const property = row as Doc<"properties">;
-      // Access instructions (codes, keys, alarms) and office notes never go into Chat, for any role.
-      return {
-        label: `property ${property.label ?? property.address.line1}`,
-        data: { propertyId: property._id, customer: await nameOf(ctx, property.customerId), address: property.address, kind: property.kind, details: property.details ?? null, parking: property.parking ?? null, crewNotes: property.crewNotes ?? null, clientNotes: property.clientNotes ?? null, accessDetails: property.accessInstructions ? "On file. Kept on the property page for Owners and Managers; never shared in Chat." : "None on file." },
-        link: { href: `/app/clients/${property.customerId}/properties/${property._id}`, label: "Open the property" },
-      };
-    }
-    case "cleaners": {
-      const cleaner = row as Doc<"cleaners">;
-      const windows = await ctx.db.query("availabilityWindows").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.company._id).eq("cleanerId", cleaner._id)).take(30);
-      return {
-        label: `cleaner ${cleaner.name}`,
-        data: {
-          cleanerId: cleaner._id,
-          name: cleaner.name,
-          status: cleaner.status,
-          engagement: cleaner.engagement,
-          skills: cleaner.skills,
-          serviceAreas: cleaner.serviceAreas,
-          availability: windows.map((w) => ({ weekday: w.weekday, from: w.startMinute, to: w.endMinute })),
-          // Pay is the Owner's to see.
-          pay: isOwner(ctx.role) ? (cleaner.pay ?? null) : "Shown to the Owner only.",
-        },
-        link: { href: "/app/cleaners", label: "Cleaners" },
-      };
-    }
-    case "jobs": {
-      const job = row as Doc<"jobs">;
-      const assignments = await jobAssignments(ctx, job);
-      const crew = await Promise.all(assignments.map(async (a) => ({ cleaner: await nameOf(ctx, a.cleanerId), status: a.status })));
-      const task = await liveTaskByKey(ctx, ctx.company._id, coverKey(job._id));
-      return {
-        label: `the visit on ${when(job.startsAt, tz)}`,
-        data: { jobId: job._id, when: when(job.startsAt, tz), ends: clock(job.endsAt, tz), customer: await nameOf(ctx, job.customerId), service: job.serviceType, scope: job.scope, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents), requiredCrew: job.requiredCrew ?? 1, crew, coverageTask: task ? { status: task.status, nextAction: task.nextAction ?? null } : null },
-        record: { kind: "job", id: job._id },
-      };
-    }
-    case "tasks": {
-      const task = row as Doc<"tasks">;
-      // A restricted Quality case's task reads as not there to someone who may not see the case.
-      if (await taskHidden(ctx, task)) return null;
-      return { label: `task "${task.title}"`, data: { taskId: task._id, agent: task.agent, title: task.title, status: task.status, nextAction: task.nextAction ?? null, due: when(task.dueAt, tz), question: task.openQuestion ?? null, completionCondition: task.completionCondition, outcome: task.outcome ?? null }, record: { kind: "task", id: task._id } };
-    }
-    case "applications": {
-      const application = row as Doc<"applications">;
-      const applicant = await ctx.db.get(application.applicantId);
-      const need = application.needId ? await ctx.db.get(application.needId) : null;
-      return { label: `the application from ${applicant?.name ?? "an applicant"}`, data: { applicationId: application._id, applicant: applicant?.name ?? null, role: need?.title ?? application.roleSeen ?? null, stage: application.stage, nextAction: application.nextAction ?? null }, link: { href: "/app/agents/recruiter/applicants", label: "Applicants" } };
-    }
-    case "invoices": {
-      const invoice = row as Doc<"invoices">;
-      const now = Date.now();
-      return {
-        label: `invoice ${invoice.number ?? "(draft)"}`,
-        data: { invoiceId: invoice._id, number: invoice.number ?? null, customer: await nameOf(ctx, invoice.customerId), state: FINANCE_STATE_WORDS[invoiceState(invoice, now)], total: money(invoice.totals.totalCents), balance: money(invoice.totals.balanceCents), askingFor: money(amountRequested(invoice)), processing: money(invoice.totals.processingCents), due: invoice.dueAt ? when(invoice.dueAt, tz) : null, note: "Use explain_invoice for payments, credits and messages." },
-        link: { href: `/app/finance?tab=invoices&invoice=${invoice._id}`, label: `Open ${invoice.number ?? "the invoice"}` },
-      };
-    }
-    case "salesOpportunities": {
-      const opportunity = view(row as Doc<"salesOpportunities">);
-      if (!opportunity) return null;
-      const described = await describeOpportunity(ctx, opportunity, "full");
-      return { label: `the sales opportunity for ${described.customer}`, data: described, link: opportunityLink(opportunity._id, described.customer) };
-    }
-    case "hiringNeeds": {
-      const need = row as Doc<"hiringNeeds">;
-      return { label: `the role "${need.title}"`, data: { needId: need._id, title: need.title, status: need.status, openings: need.openings, engagement: need.engagement, location: need.location, payApproved: Boolean(need.compensation), pay: isOwner(ctx.role) ? (need.compensation?.pay ?? null) : need.compensation ? "Approved; shown to the Owner." : null }, link: { href: "/app/agents/recruiter/hiring-needs", label: "Hiring Needs" } };
-    }
-  }
-}
 
 /** The one tool that is not a business function: offering the person a few choices to answer with. */
 export const ASK_FOLLOWUP = {
@@ -1110,14 +965,14 @@ export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
-export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember): ChatTool[] {
-  return ALL.filter((tool) => (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (member ? areaBlock(member, role, tool) === null : !tool.power || mayWorkflow({}, role, tool.power)));
+export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember, together = false): ChatTool[] {
+  return ALL.filter((tool) => (together || !tool.together) && (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (member ? areaBlock(member, role, tool) === null : !tool.power || mayWorkflow({}, role, tool.power)));
 }
 
 /** The tool definitions a model is given. */
-export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember) {
+export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember, together = false) {
   return [
-    ...toolsFor(role, company, only, member).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
+    ...toolsFor(role, company, only, member, together).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
     { name: ASK_FOLLOWUP.name, description: ASK_FOLLOWUP.description, input_schema: jsonSchema(ASK_FOLLOWUP.input) },
   ];
 }

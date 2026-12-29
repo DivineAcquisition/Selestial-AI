@@ -29,7 +29,12 @@ describe("the browser suites CI does not run", () => {
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   const byHand = readFileSync(".github/workflows/browser-journeys.yml", "utf8");
   // Every folder under tests/ with a runner of its own. tests/sandbox calls real test accounts, so it is never started here.
-  const suites = readdirSync("tests", { withFileTypes: true }).filter((row) => row.isDirectory() && existsSync(`tests/${row.name}/vitest.config.ts`)).map((row) => row.name).filter((name) => name !== "sandbox");
+  // tests/collab's config is only the backend its own runner serves pages from, and CI starts that runner on every pull request.
+  const suites = readdirSync("tests", { withFileTypes: true }).filter((row) => row.isDirectory() && existsSync(`tests/${row.name}/vitest.config.ts`)).map((row) => row.name).filter((name) => name !== "sandbox" && name !== "collab");
+
+  it("don't include the agents' conversations, because CI runs those", () => {
+    expect(ci).toMatch(/^\s+run: node tests\/collab\/run\.mjs/m);
+  });
 
   it("are each in the workflow run by hand, and the release summary says CI left them out", () => {
     expect(suites.sort()).toEqual(["booking", "journey", "load", "stress"]);

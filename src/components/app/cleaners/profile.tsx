@@ -11,6 +11,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -1041,7 +1042,12 @@ function sectionOf(section: SectionId, profile: Profile) {
     case "pay":
       return <PaySection profile={profile} />;
     case "activity":
-      return <ActivitySection cleanerId={profile.cleanerId} />;
+      return (
+        <div className="grid gap-4">
+          <ConversationsOnRecord table="cleaners" id={profile.cleanerId} />
+          <ActivitySection cleanerId={profile.cleanerId} />
+        </div>
+      );
     default:
       return <DetailsCards profile={profile} />;
   }

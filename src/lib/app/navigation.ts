@@ -321,9 +321,10 @@ export const NAV_ITEMS: readonly NavItem[] = [...PERSISTENT_ITEMS, ...SHARED_ITE
 /** Pages inside Settings. They have no sidebar entry: Settings links to them. They are derived from the settings catalog (settings.ts), the one place they are defined. */
 export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: string }[] = SETTINGS_SECTIONS.map(({ path, label, purpose }) => ({ path, label, purpose }));
 
-/** The agent runtime's run log, reached from Settings › Agents and from a runtime proposal in Approvals. No navigation entry of its own. */
+/** The agent runtime's run log, and what agents did together. Reached from Home's activity, Settings › Agents, a chat, a record and a runtime proposal in Approvals. No navigation entry of their own. */
 export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/runs`, label: "Agent runs", purpose: "Every agent run, newest first: which agent, what started it, what it did and what it cost." },
+  { path: `${APP_ROOT}/agents/conversations`, label: "Agent conversations", purpose: "What agents asked each other, what they checked and answered, and who owes the next step. Each person sees their own chats' conversations; Owners and Managers also see the ones no chat started." },
   { path: `${APP_ROOT}/agents/runs/[runId]`, label: "Agent run", purpose: "One run step by step: each model turn and tool call, the permission gate's decision and why." },
 ];
 

@@ -109,6 +109,9 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   prospector_adjust_strategy: { working: "Preparing a strategy change", done: "Changed the strategy" },
   team_status: { working: "Checking on your agents", done: "Checked on your agents" },
   hand_to_agent: { working: "Handing this to an agent", done: "Handed to an agent" },
+  ask_team: { working: "Asking the agents", done: "Asked the agents" },
+  read_team_answer: { working: "Reading the agents' answers", done: "Read the agents' answers" },
+  read_shared_context: { working: "Reading what the agents know", done: "Read what the agents know" },
   read_agent_chat: { working: "Reading the agent's answer", done: "Read the agent's answer" },
 };
 

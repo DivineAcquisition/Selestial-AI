@@ -281,6 +281,10 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
           correction_withdrawn: `withdrew a time correction request for ${label}`,
           corrected_by_office: `corrected the time record for ${label}`,
         }[what] ?? null;
+    } else if (event.type.startsWith("agent_collaboration.")) {
+      // Which agents and what became of it; never what was asked or said.
+      const to = typeof data.to === "string" && data.to in AGENT_PROFILES ? AGENT_PROFILES[data.to as Agent].name : "another agent";
+      text = { needs_person: `needs one answer from a person for a question to ${to}`, blocked: `couldn't get an answer from ${to}`, resolved: "finished work it did with other agents", cancelled: "cancelled work agents were doing together", enabled: "turned on agents working together", disabled: "turned off agents working together", stopped: "switched off agents working together", resumed: "switched agents working together back on" }[what] ?? null;
     } else if (event.type.startsWith("mcp.")) {
       text = ASSISTANT_WORDS[event.type] ?? null;
     } else if (subject.table === "knowledgeEntries" || subject.table === "knowledgeSources" || subject.table === "knowledgeReviews" || subject.table === "knowledgeCollections") {
