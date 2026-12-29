@@ -1209,20 +1209,21 @@ export const activeChecked = internalMutation({
 });
 
 export const checkAllActive = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    let n = 0;
-    for (const status of ["active", "interrupted"] as const) {
-      const rows = await ctx.db
-        .query("textingRequests")
-        .withIndex("by_status_requested", (q) => q.eq("status", status))
-        .take(500);
-      for (const row of rows) {
-        await ctx.scheduler.runAfter(n * 2_000, internal.texting.checkActive, { requestId: row._id });
-        n += 1;
-      }
+  args: { status: v.optional(v.union(v.literal("active"), v.literal("interrupted"))), cursor: v.optional(v.string()), scheduled: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const status = args.status ?? "active";
+    const page = await ctx.db
+      .query("textingRequests")
+      .withIndex("by_status_requested", (q) => q.eq("status", status))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    let scheduled = args.scheduled ?? 0;
+    for (const row of page.page) {
+      await ctx.scheduler.runAfter(scheduled * 2_000, internal.texting.checkActive, { requestId: row._id });
+      scheduled += 1;
     }
-    return n;
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.texting.checkAllActive, { status, cursor: page.continueCursor, scheduled });
+    else if (status === "active") await ctx.scheduler.runAfter(0, internal.texting.checkAllActive, { status: "interrupted", scheduled });
+    return page.page.length;
   },
 });
 

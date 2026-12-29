@@ -714,6 +714,11 @@ describe("Texting launch fixes", () => {
     await runSteps(t, { "texting:chargeNumbers": internal.texting.chargeNumbers });
     const fees = (await t.run(async (ctx) => ctx.db.query("messagingCharges").collect())).filter((row) => row.kind === "number_monthly").map((row) => row.activity);
     expect(fees).toEqual([`Texting number ${NUMBER}, 2026-11`, `Texting number ${NUMBER}, 2026-12`]);
+    // And each one's registration is checked with the carriers once a day.
+    await t.mutation(internal.texting.checkAllActive, {});
+    await runSteps(t, { "texting:checkAllActive": internal.texting.checkAllActive });
+    const checks = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === "texting:checkActive").map((row) => (row.args[0] as { requestId: string }).requestId));
+    expect(new Set(checks).size).toBe(1001);
   });
 
   it("treats REVOKE, OPTOUT and a plain 'please stop' as opt-outs, and lets START undo a stop said in the person's own words", async () => {
