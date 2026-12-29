@@ -444,7 +444,11 @@ export const setDetails = bookingMutation({
     // An answer that can't be given yet replaces the old address's answer, so the team checks the area first.
     const area = inArea(L.business, located);
     await ctx.db.patch(ctx.session._id, { address: located, answers, ...(keepAccess ? {} : { accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered }), inArea: area, areaLookup: area === undefined ? { state: "pending", at: Date.now() } : undefined, ...(same ? {} : { propertyId: undefined }) });
-    if (area === undefined) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
+    if (area === undefined) {
+      await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
+      // The map service never answering doesn't leave the customer waiting: after ten seconds the ZIP code decides.
+      await ctx.scheduler.runAfter(10_000, internal.coverage.saveSessionLocation, { sessionId: ctx.session._id, expected: { line1: address.line1, postalCode: address.postalCode, city: address.city, region: address.region }, location: null });
+    }
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");
     // Paid before the details were given: finishing the details finishes the booking.

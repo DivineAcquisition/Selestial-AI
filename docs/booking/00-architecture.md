@@ -123,6 +123,10 @@ the 100-form limit, and are restored from Archived forms below it.
    When the agreement rule applies, the approved template is rendered with the booking's facts and
    accepted inline by typed name (optionally drawn), with the content hash, time and IP hash kept as
    evidence. There is no production e-signature provider yet, so this is click-to-accept evidence.
+   With only a distance set, the address is looked up on the map (seconds; ten at most). One the map doesn't know
+   doesn't stop a form that takes a payment: it counts as served unless the middle of its ZIP code is more than five
+   miles past every circle (`currentArea`). The customer is asked to check it before paying, the crew's instructions
+   say so, and Sales gets a task to confirm it or refund. A form that takes no payment sends a request instead.
 7. **Payment.** Started by itself when the customer reaches checkout with nothing else missing, so Stripe's card form
    (or the button to Square's page) is there without a button to load it. A Finance invoice (with `depositCents`) and payment are created idempotently
    (`clientKey`), and Stripe is called on the company's own connected account with the payment's own

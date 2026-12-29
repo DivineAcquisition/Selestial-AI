@@ -46,3 +46,26 @@ export async function geocodeUS(address: GeocodeAddress, fetcher: typeof fetch =
     clearTimeout(timer);
   }
 }
+
+export const ZIP_URL = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/PUMA_TAD_TAZ_UGA_ZCTA/MapServer/1/query";
+
+/** The middle of a ZIP code in the Census map service's answer ("+39.2681230"). Pure, like parseCensus. */
+export function parseZip(body: unknown): { lat: number; lng: number } | null {
+  const row = (body as { features?: { attributes?: { INTPTLAT?: unknown; INTPTLON?: unknown } }[] } | null)?.features?.[0]?.attributes;
+  if (typeof row?.INTPTLAT !== "string" || typeof row.INTPTLON !== "string") return null;
+  const [lat, lng] = [Number(row.INTPTLAT), Number(row.INTPTLON)];
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+
+/** Roughly where a US ZIP code is, for an address the map doesn't know. Only the five digits are sent. Null when it can't be told. */
+export async function locateZip(postalCode: string, fetcher: typeof fetch = fetch): Promise<{ lat: number; lng: number } | null> {
+  const zip = postalCode.trim().slice(0, 5);
+  if (!/^\d{5}$/.test(zip)) return null;
+  const params = new URLSearchParams({ where: `ZCTA5='${zip}'`, outFields: "INTPTLAT,INTPTLON", returnGeometry: "false", f: "json" });
+  try {
+    const response = await fetcher(`${ZIP_URL}?${params.toString()}`, { signal: AbortSignal.timeout(8000), headers: { Accept: "application/json" } });
+    return response.ok ? parseZip(await response.json()) : null;
+  } catch {
+    return null;
+  }
+}
