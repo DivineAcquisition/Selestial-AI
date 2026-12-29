@@ -126,7 +126,6 @@ describe("Reliability: keeping Jobber in sync", () => {
     const runs = await t.run(async (ctx) => (await ctx.db.query("jobberSyncRuns").collect()).filter((run) => run.kind === "reconcile"));
     expect({ runs: runs.length, before: before > 0 }).toEqual({ runs: 1, before: true });
   });
-
 });
 
 describe("Reliability: reading HighLevel", () => {
@@ -205,7 +204,6 @@ describe("Reliability: reading HighLevel", () => {
     expect((await hlConnection(s)).status).toBe("connected");
     expect({ state: (await hlConnection(s)).history!.state, read: (await hlMessages(s)).length }).toEqual({ state: "done", read: 24 });
   });
-
 });
 
 describe("Reliability: Google work", () => {
@@ -232,5 +230,25 @@ describe("Reliability: Google work", () => {
     expect(minutes).toBeLessThanOrEqual(5);
     // The busy company is not slowed down for it: it still starts its share every minute.
     expect(await t.run(async (ctx) => (await ctx.db.query("googleJobs").collect()).filter((job) => job.companyId === busy.companyId && job.status === "running").length)).toBeGreaterThanOrEqual(25 * (minutes - 1));
+  });
+
+  it("puts a new interview on the company's calendar however many interviews it has held before", async () => {
+    const { companyId } = await company(t, "owner", "Alpha");
+    const ids = await t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").first())!;
+      const connectionId = await ctx.db.insert("googleConnections", { companyId, feature: "calendar", googleSub: "g1", email: "o@alpha.test", status: "connected", grantedScopes: [], connectedBy: member._id, connectedAt: NOW } as never);
+      await ctx.db.insert("googleResources", { companyId, connectionId, kind: "calendar_sync", externalId: "work@alpha.test", label: "Work", access: "verified", addedBy: member._id, createdAt: NOW } as never);
+      const needId = await ctx.db.insert("hiringNeeds", { companyId, title: "Cleaner", titleAliases: [], responsibilities: "", location: "", coverageAreas: [], requiredAvailability: "", requiredSkills: [], serviceTypes: [], engagement: "contractor", openings: 1, questions: [], criteria: [], status: "open", createdBy: member._id, createdAt: NOW } as never);
+      const applicantId = await ctx.db.insert("applicants", { companyId, name: "Lee Chen", createdAt: NOW });
+      const made: Id<"interviews">[] = [];
+      for (let i = 0; i <= 500; i += 1) {
+        const applicationId = await ctx.db.insert("applications", { companyId, applicantId, needId, source: "manual", appliedAt: NOW, stage: "interview", contact: { status: "direct", evidence: [] }, facts: [], followUpsSent: 0, createdAt: NOW });
+        const startsAt = i === 500 ? NOW + DAY : NOW - 200 * DAY + i * HOUR;
+        made.push(await ctx.db.insert("interviews", { companyId, applicationId, status: i === 500 ? "confirmed" : "completed", startsAt, endsAt: startsAt + HOUR, interviewerId: member._id, reschedules: 0, createdAt: NOW }));
+      }
+      return made;
+    });
+    const plan = (await t.query(internal.googleCalendar.plan, { companyId }))!;
+    expect(plan.desired.map((row) => row.subjectId)).toEqual([ids[500]]);
   });
 });
