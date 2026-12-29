@@ -297,4 +297,21 @@ describe("work that is held up or left out at volume", () => {
     const left = await s.t.run(async (ctx) => (await ctx.db.query("assignments").collect()).filter((row) => row.status === "offered").map((row) => row.companyId));
     expect(left).toEqual([other.companyId]);
   });
+
+  it("asks the one cleaner who can take a visit, however many others the company has", async () => {
+    const s = await setup(["Lena"]);
+    await s.autonomous();
+    // A large team, all in another city, hired before the one cleaner who works here.
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...lena } = (await ctx.db.get(s.cleaners.Lena))!;
+      await ctx.db.delete(_id);
+      for (let n = 0; n < 205; n += 1) await ctx.db.insert("cleaners", { ...lena, name: `Away ${n}`, serviceAreas: ["10001"], phone: undefined });
+      return _creationTime;
+    });
+    const mia = await dispatchCleaner(s.as, s.companyId, "Mia");
+    await s.as.mutation(api.cleaners.update, { companyId: s.companyId, cleanerId: mia, phone: PHONES.Mia });
+    const jobId = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "x", startsAt: JOB_START, endsAt: JOB_END, priceCents: 16000 });
+    await flush(s.t);
+    expect((await s.job(jobId)).assignments.map((row) => [row.cleanerId, row.status])).toEqual([[mia, "offered"]]);
+  });
 });

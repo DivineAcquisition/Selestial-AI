@@ -244,12 +244,22 @@ export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
   };
 }
 
-/** Every cleaner marked ready for work, with their facts for this job. */
+/** How many cleaners are looked at in full for one visit. Each takes several reads. */
+const LOOKED_AT = 200;
+
+/**
+ * The cleaners marked ready for work, with their facts for this job. On a team larger than can be looked at in full,
+ * those with the skills and the area come first, so nobody who could take the visit is left out for being hired later.
+ */
 export async function readyCleanerFacts(ctx: Db, job: Doc<"jobs">, history: JobHistory) {
-  const cleaners = await ctx.db
-    .query("cleaners")
-    .withIndex("by_company_status", (q) => q.eq("companyId", job.companyId).eq("status", "ready"))
-    .take(200);
+  const ready: Doc<"cleaners">[] = [];
+  for await (const row of ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", job.companyId).eq("status", "ready"))) ready.push(row);
+  let cleaners = ready;
+  if (ready.length > LOOKED_AT) {
+    const area = (await ctx.db.get(job.propertyId))?.address.postalCode.trim().toUpperCase() ?? "";
+    const fits = (row: Doc<"cleaners">) => row.serviceAreas.includes(area) && job.requiredSkills.every((skill) => row.skills.includes(skill));
+    cleaners = [...ready.filter(fits), ...ready.filter((row) => !fits(row))].slice(0, LOOKED_AT);
+  }
   // The company's requirement records are read once for every cleaner, not once each.
   const company = (await ctx.db.get(job.companyId))!;
   const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job), jobber: await jobberAround(ctx, job) };
