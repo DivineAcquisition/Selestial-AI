@@ -15,22 +15,22 @@ const collection = async (s: ConnectCompany, id: Parameters<ConnectCompany["run"
 /** What a person would be told, or null when it went through. */
 const refused = (work: Promise<unknown>): Promise<string | null> => work.then(() => null, (e: { data?: { message?: string }; message?: string }) => e.data?.message ?? e.message ?? "refused");
 
-/** 1% of the $580.00 both are owed: what is left in Selestial's account, and all that ever is. */
-const FEE = 580;
+/** On top of the $580.00 both are owed: 1% ($5.80), and what Stripe charges to pay them ($1.45, 25¢ each, $2.00 each the first time in a month). */
+const FEE = 1175;
 
 describe("one run, start to finish", () => {
   it("charges the company's bank once for exactly the pay, waits, then pays each contractor from that charge", async () => {
     const s = await connectCompany();
     const p = await s.preview();
     expect(p.gate).toEqual({ ok: true });
-    expect(p.charge).toMatchObject({ cents: 58580, payCents: 58000, feeCents: 580, dueCents: 0, bank: "CHASE", last4: "6789", clearsOn: "2027-03-15", paysOn: "2027-03-17" });
-    expect(p.lines.join(" ")).toContain("I authorize Selestial to charge $585.80 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $580.00 for these contractors, paid after it clears, and $5.80 in fees");
+    expect(p.charge).toMatchObject({ cents: 58000 + FEE, payCents: 58000, feeCents: 580, payoutCents: 595, dueCents: 0, bank: "CHASE", last4: "6789", clearsOn: "2027-03-15", paysOn: "2027-03-17" });
+    expect(p.lines.join(" ")).toContain("I authorize Selestial to charge $591.75 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $580.00 for these contractors, paid after it clears, and $11.75 in fees");
     expect(p.recipients.map((r) => [r.name, r.method, r.amountCents])).toEqual([["Ana Lopez", "Bank ending 1111", 35000], ["Ben Ortiz", "Bank ending 2222", 23000]]);
 
     const { batchId } = await s.approve();
     await runDue(s.t);
     expect(s.stripe.posts("payment_intents")).toHaveLength(1);
-    expect(s.stripe.posts("payment_intents")[0]).toMatchObject({ key: `cpay_collect_${batchId}`, auth: `Bearer ${PAY_KEY}`, body: { amount: "58580", currency: "usd", off_session: "true", confirm: "true" } });
+    expect(s.stripe.posts("payment_intents")[0]).toMatchObject({ key: `cpay_collect_${batchId}`, auth: `Bearer ${PAY_KEY}`, body: { amount: "59175", currency: "usd", off_session: "true", confirm: "true" } });
     expect((await s.runs())[0].run).toMatchObject({ stage: "collecting", canCancel: true });
 
     const payFrom = await s.clearAndWait(batchId);
@@ -410,7 +410,7 @@ describe("the company covers what its own charges cost", () => {
     expect(await due(s)).toBe(400);
     const p = await s.preview();
     expect(p.charge).toMatchObject({ cents: 58000 + FEE + 400, dueCents: 400 });
-    expect(p.lines.join(" ")).toContain("charge $589.80 once");
+    expect(p.lines.join(" ")).toContain("charge $595.75 once");
     const { batchId } = await s.approve();
     expect(await due(s)).toBe(0);
     await runDue(s.t);
@@ -421,7 +421,7 @@ describe("the company covers what its own charges cost", () => {
     expect(s.stripe.world.balance).toBe(FEE + 400);
     await worked(s.t, s.as, s.companyId, s.ana, 10000);
     await approveAll(s.as, s.companyId);
-    expect((await s.preview({ who: [s.ana] })).charge).toMatchObject({ cents: 10200, feeCents: 200, dueCents: 0 });
+    expect((await s.preview({ who: [s.ana] })).charge).toMatchObject({ cents: 10250, feeCents: 200, payoutCents: 50, dueCents: 0 }); // No second $2 for Ana in March.
   });
 
   it.each<[string, (s: ConnectCompany, id: Parameters<ConnectCompany["run"]>[0]) => Promise<unknown>, number]>([
@@ -449,9 +449,117 @@ describe("the company covers what its own charges cost", () => {
     expect(await due(s)).toBe(1500 + 500);
   });
 
-  it("makes contractors' accounts so that Stripe answers for them and charges nothing for them", async () => {
+  it("makes contractors' accounts the way Stripe asks when money is charged here and transferred on", async () => {
     const s = await connectCompany();
-    for (const c of s.stripe.posts("accounts")) expect(c.body).toMatchObject({ controller: { fees: { payer: "account" }, losses: { payments: "stripe" }, stripe_dashboard: { type: "express" }, requirement_collection: "stripe" } });
+    for (const c of s.stripe.posts("accounts")) expect(c.body).toMatchObject({ controller: { fees: { payer: "application" }, losses: { payments: "application" }, stripe_dashboard: { type: "express" }, requirement_collection: "stripe" } });
+  });
+});
+
+describe("Stripe's $2 a month for each contractor", () => {
+  const months = (s: ConnectCompany, id: Id<"cleaners">) => s.t.run(async (ctx) => ((await ctx.db.query("connectPayees").collect()).find((p) => p.cleanerId === id)!.months ?? []).map((m) => [m.month, m.paid]));
+  const due = async (s: ConnectCompany) => (await s.bank())!.feesDueCents ?? 0;
+  const moreWork = async (s: ConnectCompany, ...who: Id<"cleaners">[]) => { for (const id of who) await worked(s.t, s.as, s.companyId, id, 10000); await approveAll(s.as, s.companyId); };
+  const wholeRun = async (s: ConnectCompany, input: Parameters<ConnectCompany["approve"]>[0] = {}) => {
+    const { batchId } = await s.approve(input);
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    return batchId;
+  };
+  const payouts = async (s: ConnectCompany, input: Parameters<ConnectCompany["preview"]>[0] = {}) => (await s.preview(input)).charge!.payoutCents;
+
+  it("is charged once a month for each of them, whichever run they are paid in", async () => {
+    const s = await connectCompany();
+    await wholeRun(s, { who: [s.ana] });
+    expect(await months(s, s.ana)).toEqual([["2027-03", true]]);
+    await moreWork(s, s.ana);
+    // Ana's March is paid for. Ben's isn't yet.
+    expect(await payouts(s, { who: [s.ana, s.ben] })).toBe(Math.ceil(33000 / 400) + 50 + 200);
+    // A run that pays in April starts a new month for both.
+    expect(await payouts(s, { who: [s.ana, s.ben], at: Date.UTC(2027, 2, 25, 15) })).toBe(Math.ceil(33000 / 400) + 50 + 400);
+    expect((await s.setup() as { contractors: { name: string; firstThisMonth: boolean }[] }).contractors.map((c) => [c.name, c.firstThisMonth])).toEqual([["Ana Lopez", false], ["Ben Ortiz", true]]);
+  });
+
+  it("moves to the month they were really paid in when the bank is slow, and isn't charged twice for it", async () => {
+    const s = await connectCompany();
+    // Charged March 22, so expected in March. The bank takes until April.
+    const { batchId } = await s.approve({ at: Date.UTC(2027, 2, 22, 15) });
+    expect(await months(s, s.ana)).toEqual([["2027-03", false]]);
+    await s.at(Date.UTC(2027, 3, 2, 15));
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(await months(s, s.ana)).toEqual([["2027-04", true]]);
+    expect(await due(s)).toBe(0);
+    await moreWork(s, s.ana);
+    expect(await payouts(s, { who: [s.ana] })).toBe(50);
+  });
+
+  it("moves back a month when the bank is quicker than expected", async () => {
+    const s = await connectCompany();
+    // Charged March 24, so expected to pay on April 1. It clears the same day.
+    const { batchId } = await s.approve({ at: Date.UTC(2027, 2, 24, 15) });
+    expect(await months(s, s.ana)).toEqual([["2027-04", false]]);
+    await s.at(Date.UTC(2027, 2, 24, 15) + MIN);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(await months(s, s.ana)).toEqual([["2027-03", true]]);
+    expect(await due(s)).toBe(0);
+  });
+
+  it("is still covered when the run that carried it is refused after another was approved without it", async () => {
+    const s = await connectCompany();
+    const first = await s.approve();
+    await runDue(s.t);
+    await moreWork(s, s.ana, s.ben);
+    expect(await payouts(s)).toBe(Math.ceil(20000 / 400) + 50);
+    const second = await s.approve();
+    await runDue(s.t);
+    const [one] = [...s.stripe.world.charges.keys()];
+    s.stripe.refuse("insufficient_funds", one);
+    await later(s.t, 10 * MIN);
+    expect((await collection(s, first.batchId)).state).toBe("failed");
+    expect(await due(s)).toBe(400);
+    s.stripe.clear((await collection(s, second.batchId)).intent);
+    await s.clearAndWait(second.batchId);
+    await s.finish(second.batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([10000, 10000]);
+    expect(await due(s)).toBe(400 + 2 * 200);
+    // The next run carries that, and March is paid for.
+    expect((await s.preview()).charge).toMatchObject({ dueCents: 800, payoutCents: 195 });
+  });
+
+  it("is owed again when its run never charged the bank", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve({ at: AFTER + DAY });
+    await s.cancel(batchId);
+    expect(await payouts(s)).toBe(595);
+  });
+
+  it("stays paid for when the company canceled a run it had already been charged for, and even carries over an unused month", async () => {
+    const s = await connectCompany();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.cancel(batchId);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(await payouts(s)).toBe(195);
+    await s.at(Date.UTC(2027, 3, 5, 15));
+    expect(await payouts(s)).toBe(195);
+    await wholeRun(s);
+    expect(await months(s, s.ana)).toEqual([["2027-04", true]]);
+    expect(await due(s)).toBe(0);
+  });
+
+  it("a review from before the month was paid for has to be looked at again", async () => {
+    const s = await connectCompany();
+    const args = s.ask({ who: [s.ben] });
+    const p = await s.as.query(api.payRelease.preview, args);
+    const { batchId } = await s.approve({ who: [s.ana] });
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.query("connectPayees").collect()).find((r) => r.cleanerId === s.ben)!;
+      await ctx.db.patch(row._id, { months: [{ month: "2027-03", batchId, paid: true }] });
+    });
+    expect(await refused(s.as.mutation(api.payRelease.release, { ...args, bindsTo: p.bindsTo, clientKey: "stale-review-key", confirmed: true }))).toMatch(/changed since you reviewed/i);
   });
 });
 
@@ -529,7 +637,7 @@ describe("what isn't used goes back to the company", () => {
     await s.clearAndWait(again.batchId);
     await s.finish(again.batchId);
     expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
-    expect(s.stripe.world.balance).toBe(2 * FEE);
+    expect(s.stripe.world.balance).toBe(FEE + FEE - 400); // March was already paid for by the first run.
   });
 });
 
@@ -819,18 +927,20 @@ describe("the biggest run a company can approve", () => {
     return count;
   });
   const TOTAL = 1479 * 35000 + 23000;
+  /** $6.00, 0.25% of it all, and $2.25 each for ten people. */
+  const FEES = 600 + TOTAL / 400 + 10 * 225;
 
   it("charges once and pays all ten", { timeout: 120_000 }, async () => {
     const { s, everyone } = await crowd();
     const { batchId } = await s.approve({ who: everyone });
     expect(await tally(s)).toEqual({ payment_started: 1480 });
     await runDue(s.t);
-    expect(s.stripe.posts("payment_intents").map((p) => p.body.amount)).toEqual([String(TOTAL + 600)]);
+    expect(s.stripe.posts("payment_intents").map((p) => p.body.amount)).toEqual([String(TOTAL + FEES)]);
     await s.clearAndWait(batchId);
     await s.finish(batchId);
     expect(paidOut(s)).toHaveLength(10);
     expect(paidOut(s).reduce((sum, p) => sum + p.cents, 0)).toBe(TOTAL);
-    expect(s.stripe.world.balance).toBe(600);
+    expect(s.stripe.world.balance).toBe(FEES);
   });
 
   it("taken back while it is held: every job is owed again", { timeout: 120_000 }, async () => {

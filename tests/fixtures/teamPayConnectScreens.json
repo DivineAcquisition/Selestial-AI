@@ -249,6 +249,7 @@
     {
      "bank": null,
      "cleanerId": "000000000000000000010011cleaners",
+     "firstThisMonth": true,
      "name": "Ana Lopez",
      "next": "They do it from Pay on their own Selestial link.",
      "ready": false,
@@ -257,6 +258,7 @@
     {
      "bank": null,
      "cleanerId": "000000000000000000010020cleaners",
+     "firstThisMonth": true,
      "name": "Ben Ortiz",
      "next": "They do it from Pay on their own Selestial link.",
      "ready": false,
@@ -287,7 +289,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "66d43d39858486f925fc4b94",
+    "bindsTo": "e1c23b61d9d6d6d1f5255438",
     "charge": null,
     "currency": "USD",
     "excluded": [],
@@ -365,7 +367,7 @@
     }
    },
    "later": {
-    "bindsTo": "52a401d8f4a955d5110b7ab9",
+    "bindsTo": "13cad863eeb267a35085bc05",
     "charge": null,
     "currency": "USD",
     "excluded": [],
@@ -983,6 +985,7 @@
     {
      "bank": null,
      "cleanerId": "000000000000000000010147cleaners",
+     "firstThisMonth": true,
      "name": "Jo Park",
      "next": "They do it from Pay on their own Selestial link.",
      "ready": false,
@@ -991,6 +994,7 @@
     {
      "bank": "Bank ending 1111",
      "cleanerId": "000000000000000000010011cleaners",
+     "firstThisMonth": true,
      "name": "Ana Lopez",
      "next": null,
      "ready": true,
@@ -999,6 +1003,7 @@
     {
      "bank": "Bank ending 2222",
      "cleanerId": "000000000000000000010020cleaners",
+     "firstThisMonth": true,
      "name": "Ben Ortiz",
      "next": null,
      "ready": true,
@@ -1007,6 +1012,7 @@
     {
      "bank": "Bank ending 4444",
      "cleanerId": "000000000000000000010123cleaners",
+     "firstThisMonth": true,
      "name": "Mia Kerr",
      "next": null,
      "ready": true,
@@ -1015,6 +1021,7 @@
     {
      "bank": "Bank ending 3333",
      "cleanerId": "000000000000000000010073cleaners",
+     "firstThisMonth": true,
      "name": "Rosa Mendez",
      "next": null,
      "ready": true,
@@ -1045,16 +1052,17 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "32e0b572912405a0aeff322c",
+    "bindsTo": "a64876b52828473d0955c384",
     "charge": {
      "bank": "CHASE",
-     "cents": 118600,
+     "cents": 119795,
      "clearsOn": "2027-03-15",
      "dueCents": 0,
      "feeCents": 600,
      "last4": "6789",
      "onWords": "Tue, Mar 9, 2027, 9:00 AM CST",
      "payCents": 118000,
+     "payoutCents": 1195,
      "paysOn": "2027-03-17"
     },
     "currency": "USD",
@@ -1067,7 +1075,7 @@
     },
     "lines": [
      "$1,180.00 to 4 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,186.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $1,180.00 for these contractors, paid after it clears, and $6.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,197.95 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $1,180.00 for these contractors, paid after it clears, and $17.95 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -1190,16 +1198,17 @@
     }
    },
    "later": {
-    "bindsTo": "254a2c18c8e62ae40ab7659b",
+    "bindsTo": "c454b2fe0887a1a6dc5cba5f",
     "charge": {
      "bank": "CHASE",
-     "cents": 118600,
+     "cents": 119795,
      "clearsOn": "2027-03-18",
      "dueCents": 0,
      "feeCents": 600,
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
      "payCents": 118000,
+     "payoutCents": 1195,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -1212,7 +1221,7 @@
     },
     "lines": [
      "$1,180.00 to 4 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,186.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $1,180.00 for these contractors, paid after it clears, and $6.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,197.95 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $1,180.00 for these contractors, paid after it clears, and $17.95 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -1693,14 +1702,14 @@
       {
        "adjustmentCents": 0,
        "approvedAt": 1804604400003,
-       "baseCents": 12000,
-       "basis": "50% of the $240.00 job price",
-       "bind": "000000000000000000010178earnings:payment_started:12000:0:0",
+       "baseCents": 17000,
+       "basis": "50% of the $340.00 job price",
+       "bind": "000000000000000000010174earnings:payment_started:17000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010178earnings",
+       "earningId": "000000000000000000010174earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010089jobs",
+       "jobId": "0000000000000000000000010115jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -1708,7 +1717,7 @@
        "state": "in_flight",
        "status": "payment_started",
        "tipCents": 0,
-       "totalCents": 12000,
+       "totalCents": 17000,
        "why": "Payment started; it counts as paid only once you confirm it arrived."
       },
       {
@@ -1735,14 +1744,14 @@
       {
        "adjustmentCents": 0,
        "approvedAt": 1804604400003,
-       "baseCents": 17000,
-       "basis": "50% of the $340.00 job price",
-       "bind": "000000000000000000010174earnings:payment_started:17000:0:0",
+       "baseCents": 12000,
+       "basis": "50% of the $240.00 job price",
+       "bind": "000000000000000000010178earnings:payment_started:12000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010174earnings",
+       "earningId": "000000000000000000010178earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010115jobs",
+       "jobId": "0000000000000000000000010089jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -1750,7 +1759,7 @@
        "state": "in_flight",
        "status": "payment_started",
        "tipCents": 0,
-       "totalCents": 17000,
+       "totalCents": 12000,
        "why": "Payment started; it counts as paid only once you confirm it arrived."
       }
      ],
@@ -1939,6 +1948,7 @@
     {
      "bank": null,
      "cleanerId": "000000000000000000010147cleaners",
+     "firstThisMonth": true,
      "name": "Jo Park",
      "next": "They do it from Pay on their own Selestial link.",
      "ready": false,
@@ -1947,6 +1957,7 @@
     {
      "bank": "Bank ending 1111",
      "cleanerId": "000000000000000000010011cleaners",
+     "firstThisMonth": false,
      "name": "Ana Lopez",
      "next": null,
      "ready": true,
@@ -1955,6 +1966,7 @@
     {
      "bank": "Bank ending 2222",
      "cleanerId": "000000000000000000010020cleaners",
+     "firstThisMonth": false,
      "name": "Ben Ortiz",
      "next": null,
      "ready": true,
@@ -1963,6 +1975,7 @@
     {
      "bank": "Bank ending 4444",
      "cleanerId": "000000000000000000010123cleaners",
+     "firstThisMonth": false,
      "name": "Mia Kerr",
      "next": null,
      "ready": true,
@@ -1971,6 +1984,7 @@
     {
      "bank": "Bank ending 3333",
      "cleanerId": "000000000000000000010073cleaners",
+     "firstThisMonth": false,
      "name": "Rosa Mendez",
      "next": null,
      "ready": true,
@@ -2118,15 +2132,15 @@
      "canCancel": true,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 118600,
-      "feeCents": 600,
+      "cents": 119795,
+      "feeCents": 1795,
       "payFrom": null,
       "steps": [
        {
         "at": 1804604400005,
         "done": true,
         "id": "charged",
-        "label": "$1,186.00 charged",
+        "label": "$1,197.95 charged",
         "words": null
        },
        {
@@ -2150,7 +2164,7 @@
      "shortfallCents": null,
      "stage": "collecting",
      "startedAt": 1804604400005,
-     "words": "$1,186.00 is on its way from your bank. This usually takes about 4 business days."
+     "words": "$1,197.95 is on its way from your bank. This usually takes about 4 business days."
     },
     "scheduledFor": 1804604400003,
     "scheduledWords": "Tue, Mar 9, 2027, 9:00 AM CST",
@@ -2173,7 +2187,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "21f0c50df056000446729e3c",
+    "bindsTo": "a9f20def9e35a7bc88461067",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
@@ -2183,6 +2197,7 @@
      "last4": "6789",
      "onWords": "Tue, Mar 9, 2027, 9:00 AM CST",
      "payCents": 0,
+     "payoutCents": 0,
      "paysOn": "2027-03-17"
     },
     "currency": "USD",
@@ -2236,7 +2251,7 @@
     }
    },
    "later": {
-    "bindsTo": "1807e1bc04fbf6bdcfbaba89",
+    "bindsTo": "ea72ccc08621925e319cbf0f",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
@@ -2246,6 +2261,7 @@
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
      "payCents": 0,
+     "payoutCents": 0,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -2575,14 +2591,14 @@
       {
        "adjustmentCents": 0,
        "approvedAt": 1804604400003,
-       "baseCents": 12000,
-       "basis": "50% of the $240.00 job price",
-       "bind": "000000000000000000010178earnings:payment_started:12000:0:0",
+       "baseCents": 17000,
+       "basis": "50% of the $340.00 job price",
+       "bind": "000000000000000000010174earnings:payment_started:17000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010178earnings",
+       "earningId": "000000000000000000010174earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010089jobs",
+       "jobId": "0000000000000000000000010115jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -2590,7 +2606,7 @@
        "state": "in_flight",
        "status": "payment_started",
        "tipCents": 0,
-       "totalCents": 12000,
+       "totalCents": 17000,
        "why": "Payment started; it counts as paid only once you confirm it arrived."
       },
       {
@@ -2617,14 +2633,14 @@
       {
        "adjustmentCents": 0,
        "approvedAt": 1804604400003,
-       "baseCents": 17000,
-       "basis": "50% of the $340.00 job price",
-       "bind": "000000000000000000010174earnings:payment_started:17000:0:0",
+       "baseCents": 12000,
+       "basis": "50% of the $240.00 job price",
+       "bind": "000000000000000000010178earnings:payment_started:12000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010174earnings",
+       "earningId": "000000000000000000010178earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010115jobs",
+       "jobId": "0000000000000000000000010089jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -2632,7 +2648,7 @@
        "state": "in_flight",
        "status": "payment_started",
        "tipCents": 0,
-       "totalCents": 17000,
+       "totalCents": 12000,
        "why": "Payment started; it counts as paid only once you confirm it arrived."
       }
      ],
@@ -2821,6 +2837,7 @@
     {
      "bank": null,
      "cleanerId": "000000000000000000010147cleaners",
+     "firstThisMonth": true,
      "name": "Jo Park",
      "next": "They do it from Pay on their own Selestial link.",
      "ready": false,
@@ -2829,6 +2846,7 @@
     {
      "bank": "Bank ending 1111",
      "cleanerId": "000000000000000000010011cleaners",
+     "firstThisMonth": false,
      "name": "Ana Lopez",
      "next": null,
      "ready": true,
@@ -2837,6 +2855,7 @@
     {
      "bank": "Bank ending 2222",
      "cleanerId": "000000000000000000010020cleaners",
+     "firstThisMonth": false,
      "name": "Ben Ortiz",
      "next": null,
      "ready": true,
@@ -2845,6 +2864,7 @@
     {
      "bank": "Bank ending 4444",
      "cleanerId": "000000000000000000010123cleaners",
+     "firstThisMonth": false,
      "name": "Mia Kerr",
      "next": null,
      "ready": true,
@@ -2853,6 +2873,7 @@
     {
      "bank": "Bank ending 3333",
      "cleanerId": "000000000000000000010073cleaners",
+     "firstThisMonth": false,
      "name": "Rosa Mendez",
      "next": null,
      "ready": true,
@@ -3000,15 +3021,15 @@
      "canCancel": true,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 118600,
-      "feeCents": 600,
+      "cents": 119795,
+      "feeCents": 1795,
       "payFrom": 1804773600000,
       "steps": [
        {
         "at": 1804604400005,
         "done": true,
         "id": "charged",
-        "label": "$1,186.00 charged",
+        "label": "$1,197.95 charged",
         "words": null
        },
        {
@@ -3055,7 +3076,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "de34bfaae112fe32f481ed45",
+    "bindsTo": "869fc19be118b707b4451892",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
@@ -3065,6 +3086,7 @@
      "last4": "6789",
      "onWords": "Tue, Mar 9, 2027, 9:01 AM CST",
      "payCents": 0,
+     "payoutCents": 0,
      "paysOn": "2027-03-17"
     },
     "currency": "USD",
@@ -3118,7 +3140,7 @@
     }
    },
    "later": {
-    "bindsTo": "1807e1bc04fbf6bdcfbaba89",
+    "bindsTo": "ea72ccc08621925e319cbf0f",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
@@ -3128,6 +3150,7 @@
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
      "payCents": 0,
+     "payoutCents": 0,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -3407,14 +3430,14 @@
       {
        "adjustmentCents": 0,
        "approvedAt": 1804604400003,
-       "baseCents": 12000,
-       "basis": "50% of the $240.00 job price",
-       "bind": "000000000000000000010178earnings:payment_started:12000:0:0",
+       "baseCents": 17000,
+       "basis": "50% of the $340.00 job price",
+       "bind": "000000000000000000010174earnings:payment_started:17000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010178earnings",
+       "earningId": "000000000000000000010174earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010089jobs",
+       "jobId": "0000000000000000000000010115jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -3422,7 +3445,7 @@
        "state": "in_flight",
        "status": "payment_started",
        "tipCents": 0,
-       "totalCents": 12000,
+       "totalCents": 17000,
        "why": "Payment started; it counts as paid only once you confirm it arrived."
       },
       {
@@ -3449,14 +3472,14 @@
       {
        "adjustmentCents": 0,
        "approvedAt": 1804604400003,
-       "baseCents": 17000,
-       "basis": "50% of the $340.00 job price",
-       "bind": "000000000000000000010174earnings:payment_started:17000:0:0",
+       "baseCents": 12000,
+       "basis": "50% of the $240.00 job price",
+       "bind": "000000000000000000010178earnings:payment_started:12000:0:0",
        "completed": true,
        "date": "2027-03-02",
-       "earningId": "000000000000000000010174earnings",
+       "earningId": "000000000000000000010178earnings",
        "inPeriod": true,
-       "jobId": "0000000000000000000000010115jobs",
+       "jobId": "0000000000000000000000010089jobs",
        "lateTipCents": 0,
        "minutes": 120,
        "owedCents": 0,
@@ -3464,7 +3487,7 @@
        "state": "in_flight",
        "status": "payment_started",
        "tipCents": 0,
-       "totalCents": 17000,
+       "totalCents": 12000,
        "why": "Payment started; it counts as paid only once you confirm it arrived."
       }
      ],
@@ -3719,6 +3742,7 @@
     {
      "bank": null,
      "cleanerId": "000000000000000000010147cleaners",
+     "firstThisMonth": true,
      "name": "Jo Park",
      "next": "They do it from Pay on their own Selestial link.",
      "ready": false,
@@ -3727,6 +3751,7 @@
     {
      "bank": "Bank ending 1111",
      "cleanerId": "000000000000000000010011cleaners",
+     "firstThisMonth": false,
      "name": "Ana Lopez",
      "next": null,
      "ready": true,
@@ -3735,6 +3760,7 @@
     {
      "bank": "Bank ending 2222",
      "cleanerId": "000000000000000000010020cleaners",
+     "firstThisMonth": false,
      "name": "Ben Ortiz",
      "next": null,
      "ready": true,
@@ -3743,6 +3769,7 @@
     {
      "bank": "Bank ending 4444",
      "cleanerId": "000000000000000000010123cleaners",
+     "firstThisMonth": false,
      "name": "Mia Kerr",
      "next": null,
      "ready": true,
@@ -3751,6 +3778,7 @@
     {
      "bank": "Bank ending 3333",
      "cleanerId": "000000000000000000010073cleaners",
+     "firstThisMonth": false,
      "name": "Rosa Mendez",
      "next": null,
      "ready": true,
@@ -3933,15 +3961,15 @@
      "canCancel": false,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 118600,
-      "feeCents": 600,
+      "cents": 119795,
+      "feeCents": 1795,
       "payFrom": 1804773600000,
       "steps": [
        {
         "at": 1804604400005,
         "done": true,
         "id": "charged",
-        "label": "$1,186.00 charged",
+        "label": "$1,197.95 charged",
         "words": null
        },
        {
@@ -3995,7 +4023,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "0ed33316189f7ba5fe7fea69",
+    "bindsTo": "c454d543b9bb6271c58ea1fb",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
@@ -4005,6 +4033,7 @@
      "last4": "6789",
      "onWords": "Thu, Mar 11, 2027, 8:01 AM CST",
      "payCents": 0,
+     "payoutCents": 0,
      "paysOn": "2027-03-19"
     },
     "currency": "USD",
@@ -4058,7 +4087,7 @@
     }
    },
    "later": {
-    "bindsTo": "1807e1bc04fbf6bdcfbaba89",
+    "bindsTo": "ea72ccc08621925e319cbf0f",
     "charge": {
      "bank": "CHASE",
      "cents": 0,
@@ -4068,6 +4097,7 @@
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
      "payCents": 0,
+     "payoutCents": 0,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -4424,6 +4454,7 @@
     {
      "bank": "Bank ending 1111",
      "cleanerId": "000000000000000000010011cleaners",
+     "firstThisMonth": true,
      "name": "Ana Lopez",
      "next": null,
      "ready": true,
@@ -4432,6 +4463,7 @@
     {
      "bank": "Bank ending 2222",
      "cleanerId": "000000000000000000010020cleaners",
+     "firstThisMonth": true,
      "name": "Ben Ortiz",
      "next": null,
      "ready": true,
@@ -4533,15 +4565,15 @@
      "canCancel": false,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 58580,
-      "feeCents": 580,
+      "cents": 59175,
+      "feeCents": 1175,
       "payFrom": null,
       "steps": [
        {
         "at": 1804773660006,
         "done": true,
         "id": "charged",
-        "label": "$585.80 charged",
+        "label": "$591.75 charged",
         "words": null
        },
        {
@@ -4581,16 +4613,17 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "998de26d0928db501e675a44",
+    "bindsTo": "928cc5af5342749f99503846",
     "charge": {
      "bank": "CHASE",
-     "cents": 58980,
+     "cents": 59575,
      "clearsOn": "2027-03-17",
      "dueCents": 400,
      "feeCents": 580,
      "last4": "6789",
      "onWords": "Thu, Mar 11, 2027, 8:11 AM CST",
      "payCents": 58000,
+     "payoutCents": 595,
      "paysOn": "2027-03-19"
     },
     "currency": "USD",
@@ -4603,7 +4636,7 @@
     },
     "lines": [
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $589.80 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11: $580.00 for these contractors, paid after it clears, and $9.80 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $595.75 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11: $580.00 for these contractors, paid after it clears, and $15.75 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -4662,16 +4695,17 @@
     }
    },
    "later": {
-    "bindsTo": "6746b12373008e28c3455716",
+    "bindsTo": "4eedf77a39828e8e55054155",
     "charge": {
      "bank": "CHASE",
-     "cents": 58980,
+     "cents": 59575,
      "clearsOn": "2027-03-18",
      "dueCents": 400,
      "feeCents": 580,
      "last4": "6789",
      "onWords": "Fri, Mar 12, 2027, 9:00 AM CST",
      "payCents": 58000,
+     "payoutCents": 595,
      "paysOn": "2027-03-22"
     },
     "currency": "USD",
@@ -4684,7 +4718,7 @@
     },
     "lines": [
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
-     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $589.80 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $580.00 for these contractors, paid after it clears, and $9.80 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
+     "Test money only: nothing real is charged or paid. I authorize Selestial to charge $595.75 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $580.00 for these contractors, paid after it clears, and $15.75 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
     "plan": null,
     "recipients": [
@@ -5079,13 +5113,14 @@
     "code": "bank_owed",
     "next": "Contact Selestial Support to settle it. Your contractors keep their pay, and no new run can start until it's settled.",
     "ok": false,
-    "owedCents": 60080,
+    "owedCents": 60675,
     "words": "Your bank took back the money for an earlier pay run after your contractors were paid."
    },
    "contractors": [
     {
      "bank": "Bank ending 1111",
      "cleanerId": "000000000000000000010011cleaners",
+     "firstThisMonth": false,
      "name": "Ana Lopez",
      "next": null,
      "ready": true,
@@ -5094,6 +5129,7 @@
     {
      "bank": "Bank ending 2222",
      "cleanerId": "000000000000000000010020cleaners",
+     "firstThisMonth": false,
      "name": "Ben Ortiz",
      "next": null,
      "ready": true,
@@ -5205,15 +5241,15 @@
      "canCancel": false,
      "collection": {
       "bank": "CHASE ending 6789",
-      "cents": 58580,
-      "feeCents": 580,
+      "cents": 59175,
+      "feeCents": 1175,
       "payFrom": 1805115600000,
       "steps": [
        {
         "at": 1804774260012,
         "done": true,
         "id": "charged",
-        "label": "$585.80 charged",
+        "label": "$591.75 charged",
         "words": null
        },
        {
@@ -5260,7 +5296,7 @@
   },
   "previews": {
    "now": {
-    "bindsTo": "ca461f68b44ce9fe2d7d97a6",
+    "bindsTo": "ac9acb2420592348ec81f0c3",
     "charge": null,
     "currency": "USD",
     "excluded": [
@@ -5318,7 +5354,7 @@
     }
    },
    "later": {
-    "bindsTo": "ff960b5b6dac4fc4732a3e16",
+    "bindsTo": "0bea392e1a621ecd4eb5dff6",
     "charge": null,
     "currency": "USD",
     "excluded": [

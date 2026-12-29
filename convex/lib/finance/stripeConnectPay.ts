@@ -151,13 +151,14 @@ export async function chosenBank(input: { company: string; customer: string; ses
 
 /**
  * One Stripe account for one contractor at one company. Stripe collects who they are, their bank and their tax details.
- * `fees` and `losses` make Stripe itself answer for the account: it charges no Connect fees for it, and a loss on it isn't
- * Selestial's (docs.stripe.com/connect/direct-charges-fee-payer-behavior). Neither can be changed afterwards.
+ * Selestial answers for the account's fees and losses. Stripe says to set it up this way whenever the charge is made on the
+ * platform and the money transferred on (docs.stripe.com/connect/integration-recommendations): anything else is ignored or
+ * refused. Neither can be changed afterwards. Nothing is ever taken out of these accounts, which is what would make a loss.
  */
 export async function createPayee(input: { company: string; cleaner: string; email?: string }): Promise<string> {
   const a = await call<{ id?: unknown }>("POST", "accounts", {
     country: "US", email: input.email,
-    controller: { stripe_dashboard: { type: "express" }, fees: { payer: "account" }, losses: { payments: "stripe" }, requirement_collection: "stripe" },
+    controller: { stripe_dashboard: { type: "express" }, fees: { payer: "application" }, losses: { payments: "application" }, requirement_collection: "stripe" },
     capabilities: { transfers: { requested: true } },
     metadata: { selestial_company: input.company, selestial_cleaner: input.cleaner },
   }, `cpay_payee_${input.company}_${input.cleaner}`);
