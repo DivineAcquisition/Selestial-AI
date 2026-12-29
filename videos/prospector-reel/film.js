@@ -1,7 +1,7 @@
-/* Prospector, explained by the owner: a 69 s vertical reel. 1080x1920, times in seconds of the cut (words.js has every word's).
+/* Prospector, explained by the owner: a 67 s vertical reel. 1080x1920, times in seconds of the cut (words.js has every word's).
    The screens, the map and the drawn buildings are the live product's (capture/). Prospector finds businesses inside
-   the service area, writes from the company's own mailbox after the owner approves the first email, and hands replies to Sales. The two scenes
-   about new buildings and people already looking are drawn, not screens, and say "Coming soon": the product does not do them yet. */
+   the service area, writes from the company's own mailbox after the owner approves the first email, and hands replies to Sales. What its watches find
+   on their own (docs/prospector/07-watches.md) is the Spotted screen's own rows. Times are the first cut's; retime.js has the cut in use. */
 const DURATION = 69;
 const O = { parent: over.el }, M = { parent: mid0 }, BUBBLE = box(405, 1068, 270, 270, 135), small = { s: .47, x: 300, y: 850 };
 Object.assign(REEL, { room: (t) => t < 10 || (t > 14.3 && t < 45.64) || (t > 50.7 && t < 59.8), me: (t) => t < 59.8, dark: (t) => t > 32.95 && t < 44.84 });
@@ -11,10 +11,11 @@ const map = piece("map-2", (d) => { let e = $$("*", d).find((x) => x.textContent
 const found = piece("map-2", (d) => T(d, "Shows where it found it", "li"), { w: 440, h: 6000, z: 2.08, r: 28, ...O }), pace = piece("compose", (d) => $$("ul", d).find((u) => /a day/.test(u.textContent)), { w: 440, h: 1900, z: 1.86, r: 22, ...O });
 const write1 = appWindow(["compose"], 440, 1900, over.el, { fx: 220, fy: 278, z: 1.95, ax: CX, ay: 640 }, { cx: 0, cy: 66, cw: 440, ch: 412 });
 const hero = piece("replies", (d) => T(d, "3 people wrote back", "section"), { w: 440, h: 1900, z: 1.86, r: 28, ...O }), rows = piece("replies", (d) => { let e = T(d, "“Can you come Thursday"); while (!/Not right now/.test(e.textContent)) e = e.parentElement; while (e.offsetWidth < 410) e = e.parentElement; return e; }, { w: 440, h: 1900, z: 1.86, r: 28, ...O });
+const spot = (name, crop) => piece("spotted", (d) => T(d, name, "li"), { w: 440, h: 1900, z: 2.0, r: 22, crop, ...O }), opened = spot("Northside Strength", 91), bid = spot("Cedar County", 91);
 const agent = (who, y, name, sub, extra = "") => { const e = add(`<div class="who" style="top:${y}px"><img src="${av(who)}"><div><b>${name}</b>${sub}</div>${extra}</div>`, over.el); e.style.left = CX - e.offsetWidth / 2 + "px"; return e; };
 
 window.FAST = [[2.8, 3.8], [4.2, 5.4], [7.5, 9.8], [10.3, 15.4], [19.3, 20.2], [26.2, 26.9], [27.6, 29.2], [31.1, 33.6], [36.6, 38.8], [40.9, 42.6], [44.5, 45.8], [47.8, 52], [53, 54.6], [57.3, 57.9], [58.9, 59.9], [60.2, 60.7], [61.2, 61.8], [62.8, 64], [66.4, 67.4]];
-window.DURATION = DURATION;
+window.DURATION = line(REEL.retime, DURATION, 0, 1); window.FAST = window.FAST.map((f) => f.map((t) => line(REEL.retime, t, 0, 1)));
 window.ready = Promise.all([document.fonts.load("600 20px Geist"), document.fonts.load("500 20px Geist"), ...loading]).then(() => { scenes(); return Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); }).then(() => window.seek(0));
 /** Mail leaving from behind him, from a to b seconds. */
 function mail(a, b, n, seed = 0) { for (let i = 0; i < n; i++) { const t = a + (b - a) * i / n, side = i % 2 ? 1 : -1, k = ((i + seed) * 37) % 100 / 100, e = add(`<div class="env" style="left:${CX - 66}px;top:880px">${icon("envelope-simple")}</div>`, mid0); set(e, { o: 0, x: 0, y: 0, s: .4, r: 0 }); to(e, t, .06, { o: 1 }, "linear"); to(e, t, 1.25, { x: side * (250 + 380 * k), r: side * (14 + 40 * k), s: 1 }, "out"); to(e, t, 1.25, { y: -760 - 420 * (1 - k) }, "soft"); to(e, t + 1.05, .2, { o: 0 }, "linear"); } }
@@ -74,9 +75,7 @@ to(me, 32.25, .8, { ...BUBBLE, ...small }, "glide");
   const d = write1.doc("compose"), b = $$("*", d).filter((e) => /^(Hi Avery|I'm getting in touch|Would it help)/.test(e.textContent.trim()) && !e.children.length); if (b.length) b.forEach((e, i) => write(e, s + .55 + i * .5, .5)); const cta = T(d, "Schedule a walkthrough"), cb = cta.closest("a,span,div,p"); set(cb, { s: 1 }); to(cb, word("behalf") - .25, .12, { s: 1.05 }, "out"); to(cb, word("behalf") - .13, .4, { s: 1 }, "pop");
 }
 
-/* ---------- 36.7–41.1 s: buildings on their way up (drawn: coming soon) ---------- */
-/** "Coming soon", for what the product does not do yet. */
-function soon(a, b, y, parent = over.el) { const e = add(`<div class="soon" style="top:${y}px">Coming soon to Prospector</div>`, parent); set(e, { o: 0, y: -30, s: .8 }); to(e, a, .1, { o: 1 }, "linear"); to(e, a, .5, { y: 0, s: 1 }, "pop"); to(e, b, .25, { o: 0, y: -40 }, "in"); }
+/* ---------- 36.7–41.1 s: buildings on their way up  ---------- */
 {
   const a = 36.86, z = 41.05, site = add(`<div class="up" style="left:0;top:0;width:${W}px;height:${H}px"></div>`, over.el), G = 1016, floors = 6, t0 = word("new") - .1, t1 = word("up", 1) + .3;
   set(site, { o: 0, y: 160, x: 0 }); to(site, a, .1, { o: 1 }, "linear"); to(site, a, .7, { y: 0 }, "expo"); to(site, z, .4, { x: -1150 }, "in"); during(site, a - .05, z + .5);
@@ -86,8 +85,7 @@ function soon(a, b, y, parent = over.el) { const e = add(`<div class="soon" styl
     <img src="art/office.svg" style="position:absolute;left:250px;bottom:${H - G}px;height:600px;opacity:.16"><img id="rise" src="art/office.svg" style="position:absolute;left:250px;bottom:${H - G}px;height:600px">
     <img src="art/shop.svg" style="position:absolute;left:84px;bottom:${H - G}px;height:190px">`;
   const rise = $("#rise", site), hoist = $("#hoist", site); hook((t) => { if (t < a - .1 || t > z + .5) return; const p = clamp((t - t0) / (t1 - t0)) * floors, n = Math.floor(p), f = Ez.out(clamp((p - n) * 1.6)), k = Math.min(1, .2 + .8 * (n + f) / floors); rise.style.clipPath = `inset(${(100 - 100 * k).toFixed(2)}% -10% -10% -10%)`; hoist.setAttribute("transform", `translate(${(620 - 175 * (n >= floors ? 0 : .5 + .5 * Math.sin((p - .25) * 2 * Math.PI))).toFixed(1)} ${n >= floors ? 0 : (30 * Math.sin(p * 2 * Math.PI)).toFixed(1)})`); hoist.style.opacity = clamp((t1 + .5 - t) / .3); });
-  const l = add(`<div class="lab" style="left:396px;top:560px;background:linear-gradient(140deg,#7b4dff,#4a22c4);color:#fff;gap:14px"><span style="font-size:46px;display:flex">${icon("check")}</span>May need cleaning</div>`, site); set(l, { o: 0, s: .4, y: 60 }); to(l, word("cleaning", 3) - .25, .06, { o: 1 }, "linear"); to(l, word("cleaning", 3) - .25, .55, { s: 1, y: 0 }, "pop");
-  soon(a + .25, z - .05, 178);
+  tag(a + .3, z - .1, 180, "Example company, sample data"); opened.el.style.zIndex = 6; show(opened, CX, 860, word("up", 1) + .3, z, { to: "left" });
 }
 
 /* ---------- 44.8–50.7 s: how many a day ---------- */
@@ -99,14 +97,14 @@ to(ink, 44.44, .01, { ...disc(CX, 1226, 0), o: 1 }, "linear"); to(ink, 44.64, .8
   mail(word("24", 1) - .2, 49.54, 20, 3); tag(a + .3, 50.44, 1470, "First emails and follow-ups together", 0); $$(".tag", over.el).at(-1).style.cssText += ";font-size:34px;color:#fff;text-shadow:0 2px 12px rgba(8,2,30,.8)";
 }
 
-/* ---------- 50.7–57.4 s: who is already looking (drawn: coming soon) ---------- */
+/* ---------- 50.7–57.4 s: who is already looking  ---------- */
 to(me, 50.79, .001, { ...FULL, s: 1.0, x: 0, y: 0 }, "linear"); to(ink, 50.79, .001, { o: 0 }, "linear"); to(me, 50.8, 6.6, { s: 1.07, x: -36, y: -30 }, "linear");
 {
   const z = 57.3, side = (n, x, h, label, lx, ly, t, from) => { const e = add(`<img class="bd" src="art/${n}.svg" style="left:${x}px;bottom:${H - 1090}px;height:${h}px">`, mid0), l = add(`<div class="lab" style="left:${lx}px;top:${ly}px">${label}</div>`, mid0); set(e, { o: 0, y: 460, s: .7 }); to(e, t, .06, { o: 1 }, "linear"); to(e, t, .7, { y: 0, s: 1 }, "pop"); set(l, { o: 0, s: .3, y: 60 }); to(l, t + .3, .06, { o: 1 }, "linear"); to(l, t + .3, .5, { s: 1, y: 0 }, "pop"); for (const q of [e, l]) { to(q, z, .3, { x: from * 600 }, "in"); to(q, z + .3, .01, { o: 0 }, "linear"); } };
   side("office", 14, 470, "New", 66, 520, word("new", 1) - .1, -1); side("hotel", 730, 470, "Existing", 800, 520, word("existing") - .1, 1);
   const q = "office cleaning near me", f = add(`<div class="find" style="top:300px"><svg viewBox="0 0 24 24" fill="none" stroke="#5a2fdc" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span></span></div>`, mid0), g = word("actively") - .15, span = f.lastElementChild; set(f, { persp: 1800, o: 0, y: -160, rx: 50, s: .85 }); to(f, g, .1, { o: 1 }, "linear"); to(f, g, .65, { y: 0, rx: 0, s: 1 }, "expo"); to(f, z, .3, { y: -500 }, "in"); to(f, z + .3, .01, { o: 0 }, "linear");
   hook((t) => { if (t < g - .1 || t > z + .4) return; const n = Math.round(clamp((t - g - .3) / 1.35) * q.length); if (span.dataset.n !== String(n)) { span.dataset.n = n; span.innerHTML = q.slice(0, n) + '<i style="display:inline-block;width:5px;height:56px;margin-left:5px;background:#5a2fdc;vertical-align:-10px"></i>'; } });
-  soon(51.3, z - .05, 212, mid0);
+  tag(51.3, z - .1, 212, "Example company, sample data", 0, mid0); show(bid, CX, 1200, word("solution") - .1, z - .05, { to: "down" });
 }
 
 /* ---------- 57.6–59 s: his ask ---------- */
