@@ -482,13 +482,20 @@ export const run = internalAction({
         await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: "The model declined this work.", reason: "declined" } });
         return;
       }
+      const cutOff = reply.stop === "max_tokens";
       if (reply.toolCalls.length === 0) {
-        const next = await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "done", words: reply.text || "Finished." } });
+        const next = await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "done", words: `${reply.text || "Finished."}${cutOff ? `\n\n${CUT_OFF}` : ""}` } });
         if (next !== "continue") return;
         continue;
       }
       const results = [];
       for (const call of reply.toolCalls) {
+        // An answer that hit its length limit may have lost the end of an action (a filter, half a message), and what is
+        // left can still read as a whole one. None of it is carried out; the model asks again.
+        if (cutOff) {
+          results.push({ id: call.id, content: JSON.stringify({ status: "not_run", why: "Your answer was cut off at its length limit before this was complete, so nothing was done. Make this call again on its own, with less text around it." }), isError: true });
+          continue;
+        }
         try {
           const answer = await ctx.runMutation(internal.agents.runtime.loop.callTool, { runId: args.runId, call: { id: call.id, name: call.name, input: call.input ?? {} } });
           results.push({ id: call.id, content: answer.content, isError: answer.isError, ...(answer.images?.length ? { images: answer.images.map((storageId) => ({ storageId })) } : {}) });
@@ -505,6 +512,8 @@ export const run = internalAction({
   },
 });
 
+/** Said under an answer that stopped at its length limit, as Company Chat says it, so half an answer never reads as all of it. */
+const CUT_OFF = "This answer reached its length limit and was cut off. Ask me to continue.";
 /** How much of the turn's words a chat is shown while they are written: the newest part. */
 const LIVE_CHARS = 8000;
 /** At most this often, the words written so far are saved for the chat. */

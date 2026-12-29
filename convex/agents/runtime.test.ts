@@ -505,6 +505,33 @@ describe("agent runtime", () => {
       expect(executed).toHaveLength(1);
     });
 
+    it("never carries out an action the model was cut off in the middle of, and lets it ask again", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await s.level("recruiter.reply_inquiry", "execute");
+      mockAgentLLM.script = [
+        { text: "Writing.", toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Hi Maya, thanks for appl" } }], stop: "max_tokens" },
+        { toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Hi Maya, thanks for applying." } }] },
+        { text: "Sent it." },
+      ];
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-1");
+      await settle(s.t);
+      expect(executed).toHaveLength(1);
+      const sent = (await s.steps(queued!.runId)).filter((step) => step.decision === "executed");
+      expect(sent.map((step) => JSON.parse(step.input!).body)).toEqual(["Hi Maya, thanks for applying."]);
+      expect(JSON.stringify(mockAgentLLM.seen[1].messages.at(-1))).toContain("cut off");
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Sent it." });
+    });
+
+    it("says so when an answer reached its length limit", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      mockAgentLLM.script = [{ text: "Here is the first half of a long", stop: "max_tokens" }];
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-2");
+      await settle(s.t);
+      expect((await s.runOf(queued!.runId)).result).toMatch(/first half of a long[\s\S]*reached its length limit/);
+    });
+
     it("stops at the step limit", async () => {
       const s = await setup();
       await s.enable("recruiter");
