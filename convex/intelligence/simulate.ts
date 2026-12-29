@@ -16,7 +16,7 @@ import type { Id } from "../_generated/dataModel";
 import { localParts } from "../lib/availability";
 import type { CleanerSupply, Demand, Supply } from "../lib/booking/capacity";
 import { addLocalDays, startOfLocalDay } from "../lib/time";
-import { forecastAreas, forecastCapacity, forecastSkills, HORIZON_DAYS, judgeCapacity, staffingDays, type AreaDemand, type CapacityFinding } from "./capacity";
+import { forecastAreas, forecastCapacity, forecastSkills, HORIZON_DAYS, judgeCapacity, staffingDays, teamTime, type AreaDemand, type CapacityFinding, type TeamTime } from "./capacity";
 
 export const MAX_EXTRA = 5;
 export const MAX_MOVES = 10;
@@ -110,10 +110,10 @@ export function assessmentFor(supply: Supply, visits: AreaDemand[], finding: Cap
 
 type World = { supply: Supply; visits: AreaDemand[] };
 
-function outcome(world: World, now: number, budget: { left: number }): { finding: CapacityFinding | null; shortMinutes: number } {
+function outcome(world: World, now: number, time: TeamTime, budget: { left: number }): { finding: CapacityFinding | null; shortMinutes: number } {
   budget.left -= 1;
-  const forecast = forecastCapacity(world.supply, now);
-  const finding = judgeCapacity(forecast, { areas: forecastAreas(world.supply, world.visits, now), skills: forecastSkills(world.supply, world.visits, now) });
+  const forecast = forecastCapacity(world.supply, now, HORIZON_DAYS, time);
+  const finding = judgeCapacity(forecast, { areas: forecastAreas(world.supply, world.visits, now, HORIZON_DAYS, time), skills: forecastSkills(world.supply, world.visits, now, HORIZON_DAYS, time) });
   if (!finding || !finding.needsStaffing) return { finding: null, shortMinutes: 0 };
   // Per day, the worst of the team, its areas and its skills: one shortfall seen three ways counts once.
   const worst = new Map<string, number>();
@@ -155,36 +155,44 @@ function sameVisit(a: Demand, b: AreaDemand): boolean {
   return a.holdId === undefined && a.span.startsAt === b.span.startsAt && a.span.endsAt === b.span.endsAt && a.crew === b.crew;
 }
 
-/** Ways out of a shortfall, tried on copies. `visits` are the unaccepted scheduled visits (situations.ts loadAreaDemand). */
-export function simulateCapacity(supply: Supply, visits: AreaDemand[], now: number): Simulation {
+/**
+ * Ways out of a shortfall, tried on copies. `visits` are the unaccepted scheduled visits (situations.ts loadAreaDemand).
+ * A copy keeps the same cleaners and changes only the work, so `time` holds for every one of them.
+ */
+export function simulateCapacity(supply: Supply, visits: AreaDemand[], now: number, time = teamTime(supply.timezone, now)): Simulation {
   const budget = { left: MAX_FORECASTS };
   const base: World = { supply, visits };
-  const start = outcome(base, now, budget);
+  const start = outcome(base, now, time, budget);
   if (!start.finding) return { options: [], assessment: null, forecasts: MAX_FORECASTS - budget.left, capped: false };
-  const dayMinutes = forecastCapacity(supply, now).averageDayMinutes;
+  const dayMinutes = forecastCapacity(supply, now, HORIZON_DAYS, time).averageDayMinutes;
   const options: SimOption[] = [];
   const withExtra = (n: number): World => ({ supply: { ...supply, cleaners: [...supply.cleaners, ...extraCleaners(base, start.finding!, n, now, dayMinutes)] }, visits });
 
-  const one = summary(outcome(withExtra(1), now, budget));
+  const one = summary(outcome(withExtra(1), now, time, budget));
   options.push({ kind: "add_one", label: "One more cleaner on the short days", cleanersAdded: 1, evidenceNeeded: EVIDENCE.add_one, ...one });
 
   if (!one.clears) {
     let found: SimOption | null = null;
     for (let n = 2; n <= MAX_EXTRA && budget.left > 0; n += 1) {
-      const result = summary(outcome(withExtra(n), now, budget));
+      const result = summary(outcome(withExtra(n), now, time, budget));
       if (result.clears) {
         found = { kind: "add_needed", label: `${n} more cleaners on the short days`, cleanersAdded: n, evidenceNeeded: EVIDENCE.add_needed, ...result };
         break;
       }
     }
-    options.push(found ?? { kind: "add_needed", label: `More than ${MAX_EXTRA} cleaners would be needed`, cleanersAdded: MAX_EXTRA, evidenceNeeded: EVIDENCE.add_needed, ...summary(outcome(withExtra(MAX_EXTRA), now, budget)) });
+    options.push(found ?? { kind: "add_needed", label: `More than ${MAX_EXTRA} cleaners would be needed`, cleanersAdded: MAX_EXTRA, evidenceNeeded: EVIDENCE.add_needed, ...summary(outcome(withExtra(MAX_EXTRA), now, time, budget)) });
   }
 
   // Move visits later, one at a time, keeping each move only if it leaves less short and the target day clear.
   let world: World = { supply: { ...supply, demand: [...supply.demand] }, visits: [...visits] };
   let current = start;
   const moves: { from: string; to: string }[] = [];
-  const dayOf = (at: number) => localParts(at, supply.timezone).day;
+  const dayNames = new Map<number, string>();
+  const dayOf = (at: number) => {
+    let day = dayNames.get(at);
+    if (day === undefined) dayNames.set(at, (day = localParts(at, supply.timezone).day));
+    return day;
+  };
   while (moves.length < MAX_MOVES && current.finding && budget.left > 0) {
     const short = new Set(staffingDays(current.finding));
     // The longest unaccepted visit on a short day first: it frees the most.
@@ -198,7 +206,7 @@ export function simulateCapacity(supply: Supply, visits: AreaDemand[], now: numb
         const demand = [...world.supply.demand];
         if (index >= 0) demand.splice(index, 1, { span: to.span, crew: to.crew });
         const next: World = { supply: { ...world.supply, demand }, visits: world.visits.map((v) => (v === visit ? to : v)) };
-        const result = outcome(next, now, budget);
+        const result = outcome(next, now, time, budget);
         const targetShort = result.finding ? staffingDays(result.finding).includes(dayOf(to.span.startsAt)) : false;
         if (result.shortMinutes < current.shortMinutes && !targetShort) {
           world = next;
