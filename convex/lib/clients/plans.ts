@@ -7,6 +7,7 @@
  * Nothing about a plan changes a booked visit silently. Pausing, ending or changing the series lists
  * the visits it would cancel first, and the change names the visits it was shown.
  */
+import { holdPlanVisit } from "../finance/holds";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addDays } from "../agreements/store";
@@ -177,7 +178,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
     const startsAt = instantOn(day, plan.startTime, company.timezone);
     const { durationMinutes: duration, priceCents: price } = await visitTerms(ctx, plan, service, day, isFirst);
     try {
-      await createVisit(
+      const jobId = await createVisit(
         scoped,
         actor,
         {
@@ -193,6 +194,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
         },
         { planId: plan._id, planDate: day, priceSource: "plan" },
       );
+      await holdPlanVisit(ctx, plan, jobId);
       booked += 1;
       isFirst = false;
     } catch (error) {

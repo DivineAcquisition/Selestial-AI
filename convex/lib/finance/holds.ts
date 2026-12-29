@@ -267,6 +267,21 @@ export async function openHold(ctx: MutationCtx, input: { authorization: Doc<"pa
   return holdId;
 }
 
+/**
+ * A later visit of a plan was booked: planned under the permission that named a hold for each visit, if there is one. A visit a
+ * month's fee pays for is never held for, and its invoice is made only when its own hold is due.
+ */
+export async function holdPlanVisit(ctx: MutationCtx, plan: Pick<Doc<"servicePlans">, "_id" | "companyId" | "billing">, jobId: Id<"jobs">): Promise<void> {
+  if (plan.billing?.kind !== "per_visit" || plan.billing.collect !== "card") return;
+  const rows = await ctx.db
+    .query("paymentAuthorizations")
+    .withIndex("by_company_plan", (q) => q.eq("companyId", plan.companyId).eq("scope.planId", plan._id))
+    .take(20);
+  const authorization = rows.find((row) => row.status === "active" && row.hold);
+  const job = authorization ? await ctx.db.get(jobId) : null;
+  if (authorization && job?.priceCents) await openHold(ctx, { authorization, job });
+}
+
 /** The same work at new times, or wanted again: a new revision with tries of its own. Whatever was held before is gone. */
 async function plan(ctx: MutationCtx, hold: Hold, job: Doc<"jobs">, options: { keepRefusal?: boolean } = {}): Promise<void> {
   const now = Date.now();

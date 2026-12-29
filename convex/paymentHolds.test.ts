@@ -55,7 +55,7 @@ describe("T02: $300, $75 today, $225 held, collected once after the review", () 
     await b.to(due(b) + 1000);
     expect(await b.hold()).toMatchObject({ state: "authorized", authorizedCents: 22500, capturableCents: 22500, attempts: 1, captureBefore: expect.any(Number) });
     expect(await moneyOf(b, stripe)).toEqual({ paid: 7500, owed: 22500, atStripe: { taken: 7500, reserved: 22500 } });
-    const ready = await b.c.as.query(api.paymentHolds.forJob, { companyId: b.c.companyId, jobId: b.jobId });
+    const ready = await b.c.as.query(api.visitPayment.forJob, { companyId: b.c.companyId, jobId: b.jobId });
     expect(ready).toMatchObject({ label: "Payment protected", protected: true, needsDecision: false });
 
     // The crew says it is done: that alone collects nothing.
@@ -231,7 +231,7 @@ describe("T06: when the bank says no", () => {
     const got = await b.records();
     expect(got.jobs[0]).toMatchObject({ status: "scheduled" });
     expect(await moneyOf(b, stripe)).toEqual({ paid: 7500, owed: 22500, atStripe: { taken: 7500, reserved: 0 } });
-    expect(await b.c.as.query(api.paymentHolds.forJob, { companyId: b.c.companyId, jobId: b.jobId })).toMatchObject({ label: "Not protected", needsDecision: true });
+    expect(await b.c.as.query(api.visitPayment.forJob, { companyId: b.c.companyId, jobId: b.jobId })).toMatchObject({ label: "Not protected", needsDecision: true });
   });
 
   it("never tries a hard decline again by itself, and holds a new card the customer gives", async () => {
@@ -307,7 +307,7 @@ describe("T08: another amount", () => {
     const preview = await b.c.as.query(api.finance.refundPreview, { companyId: b.c.companyId, paymentId: paid._id, amountCents: 3000, alsoCredit: false });
     await b.c.as.mutation(api.finance.requestRefund, { companyId: b.c.companyId, paymentId: paid._id, amountCents: 3000, reason: "A mistake in the deposit.", alsoCredit: false, bindsTo: preview.bindsTo, clientKey: "refund-extra-0001" });
     await b.soon();
-    expect(await b.c.as.query(api.paymentHolds.forJob, { companyId: b.c.companyId, jobId: b.jobId })).toMatchObject({ protected: false, label: "Partly held" });
+    expect(await b.c.as.query(api.visitPayment.forJob, { companyId: b.c.companyId, jobId: b.jobId })).toMatchObject({ protected: false, label: "Partly held" });
     await b.to(b.startsAt);
     await finishVisit(b);
     await b.soon();

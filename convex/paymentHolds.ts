@@ -11,14 +11,14 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { areaBuilders, companyQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
 import { paymentSettled } from "./financeStripe";
 import { REFUSAL_WORDS, refusalOf, RESERVED } from "./lib/finance/holdRules";
 import { answered, factsOf, holdForInvoice, holdsAllowed, LEASE, letGo, letGoPayment, look, permittedActions, refused, stripped } from "./lib/finance/holds";
-import { invoiceHold, readinessOf } from "./lib/finance/holdStaff";
+import { invoiceHold } from "./lib/finance/holdStaff";
 import { dollars } from "./lib/finance/money";
 import { queueProtectionMessage, addressFor } from "./lib/finance/outbox";
 import { issueProtectLink, protectUrl, revokeProtectLinks } from "./lib/finance/protectLinks";
@@ -380,12 +380,6 @@ export const sweep = internalMutation({
 });
 
 // ── Staff ────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The payment badge for one visit, for anyone in the company who can see the visit. */
-export const forJob = companyQuery({
-  args: { jobId: v.id("jobs") },
-  handler: async (ctx, args) => readinessOf(ctx, await owned(ctx, args.jobId)),
-});
 
 /** Everything about an invoice's hold, for the Owner. */
 export const forInvoice = ownerQuery({

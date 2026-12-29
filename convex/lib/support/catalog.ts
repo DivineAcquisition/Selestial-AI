@@ -152,6 +152,8 @@ export const REDACTED_FIELDS: Record<string, { hide: readonly string[]; mask?: r
   emailInbound: { hide: ["text", "replyText", "html", "subject"], mask: ["from"] },
   emailThreads: { hide: ["subject"], mask: ["counterpart"] },
   financeMessages: { hide: ["body", "subject"] },
+  cardForms: { hide: ["clientSecret"] },
+  protectionLinks: { hide: ["publicId"] },
   salesMessages: { hide: ["body", "subject"] },
   salesActions: { hide: ["body", "subject"] },
   salesFollowUps: { hide: ["preview"] },

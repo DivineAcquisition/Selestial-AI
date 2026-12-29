@@ -1560,6 +1560,7 @@ import type * as textingSetup from "../textingSetup.js";
 import type * as trust from "../trust.js";
 import type * as tutorials from "../tutorials.js";
 import type * as valueReport from "../valueReport.js";
+import type * as visitPayment from "../visitPayment.js";
 import type * as waitlist from "../waitlist.js";
 import type * as workflowRuns from "../workflowRuns.js";
 import type * as workflowStudio from "../workflowStudio.js";
@@ -3135,6 +3136,7 @@ declare const fullApi: ApiFromModules<{
   trust: typeof trust;
   tutorials: typeof tutorials;
   valueReport: typeof valueReport;
+  visitPayment: typeof visitPayment;
   waitlist: typeof waitlist;
   workflowRuns: typeof workflowRuns;
   workflowStudio: typeof workflowStudio;
