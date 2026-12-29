@@ -25,7 +25,7 @@ import { achAlert, refuseImpersonation } from "./lib/finance/achRuns";
 import { stopWords } from "./lib/finance/achWords";
 import { requireFinance } from "./lib/finance/authority";
 import { bankDaysAfter } from "./lib/finance/bankDays";
-import { addFeesDue, bankRow, feesOf, HOLD_BANK_DAYS, payeeRow, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
+import { addFeesDue, bankRow, countMonth, expectedDates, feesOf, HOLD_BANK_DAYS, monthCovered, payeeRow, payoutMonth, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
 import { REFUSED_CENTS, TAKEN_BACK_CENTS } from "./lib/finance/connectFees";
 import { bankIsStopped, bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./lib/finance/connectWords";
 import { AchError } from "./lib/finance/stripeAch";
@@ -57,10 +57,12 @@ export const setup = ownerQuery({
     const bank = usableBank(row, mode);
     const page = row?.mode === mode && row.page && (row.page.expiresAt ?? 0) > args.asOf ? row.page : null;
     const cleaners = (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(500)).filter((c) => c.engagement === "contractor" && c.status !== "ended");
+    const month = payoutMonth(expectedDates(args.asOf).pays);
     const contractors = [];
     for (const cleaner of cleaners) {
-      const payee = usablePayee(cleaner, await payeeRow(ctx, ctx.companyId, cleaner._id), mode);
-      contractors.push({ cleanerId: cleaner._id, name: cleaner.name, ready: payee.ok, bank: payee.ok ? `Bank ending ${payee.last4}` : null, ...(payee.ok ? { words: "Set up by them on Stripe.", next: null } : payeeWords(payee.code)) });
+      const own = await payeeRow(ctx, ctx.companyId, cleaner._id);
+      const payee = usablePayee(cleaner, own, mode);
+      contractors.push({ cleanerId: cleaner._id, name: cleaner.name, ready: payee.ok, /** Their $2 for the month a run now would pay in is still to come. */ firstThisMonth: !(await monthCovered(ctx, own, month, args.asOf)), bank: payee.ok ? `Bank ending ${payee.last4}` : null, ...(payee.ok ? { words: "Set up by them on Stripe.", next: null } : payeeWords(payee.code)) });
     }
     contractors.sort((a, b) => Number(a.ready) - Number(b.ready) || a.name.localeCompare(b.name));
     return {
@@ -647,6 +649,7 @@ export const record = internalMutation({
         if (p.batchId !== batchId || p.provider?.state !== "uncertain") return go(0);
         await ctx.db.patch(p._id, { provider: withState(p, "submitted", { ref: answer.ref, lastCheckedAt: now, achStatus: "In their payout account. Stripe sends it on to their bank." }), updatedAt: now });
         await recordEvent(ctx, { companyId: p.companyId, type: "team_payment.connect_paid", actor: SYSTEM, subject: { table: "teamPayments", id: p._id }, data: { amountCents: p.amountCents, batchId } });
+        await countMonth(ctx, p.companyId, p.cleanerId, batchId, now);
         // The bank took the money back while this one's answer was missing: it did go out, so it is owed too.
         if (c.bounced) await oweMore(ctx, batch, c, p.amountCents);
         return go(0);
