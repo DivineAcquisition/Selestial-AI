@@ -13,12 +13,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { readOnce } from "./lib/readOnce";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
 import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
-import { findings } from "./lib/finance/findings";
+import { findings, type FindingInput } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
@@ -236,14 +237,18 @@ async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: nu
     .order("desc")
     .take(1500);
   const out: Doc<"jobs">[] = [];
+  // The same few contracts cover most of what is left, and one call may only look so many things up.
+  const once = readOnce(ctx);
+  let looked = 0;
   for (const job of jobs) {
-    if (out.length >= 200) break;
+    if (out.length >= 200 || looked >= 600) break;
     if (job.priceCents === undefined || billed.has(job._id)) continue;
     // A correction visit is at no charge to the customer: its price is only the basis the crew is paid from.
     if (job.recovery) continue;
     // Its own invoice, or a monthly plan invoice that lists it: either way it is already billed.
-    if (await paidByFee(ctx, job)) continue;
-    if (!(await liveInvoiceForJob(ctx, job))) out.push(job);
+    looked += 1;
+    if (await paidByFee(once, job)) continue;
+    if (!(await liveInvoiceForJob(once, job))) out.push(job);
   }
   return out;
 }
@@ -258,8 +263,6 @@ export const overview = ownerQuery({
     const range = periodRange(args.period, now, tz);
 
     const invoices = await companyInvoices(ctx, ctx.companyId);
-    const names = await namesFor(ctx, invoices.map((invoice) => invoice.customerId));
-    const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
     const open = invoices.filter((invoice) => invoice.status === "open");
 
     // Money in during the period: payments that succeeded, by the day they arrived.
@@ -311,8 +314,7 @@ export const overview = ownerQuery({
     const upcoming = open
       .filter((invoice) => invoice.dueAt !== undefined && invoice.dueAt >= now && invoice.dueAt <= now + 14 * DAY && amountRequested(invoice) > 0)
       .sort((a, b) => a.dueAt! - b.dueAt!)
-      .slice(0, 6)
-      .map((invoice) => invoiceRow(invoice, name(invoice.customerId), now));
+      .slice(0, 6);
 
     const troubled = (
       await Promise.all(
@@ -350,14 +352,14 @@ export const overview = ownerQuery({
     }
     const teamPay = await teamPayWaiting(ctx, now, range);
     const expenses = await expensesSummary(ctx, now, range);
-    const found = findings({
+    const input = (customerName: FindingInput["customerName"]): FindingInput => ({
       expenses: expenses.findings,
       sentByMessage,
       scheduleDone,
       teamPay: teamPay.findings,
       now,
       invoices,
-      customerName: name,
+      customerName,
       uninvoicedJobs: jobs.map((job) => ({ job, customer: jobNames.get(job.customerId) ?? "Customer", label: jobLabel(job, tz) })),
       troubledPayments: failedStill.filter((p) => !(p.status === "succeeded" && p.source === "square" && !p.dispute)),
       squareExceptions: failedStill.filter((p) => p.status === "succeeded" && p.source === "square" && Boolean(p.problem)),
@@ -366,6 +368,12 @@ export const overview = ownerQuery({
       square: { state: square.state, problem: square.problem, locationProblem: square.locationProblem, openLinksAtLoss: square.openLinksAtLoss },
       money: dollars,
     });
+    // Only the customers the page names are read: one call may look up only so many, and a busy company has thousands.
+    const named = new Set(upcoming.map((invoice) => invoice.customerId));
+    findings(input((id) => (named.add(id), "")));
+    const names = await namesFor(ctx, named);
+    const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
+    const found = findings(input(name));
 
     const events = await ctx.db
       .query("events")
@@ -386,7 +394,7 @@ export const overview = ownerQuery({
         overdue: { cents: overdue.reduce((s, invoice) => s + amountRequested(invoice), 0), count: overdue.length },
       },
       trend,
-      upcoming,
+      upcoming: upcoming.map((invoice) => invoiceRow(invoice, name(invoice.customerId), now)),
       teamPay: teamPay.metric,
       expenses: expenses.metric,
       findings: found,
