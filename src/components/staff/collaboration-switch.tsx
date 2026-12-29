@@ -56,7 +56,7 @@ export function CollaborationSwitch({ companyId }: { companyId: Id<"companies"> 
               {status.enabled ? "On" : "Off"}
             </Badge>
             <span className="text-muted-foreground">
-              {status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Off, as for every company until it is switched on here."}
+              {status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "On, as for every company unless it is switched off here."}
               {status.stopped ? " The Owner has switched it off." : ""}
               {status.paused ? " Paused for every company on this deployment." : ""}
             </span>
@@ -77,7 +77,7 @@ export function CollaborationSwitch({ companyId }: { companyId: Id<"companies"> 
           ) : null}
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Why" className="min-w-56 flex-1">
-              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.enabled ? "What went wrong" : "Why this company, why now"} />
+              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.enabled ? "What went wrong" : "What was fixed"} />
             </Field>
             <Button size="sm" variant={status.enabled ? "destructive-outline" : "outline"} loading={busy} disabled={!note.trim()} onClick={() => change(!status.enabled)}>
               {status.enabled ? "Switch off" : "Switch on"}

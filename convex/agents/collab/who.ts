@@ -27,7 +27,10 @@ export function maySee(reader: Reader, conversation: Pick<Conversation, "company
   return conversation.participants.every((agent) => memberMayUse(reader.member, reader.role, AGENT_AREAS[agent]));
 }
 
-/** Whether this person may act in it: answer, add, pause or cancel. Reading someone else's chat as the Owner doesn't include it. */
+/**
+ * Whether this person may act in it: answer, add, pause or cancel. The Owner may, in work from someone else's chat too, so it
+ * isn't stuck while that person is away. It is said and recorded under the Owner's own name, never the other person's.
+ */
 export function mayTakePart(reader: Reader, conversation: Conversation): boolean {
   if (reader.support || !maySee(reader, conversation)) return false;
   return conversation.audience === "managers" ? isManager(reader.role) : conversation.memberId === reader.member._id || isOwner(reader.role);

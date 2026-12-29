@@ -29,13 +29,7 @@ export async function eraseConversation(ctx: MutationCtx, id: Id<"agentConversat
   }
   for (const row of await requestsOf(ctx, id)) await ctx.db.delete(row._id);
   for (const row of await continuationsOf(ctx, id)) await ctx.db.delete(row._id);
-  for (const table of ["active", "done", "cancelled", "expired"] as const) {
-    const rows = await ctx.db
-      .query("agentSubscriptions")
-      .withIndex("by_conversation", (q) => q.eq("conversationId", id).eq("status", table))
-      .take(200);
-    for (const row of rows) await ctx.db.delete(row._id);
-  }
+  for (const row of await watchesOf(ctx, id)) await ctx.db.delete(row._id);
   const links = await ctx.db
     .query("agentConversationLinks")
     .withIndex("by_conversation", (q) => q.eq("conversationId", id))
@@ -64,9 +58,40 @@ export async function redactAbout(ctx: MutationCtx, companyId: Id<"companies">, 
       .take(1000);
     for (const row of messages) if (!row.redactedAt) await ctx.db.patch(row._id, { text: REMOVED, evidence: undefined, findings: undefined, unknowns: undefined, recommendation: undefined, actions: undefined, check: undefined, redactedAt: now });
     for (const request of await requestsOf(ctx, conversation._id)) await ctx.db.patch(request._id, { question: REMOVED, expected: undefined, constraints: [], closedWhy: undefined, ...(request.missing ? { missing: { ...request.missing, question: REMOVED, reason: "" } } : {}) });
+    // What was being watched for says why, in words that can name them.
+    for (const row of await watchesOf(ctx, conversation._id)) await ctx.db.patch(row._id, { purpose: REMOVED, pending: undefined });
     await ctx.db.patch(conversation._id, { subject: "Removed", preview: REMOVED, ...((await ctx.db.get(conversation._id))?.outcome ? { outcome: REMOVED } : {}) });
   }
+  // A watch on the person's own record that no shared work was opened for: it has nothing left to wait for.
+  for (const row of await companyWatches(ctx, companyId)) if (row.subject === key && row.purpose !== REMOVED) await ctx.db.patch(row._id, { purpose: REMOVED, pending: undefined, ...(row.status === "active" ? { status: "cancelled" as const, endedWhy: "The person's details were erased." } : {}) });
   return links.length;
+}
+
+const WATCH_STATUSES = ["active", "done", "cancelled", "expired"] as const;
+
+async function watchesOf(ctx: MutationCtx, id: Id<"agentConversations">) {
+  const rows = [];
+  for (const status of WATCH_STATUSES)
+    rows.push(
+      ...(await ctx.db
+        .query("agentSubscriptions")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", id).eq("status", status))
+        .take(200)),
+    );
+  return rows;
+}
+
+async function companyWatches(ctx: MutationCtx, companyId: Id<"companies">) {
+  const rows = [];
+  for (const status of WATCH_STATUSES)
+    rows.push(
+      ...(await ctx.db
+        .query("agentSubscriptions")
+        .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+        .order("desc")
+        .take(500)),
+    );
+  return rows;
 }
 
 const MAX_SCRUB = 4000;
@@ -86,7 +111,7 @@ export async function scrubShared(ctx: MutationCtx, companyId: Id<"companies">, 
     .order("desc")
     .take(MAX_SCRUB);
   for (const row of messages) {
-    const before = { text: row.text, evidence: row.evidence, unknowns: row.unknowns, recommendation: row.recommendation, actions: row.actions, check: row.check };
+    const before = { text: row.text, evidence: row.evidence, unknowns: row.unknowns, recommendation: row.recommendation, actions: row.actions, check: row.check, findings: row.findings, outdated: row.outdated };
     const after = deep(before);
     if (JSON.stringify(after) === JSON.stringify(before)) continue;
     await ctx.db.patch(row._id, after);
@@ -105,13 +130,20 @@ export async function scrubShared(ctx: MutationCtx, companyId: Id<"companies">, 
       changed++;
     }
     for (const request of await requestsOf(ctx, row._id)) {
-      const old = { question: request.question, expected: request.expected, constraints: request.constraints, closedWhy: request.closedWhy };
+      const old = { question: request.question, expected: request.expected, constraints: request.constraints, closedWhy: request.closedWhy, missing: request.missing };
       const next = deep(old);
       if (JSON.stringify(next) !== JSON.stringify(old)) {
         await ctx.db.patch(request._id, next);
         changed++;
       }
     }
+  }
+  for (const row of await companyWatches(ctx, companyId)) {
+    const before = { purpose: row.purpose, pending: row.pending, endedWhy: row.endedWhy };
+    const after = deep(before);
+    if (JSON.stringify(after) === JSON.stringify(before)) continue;
+    await ctx.db.patch(row._id, after);
+    changed++;
   }
   return changed;
 }

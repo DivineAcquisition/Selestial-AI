@@ -3,8 +3,8 @@
 An agent can ask another agent, wait for the answer without a model running, and go on with the person's own request in the
 same chat. Before this, `ask_agent` was one-way: it started the other agent's run and nothing brought the answer back.
 
-Off for every company until Selestial staff switch it on ("Turning it on and off"). While it is off, `ask_agent` works
-exactly as before.
+On for every company (the owner's decision of December 29, 2026). Its Owner or Selestial staff can switch it off for one
+("Turning it on and off"); then `ask_agent` works exactly as before.
 
 - [What it looks like](#what-it-looks-like)
 - [Records](#records) · [States](#states) · [The way back](#the-way-back) · [Evidence](#evidence) · [Limits](#limits)
@@ -115,7 +115,10 @@ and the asker is told to leave the decision open. What an agent "did" is read fr
 - A question is **read only**. Allowed: look-ups, the reply, one clarification, asking a further view. Refused, whatever wraps it:
   every tool that writes, sends, schedules, remembers, notifies or proposes, whether or not it has a catalog action.
 - Work to carry out goes under a handoff contract (`mode: "delegate"`): named actions, what counts as done, a deadline.
-- **What the person said not to do** ("don't contact", "don't book") is read from their own words (`restrictions.ts`), never from a
+- **What the person said not to do** ("don't contact", "don't book") is a hard stop on the whole chat, so only a plain instruction sets it: the
+  forbidden thing right after the "don't", with nothing that narrows it. "Don't forget to text Sam" and "don't call before 9" set none; the agent
+  still reads them, and approvals still apply. Their own instruction lifts it, or a "yes, do it" to the agent's own question. It is read from
+  their own words (`restrictions.ts`), never from a
   model's summary, and holds through every question, retry, follow-up and answer until they lift it in their own words.
 - Everything else is as before and is checked again at each step: the person's role and areas, the plan, stops, the action's
   level, limits, consent, quiet hours, and Approvals. A question whose answer changes withdraws what was prepared on it.
@@ -182,8 +185,8 @@ its name isn't shown.
 
 | Switch | Who | Scope |
 |---|---|---|
-| `agentCollabWork.setAvailability` (staff console › the company › Agents working together) | a Selestial admin, with a reason | one company; the rollout. Off by default |
-| Let agents ask each other (Settings › Agents) | the Owner | their company, once rolled out |
+| `agentCollabWork.setAvailability` (staff console › the company › Agents working together) | a Selestial admin, with a reason | one company; Selestial's off switch. On for every company with no settings row, as Objectives are |
+| Let agents ask each other (Settings › Agents) | the Owner | their company |
 | `COLLABORATION_STOPPED=1` | the deployment | every company, at once |
 
 **Off**, at the next step:
@@ -254,7 +257,7 @@ Still to verify, before a customer has it:
 - [ ] After the last fix a real model showed the need for (an answer that comes while the agent is still talking), the same run with a real
       model again. The fix has a test that fails without it; the paid run stopped when the OpenRouter account's credit ran low
 - [ ] The scheduled jobs and reading times on Convex's own hardware. The numbers below are from four shared processors
-- [ ] One internal company for a week, watching the staff numbers above, then a few customers
+- [ ] The first week on for everyone: read the staff numbers above every day. The owner chose this over one internal company first
 
 Not done, on purpose or not yet:
 

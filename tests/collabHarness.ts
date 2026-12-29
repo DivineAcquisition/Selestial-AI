@@ -84,7 +84,8 @@ export async function world(options: { collaboration?: boolean; plan?: string } 
   const { as, companyId } = await company(t, "owner-a", "Harbor Home Cleaning");
   await t.run((ctx) => ctx.db.patch(companyId, { plan: (options.plan ?? "expand") as "expand", timezone: BALTIMORE }));
   const smsNumber = await readyMessaging(t, companyId, "Harbor Home Cleaning");
-  if (options.collaboration !== false) await switchOn(t, companyId);
+  // On, as for every company with no settings row. Off here is Selestial's own switch for one company.
+  if (options.collaboration === false) await withhold(t, companyId);
   const owner = await t.run(async (ctx) => (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first())!);
   const customerId = await as.mutation(api.customers.create, { companyId, name: "Imani Brooks", kind: "home" });
   const propertyId = await as.mutation(api.properties.create, { companyId, customerId, kind: "home", address: { line1: "14 Light St", city: "Baltimore", region: "MD", postalCode: ZIP } });
@@ -144,10 +145,13 @@ export async function switchOn(t: T, companyId: Id<"companies">) {
     else await ctx.db.insert("collaborationSettings", { companyId, enabled: true, stopped: false, onSince: Date.now(), updatedAt: Date.now() });
   });
 }
+/** Selestial's own off switch for one company, for one with no settings row yet. */
+export const withhold = (t: T, companyId: Id<"companies">) => t.run((ctx) => ctx.db.insert("collaborationSettings", { companyId, enabled: false, stopped: false, updatedAt: Date.now() }));
 export async function switchOff(t: T, companyId: Id<"companies">) {
   await t.run(async (ctx) => {
     const row = await ctx.db.query("collaborationSettings").withIndex("by_company", (q) => q.eq("companyId", companyId)).unique();
     if (row) await ctx.db.patch(row._id, { stopped: true, updatedAt: Date.now() });
+    else await ctx.db.insert("collaborationSettings", { companyId, enabled: true, stopped: true, updatedAt: Date.now() });
   });
 }
 

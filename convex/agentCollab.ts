@@ -16,7 +16,7 @@ import { openEvidence, openRef, readable, type OpenEvidence, type OpenRef } from
 import { followsOf, milestonesOf } from "./agents/collab/journeys";
 import { RESTRICTION_WORDS } from "./agents/collab/restrictions";
 import { CONVERSATION_STATUSES, type Holder, type Speaker } from "./agents/collab/schema";
-import { collaborationOff, collaborationSettings } from "./agents/collab/settings";
+import { availableIn, collaborationOff, collaborationSettings } from "./agents/collab/settings";
 import { budgetReason, checkedRef, continuationsOf, keyOf, linksOf, nameOf, requestsOf, type Conversation, type Request } from "./agents/collab/store";
 import { subscriptionsOf } from "./agents/collab/views";
 import { maySee, mayTakePart, type Reader } from "./agents/collab/who";
@@ -103,9 +103,9 @@ export const status = companyQuery({
   args: {},
   handler: async (ctx) => {
     const off = await collaborationOff(ctx, ctx.companyId);
-    const row = await collaborationSettings(ctx, ctx.companyId);
-    const any = off === null || (ctx.member.scope === undefined && (await ctx.db.query("agentConversations").withIndex("by_company_last", (q) => q.eq("companyId", ctx.companyId)).first()) !== null && row?.enabled === true);
-    return { on: off === null, why: off, rolledOut: row?.enabled === true, show: any };
+    const rolledOut = availableIn(await collaborationSettings(ctx, ctx.companyId));
+    const any = off === null || (ctx.member.scope === undefined && (await ctx.db.query("agentConversations").withIndex("by_company_last", (q) => q.eq("companyId", ctx.companyId)).first()) !== null && rolledOut);
+    return { on: off === null, why: off, rolledOut, show: any };
   },
 });
 

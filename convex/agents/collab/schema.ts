@@ -9,7 +9,7 @@
  *   agentConversationMessages  what was said, in order: questions, checks, answers, a person's instructions
  *   agentContinuations         the way back: what waits for which answers, and whether the answer was read
  *   agentSubscriptions         one agent waiting for one kind of change to one record
- *   collaborationSettings      the company's switches. No row: off
+ *   collaborationSettings      the company's switches. No row: on
  *
  * Nothing here is a model's private reasoning, a prompt or a raw tool payload. A handoff that carries real work is still an
  * `agentHandoffs` contract; a request only points at it.
@@ -385,7 +385,7 @@ export const collabTables = {
     .index("by_conversation", ["conversationId", "status"])
     .index("by_status_expires", ["status", "expiresAt"]),
 
-  /** No row: off. `enabled` is the rollout, switched by Selestial staff; `stopped` is the Owner's own off switch. */
+  /** No row: on. `enabled` false is Selestial staff's off switch for one company; `stopped` is the Owner's own. */
   collaborationSettings: defineTable({
     companyId: v.id("companies"),
     enabled: v.boolean(),

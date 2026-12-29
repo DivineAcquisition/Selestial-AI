@@ -25,7 +25,7 @@ export function CollaborationSettings() {
   const settings = useQuery(api.agentCollabWork.settings, role === "office" ? "skip" : { companyId });
   const save = useMutation(api.agentCollabWork.saveSettings);
   const { busy, error, run } = useRun();
-  // Not part of this company's product yet: nothing to choose, so nothing is shown.
+  // Switched off for this company by Selestial: nothing to choose, so nothing is shown.
   if (!settings?.rolledOut) return null;
   const locked = !settings.mayChange;
   const away = settings.agents.filter((row) => !row.ok);

@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { agentIn, calledBefore, collabEnv, DAY, goalOf, HOUR, lastTools, MINUTE, play, requestIn, soon, switchOn, until, world, type Shown, type World } from "../../tests/collabHarness";
+import { agentIn, calledBefore, collabEnv, DAY, goalOf, HOUR, lastTools, MINUTE, play, requestIn, soon, switchOn, until, withhold, world, type Shown, type World } from "../../tests/collabHarness";
 import { careSetup } from "../../tests/careHarness";
 import { flush } from "../../tests/dispatchHarness";
 import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, JOB_START, NOW as MONDAY, start, type T } from "../../tests/harness";
@@ -246,7 +246,7 @@ describe("Care, Quality, Retention and Dispatch: a service recovery", () => {
   /** The crew has reported the visit done and nobody has closed it yet when the customer writes. */
   async function early(options: { off?: boolean; between?: boolean } = {}) {
     const s = await qualitySetup();
-    if (!options.off) await switchOn(s.t, s.companyId);
+    if (options.off) await withhold(s.t, s.companyId);
     await s.publishCompany();
     const visit = await s.submitted({ scope: SCOPE, checklist: [{ label: "Clean the shower", state: "skipped", skipReason: "Not done" }, { label: "Wipe kitchen counters", state: "done" }], after: 3 });
     // A second visit since, so the report could be about either.

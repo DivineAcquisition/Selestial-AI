@@ -2,7 +2,7 @@
  * Whether agents may work together for a company, and how much (docs/agents/collaboration.md, "Turning it on and off").
  *
  *   COLLABORATION_STOPPED=1   the deployment's stop, for every company
- *   enabled                   the rollout, switched by Selestial staff for one company. No row: off
+ *   enabled                   on for every company with no row; Selestial staff can switch one company off
  *   stopped                   the Owner's own off switch, in Settings › Agents
  *
  * Off means nothing new is asked, resumed or passed on. Nothing is deleted: open questions keep their place and say why
@@ -56,12 +56,18 @@ export async function collaborationSettings(ctx: Ctx, companyId: Id<"companies">
     .unique();
 }
 
+/** Whether Selestial has it on for this company: on unless staff switched it off (as Objectives, lib/objectives/schema.ts). */
+export const availableIn = (row: Pick<Doc<"collaborationSettings">, "enabled"> | null): boolean => row?.enabled !== false;
+
+/** Why it is off when staff switched it off for the company. */
+export const NOT_AVAILABLE = "Selestial has switched off agents working together for this company.";
+
 /** Why agents can't work together for this company now, or null. */
 export async function collaborationOff(ctx: Ctx, companyId: Id<"companies">): Promise<string | null> {
   if (collaborationStopped()) return "Selestial has paused agents working together.";
   const row = await collaborationSettings(ctx, companyId);
-  if (row?.enabled !== true) return "Agents working together isn't on for this company yet.";
-  if (row.stopped) return "The Owner has switched off agents working together.";
+  if (!availableIn(row)) return NOT_AVAILABLE;
+  if (row?.stopped) return "The Owner has switched off agents working together.";
   return null;
 }
 

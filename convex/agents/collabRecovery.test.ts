@@ -7,10 +7,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { calledBefore, capacityScene, collabEnv, DAY, goalOf, HOUR, MINUTE, OWNER_ANSWERS, OWNER_ASKS, play, requestIn, soon, switchOff, switchOn, team, until, world, type Shown, type World } from "../../tests/collabHarness";
-import type { T } from "../../tests/harness";
+import { person, type T } from "../../tests/harness";
+import { staffWith } from "../../tests/harness";
 import { billing } from "../../tests/setupBilling";
 import { api, internal } from "../_generated/api";
 import type { MockTurn } from "./runtime/providers/mock";
+import { redactAbout, scrubShared } from "./collab/erase";
 import { enqueueAgentRun } from "./runtime/runs";
 
 const LONG = 60_000;
@@ -121,6 +123,34 @@ describe("when an agent can't answer", () => {
 });
 
 describe("when the record is gone", () => {
+  it("takes a name out of every place shared work keeps words: findings, a missing detail and a watch included", async () => {
+    const s = await world();
+    scene();
+    await s.chat("Room on Friday?");
+    await soon(s.t);
+    const cleanerId = await s.cleaner("Zelda Quill");
+    const [conversation] = await s.conversations();
+    const [request] = await s.requests();
+    const [message] = await s.messages(conversation._id);
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(message._id, { text: "Zelda Quill can go.", findings: [{ metric: "lead", value: "Zelda Quill", support: "suggestion" }] } as never);
+      await ctx.db.patch(request._id, { missing: { messageId: message._id, field: "lead", question: "Is Zelda Quill free?", reason: "Zelda Quill said so." } });
+      for (const conversationId of [conversation._id, undefined]) await ctx.db.insert("agentSubscriptions", { companyId: s.companyId, agent: "dispatch", conversationId, subject: `cleaners:${cleanerId}`, event: "cleaner_ready", purpose: "To book Zelda Quill", recurring: false, restrictions: [], status: "active", seen: [], timesFired: 0, lastEventAt: Date.now(), expiresAt: Date.now() + DAY, createdAt: Date.now(), pending: { count: 1, words: ["Zelda Quill became ready"], dueAt: Date.now() + DAY } });
+    });
+    const everything = () => s.t.run(async (ctx) => JSON.stringify([await ctx.db.query("agentConversationMessages").collect(), await ctx.db.query("agentRequests").collect(), await ctx.db.query("agentConversations").collect(), await ctx.db.query("agentSubscriptions").collect()]));
+    expect((await everything()).match(/Zelda Quill/g)).toHaveLength(8);
+    expect(await s.t.run((ctx) => scrubShared(ctx, s.companyId, (text) => text.replaceAll("Zelda Quill", "Former cleaner")))).toBe(4);
+    const after = await everything();
+    expect(after).not.toContain("Zelda");
+    expect(after.match(/Former cleaner/g)).toHaveLength(8);
+    // Ids are not words: the request still points at its message.
+    expect((await s.requests())[0].missing?.messageId).toBe(message._id);
+    // Erased, a watch on the person ends and says nothing of them.
+    await s.t.run((ctx) => redactAbout(ctx, s.companyId, `cleaners:${cleanerId}`));
+    expect(await everything()).not.toContain("Former cleaner became ready");
+    expect((await s.subscriptions()).map((row) => [row.status, row.purpose])).toEqual([["cancelled", "Removed at the person's request."], ["cancelled", "Removed at the person's request."]]);
+  }, LONG);
+
   it("ends the work and removes its words when the client is erased, and an answer afterwards starts nothing", async () => {
     const s = await world();
     capacityScene(s);
@@ -315,6 +345,46 @@ describe("pausing and switching off", () => {
     await soon(s.t);
     expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
     expect((await s.runs()).filter((run) => run.trigger.name === "agent.reply")).toHaveLength(1);
+  }, LONG);
+
+  it("is on for a company with no settings row, and every switch works from there", async () => {
+    const s = await world();
+    const args = { companyId: s.companyId };
+    const rows = () => s.t.run((ctx) => ctx.db.query("collaborationSettings").collect());
+    const admin = person("staff-ada");
+    await staffWith(s.t, admin, []);
+    const staffAs = s.t.withIdentity(admin);
+    expect(await rows()).toEqual([]);
+    // Everyone reads "no row" the same way: the screens, the Owner's settings and the staff console.
+    expect(await s.as.query(api.agentCollab.status, args)).toEqual({ on: true, why: null, rolledOut: true, show: true });
+    expect(await s.as.query(api.agentCollabWork.settings, args)).toMatchObject({ rolledOut: true, stopped: false, why: null, budgetDollars: 3, notify: "decisions" });
+    expect(await staffAs.query(api.agentCollabWork.staffStatus, args)).toMatchObject({ enabled: true, stopped: false, changedAt: null });
+    // The Owner's switch, though nothing was ever saved for the company.
+    await s.as.mutation(api.agentCollabWork.saveSettings, { ...args, stopped: true });
+    expect(await rows()).toMatchObject([{ enabled: true, stopped: true }]);
+    expect(await s.as.query(api.agentCollab.status, args)).toMatchObject({ on: false, rolledOut: true });
+    await s.as.mutation(api.agentCollabWork.saveSettings, { ...args, stopped: false });
+    expect(await s.as.query(api.agentCollab.status, args)).toMatchObject({ on: true });
+    // Selestial's, which the Owner can't undo.
+    await staffAs.mutation(api.agentCollabWork.setAvailability, { ...args, enabled: false, note: "Something went wrong" });
+    expect(await s.as.query(api.agentCollab.status, args)).toMatchObject({ on: false, rolledOut: false, why: "Selestial has switched off agents working together for this company." });
+    await expect(s.as.mutation(api.agentCollabWork.saveSettings, { ...args, stopped: false })).rejects.toThrow(/switched off/);
+    await staffAs.mutation(api.agentCollabWork.setAvailability, { ...args, enabled: true, note: "Fixed" });
+    expect(await s.as.query(api.agentCollab.status, args)).toMatchObject({ on: true });
+    // One row, however it was changed.
+    expect(await rows()).toHaveLength(1);
+  }, LONG);
+
+  it("starts nothing by itself for a company that already has records when it comes on", async () => {
+    const s = await world();
+    for (let i = 0; i < 30; i++) await s.as.mutation(api.jobs.create, { companyId: s.companyId, customerId: s.customerId, propertyId: s.propertyId, serviceType: "standard", scope: "Clean", startsAt: Date.now() + (i + 3) * DAY, endsAt: Date.now() + (i + 3) * DAY + 2 * HOUR, priceCents: 20000 });
+    await soon(s.t, HOUR);
+    const before = { runs: (await s.runs()).length, tasks: (await s.table("tasks")).length, out: (await s.outbound()).length };
+    await s.sweep();
+    await s.t.mutation(internal.agents.collab.subscriptions.expire, {});
+    await soon(s.t, 2 * HOUR);
+    expect(await s.conversations()).toEqual([]);
+    expect({ runs: (await s.runs()).length, tasks: (await s.table("tasks")).length, out: (await s.outbound()).length }).toEqual(before);
   }, LONG);
 
   it("stops with the deployment's own switch, and passes on nothing that happened while it was off", async () => {

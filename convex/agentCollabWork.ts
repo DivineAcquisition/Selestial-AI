@@ -10,7 +10,7 @@ import { availability } from "./agents/chat/start";
 import { readable } from "./agents/collab/access";
 import { cancelConversation, detailGiven, pauseConversation, resumeConversation, revise } from "./agents/collab/deliver";
 import { OPEN_REQUESTS } from "./agents/collab/schema";
-import { budgetOf, collaborationOff, collaborationSettings, collaborationStopped, ROOT_LIMITS } from "./agents/collab/settings";
+import { availableIn, budgetOf, collaborationOff, collaborationSettings, collaborationStopped, NOT_AVAILABLE, ROOT_LIMITS } from "./agents/collab/settings";
 import { addMessage, budgetReason, continuationsOf, nameOf, refresh, requestsOf, type Conversation } from "./agents/collab/store";
 import { mayTakePart, type Reader } from "./agents/collab/who";
 import { AGENT_AREAS } from "./agents/runtime/person";
@@ -134,14 +134,14 @@ export const settings = companyQuery({
     const row = await collaborationSettings(ctx, ctx.companyId);
     // Which agents can answer now, and why not: paused, switched off, outside the plan or over today's limit.
     const agents: { agent: Agent; name: string; ok: boolean; why: string | null }[] = [];
-    if (row?.enabled)
+    if (availableIn(row))
       for (const agent of AGENTS) {
         if (!memberMayUse(ctx.member, ctx.role, AGENT_AREAS[agent])) continue;
         if (!runtimeOffered(agent)) continue;
         const state = await availability(ctx, ctx, agent);
         agents.push({ agent, name: nameOf(agent), ok: state.ok, why: state.ok ? null : state.why });
       }
-    return { agents, rolledOut: row?.enabled === true, stopped: row?.stopped === true, platformStopped: collaborationStopped(), why: await collaborationOff(ctx, ctx.companyId), budgetDollars: budgetOf(row) / 1_000_000, maxBudgetDollars: ROOT_LIMITS.costMicros / 1_000_000, runs: ROOT_LIMITS.runs, notify: row?.notify ?? "decisions", mayChange: isOwner(ctx.role) };
+    return { agents, rolledOut: availableIn(row), stopped: row?.stopped === true, platformStopped: collaborationStopped(), why: await collaborationOff(ctx, ctx.companyId), budgetDollars: budgetOf(row) / 1_000_000, maxBudgetDollars: ROOT_LIMITS.costMicros / 1_000_000, runs: ROOT_LIMITS.runs, notify: row?.notify ?? "decisions", mayChange: isOwner(ctx.role) };
   },
 });
 
@@ -151,23 +151,26 @@ export const saveSettings = ownerMutation({
   args: { stopped: v.optional(v.boolean()), budgetDollars: v.optional(v.number()), notify: v.optional(v.union(v.literal("decisions"), v.literal("updates"))) },
   handler: async (ctx, args) => {
     const row = await collaborationSettings(ctx, ctx.companyId);
-    if (!row?.enabled) throw userError("Agents working together isn't on for this company yet.", "not_allowed");
+    if (!availableIn(row)) throw userError(NOT_AVAILABLE, "not_allowed");
     const now = Date.now();
     const max = ROOT_LIMITS.costMicros / 1_000_000;
     if (args.budgetDollars !== undefined && !(args.budgetDollars >= 0.1 && args.budgetDollars <= max)) throw userError(`Choose a budget from $0.10 to $${max.toFixed(2)}.`);
-    await ctx.db.patch(row._id, {
-      ...(args.stopped !== undefined ? { stopped: args.stopped, ...(row.stopped && !args.stopped ? { onSince: now } : {}) } : {}),
+    const was = row?.stopped === true;
+    const changed = {
+      ...(args.stopped !== undefined ? { stopped: args.stopped, ...(was && !args.stopped ? { onSince: now } : {}) } : {}),
       ...(args.budgetDollars !== undefined ? { budgetMicros: Math.round(args.budgetDollars * 1_000_000) } : {}),
       ...(args.notify !== undefined ? { notify: args.notify } : {}),
       updatedAt: now,
       updatedBy: ctx.member._id,
-    });
-    if (args.stopped !== undefined && args.stopped !== row.stopped) await recordEvent(ctx, { companyId: ctx.companyId, type: args.stopped ? "agent_collaboration.stopped" : "agent_collaboration.resumed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
+    };
+    if (row) await ctx.db.patch(row._id, changed);
+    else await ctx.db.insert("collaborationSettings", { companyId: ctx.companyId, enabled: true, stopped: false, ...changed });
+    if (args.stopped !== undefined && args.stopped !== was) await recordEvent(ctx, { companyId: ctx.companyId, type: args.stopped ? "agent_collaboration.stopped" : "agent_collaboration.resumed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return null;
   },
 });
 
-/** The rollout, for one company. Staff admins only, with a reason, and recorded in the company's history. */
+/** Staff's off switch for one company. Staff admins only, with a reason, and recorded in the company's history. */
 export const setAvailability = staffMutation({
   args: { companyId: v.id("companies"), enabled: v.boolean(), note: v.optional(v.string()) },
   adminOnly: true,
@@ -177,7 +180,7 @@ export const setAvailability = staffMutation({
     const note = optionalText(args.note, "The note", 300);
     const now = Date.now();
     const row = await collaborationSettings(ctx, args.companyId);
-    const changed = { enabled: args.enabled, updatedAt: now, changedAt: now, changedBy: ctx.staff._id, note, ...(args.enabled && !row?.enabled ? { onSince: now } : {}) };
+    const changed = { enabled: args.enabled, updatedAt: now, changedAt: now, changedBy: ctx.staff._id, note, ...(args.enabled && !availableIn(row) ? { onSince: now } : {}) };
     if (row) await ctx.db.patch(row._id, changed);
     else await ctx.db.insert("collaborationSettings", { companyId: args.companyId, stopped: false, ...changed });
     await recordEvent(ctx, { companyId: company._id, type: args.enabled ? "agent_collaboration.enabled" : "agent_collaboration.disabled", actor: { kind: "system" }, subject: { table: "companies", id: company._id }, data: { by: ctx.staff._id, ...(note ? { note } : {}) } });
@@ -234,7 +237,7 @@ export const staffStatus = staffQuery({
       .withIndex("by_company_status", (q) => q.eq("companyId", args.companyId).eq("status", "active"))
       .take(101);
     return {
-      enabled: row?.enabled === true,
+      enabled: availableIn(row),
       stopped: row?.stopped === true,
       paused: collaborationStopped(),
       changedAt: row?.changedAt ?? null,

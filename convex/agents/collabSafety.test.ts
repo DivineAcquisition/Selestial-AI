@@ -175,6 +175,22 @@ describe("what the person said not to do", () => {
     expect((await s.runs()).at(-1)!.restrictions).toEqual(["no_booking"]);
   }, LONG);
 
+  it("isn't set by an ordinary go-ahead, and a yes to the agent's own question lifts it", async () => {
+    const s = await world();
+    const limits = async () => (await s.runs()).at(-1)!.restrictions;
+    play({ Sales: () => ({ text: "OK." }) });
+    const { threadId } = await s.chat("Don't forget to text Sam about Tuesday, and please book Maria for Friday.");
+    await soon(s.t);
+    expect(await limits()).toBeUndefined();
+    play({ Sales: () => ({ text: "Friday at 9 is open. Would you like me to book it?" }) });
+    await s.chat("Find a time for Dana, but don't book it yet.", "sales", threadId);
+    await soon(s.t);
+    expect(await limits()).toEqual(["no_booking"]);
+    await s.chat("Yes, do it.", "sales", threadId);
+    await soon(s.t);
+    expect(await limits()).toBeUndefined();
+  }, LONG);
+
   it("goes with a follow-up and a one-way ask too", async () => {
     const s = await world();
     play({
@@ -284,6 +300,19 @@ describe("who may see it", () => {
     expect(await other.as.query(api.agentCollab.get, { companyId: other.companyId, conversationId: conversation._id })).toBeNull();
     await expect(other.as.query(api.agentCollab.get, { companyId: s.companyId, conversationId: conversation._id })).rejects.toThrow();
     await expect(other.as.mutation(api.agentCollabWork.cancel, { companyId: other.companyId, conversationId: conversation._id })).rejects.toThrow(/Not found/);
+  }, LONG);
+
+  it("lets the Owner step into work from someone else's chat, under the Owner's own name, and nobody else", async () => {
+    const { s, manager, office, conversation } = await privateWork();
+    const second = await addMember(s.t, s.as, s.companyId, "manager-d", "manager");
+    const note = { companyId: s.companyId, conversationId: conversation._id, text: "They are away this week." };
+    await s.as.mutation(api.agentCollabWork.addNote, note);
+    for (const who of [second, office]) await expect(who.mutation(api.agentCollabWork.addNote, note)).rejects.toThrow(/Not found/);
+    const said = (await s.messages(conversation._id)).filter((row) => row.kind === "instruction");
+    expect(said).toHaveLength(1);
+    expect(said[0].from).toEqual({ kind: "person", memberId: s.owner._id });
+    // The person whose chat it is reads who said it.
+    expect(JSON.stringify((await manager.query(api.agentCollab.get, { companyId: s.companyId, conversationId: conversation._id }))!.messages)).toContain("They are away this week.");
   }, LONG);
 
   it("keeps every run it took out of other people's Activity and run pages, the one that finished it included", async () => {

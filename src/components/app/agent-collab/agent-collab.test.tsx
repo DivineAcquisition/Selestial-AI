@@ -183,7 +183,7 @@ describe("the list, the card and the record", () => {
   });
 
   it("shows nothing at all for a company that doesn't have it", () => {
-    answers = { "agentCollab:status": { on: false, why: "Agents working together isn't on for this company yet.", rolledOut: false, show: false }, "agentCollabWork:settings": { rolledOut: false } };
+    answers = { "agentCollab:status": { on: false, why: "Selestial has switched off agents working together for this company.", rolledOut: false, show: false }, "agentCollabWork:settings": { rolledOut: false } };
     expect(render(<ConversationsLine />)).toBe("");
     expect(asked["agentCollab:counts"]).toBe("skip");
     expect(render(<CollaborationSettings />)).toBe("");
@@ -216,11 +216,11 @@ describe("the switches", () => {
     expect(asked["agentCollabWork:settings"]).toBe("skip");
   });
 
-  it("starts off in the staff console, with counts and never a word of what was asked", () => {
-    answers = { "agentCollabWork:staffStatus": { enabled: false, stopped: false, paused: false, changedAt: null, by: null, note: null, conversations: 0, requests: 0, unanswered: 0, open: 0, states: {}, medianAnswerMs: null, rechecks: 0, retries: 0, needsPerson: 0, deliveries: { waiting: 0, blocked: 0, suppressed: 0, retried: 0 }, watching: 0, costMicros: null, costByAgent: null } };
+  it("starts on in the staff console, with counts and never a word of what was asked", () => {
+    answers = { "agentCollabWork:staffStatus": { enabled: true, stopped: false, paused: false, changedAt: null, by: null, note: null, conversations: 0, requests: 0, unanswered: 0, open: 0, states: {}, medianAnswerMs: null, rechecks: 0, retries: 0, needsPerson: 0, deliveries: { waiting: 0, blocked: 0, suppressed: 0, retried: 0 }, watching: 0, costMicros: null, costByAgent: null } };
     const html = text(render(<CollaborationSwitch companyId={"c" as never} />));
-    expect(html).toContain("Off, as for every company until it is switched on here.");
-    expect(html).toContain("Switch on");
+    expect(html).toContain("On, as for every company unless it is switched off here.");
+    expect(html).toContain("Switch off");
     expect(html).not.toContain("Model cost");
   });
 });

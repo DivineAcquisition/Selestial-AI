@@ -200,7 +200,7 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     .withIndex("by_company_agent_entity", (q) => q.eq("companyId", access.companyId).eq("agent", input.agent).eq("entityKey", entityKey))
     .order("desc")
     .first();
-  const limits = !together ? [] : via === "person" ? restrictionsAfter(text, last?.restrictions ?? []) : joinRestrictions(last?.restrictions, restrictionsIn(text), input.restrictions);
+  const limits = !together ? [] : via === "person" ? restrictionsAfter(text, last?.restrictions ?? [], last?.result ?? "") : joinRestrictions(last?.restrictions, restrictionsIn(text), input.restrictions);
   const shared = together ? await sharedLines(ctx, access.companyId, thread._id) : [];
   const goal = await goalFor(ctx, access, thread, text || "(see the pictures)", input.context, via, records, shared);
   const messageId = await ctx.db.insert("agentThreadMessages", {

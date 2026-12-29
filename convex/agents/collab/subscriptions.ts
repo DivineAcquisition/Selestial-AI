@@ -24,7 +24,7 @@ import { DEFAULT_LIMITS, enqueueAgentRun } from "../runtime/runs";
 import { personStopReason } from "../runtime/person";
 import { recountStaffing } from "./journeys";
 import type { Restriction } from "./schema";
-import { collaborationOn, collaborationSettings, DAY, HOUR, MAX_DEPTH, MAX_SUBSCRIPTIONS, MAX_WATCH_MS } from "./settings";
+import { collaborationOn, DAY, HOUR, MAX_DEPTH, MAX_SUBSCRIPTIONS, MAX_WATCH_MS } from "./settings";
 import { addMessage, budgetReason, checkedRef, keyOf, nameOf, spend, SYSTEM } from "./store";
 import { limitLines, said } from "./words";
 
@@ -157,8 +157,7 @@ export async function usable(ctx: MutationCtx, cleaner: Doc<"cleaners">): Promis
 /** Called for every event of the types above (lib/events.ts), in the transaction that made the change. */
 export async function noticeSubscriptions(ctx: MutationCtx, event: Notice): Promise<void> {
   if (!WATCH_EVENTS.has(event.type)) return;
-  const settings = await collaborationSettings(ctx, event.companyId);
-  if (!settings || !(await collaborationOn(ctx, event.companyId))) return;
+  if (!(await collaborationOn(ctx, event.companyId))) return;
   const now = Date.now();
   for (const name of WATCH_NAMES) {
     if (!(WATCHES[name].types as readonly string[]).includes(event.type)) continue;

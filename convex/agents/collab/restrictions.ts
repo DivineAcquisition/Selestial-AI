@@ -45,55 +45,141 @@ export function ceilingReason(run: Ceiling, tool: Called, appAction?: { name: st
   return RESTRICTION_WORDS[broken].refused;
 }
 
-const NOT = String.raw`(?:do\s*n[o']?t|don.?t|do not|never|without|hold off(?: on)?|not yet|no need to|please avoid|avoid)`;
-const CONTACT = /\b(contact\w*|text(?:ing)?|emails?|emailing|call(?:ing)?|messag\w*|reach(?:ing)? out|notify\w*|tell(?:ing)?|send(?:ing)?|reply(?:ing)?)\b/i;
-const BOOK = /\b(book\w*|schedul(?:e|ing)|reserv\w*|hold(?:ing)? (?:a|the|any|that)\b|commit\w*|assign\w*|offer(?:ing)? (?:it|the|a|any))\b/i;
-/** Where an instruction ends: "Don't text Sam, but call her" is about the text only. */
-const CLAUSE = /[.;!?\n]|\bbut\b|\binstead\b|\bjust\b|,\s*(?:only|then)\b/i;
+// ── What a person's words forbid ─────────────────────────────────────────────────────────────────
+//
+// A limit is a hard stop on the whole chat, so it is set only by a plain instruction: the forbidden thing right after the
+// "don't", with nothing that narrows it. "Don't forget to text Sam", "don't call before 9" and "don't assign Maria" name no
+// limit here. The agent still reads them, and approvals still apply.
 
-function clausesAfter(text: string): { before: string; after: string }[] {
-  const out: { before: string; after: string }[] = [];
-  const re = new RegExp(NOT, "gi");
-  for (let match = re.exec(text); match; match = re.exec(text)) {
-    const rest = text.slice(match.index + match[0].length);
-    const end = rest.search(CLAUSE);
-    // "Don't text Sam, email her instead" chooses a channel; it doesn't forbid contact.
-    const sentence = rest.split(/[.;!?\n]/)[0];
-    if (/\binstead\b/i.test(sentence)) continue;
-    out.push({ before: text.slice(0, match.index), after: end === -1 ? rest : rest.slice(0, end) });
+type Kind = Restriction;
+const KINDS: readonly Kind[] = ["no_contact", "no_booking"];
+
+const VERB: Record<Kind, RegExp> = {
+  no_contact: /^(?:contact(?:ing|ed)?|text(?:ing|ed)?|e-?mail(?:ing|ed)?|call(?:ing|ed)?(?!\s+(?:it|this|that)\s+(?:a|an|the|off)\b)|messag(?:e|ing|ed)|reach(?:ing)?\s+out|notify(?:ing)?|notified|tell(?:ing)?|send(?:ing)?|reply(?:ing)?)\b/i,
+  no_booking: /^(?:(?:re)?book(?:ing|ed)?|(?:re)?schedul(?:e|ing|ed)|reserv(?:e|ing|ed|ation)|commit(?:ting)?|assign(?:ing|ed)?|hold(?:ing)?\s+(?:a|the|any|that|this)\s+(?:slot|time|spot|place|date|day|visit)|offer(?:ing)?\s+(?:(?:it|them)\b|(?:a|the|any|this|that)\s+(?:visit|job|shift|slot|time|date|day)))\b/i,
+};
+/** "Don't", as people type it, and the words that work the same way. */
+const NOT = /(?:\bdo\s*n[o'’]?t\b|\bdon.?t\b|\bdo not\b|\bnever\b|\bwithout\b|\bhold(?:ing)? off(?:\s+(?:on|with))?\b|\bno need to\b|\bavoid\b|\blet'?s not\b|\bstop(?=\s+\w+ing\b)|\brather (?:you|we) didn.?t\b|\b(?:asked|told|said|want|wants|prefer|prefers|like|please)\s+(?:\w+\s+){0,2}(?:not to|to not)\b)/gi;
+/** Who it is said about, when it isn't an instruction: "they don't text back". */
+const SUBJECT = /\b(?:they|she|he|we|i|who|customers|clients|cleaners|people|folks)\s*$/i;
+/** Between the "don't" and what is forbidden, without changing it: "don't actually send", "I don't want you to text". */
+const FILLER = /^(?:please|actually|ever|even|yet|just|go ahead and|go and|start|try(?:ing)? to|bother(?:\s+(?:with|to))?|let\s+(?:anyone|anybody|them|her|him)|the|any)\s+/i;
+const WISH = /^(?:want|need|think|have)\s+(?:(?:you|anyone|anybody|us|them|her|him|it|we|i)\s+)?(?:to\s+|should\s+)?(?:be\s+)?/i;
+/** Where what was forbidden ends. */
+const ENDS = /[.;!?\n]|\b(?:but|instead|just|so|then|because|since|please)\b/i;
+/** For now, or until someone says so: a limit, whatever else is named. */
+const HOLDS = /\b(?:yet|for now|right now|at all|today|tonight|until|till|before\s+(?:i|we|you)|without\s+(?:asking|checking|telling|approval|permission|my|me))\b/i;
+/** All of it, named as nothing in particular: "don't do anything yet". */
+const ANYTHING = /^(?:do\s+(?:anything|it|this|that)|act|proceed|go ahead|start)\b(?!\s+and\b)/i;
+/** Only part of it: a time, a condition, a way or a subject. Not a limit on all of it. */
+const NARROWS = /\b(?:before|after|on|at|during|between|unless|if|when|while|with|without|first|else|twice|mornings?|afternoons?|evenings?|nights?|weekends?|back to back|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|tomorrow|early|late|for\s+(?:\w+day|less|more|under|over)|about\s+(?!(?:this|it|that|any of)\b))\b/i;
+/** What isn't to be said, not that nothing is: "don't tell her the price". */
+const TOPIC = /^(?:tell(?:ing)?|text(?:ing)?|e-?mail(?:ing)?|messag(?:e|ing)|call(?:ing)?)\s+(?:her|him|them|it|the\s+\w+|[a-z]+)\s+(?:the|that|about\s+(?!(?:this|it|that)\b)|how|why|what|we|our|a|an)\b/i;
+/** Another way to reach them is fine, so contact isn't off. */
+const OTHER_WAY = /\bprefers?\s+(?:a\s+)?(?:texts?|calls?|e-?mails?|messages?)\b|\b(?:texts?|emails?|calls?|messages?)\s+(?:is|are|only|works?)\b/i;
+
+/** What a plain instruction may start with. */
+const LEAD = /^(?:(?:yes|yeah|yep|ok(?:ay)?|sure|great|good|perfect|fine|thanks|thank you|now|then|and|also|just|only|instead|please|kindly|go ahead and|go and|you can|you may|you should|let'?s|(?:can|could|will|would) you)\b[\s,]*)+/i;
+/** Said to the person themselves or to another agent, which reaches nobody outside. */
+const INSIDE = /^\S+(?:\s+out)?\s+(?:to\s+)?(?:me|us|sales|dispatch|recruiter|care|quality|retention|marketing|finance|selestial)\b|\bto\s+(?:me|us)\b/i;
+/** It takes something: "text her", "book Friday", "send the quote". "Email looks good" is no instruction. */
+const TAKES = /^\S+(?:\s+out)?\s+(?:to\s+)?(?!(?:is|are|was|were|looks?|seems?|should|would|could|can|has|had|went|and|or|but|yet|still)\b)\w+/i;
+
+const clauses = (sentence: string) => sentence.split(/[,;]|\b(?:but|so|then|instead|because|since)\b|(?<!\bgo\s)(?<!\bgo ahead\s)\band\b(?=\s+(?:please\s+)?(?:text|e-?mail|call|message|send|book|schedule|assign|tell|contact|confirm)\b)/i);
+const sentences = (text: string) => text.split(/(?<=[.!?\n])\s*/);
+
+/** Whether these words plainly tell someone to do it. A question about it doesn't, a polite request does. */
+function told(text: string, kind: Kind): boolean {
+  for (const sentence of sentences(text)) {
+    if (sentence.trim().endsWith("?") && !/\b(?:can|could|will|would) you\b/i.test(sentence)) continue;
+    for (const clause of clauses(sentence)) {
+      // What follows a "don't" in the same clause is what isn't to happen.
+      if (new RegExp(NOT.source, "i").test(clause)) continue;
+      const rest = clause.trim().replace(LEAD, "").replace(/^please\s+/i, "");
+      const said = kind === "no_booking" ? /^(?:confirm)\s+(?:it|them|the|this|that)\b/i.test(rest) || VERB.no_booking.test(rest) : VERB.no_contact.test(rest);
+      if (said && !/^\w+(?:ing|ed)\b/i.test(rest) && !INSIDE.test(rest) && TAKES.test(rest)) return true;
+    }
   }
-  return out;
+  return false;
+}
+
+/** What one "don't" forbids: the first thing named right after it, and what is listed with it ("text, call or email her"). */
+function forbidden(after: string): Set<Kind> {
+  const found = new Set<Kind>();
+  const sentence = after.split(/[.;!?\n]/)[0]!;
+  let rest = after.trimStart();
+  if (HOLDS.test(sentence) && ANYTHING.test(rest)) return new Set(KINDS);
+  rest = rest.replace(WISH, "");
+  for (let i = 0; i < 4 && FILLER.test(rest); i++) rest = rest.replace(FILLER, "");
+  const first = KINDS.find((kind) => VERB[kind].test(rest));
+  if (!first) return found;
+  const end = rest.search(ENDS);
+  const all = end === -1 ? rest : rest.slice(0, end);
+  // A comma ends it unless it is a list: "don't call, text or email her" against "don't text her, she's at work".
+  const parts = all.split(/,\s*/);
+  const list = parts.length > 1 && /^(?:or|nor|and)\b|\b(?:or|nor)\b/i.test(parts[parts.length - 1]!);
+  for (const [at, part] of (list ? parts : parts.slice(0, 1)).entries()) {
+    for (const [nth, item] of part.split(/\b(?:or|nor|and)\b/i).entries()) {
+      const words = item.trim().replace(/^(?:to|on)\s+/i, "");
+      const kind = KINDS.find((one) => VERB[one].test(words));
+      if (!kind) continue;
+      const whole = list || nth > 0 || part.includes(" or ") ? all : words;
+      if (!HOLDS.test(whole) && (NARROWS.test(words) || TOPIC.test(words) || /^assign(?:ing)?\s+(?!(?:it|them|anyone|anybody|this|that|the|a|any)\b)\w+/i.test(words))) continue;
+      if (at === 0 || list) found.add(kind);
+    }
+  }
+  return found;
 }
 
 /** The limits a person's own words set. Pure. */
 export function restrictionsIn(text: string): Restriction[] {
   const found = new Set<Restriction>();
-  for (const { after } of clausesAfter(text)) {
-    if (CONTACT.test(after)) found.add("no_contact");
-    if (BOOK.test(after)) found.add("no_booking");
+  for (const match of text.matchAll(NOT)) {
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    const word = match[0].toLowerCase();
+    const sentence = sentences(before).at(-1) ?? "";
+    // "Don't send it without calling" asks for the call.
+    if (word === "without" && new RegExp(NOT.source, "i").test(sentence)) continue;
+    // They were asked not to be contacted, whoever says so.
+    if (/^\s*(?:want|like|wish)\s+(?:to be|being)\s+(?:contacted|texted|called|e-?mailed|messaged)\b/i.test(after)) found.add("no_contact");
+    // "They don't text back" is about them. Only "don't" and "never" take a subject.
+    if (/^(?:do|never)/.test(word) && SUBJECT.test(before) && !(/\b(?:we|i)\s*$/i.test(before) && WISH.test(after.trimStart()))) continue;
+    if (/\binstead\b/i.test(after.split(/[.;!?\n]/)[0]!)) continue;
+    // "If she doesn't confirm, don't book it" depends on something: not a limit unless it also says until when.
+    if (/^\s*(?:and\s+|but\s+)?(?:if|unless|when|whenever|once)\b/i.test(sentence) && !HOLDS.test(after.split(/[.;!?\n]/)[0]!)) continue;
+    // "Hold off" alone, or for now: from all of it.
+    if (word.startsWith("hold") && /^\s*(?:$|[.,;!?\n]|(?:please\s+)?(?:for now|until|till|for a (?:bit|while)|a (?:bit|while))\b)/i.test(after)) for (const kind of KINDS) found.add(kind);
+    for (const kind of forbidden(after)) found.add(kind);
   }
-  return RESTRICTIONS.filter((limit) => found.has(limit));
+  // The same message also asks for one: it isn't off altogether.
+  return RESTRICTIONS.filter((limit) => found.has(limit) && !told(text, limit) && !(limit === "no_contact" && OTHER_WAY.test(text)));
 }
 
-/** Plain go-aheads: "book it", "go ahead and text her", "send them the proposal". A question lifts nothing. */
-const GO = {
-  no_contact: /\b(?:go ahead and|please|you can|you may|ok(?:ay)?,?\s*(?:to)?|now)?\s*\b(?:contact|text|email|call|message|reach out to|send)\b\s+(?:it|them|her|him|the|my|a|this|that)\b/i,
-  no_booking: /\b(?:go ahead and|please|you can|you may|ok(?:ay)?,?\s*(?:to)?|now)?\s*\b(?:book|schedule|reserve|confirm)\b\s+(?:it|them|her|him|the|this|that|all)\b/i,
-} as const;
+const YES = /^\s*(?:(?:yes|yeah|yep|yup|ok(?:ay)?|sure|great|perfect|sounds good|absolutely|definitely|please do|do (?:it|that|so)|go (?:ahead|for it)|that works|approved?|confirmed)\b[\s,.!]*(?:please|thanks|thank you|now)?[\s,.!]*)+$/i;
+const NAMES: Record<Kind, RegExp> = {
+  no_contact: /\b(?:contact|text|e-?mail|call|messag|reach(?:ing)? out|notify|send|sent|tell)/i,
+  no_booking: /\b(?:book|schedul|reserv|assign|hold (?:the|a|that)|offer (?:it|the visit))/i,
+};
+/** What a bare "yes" answers: the question the agent ended with, or, when it asked none, the last thing it said. */
+function askedAbout(words: string): string {
+  const all = sentences(words).filter((sentence) => sentence.trim());
+  return all.findLast((sentence) => sentence.trim().endsWith("?")) ?? all.slice(-2).join(" ");
+}
 
-/** The earlier limits a person's new words lift. Only an instruction does: never a question, and never while the same words forbid it. */
-export function liftedBy(text: string, earlier: readonly Restriction[]): Restriction[] {
+/**
+ * The earlier limits a person's new words lift: an instruction to do it, or a plain "yes, do it" to an agent that has just
+ * said what it is held from (`lastWords`). Never a question, and never while the same words forbid it.
+ */
+export function liftedBy(text: string, earlier: readonly Restriction[], lastWords = ""): Restriction[] {
   const again = restrictionsIn(text);
-  const told = text
-    .split(/(?<=[.!?\n])\s*/)
-    .filter((sentence) => !sentence.trim().endsWith("?") && !new RegExp(NOT, "i").test(sentence))
-    .join(" ");
-  return earlier.filter((limit) => !again.includes(limit) && GO[limit].test(told));
+  const yes = YES.test(text) && lastWords ? askedAbout(lastWords) : "";
+  return earlier.filter((limit) => !again.includes(limit) && (told(text, limit) || (yes !== "" && NAMES[limit].test(yes))));
 }
 
 /** What holds after a person's new words: what held before and wasn't lifted, and what they add now. */
-export function restrictionsAfter(text: string, earlier: readonly Restriction[]): Restriction[] {
-  const lifted = liftedBy(text, earlier);
+export function restrictionsAfter(text: string, earlier: readonly Restriction[], lastWords = ""): Restriction[] {
+  const lifted = liftedBy(text, earlier, lastWords);
   const now = new Set<Restriction>([...earlier.filter((limit) => !lifted.includes(limit)), ...restrictionsIn(text)]);
   return RESTRICTIONS.filter((limit) => now.has(limit));
 }
