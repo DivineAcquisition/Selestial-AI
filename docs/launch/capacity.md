@@ -68,6 +68,22 @@ crews of three:
 | Live Jobs, the day (`fieldOps:day`) | 5,805, failed | 3,555; 3,999 with one cleaner in four late |
 | Ready for the next two weeks (`dispatchReadiness:upcoming`) | 5,257, failed | 2,160 |
 
+### Timed on the sandbox backend (December 29, 2026)
+
+A made-up company with 150 cleaners and 200 visits of three on `terrific-avocet-835`, removed afterwards. Median of 5 to 7 uncached
+calls, network included (a round trip is about 60 ms). "Before" read each visit after the last; now they are read side by side.
+
+| Read | Before | Now |
+|---|---|---|
+| Live Jobs, 25 / 50 / 100 / 200 visits | 1.2 / 2.2 / 4.2 / 8.0 s | 0.4 / 0.5 / 0.9 / 1.5 s |
+| Readiness, 200 visits | 2.4 s | 0.6 s |
+| Dispatch overview, board | 2.9 s | 0.6 s |
+| Matching a visit among 150 cleaners | 3.7 s | 0.8 s |
+
+With 60 people reading at once (no pause between their calls), none of 995 calls failed. The same run found that jobs paging through every company's
+visits stopped after their first page (`convex/sweepPages.test.ts`). Not fixed: `intelligence/api:observe` ran past
+Convex's one second for this company.
+
 `convex/dispatchScale.test.ts` holds both under Convex's limits. The day has little room left at that size: anything
 more it reads for each visit has to be read for the day at once, or the day loaded in parts.
 

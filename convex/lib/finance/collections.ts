@@ -30,9 +30,19 @@ export function stageDue(invoice: Pick<Doc<"invoices">, "status" | "dueAt" | "is
   if (late >= 14 * DAY) return "overdue_14";
   if (late >= 7 * DAY) return "overdue_7";
   if (late >= 1 * DAY) return "overdue_1";
-  // Before the due date: only once inside the last 3 days, and not for an invoice issued inside them (it was just sent).
-  if (late < 0 && -late <= 3 * DAY && (invoice.issuedAt ?? 0) < invoice.dueAt - 3 * DAY) return "before_due";
+  // Before the due date: only once inside the last 3 days, and not when it was asked for inside them (it was just sent).
+  const asked = invoice.balanceRequestedAt ?? invoice.issuedAt ?? 0;
+  if (late < 0 && -late <= 3 * DAY && asked < invoice.dueAt - 3 * DAY) return "before_due";
   return null;
+}
+
+/**
+ * Whether this is a step of the schedule for what the invoice asks for now. A deposit and the balance after it are asked
+ * for with due dates of their own, and each has its own steps: a reminder about the deposit never stands in for one
+ * about the balance.
+ */
+export function stepOfNow(row: Pick<Doc<"financeMessages">, "stage" | "basis">, invoice: Pick<Doc<"invoices">, "dueAt">): boolean {
+  return SCHEDULE.includes(row.stage) && row.basis.dueAt === (invoice.dueAt ?? null);
 }
 
 export function basisOf(invoice: Doc<"invoices">, now: number) {
@@ -97,8 +107,8 @@ export async function prepareDraft(
   const { invoice, stage } = input;
   const existing = await invoiceDrafts(ctx, invoice);
   if (SCHEDULE.includes(stage)) {
-    // A step of the schedule is prepared once per invoice, whatever became of it.
-    const same = existing.find((row) => row.stage === stage);
+    // A step of the schedule is prepared once for each due date, whatever became of it.
+    const same = existing.find((row) => row.stage === stage && stepOfNow(row, invoice));
     if (same) return { draftId: same._id, created: false };
   } else {
     // The invoice itself, or a reminder a person asked for: one waiting draft at a time; asked again later, a new one.
@@ -150,5 +160,6 @@ export function noLongerNeeded(draft: Doc<"financeMessages">, invoice: Doc<"invo
   if (invoice.status === "void") return "The invoice was voided.";
   if (invoice.status === "paid") return "The invoice was paid.";
   if (draft.kind === "reminder" && amountRequested(invoice) === 0) return invoice.totals.processingCents > 0 ? "A payment is on its way." : "Nothing is being asked for right now.";
+  if (SCHEDULE.includes(draft.stage) && !stepOfNow(draft, invoice)) return "The invoice has a new due date.";
   return null;
 }

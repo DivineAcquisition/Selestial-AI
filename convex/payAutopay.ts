@@ -356,7 +356,7 @@ async function openPayday(ctx: MutationCtx, plan: Plan, a: Authorization, compan
   if (funding.requiredAvailableCents > a.runLimitCents) return { outcome: "blocked", code: "over_run_limit", ...needed };
   if (recipients.length > 50 || funding.requiredAvailableCents > s.maxRunCents) return { outcome: "blocked", code: "over_limit", ...needed };
   const clientKey = `autopay-${plan._id}-${dueAt}`;
-  const run = await openRun(as, { sel: { recipients }, plan: { s, targets, funding }, autopay: { autopayId: plan._id, authorizationId: a._id, revision: a.revision, dueOn: payOn }, route: "live_provider", period, scheduledFor: dueAt, bindsTo: a.bindsTo, clientKey, request: clientKey, now });
+  const run = await openRun(as, { sel: { recipients }, plan: { s, targets, funding }, earnings: f.earnings, autopay: { autopayId: plan._id, authorizationId: a._id, revision: a.revision, dueOn: payOn }, route: "live_provider", period, scheduledFor: dueAt, bindsTo: a.bindsTo, clientKey, request: clientKey, now });
   return { outcome: "released", leftOut, batchId: run.batchId, totalCents: run.totalCents };
 }
 

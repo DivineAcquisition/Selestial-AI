@@ -14,6 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, todayKey, usd } from "@/lib/app/finance";
+import { inParts } from "@/lib/app/in-parts";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { EmptyState } from "@/components/app/agentic";
 import { useQuietly } from "@/lib/app/report-failure";
@@ -174,6 +175,11 @@ export function TeamPayTab({ nav }: { nav: Nav }) {
                 ))}
               </ul>
             )}
+            {data.rows.length > 0 && data.rows.length < data.counts[filter] ? (
+              <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">
+                The newest {data.rows.length} of {data.counts[filter]} are listed. The totals above count them all.
+              </p>
+            ) : null}
           </section>
         </div>
 
@@ -254,8 +260,8 @@ function ApproveAllDialog({ rows, open, onClose }: { rows: Row[]; open: boolean;
               Cancel
             </Button>
             <Button variant="default" disabled={busy || !rows.length} onClick={() => run(async () => {
-              const result = await approveMany({ companyId, items: rows.map((r) => ({ earningId: r.id, bindsTo: r.bindsTo! })) });
-              setDone({ approved: result.approved, total: rows.length });
+              const parts = await inParts(rows.map((r) => ({ earningId: r.id, bindsTo: r.bindsTo! })), 100, (items) => approveMany({ companyId, items }));
+              setDone({ approved: parts.reduce((sum, part) => sum + part.approved, 0), total: rows.length });
             })}>
               Approve {usd(total)}
             </Button>
@@ -624,7 +630,8 @@ function PaymentForm({ cleanerId, preselect, onDone }: { cleanerId: Id<"cleaners
   const data = useQuery(api.teamPay.cleaner, { companyId, cleanerId });
   const owed = (data?.rows ?? []).filter((r) => r.owedCents > 0);
   const [picked, setPicked] = useState<Id<"earnings">[] | null>(preselect ?? null);
-  const chosen = picked ?? owed.map((r) => r.id);
+  // The oldest first, up to what one payment covers (convex/teamPay.ts PER_PAYMENT).
+  const chosen = picked ?? owed.slice(-200).map((r) => r.id);
   const preview = useQuery(api.teamPay.paymentPreview, chosen.length ? { companyId, cleanerId, earningIds: chosen } : "skip");
   const record = useMutation(api.teamPay.recordPayment);
   const { busy, error, run } = useRun();

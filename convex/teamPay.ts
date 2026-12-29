@@ -18,6 +18,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
 import { requireFinance } from "./lib/finance/authority";
+import { readOnce } from "./lib/readOnce";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { localDateKey, settingsOf, settingsRow, startOfLocalDate } from "./lib/finance/settings";
 import { TEAM_PAY_METHODS, teamPayMethodValidator, type TeamPayMethod } from "./lib/finance/schema";
@@ -98,6 +99,12 @@ async function earningRow(ctx: QueryCtx, earning: Doc<"earnings">, timezone: str
   };
 }
 
+/** What is counted in each state, and how many of those the list shows at once. */
+const COUNTED = 1500;
+const SHOWN = 500;
+/** The most jobs one payment covers. */
+const PER_PAYMENT = 200;
+
 const FILTERS = ["review", "approved", "started", "paid", "all"] as const;
 const filterValidator = v.union(...FILTERS.map((f) => v.literal(f)));
 const IN_FILTER: Record<(typeof FILTERS)[number], readonly Doc<"earnings">["status"][]> = {
@@ -123,12 +130,15 @@ export const overview = ownerQuery({
           .query("earnings")
           .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? since : 0))
           .order("desc")
-          .take(400),
+          .take(COUNTED),
       );
     }
+    // Everything is counted; the newest are listed. One call may look up only so many records.
+    const once = readOnce(ctx);
     const cache = new Map<string, Doc<"cleaners"> | null>();
     const rows = [];
-    for (const status of IN_FILTER[args.filter]) for (const earning of byStatus.get(status) ?? []) rows.push(await earningRow(ctx, earning, tz, cache));
+    const listed = IN_FILTER[args.filter].flatMap((status) => byStatus.get(status) ?? []).sort((a, b) => b.jobStartsAt - a.jobStartsAt);
+    for (const earning of listed.slice(0, SHOWN)) rows.push(await earningRow(once, earning, tz, cache));
     rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.cleaner.localeCompare(b.cleaner)));
     const sum = (list: Doc<"earnings">[] | undefined, f: (e: Doc<"earnings">) => number) => (list ?? []).reduce((s, e) => s + f(e), 0);
     const review = [...(byStatus.get("calculated") ?? []), ...(byStatus.get("needs_review") ?? [])];
@@ -147,7 +157,7 @@ export const overview = ownerQuery({
       const owed = owedOn(e);
       const cents = owed.jobCents + owed.lateTipCents;
       if (!cents) continue;
-      const name = cache.get(e.cleanerId)?.name ?? (await ctx.db.get(e.cleanerId))?.name ?? "Cleaner";
+      const name = (await once.db.get(e.cleanerId))?.name ?? "Cleaner";
       const row = owedBy.get(e.cleanerId) ?? { cleanerId: e.cleanerId, cleaner: name, cents: 0, count: 0 };
       row.cents += cents;
       row.count += 1;
@@ -228,11 +238,15 @@ export const cleaner = ownerQuery({
     requireFinance(ctx, "read");
     const cleaner = await owned(ctx, args.cleanerId);
     const tz = ctx.company.timezone;
-    const earnings = await ctx.db
+    const all = await ctx.db
       .query("earnings")
-      .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).gte("jobStartsAt", Date.now() - 120 * DAY))
+      .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
       .order("desc")
-      .take(200);
+      .take(1500);
+    // Anything still owed or still to settle is here however old it is; what was paid, for the last 120 days.
+    const settled = (e: Doc<"earnings">) => (e.status === "paid" || e.status === "void") && owedOn(e).lateTipCents === 0;
+    const recent = all.filter((e) => settled(e) && e.jobStartsAt >= Date.now() - 120 * DAY).slice(0, 200);
+    const earnings = [...all.filter((e) => !settled(e)), ...recent].sort((a, b) => b.jobStartsAt - a.jobStartsAt);
     const payments = await ctx.db
       .query("teamPayments")
       .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
@@ -489,7 +503,8 @@ export const recordPayment = ownerMutation({
     if (repeat) return { paymentId: repeat._id, repeated: true };
     if (!TEAM_PAY_METHODS.includes(args.method)) throw userError("Choose how you paid.");
     const cleaner = await owned(ctx, args.cleanerId);
-    if (!args.earningIds.length || args.earningIds.length > 50) throw userError("Choose the jobs this payment is for.");
+    if (!args.earningIds.length) throw userError("Choose the jobs this payment is for.");
+    if (args.earningIds.length > PER_PAYMENT) throw userError(`One payment covers up to ${PER_PAYMENT} jobs. Record the rest as another payment.`);
     // One job once: listed twice, it was recorded as a payment of twice its amount (platform review P4-017).
     if (new Set(args.earningIds).size !== args.earningIds.length) throw userError("A job is listed twice. Choose each job once.");
     const earnings = [];

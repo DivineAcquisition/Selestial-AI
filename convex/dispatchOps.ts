@@ -50,16 +50,17 @@ export const watch = internalMutation({
  * step, for a reminder that is due, an arrival that is overdue, or a visit running over.
  */
 export const monitor = internalMutation({
-  args: { status: v.optional(v.union(v.literal("scheduled"), v.literal("in_progress"))), cursor: v.optional(v.string()) },
+  args: { status: v.optional(v.union(v.literal("scheduled"), v.literal("in_progress"))), cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const now = Date.now();
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const status = args.status ?? "scheduled";
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", status).gt("startsAt", now - 12 * HOUR).lt("startsAt", now + 49 * HOUR))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
     for (const job of page.page) await ctx.scheduler.runAfter(0, internal.dispatchOps.watch, { jobId: job._id });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status, cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status, cursor: page.continueCursor, now });
     else if (status === "scheduled") await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status: "in_progress" });
     return page.page.length;
   },

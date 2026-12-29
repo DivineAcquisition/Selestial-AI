@@ -9,6 +9,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { staffing } from "../../lib/dispatch/crew";
 import { opensAt } from "../../lib/dispatch/settings";
 import type { Actor } from "../../lib/events";
 import { salesHold } from "../../lib/quo/route";
@@ -72,6 +73,23 @@ async function tooEarly(ctx: MutationCtx, event: { companyId: Id<"companies">; t
   return Boolean(job && company && Date.now() < opensAt(company, job));
 }
 
+/**
+ * An assignment that ended on a visit nobody has to cover: its last place was just taken, so the other offers were
+ * withdrawn, or the visit was called off. A run for each would spend the company's credits looking for a cleaner nobody
+ * needs, and one cleaner's answer would start as many runs as there were other offers.
+ */
+async function nothingToCover(ctx: MutationCtx, event: { type: string; subject: { table: string; id: string } }): Promise<boolean> {
+  if (event.type !== "assignment.cancelled") return false;
+  const ended = await ctx.db.get(event.subject.id as Id<"assignments">);
+  const job = ended ? await ctx.db.get(ended.jobId) : null;
+  if (!job || job.status === "cancelled" || job.status === "completed") return true;
+  const rows = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+    .take(200);
+  return staffing(job, rows).open === 0;
+}
+
 /** An inquiry a person is answering: Sales may not write in it, so a run would only spend the company's credits. */
 async function withAPerson(ctx: MutationCtx, event: { subject: { table: string; id: string } }): Promise<boolean> {
   if (event.subject.table !== "salesOpportunities") return false;
@@ -102,6 +120,7 @@ export async function runForEvent(ctx: MutationCtx, event: { id: Id<"events">; c
   // What the agent itself did never wakes it again.
   if (event.actor.kind === "agent" && event.actor.agent === trigger.agent) return;
   if (await tooEarly(ctx, event)) return;
+  if (await nothingToCover(ctx, event)) return;
   if (await withAPerson(ctx, event)) return;
   const ref = await refFor(ctx, event.subject);
   await enqueueAgentRun(ctx, {

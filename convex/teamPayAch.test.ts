@@ -871,17 +871,17 @@ describe("Records that outgrow one look", () => {
     expect(await s.ready(s.ana)).toBe(35_000);
   });
 
-  it("still shows a new tip on a paid job behind 600 older ones, and says figures are missing", async () => {
+  it.each([[600, false], [1500, true]])("still shows a new tip on a paid job behind %i older ones, and says figures are missing only when some are: %s", async (older, missing) => {
     const s = await achCompany();
     await s.t.run(async (ctx) => {
       const { _id, _creationTime, ...e } = (await ctx.db.query("earnings").collect()).find((row) => row.cleanerId === s.ana)!;
       void _creationTime;
       await ctx.db.patch(_id, { status: "paid", tipCents: 700, tipsPaidCents: 0 });
-      for (let i = 0; i < 600; i += 1) await ctx.db.insert("earnings", { ...e, status: "paid", cleanerId: s.ben, jobStartsAt: e.jobStartsAt - 40 * DAY });
+      for (let i = 0; i < older; i += 1) await ctx.db.insert("earnings", { ...e, status: "paid", cleanerId: s.ben, jobStartsAt: e.jobStartsAt - 40 * DAY });
     });
     const view = await s.view();
     expect(view.contractors.find((w) => w.cleanerId === s.ana)!.readyCents).toBe(700);
-    expect(view.partial).toBe(true);
+    expect(view.partial).toBe(missing);
   });
 });
 

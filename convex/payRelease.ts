@@ -58,24 +58,35 @@ function checkPeriod(from: string, to: string) {
   if (!DATE.test(from) || !DATE.test(to) || from > to) throw userError("Choose a pay period: a start day on or before its end day.");
 }
 
-const EARNINGS_READ = 600;
+/** One call may look up only so many records, so past this many jobs a line says "Job" instead of its service. */
+const NAMED = 2200;
 
-async function loadEarnings(ctx: Ctx, fromStart: number) {
-  const out: Doc<"earnings">[] = [];
+/**
+ * Everything not paid yet, whenever it was worked, and what was paid for this period. Of what was paid before, only a tip
+ * that came after its payment matters. Read by status alone, a busy company's older paid jobs filled the places and this
+ * period's own were never reached.
+ */
+async function loadEarnings(ctx: Ctx, fromStart: number, toEnd: number) {
   let cut = false;
   let partial = false;
-  for (const status of ["calculated", "needs_review", "approved", "payment_started", "paid"] as const) {
-    const rows = await ctx.db
-      .query("earnings")
-      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? fromStart - 120 * 86_400_000 : 0))
-      // What is owed, oldest first. What is already paid or on its way, newest first: that is where a late tip is.
-      .order(status === "paid" || status === "payment_started" ? "desc" : "asc")
-      .take(EARNINGS_READ);
+  const most = async (rows: Promise<Doc<"earnings">[]>, limit: number) => {
+    const got = await rows;
+    if (got.length === limit) partial = true;
+    return got;
+  };
+  const read = (status: Doc<"earnings">["status"], from: number, to = Number.MAX_SAFE_INTEGER) =>
+    ctx.db.query("earnings").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", from).lt("jobStartsAt", to));
+  const out: Doc<"earnings">[] = [];
+  for (const status of ["approved", "payment_started", "calculated", "needs_review"] as const) {
+    const rows = await most(read(status, 0).take(1500), 1500);
     // More approved work than one read holds: a transfer run says so instead of quietly paying part of it.
-    if (status === "approved" && rows.length === EARNINGS_READ) cut = true;
-    if (rows.length === EARNINGS_READ) partial = true;
+    if (status === "approved" && rows.length === 1500) cut = true;
     out.push(...rows);
   }
+  out.push(...(await most(read("paid", fromStart, toEnd).take(1500), 1500)));
+  const before = await most(read("paid", fromStart - 120 * 86_400_000, fromStart).order("desc").take(1500), 1500);
+  const after = await most(read("paid", toEnd).order("desc").take(500), 500);
+  out.push(...[...before, ...after].filter((e) => owedOn(e).lateTipCents > 0));
   return { rows: out, cut, partial };
 }
 
@@ -88,9 +99,9 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
   checkPeriod(period.from, period.to);
   const tz = ctx.company.timezone;
   const fromStart = startOfLocalDate(period.from, tz);
-  const toEnd = startOfLocalDate(period.to, tz) + 86_400_000; // the next local midnight, approximately; refined by date keys below
-  void toEnd;
-  const { rows: earnings, cut, partial } = await loadEarnings(ctx, fromStart);
+  // The next local midnight, give or take a clock change; which day a job was on is decided by date keys below.
+  const toEnd = startOfLocalDate(period.to, tz) + 25 * 3_600_000;
+  const { rows: earnings, cut, partial } = await loadEarnings(ctx, fromStart, toEnd);
   const holds = await ctx.db.query("payHolds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(500);
   const facts = await companyFacts(ctx, ctx.company);
   const today = localDateKey(now, tz);
@@ -102,7 +113,8 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
     list.push(e);
     byCleaner.set(e.cleanerId, list);
   }
-  const paidPayments = await ctx.db.query("teamPayments").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", fromStart - 31 * 86_400_000)).take(800);
+  const paidPayments = await ctx.db.query("teamPayments").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", fromStart - 31 * 86_400_000)).take(2000);
+  let named = 0;
   const workers = [];
   const cleaners = new Map<string, { cleaner: Doc<"cleaners">; payout: Doc<"payoutPreferences"> | null }>();
   for (const [cleanerId, list] of byCleaner) {
@@ -127,7 +139,7 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
       for (const h of whole) reasons.push({ code: "paused", words: `Paused: ${h.reason}`, resolve: `Review by ${h.reviewOn}. Resume it to choose them again.` });
     }
     const warnings = route === "contractor" ? readiness.paymentBlockers.filter((view) => view.kind !== "tax" && view.kind !== "payment").map((view) => `Your checklist says ${view.label} holds up payment. Earned pay isn't withheld for it.`) : [];
-    const jobs = await Promise.all(list.map((e) => ctx.db.get(e.jobId)));
+    const jobs = await Promise.all(list.map((e) => ((named += 1) > NAMED ? null : ctx.db.get(e.jobId))));
     const items = list.map((e, index) => {
       const job = jobs[index];
       const date = localDateKey(e.jobStartsAt, tz);
@@ -207,7 +219,7 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
     });
   }
   workers.sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.name.localeCompare(b.name));
-  return { workers, settings, nextOn, today, tz, cut, partial, cleaners };
+  return { workers, settings, nextOn, today, tz, cut, partial, cleaners, earnings: new Map(earnings.map((e) => [e._id, e])) };
 }
 
 /** "Mar 1, 2027" from "2027-03-01". */
@@ -497,7 +509,7 @@ export const release = ownerMutation({
     await requireSame(args.bindsTo, "team_pay.release", await reviewFacts(ctx, sel, plan, args.route, scheduledFor, period));
     if (sel.recipients.length === 0) throw userError("Nobody selected has anything ready to pay.");
     // "Now" is when it is approved, not when the review was opened: the hour a run has to start counts from here.
-    return openRun(ctx, { sel, plan, route: args.route, period, scheduledFor: args.scheduledFor ?? now, bindsTo: args.bindsTo, clientKey: args.clientKey, request, method: args.method, now });
+    return openRun(ctx, { sel, plan, route: args.route, period, scheduledFor: args.scheduledFor ?? now, bindsTo: args.bindsTo, clientKey: args.clientKey, request, method: args.method, earnings: f.earnings, now });
   },
 });
 
@@ -505,7 +517,7 @@ export const release = ownerMutation({
  * Opens an approved run: the run, one payment per recipient with its operation key, and every job and tip reserved, all
  * in the approving transaction, before anything external. The only way a run comes to exist.
  */
-export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pick<Selection, "recipients">; plan: RunPlan; autopay?: Doc<"payReleaseBatches">["autopay"]; route: Route; period: { from: string; to: string }; scheduledFor: number; bindsTo: string; clientKey: string; request: string; method?: Doc<"teamPayments">["method"]; now: number }) {
+export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pick<Selection, "recipients">; plan: RunPlan; autopay?: Doc<"payReleaseBatches">["autopay"]; route: Route; period: { from: string; to: string }; scheduledFor: number; bindsTo: string; clientKey: string; request: string; earnings?: Facts["earnings"]; method?: Doc<"teamPayments">["method"]; now: number }) {
   const { sel, plan, route, period, scheduledFor, now } = input;
   const s = plan.s;
   const connect = route === "connect" ? connectApproved(plan.connect, scheduledFor) : null;
@@ -522,7 +534,8 @@ export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pic
   for (const r of sel.recipients) {
     const earnings = [];
     for (const item of r.items) {
-      const e = (await ctx.db.get(item.earningId))!;
+      // As the facts read it in this same transaction, when they did: nobody else's change can come between.
+      const e = input.earnings?.get(item.earningId) ?? (await ctx.db.get(item.earningId))!;
       const owed = owedOn(e);
       // Reserved here, in the same transaction as the approval: a concurrent release or outside record sees it taken.
       if (owed.jobCents + owed.lateTipCents === 0) throw userError("Something here was paid or changed since you reviewed it. Review it again.");

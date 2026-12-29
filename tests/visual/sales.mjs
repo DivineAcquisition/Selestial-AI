@@ -103,6 +103,7 @@ const list = [
     await page.locator("article", { has: page.getByRole("button", { name: "Lakeview Dental Group", exact: true }) }).dragTo(qualify);
     assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.place), ["details"]);
     await page.getByRole("button", { name: "More for Northwind Offices" }).click();
+    await page.getByRole("menuitem", { name: "Move to Lost" }).waitFor();
     assert.deepEqual((await page.getByRole("menuitem", { name: /^Move to/ }).allInnerTexts()).map((t) => t.trim()), ["Move to Won", "Move to Lost"]);
   }],
   ["pipeline: a deal moves by its menu, a lost one asks why, and lost deals have their own door", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {

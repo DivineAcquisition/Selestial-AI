@@ -13,11 +13,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { readOnce } from "./lib/readOnce";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
+import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
-import { findings } from "./lib/finance/findings";
+import { findings, type FindingInput } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
@@ -109,15 +111,27 @@ function invoiceRow(invoice: Doc<"invoices">, customer: string, now: number) {
   };
 }
 
+/**
+ * The newest invoices, and every one still open or still a draft however old it is, newest first. Read by age alone, an
+ * unpaid invoice left what is owed, what is overdue and every list as soon as enough newer ones existed.
+ */
 async function companyInvoices(ctx: QueryCtx, companyId: Id<"companies">, limit = 500): Promise<Doc<"invoices">[]> {
-  return ctx.db
+  const unfinished = (status: "open" | "draft", most: number) =>
+    ctx.db
+      .query("invoices")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(most);
+  const newest = await ctx.db
     .query("invoices")
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(limit);
+  if (newest.length < limit) return newest;
+  const rows = new Map([...newest, ...(await unfinished("open", 2000)), ...(await unfinished("draft", 300))].map((invoice) => [invoice._id, invoice]));
+  return [...rows.values()].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Completed visits with a price that have no invoice yet (or only void ones), most recent first. */
 /**
  * Team pay as the Overview needs it: what is waiting on the Owner (for the findings) and the period's
  * figures. Amounts are the recorded earnings and payments; nothing is estimated.
@@ -129,7 +143,7 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
       .query("earnings")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
       .order("desc")
-      .take(400);
+      .take(1500);
   const review = [...(await byStatus("calculated")), ...(await byStatus("needs_review"))];
   const approved = await byStatus("approved");
   const started = await ctx.db
@@ -210,20 +224,31 @@ async function expensesSummary(ctx: QueryCtx & { companyId: Id<"companies">; com
   };
 }
 
-async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: number) {
+/**
+ * Completed visits of the last 60 days with a price that have no invoice yet (or only void ones), most recent first.
+ * `known`: invoices already read, so a visit they bill is passed over without looking for its invoice again. The 200
+ * counted are visits still to invoice: ones already billed used to fill those places and hide the rest.
+ */
+async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: number, known: readonly Doc<"invoices">[]) {
+  const billed = new Set(known.filter((invoice) => invoice.status !== "void").flatMap((invoice) => [...(invoice.jobId ? [invoice.jobId] : []), ...(invoice.coveredJobIds ?? [])]));
   const jobs = await ctx.db
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "completed").gte("startsAt", now - 60 * DAY))
     .order("desc")
-    .take(200);
+    .take(1500);
   const out: Doc<"jobs">[] = [];
+  // The same few contracts cover most of what is left, and one call may only look so many things up.
+  const once = readOnce(ctx);
+  let looked = 0;
   for (const job of jobs) {
-    if (job.priceCents === undefined) continue;
+    if (out.length >= 200 || looked >= 600) break;
+    if (job.priceCents === undefined || billed.has(job._id)) continue;
     // A correction visit is at no charge to the customer: its price is only the basis the crew is paid from.
     if (job.recovery) continue;
     // Its own invoice, or a monthly plan invoice that lists it: either way it is already billed.
-    if (await paidByFee(ctx, job)) continue;
-    if (!(await liveInvoiceForJob(ctx, job))) out.push(job);
+    looked += 1;
+    if (await paidByFee(once, job)) continue;
+    if (!(await liveInvoiceForJob(once, job))) out.push(job);
   }
   return out;
 }
@@ -238,8 +263,6 @@ export const overview = ownerQuery({
     const range = periodRange(args.period, now, tz);
 
     const invoices = await companyInvoices(ctx, ctx.companyId);
-    const names = await namesFor(ctx, invoices.map((invoice) => invoice.customerId));
-    const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
     const open = invoices.filter((invoice) => invoice.status === "open");
 
     // Money in during the period: payments that succeeded, by the day they arrived.
@@ -291,8 +314,7 @@ export const overview = ownerQuery({
     const upcoming = open
       .filter((invoice) => invoice.dueAt !== undefined && invoice.dueAt >= now && invoice.dueAt <= now + 14 * DAY && amountRequested(invoice) > 0)
       .sort((a, b) => a.dueAt! - b.dueAt!)
-      .slice(0, 6)
-      .map((invoice) => invoiceRow(invoice, name(invoice.customerId), now));
+      .slice(0, 6);
 
     const troubled = (
       await Promise.all(
@@ -310,7 +332,7 @@ export const overview = ownerQuery({
     // A failed attempt that was followed by a successful one is not a problem any more.
     const failedStill = troubled.filter((p) => p.status !== "failed" || !received.some((r) => r.invoiceId === p.invoiceId && r.createdAt > p.createdAt));
 
-    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now);
+    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, [...invoices, ...trendIssued]);
     const jobNames = await namesFor(ctx, jobs.map((job) => job.customerId));
     const stripe = await stripeState(ctx, ctx.companyId);
     const square = await squareState(ctx, ctx.companyId, await secretsConfigured());
@@ -322,20 +344,22 @@ export const overview = ownerQuery({
       .take(2000);
     const sentByMessage = new Set<string>();
     const scheduleDone = new Set<string>();
+    const dueNow = new Map(invoices.map((invoice) => [invoice._id, invoice]));
     for (const row of approvedMessages) {
       if (row.kind === "invoice") sentByMessage.add(row.invoiceId);
-      if (row.stage === "overdue_14") scheduleDone.add(row.invoiceId);
+      const about = dueNow.get(row.invoiceId);
+      if (row.stage === "overdue_14" && about && stepOfNow(row, about)) scheduleDone.add(row.invoiceId);
     }
     const teamPay = await teamPayWaiting(ctx, now, range);
     const expenses = await expensesSummary(ctx, now, range);
-    const found = findings({
+    const input = (customerName: FindingInput["customerName"]): FindingInput => ({
       expenses: expenses.findings,
       sentByMessage,
       scheduleDone,
       teamPay: teamPay.findings,
       now,
       invoices,
-      customerName: name,
+      customerName,
       uninvoicedJobs: jobs.map((job) => ({ job, customer: jobNames.get(job.customerId) ?? "Customer", label: jobLabel(job, tz) })),
       troubledPayments: failedStill.filter((p) => !(p.status === "succeeded" && p.source === "square" && !p.dispute)),
       squareExceptions: failedStill.filter((p) => p.status === "succeeded" && p.source === "square" && Boolean(p.problem)),
@@ -344,6 +368,12 @@ export const overview = ownerQuery({
       square: { state: square.state, problem: square.problem, locationProblem: square.locationProblem, openLinksAtLoss: square.openLinksAtLoss },
       money: dollars,
     });
+    // Only the customers the page names are read: one call may look up only so many, and a busy company has thousands.
+    const named = new Set(upcoming.map((invoice) => invoice.customerId));
+    findings(input((id) => (named.add(id), "")));
+    const names = await namesFor(ctx, named);
+    const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
+    const found = findings(input(name));
 
     const events = await ctx.db
       .query("events")
@@ -364,7 +394,7 @@ export const overview = ownerQuery({
         overdue: { cents: overdue.reduce((s, invoice) => s + amountRequested(invoice), 0), count: overdue.length },
       },
       trend,
-      upcoming,
+      upcoming: upcoming.map((invoice) => invoiceRow(invoice, name(invoice.customerId), now)),
       teamPay: teamPay.metric,
       expenses: expenses.metric,
       findings: found,
@@ -707,7 +737,7 @@ export const invoiceSources = ownerQuery({
       .query("customers")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active"))
       .take(500);
-    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now);
+    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, await companyInvoices(ctx, ctx.companyId, 1500));
     const names = await namesFor(ctx, jobs.map((job) => job.customerId));
     return {
       customers: customers.map((c) => ({ id: c._id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),

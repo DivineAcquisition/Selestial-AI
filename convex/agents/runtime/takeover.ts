@@ -17,7 +17,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { mayRun } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
-import { breakerState } from "../../lib/providerBreaker";
+import { breakerState, noteOutcome } from "../../lib/providerBreaker";
 import { agentProvider } from "./providers";
 import { agentsStopped, companySpentToday, COMPANY_DAILY_CAP_MICROS, runtimeEnabled } from "./settings";
 
@@ -49,6 +49,20 @@ export async function modelReady(ctx: QueryCtx | MutationCtx, now = Date.now()):
   if (!agentProvider(process.env).ok) return false;
   const row = await breakerState(ctx, MODEL_BREAKER);
   return row?.state !== "open" || now - (row.lastFailureAt ?? 0) >= MODEL_REST_MS;
+}
+
+/** While the model stays down, how often another failure is written. */
+export const MODEL_REPEAT_MS = 30_000;
+
+/**
+ * Counts a run the model failed. Once it is known to be down, the runs already under way fail too and say nothing new,
+ * so they are not all written: this is one record for every company, and it is read wherever Dispatch might act, a
+ * cleaner accepting a job included. Written by each of them, it kept changing under that tap until Convex gave up on it.
+ */
+export async function noteModelFailure(ctx: MutationCtx, problem: string, now = Date.now()): Promise<void> {
+  const row = await breakerState(ctx, MODEL_BREAKER);
+  if (row?.state === "open" && now - (row.lastFailureAt ?? 0) < MODEL_REPEAT_MS) return;
+  await noteOutcome(ctx, MODEL_BREAKER, { ok: false, retryable: true, problem }, now);
 }
 
 export const closedCompany = (company: Doc<"companies"> | null): boolean => !company || company.deletedAt !== undefined || company.closingAt !== undefined;
