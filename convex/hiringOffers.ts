@@ -16,6 +16,7 @@ import { revokeApplicationLinks } from "./lib/recruiter/links";
 import { payWords, prepareOffer, requestOfferApproval } from "./lib/recruiter/offers";
 import { signatureProvider } from "./lib/recruiter/signature";
 import { DAY } from "./lib/recruiter/settings";
+import { fillSoon, leaveRoute } from "./lib/recruiter/match/route";
 import { optionalText } from "./lib/text";
 
 /** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
@@ -90,8 +91,11 @@ export const withdraw = managerMutation({
     if (application) await revokeApplicationLinks(ctx, application, "The offer was withdrawn.", byMember(ctx), "hiring-offer");
     if (application && isActive(application)) {
       if (application.stage === "offer_sent") await ctx.db.patch(application._id, { stage: "decision_pending" });
-      await setNextAction(ctx, application, { what: `The offer was withdrawn${optionalText(args.reason, "The reason", 300) ? `: ${args.reason!.trim()}` : ""}. Decide what happens to this applicant.`, by: "owner", dueAt: Date.now() + 2 * DAY });
+      await leaveRoute(ctx, application, `${ctx.member.name} withdrew the offer.`);
+      await setNextAction(ctx, (await ctx.db.get(application._id))!, { what: `The offer was withdrawn${optionalText(args.reason, "The reason", 300) ? `: ${args.reason!.trim()}` : ""}. Decide what happens to this applicant.`, by: "owner", dueAt: Date.now() + 2 * DAY });
     }
+    // The opening it held is free for whoever is next on the role's hiring path.
+    await fillSoon(ctx, offer.needId);
     return null;
   },
 });

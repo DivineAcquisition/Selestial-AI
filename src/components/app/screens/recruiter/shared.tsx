@@ -181,7 +181,7 @@ const OUTCOME: Record<Screening["results"][number]["outcome"], { label: string; 
   not_applicable: { label: "Not applicable", variant: "outline" },
 };
 
-/** Each screening criterion with its outcome and the applicant's own words as evidence. There is no score. */
+/** Each screening criterion with its outcome and the applicant's own words as evidence. It carries no score: a role match is shown apart (match.tsx). */
 export function CriteriaList({ results }: { results: Screening["results"] }) {
   if (results.length === 0) return <p className="text-sm text-muted-foreground">This role has no screening criteria yet.</p>;
   return (

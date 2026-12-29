@@ -246,7 +246,7 @@ export const WHOLE = [
 ] as const;
 
 export const HIDDEN_WHOLE = [
-  "apiKeys", "applicantImports", "applicationForms", "clientImportRuns", "dataExports", "googleAdDrafts", "hiringNeeds", "historyImports",
+  "apiKeys", "applicantImports", "applicantViews", "applicationForms", "hiringPolicies", "standingAgreements", "screeningRubricVersions", "screeningRubrics", "clientImportRuns", "dataExports", "googleAdDrafts", "hiringNeeds", "historyImports",
   "integrationConnections", "marketingCampaigns", "marketingContentItems", "marketingCreativePresets", "marketingCreativeSets", "marketingExternalCampaigns", "marketingLaunches", "marketingLeadForms", "marketingMetaGrants", "marketingQuotes", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
   "prospectorImports", "prospectorOrganizations", "standingGrants", "webhookEndpoints",
 ] as const;
@@ -254,7 +254,7 @@ export const HIDDEN_WHOLE = [
 export const HIDDEN = [
   "agentAccessRequests", "agentContinuations", "agentConversationLinks", "agentConversationMessages", "agentConversations", "agentHandoffs", "agentMemories", "agentRequests", "agentRoutines", "agentRunSteps", "agentRuns", "agentSubscriptions", "aiExecutions", "aiUsage",
   "allowanceReservations", "apiIdempotency", "apiRecords", "apiRequests", "applicantAttachments", "applicantBriefChanges", "applicantBriefs",
-  "applicantDocumentLinks", "applicantDocumentReadings", "applicantDocuments", "applicantLinks", "applicants", "applicationFormVersions",
+  "applicantDocumentLinks", "applicantDocumentReadings", "applicationSearch", "applicationSearchState", "hiringRoutes", "matchBackfills", "matchEvaluations", "matchEvidence", "phoneScreens", "applicantDocuments", "applicantLinks", "applicants", "applicationFormVersions",
   "applications", "billingCardChecks", "billingCardSetups", "billingDisputes", "billingIntents", "billingInvoices", "billingProfiles",
   "billingRequests", "billingWebhooks", "cancelFlows", "chatUsage", "companyDeletions", "companyIntakes", "configOutputs", "configurationPlanSteps",
   "launchCreatives", "launchItems", "launchLog", "launches", "retentionPrograms", "staffingPlans",

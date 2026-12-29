@@ -181,6 +181,10 @@ export type NewAgreement = {
   note?: string;
   /** False when governing law must be the author's own choice, not the business address (Recruiter's workforce documents). */
   prefillGoverningState?: boolean;
+  /** Who signs, when the maker already knows (an agreement the Owner approved ahead). Absent: read from the linked records. */
+  parties?: Party[];
+  /** Who made it, when it isn't the member it was made for. */
+  actor?: Actor;
 };
 
 export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id<"agreements">> {
@@ -211,7 +215,7 @@ export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id
     skipped: [],
     assumptions: [],
     sources: known.sources,
-    parties: known.parties,
+    parties: input.parties ?? known.parties,
     governingState: typeof terms.governingState === "string" ? terms.governingState : known.state,
     kit: { clauses: kit.clauses.map((c) => ({ key: c.key, version: c.version, title: c.title, body: c.body, flags: c.flags ? [...c.flags] : undefined, when: c.when, unless: c.unless, replacedBy: c.replacedBy })), extra: kit.extra?.map((e) => ({ key: e.key, label: e.label, type: e.type, group: e.group, ask: e.ask, choices: e.choices ? [...e.choices] : undefined })) },
     sourceTemplate: input.sourceTemplate ?? { kind: "catalog", key: type.key },
@@ -228,7 +232,7 @@ export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id
   for (const label of known.labels) await ctx.db.insert("agreementLinks", { companyId: ctx.company._id, agreementId, table: label.table, recordId: label.id, label: label.label, access: type.access });
   const created = (await ctx.db.get(agreementId))!;
   await reindex(ctx, created);
-  await recordEvent(ctx, { companyId: ctx.company._id, type: "agreement.created", actor: actorOf(ctx), subject: { table: "agreements", id: agreementId }, data: { docType: type.key, origin: input.origin } });
+  await recordEvent(ctx, { companyId: ctx.company._id, type: "agreement.created", actor: input.actor ?? actorOf(ctx), subject: { table: "agreements", id: agreementId }, data: { docType: type.key, origin: input.origin } });
   return agreementId;
 }
 

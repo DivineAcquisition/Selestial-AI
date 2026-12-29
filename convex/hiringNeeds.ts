@@ -18,6 +18,7 @@ import { formForNeed } from "./lib/recruiter/forms";
 import { roleBlockers } from "./lib/recruiter/setup";
 import { routeApplication } from "./lib/recruiter/invitations";
 import { noticeIfReady } from "./lib/recruiter/roleSets";
+import { recheckRole } from "./lib/recruiter/match/route";
 import { compensationValidator, criterionValidator, needStatusValidator, questionValidator, type Criterion, type Question } from "./lib/recruiter/schema";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
 
@@ -156,6 +157,7 @@ export const setForm = ownerMutation({
       if (form.publishedVersion === undefined) throw userError("Publish that form before a role uses it.");
     }
     await ctx.db.patch(need._id, { formId: args.formId ?? undefined });
+    await recheckRole(ctx, need);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.form_changed", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { formId: args.formId } });
     return null;
   },
@@ -232,6 +234,7 @@ export const update = ownerMutation({
     const payFits = !pay || (pay.kind === "share") === (checked.engagement === "contractor");
     await ctx.db.patch(need._id, { ...checked, ...(payFits ? {} : { compensation: undefined }), rev: (need.rev ?? 0) + 1 });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.changed", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: payFits ? {} : { payCleared: "true" } });
+    await recheckRole(ctx, need);
     return { payCleared: !payFits };
   },
 });
@@ -246,6 +249,7 @@ export const setCompensation = ownerMutation({
     if ((args.pay.kind === "share") !== (need.engagement === "contractor")) throw userError(need.engagement === "contractor" ? "A contractor role is paid a share of the job." : "An employee role is paid by the hour.");
     await ctx.db.patch(need._id, { compensation: { pay: args.pay, note: optionalText(args.note, "The note", 500), approvedBy: ctx.member._id, approvedAt: Date.now() } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.pay_approved", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id } });
+    await recheckRole(ctx, need);
     return null;
   },
 });
@@ -268,6 +272,7 @@ export async function changeStatus(ctx: MutationCtx & MemberAccess, need: Doc<"h
     }
     await ctx.db.patch(need._id, { status: status });
     await recordEvent(ctx, { companyId: ctx.companyId, type: `hiring_need.${status === "open" ? "opened" : status}`, actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { from: need.status } });
+    await recheckRole(ctx, need);
     if (status === "open") {
       const waiting = await ctx.db
         .query("applications")

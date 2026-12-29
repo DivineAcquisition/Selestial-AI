@@ -58,6 +58,7 @@ import { ASKED_BY_APPLICANT, nextSendTime, sendProblem, type ApplicantPurpose } 
 /** Applicant messages that wait for Recruiter's sending days and hours. Answers and interview notices go when due. */
 const WINDOWED_APPLICANT_PURPOSES: ReadonlySet<string> = new Set(["application_invitation", "application_follow_up", "information_request", "hiring_offer", "application_decline"]);
 import { recruiterSettings } from "./lib/recruiter/settings";
+import { lookAgain } from "./lib/recruiter/match/route";
 import { captureCharge, heldNotice, markPending, planOutbound, refundCharge, releaseCharge } from "./lib/messagingBilling/ledger";
 import { addSuppression } from "./lib/compliance/permissions";
 import { normalAddress } from "./lib/compliance/recipients";
@@ -352,6 +353,8 @@ export const claim = internalMutation({
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${problem}`);
         await ctx.db.patch(message._id, { status: "not_sent", problem });
         await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
+        // An offer under a role's hiring path that never went gives its opening back (lib/recruiter/match/route.ts).
+        if (message.purpose === "hiring_offer") await lookAgain(ctx, message.applicationId);
         return null;
       }
       // Recruiter's own sending days and hours, again now: a message released later (a reconnected inbox, funds

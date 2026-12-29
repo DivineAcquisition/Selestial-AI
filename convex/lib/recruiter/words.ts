@@ -91,6 +91,14 @@ export function informationEmail(parts: Parts & { question: string }): { subject
   };
 }
 
+/** One message for everything still missing, answered on their own link. */
+export function clarificationEmail(parts: Parts & { question: string }): { subject: string; body: string } {
+  return {
+    subject: `A question about your ${parts.role} application at ${parts.company}`,
+    body: `${greeting(parts.name)}\n\nThank you for applying for the ${parts.role} position at ${parts.company}. We need a little more from you:\n\n${parts.question}\n\nYou can answer here:\n{link}\n\nIf something on your application needs correcting, or you need help or a change to be able to apply, reply to this email.\n\n${footer(parts)}`,
+  };
+}
+
 export function interviewInvitationEmail(parts: Parts): { subject: string; body: string } {
   if (parts.templates?.interviewInvite) return customInvitationEmail(parts, parts.templates.interviewInvite);
   return {

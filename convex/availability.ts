@@ -14,6 +14,7 @@ import { conflictsOf, type Absence } from "./lib/cleaners/attention";
 import { cleanerCommitments, cleanerTime, exceptionSpan } from "./lib/cleaners/schedule";
 import { localParts, type Span, type WeeklyWindow } from "./lib/availability";
 import { userError } from "./lib/errors";
+import { onboardingMoved } from "./lib/recruiter/match/route";
 import { byMember, recordEvent } from "./lib/events";
 import { instant, optionalText, text } from "./lib/text";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
@@ -153,6 +154,7 @@ export const setWeek = managerMutation({
     for (const window of args.windows) await ctx.db.insert("availabilityWindows", { companyId: ctx.companyId, cleanerId: cleaner._id, ...window });
     await ctx.db.patch(cleaner._id, { availabilityConfirmedAt: Date.now(), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.availability_set", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { windows: args.windows.length, clashes: clashes.filter((row) => !row.alreadyClashing).length } });
+    await onboardingMoved(ctx, cleaner);
     return { clashes };
   },
 });

@@ -110,6 +110,8 @@ export const agreementTables = {
     secondApprovedBy: v.optional(v.id("members")),
     requiresSecondApproval: v.optional(v.boolean()),
     reviewRequestedBy: v.optional(v.id("members")),
+    /** Prepared, approved and sent by Recruiter under words the Owner approved ahead for a role (lib/recruiter/match/agreement.ts), and the hash it had then. */
+    standing: v.optional(v.object({ standingId: v.id("standingAgreements"), version: v.number(), by: v.id("members"), at: v.number(), hash: v.string() })),
     sentVersion: v.optional(v.number()),
     signedVersion: v.optional(v.number()),
     /** What the answers are. Never the whole story: the words are in the versions. */
@@ -298,7 +300,9 @@ export const agreementTables = {
     signerName: v.string(),
     publicId: v.string(),
     viewedAt: v.optional(v.number()),
-    signature: v.optional(v.object({ typedName: v.string(), at: v.number(), hash: v.string(), version: v.number(), consent: v.string(), ip: v.optional(v.string()), userAgent: v.optional(v.string()) })),
+    signature: v.optional(v.object({ typedName: v.string(), at: v.number(), hash: v.string(), version: v.number(), consent: v.string(), ip: v.optional(v.string()), userAgent: v.optional(v.string()),
+        /** The Owner typed this name when they approved the words ahead, at `approvedAt`; it was added here at `at`. */
+        standing: v.optional(v.object({ standingId: v.id("standingAgreements"), version: v.number(), approvedAt: v.number() })) })),
     declined: v.optional(v.object({ at: v.number(), reason: v.optional(v.string()) })),
     createdAt: v.number(),
   })
