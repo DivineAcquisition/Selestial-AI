@@ -153,8 +153,10 @@ describe("a company with a distance, one ready cleaner and a two-person clean", 
       const { page, context } = await w.open({ viewport: SIZES[i % SIZES.length] });
       await page.goto(address(nova));
       if (who.street === "Faraway Blvd") {
-        for (let n = 0; n < 40 && (await screen(page)) !== "stopped"; n += 1) { expect(await page.getByLabel("Test card").count()).toBe(0); await step(page, who); }
-        expect(await screen(page)).toBe("stopped");
+        // The ZIP code is inside the distance, so the deposit comes first. The address isn't: a person agrees or refunds it.
+        const waits = async () => (await mine(nova, who.email).catch(() => null))?.session?.status === "needs_attention";
+        for (let n = 0; n < 60 && !(await waits()); n += 1) await step(page, who);
+        expect(await waits()).toBe(true);
       } else expect((await finish(page, who, 70)).how).toBe("confirmed");
       await context.close();
     });
@@ -170,7 +172,10 @@ describe("a company with a distance, one ready cleaner and a two-person clean", 
       expect(checks.length, g.who.street).toBe(/Unmapped|Broken/.test(g.who.street) ? 1 : 0);
     }
     const all = await records(w.t, nova.companyId);
-    for (const who of people.filter((p) => !served.includes(p))) expect((await mine(nova, who.email)).payments).toEqual([]);
+    for (const who of people.filter((p) => !served.includes(p))) {
+      const got = await mine(nova, who.email);
+      expect([got.jobs, got.payments.filter((p) => p.status === "succeeded").map((p) => p.amountCents)]).toEqual([[], [7000]]);
+    }
     // One visit at a time: that is all a team that can't staff it offers.
     const times = all.jobs.map((j) => [j.startsAt, j.endsAt] as const).sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < times.length; i += 1) expect(times[i]![0], "two visits at once").toBeGreaterThanOrEqual(times[i - 1]![1]);
@@ -331,6 +336,7 @@ describe("a company that sells every newer offer", () => {
 
 describe("a page whose own code never arrives", () => {
   it("shows a way to load it again, and keeps what was typed", async () => {
+    map();
     const { page, context } = await w.open({ viewport: PHONE });
     await page.goto(address(nova));
     await enterZip(page, "02108");
