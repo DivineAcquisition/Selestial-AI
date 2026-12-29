@@ -263,6 +263,26 @@ export const sweep = internalMutation({
 
 // ── Keeping Selestial's copy of Autumn's record ──────────────────────────────────────────────────
 
+/** How long after a read was put aside Autumn is read again: long enough that a burst of webhooks ends in one more read. */
+const REREAD_MS = 2_000;
+
+/**
+ * Whether this read of Autumn was overtaken. Several run at once (a webhook, the Owner's return, a purchase's own check),
+ * and each takes a moment to finish. One started before the read already stored may show the plan as it was before the
+ * purchase, and what follows a plan going away (an offer that ends, the Owner told) isn't undone by the next read. So it
+ * is put aside, and Autumn is read once more in case it was the newer one after all.
+ */
+async function supersededRead(ctx: MutationCtx, args: { companyId: Id<"companies">; env: Doc<"billingAccounts">["env"]; readAt?: number }): Promise<boolean> {
+  const account = await accountFor(ctx, args.companyId, args.env);
+  const now = Date.now();
+  if (!account || args.readAt === undefined || account.readAt === undefined || args.readAt >= account.readAt || account.readAt > now) return false;
+  if (account.rereadAt === undefined || account.rereadAt <= now) {
+    await ctx.db.patch(account._id, { rereadAt: now + REREAD_MS });
+    await ctx.scheduler.runAfter(REREAD_MS, internal.billing.syncCompany, { companyId: args.companyId });
+  }
+  return true;
+}
+
 export const storeAccount = internalMutation({
   args: {
     companyId: v.id("companies"),
@@ -274,8 +294,11 @@ export const storeAccount = internalMutation({
     /** The card on file as Stripe just reported it (null: none). Left out when Stripe couldn't say, so the stored copy stays. */
     card: v.optional(v.union(v.null(), storedCardValidator)),
     stripeCustomerId: v.optional(v.string()),
+    /** When this read of Autumn was started. */
+    readAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    if (await supersededRead(ctx, args)) return;
     const reported = JSON.parse(args.projection) as Projection;
     // An Enterprise plan counts only while its contract does (convex/enterprise.ts); an ended contract's plan is no plan.
     const enterprise = billingState().connected ? await enterpriseSynced(ctx, args.companyId, reported.autumnPlanId ?? null) : { counts: true };
@@ -286,7 +309,7 @@ export const storeAccount = internalMutation({
     let account = await accountFor(ctx, args.companyId, args.env);
     const before = account ? { plan: account.plan, endsAt: account.subscription.endsAt } : null;
     const ledger = args.ledger ? (JSON.parse(args.ledger) as Doc<"billingAccounts">["ledger"]) : undefined;
-    const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}), ...(args.card !== undefined ? { card: args.card } : {}), ...(args.stripeCustomerId ? { stripeCustomerId: args.stripeCustomerId } : {}) };
+    const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, ...(args.readAt !== undefined ? { readAt: args.readAt } : {}), syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}), ...(args.card !== undefined ? { card: args.card } : {}), ...(args.stripeCustomerId ? { stripeCustomerId: args.stripeCustomerId } : {}) };
     if (account) await ctx.db.patch(account._id, fields);
     else {
       const id = await ctx.db.insert("billingAccounts", { companyId: args.companyId, env: args.env, customerId: args.customerId, controls: DEFAULT_CONTROLS, alertsSent: { period: "", percents: [] }, notices: [], invoices, ...fields });
