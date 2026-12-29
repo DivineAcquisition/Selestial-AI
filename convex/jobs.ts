@@ -26,6 +26,7 @@ import { cancelVisit, createVisit, createVisitArgs } from "./lib/jobs/visits";
 import { byMember, recordEvent } from "./lib/events";
 import { enqueueRun } from "./lib/retention/runs";
 import { copyVisitPhotos } from "./googleDrive";
+import { onVisitEnded } from "./lib/quality/requests";
 import { onReturned } from "./lib/quality/workflow";
 import { businessSettingsOf, checkArea, checkHours } from "./lib/settings/business";
 import { visitFinished } from "./lib/finance/savedCard";
@@ -230,6 +231,7 @@ async function change(ctx: MutationCtx & MemberAccess, job: Doc<"jobs">, to: Job
   if (to === "completed") await enqueueRun(ctx, { companyId: ctx.companyId, kind: "service_completed", key: `completed:${job._id}`, jobId: job._id });
   // What the customer agreed to have charged once the work is done is looked at now (lib/finance/savedCard.ts).
   if (to === "completed") await visitFinished(ctx, (await ctx.db.get(job._id))!);
+  if (to === "completed") await onVisitEnded(ctx, job, "closed");
   // Its photos are final now: they go to the Owner's Drive photos folder, when one is chosen.
   if (to === "completed") await copyVisitPhotos(ctx, job);
 }

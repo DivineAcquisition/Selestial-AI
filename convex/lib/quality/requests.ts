@@ -23,7 +23,7 @@ import { newLinkId } from "../sales/links";
 import { prepareAction, submitAction, careChannel } from "../retention/actions";
 import { RETENTION } from "../retention/cases";
 import { dayName } from "../time";
-import { addEntry } from "./cases";
+import { addEntry, closeDecision, endUnsent } from "./cases";
 import { blameIn } from "./findings";
 import { cleanerReminderMessage, cleanerRequestMessage } from "./messages";
 import { permitQuality } from "./authority";
@@ -300,6 +300,15 @@ async function handToRetention(ctx: MutationCtx, company: Doc<"companies">, requ
   return { status: "handed_to_retention", detail: routed.detail };
 }
 
+/**
+ * A visit that was closed or cancelled: what Quality was still waiting to ask about it is dropped, and so is the question.
+ * A request belonging to a case is the case's to end.
+ */
+export async function onVisitEnded(ctx: MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">, how: "closed" | "cancelled"): Promise<void> {
+  const waiting = (await openRequestsFor(ctx, job.companyId, job._id)).filter((r) => r.caseId === undefined);
+  await endUnsent(ctx, waiting, how === "closed" ? "The visit was reviewed and closed first." : "The visit was cancelled.");
+}
+
 /** Closes open requests whose items are now on record. Returns how many closed. */
 export async function closeSatisfied(ctx: MutationCtx, companyId: Id<"companies">, jobId: Id<"jobs">, results: RequirementResult[], pendingMarks: Set<string>): Promise<number> {
   const open = (await openRequestsFor(ctx, companyId, jobId)).filter((r) => OPEN.includes(r.status) && r.questions.length === 0 && r.evidence.length > 0);
@@ -313,6 +322,7 @@ export async function closeSatisfied(ctx: MutationCtx, companyId: Id<"companies"
     if (!done) continue;
     const now = Date.now();
     await ctx.db.patch(r._id, { status: "satisfied", result: "What was asked for is now on record, so nothing more is asked.", revokedAt: r.publicId ? now : undefined, revokeReason: r.publicId ? "What was asked for arrived." : undefined, updatedAt: now });
+    await closeDecision(ctx, r, "What was asked for arrived first.");
     await recordEvent(ctx, { companyId, type: "quality_request.satisfied", actor: SYSTEM, subject: { table: "qualityRequests", id: r._id }, data: {} });
     closed += 1;
   }

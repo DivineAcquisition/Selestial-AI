@@ -20,7 +20,7 @@ import { dayName } from "../time";
 import { reviewKey } from "../dispatch/live";
 import { liveTaskByKey, setTaskState } from "../taskState";
 import { areasIn, cleanAreas } from "../retention/cases";
-import { addEntry, closeCase, moveCase, openCase, openCaseForJob } from "./cases";
+import { addEntry, closeCase, endUnsent, moveCase, openCase, openCaseForJob } from "./cases";
 import { permitQuality } from "./authority";
 import { correctionsOf, syncCorrection, verifyCorrection } from "./corrections";
 import { evidenceStamp, jobFacts, type JobFacts } from "./evidence";
@@ -205,9 +205,8 @@ export async function onReturned(ctx: MutationCtx, job: Doc<"jobs">): Promise<vo
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
     .take(20);
   for (const r of prior) if (r.status !== "superseded" && r.round <= (job.completionReturns ?? 0)) await ctx.db.patch(r._id, { status: "superseded", updatedAt: Date.now() });
-  for (const r of await openRequestsFor(ctx, job.companyId, job._id)) {
-    if ((r.status === "prepared" || r.status === "awaiting_approval") && r.purpose === "missing_evidence") await ctx.db.patch(r._id, { status: "cancelled", result: "The report was sent back to the crew, which asks for the same things.", updatedAt: Date.now() });
-  }
+  const asking = (await openRequestsFor(ctx, job.companyId, job._id)).filter((r) => r.purpose === "missing_evidence");
+  await endUnsent(ctx, asking, "The report was sent back to the crew, which asks for the same things.");
 }
 
 export type Concern = { job: Doc<"jobs">; words?: string; areas?: string[]; origin: Doc<"qualityCases">["origin"]; source?: QualitySource; retentionCaseId?: Id<"retentionCases">; historical?: boolean; actor: Actor; act: boolean };

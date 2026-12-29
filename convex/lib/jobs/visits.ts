@@ -16,6 +16,7 @@ import { purchaseVisitCancelled } from "../booking/purchase";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { syncJobEarnings } from "../finance/teamPay";
+import { onVisitEnded } from "../quality/requests";
 import { businessSettingsOf, checkArea, checkHours, findService } from "../settings/business";
 import type { Quote, QuoteInput } from "../services/engine";
 import { quote as runQuote, saveQuote, visitInput, visitScope } from "../services/operations";
@@ -198,6 +199,7 @@ export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"
   }
   // A cleaner who had already checked in is owed something for their time: Team Pay puts it in front of the Owner.
   if (assignments.some((row) => row.checkIn !== undefined && ACTIVE_ASSIGNMENT.includes(row.status))) await syncJobEarnings(ctx, (await ctx.db.get(job._id))!);
+  await onVisitEnded(ctx, job, "cancelled");
   await coverJob(ctx, job._id);
   await purchaseVisitCancelled(ctx, job);
   await refreshClient(ctx, job.customerId);
