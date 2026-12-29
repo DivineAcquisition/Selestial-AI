@@ -21,7 +21,7 @@ import { recordEvent, type Actor } from "../events";
 import { queueMessage } from "../messaging/outbox";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { clock } from "../time";
-import { arrivalClock, arrivalEndsAt, reachedBy, sameEta, type ArrivalClock } from "./arrival";
+import { arrivalClock, arrivalEndsAt, reachedBy, sameEta, startedFrom, type ArrivalClock } from "./arrival";
 import { endAssignment } from "./assignmentState";
 import { requiredCrew } from "./crew";
 import { openCoverageRequest } from "./coverage";
@@ -418,7 +418,7 @@ export function noShowConditions(assignment: Doc<"assignments">, job: Doc<"jobs"
   if (!asked) missing.push("the cleaner has not been asked yet");
   else if (!reached) missing.push("the text asking them did not reach them");
   if (assignment.contact?.alertedAt === undefined || (asked && assignment.contact.alertedAt < assignment.contact.contactedAt!)) missing.push("the operator has not been alerted yet");
-  if (now < steps.noShowAt) missing.push(steps.moved ? "the cleaner has not had the full wait since they were asked" : `${policy.noShowAfterMinutes} minutes have not passed since ${steps.deadlineAt > steps.windowEndsAt ? "their ETA" : "the arrival window closed"}`);
+  if (now < steps.noShowAt) missing.push(steps.moved ? "the cleaner has not had the full wait since they were asked" : `${policy.noShowAfterMinutes} minutes have not passed since ${steps.deadlineAt === steps.windowEndsAt ? "the arrival window closed" : steps.deadlineAt === steps.etaAt ? "their ETA" : "they took the visit"}`);
   return { met: missing.length === 0, missing, reached };
 }
 
@@ -451,7 +451,7 @@ async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPo
   const { job, company, cleaner } = loaded;
   let assignment = loaded.assignment;
   if (assignment.checkIn) return;
-  const planned = arrivalClock(job, { late: assignment.late }, policy);
+  const planned = arrivalClock(job, { late: assignment.late, respondedAt: assignment.respondedAt }, policy);
   if (now < planned.contactAt) return;
 
   const question = await missingCheckIn(ctx, loaded);
@@ -459,7 +459,7 @@ async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPo
   if (assignment.contact?.contactedAt === undefined) {
     asked = await askCleaner(ctx, loaded, question, {
       summary: `Ask ${cleaner.name} about the missing check-in for the visit on ${whenWords(job.startsAt, company.timezone)}`,
-      reason: `${cleaner.name} has not checked in. ${planned.etaAt !== null && planned.etaAt >= planned.windowEndsAt ? `Their ETA was ${clock(planned.etaAt, company.timezone)}` : `The arrival window closed at ${clock(planned.windowEndsAt, company.timezone)}`}, and your wait before asking is ${policy.contactAfterMinutes} minutes.`,
+      reason: `${cleaner.name} has not checked in. ${planned.etaAt !== null && planned.etaAt >= planned.deadlineAt ? `Their ETA was ${clock(planned.etaAt, company.timezone)}` : planned.deadlineAt > planned.windowEndsAt ? `They took the visit at ${clock(planned.deadlineAt, company.timezone)}` : `The arrival window closed at ${clock(planned.windowEndsAt, company.timezone)}`}, and your wait before asking is ${policy.contactAfterMinutes} minutes.`,
       ifWaiting: `Nobody asks ${cleaner.name}. You are told at ${clock(planned.alertAt, company.timezone)} if there is still no check-in, and Dispatch cannot treat this as a no-show.`,
       decideBy: Math.max(planned.noShowAt, now + policy.noShowAfterMinutes * MINUTE),
     });
@@ -491,7 +491,7 @@ async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPo
   const task = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
   if (task) {
     const since = Math.round((now - steps.deadlineAt) / MINUTE);
-    const words = `${cleaner.name} still has not checked in, ${since} minutes after ${steps.deadlineAt > steps.windowEndsAt ? `the ETA they gave (${clock(steps.deadlineAt, company.timezone)})` : "the arrival window closed"}. ${askedWords(asked)} Confirm the no-show to start cover, or record that they are coming.`;
+    const words = `${cleaner.name} still has not checked in, ${since} minutes after ${startedFrom(steps, (at) => clock(at, company.timezone))}. ${askedWords(asked)} Confirm the no-show to start cover, or record that they are coming.`;
     await setTaskState(ctx, task, "needs_decision", { openQuestion: words.slice(0, 1000), dueAt: now }, DISPATCH, { sameStatus: true });
   }
 }
