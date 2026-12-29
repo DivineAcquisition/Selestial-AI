@@ -10,7 +10,8 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type QueryCtx } from "./_generated/server";
+import { isEnterpriseAutumnPlan } from "./lib/billing/enterprise";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { spendIn } from "./lib/growth/spend";
@@ -20,10 +21,20 @@ import { audit } from "./lib/growth/records";
 const DAY = 86_400_000;
 const envArg = v.union(v.literal("production"), v.literal("sandbox"));
 
-function activeCents(account: Doc<"billingAccounts">, now: number): number {
+const inTrial = (account: Doc<"billingAccounts">, now: number) => (account.subscription.trialEndsAt ?? 0) > now;
+
+/** What this company's subscription pays a month now. Null when it is on an Enterprise plan whose contract isn't on record. */
+async function activeCents(ctx: Pick<QueryCtx, "db">, account: Doc<"billingAccounts">, now: number): Promise<number | null> {
   if (!account.plan) return 0;
   if (account.subscription.endsAt !== null && account.subscription.endsAt <= now) return 0;
-  return recurringMonthlyCents(account.autumnPlanId ?? account.plan) ?? 0;
+  // A free trial isn't revenue until its first payment.
+  if (inTrial(account, now)) return 0;
+  if (!isEnterpriseAutumnPlan(account.autumnPlanId)) return recurringMonthlyCents(account.autumnPlanId ?? account.plan) ?? 0;
+  const contracts = await ctx.db
+    .query("enterpriseContracts")
+    .withIndex("by_company_state", (q) => q.eq("companyId", account.companyId))
+    .take(50);
+  return contracts.find((contract) => contract.autumnPlanId === account.autumnPlanId)?.monthlyCents ?? null;
 }
 
 /**
@@ -41,7 +52,9 @@ export const mrrSweep = internalMutation({
       .paginate({ cursor: args.cursor ?? null, numItems: 200 });
     let written = 0;
     for (const account of page.page) {
-      const to = activeCents(account, now);
+      const to = await activeCents(ctx, account, now);
+      // Its price can't be read: nothing is recorded, rather than a change that didn't happen.
+      if (to === null) continue;
       const last = await ctx.db
         .query("growthMrrChanges")
         .withIndex("by_company", (q) => q.eq("companyId", account.companyId))
@@ -64,7 +77,10 @@ export const mrrSweep = internalMutation({
         .withIndex("by_company", (q) => q.eq("companyId", account.companyId))
         .filter((q) => q.and(q.eq(q.field("env"), args.env), q.eq(q.field("kind"), "first_payment")))
         .first();
-      const kind = classifyChange(from, to, { paidBefore, firstObservation: !last, acquiredInWindow: firstPayment !== null && firstPayment.occurredAt > now - 35 * DAY });
+      // The ledger put right, not something a customer did: an Enterprise contract has its own plan, so the same plan never
+      // changes price, and a trial it once counted as paying hasn't left.
+      const putRight = from > 0 && from !== to && ((to > 0 && last?.autumnPlanId === account.autumnPlanId && isEnterpriseAutumnPlan(account.autumnPlanId)) || (to === 0 && inTrial(account, now)));
+      const kind = putRight ? "baseline" : classifyChange(from, to, { paidBefore, firstObservation: !last, acquiredInWindow: firstPayment !== null && firstPayment.occurredAt > now - 35 * DAY });
       if (!kind) continue;
       await ctx.db.insert("growthMrrChanges", { env: args.env, companyId: account.companyId, fromCents: from, toCents: to, kind, at: kind === "new" && firstPayment ? firstPayment.occurredAt : now, ...(account.autumnPlanId ? { autumnPlanId: account.autumnPlanId } : {}) });
       written += 1;
@@ -99,17 +115,24 @@ export const summary = staffQuery({
     let paying = 0;
     let pastDue = 0;
     let ending = 0;
+    let unpriced = 0;
+    let trials = 0;
     const byPlan: Record<string, { count: number; cents: number }> = {};
     for (const a of accounts.slice(0, 5000)) {
-      const cents = activeCents(a, now);
+      if (a.plan && inTrial(a, now)) trials += 1;
+      const cents = await activeCents(ctx, a, now);
+      if (cents === null) unpriced += 1;
       if (!cents) continue;
       mrr += cents;
       paying += 1;
       if (a.subscription.pastDue) pastDue += 1;
       if (a.subscription.endsAt !== null) ending += 1;
-      const key = a.autumnPlanId ?? a.plan ?? "unknown";
+      const key = isEnterpriseAutumnPlan(a.autumnPlanId) ? "enterprise" : (a.autumnPlanId ?? a.plan ?? "unknown");
       byPlan[key] = { count: (byPlan[key]?.count ?? 0) + 1, cents: (byPlan[key]?.cents ?? 0) + cents };
     }
+
+    if (trials) notes.push(`${trials} ${trials === 1 ? "company is" : "companies are"} on a free trial and not counted in current MRR until the first payment.`);
+    if (unpriced) notes.push(`${unpriced} Enterprise ${unpriced === 1 ? "company has" : "companies have"} no contract price on record, so current MRR leaves ${unpriced === 1 ? "it" : "them"} out.`);
 
     // Movements in the window, from the ledger.
     const changes = await ctx.db
@@ -181,7 +204,7 @@ export const summary = staffQuery({
     return {
       env: args.env,
       window: { from: args.from, to: args.to },
-      mrr: { cents: mrr, paying, pastDue, ending, byPlan, basis: "Recurring plan price of each active subscription (coupons not included). Monthly plans only." },
+      mrr: { cents: mrr, paying, pastDue, ending, byPlan, basis: "Recurring plan price of each active subscription (coupons not included), and each Enterprise company's own contract price. Monthly plans only." },
       movements: { ...movements, ledgerSince: firstLedger?.at ?? null },
       cash,
       newCustomers,

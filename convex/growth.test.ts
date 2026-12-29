@@ -17,6 +17,7 @@ import { company, person, refusal, start, type T, readyForGrowthEmail } from "..
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mapRow, suggestMapping, validateRow } from "./lib/growth/importer";
+import { channelOf } from "./growthCampaigns";
 import { checkSend } from "./lib/growth/outbound";
 import { triggerJourneys } from "./lib/growth/records";
 import { upsertProspect } from "./lib/prospects/records";
@@ -480,6 +481,42 @@ describe("growth", () => {
     expect(sandbox.newCustomers).toBe(1);
     expect(sandbox.cash.collected).toEqual({ USD: 29_900 });
     expect(production.notes.join(" ")).toMatch(/economics/);
+  });
+
+  it("counts an Enterprise company at its own contract price, and a free trial not at all", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const { companyId: big } = await company(t, "owner-big", "Harbor Facilities");
+    const { companyId: trying } = await company(t, "owner-try", "Fern Cleaning");
+    const account = (companyId: Id<"companies">, plan: "operate" | "expand", autumnPlanId: string, trialEndsAt: number | null = null) => ({ companyId, env: "production" as const, customerId: `company_${companyId}`, plan, autumnPlanId, subscription: { pastDue: false, startedAt: NOW - 86_400_000, periodEnd: NOW + 27 * 86_400_000, endsAt: null, scheduledPlan: null, scheduledAt: null, trialEndsAt }, credits: null, controls: { alertPercents: [50], autoTopUp: { enabled: false } }, alertsSent: { period: "2026-12", percents: [] }, notices: [], invoices: [], syncedAt: NOW });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("enterpriseContracts", { companyId: big, state: "active", monthlyCents: 250_000, includedCredits: 10_000, limits: { office_users: 50, active_cleaners: 500, locations: 50, objectives: 50 }, startsAt: NOW - 86_400_000, autumnPlanId: "enterprise_big_1", history: [], createdAt: NOW, updatedAt: NOW });
+      await ctx.db.insert("billingAccounts", account(big, "expand", "enterprise_big_1"));
+      await ctx.db.insert("billingAccounts", account(trying, "operate", "operate", NOW + 5 * 86_400_000));
+      // What the ledger recorded before: Expand's list price, and a trial as if it paid.
+      await ctx.db.insert("growthMrrChanges", { env: "production", companyId: big, fromCents: 0, toCents: 69_900, kind: "new", autumnPlanId: "enterprise_big_1", at: NOW - 3_600_000 });
+      await ctx.db.insert("growthMrrChanges", { env: "production", companyId: trying, fromCents: 0, toCents: 34_900, kind: "new", autumnPlanId: "operate", at: NOW - 3_600_000 });
+    });
+    const read = () => admin.query(api.growthRevenue.summary, { env: "production", from: NOW - 86_400_000, to: NOW + 86_400_000 });
+    const before = await read();
+    expect(before.mrr).toMatchObject({ cents: 250_000, paying: 1, byPlan: { enterprise: { count: 1, cents: 250_000 } } });
+    expect(before.notes.join(" ")).toContain("1 company is on a free trial");
+    // The ledger is put right, and nobody is said to have grown or left.
+    await t.mutation(internal.growthRevenue.mrrSweep, { env: "production" });
+    await t.mutation(internal.growthRevenue.mrrSweep, { env: "production" });
+    const { movements } = await read();
+    expect(movements).toMatchObject({ expansion: { count: 0 }, churn: { count: 0 }, baseline: { count: 2, cents: 250_000 - 69_900 - 34_900 } });
+    // A contract that isn't on record is said, never guessed.
+    await t.run(async (ctx) => ctx.db.delete((await ctx.db.query("enterpriseContracts").first())!._id));
+    const missing = await read();
+    expect(missing.mrr).toMatchObject({ cents: 0, paying: 0 });
+    expect(missing.notes.join(" ")).toContain("no contract price on record");
+  });
+
+  it("names a lead's channel from the whole word of its source", () => {
+    const from = (source: string) => channelOf({ first: { source } } as never);
+    expect(["facebook", "fb_ads", "ig", "Instagram", "meta", "fbads", "facebookads"].map(from)).toEqual(Array(7).fill("meta"));
+    expect(["digital-newsletter", "email_signature", "metal-trade-show", "campaigns", "google"].map(from)).toEqual(Array(5).fill("website"));
   });
 });
 

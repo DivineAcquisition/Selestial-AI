@@ -26,7 +26,7 @@ const channelArg = v.union(v.literal("meta"), v.literal("loom"), v.literal("face
 export function channelOf(p: Doc<"prospects">): SourceChannel {
   if (p.firstSource) return p.firstSource.channel;
   const source = p.first?.source?.toLowerCase() ?? "";
-  if (p.first?.fbclid || /facebook|fb|meta|instagram|ig/.test(source)) return p.first?.medium?.toLowerCase().includes("group") ? "facebook_group" : "meta";
+  if (p.first?.fbclid || /facebook|instagram|(?:^|[^a-z])(?:fb|ig|meta)(?:ads?)?(?:$|[^a-z])/.test(source)) return p.first?.medium?.toLowerCase().includes("group") ? "facebook_group" : "meta";
   if (/loom/.test(source)) return "loom";
   if (/referr?al|partner/.test(source)) return "referral";
   if (p.first) return "website";
