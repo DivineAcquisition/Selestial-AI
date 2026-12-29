@@ -985,13 +985,13 @@ export function ConfirmationStep() {
                   <PencilSimple className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Manage your booking
                 </p>
                 <Field id="bk-access-update" label="Update how the team gets in" help="Only your assigned team sees this.">
-                  <textarea id="bk-access-update" className="bk-input resize-none" maxLength={1000} value={access} onChange={(e) => setAccess(e.target.value)} />
+                  <textarea id="bk-access-update" className="bk-input resize-none" maxLength={600} value={access} onChange={(e) => setAccess(e.target.value)} />
                 </Field>
                 <button type="button" disabled={!access.trim()} onClick={async () => { const r = await actions.updateAccess(access); setSaved(r.ok ? "Access details saved." : r.why); }} className="bk-btn-outline h-10 w-full text-sm">
                   Save access details
                 </button>
                 <Field id="bk-change" label="Need to change or cancel?" help={`${company.name} will reply. Nothing changes until they confirm.`}>
-                  <textarea id="bk-change" className="bk-input resize-none" maxLength={1000} value={change} onChange={(e) => setChange(e.target.value)} />
+                  <textarea id="bk-change" className="bk-input resize-none" maxLength={500} value={change} onChange={(e) => setChange(e.target.value)} />
                 </Field>
                 <button type="button" disabled={!change.trim()} onClick={async () => { const r = await actions.requestChange("other", change); setSaved(r.ok ? "Your request was sent." : r.why); }} className="bk-btn-outline h-10 w-full text-sm">
                   Send request

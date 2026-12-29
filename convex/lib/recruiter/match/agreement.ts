@@ -18,7 +18,7 @@ import { sha256 } from "../../agreements/hash";
 import { coerce } from "../../agreements/intake";
 import { reviewNotes, type Note } from "../../agreements/legal";
 import { HOSTED, signingStatus } from "../../agreements/signing";
-import { applyEvent, startRequest } from "../../agreements/signingStore";
+import { applyEvent, openRequest, startRequest } from "../../agreements/signingStore";
 import { createAgreement, type Ctx as StoreCtx } from "../../agreements/store";
 import { kitFromTemplate } from "../../agreements/templates";
 import { isAnswered, type Terms, type VarDef } from "../../agreements/variables";
@@ -233,7 +233,7 @@ export async function sendStanding(ctx: MutationCtx, company: Doc<"companies">, 
   if (await hasAgreement(ctx, cleaner, row.docType)) return { state: "already", words: "There is already an agreement for them." };
   const problem = await standingProblem(ctx, company, need, row, "prepare", now);
   if (problem) return no(problem.words);
-  if (handoff.status !== "open" || cleaner.status !== "onboarding") return no("They aren't in onboarding now.");
+  if (handoff.status !== "open" || cleaner.status !== "onboarding" || (await ctx.db.get(handoff.applicationId))?.stage !== "onboarding_handoff") return no("They aren't in onboarding now.");
   if (handoff.returning || cleaner.rehireRestriction) return no("They have worked with you before, so their agreement is yours to prepare.");
   if (handoff.createdAt < row.from) return no("They accepted before you approved this agreement.");
   if (handoff.terms.engagement !== row.engagement || canonical(handoff.terms.pay) !== canonical(row.pay)) return no("Their offer's pay isn't what the approved agreement says.");
@@ -271,6 +271,41 @@ export async function sendStanding(ctx: MutationCtx, company: Doc<"companies">, 
   return { state: "sent", words: "Their agreement was sent." };
 }
 
+/** Whether the worker an agreement was made for is still being hired for this role, or already works in it, with nothing against either. */
+async function stillBeingHired(ctx: Ctx, agreement: Pick<Doc<"agreements">, "companyId" | "parties">, needId: Id<"hiringNeeds">): Promise<boolean> {
+  const record = agreement.parties.find((party) => party.role === "worker")?.record;
+  const cleanerId = record?.table === "cleaners" ? ctx.db.normalizeId("cleaners", record.id) : null;
+  const cleaner = cleanerId ? await ctx.db.get(cleanerId) : null;
+  if (!cleaner || cleaner.companyId !== agreement.companyId || cleaner.rehireRestriction) return false;
+  for (const handoff of await ctx.db.query("onboardingHandoffs").withIndex("by_cleaner", (q) => q.eq("cleanerId", cleaner._id)).take(20)) {
+    if (handoff.companyId !== agreement.companyId || handoff.needId !== needId) continue;
+    const application = await ctx.db.get(handoff.applicationId);
+    // Onboarding, on an application nobody closed.
+    if (handoff.status === "open" && cleaner.status === "onboarding" && application?.stage === "onboarding_handoff") return true;
+    // Hired and active: where the agreement doesn't hold work, they can sign it after they start.
+    if (handoff.status === "complete" && cleaner.status === "ready" && application?.closure?.reason === "hired") return true;
+  }
+  return false;
+}
+
+/**
+ * Someone stopped being hired: an agreement Recruiter sent them under an approval given ahead is withdrawn, so it can't be
+ * signed any more. One the office prepared, or one both sides have signed, is left to a person.
+ */
+export async function withdrawStanding(ctx: MutationCtx, handoff: Pick<Doc<"onboardingHandoffs">, "companyId" | "cleanerId">, reason: string): Promise<void> {
+  const links = await ctx.db.query("agreementLinks").withIndex("by_company_record", (q) => q.eq("companyId", handoff.companyId).eq("table", "cleaners").eq("recordId", handoff.cleanerId)).take(50);
+  for (const link of links) {
+    const agreement = await ctx.db.get(link.agreementId);
+    if (!agreement?.standing) continue;
+    const request = await openRequest(ctx, agreement);
+    if (!request) continue;
+    await ctx.db.patch(request._id, { status: "withdrawn", withdrawnAt: Date.now(), problem: reason.slice(0, 200) });
+    await ctx.db.patch(agreement._id, { workflow: "withdrawn", updatedAt: Date.now() });
+    await recordEvent(ctx, { companyId: agreement.companyId, type: "agreement.withdrawn", actor: RECRUITER, subject: { table: "agreementSignatureRequests", id: request._id }, data: { authority: "standing", standingId: agreement.standing.standingId, standingVersion: agreement.standing.version } });
+    if (request.providerRequestId) await ctx.scheduler.runAfter(0, internal.agreementSigning.withdrawAtProvider, { requestId: request._id });
+  }
+}
+
 export type Request = { request: Doc<"agreementSignatureRequests">; agreement: Doc<"agreements"> };
 
 /**
@@ -289,6 +324,8 @@ export async function signAhead(ctx: MutationCtx, r: Request): Promise<{ signed:
   // Exactly the copy Recruiter prepared from the approved words. One a person has changed since is theirs to sign.
   if (agreement.standing.hash !== request.hash || agreement.approvedHash !== request.hash || agreement.approvedVersion !== request.version || agreement.currentVersion !== request.version) return no;
   if (!request.signers.every((signer) => signer.status === "signed" || signer.email === row.signer.email)) return no;
+  // And only for someone still being hired: a withdrawal, a suspension or a restriction since it was sent is the Owner's to weigh.
+  if (!(await stillBeingHired(ctx, agreement, need._id))) return no;
   const now = Date.now();
   if (await standingProblem(ctx, company, need, row, "sign", now)) return no;
   const link = (await ctx.db.query("agreementSigningLinks").withIndex("by_company_request", (q) => q.eq("companyId", agreement.companyId).eq("requestId", request._id)).take(20)).find((item) => item.signerEmail === row.signer.email);

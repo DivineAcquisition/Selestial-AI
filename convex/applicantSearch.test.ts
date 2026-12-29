@@ -85,7 +85,6 @@ describe.each([201, 501, 2_501])("with %i applicants", (count) => {
     // Oldest first is the same people backwards, and everyone is reachable with no filter.
     expect((await all(s, filter, "oldest", 25)).ids).toEqual([...expected].reverse());
     expect(new Set((await all(s, { open: true }, "newest", 100)).ids).size).toBe(count);
-    // The largest takes about 40 seconds on a machine of its own, and twice that on a busy one.
   }, 180_000);
 });
 

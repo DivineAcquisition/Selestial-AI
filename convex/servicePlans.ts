@@ -474,7 +474,9 @@ export const billPlanMonth = internalMutation({
     const company = plan ? await ctx.db.get(plan.companyId) : null;
     if (!plan || !company || company.suspendedAt) return null;
     const invoiceId = await billMonth(ctx, plan._id, dayOf(Date.now(), company.timezone));
-    if (invoiceId) await collectSoon(ctx, invoiceId);
+    // Months that were missed are drafts, all made now. The one that has just begun is collected as usual, today.
+    if (invoiceId && (await ctx.db.get(invoiceId))?.status === "draft") await ctx.scheduler.runAfter(0, internal.servicePlans.billPlanMonth, { planId: plan._id });
+    else if (invoiceId) await collectSoon(ctx, invoiceId);
     return invoiceId;
   },
 });

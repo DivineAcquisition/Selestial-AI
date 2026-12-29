@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { AGGREGATE_CHECK, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHECKS, gateSettings, missingChecks, supersession, githubReader, TEST_SHARDS, waitForChecks } from "./release-gate.mjs";
+import { AGGREGATE_CHECK, ANONYMOUS, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHECKS, gateSettings, missingChecks, supersession, githubReader, TEST_SHARDS, waitForChecks } from "./release-gate.mjs";
 
 const SHA = "03fb6f935d98350b0ddf5af63f30c329b8146031";
 const NEWER = "b".repeat(40);
@@ -122,8 +122,8 @@ describe("release gate: settings", () => {
     expect(s.timeoutMs).toBe(40 * 60_000);
   });
 
-  it("polls every 5 seconds with a token and every 20 without", () => {
-    expect(settings({}).intervalMs).toBe(20_000);
+  it("polls every 5 seconds with a token and once a minute without", () => {
+    expect(settings({}).intervalMs).toBe(60_000);
     expect(gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r", RELEASE_GATE_GITHUB_TOKEN: "t" }).intervalMs).toBe(5_000);
   });
 });
@@ -137,6 +137,27 @@ describe("release gate: waiting on GitHub", () => {
     expect(result.requests).toBe(5);
     expect(calls[0].url).toContain(`/repos/o/r/commits/${SHA}/check-runs`);
     expect(calls[0].init.headers.authorization).toBe("Bearer t");
+  });
+
+  it("without a token, uses at most 15 of GitHub's 60 requests an hour for a release, and sees a pass within a minute", async () => {
+    // As CI really runs on main: the jobs for 12 minutes, then the aggregate, which has not started until they are done.
+    for (const passesAt of [9 * 60_000, 12 * 60_000 + 10_000, 14 * 60_000]) {
+      const c = clock();
+      const jobs = CI_REQUIRED_JOBS.map((name) => run(name, "in_progress", null));
+      const { fetchImpl, calls } = github([[]], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [{ app: { slug: "github-actions" }, status: "in_progress" }] }, "/commits/main": SHA } });
+      const timed = async (url, init) => (url.includes("/check-runs") ? (calls.push({ url }), new Response(JSON.stringify({ check_runs: c.now() >= passesAt ? allPassed() : jobs }))) : fetchImpl(url, init));
+      const result = await waitForChecks(settings({ branch: "main" }), { fetchImpl: timed, ...c, log: quiet });
+      expect(result, String(passesAt)).toMatchObject({ ok: true, outcome: "passed" });
+      expect(result.requests, String(passesAt)).toBeLessThanOrEqual(15);
+      expect(result.waitedMs - passesAt, String(passesAt)).toBeLessThanOrEqual(ANONYMOUS.intervalMs);
+    }
+  });
+
+  it("without a token, still stops within minutes when a job fails early", async () => {
+    const { fetchImpl } = github([[run("Lint", "in_progress", null)], [run("Lint", "completed", "failure")]], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [{ app: { slug: "github-actions" }, status: "in_progress" }] } } });
+    const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "failed" });
+    expect(result.waitedMs).toBeLessThanOrEqual(ANONYMOUS.earlyMs);
   });
 
   it("detects a pass within one poll interval (5 seconds with a token)", async () => {
