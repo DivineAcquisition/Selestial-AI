@@ -13,6 +13,7 @@ import { classify } from "./inbound";
 import { readByRule as readCare } from "./lib/clientCare/read";
 import { pricePushback, stillDeciding } from "./lib/messaging/customerWords";
 import { asksForPerson, asksIfAutomated, styleProblem, voiceProblem } from "./lib/messaging/smsVoice";
+import { readText } from "./lib/retention/continuity";
 import { checked, readByRule as readSales, type ReadInput } from "./lib/sales/interpret";
 
 const NOW = Date.UTC(2027, 2, 1, 16);
@@ -130,9 +131,28 @@ describe("the review set: what customers write", () => {
     expect(sales("too expensive, no thanks").intent).toBe("decline");
   });
 
+  it("leaves out what another company did, and nothing they ask for or report about this one", () => {
+    const first = (text: string) => care(text).intents[0];
+    expect(first("Please cancel my service, we found another company")).toMatchObject({ category: "cancellation", ask: { cancel: "end_plan" } });
+    expect(first("Please cancel my service we're going with a different cleaning company")).toMatchObject({ category: "cancellation", ask: { cancel: "end_plan" } });
+    expect(first("Please skip Friday, another company is doing the carpets")).toMatchObject({ category: "cancellation", ask: { cancel: "skip_visit" } });
+    expect(first("Can you move Friday to Monday, the other contractor needs the house")).toMatchObject({ category: "reschedule", ask: { when: { weekday: 1 } } });
+    for (const text of ["Your cleaner broke my window, the last company never did that", "Your crew damaged my floor and I'm switching to a different company", "Our last company was fine. Your cleaner broke a lamp"]) {
+      expect(care(text).serious, text).not.toBeNull();
+      expect(sales(text).intent, text).toBe("complaint");
+      expect(readText(text).serious, text).toBe(true);
+    }
+    for (const text of ["The old cleaners were great but yours left the kitchen dirty", "last company never missed the oven, you did, it's dirty"]) expect([has("complaint")(text), readText(text).problem], text).toEqual([true, true]);
+    for (const text of ["Our last company broke a lamp, so please be careful", "last company broke a lamp and ghosted me", "Last company kept rescheduling and never showed. How do I know you'll actually come?"]) {
+      expect([has("complaint")(text), has("reschedule")(text), care(text).serious, readText(text).serious], text).toEqual([false, false, null, false]);
+      expect(sales(text).intent, text).not.toBe("complaint");
+    }
+  });
+
   it("isn't fooled by the same words in another sentence", () => {
     const complaint = has("complaint");
-    for (const text of ["You forgot the bathroom", "they totally forgot the bathroom", "sorry but you missed the kitchen", "the last cleaner broke my lamp", "everything was not very good"]) expect(complaint(text), text).toBe(true);
+    for (const text of ["You forgot the bathroom", "they totally forgot the bathroom", "sorry but you missed the kitchen", "the last cleaner broke my lamp", "everything was not very good", "Sorry I missed your call. The kitchen was skipped."]) expect(complaint(text), text).toBe(true);
+    expect(care("I forgot to leave the key out").intents).toEqual([]);
     for (const text of ["I missed the cleaner this morning", "our old cleaner never came, can you do fridays?", "not good this week, can we do next?", "I want you to come back next week", "I told them anyway", "I left the door unlocked for you"]) expect(complaint(text), text).toBe(false);
     expect(classify("can you remove my number from the gate list?")).toBe("ignored");
     expect(has("reschedule")("can you push back on that charge")).toBe(false);

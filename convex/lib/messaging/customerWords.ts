@@ -5,17 +5,27 @@
 
 import { straightQuotes as straight } from "../text";
 
-const OTHER_COMPANY = /\b(?:(?:last|previous|prior|old|former|other|another|current|different) (?:cleaning )?(?:company|companies|vendor|contractor)|(?:previous|prior|old|former) (?:cleaners?|housekeepers?|cleaning (?:lady|service|crew)|maids?|maid service))\b/i;
+/** Another company, as the one doing something: "last company broke a lamp", "our old cleaners never came". */
+const THEY_DID = /^(?:(?:and|but|so|because|since|the|our|my|this|that)\s+)*(?:(?:last|previous|prior|old|former|other|another|current|different) (?:cleaning )?(?:company|companies|vendor|contractor)|(?:previous|prior|old|former) (?:cleaners?|housekeepers?|cleaning (?:lady|service|crew)|maids?|maid service))\s+\S/i;
+/** Starts a part of its own. Without one, "and ghosted me" is still about whoever the part before was about. */
+const OWN_SUBJECT = /^(?:(?:and|but|so|because|since)\s+)*(?:i|we|you|your|yours|they|he|she|it|this|that|there|the|a|an|my|our|please|can|could|would|will|is|are|do|does|did|how|what|when|who|why|no|not)\b/i;
 
 /**
- * The message without the sentences about someone else's work: "last company broke a lamp" is not a claim against this
- * one. "The last cleaner broke my lamp" stays, because that may well be ours.
+ * The message without what someone else's company did: "last company broke a lamp and ghosted me" is not a claim against
+ * this one. Only for telling whether something went wrong, never for what they ask for. A part is left out only when it
+ * begins with the other company, and never when it says "you" or "yours": a person reading one message too many is better
+ * than a missed report of damage. "The last cleaner broke my lamp" stays, because that may well be ours.
  */
 export function aboutUs(text: string): string {
-  return text
-    .split(/(?<=[.!?\n])\s+/)
-    .filter((sentence) => !OTHER_COMPANY.test(sentence))
-    .join(" ");
+  const parts = text.split(/(?<=[.!?\n;,])\s*|\s+(?=(?:and|but|so|because|since)\s)/i).filter((part) => part.trim());
+  let theirs = false;
+  const kept = parts.filter((part, index) => {
+    const mentionsUs = /\b(?:you|your|yours)\b/i.test(part);
+    const newSentence = index > 0 && /[.!?\n]\s*$/.test(parts[index - 1]);
+    theirs = !mentionsUs && (THEY_DID.test(part.trim()) || (theirs && !newSentence && !OWN_SUBJECT.test(part.trim())));
+    return !theirs;
+  });
+  return kept.length === parts.length ? text : kept.join(" ");
 }
 
 /** "I completely forgot", "sorry missed your text", "missed the calls": their own slip, not a complaint about the work. */
