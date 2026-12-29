@@ -185,6 +185,58 @@ describe("Care: rescheduling", () => {
     expect(request.pending!.options.every((o) => !o.label.startsWith("Thu"))).toBe(true);
   });
 
+  // Care names the times and never asks for a number, so an answer is read the way a person would mean it.
+  it.each([
+    { reply: "1", hour: 10 },
+    { reply: "10 works", hour: 10 },
+    { reply: "9", hour: 9 },
+    { reply: "1 pm works", hour: 13 },
+    { reply: "2:00 is good", hour: 14 },
+    { reply: "2 pm please", hour: 14 },
+    { reply: "11am", hour: 11 },
+    { reply: "The later one", hour: 10 },
+    { reply: "the second one works", hour: 9 },
+    { reply: "Either works", hour: 10 },
+    { reply: "Sounds good!", hour: 10 },
+  ])("offered Thursday at 10 or 9, moves the visit to $hour:00 for $reply", async ({ reply, hour }) => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.allow("care.reschedule_visit", "execute_and_report");
+    await s.text("Can you move Wednesday's cleaning to Thursday?");
+    expect(s.replies().slice(-2).join(" ")).toContain("Thu, Mar 4 at 10:00 AM or Thu, Mar 4 at 9:00 AM open");
+    await s.text(reply);
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10 + DAY + (hour - 10) * HOUR);
+    expect((await s.requests())[0].status).toBe("resolved");
+  });
+
+  it.each(["No", "Neither works", "Thursday doesn't work"])("asks what would work instead, and moves nothing, for \"%s\"", async (reply) => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.allow("care.reschedule_visit", "execute_and_report");
+    await s.text("Can you move Wednesday's cleaning to Thursday?");
+    await s.text(reply);
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10);
+    expect(s.replies().at(-1)).toBe("No problem. What day and time would work better?");
+    await s.text("Friday at 2");
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10 + 2 * DAY + 4 * HOUR);
+  });
+
+  it("says when the time they named isn't open, and offers other days when they only asked to move the visit", async () => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.allow("care.reschedule_visit", "execute_and_report");
+    await s.text("I need to move Wednesday's cleaning");
+    const days = (await s.requests())[0].pending!.options.map((o) => o.label.slice(0, 3));
+    expect(new Set(days).size).toBe(2);
+    await s.text("8 pm Thursday");
+    expect(s.replies().slice(-2).join(" ")).toMatch(/^Thu, Mar 4 at 8:00 PM isn't open, sorry\. /);
+    await s.text("Thanks!");
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10);
+  });
+
   it("moves the visit once approved, keeping its price, and tells the client", async () => {
     const s = await careSetup();
     await s.policy(24);

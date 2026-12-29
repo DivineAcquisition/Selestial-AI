@@ -198,11 +198,13 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
 
   // An answer to the question Care asked on this thread.
   const asking = open.find((row) => row.pending);
-  if (asking && reading.answer && !touched.has(asking._id)) {
+  // "Sounds good" answers "does that work?" only: a price is confirmed with a yes.
+  const answers = reading.answer && (!reading.ack || asking?.pending?.kind === "choose_time");
+  if (asking && answers && !touched.has(asking._id)) {
     const request = await received(asking, message.text);
     touched.set(request._id, { request, text: message.text, answer: true });
   }
-  if (reading.ack && reading.intents.length === 0) {
+  if (reading.ack && reading.intents.length === 0 && !touched.size) {
     const latest = open[0];
     if (latest) await received(latest, message.text);
     await ctx.db.patch(message._id, { status: "read", requestIds: latest ? [latest._id] : [], note: "Thanks or an acknowledgment. Nothing new was opened.", reader: reading.reader });
