@@ -249,6 +249,29 @@ describe("Team Pay release", () => {
     expect(await s.t.mutation(internal.payRelease.applyProviderEvent, { eventId: "evt_3", type: "payout.paid", operationKey: "nope" })).toMatchObject({ applied: false, why: "unknown_payout" });
   });
 
+  it("adds up the period and what is owed however many jobs a busy company has paid and approved", async () => {
+    const s = await setup();
+    // Ana's job this week is paid. Before it, 700 jobs were paid since December, and 450 more of Ben's wait for payment.
+    await s.t.run(async (ctx) => {
+      const rows = await ctx.db.query("earnings").collect();
+      const [ana, ben] = [s.c1, s.c2].map((id) => rows.find((row) => row.cleanerId === id)!);
+      await ctx.db.patch(ana!._id, { status: "paid", tipsPaidCents: 0 });
+      const { _id: _a, _creationTime: _b, ...paid } = ana!;
+      for (let i = 0; i < 700; i += 1) await ctx.db.insert("earnings", { ...paid, status: "paid", tipsPaidCents: 0, jobStartsAt: JOB - 80 * 24 * HOUR + i * 2 * HOUR });
+      const { _id: _c, _creationTime: _d, ...approved } = ben!;
+      for (let i = 0; i < 450; i += 1) await ctx.db.insert("earnings", { ...approved, approved: { ...approved.approved!, at: AFTER - 72 * HOUR }, jobStartsAt: JOB - 60 * 24 * HOUR + i * 2 * HOUR });
+    });
+    expect((await s.view()).totals).toMatchObject({ periodCents: 70000, readyCents: 451 * 23000 });
+    const team = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "approved" });
+    expect(team.counts.approved).toBe(452);
+    expect(team.totals.approvedUnpaidCents).toBe(451 * 23000 + 12000);
+    expect(team.owed).toMatchObject([{ cleanerId: s.c2, cents: 451 * 23000, count: 451 }, { cleanerId: s.c3, cents: 12000 }]);
+    const money = await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" });
+    expect(money.teamPay).toMatchObject({ approvedCount: 452, approvedUnpaidCents: 451 * 23000 + 12000 });
+    // What the Owner is told to do about it names the same money, not the first fifty jobs of it.
+    expect(money.findings.find((f) => f.id === "team_unpaid")).toMatchObject({ totalCents: 450 * 23000, noticed: expect.stringMatching(/^450 jobs for 1 cleaner/) });
+  });
+
   it("keeps the live route closed and the test route off unless turned on, and only the Owner may see or release", async () => {
     const s = await setup();
     const live = await s.preview([s.c2], "live_provider");

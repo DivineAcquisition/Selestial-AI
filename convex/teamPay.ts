@@ -108,6 +108,10 @@ const IN_FILTER: Record<(typeof FILTERS)[number], readonly Doc<"earnings">["stat
   all: ["calculated", "needs_review", "approved", "payment_started", "paid"],
 };
 
+/** How much of each state is added up, and how much of it is listed. What is owed is the whole of it, not of the list. */
+const ADDED_UP = 1500;
+const LISTED = 400;
+
 /** The Team Pay tab: earnings by state, what is owed to whom, and the counts behind each filter. */
 export const overview = ownerQuery({
   args: { filter: filterValidator },
@@ -123,12 +127,12 @@ export const overview = ownerQuery({
           .query("earnings")
           .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? since : 0))
           .order("desc")
-          .take(400),
+          .take(ADDED_UP),
       );
     }
     const cache = new Map<string, Doc<"cleaners"> | null>();
     const rows = [];
-    for (const status of IN_FILTER[args.filter]) for (const earning of byStatus.get(status) ?? []) rows.push(await earningRow(ctx, earning, tz, cache));
+    for (const status of IN_FILTER[args.filter]) for (const earning of (byStatus.get(status) ?? []).slice(0, LISTED)) rows.push(await earningRow(ctx, earning, tz, cache));
     rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.cleaner.localeCompare(b.cleaner)));
     const sum = (list: Doc<"earnings">[] | undefined, f: (e: Doc<"earnings">) => number) => (list ?? []).reduce((s, e) => s + f(e), 0);
     const review = [...(byStatus.get("calculated") ?? []), ...(byStatus.get("needs_review") ?? [])];

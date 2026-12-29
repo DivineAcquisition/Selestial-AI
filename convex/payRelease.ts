@@ -50,16 +50,25 @@ function checkPeriod(from: string, to: string) {
   if (!DATE.test(from) || !DATE.test(to) || from > to) throw userError("Choose a pay period: a start day on or before its end day.");
 }
 
-async function loadEarnings(ctx: Ctx, fromStart: number) {
+async function loadEarnings(ctx: Ctx, fromStart: number, toEnd: number) {
   const out: Doc<"earnings">[] = [];
-  for (const status of ["calculated", "needs_review", "approved", "payment_started", "paid"] as const) {
+  for (const status of ["calculated", "needs_review", "approved", "payment_started"] as const) {
     out.push(
       ...(await ctx.db
         .query("earnings")
-        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? fromStart - 120 * 86_400_000 : 0))
+        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
         .take(600)),
     );
   }
+  // Paid jobs back from the end of the period: this period's always count, and older ones are only looked at for a tip
+  // that came after they were paid. Read from the oldest, a busy company's own period was the part left out.
+  out.push(
+    ...(await ctx.db
+      .query("earnings")
+      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("jobStartsAt", fromStart - 120 * 86_400_000).lt("jobStartsAt", toEnd))
+      .order("desc")
+      .take(600)),
+  );
   return out;
 }
 
@@ -72,9 +81,9 @@ async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now:
   checkPeriod(period.from, period.to);
   const tz = ctx.company.timezone;
   const fromStart = startOfLocalDate(period.from, tz);
-  const toEnd = startOfLocalDate(period.to, tz) + 86_400_000; // the next local midnight, approximately; refined by date keys below
-  void toEnd;
-  const earnings = await loadEarnings(ctx, fromStart);
+  // Past the next local midnight, clock changes included; each job's own date decides below.
+  const toEnd = startOfLocalDate(period.to, tz) + 26 * 3_600_000;
+  const earnings = await loadEarnings(ctx, fromStart, toEnd);
   const holds = await ctx.db.query("payHolds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(500);
   const facts = await companyFacts(ctx, ctx.company);
   const today = localDateKey(now, tz);

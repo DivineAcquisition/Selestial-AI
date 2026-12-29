@@ -148,7 +148,7 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
       .query("earnings")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
       .order("desc")
-      .take(400);
+      .take(1500);
   const review = [...(await byStatus("calculated")), ...(await byStatus("needs_review"))];
   const approved = await byStatus("approved");
   const started = await ctx.db
@@ -176,8 +176,10 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
   for (const e of review) if (e.method === "none" && (await cleanerRow(e.cleanerId))?.engagement !== "subcontractor") noPay.set(e.cleanerId, (noPay.get(e.cleanerId) ?? 0) + 1);
   const reviewRows = [];
   for (const e of review.slice(0, 50)) reviewRows.push(await describe(e));
+  // As for the review list: the total is of everything unpaid, though only the first ones are described.
   const unpaidRows = [];
   for (const e of unpaid.slice(0, 50)) unpaidRows.push(await describe(e));
+  for (const earning of unpaid.slice(50)) unpaidRows.push({ earning, cleaner: "Cleaner", job: "Job" });
   const startedRows = [];
   for (const p of started.filter((p) => now - p.startedAt > 3 * DAY)) startedRows.push({ payment: p, cleaner: await cleanerName(p.cleanerId) });
   const noPayRows = [];
