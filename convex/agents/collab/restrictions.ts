@@ -63,7 +63,7 @@ const NOT = /(?:\bdo\s*n[o'’]?t\b|\bdon.?t\b|\bdo not\b|\bnever\b|\bwithout\b|
 /** Who it is said about, when it isn't an instruction: "they don't text back". */
 const SUBJECT = /\b(?:they|she|he|we|i|who|customers|clients|cleaners|people|folks)\s*$/i;
 /** Between the "don't" and what is forbidden, without changing it: "don't actually send", "I don't want you to text". */
-const FILLER = /^(?:please|actually|ever|even|yet|just|go ahead and|go and|start|try(?:ing)? to|bother(?:\s+(?:with|to))?|let\s+(?:anyone|anybody|them|her|him)|the|any)\s+/i;
+const FILLER = /^(?:please|actually|ever|even|yet|just|go ahead and|go and|start|try(?:ing)? to|bother(?:\s+(?:with|to))?|let\s+(?:anyone|anybody|them|her|him)|be|the|any)\s+/i;
 const WISH = /^(?:want|need|think|have)\s+(?:(?:you|anyone|anybody|us|them|her|him|it|we|i)\s+)?(?:to\s+|should\s+)?(?:be\s+)?/i;
 /** Where what was forbidden ends. */
 const ENDS = /[.;!?\n]|\b(?:but|instead|just|so|then|because|since|please)\b/i;
@@ -109,7 +109,10 @@ function forbidden(after: string): Set<Kind> {
   const sentence = after.split(/[.;!?\n]/)[0]!;
   let rest = after.trimStart();
   if (HOLDS.test(sentence) && ANYTHING.test(rest)) return new Set(KINDS);
+  const thought = /^think\b/i.test(rest);
   rest = rest.replace(WISH, "");
+  // "I don't think we contacted her" is what they believe happened.
+  if (thought && /^\w+ed\b/i.test(rest)) return found;
   for (let i = 0; i < 4 && FILLER.test(rest); i++) rest = rest.replace(FILLER, "");
   const first = KINDS.find((kind) => VERB[kind].test(rest));
   if (!first) return found;
@@ -139,8 +142,9 @@ export function restrictionsIn(text: string): Restriction[] {
     const after = text.slice(match.index + match[0].length);
     const word = match[0].toLowerCase();
     const sentence = sentences(before).at(-1) ?? "";
-    // "Don't send it without calling" asks for the call.
+    // "Don't send it without calling" asks for the call, and "don't stop texting" for the texts.
     if (word === "without" && new RegExp(NOT.source, "i").test(sentence)) continue;
+    if (word === "stop" && /(?:n[o'’]?t|never)\s*$/i.test(before)) continue;
     // They were asked not to be contacted, whoever says so.
     if (/^\s*(?:want|like|wish)\s+(?:to be|being)\s+(?:contacted|texted|called|e-?mailed|messaged)\b/i.test(after)) found.add("no_contact");
     // "They don't text back" is about them. Only "don't" and "never" take a subject.
@@ -156,7 +160,9 @@ export function restrictionsIn(text: string): Restriction[] {
   return RESTRICTIONS.filter((limit) => found.has(limit) && !told(text, limit) && !(limit === "no_contact" && OTHER_WAY.test(text)));
 }
 
-const YES = /^\s*(?:(?:yes|yeah|yep|yup|ok(?:ay)?|sure|great|perfect|sounds good|absolutely|definitely|please do|do (?:it|that|so)|go (?:ahead|for it)|that works|approved?|confirmed)\b[\s,.!]*(?:please|thanks|thank you|now)?[\s,.!]*)+$/i;
+const YES_WORD = String.raw`(?:yes|yeah|yep|yup|ok(?:ay)?|sure|great|perfect|sounds good|absolutely|definitely|please do|do (?:it|that|so)|go (?:ahead|for it)|that works|approved?|confirmed)`;
+/** Nothing but a yes. What separates the words is matched one way only, so a long run of them is read as fast as a short one. */
+const YES = new RegExp(String.raw`^\s*${YES_WORD}\b(?:[\s,.!]+(?:${YES_WORD}|please|thanks|thank you|now)\b)*[\s,.!]*$`, "i");
 const NAMES: Record<Kind, RegExp> = {
   no_contact: /\b(?:contact|text|e-?mail|call|messag|reach(?:ing)? out|notify|send|sent|tell)/i,
   no_booking: /\b(?:book|schedul|reserv|assign|hold (?:the|a|that)|offer (?:it|the visit))/i,

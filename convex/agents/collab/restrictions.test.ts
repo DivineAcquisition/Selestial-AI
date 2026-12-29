@@ -65,6 +65,8 @@ describe("what a person's words forbid", () => {
     "Don't call. Text only.",
     "The customer said don't call before noon",
     "Make sure you don't double book Maria",
+    "Don't stop texting her until she answers",
+    "I don't think we contacted her yet, please do",
   ])("sets nothing: %s", (text) => expect(restrictionsIn(text)).toEqual([]));
 
   it.each([
@@ -99,6 +101,8 @@ describe("what a person's words forbid", () => {
     ["Never book without asking me", ["no_booking"]],
     ["Don't text anyone tonight", ["no_contact"]],
     ["Don't tell anyone about this", ["no_contact"]],
+    ["She asked not to be contacted", ["no_contact"]],
+    ["He told us not to be texted again", ["no_contact"]],
     ["Look into Friday dont contact anyone", ["no_contact"]],
   ])("sets it: %s", (text, expected) => expect(restrictionsIn(text)).toEqual(expected));
 
@@ -108,7 +112,7 @@ describe("what a person's words forbid", () => {
     for (const text of ["Book Friday at 9", "Great, book Maria for Friday.", "Confirm it.", "Could you schedule it for 9?"]) expect(restrictionsAfter(text, both), text).toEqual(["no_contact"]);
     for (const text of ["Send me the times", "Email looks good", "Is it booked?", "Yes", "Thanks!", "What would you text her?"]) expect(restrictionsAfter(text, both), text).toEqual(both);
     const held = "Thursday at 9 works for everyone. Would you like me to book it?";
-    for (const text of ["Yes", "Yes, do it.", "ok go ahead", "Sounds good, please do"]) expect(restrictionsAfter(text, both, held), text).toEqual(["no_contact"]);
+    for (const text of ["Yes", "Yes, do it.", "ok go ahead", "Sounds good, please do", "Yes please, thanks!"]) expect(restrictionsAfter(text, both, held), text).toEqual(["no_contact"]);
     expect(restrictionsAfter("Go ahead", both, "You asked me not to text her yet. Tell me when to send it.")).toEqual(["no_booking"]);
     // Yes to something else lifts nothing.
     expect(restrictionsAfter("Yes", both, "No slots have been reserved. Would you like a draft proposal?")).toEqual(both);
@@ -124,6 +128,25 @@ describe("what a person's words forbid", () => {
     expect(restrictionsAfter("OK, book it.", both)).toEqual(["no_contact"]);
     expect(restrictionsAfter("Go ahead and send them the proposal.", both)).toEqual(["no_booking"]);
     expect(liftedBy("Don't book it yet, still thinking.", both)).toEqual([]);
+  });
+});
+
+describe("a very long message", () => {
+  // Read inside the transaction that saves the person's message: slow words would lose it.
+  it.each([
+    ["yeses", "Yes " + "ok, ok sure ".repeat(700) + "text"],
+    ["yeses and a no", "Yes, " + "sure ".repeat(2000) + "but no"],
+    ["separators", "yes" + " ,.!".repeat(2000) + "x"],
+    ["don'ts", "don't ".repeat(1500) + "text"],
+    ["a list", "Don't call, " + "text, ".repeat(1500) + "or email her"],
+    ["fillers", "don't " + "please actually just ".repeat(700) + "send it"],
+    ["names", "asked " + "not to be ".repeat(1200)],
+    ["one word", "a".repeat(8000)],
+    ["spaces", "don't" + " ".repeat(8000) + "text her"],
+  ])("is read in a moment: %s", (_, text) => {
+    const started = performance.now();
+    restrictionsAfter(text, ["no_contact", "no_booking"], "Would you like me to book it?");
+    expect(performance.now() - started).toBeLessThan(250);
   });
 });
 
