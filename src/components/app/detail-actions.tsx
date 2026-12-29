@@ -174,7 +174,8 @@ function CompletionReview({ detail }: { detail: Detail }) {
   const manager = canManage(role);
   const waiting = completion.crew.filter((row) => row.submittedAt === null);
   const undecided = completion.reports.filter((row) => row.status === "awaiting_decision");
-  const short = (have: number, need: number) => (need > 0 && have < need ? ` of ${need} required` : "");
+  // Asked of each cleaner, the visit's total says nothing about who is short, so the rule is said as it is.
+  const short = (have: number, need: number) => (need === 0 ? "" : completion.photos.perCleaner ? `, ${need} required from each cleaner` : have < need ? ` of ${need} required` : "");
   return (
     <div className="grid gap-3 rounded-xl border border-border bg-muted p-3">
       <p className="text-sm font-medium text-strong">{completion.reportedAt ? "The crew reported this visit done. Review it before it is closed." : "Completion"}</p>

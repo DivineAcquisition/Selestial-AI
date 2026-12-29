@@ -30,6 +30,7 @@ import { DAY } from "./lib/cleaners/settings";
 import { cleanTin, sealTin, taxKeyConfigured, taxPlan, TIN_WORDS, unsealTin, US_STATES, W9_CERTIFICATION, w9Markdown } from "./lib/cleaners/tax";
 import { ENGAGEMENT_WORDS } from "./lib/cleaners/enroll";
 import { setPermission } from "./lib/compliance/permissions";
+import { cleanerNumberChanged } from "./lib/dispatch/numberChange";
 import { userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { payMethodWords } from "./lib/finance/teamPay";
@@ -331,6 +332,7 @@ export const verifyPhone = portalMutation({
     // They proved they hold this number: it is the number on file now, everywhere in Selestial.
     const changed = sendablePhone(cleaner.phone) !== latest.to;
     await ctx.db.patch(cleaner._id, { phone: latest.to, phoneVerified: { phone: latest.to, at: now }, updatedAt: now });
+    await cleanerNumberChanged(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, name: cleaner.name, before: cleaner.phone, after: latest.to, actor: actorOf(ctx) });
     // Holding the phone is also what unlocks pay and tax details on this link for a while.
     await ctx.db.patch(ctx.link._id, { verifiedUntil: now + VERIFIED_FOR });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.phone_verified", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { changed } });

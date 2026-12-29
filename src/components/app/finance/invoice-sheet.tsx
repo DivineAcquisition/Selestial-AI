@@ -135,7 +135,7 @@ function Issued({ detail }: { detail: Detail }) {
       ) : null}
       <Lines detail={detail} />
       <Payments detail={detail} onRefund={(id, cents) => setDialog({ refund: id, cents })} onVoid={(id) => setDialog({ voidPayment: id })} />
-      <RecordPaymentDialog invoiceId={detail.id} number={detail.number ?? "this invoice"} owedCents={owed} open={dialog === "record"} onClose={close} />
+      <RecordPaymentDialog invoiceId={detail.id} number={detail.number ?? "this invoice"} owedCents={owed} booking={detail.unfinishedBooking} open={dialog === "record"} onClose={close} />
       <CreditDialog invoiceId={detail.id} open={dialog === "credit"} onClose={close} />
       <VoidInvoiceDialog invoiceId={detail.id} draft={false} open={dialog === "void"} onClose={close} />
       <RequestBalanceDialog invoiceId={detail.id} balanceCents={t.balanceCents} customer={detail.customer.name} termsDueDate={detail.termsDueDate} open={dialog === "balance"} onClose={close} />

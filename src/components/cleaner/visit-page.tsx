@@ -53,6 +53,63 @@ export function position(): Promise<{ lat?: number; lng?: number; accuracyM?: nu
   });
 }
 
+// ── Before arriving ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What the company asked before the visit: still coming, then on the way. Each is one tap, and each says what it does.
+ * Neither checks them in, and once said the page shows it and stops asking.
+ */
+export function BeforeArrival({ detail }: { detail: Detail }) {
+  const actions = useVisitActions();
+  const { busy, problem, act } = useAct();
+  const [minutes, setMinutes] = useState<number | null>(null);
+  const { reconfirmedAt, onTheWayAt, canReconfirm, canSayOnTheWay } = detail.before ?? {};
+  if (detail.checkedInAt !== null) return null;
+  const at = clockIn(detail.timezone);
+  if (onTheWayAt)
+    return (
+      <Notice tone="good" title="You're on your way" testId="on-the-way">
+        We told the office at {at(onTheWayAt)}. Check in here when you arrive. If your time changes, send a new ETA.
+      </Notice>
+    );
+  if (canSayOnTheWay)
+    return (
+      <Card title="Leaving for this job?">
+        <p className="text-sm text-muted-foreground" id="on-the-way-eta">
+          How long until you arrive? You can leave this out.
+        </p>
+        <div role="group" aria-labelledby="on-the-way-eta" className="grid grid-cols-4 gap-2">
+          {[10, 20, 30, 45].map((option) => (
+            <button key={option} type="button" data-testid={`way-${option}`} aria-pressed={minutes === option} onClick={() => setMinutes(minutes === option ? null : option)} className={cn("min-h-12 rounded-xl border text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500", minutes === option ? "border-brand-500 bg-brand-500 text-white" : "border-border bg-background")}>
+              {option} min
+            </button>
+          ))}
+        </div>
+        <Action busy={busy === "way"} testId="on-my-way" onPress={() => void act("way", () => actions.onMyWay({ etaMinutes: minutes ?? undefined }))}>
+          I&apos;m on my way
+        </Action>
+        <Problem message={problem} />
+      </Card>
+    );
+  if (canReconfirm)
+    return (
+      <Card title="Still coming?">
+        <p className="text-sm text-muted-foreground">Your job is {detail.when}. Tell the office you&apos;ll be there. It stays yours either way.</p>
+        <Action busy={busy === "coming"} testId="still-coming" onPress={() => void act("coming", () => actions.confirmAttendance())}>
+          Yes, I&apos;ll be there
+        </Action>
+        <Problem message={problem} />
+      </Card>
+    );
+  if (reconfirmedAt)
+    return (
+      <Notice tone="good" title="Thanks, you're confirmed" testId="reconfirmed">
+        You told the office you&apos;ll be there.
+      </Notice>
+    );
+  return null;
+}
+
 // ── Running late ──────────────────────────────────────────────────────────────────────────────────
 
 export function Delay({ detail }: { detail: Detail }) {
@@ -700,7 +757,7 @@ function Focused({ data, detail }: { data: VisitData & { focus: NonNullable<Visi
           <Checklist detail={detail} locked={submitted} areaKinds={[]} />
         ) : (
           <>
-            <Photos kind={which} photos={detail.photos[which]} required={detail.required[which]} locked={submitted} title={FOCUS_TITLE[which]} />
+            <Photos kind={which} photos={detail.photos[which]} required={detail.required[which]} each={detail.required.each} locked={submitted} title={FOCUS_TITLE[which]} />
             <AreaPhotos detail={detail} kind={which} locked={submitted} />
           </>
         )
@@ -762,8 +819,8 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
         <p className="text-sm text-muted-foreground">Your job: {detail.when}.</p>
         {checkedIn ? (
           <>
-            <Photos kind="before" photos={detail.photos.before} required={detail.required.before} locked={submitted} title="Before photos" />
-            <Photos kind="after" photos={detail.photos.after} required={detail.required.after} locked={submitted} title="After photos" />
+            <Photos kind="before" photos={detail.photos.before} required={detail.required.before} each={detail.required.each} locked={submitted} title="Before photos" />
+            <Photos kind="after" photos={detail.photos.after} required={detail.required.after} each={detail.required.each} locked={submitted} title="After photos" />
             <AreaPhotos detail={detail} kind="both" locked={submitted} />
           </>
         ) : (
@@ -787,11 +844,14 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
           This is not an approval and does not mean payment has been made. If the office or Quality asks for more photos, add them below.
         </Submitted>
       ) : (
-        <CheckIn detail={detail} clock>
-          <Link href={actions.delayHref} className="text-sm font-semibold text-brand-300" data-testid="to-delay">
-            Running late or can&apos;t make it?
-          </Link>
-        </CheckIn>
+        <>
+          <BeforeArrival detail={detail} />
+          <CheckIn detail={detail} clock>
+            <Link href={actions.delayHref} className="text-sm font-semibold text-brand-300" data-testid="to-delay">
+              Running late or can&apos;t make it?
+            </Link>
+          </CheckIn>
+        </>
       )}
       <Card>
         {detail.mustFinishBy ? <Row label="Must finish by">{detail.mustFinishBy}</Row> : null}
@@ -877,9 +937,9 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
 
       {checkedIn ? (
         <>
-          <Photos kind="before" photos={detail.photos.before} required={detail.required.before} locked={submitted} title="Before photos" />
+          <Photos kind="before" photos={detail.photos.before} required={detail.required.before} each={detail.required.each} locked={submitted} title="Before photos" />
           <Checklist detail={detail} locked={submitted} areaKinds={["before", "after"]} />
-          <Photos kind="after" photos={detail.photos.after} required={detail.required.after} locked={false} title="After photos" />
+          <Photos kind="after" photos={detail.photos.after} required={detail.required.after} each={detail.required.each} locked={false} title="After photos" />
           {submitted ? null : <Finish detail={detail} />}
         </>
       ) : null}

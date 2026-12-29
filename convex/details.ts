@@ -18,6 +18,7 @@ import { staffing, type Staffing } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { arrivalEndsAt, jobChecklist, jobEvidence } from "./lib/dispatch/live";
 import { dispatchPolicy } from "./lib/dispatch/policy";
+import { forVisit } from "./lib/dispatch/residential";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { coverKey } from "./lib/dispatch/workflow";
 import { isManager, isOwner } from "./lib/roles";
@@ -77,7 +78,7 @@ export type Detail = {
       review: Doc<"jobs">["completionReview"] | null;
       crew: { assignmentId: Id<"assignments">; cleaner: string; checkedInAt: number | null; submittedAt: number | null; incomplete: boolean | null; note: string | null }[];
       checklist: { total: number; done: number; pending: number; skipped: { label: string; reason: string | null; by: string | null }[] };
-      photos: { before: number; after: number; issue: number; requiredBefore: number; requiredAfter: number };
+      photos: { before: number; after: number; issue: number; requiredBefore: number; requiredAfter: number; /** Asked of each cleaner, not once for the visit. */ perCleaner: boolean };
       reports: { reportId: Id<"jobReports">; kind: Doc<"jobReports">["kind"]; text: string; status: Doc<"jobReports">["status"]; by: string }[];
     };
   };
@@ -222,7 +223,7 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
 
   const items = await jobChecklist(ctx, job);
   const evidence = await jobEvidence(ctx, job);
-  const policy = dispatchPolicy(ctx.company);
+  const policy = dispatchPolicy(await forVisit(ctx, ctx.company, job));
   const reports = await ctx.db
     .query("jobReports")
     .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
@@ -273,6 +274,7 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
           issue: evidence.filter((row) => row.kind === "issue").length,
           requiredBefore: policy.beforePhotosRequired,
           requiredAfter: policy.afterPhotosRequired,
+          perCleaner: policy.photosPerCleaner && staff.required > 1,
         },
         reports: reports.map((row) => ({ reportId: row._id, kind: row.kind, text: row.text, status: row.status, by: nameOf(row.cleanerId) })),
       },

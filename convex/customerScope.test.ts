@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accept, begin, draftFor, property, SCOPE, setup as commercialSetup, shifts } from "../tests/commercialHarness";
 import { accepted, dispatchTestEnv, setup } from "../tests/dispatchHarness";
-import { HOUR, JOB_END, JOB_START, NOW, TEST_LINK_SECRET } from "../tests/harness";
+import { addMember, HOUR, JOB_END, JOB_START, NOW, TEST_LINK_SECRET } from "../tests/harness";
 import { homeSpec, publish, republish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
 import { addExtra, priceExtra } from "./lib/clientCare/extras";
@@ -142,6 +142,15 @@ describe("the work a customer's visit link shows", () => {
     const jobs = (await s.t.run(async (ctx) => (await ctx.db.query("jobs").collect()).filter((job) => job.planId === planId))).sort((a, b) => a.startsAt - b.startsAt);
     expect(jobs.length).toBeGreaterThan(1);
     for (const job of jobs.slice(0, 2)) expect(await scopeOf(s, await link(s, job._id))).toMatchObject({ kind: "list", added: ["Interior windows × 4"] });
+    // Live Jobs says the same to the office, with how often it comes round, and never what an extra costs.
+    const office = await addMember(s.t, s.as, s.companyId, "office-1", "office");
+    for (const as of [s.as, office]) {
+      const { visit } = await as.query(api.fieldOps.visit, { companyId: s.companyId, jobId: jobs[0]!._id });
+      expect(visit).toMatchObject({ extras: ["Interior windows × 4"], repeats: "Every 7 days" });
+      expect(JSON.stringify(visit)).not.toMatch(/500|2000|\$/);
+    }
+    const once = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceId: key, priceCents: 9000, startsAt: JOB_START, endsAt: JOB_END });
+    expect((await s.as.query(api.fieldOps.visit, { companyId: s.companyId, jobId: once })).visit).toMatchObject({ extras: [], repeats: null });
   });
 
   it("shows nothing once the link is revoked, expired or forged, the visit is cancelled, or it is no longer theirs", async () => {

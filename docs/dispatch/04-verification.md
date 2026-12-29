@@ -26,6 +26,19 @@ and the mock text provider.
 | Pause | "stops new autonomous actions when Dispatch is paused, and nothing else" |
 | Tools cannot bypass hard rules | "does not let a tool offer a job to a cleaner who fails a hard requirement" |
 
+The Residential playbook and the fixes that came with it (`05-residential-playbook.md`):
+
+| Scenario | Test |
+|---|---|
+| A later ETA moves every step; paused is not asked | `dispatchArrival.test.ts` |
+| Nothing changes until applied; homes only; other companies untouched | `dispatchPlaybook.test.ts` |
+| Each question once, to each cleaner; a late taker gets one confirmation | `dispatchPlaybook.test.ts` |
+| Timeouts, receipts, replacements and moves that cross; a changed number | `dispatchRecovery.test.ts` |
+| Weighted order, unknown facts, the drive | `dispatchRanking.test.ts`, `lib/dispatch/ranking.test.ts` |
+| "On my way", "still coming", ambiguous texts | `dispatchReplies.test.ts` |
+| What the owner and the crew see through one morning | `residentialScreens.test.ts` |
+| The screens drawn and pressed, desktop and phone | `node tests/visual/residential.mjs <dir>` |
+
 The earlier suite (`convex/dispatch.test.ts`, `assignments.test.ts`) still passes. Two of its expectations
 changed on purpose: the next offer after a decline is now its own permission.
 
@@ -73,7 +86,8 @@ It is not part of `npm test`: it needs a running backend and a browser.
 2. Telnyx: the provider, the delivery webhook, opt-out (STOP) handling and sender registration.
 3. The model loop over the tools: reading replies, summaries, drafting, proposing the next tool.
 4. Texts to customers. Today every customer update is a draft in Customer Care's queue for a person.
-5. Travel time between properties. Today "travel" is only the company's time between jobs.
+5. Travel time between properties for every visit. It is counted for homes under the Residential playbook, as an estimate
+   unless Google's time is on file; other visits keep only the company's time between jobs.
 6. Checklist templates per service type. Today a person sets each job's checklist.
 7. Closing a visit on clean evidence (`dispatch.close_visit`), which is Quality's review once it exists.
 8. Extra verification on sensitive link actions, and rate limits on the link endpoints.

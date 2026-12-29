@@ -16,7 +16,9 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { noticeBody, noticePlan, queueMoveNotice } from "./lib/calendar/customerNotice";
+import { dispatchPolicy } from "./lib/dispatch/policy";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
+import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -98,6 +100,7 @@ export const previewVisit = companyQuery({
     const property = await ctx.db.get(job.propertyId);
     const customer = await ctx.db.get(job.customerId);
     const timezone = ctx.company.timezone;
+    const rules = await forVisit(ctx, ctx.company, job);
     const commitments: string[] = [];
     if (job.arrivalWindowMinutes) commitments.push(`The ${job.arrivalWindowMinutes}-minute arrival window moves with the visit.`);
     if (plan.hardDeadlineAt !== null) commitments.push(`It must be finished by ${dayName(plan.hardDeadlineAt, timezone)} at ${clock(plan.hardDeadlineAt, timezone)}${property?.kind === "short_term_rental" ? ", before the next guest" : ""}.`);
@@ -117,7 +120,9 @@ export const previewVisit = companyQuery({
         ),
       ],
       customerNotice: notice ? { ready: notice.ready, words: notice.ready ? `${notice.words}: “${noticeBody(ctx.company, job, job.startsAt, move.startsAt)}”` : `Not possible: ${notice.words}` } : { ready: false, words: "The visit has no client on record." },
-      travel: `${dispatchSettings(ctx.company).travelBufferMinutes} minutes are kept between a cleaner's visits. Drive times between properties are not looked up, so whether a cleaner can get there in time is not checked beyond that.`,
+      travel: dispatchPolicy(rules).driveTime
+        ? `${dispatchSettings(rules).travelBufferMinutes} minutes and about the drive are kept between a cleaner's visits at homes. Where an address isn't on the map, only the minutes are.`
+        : `${dispatchSettings(rules).travelBufferMinutes} minutes are kept between a cleaner's visits. Drive times between properties are not looked up, so whether a cleaner can get there in time is not checked beyond that.`,
       series,
     };
   },

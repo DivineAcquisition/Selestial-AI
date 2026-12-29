@@ -20,11 +20,11 @@ import { inWindow, secondDays } from "./lib/booking/pairQuote";
 import { daysWords } from "./lib/booking/pairs";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { checkAnswer, plain } from "./lib/booking/definition";
-import { closeUnpaidCheckout, moneyMoving } from "./lib/booking/checkout";
+import { closeUnpaidCheckout, moneyMoving, partlyPaid } from "./lib/booking/checkout";
 import { CODE_LIFE, CODE_SENT_WORDS, CODE_TRIES, creditCodeHash, usableCredits } from "./lib/booking/credit";
 import { funnel, offerKind } from "./lib/booking/funnel";
-import { commitBooking, submitRequest } from "./lib/booking/handoff";
-import { bathroomsOk, choicesNeeded, ROOM_LIMITS, sizeNeedsRequest, waitlistWords } from "./lib/booking/logic";
+import { commitBooking, finishPaid, finishTest, submitRequest } from "./lib/booking/handoff";
+import { bathroomsOk, cardFor, choicesNeeded, ROOM_LIMITS, sizeNeedsRequest, waitlistWords } from "./lib/booking/logic";
 import { earliestOn, sameDayOpen, termsAccepted } from "./lib/booking/sameDay";
 import { spacesOf } from "./lib/services/spaces";
 import { checkBookingPayment, startBookingPayment } from "./lib/booking/payments";
@@ -201,7 +201,7 @@ async function reached(ctx: MutationCtx, session: Doc<"bookingSessions">, step: 
  */
 async function beforeChanging(ctx: MutationCtx & { session: Doc<"bookingSessions">; company: Doc<"companies"> }) {
   const state = ctx.session.paymentState;
-  if (state === "processing" || state === "succeeded") {
+  if (state === "processing" || state === "succeeded" || (await partlyPaid(ctx, ctx.session))) {
     const L = await load(ctx, ctx.session, ctx.company);
     throw userError(`Your payment for this booking has been received, so it can't be changed here. Please contact ${L.settings.profile.displayName || ctx.company.name} to change it.`);
   }
@@ -239,6 +239,7 @@ export const setLocation = bookingMutation({
       await releaseHolds(ctx, ctx.companyId, ctx.session._id);
       await ctx.db.patch(ctx.session._id, { schedule: undefined, followUp: undefined, ...(area === false ? {} : { versionNotice: "Your ZIP code changed, so please pick a time again." }) });
     }
+    if (area === undefined && ctx.session.zipPlace?.postalCode !== postal) await ctx.scheduler.runAfter(0, internal.coverage.locateSessionZip, { sessionId: ctx.session._id });
     await recalc(ctx, ctx.session._id);
     return { inArea: area };
   },
@@ -296,10 +297,24 @@ export const setHome = bookingMutation({
       if (!card && !custom) throw userError("Choose one of the sizes shown.");
       home.sizeKey = args.sizeKey;
       home.area = card ? card.facts.area : (L.plan.area as { customQuoteFrom: number }).customQuoteFrom;
+      home.areaTo = card?.facts.areaTo;
+      delete home.exact;
     }
     if (args.area !== undefined) {
       home.area = number(args.area, "The size", 1_000_000);
+      if (!home.area) throw userError("The size doesn't look right.");
       delete home.sizeKey;
+      delete home.areaTo;
+      delete home.exact;
+      // Typed under the ranges: it is in one of them, or past what is priced online.
+      const cards = L.plan.area?.kind === "cards" ? L.plan.area : null;
+      if (cards) {
+        const past = cards.customQuoteFrom !== null && home.area! >= cards.customQuoteFrom;
+        const card = cardFor(cards.cards, home.area!);
+        home.sizeKey = past ? `area-${cards.customQuoteFrom}-custom` : card?.key;
+        home.areaTo = past ? undefined : card?.facts.areaTo;
+        home.exact = true;
+      }
     }
     if (args.bedrooms !== undefined) home.bedrooms = number(args.bedrooms, "Bedrooms", ROOM_LIMITS.bedrooms);
     if (args.bathrooms !== undefined) {
@@ -555,22 +570,11 @@ export const setDetails = bookingMutation({
     }
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");
-    // Paid before the details were given: finishing the details finishes the booking.
-    if (after.answersState === "complete" && after.paymentState === "succeeded" && !after.test) await commitBooking(ctx, after._id);
-    if (after.test && after.paymentState === "simulated" && after.answersState === "complete" && !after.blockers.length) {
-      await finishTest(ctx, after);
-    }
+    // Paid before the details were given: finishing the details finishes the booking, once the address has been looked up.
+    await finishPaid(ctx, after);
     return { complete: after.answersState === "complete", outOfArea: after.inArea === false };
   },
 });
-
-/** How a test ends: confirmed, without a visit, a message or money. */
-async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
-  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
-  // Nobody is coming, so the time is a real customer's again at once.
-  await releaseHolds(ctx, session.companyId, session._id);
-  await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined, visits: session.quote?.pair ? 2 : 1, detail: offerKind(session.quote) });
-}
 
 /** Sends a request (estimate, walkthrough, recurring set-up, a size past online pricing, or out of area). */
 export const sendRequest = bookingMutation({

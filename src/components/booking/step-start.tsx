@@ -2,12 +2,13 @@
 
 /** Location and contact, then the property's size: the first two steps of the reference flow. */
 import { CheckCircle, House, MapPin } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { BATHROOM_CHOICES, bathroomFacts, bathroomsOf, BEDROOM_CHOICES, bookingEmailDisclosure, ROOM_LIMITS, waitlistWords } from "../../../convex/lib/booking/logic";
 import { bookingPostalCode } from "../../../convex/lib/booking/area";
+import { SIZE_SUBTITLE } from "../../../convex/lib/booking/definition";
 import { copyOf, sectionOn, useBooking } from "./context";
 import { BottomBar, Editable, Field, focusField, HomeSizePlan, Notice, Pill, SelectedMark, StepHeading } from "./parts";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
@@ -400,16 +401,18 @@ export function SizeStep() {
   const home = view?.home ?? {};
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [area, setArea] = useState(home.area && !home.sizeKey ? String(home.area) : "");
+  const [area, setArea] = useState(home.area && (!home.sizeKey || home.exact) ? String(home.area) : "");
   const [bedrooms, setBedrooms] = useState<number | undefined>(home.bedrooms);
   const [baths, setBaths] = useState<number | undefined>(bathroomsOf(home));
   const [beds, setBeds] = useState(home.beds !== undefined ? String(home.beds) : "");
 
+  const more = useRef<HTMLDivElement>(null);
   const [units, setUnits] = useState(home.units !== undefined ? String(home.units) : "");
 
   if (!plan) return null;
-  const typed = plan.area?.kind === "input" || plan.rooms || plan.beds || plan.units !== null;
   const cards = plan.area?.kind === "cards" ? plan.area : null;
+  const exact = cards?.exactFor.length ? cards.exactFor : null;
+  const typed = plan.area?.kind === "input" || exact !== null || plan.rooms || plan.beds || plan.units !== null;
 
   const save = async (facts: Parameters<typeof actions.setHome>[0], advance: boolean) => {
     setBusy(true);
@@ -425,17 +428,21 @@ export function SizeStep() {
   const bookable = view?.offers.some((o) => o.outcomeFor.kind !== "request" && o.outcomeFor.kind !== "unavailable");
 
   const roomsReady = !plan.rooms || (bedrooms !== undefined && baths !== undefined);
-  const areaReady = !plan.area || (cards ? Boolean(home.sizeKey) : Number(area) > 0);
+  // "5,001+" says too little for a price per square foot.
+  const open = exact !== null && home.sizeKey?.endsWith("-up") === true;
+  const areaReady = !plan.area || (cards && !(open && !area) ? Boolean(home.sizeKey) || Number(area) > 0 : Number(area) > 0);
   const bedsReady = !plan.beds || Number(beds) > 0;
   const unitsReady = !plan.units?.required || Number(units) > 0;
   const ready = roomsReady && areaReady && bedsReady && unitsReady;
   const pickCard = async (key: string) => {
-    // A card alone answers everything: go straight on, as the reference does.
+    // A card alone answers everything: go straight on, as the reference does. Otherwise on to what else is asked here.
+    setArea("");
     await save({ sizeKey: key }, !typed);
+    if (typed) more.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
   const finish = async () => {
     const facts: Parameters<typeof actions.setHome>[0] = {};
-    if (plan.area?.kind === "input") facts.area = Number(area);
+    if ((plan.area?.kind === "input" || exact) && Number(area) > 0) facts.area = Number(area);
     if (plan.rooms && bedrooms !== undefined && baths !== undefined) Object.assign(facts, { bedrooms }, bathroomFacts(baths));
     if (plan.beds) facts.beds = Number(beds);
     if (plan.units && Number(units) > 0) facts.units = Number(units);
@@ -445,18 +452,19 @@ export function SizeStep() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 @3xl:px-6 @3xl:py-12">
       {oversize ? <QuoteRequest unit={plan.area?.unit ?? null} from={cards?.customQuoteFrom ?? null} area={home.area} others={bookable ? next : null} /> : null}
-      <StepHeading id="copy:size" title={oversize ? "Or change the size." : copy.title} subtitle={copy.subtitle} icon={<House className="h-7 w-7 @3xl:h-8 @3xl:w-8" aria-hidden weight="duotone" />} />
+      <StepHeading id="copy:size" title={oversize ? "Or change the size." : copy.title} subtitle={cards?.usual && !exact && copy.subtitle === SIZE_SUBTITLE ? "Choose the range that matches. An estimate is fine." : copy.subtitle} icon={<House className="h-7 w-7 @3xl:h-8 @3xl:w-8" aria-hidden weight="duotone" />} />
       {cards ? (
         <Editable id="sizes" label="size labels">
-          <RadioButtonGroup aria-label="Property size" className="mb-6 grid grid-cols-1 gap-3 @3xl:grid-cols-3 @3xl:gap-5">
+          {/* Many ranges sit two to a row on a phone, so the whole list is one short scroll. */}
+          <RadioButtonGroup aria-label="Property size" className={cn("mb-6 grid gap-3 @3xl:grid-cols-3 @3xl:gap-5", cards.cards.length > 5 ? "grid-cols-2" : "grid-cols-1")}>
             {cards.cards.map((card, index) => {
               const selected = home.sizeKey === card.key;
               return (
-                <button key={card.key} type="button" role="radio" aria-checked={selected} data-selected={selected} disabled={busy} onClick={() => void pickCard(card.key)} className="bk-select-card p-4 text-center @3xl:p-5">
+                <button key={card.key} type="button" role="radio" aria-checked={selected} data-selected={selected} disabled={busy} onClick={() => void pickCard(card.key)} className={cn("bk-select-card text-center @3xl:p-5", cards.cards.length > 5 ? "px-2 py-3" : "p-4")}>
                   {selected ? <SelectedMark /> : null}
-                  {def.theme.showIllustrations ? <HomeSizePlan index={index} total={cards.cards.length} selected={selected} /> : null}
-                  <span className="mb-1 block text-lg font-bold @3xl:text-xl">{card.label}</span>
-                  {card.sublabel ? <span className="block text-sm text-[color:var(--bk-brand-text)]">{card.sublabel}</span> : null}
+                  {def.theme.showIllustrations ? <HomeSizePlan index={index} total={cards.cards.length} selected={selected} small={cards.cards.length > 5} /> : null}
+                  <span className={cn("mb-1 block text-center font-bold @3xl:text-xl", cards.cards.length > 5 ? "text-sm @lg:text-lg" : "text-lg")}>{card.label}</span>
+                  {card.sublabel ? <span className="block text-center text-sm text-[color:var(--bk-brand-text)]">{card.sublabel}</span> : null}
                 </button>
               );
             })}
@@ -470,6 +478,14 @@ export function SizeStep() {
             </div>
           ) : null}
         </Editable>
+      ) : null}
+      <div ref={more} />
+      {exact ? (
+        <div className="bk-card mx-auto mb-6 max-w-xl p-5 @2xl:p-6">
+          <Field id="bk-area" label={open ? "How many square feet?" : "Know the exact size? (optional)"} required={open} help={`${exact.join(" and ")} ${exact.length > 1 ? "are" : "is"} priced by the square foot. ${open ? "" : "Without a number, the largest size in your range is used."}`}>
+            <input id="bk-area" className="bk-input text-center text-lg" inputMode="numeric" placeholder="Square feet" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, "").slice(0, 7))} />
+          </Field>
+        </div>
       ) : null}
       {plan.area?.kind === "input" ? (
         <div className="bk-card mx-auto mb-6 max-w-md p-5">

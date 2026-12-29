@@ -11,7 +11,9 @@
  *  - count a record while a dispute about it is open, or after it was corrected.
  *
  * The score is a deterministic, versioned summary of three of these measures. It is not used to rank people
- * or to decide who is offered work: Dispatch never reads it. With too little history there is no score.
+ * or to decide who is offered work: Dispatch never reads it. With too little history there is no score. Two of the
+ * records behind it, offers accepted and check-ins on time, do count where an Owner chose the weighted order for
+ * cleaners who all qualify (lib/dispatch/ranking.ts); the page says so to anyone looking at a score then.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";

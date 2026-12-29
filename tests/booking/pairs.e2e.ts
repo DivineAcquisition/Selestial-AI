@@ -8,7 +8,7 @@ import type { Page } from "playwright";
 
 import { ALPHA, bookingCompany, choosePolicy, connectStripe, editForm, records, saveRules, type BookingCompany } from "../bookingHarness";
 import { alsoOffer, DEEP, FRESH_START, HALF, STANDARD } from "../offerHarness";
-import { address, contact, details, enterZip, forward, heading, shot, world, type World } from "./journey";
+import { address, contact, details, enterZip, forward, heading, range, shot, world, type World } from "./journey";
 
 let w: World;
 let shop: BookingCompany;
@@ -51,6 +51,7 @@ describe.each([["360", { width: 360, height: 740 }], ["820", { width: 820, heigh
     await page.goto(address(shop));
     await enterZip(page, "02108");
     await contact(page, [name, "Vale"]);
+    await range(page);
     const card = page.locator(".bk-select-card", { hasText: "Fresh start" });
     await card.getByText("$320").first().waitFor();
     expect(await card.innerText()).toMatch(/First visit[\s\S]*Second visit, 1 to 14 days after the first · 50% off/);

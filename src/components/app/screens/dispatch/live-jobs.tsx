@@ -5,16 +5,20 @@
  * (api.fieldOps.day). The day, the filters, the view and the selected visit live in the address, so switching
  * views keeps the visit open and a link opens the same screen.
  *
- * Desktop: toolbar, a collapsible list on the left, the map, and the visit's drawer on the right.
- * Mobile: the map full width with the list in a bottom sheet, and the drawer as a sheet.
+ * A selected visit slides over the page from the right (./live/inspector.tsx) with the page faded behind it, so the map
+ * is as big with a visit open as without. On a phone it comes from the bottom. Previous and Next move through the list
+ * without closing it. Nothing opens one but a person or a link, and no update changes which it is. There is one sheet,
+ * for the visit and for the map's list where that has no room of its own, so there is never a dialog over a dialog.
  * Without a map (no key, a refused key, an outage) the list carries on: a map problem blocks nothing.
  */
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { startTransition, Suspense, useCallback, useEffect, useMemo, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { canManage, useCompany } from "@/components/app/company";
+import { DETAIL_PARAM } from "@/components/app/detail-panel";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -29,14 +33,19 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { VisitDrawer, OwnerChip, QualityBadge } from "./live/drawer";
+import { DraftsProvider, useDrafts } from "./live/drafts";
+import { OwnerChip, QualityBadge } from "./live/drawer";
+import type { Row, Tab } from "./live/glance";
+import { VisitInspector, type InspectorHandle, type Position } from "./live/inspector";
 import {
   activeFilterCount,
+  boardColumns,
   EXECUTION_WORDS,
+  inViewOrder,
   NO_FILTERS,
+  placeIn,
   QUALITY_OPTIONS,
   readParams,
-  STAGES,
   STATUS_OPTIONS,
   SUMMARY_DEFS,
   VIEWS,
@@ -45,7 +54,7 @@ import {
   type Filters,
   type ViewMode,
 } from "./live/logic";
-import { DEFAULT_LAYERS, Legend, ShapeIcon, useMaps, useMediaQuery, VisitMap, type Layers } from "./live/map";
+import { DEFAULT_LAYERS, Legend, ShapeIcon, useMaps, useMediaQuery, VisitMap, type Camera, type Layers } from "./live/map";
 import { shapeOf, SHAPE_WORDS } from "./live/logic";
 import { arrivalLabel, Filter, Incomplete } from "./shared";
 
@@ -54,7 +63,8 @@ type Visit = Day["visits"][number];
 
 const TEAM_COLORS = ["#5126c7", "#0f766e", "#b45309", "#be185d", "#1d4ed8", "#4d7c0f", "#9f1239", "#334155"];
 
-const useIsDesktop = () => useMediaQuery("(min-width: 1024px)", true);
+/** How wide the open visit is, in pixels, where it comes from the right. */
+const PANEL = 480;
 
 export function LiveJobsScreen() {
   return (
@@ -71,19 +81,30 @@ function LiveJobs() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const state = readParams(params);
-  const desktop = useIsDesktop();
+  // What was just asked for shows at once and the address follows, so quick choices build on each other and the last one wins.
+  const [query, ask] = useOptimistic(params.toString());
+  const state = useMemo(() => readParams(new URLSearchParams(query)), [query]);
+  const recordOpen = params.has(DETAIL_PARAM);
   const maps = useMaps();
+  const camera = useRef<Camera | null>(null);
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [listOpen, setListOpen] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("visit");
+  const [asking, setAsking] = useState<{ then: () => void } | null>(null);
+  const drafts = useDrafts();
+  const inspector = useRef<InspectorHandle>(null);
+  const list = useRef<HTMLElement>(null);
 
   const go = useCallback(
     (next: Parameters<typeof writeParams>[1]) => {
-      const query = writeParams(params, next).toString();
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      const to = writeParams(new URLSearchParams(query), next).toString();
+      startTransition(() => {
+        ask(to);
+        router.replace(to ? `${pathname}?${to}` : pathname, { scroll: false });
+      });
     },
-    [params, pathname, router],
+    [ask, query, pathname, router],
   );
 
   const today = now ? localDayStart(now, timezone) : 0;
@@ -98,14 +119,82 @@ function LiveJobs() {
   const shown = useMemo(() => (data ? visible(data.visits, state.filters, teams) : []), [data, state.filters, teams]);
   const unmapped = shown.filter((v) => !v.field.point);
   const selected = state.selected as Id<"jobs"> | null;
-  const select = (jobId: string | null) => go({ selected: jobId });
-  const setFilters = (filters: Filters) => go({ filters });
   const teamOf = (visit: { crew: { cleanerId: string }[] }) => teams.find((t) => visit.crew.some((m) => t.cleanerIds.includes(m.cleanerId))) ?? null;
   const clockOf = (at: number) => clock(at, timezone);
   const mapReady = maps.state === "ready";
   const view: ViewMode = state.view;
 
-  const card = (visit: Visit) => <VisitCard key={visit.jobId} visit={visit} selected={visit.jobId === selected} onSelect={() => select(visit.jobId)} timezone={timezone} team={teamOf(visit)} />;
+  // The list stands beside the map where the map is still large with it there. Otherwise the map's own List button has it.
+  const beside = useMediaQuery("(min-width: 1280px)", true);
+  // From the right where there is width for it and height to read it in. On a phone, on its side too, from the bottom.
+  const fromRight = useMediaQuery("(min-width: 700px) and (min-height: 30rem)", true);
+
+  // ── Which visit is open ──
+  const order = useMemo(() => inViewOrder(shown, view), [shown, view]);
+  const [was, setWas] = useState<{ jobId: string; index: number } | null>(null);
+  const place = selected ? placeIn(order, selected, was?.jobId === selected ? was.index : null) : null;
+  if (place && place.index >= 0 && (was?.jobId !== selected || was.index !== place.index)) setWas({ jobId: selected!, index: place.index });
+
+  /** The card or pin a person opened the visit from. */
+  const opened = useRef<HTMLElement | null>(null);
+  /** Something typed in the visit and not saved is asked about before it goes. */
+  const leave = (then: () => void) => {
+    if (drafts.any()) return setAsking({ then });
+    setAsking(null);
+    then();
+  };
+  const openVisit = (jobId: string) => {
+    if (jobId === selected) return;
+    leave(() => {
+      if (!selected) {
+        opened.current = document.activeElement as HTMLElement | null;
+        setTab("visit");
+      }
+      go({ selected: jobId });
+    });
+  };
+  const close = () => leave(() => go({ selected: null }));
+  /** Where the keyboard goes when the visit closes: the card or pin of the visit it ended on, in sight. */
+  const back = useCallback((jobId: string) => {
+    const from = opened.current;
+    const its = (element: Element | null) => element instanceof HTMLElement && (element.dataset.visit === jobId || (element.dataset.pins ?? "").split(" ").includes(jobId));
+    const onPage = [...document.querySelectorAll<HTMLElement>("main [data-visit], main [data-pins]")];
+    const target = (from?.isConnected && its(from) ? from : onPage.find(its)) ?? (from?.isConnected && from !== document.body ? from : null) ?? document.querySelector<HTMLElement>("[data-open-list]");
+    showIn(list.current, target);
+    if (target?.dataset.visit) target.scrollIntoView({ block: "nearest" });
+    return target;
+  }, []);
+
+  // The open visit's row stays in sight in the list, moving the list and never the page.
+  useEffect(() => {
+    if (selected) showIn(list.current, list.current?.querySelector(`[data-visit="${CSS.escape(selected)}"]`));
+  }, [selected, place?.index]);
+
+  const setFilters = (filters: Filters) => go({ filters });
+  /** Another day is another set of visits, so the open one is closed with it. "Show that day" on a visit keeps it. */
+  const setDay = (day: string | null) => {
+    const next = day && now && day === localDate(now, timezone) ? null : day;
+    if ((next ?? localDate(now, timezone)) === dayKey) return go({ day: next });
+    leave(() => go({ day: next, selected: null }));
+  };
+  const hidden = selected && data && place && place.index < 0 ? data.visits.find((v) => v.jobId === selected) : undefined;
+  const position: Position | null =
+    selected && data && place
+      ? {
+          at: place.index + 1,
+          of: order.length,
+          previous: place.previous ? () => openVisit(place.previous!.jobId) : null,
+          next: place.next ? () => openVisit(place.next!.jobId) : null,
+          outside:
+            place.index >= 0
+              ? null
+              : hidden
+                ? { words: "Outside current filters.", back: hidden.cancelled ? { label: "Show cancelled visits", go: () => setFilters({ ...NO_FILTERS, status: "cancelled" }) } : { label: "Clear filters", go: () => setFilters(NO_FILTERS) } }
+                : { words: "Not in the list shown.", back: null },
+        }
+      : null;
+
+  const card = (visit: Visit) => <VisitCard key={visit.jobId} visit={visit} selected={visit.jobId === selected} onSelect={() => openVisit(visit.jobId)} timezone={timezone} team={teamOf(visit)} />;
 
   const sideList = (
     <div className="grid gap-3">
@@ -114,7 +203,40 @@ function LiveJobs() {
     </div>
   );
 
-  const drawer = selected ? <VisitDrawer key={selected} jobId={selected} onClose={() => select(null)} className="h-full" /> : null;
+  const visitPanel = (jobId: Id<"jobs">) => (
+    <DraftsProvider value={drafts.report}>
+      {/* Another company or role starts it again, so nothing the last one could see is carried over. */}
+      <VisitInspector
+        key={`${companyId}:${role}`}
+        ref={inspector}
+        jobId={jobId}
+        day={(data?.visits.find((v) => v.jobId === jobId) as Row | undefined) ?? null}
+        now={now}
+        position={position}
+        viewedDay={dayKey}
+        onDay={(day) => go({ day: day === localDate(now, timezone) ? null : day })}
+        tab={tab}
+        onTab={setTab}
+        onClose={close}
+        asking={
+          asking
+            ? {
+                keep: () => {
+                  flushSync(() => setAsking(null));
+                  // Back to what was being written.
+                  [...document.querySelectorAll<HTMLElement>("[data-visit-panel] form :is(input, textarea)")].find((field) => field.getClientRects().length)?.focus({ preventScroll: true });
+                },
+                discard: () => {
+                  setAsking(null);
+                  asking.then();
+                },
+              }
+            : null
+        }
+        dialog
+      />
+    </DraftsProvider>
+  );
 
   return (
     <>
@@ -122,7 +244,7 @@ function LiveJobs() {
 
       {/* Toolbar */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <DayPicker day={dayKey} isToday={!state.day || from === today} timezone={timezone} from={from} onDay={(day) => go({ day: day && now && day === localDate(now, timezone) ? null : day })} />
+        <DayPicker day={dayKey} isToday={!state.day || from === today} timezone={timezone} from={from} onDay={setDay} />
         <div role="tablist" aria-label="View" className={trayGroup}>
           {VIEWS.map((option) => (
             <button
@@ -168,13 +290,14 @@ function LiveJobs() {
               {UNAVAILABLE_WORDS[maps.why]} Every visit is in the list below. {manager ? UNAVAILABLE_FIX[maps.why] : ""}
             </p>
           ) : null}
-          <div className={cn("grid gap-3", desktop && "lg:min-h-[36rem] lg:grid-cols-[auto_minmax(0,1fr)_auto]")}>
-            {desktop ? (
+          <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", beside && "min-h-[36rem] grid-cols-[auto_minmax(0,1fr)]")}>
+            {beside ? (
               listOpen ? (
-                <aside aria-label="Visits" className="grid max-h-[calc(100dvh-14rem)] w-80 content-start gap-2 overflow-y-auto pr-1">
+                <aside ref={list} aria-label="Visits" className={"relative grid max-h-[calc(100dvh-var(--app-chrome-height)-2rem)] w-72 content-start gap-2 overflow-y-auto p-1"}>
                   <div className="flex items-center justify-between">
                     <p className="text-xs text-muted-foreground">
-                      {shown.length} {shown.length === 1 ? "visit" : "visits"} · as of {clock(data.asOf, timezone)}
+                      {shown.length} {shown.length === 1 ? "visit" : "visits"}
+                      {` · as of ${clock(data.asOf, timezone)}`}
                     </p>
                     <Button variant="ghost" size="xs" onClick={() => setListOpen(false)} aria-expanded>
                       Hide list
@@ -190,23 +313,25 @@ function LiveJobs() {
             ) : null}
 
             {mapReady ? (
-              <div className="grid gap-2">
+              <div className="grid content-start gap-2">
                 <VisitMap
                   maps={maps.maps}
                   visits={shown}
                   selected={selected}
-                  onSelect={select}
+                  onSelect={openVisit}
+                  covered={fromRight ? PANEL : null}
                   layers={layers}
                   coverage={data.coverage}
                   teamOf={teamOf}
                   clockOf={clockOf}
                   fitKey={dayKey}
-                  className={cn("rounded-2xl border border-border bg-muted", desktop ? "h-[calc(100dvh-14rem)] min-h-[28rem]" : "h-[calc(100dvh-12rem)] min-h-[24rem]")}
+                  camera={camera}
+                  className="h-[calc(100dvh-var(--app-chrome-height)-2rem)] min-h-[26rem] rounded-2xl border border-border bg-muted"
                 >
                   <LayerControls layers={layers} onChange={setLayers} />
-                  {!desktop ? (
+                  {!beside ? (
                     <div className="pointer-events-auto">
-                      <Button variant="outline" size="xs" onClick={() => setSheetOpen(true)}>
+                      <Button variant="outline" size="xs" data-open-list onClick={() => setSheetOpen(true)}>
                         List ({shown.length})
                       </Button>
                     </div>
@@ -225,54 +350,119 @@ function LiveJobs() {
                     ))}
                   </ul>
                 ) : null}
-                {!desktop ? (
-                  <MobileSheet open={sheetOpen} onOpenChange={setSheetOpen} title={`${shown.length} visits`}>
-                    {sideList}
-                  </MobileSheet>
-                ) : null}
               </div>
             ) : maps.state === "loading" ? (
-              <Skeleton className="h-[calc(100dvh-14rem)] min-h-[24rem] rounded-2xl" aria-label="Loading the map" />
+              <Skeleton className="h-[calc(100dvh-var(--app-chrome-height)-2rem)] min-h-[26rem] rounded-2xl" aria-label="Loading the map" />
             ) : (
-              <div className="grid gap-2">{desktop && listOpen ? <p className="text-sm text-muted-foreground">The list on the left has every visit.</p> : sideList}</div>
+              <div className="grid content-start gap-2">{beside && listOpen ? <p className="text-sm text-muted-foreground">The list on the left has every visit.</p> : sideList}</div>
             )}
-
-            {desktop && drawer ? (
-              <aside aria-label="Visit details" className="h-[calc(100dvh-14rem)] min-h-[28rem] w-[26rem] overflow-hidden rounded-2xl border border-border bg-card">
-                {drawer}
-              </aside>
-            ) : null}
           </div>
         </>
       ) : (
-        <div className={cn("grid gap-3", desktop && drawer && "lg:grid-cols-[minmax(0,1fr)_26rem]")}>
-          <div className="min-w-0">
-            {view === "board" ? <BoardView visits={shown} card={card} /> : <ListView visits={shown} card={card} />}
-            <div className="mt-4">
-              <AddressAttention visits={unmapped} manager={manager} />
-            </div>
+        <>
+          {view === "board" ? <BoardView visits={shown} card={card} /> : <ListView visits={shown} card={card} />}
+          <div className="mt-4">
+            <AddressAttention visits={unmapped} manager={manager} />
           </div>
-          {desktop && drawer ? (
-            <aside aria-label="Visit details" className="sticky top-4 h-[calc(100dvh-8rem)] overflow-hidden rounded-2xl border border-border bg-card">
-              {drawer}
-            </aside>
-          ) : null}
-        </div>
+        </>
       )}
-
-      {!desktop && selected ? (
-        <Sheet open onOpenChange={(open) => (open ? undefined : select(null))}>
-          <SheetPopup side="bottom" showCloseButton={false} className="h-[88dvh] rounded-t-2xl bg-card">
-            <SheetTitle className="sr-only">Visit details</SheetTitle>
-            {drawer}
-          </SheetPopup>
-        </Sheet>
-      ) : null}
 
       <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
         The map shows where properties are, never where people are: there is no tracking. A check-in position, when the phone gives one, is recorded once on the time record and is never proof of the work. Quality reviews every submitted visit; a review that is blocked or failed stays unreviewed until it runs or a person reviews it.
       </p>
+
+      <OneSheet
+        side={fromRight ? "right" : "bottom"}
+        visit={selected}
+        aside={recordOpen}
+        list={sheetOpen && !beside && view === "map" && mapReady}
+        title={`${shown.length} ${shown.length === 1 ? "visit" : "visits"}`}
+        inspector={inspector}
+        back={back}
+        onClose={(what) => (what === "visit" ? close() : setSheetOpen(false))}
+        renderVisit={visitPanel}
+        renderList={() => sideList}
+      />
     </>
+  );
+}
+
+/** Brings a row into view inside its own list. The page around it does not move. */
+function showIn(list: HTMLElement | null, row: Element | null | undefined) {
+  if (!list || !(row instanceof HTMLElement) || !list.contains(row)) return;
+  const [box, at] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
+  if (at.top < box.top + 8) list.scrollTop -= box.top + 8 - at.top;
+  else if (at.bottom > box.bottom - 8) list.scrollTop += at.bottom - box.bottom + 8;
+}
+
+/** The page behind an open visit is faded, not hidden: the pins stay readable through it. */
+const FADE = { "--scrim": "rgb(26 18 48 / 0.34)" } as React.CSSProperties;
+
+/**
+ * The one sheet over the page, for a visit and for the map's list on a narrow screen. A visit opened from the list takes
+ * its place in the same sheet and gives it back on closing, so two are never open. While the full record is open over the
+ * page the sheet steps aside, with everything in it kept, and comes back after.
+ */
+function OneSheet({ side, visit, list, aside, title, inspector, back, onClose, renderVisit, renderList }: { side: "right" | "bottom"; visit: Id<"jobs"> | null; list: boolean; aside: boolean; title: string; inspector: React.RefObject<InspectorHandle | null>; back: (jobId: string) => HTMLElement | null; onClose: (what: "visit" | "list") => void; renderVisit: (jobId: Id<"jobs">) => ReactNode; renderList: () => ReactNode }) {
+  const wanted = visit ? "visit" : list ? "list" : null;
+  const open = wanted !== null && !aside;
+  // What it last showed is kept while it slides away.
+  const [last, setLast] = useState<{ what: "visit" | "list"; visit: Id<"jobs"> | null }>({ what: "list", visit: null });
+  if (wanted && (last.what !== wanted || (visit && last.visit !== visit))) setLast({ what: wanted, visit: visit ?? last.visit });
+  const showing = wanted ?? last.what;
+  const shownVisit = visit ?? last.visit;
+  const popup = useRef<HTMLDivElement>(null);
+  /** The button that opened the full record, for the keyboard to come back to. */
+  const stepped = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!aside) return;
+    return () => void requestAnimationFrame(() => (stepped.current = null));
+  }, [aside]);
+  // Swapping what an open sheet shows moves the keyboard with it. Opening and closing one is the sheet's own.
+  const before = useRef<{ open: boolean; what: string | null }>({ open: false, what: null });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { open, what: wanted };
+    if (!open || !was.open || was.what === wanted) return;
+    if (wanted === "visit") return inspector.current?.focus();
+    const row = last.visit ? popup.current?.querySelector<HTMLElement>(`[data-visit="${CSS.escape(last.visit)}"]`) : null;
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "center" });
+  }, [open, wanted, inspector, last.visit]);
+  return (
+    <Sheet open={open} onOpenChange={(next) => (next || !wanted ? undefined : onClose(wanted))}>
+      <SheetPopup
+        ref={popup}
+        side={side}
+        showCloseButton={showing === "list"}
+        data-visit-panel={showing === "visit" ? "" : undefined}
+        portalProps={{ keepMounted: visit !== null, style: FADE }}
+        initialFocus={() => {
+          if (stepped.current?.isConnected) return stepped.current;
+          if (wanted !== "visit") return true;
+          inspector.current?.focus();
+          return false;
+        }}
+        finalFocus={() => (aside ? false : last.what === "visit" && last.visit ? (back(last.visit) ?? true) : true)}
+        onFocus={(event) => {
+          if (!aside) stepped.current = event.target;
+        }}
+        style={side === "right" ? { maxWidth: PANEL } : undefined}
+        className={cn("overflow-hidden bg-card", side === "bottom" && cn("rounded-t-2xl", showing === "visit" ? "h-[88dvh]" : "max-h-[75dvh]"))}
+      >
+        {showing === "visit" && shownVisit ? (
+          <>
+            {side === "bottom" ? <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong" /> : null}
+            <div className="min-h-0 flex-1">{renderVisit(shownVisit)}</div>
+          </>
+        ) : (
+          <>
+            <SheetTitle className="px-4 pt-4 text-sm font-semibold">{title}</SheetTitle>
+            <div className="overflow-y-auto px-4 pt-2 pb-6">{renderList()}</div>
+          </>
+        )}
+      </SheetPopup>
+    </Sheet>
   );
 }
 
@@ -394,19 +584,11 @@ function LayerControls({ layers, onChange }: { layers: Layers; onChange: (l: Lay
   );
 }
 
-function MobileSheet({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; children: React.ReactNode }) {
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetPopup side="bottom" className="max-h-[75dvh] rounded-t-2xl bg-card">
-        <SheetTitle className="px-4 pt-4 text-sm font-semibold">{title}</SheetTitle>
-        <div className="overflow-y-auto px-4 pt-2 pb-6">{children}</div>
-      </SheetPopup>
-    </Sheet>
-  );
-}
-
 // ── Cards, board and list ───────────────────────────────────────────────────────────────────────────
 
+const GLOW = "border-brand-500 ring-2 ring-brand-500/30 shadow-[0_0_0_5px_rgb(104_56_239/0.08),0_12px_28px_-16px_rgb(104_56_239/0.55)]";
+
+/** One visit. The whole card opens it. */
 function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit; selected: boolean; onSelect: () => void; timezone: string; team: { name: string; color: string } | null }) {
   const f = visit.field;
   const issue = visit.openReports.find((r) => r.status === "awaiting_decision");
@@ -414,11 +596,12 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
   return (
     <button
       type="button"
+      data-visit={visit.jobId}
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
         "grid w-full gap-1.5 rounded-xl border bg-card p-3 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
-        selected ? "border-brand-500 ring-2 ring-brand-500/30" : f.attention.length ? "border-warning/50" : "border-border",
+        selected ? GLOW : f.attention.length ? "border-warning/50" : "border-border",
       )}
     >
       <span className="flex items-start gap-2">
@@ -474,12 +657,11 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
   );
 }
 
-function BoardView({ visits, card }: { visits: Visit[]; card: (v: Visit) => React.ReactNode }) {
-  const cancelled = visits.filter((v) => v.cancelled);
-  const columns = [...STAGES.map((s) => ({ ...s, visits: visits.filter((v) => !v.cancelled && v.field.stage === s.id) })), ...(cancelled.length ? [{ id: "cancelled", label: "Cancelled", hint: "Cancelled visits.", visits: cancelled }] : [])];
+function BoardView({ visits, card }: { visits: Visit[]; card: (v: Visit) => ReactNode }) {
+  // The columns wrap to the room there is, so the board never scrolls sideways.
   return (
-    <div className="grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
-      {columns.map((col) => (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))] gap-3">
+      {boardColumns(visits).map((col) => (
         <section key={col.id} aria-label={col.label} className="grid content-start gap-2 rounded-2xl border border-border bg-muted/40 p-2">
           <header className="px-1">
             <h3 className="text-xs font-semibold text-strong">
@@ -494,9 +676,9 @@ function BoardView({ visits, card }: { visits: Visit[]; card: (v: Visit) => Reac
   );
 }
 
-function ListView({ visits, card }: { visits: Visit[]; card: (v: Visit) => React.ReactNode }) {
+function ListView({ visits, card }: { visits: Visit[]; card: (v: Visit) => ReactNode }) {
   if (visits.length === 0) return <p className="text-sm text-muted-foreground">No visits match these filters.</p>;
-  return <ul className="grid gap-2 md:grid-cols-2 2xl:grid-cols-3">{visits.map((v) => <li key={v.jobId}>{card(v)}</li>)}</ul>;
+  return <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-2">{visits.map((v) => <li key={v.jobId}>{card(v)}</li>)}</ul>;
 }
 
 /** Visits whose property is not on the map, each with why, so none is silently missing from it. */

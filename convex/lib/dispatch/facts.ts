@@ -6,8 +6,10 @@ import { siteStaffing } from "../commercial/facilities";
 import type { CleanerFacts, Ended, JobFacts } from "./eligibility";
 import { nextRole } from "./crew";
 import { CREW_PAY_DEFAULT, payFor, type CrewPay } from "./pay";
-import { crewPayOf } from "./policy";
+import { crewPayOf, dispatchPolicy } from "./policy";
+import { forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
+import { driveBetween, pointOf } from "./travel";
 import { localParts } from "../availability";
 import { cleanerReadiness, companyFacts, readinessOf, rulesFor, type CompanyFacts } from "../cleaners/records";
 import { supplyGap } from "../cleaners/onboarding";
@@ -28,6 +30,7 @@ export async function jobFacts(ctx: Db, company: Doc<"companies">, job: Doc<"job
   const plan = job.planId ? await ctx.db.get(job.planId) : null;
   const preferred = [...(job.preferredCleanerIds ?? []), ...(plan?.preferredCleanerIds ?? [])];
   const site = await siteStaffing(ctx, job);
+  const rules = await forVisit(ctx, company, job);
   return {
     ...(preferred.length ? { preferredCleanerIds: [...new Set(preferred.map(String))] } : {}),
     span: { startsAt: job.startsAt, endsAt: job.endsAt },
@@ -36,7 +39,8 @@ export async function jobFacts(ctx: Db, company: Doc<"companies">, job: Doc<"job
     ...(property?.kind === "office" || property?.kind === "commercial" ? { splitShifts: true } : {}),
     postalCode: property?.address.postalCode.trim().toUpperCase() ?? "",
     timezone: company.timezone,
-    travelBufferMinutes: dispatchSettings(company).travelBufferMinutes,
+    travelBufferMinutes: dispatchSettings(rules).travelBufferMinutes,
+    ...(dispatchPolicy(rules).driveTime ? { driveTime: true } : {}),
   };
 }
 
@@ -207,6 +211,15 @@ export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
     .query("timeOff")
     .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", job.companyId).eq("cleanerId", cleaner._id).gt("endsAt", job.startsAt))
     .take(200);
+  const company = known?.company ?? (await ctx.db.get(job.companyId));
+  // The other jobs around this one, with the drive to each only for a company that keeps it.
+  const drives = company !== null && dispatchPolicy(await forVisit(ctx, company, job)).driveTime;
+  const here = drives ? pointOf(await ctx.db.get(job.propertyId)) : null;
+  const held: CleanerFacts["held"] = [];
+  for (const { propertyId, ...span } of await heldSpans(ctx, job.companyId, cleaner._id, job._id, { startsAt: job.startsAt, endsAt: job.endsAt })) {
+    if (propertyId === job.propertyId) held.push({ ...span, samePlace: true });
+    else held.push(drives ? { ...span, driveMinutes: await driveBetween(ctx, job.companyId, pointOf(await ctx.db.get(propertyId)), here) } : span);
+  }
   return {
     id: cleaner._id,
     name: cleaner.name,
@@ -215,11 +228,11 @@ export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
     serviceAreas: cleaner.serviceAreas,
     windows: windows.map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute })),
     timeOff: timeOff.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt })),
-    held: (await heldSpans(ctx, job.companyId, cleaner._id, job._id, { startsAt: job.startsAt, endsAt: job.endsAt })).map(({ propertyId, ...span }) => (propertyId === job.propertyId ? { ...span, samePlace: true } : span)),
+    held,
     events: [...cleanerEvents(known?.events ?? (await calendarEventsAround(ctx, job)), cleaner._id), ...cleanerJobberSpans(known?.jobber ?? (await jobberAround(ctx, job)), cleaner._id)],
     ...(await jobReadiness(ctx, job, cleaner, known)),
     ...(await (async () => {
-      const timezone = known?.company.timezone ?? (await ctx.db.get(job.companyId))?.timezone ?? "UTC";
+      const timezone = company?.timezone ?? "UTC";
       const around = await exceptionsAround(ctx, job, cleaner._id, timezone);
       return { exceptionsOff: around.off, extraAvailable: around.extra };
     })()),

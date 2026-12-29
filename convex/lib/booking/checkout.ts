@@ -7,7 +7,7 @@
  * payment that completes after it was canceled is still recorded and handed to a person (bookingOps.finalize).
  */
 import type { Doc } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { cancelStartedPayments } from "../../finance";
 
 type Session = Pick<Doc<"bookingSessions">, "invoiceId" | "paymentState">;
@@ -15,6 +15,12 @@ type Session = Pick<Doc<"bookingSessions">, "invoiceId" | "paymentState">;
 /** Money arrived for this booking, or is on its way. Nothing about the booking may be dropped or re-priced. */
 export function moneyMoving(session: Pick<Doc<"bookingSessions">, "paymentState">): boolean {
   return session.paymentState === "succeeded" || session.paymentState === "processing";
+}
+
+/** What the company has recorded toward a booking that isn't paid for yet. The rest is settled with them, not on the page. */
+export async function partlyPaid(ctx: QueryCtx | MutationCtx, session: Session): Promise<boolean> {
+  const invoice = session.invoiceId && !moneyMoving(session) ? await ctx.db.get(session.invoiceId) : null;
+  return Boolean(invoice && invoice.status !== "void" && invoice.totals.paidCents - invoice.totals.refundedCents > 0);
 }
 
 export async function closeUnpaidCheckout(ctx: MutationCtx, session: Session, reason: string): Promise<void> {

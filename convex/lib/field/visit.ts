@@ -15,10 +15,11 @@ import { atSiteClock, facilityOf, shiftWords } from "../commercial/facilities";
 import { requiredCrew } from "../dispatch/crew";
 import { jobAssignments } from "../dispatch/facts";
 import { handOff } from "../dispatch/handoffs";
-import { arrivalEndsAt, completionGapList, confirmsAreas, EARLY_CHECK_IN_MINUTES, jobChecklist, jobEvidence, liveAssignment } from "../dispatch/live";
+import { arrivalEndsAt, completionGapList, confirmsAreas, EARLY_CHECK_IN_MINUTES, EARLY_DEPARTURE_MINUTES, jobChecklist, jobEvidence, liveAssignment } from "../dispatch/live";
 import { money } from "../dispatch/pay";
 import { signedPhotoUrl, signingTime } from "../dispatch/photoLinks";
 import { dispatchPolicy } from "../dispatch/policy";
+import { forVisit } from "../dispatch/residential";
 import { lockoutDraft, roleWords } from "../dispatch/sms";
 import { agentSender } from "../messaging/sender";
 import { whenWords } from "../dispatch/workflow";
@@ -78,7 +79,8 @@ export function visitState(assignment: Doc<"assignments">, job: Doc<"jobs">): Vi
  * pay and the reports. Only ever called while the cleaner is the accepted cleaner and the way in is theirs.
  */
 export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; assignment: Doc<"assignments">; job: Doc<"jobs">; cleaner: Doc<"cleaners">; focused: boolean; /** A focused link's own task: the checklist, or one kind of photo. It gets that task's photos and no other. */ focus?: { purpose: string; kinds: PhotoKind[] }; asOf?: number }) {
-  const { company, assignment, job: jobDoc, focused, focus } = input;
+  const { assignment, job: jobDoc, focused, focus } = input;
+  const company = await forVisit(ctx, input.company, jobDoc);
   const site = await atSiteClock(ctx, company, jobDoc);
   const policy = dispatchPolicy(company);
   const property = await ctx.db.get(jobDoc.propertyId);
@@ -143,6 +145,15 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     estimatedPay: focused ? null : money(assignment.payCents),
     checkedInAt: assignment.checkIn?.at ?? null,
     late: assignment.late ?? null,
+    /** What this cleaner said before arriving, and whether each can be said now. Never a teammate's. */
+    before: {
+      reconfirmedAt: assignment.reconfirmed?.at ?? null,
+      onTheWayAt: assignment.departed?.at ?? null,
+      /** The company asks for a reconfirmation the day before, so the page offers it from then. */
+      canReconfirm: policy.reconfirmLeadMinutes > 0 && !assignment.checkIn && !assignment.reconfirmed && !assignment.departed && !assignment.late && jobDoc.startsAt > Date.now(),
+      /** The company asks if they are on the way, so the page offers it from a few hours before. */
+      canSayOnTheWay: policy.departureLeadMinutes > 0 && !assignment.checkIn && !assignment.departed && jobDoc.startsAt - EARLY_DEPARTURE_MINUTES * MINUTE <= Date.now(),
+    },
     completion: assignment.completion ?? null,
     // The office's note when it sent the report back, until this cleaner reports again.
     returned: !assignment.completion && jobDoc.completionReturn ? jobDoc.completionReturn : null,
@@ -160,7 +171,8 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     })),
     confirmsAreas: confirmsAreas(assignment, crewRows),
     photos,
-    required: { before: policy.beforePhotosRequired, after: policy.afterPhotosRequired },
+    /** `each`: this many from every cleaner on the visit. Otherwise from the crew together. */
+    required: { before: policy.beforePhotosRequired, after: policy.afterPhotosRequired, each: policy.photosPerCleaner && crew > 1 },
     /** Requests and reports, with whether a person has decided. A request alone changes no scope and no price. */
     reports: (focused ? [] : reports).map((row) => {
       const owner = (row.owner ?? (row.category ? ISSUE_RULES[row.category].owner : undefined)) as IssueOwner | undefined;
@@ -321,8 +333,11 @@ export async function attachPhoto(ctx: MutationCtx, caller: VisitCaller, args: {
     areaKey = areas.find((row) => row.key === args.areaKey)?.key;
     if (!areaKey) notFound();
   }
-  const policy = dispatchPolicy(caller.company);
-  const refused = photoRefusal({ kind: args.kind, itemId, areaKey }, { photos: await jobEvidence(ctx, job), items, areas, before: policy.beforePhotosRequired, after: policy.afterPhotosRequired });
+  const policy = dispatchPolicy(await forVisit(ctx, caller.company, job));
+  const photos = await jobEvidence(ctx, job);
+  // Photos asked of each cleaner are counted, and limited, by each cleaner's own.
+  const own = policy.photosPerCleaner ? photos.filter((row) => row.assignmentId === assignment._id) : undefined;
+  const refused = photoRefusal({ kind: args.kind, itemId, areaKey }, { photos, own, items, areas, before: policy.beforePhotosRequired, after: policy.afterPhotosRequired });
   if (refused) {
     await discardUpload(ctx, args.storageId);
     throw userError(refused);

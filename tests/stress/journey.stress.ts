@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { api, internal } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { bookingClaim } from "../../convex/lib/booking/messages";
-import { address, contact, DESKTOP, details, enterZip, forward, PHONE, SITE, time, world, type World } from "../booking/journey";
+import { address, contact, DESKTOP, details, enterZip, forward, PHONE, SITE, range, time, world, type World } from "../booking/journey";
 import { ALPHA, bookingCompany, choosePolicy, cleanSpec, connectStripe, editForm, records, saveCoverage, saveRules, type BookingCompany } from "../bookingHarness";
 import { dispatchCleaner } from "../harness";
 import { alsoOffer, DEEP, ENDING, FRESH_START, HALF, offerToo, packageSpec, repeatSpec, STANDARD } from "../offerHarness";
@@ -42,7 +42,7 @@ beforeAll(async () => {
     { id: "beds", label: "Bedrooms", kind: "number" as const, required: true, options: [], walkthroughIf: null },
     { id: "way-in", label: "How will the crew get in", kind: "text" as const, required: true, options: [], walkthroughIf: null },
   ];
-  nova = await bookingCompany(w.t, { owner: "owner-nova", account: "Nova Shine LLC", name: "Nova Shine", handle: "nova-shine", color: "#6838ef", phone: "(617) 555-0111", cleaners: 1, everyDay: true, spec: cleanSpec({ team: { crewSize: 2, maxCrew: 3, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 }, questions: asks }) });
+  nova = await bookingCompany(w.t, { owner: "owner-nova", account: "Nova Shine LLC", name: "Nova Shine", handle: "nova-shine", payFirst: true, color: "#6838ef", phone: "(617) 555-0111", cleaners: 1, everyDay: true, spec: cleanSpec({ team: { crewSize: 2, maxCrew: 3, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 }, questions: asks }) });
   await saveRules(nova, { scheduling: RULES });
   await connectStripe(nova, w.stripe, w.settle);
   await choosePolicy(nova, HALF);
@@ -153,8 +153,10 @@ describe("a company with a distance, one ready cleaner and a two-person clean", 
       const { page, context } = await w.open({ viewport: SIZES[i % SIZES.length] });
       await page.goto(address(nova));
       if (who.street === "Faraway Blvd") {
-        for (let n = 0; n < 40 && (await screen(page)) !== "stopped"; n += 1) { expect(await page.getByLabel("Test card").count()).toBe(0); await step(page, who); }
-        expect(await screen(page)).toBe("stopped");
+        // The ZIP code is inside the distance, so the deposit comes first. The address isn't: a person agrees or refunds it.
+        const waits = async () => (await mine(nova, who.email).catch(() => null))?.session?.status === "needs_attention";
+        for (let n = 0; n < 60 && !(await waits()); n += 1) await step(page, who);
+        expect(await waits()).toBe(true);
       } else expect((await finish(page, who, 70)).how).toBe("confirmed");
       await context.close();
     });
@@ -170,7 +172,10 @@ describe("a company with a distance, one ready cleaner and a two-person clean", 
       expect(checks.length, g.who.street).toBe(/Unmapped|Broken/.test(g.who.street) ? 1 : 0);
     }
     const all = await records(w.t, nova.companyId);
-    for (const who of people.filter((p) => !served.includes(p))) expect((await mine(nova, who.email)).payments).toEqual([]);
+    for (const who of people.filter((p) => !served.includes(p))) {
+      const got = await mine(nova, who.email);
+      expect([got.jobs, got.payments.filter((p) => p.status === "succeeded").map((p) => p.amountCents)]).toEqual([[], [7000]]);
+    }
     // One visit at a time: that is all a team that can't staff it offers.
     const times = all.jobs.map((j) => [j.startsAt, j.endsAt] as const).sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < times.length; i += 1) expect(times[i]![0], "two visits at once").toBeGreaterThanOrEqual(times[i - 1]![1]);
@@ -224,6 +229,7 @@ describe("a company that sells every newer offer", () => {
     await page.goto(address(shop));
     await enterZip(page, "02108");
     await contact(page, [who.name, "Vale"]);
+    await range(page);
     const choose = { plan: "Home clean", rest: "Home clean", plain: "Deep clean", monthly: "Monthly plan", pair: "Fresh start" }[who.kind];
     await page.getByRole("button", { name: new RegExp(`^Choose ${choose}`) }).click();
     if (who.kind === "plan") {
@@ -320,6 +326,7 @@ describe("a company that sells every newer offer", () => {
     await page.goto(address(shop));
     await enterZip(page, "02108");
     await contact(page, ["After", "Switches"]);
+    await range(page);
     await page.getByRole("button", { name: /^Choose Home clean/ }).click();
     await page.getByRole("button", { name: "Selected" }).waitFor();
     expect(await page.getByRole("radio", { name: /^Every 14 days/ }).count()).toBe(0);
@@ -328,7 +335,40 @@ describe("a company that sells every newer offer", () => {
 });
 
 describe("a page whose own code never arrives", () => {
+  it("comes back by itself, or with one press, whichever piece of it is lost once", async () => {
+    map();
+    const first = await w.open();
+    const scripts = new Set<string>();
+    first.page.on("request", (request) => { if (request.resourceType() === "script" && request.url().includes("/_next/static/")) scripts.add(request.url()); });
+    await first.page.goto(address(nova));
+    await enterZip(first.page, "02108");
+    await contact(first.page, ["Every", "Piece"]);
+    await range(first.page);
+    await first.page.waitForTimeout(1_000);
+    expect(scripts.size).toBeGreaterThan(5);
+    const kept = await first.context.storageState();
+    const bad = await crowd([...scripts], 6, async (lost) => {
+      const { page, context } = await w.open({ viewport: PHONE });
+      await context.addInitScript((items) => { for (const { name, value } of items) if (!localStorage.getItem(name)) localStorage.setItem(name, value); }, kept.origins[0]?.localStorage ?? []);
+      let left = 1;
+      await context.route(lost, (route) => (left-- > 0 ? route.abort() : route.fallback()));
+      await page.goto(address(nova));
+      const again = page.getByRole("button", { name: /^Reload the page/ });
+      for (let i = 0; i < 60 && (await screen(page).catch(() => "loading")) !== "size"; i += 1) {
+        if (await again.isVisible().catch(() => false)) await again.click({ timeout: 1_000 }).catch(() => undefined);
+        await page.waitForTimeout(500);
+      }
+      expect(await screen(page)).toBe("size");
+      expect(await page.locator("body").innerText()).not.toContain("Selestial support");
+      await context.close();
+    });
+    expect(bad).toEqual([]);
+    // What the browser says about a piece it couldn't load is what this check is about.
+    w.problems.splice(0, w.problems.length, ...w.problems.filter((words) => !/ChunkLoadError|Failed to load chunk/.test(words)));
+  }, 300_000);
+
   it("shows a way to load it again, and keeps what was typed", async () => {
+    map();
     const { page, context } = await w.open({ viewport: PHONE });
     await page.goto(address(nova));
     await enterZip(page, "02108");

@@ -125,13 +125,15 @@ export async function receiveGrowthSms(ctx: MutationCtx, args: { to: string; fro
 export async function receiveGrowthEmail(ctx: MutationCtx, args: { providerId: string; from: string; recipients: string[]; subject: string; text: string; automatic: boolean; failedAuthentication: boolean; receivedAt: number }): Promise<{ taken: boolean; why: string } | null> {
   const key = replyKeyIn(args.recipients);
   if (!key) return null;
-  const conv = await ctx.db
+  const addressed = await ctx.db
     .query("growthConversations")
     .withIndex("by_replyKey", (q) => q.eq("replyKey", key))
     .unique();
-  if (!conv) return { taken: false, why: "no_conversation" };
-  const prospect = await ctx.db.get(conv.prospectId);
-  if (!prospect) return { taken: false, why: "no_conversation" };
+  let prospect = addressed ? await ctx.db.get(addressed.prospectId) : null;
+  // An email sent before its record was merged into another: the answer belongs to the record that was kept.
+  for (let i = 0; prospect?.mergedInto && i < 10; i += 1) prospect = await ctx.db.get(prospect.mergedInto);
+  if (!addressed || !prospect || prospect.mergedInto) return { taken: false, why: "no_conversation" };
+  const conv = prospect._id === addressed.prospectId ? addressed : await ensureConversation(ctx, prospect._id);
   const seen = await ctx.db
     .query("growthMessages")
     .withIndex("by_providerKey", (q) => q.eq("providerKey", args.providerId))

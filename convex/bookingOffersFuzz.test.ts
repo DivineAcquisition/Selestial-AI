@@ -2,8 +2,8 @@
  * @vitest-environment edge-runtime
  *
  * Every kind of offer at once, in any order: one visit, two visits sold together and a plan started online, with credit, a
- * card kept for the rest, answers from Stripe that get lost, holds that run out, visits the office cancels or closes, and
- * the switches turned off halfway. Whatever happens, no time is sold twice, a purchase is all of its visits or none, nobody
+ * card kept for the rest, answers from Stripe that get lost, holds that run out, visits the office cancels or closes, cash
+ * recorded and taken back, and the switches turned off halfway. Whatever happens, no time is sold twice, a purchase is all of its visits or none, nobody
  * pays more than their invoice, credit is spent once, and no card is charged without a permission. Stripe is a stand-in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,8 @@ import { fakeStripe } from "../tests/fakeStripe";
 import { NOW, start, type T } from "../tests/harness";
 import { alsoOffer, DEEP, ENDING, FRESH_START, HALF, repeatSpec, STANDARD } from "../tests/offerHarness";
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import { amountRequested } from "./lib/finance/invoiceState";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
 const SEEDS = (process.env.FUZZ_SEEDS ?? "1,2").split(",").map(Number);
@@ -29,6 +30,7 @@ const flush = async (t: T) => {
     await t.finishInProgressScheduledFunctions();
   }
 };
+const online = (payments: Doc<"payments">[]) => payments.filter((p) => p.source === "stripe" && p.status === "succeeded");
 let stripe = fakeStripe();
 
 beforeEach(() => {
@@ -113,7 +115,7 @@ describe("every offer at once, in any order", () => {
       const waiting = before.payments.filter((p) => p.stripe?.clientSecret && stripe.state.intents.get(p.stripe.paymentIntentId!)?.status === "requires_payment_method");
       const own = waiting.filter((p) => p.invoiceId === mine.invoiceId);
       const due = !mine.selection || !open ? "service" : !open.schedule || (open.status === "active" && !before.holds.some((h) => h.sessionId === mine._id && h.status === "held" && h.expiresAt > Date.now() && h.visit !== 2)) ? "time" : open.pair && !open.followUp ? "second" : !open.accepted || mine.quoteState === "changed" ? (next() < 0.35 && open.credit ? "credit" : "accept") : !mine.address ? "details" : !open.request && open.autopay && !open.autopay.accepted && next() < 0.8 ? "card" : own.length ? "bank" : open.status === "confirmed" ? pick(["close", "cancel", "join", "wait"])! : open.request ? "confirm" : "pay";
-      const act = next() < 0.75 ? due : pick(["service", "time", "second", "accept", "credit", "credit off", "details", "card", "pay", "bank", "bank", "confirm", "cancel", "close", "close", "switch", "join", "wait", "wait", "plan"])!;
+      const act = next() < 0.75 ? due : pick(["service", "time", "second", "accept", "credit", "credit off", "details", "card", "pay", "bank", "bank", "confirm", "cash", "cash", "take back", "cancel", "close", "close", "switch", "join", "wait", "wait", "plan"])!;
       if (act === "service") {
         const kind = pick(["one", "pair", "pair", "plan", "plan"]);
         await go(`choose ${kind}`, () => t.mutation(api.bookingSessions.selectService, { token, serviceKey: kind === "pair" ? deep : c.serviceKey, ...(kind === "pair" ? { pairId: FRESH_START.id } : {}), ...(kind === "plan" ? { schedule: "every_14_days" } : {}), addOns: [], answers: {} }));
@@ -149,6 +151,18 @@ describe("every offer at once, in any order", () => {
       else if (act === "close") {
         const job = pick(before.jobs.filter((j) => j.status === "scheduled"));
         if (job) { await t.run((ctx) => ctx.db.patch(job._id, { status: "in_progress", completionReportedAt: Date.now() })); await go("visit closed", () => c.as.mutation(api.jobs.reviewCompletion, { companyId: c.companyId, jobId: job._id, decision: "close" })); }
+      } else if (act === "cash") {
+        // The Owner was paid at the door for a booking somebody left at its payment, or for the rest of one that is booked.
+        const invoice = pick(before.invoices.filter((i) => i.status === "open" && i.totals.balanceCents > i.totals.processingCents));
+        const owed = invoice ? invoice.totals.balanceCents - invoice.totals.processingCents : 0;
+        const clientKey = `cash-key-${seed}-${n}-0000`;
+        if (invoice) await go("cash", () => c.as.mutation(api.finance.recordPayment, { companyId: c.companyId, invoiceId: invoice._id, amountCents: next() < 0.5 ? Math.min(owed, invoice.depositCents ?? owed) : Math.min(owed, 3000), method: "cash", receivedOn: new Date(Date.now()).toISOString().slice(0, 10), reference: null, note: null, confirmedReceived: true, clientKey }));
+      } else if (act === "take back") {
+        const payment = pick(before.payments.filter((p) => p.source === "manual" && p.status === "succeeded"));
+        if (payment) {
+          const { bindsTo } = await c.as.query(api.finance.voidPaymentPreview, { companyId: c.companyId, paymentId: payment._id });
+          await go("cash taken back", () => c.as.mutation(api.finance.voidPayment, { companyId: c.companyId, paymentId: payment._id, reason: "Recorded by mistake.", bindsTo }));
+        }
       } else if (act === "plan") { const plan = pick(before.plans.filter((p) => p.state === "active")); if (plan) await go("book ahead", () => t.mutation(internal.servicePlans.bookPlan, { planId: plan._id })); }
       else if (act === "switch") { const off = next() < 0.5; what = off ? "switches off" : "switches on"; await saveRules(c, { capabilities: off ? {} : ALL }); }
       else if (act === "join") { if (people.length < 9) { await join(); what = "another customer"; } }
@@ -163,7 +177,7 @@ describe("every offer at once, in any order", () => {
       const succeeded = () => [...stripe.state.intents.values()].filter((pi) => pi.status === "succeeded");
       let after = await read();
       // An answer that was lost, even several times running, is asked for again by itself: soon, and by the regular check.
-      for (let i = 0; i < 14 && after.payments.filter((p) => p.status === "succeeded").length !== succeeded().length; i += 1) {
+      for (let i = 0; i < 14 && online(after.payments).length !== succeeded().length; i += 1) {
         vi.advanceTimersByTime(10 * MINUTE);
         await t.mutation(internal.financeStripe.reconcile, {});
         await flush(t);
@@ -194,14 +208,17 @@ describe("every offer at once, in any order", () => {
       }
 
       // The money.
-      expect(after.payments.filter((p) => p.status === "succeeded").length, `${where}: payments here and at Stripe differ`).toBe(succeeded().length);
+      expect(online(after.payments).length, `${where}: payments here and at Stripe differ`).toBe(succeeded().length);
       for (const invoice of after.invoices) {
         const got = after.payments.filter((p) => p.invoiceId === invoice._id && p.status === "succeeded");
         const sum = got.reduce((total, p) => total + p.amountCents, 0);
         expect(sum, `${where}: ${sum} taken for an invoice of ${invoice.totals.totalCents} less ${invoice.totals.creditedCents}`).toBeLessThanOrEqual(invoice.totals.totalCents - invoice.totals.creditedCents);
-        expect(got.filter((p) => !p.automatic).length, `${where}: a deposit was taken twice`).toBeLessThanOrEqual(1);
+        expect(online(got).filter((p) => !p.automatic).length, `${where}: a deposit was taken twice`).toBeLessThanOrEqual(1);
         const session = after.sessions.find((s) => s._id === invoice.bookingSessionId);
-        if (sum > 0 && session) expect(["confirmed", "needs_attention"].includes(session.status) || (session.status === "active" && session.expiresAt > now), `${where}: money arrived for a booking that is ${session.status}`).toBe(true);
+        // Recorded by hand and not enough yet: with a task that says so. Enough, with every detail given: booked, or a person has it.
+        const byHand = got.length > 0 && online(got).length === 0;
+        if (byHand && session?.status === "active") expect(amountRequested(invoice) === 0 ? session.answersState !== "complete" : after.tasks.some((task) => task.key === `booking-cash:${session._id}` && task.status !== "done"), `${where}: cash of ${sum} was recorded and nothing came of it`).toBe(true);
+        if (sum > 0 && session && !byHand) expect(["confirmed", "needs_attention"].includes(session.status) || (session.status === "active" && session.expiresAt > now), `${where}: money arrived for a booking that is ${session.status}`).toBe(true);
       }
       for (const p of after.payments.filter((row) => row.automatic)) expect(after.permissions.some((a) => a._id === p.authorizationId), `${where}: a card was charged without a permission`).toBe(true);
 
@@ -214,7 +231,7 @@ describe("every offer at once, in any order", () => {
     }
     if (process.env.FUZZ_OUT) {
       const end = await read();
-      const made = { booked: end.sessions.filter((s) => s.status === "confirmed").length, pairs: end.holds.filter((h) => h.jobId && h.visit === 2).length, plans: end.plans.length, requests: end.sessions.filter((s) => s.status === "requested").length, cardCharged: end.payments.filter((p) => p.automatic && p.status === "succeeded").length, creditSpent: end.uses.filter((u) => u.status === "applied").length };
+      const made = { booked: end.sessions.filter((s) => s.status === "confirmed").length, pairs: end.holds.filter((h) => h.jobId && h.visit === 2).length, plans: end.plans.length, requests: end.sessions.filter((s) => s.status === "requested").length, cardCharged: end.payments.filter((p) => p.automatic && p.status === "succeeded").length, byCash: end.sessions.filter((s) => s.status === "confirmed" && end.payments.some((p) => p._id === s.paymentId && p.source === "manual")).length, creditSpent: end.uses.filter((u) => u.status === "applied").length };
       (await import("node:fs")).appendFileSync(process.env.FUZZ_OUT, `${JSON.stringify({ seed, made, tally })}\n`);
     }
   }, 180_000);

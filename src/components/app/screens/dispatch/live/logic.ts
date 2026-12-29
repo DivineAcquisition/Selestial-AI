@@ -102,6 +102,69 @@ export const SUMMARY_DEFS: { key: "scheduled" | "awaitingConfirmation" | "inProg
   { key: "completed", label: "Completed", def: "Closed by a person." },
 ];
 
+// ── A missing check-in ──────────────────────────────────────────────────────────────────────────────
+
+/** When each step comes due and where asking the cleaner stands, from the server's one arrival clock (convex/lib/dispatch/arrival.ts). */
+export type CheckInSteps = { deadlineAt: number; contactAt: number; alertAt: number; noShowAt: number; moved: boolean; ask: string; askWhy: string | null; askedAt: number | null };
+
+/** What Dispatch does next about a cleaner who has not checked in, and when. A text is only said to have gone when it went. */
+export function stepWords(steps: CheckInSteps, clockOf: (at: number) => string, now: number): { words: string; problem: boolean } {
+  const why = steps.askWhy ? ` ${steps.askWhy.replace(/\.?$/, ".")}` : "";
+  const after = now < steps.alertAt ? `You're told at ${clockOf(steps.alertAt)}` : now < steps.noShowAt ? `A no-show can be decided from ${clockOf(steps.noShowAt)}` : "The full wait has passed";
+  switch (steps.ask) {
+    case "delivered":
+    case "sent":
+      return { words: `Asked at ${clockOf(steps.askedAt ?? steps.contactAt)}${steps.ask === "sent" ? ", delivery not confirmed" : ""}. ${after} if there is still no check-in.`, problem: false };
+    case "queued":
+      return { words: "The text asking them has not gone yet.", problem: false };
+    case "held":
+      return { words: `The text asking them is waiting.${why}`, problem: true };
+    case "awaiting_review":
+      return { words: "The text asking them waits for your approval.", problem: true };
+    case "failed":
+      return { words: `The text asking them did not go.${why} Call them.`, problem: true };
+    case "unknown":
+      return { words: `Nobody knows whether the text asking them went. Call them.`, problem: true };
+    case "blocked":
+      return { words: `Nobody has asked them.${why || " The text could not be sent."} Call them.`, problem: true };
+    default:
+      return { words: `Dispatch asks them at ${clockOf(steps.contactAt)} if there is no check-in.`, problem: false };
+  }
+}
+
+/** What a cleaner told us before arriving, each as its own fact with its own time. */
+export function saidWords(member: { acceptedAt?: number | null; reconfirmed?: { at: number; via: string } | null; departed?: { at: number; via: string; etaAt?: number } | null }, when: (at: number) => string, clockOf: (at: number) => string): string[] {
+  const how: Record<string, string> = { link: "on their link", text: "by text", my_work: "in My Work", office: "to the office" };
+  return [
+    ...(member.acceptedAt ? [`Accepted ${when(member.acceptedAt)}`] : []),
+    ...(member.reconfirmed ? [`Said they’re still coming ${when(member.reconfirmed.at)}, ${how[member.reconfirmed.via] ?? member.reconfirmed.via}`] : []),
+    ...(member.departed ? [`Said they’re on the way ${when(member.departed.at)}, ${how[member.departed.via] ?? member.departed.via}${member.departed.etaAt ? `, there about ${clockOf(member.departed.etaAt)}` : ""}`] : []),
+  ];
+}
+
+// ── The board, and the order Previous and Next follow ──────────────────────────────────────────────
+
+export type Column<T> = { id: string; label: string; hint: string; visits: T[] };
+/** The board's columns, each with its visits in the list's own order. Cancelled visits only have one when they are asked for. */
+export function boardColumns<T extends VisitLike>(visits: T[]): Column<T>[] {
+  const cancelled = visits.filter((v) => v.cancelled);
+  return [...STAGES.map((s) => ({ ...s, visits: visits.filter((v) => !v.cancelled && v.field.stage === s.id) })), ...(cancelled.length ? [{ id: "cancelled", label: "Cancelled", hint: "Cancelled visits.", visits: cancelled }] : [])];
+}
+
+/** The visits in the order a person sees them: down the list, or down each of the board's columns in turn. */
+export const inViewOrder = <T extends VisitLike>(visits: T[], view: ViewMode): T[] => (view === "board" ? boardColumns(visits).flatMap((column) => column.visits) : visits);
+
+/**
+ * Where a visit sits among them, and who is either side. One that has just left the list keeps its old place (`was`), so
+ * Next goes on to the visit that took it: work through what needs attention and none is passed over.
+ */
+export function placeIn<T extends { jobId: string }>(order: T[], jobId: string, was: number | null): { index: number; previous: T | null; next: T | null } {
+  const index = order.findIndex((v) => v.jobId === jobId);
+  if (index >= 0) return { index, previous: order[index - 1] ?? null, next: order[index + 1] ?? null };
+  const gap = Math.min(was ?? 0, order.length);
+  return { index: -1, previous: order[gap - 1] ?? null, next: order[gap] ?? null };
+}
+
 // ── Filters ─────────────────────────────────────────────────────────────────────────────────────────
 
 export type Filters = { area: string; team: string; service: string; status: string; quality: string; attention: boolean };
@@ -253,6 +316,32 @@ export function worldPixel(point: { lat: number; lng: number }, zoom: number): {
   const scale = TILE * 2 ** zoom;
   const sin = Math.min(Math.max(Math.sin((point.lat * Math.PI) / 180), -0.9999), 0.9999);
   return { x: ((point.lng + 180) / 360) * scale, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale };
+}
+
+/** The point a world pixel is at: worldPixel, the other way round. */
+export function pointAt(pixel: { x: number; y: number }, zoom: number): { lat: number; lng: number } {
+  const scale = TILE * 2 ** zoom;
+  return { lng: (pixel.x / scale) * 360 - 180, lat: (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * pixel.y) / scale)) };
+}
+
+/**
+ * Where the middle of the map has to be for a point to be well inside the part of it that shows, moving no further than
+ * that takes. `right` is how much of the map's right side something covers. Null when the point already shows, or when
+ * next to nothing of the map does.
+ */
+export function broughtIn(point: { lat: number; lng: number }, middle: { lat: number; lng: number }, zoom: number, box: { w: number; h: number; right?: number }): { lat: number; lng: number } | null {
+  if (box.w - (box.right ?? 0) < 96) return null;
+  const from = worldPixel(middle, zoom);
+  const to = worldPixel(point, zoom);
+  const shift = (away: number, size: number, covered = 0) => {
+    const at = away + size / 2;
+    const end = size - covered;
+    if (at >= 28 && at <= end - 28) return 0;
+    const inside = end <= 144 ? end / 2 : Math.min(Math.max(at, 72), end - 72);
+    return at - inside;
+  };
+  const [x, y] = [shift(to.x - from.x, box.w, box.right), shift(to.y - from.y, box.h)];
+  return x || y ? pointAt({ x: from.x + x, y: from.y + y }, zoom) : null;
 }
 
 /** Visits at one property share one marker, so a second visit is never hidden under the first. */

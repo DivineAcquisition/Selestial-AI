@@ -5,6 +5,7 @@
  * billing record (billingAccounts.autumnPlanId), at the plan's recurring price:
  *
  *   - Operate's early-user price is $199 (its own Autumn plan); Operate $349; Expand $699; Recruiter $49.
+ *   - Enterprise: the company's own contract price (enterpriseContracts), not a list price.
  *   - Recruiter's booked-demo introductory price ($39 for the first month) counts at Recruiter's recurring $49:
  *     the intro month is a one-off reduction, not the run rate.
  *   - Every plan on sale is billed monthly. There is no annual plan; if one is added, its price must be divided by 12
@@ -18,12 +19,14 @@
  * was already paying is a baseline, never "new". Movements exist only from the ledger's first entry onward; the
  * report says from when.
  */
-import { EARLY_OFFER, isComplimentaryAutumnPlan, PLANS, planIdFromAutumn, RECRUITER_INTRO } from "../billing/catalog";
+import { EARLY_OFFER, ENTERPRISE_PREFIX, isComplimentaryAutumnPlan, PLANS, planIdFromAutumn, RECRUITER_INTRO } from "../billing/catalog";
 
 export function recurringMonthlyCents(autumnPlanId: string | null | undefined): number | null {
   if (!autumnPlanId) return null;
   // Complimentary (Founding Partner): no recurring revenue while it runs.
   if (isComplimentaryAutumnPlan(autumnPlanId)) return 0;
+  // Negotiated per company: its contract says what it pays (growthRevenue.ts reads it), never the list price of Expand.
+  if (autumnPlanId.startsWith(ENTERPRISE_PREFIX)) return null;
   if (autumnPlanId === "operate_early") return EARLY_OFFER.monthlyCents;
   const plan = planIdFromAutumn(autumnPlanId);
   if (!plan) return null;

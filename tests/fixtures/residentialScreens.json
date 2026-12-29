@@ -1,0 +1,4765 @@
+{
+ "now": {
+  "planning": 1803902400000,
+  "before": 1803916920000,
+  "flagged": 1804002360000,
+  "late": 1804002720000,
+  "missing": 1804005360000
+ },
+ "off": {
+  "view": {
+   "applied": null,
+   "canEdit": true,
+   "limits": {
+    "afterPhotosRequired": {
+     "label": "After photos required",
+     "max": 20,
+     "min": 0
+    },
+    "alertAfterMinutes": {
+     "label": "The wait before alerting the operator",
+     "max": 240,
+     "min": 0
+    },
+    "backupOfferWindowMinutes": {
+     "label": "The time a cleaner has to answer a backup offer",
+     "max": 240,
+     "min": 5
+    },
+    "beforePhotosRequired": {
+     "label": "Before photos required",
+     "max": 20,
+     "min": 0
+    },
+    "broadcastSize": {
+     "label": "How many cleaners are asked at once",
+     "max": 10,
+     "min": 2
+    },
+    "contactAfterMinutes": {
+     "label": "The wait before asking a cleaner who has not checked in",
+     "max": 240,
+     "min": 0
+    },
+    "departureFlagMinutes": {
+     "label": "How long before the start you are told nobody has said they left",
+     "max": 180,
+     "min": 0
+    },
+    "departureLeadMinutes": {
+     "label": "How long before the start a cleaner is asked if they are on their way",
+     "max": 180,
+     "min": 0
+    },
+    "jobAccessGraceHours": {
+     "label": "How long the job link works after the job ends",
+     "max": 168,
+     "min": 1
+    },
+    "leadPremiumPercent": {
+     "label": "The lead's extra pay",
+     "max": 100,
+     "min": 0
+    },
+    "noShowAfterMinutes": {
+     "label": "The wait before a no-show can be declared",
+     "max": 480,
+     "min": 5
+    },
+    "offerWindowMinutes": {
+     "max": 2880,
+     "min": 15
+    },
+    "reconfirmLeadMinutes": {
+     "label": "How long before the start a cleaner is asked to reconfirm",
+     "max": 2880,
+     "min": 0
+    },
+    "reminderLeadMinutes": {
+     "label": "How long before the start the reminder goes out",
+     "max": 2880,
+     "min": 15
+    },
+    "travelBufferMinutes": {
+     "max": 240,
+     "min": 0
+    },
+    "weeklyHoursMark": {
+     "label": "The weekly hours to warn at",
+     "max": 168,
+     "min": 0
+    }
+   },
+   "preset": {
+    "policy": {
+     "afterPhotosRequired": 0,
+     "alertAfterMinutes": 15,
+     "backupOfferWindowMinutes": 10,
+     "beforePhotosRequired": 0,
+     "contactAfterMinutes": 10,
+     "departureFlagMinutes": 15,
+     "departureLeadMinutes": 30,
+     "driveTime": true,
+     "noShowAfterMinutes": 30,
+     "photosPerCleaner": false,
+     "ranking": "weighted",
+     "reconfirmLeadMinutes": 1440,
+     "reminderEnabled": true,
+     "reminderLeadMinutes": 120,
+     "sendAfterPhotoLink": false,
+     "sendBeforePhotoLink": false,
+     "skipElapsed": true,
+     "texts": {},
+     "weights": {
+      "proximity": 30,
+      "rating": 25,
+      "reliability": 20,
+      "workload": 25
+     }
+    },
+    "settings": {
+     "offerWindowMinutes": 15,
+     "travelBufferMinutes": 60
+    }
+   },
+   "reminders": "execute",
+   "rules": {
+    "policy": {
+     "afterPhotosRequired": 0,
+     "alertAfterMinutes": 20,
+     "backupOfferWindowMinutes": 20,
+     "beforePhotosRequired": 0,
+     "contactAfterMinutes": 10,
+     "departureFlagMinutes": 0,
+     "departureLeadMinutes": 0,
+     "driveTime": false,
+     "noShowAfterMinutes": 40,
+     "photosPerCleaner": false,
+     "ranking": "familiar",
+     "reconfirmLeadMinutes": 0,
+     "reminderEnabled": true,
+     "reminderLeadMinutes": 120,
+     "sendAfterPhotoLink": false,
+     "sendBeforePhotoLink": false,
+     "skipElapsed": false,
+     "texts": {},
+     "weights": {
+      "proximity": 30,
+      "rating": 25,
+      "reliability": 20,
+      "workload": 25
+     }
+    },
+    "settings": {
+     "offerWindowMinutes": 120,
+     "travelBufferMinutes": 30
+    }
+   },
+   "saved": null,
+   "texts": {
+    "fields": {
+     "first_name": "The cleaner's first name",
+     "service": "The service",
+     "time": "The start time",
+     "when": "The day and arrival time"
+    },
+    "max": 220,
+    "standard": {
+     "checkInNudge": "we don't have a check-in for your {time} job yet. Check in, send an ETA, or tell us you can't make it:",
+     "departure": "are you on your way to your {time} job? Tap to tell us, or say if you're running late or can't make it:",
+     "reconfirm": "are you still good for {when}? Tap to confirm, or tell us if something came up:",
+     "reminder": "your job is {when}. Open it to check in when you arrive, or to tell us if you're running late:"
+    }
+   },
+   "timezone": "America/Chicago"
+  },
+  "preview": {
+   "conflicts": [],
+   "counts": {
+    "now": {
+     "most": 5,
+     "usual": 4
+    },
+    "then": {
+     "most": 7,
+     "usual": 6
+    }
+   },
+   "examples": [
+    {
+     "entries": [
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Alex",
+       "state": "records",
+       "step": "accepted",
+       "title": "Alex accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Sam",
+       "state": "records",
+       "step": "accepted",
+       "title": "Sam accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Alex",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Alex says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Sam",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Sam says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804088160000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Alex",
+       "state": "records",
+       "step": "departed",
+       "title": "Alex says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088400000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Sam",
+       "state": "records",
+       "step": "departed",
+       "title": "Sam says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Alex",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Sam",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804089480000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Alex",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Alex checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804089540000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Sam",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Sam checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804096740000,
+       "detail": "Missing checklist items or photos are named first. Quality reviews it. Nothing is paid.",
+       "name": null,
+       "state": "records",
+       "step": "done",
+       "title": "Work reported done",
+       "to": "office"
+      }
+     ],
+     "key": "plan",
+     "title": "Two cleaners, both on time"
+    },
+    {
+     "entries": [
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Alex",
+       "state": "records",
+       "step": "accepted",
+       "title": "Alex accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Sam",
+       "state": "records",
+       "step": "accepted",
+       "title": "Sam accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Alex",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Alex says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Sam",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Sam says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804088160000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Alex",
+       "state": "records",
+       "step": "departed",
+       "title": "Alex says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Alex",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "Shown on Live Jobs. No second text, and not a no-show.",
+       "name": "Sam",
+       "state": "if_needed",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804089000000,
+       "detail": "Every step for a missing check-in now counts from it.",
+       "name": "Sam",
+       "state": "records",
+       "step": "eta",
+       "title": "Sam sends a new ETA",
+       "to": "office"
+      },
+      {
+       "at": 1804089000000,
+       "detail": "Care has it, naming only this cleaner. A person sends it.",
+       "name": "Sam",
+       "state": "office",
+       "step": "customer_delay",
+       "title": "Update for the customer, drafted",
+       "to": "customer"
+      },
+      {
+       "at": 1804089480000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Alex",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Alex checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804091040000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Sam",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Sam checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804098240000,
+       "detail": "Missing checklist items or photos are named first. Quality reviews it. Nothing is paid.",
+       "name": null,
+       "state": "records",
+       "step": "done",
+       "title": "Work reported done",
+       "to": "office"
+      }
+     ],
+     "key": "eta",
+     "title": "Sam is running late"
+    },
+    {
+     "entries": [
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Alex",
+       "state": "records",
+       "step": "accepted",
+       "title": "Alex accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Sam",
+       "state": "records",
+       "step": "accepted",
+       "title": "Sam accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "Its time had passed when they took the visit, so the confirmation is the only text.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Alex",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Alex says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Sam",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Sam says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Its time had passed when they took the visit, so the confirmation is the only text.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804085100000,
+       "detail": "Their links close at once and cover starts.",
+       "name": "Sam",
+       "state": "records",
+       "step": "dropped",
+       "title": "Sam says they can't come",
+       "to": "office"
+      },
+      {
+       "at": 1804085100000,
+       "detail": "10 minutes to answer, then the next cleaner is asked.",
+       "name": "Jo",
+       "state": "goes",
+       "step": "offer",
+       "title": "Cover offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804085520000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Jo",
+       "state": "records",
+       "step": "accepted",
+       "title": "Jo accepts",
+       "to": "office"
+      },
+      {
+       "at": 1804085520000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Jo",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804085520000,
+       "detail": "The job link they just got opens the checklist too.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Jo",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804088160000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Alex",
+       "state": "records",
+       "step": "departed",
+       "title": "Alex says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088280000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Jo",
+       "state": "records",
+       "step": "departed",
+       "title": "Jo says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Alex",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804089480000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Alex",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Alex checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804089540000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Jo",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Jo checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804096740000,
+       "detail": "Missing checklist items or photos are named first. Quality reviews it. Nothing is paid.",
+       "name": null,
+       "state": "records",
+       "step": "done",
+       "title": "Work reported done",
+       "to": "office"
+      }
+     ],
+     "key": "replaced",
+     "title": "Sam can't come, and Jo covers"
+    }
+   ],
+   "ok": true,
+   "texts": [
+    {
+     "body": "Alpha Cleaning: are you still good for Wed, Mar 3 at 10:00 AM? Tap to confirm, or tell us if something came up: [their own link]",
+     "key": "reconfirm",
+     "on": true
+    },
+    {
+     "body": "Alpha Cleaning reminder: your job is Wed, Mar 3 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their own link]",
+     "key": "reminder",
+     "on": true
+    },
+    {
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their own link]",
+     "key": "departure",
+     "on": true
+    },
+    {
+     "body": "Alpha Cleaning: we don't have a check-in for your 10:00 AM job yet. Check in, send an ETA, or tell us you can't make it: [their own link]",
+     "key": "checkInNudge",
+     "on": true
+    }
+   ],
+   "timezone": "America/Chicago",
+   "travel": {
+    "cleanersAffected": 1,
+    "days": 14,
+    "truncated": false,
+    "unmapped": 2,
+    "visits": [
+     {
+      "cleaners": [
+       {
+        "name": "Rosa",
+        "reason": "has another job within 60 minutes of this one: 60 kept between jobs. The drive isn't counted, because an address isn't on the map"
+       }
+      ],
+      "jobId": "0000000000000000000000010109jobs",
+      "startsAt": 1804013100000
+     }
+    ],
+    "visitsAffected": 1,
+    "visitsAtHomes": 2
+   }
+  }
+ },
+ "on": {
+  "view": {
+   "applied": {
+    "appliedAt": 1803902400019,
+    "by": "owner-a",
+    "on": true,
+    "revision": 1,
+    "updatedAt": 1803902400019
+   },
+   "canEdit": true,
+   "limits": {
+    "afterPhotosRequired": {
+     "label": "After photos required",
+     "max": 20,
+     "min": 0
+    },
+    "alertAfterMinutes": {
+     "label": "The wait before alerting the operator",
+     "max": 240,
+     "min": 0
+    },
+    "backupOfferWindowMinutes": {
+     "label": "The time a cleaner has to answer a backup offer",
+     "max": 240,
+     "min": 5
+    },
+    "beforePhotosRequired": {
+     "label": "Before photos required",
+     "max": 20,
+     "min": 0
+    },
+    "broadcastSize": {
+     "label": "How many cleaners are asked at once",
+     "max": 10,
+     "min": 2
+    },
+    "contactAfterMinutes": {
+     "label": "The wait before asking a cleaner who has not checked in",
+     "max": 240,
+     "min": 0
+    },
+    "departureFlagMinutes": {
+     "label": "How long before the start you are told nobody has said they left",
+     "max": 180,
+     "min": 0
+    },
+    "departureLeadMinutes": {
+     "label": "How long before the start a cleaner is asked if they are on their way",
+     "max": 180,
+     "min": 0
+    },
+    "jobAccessGraceHours": {
+     "label": "How long the job link works after the job ends",
+     "max": 168,
+     "min": 1
+    },
+    "leadPremiumPercent": {
+     "label": "The lead's extra pay",
+     "max": 100,
+     "min": 0
+    },
+    "noShowAfterMinutes": {
+     "label": "The wait before a no-show can be declared",
+     "max": 480,
+     "min": 5
+    },
+    "offerWindowMinutes": {
+     "max": 2880,
+     "min": 15
+    },
+    "reconfirmLeadMinutes": {
+     "label": "How long before the start a cleaner is asked to reconfirm",
+     "max": 2880,
+     "min": 0
+    },
+    "reminderLeadMinutes": {
+     "label": "How long before the start the reminder goes out",
+     "max": 2880,
+     "min": 15
+    },
+    "travelBufferMinutes": {
+     "max": 240,
+     "min": 0
+    },
+    "weeklyHoursMark": {
+     "label": "The weekly hours to warn at",
+     "max": 168,
+     "min": 0
+    }
+   },
+   "preset": {
+    "policy": {
+     "afterPhotosRequired": 0,
+     "alertAfterMinutes": 15,
+     "backupOfferWindowMinutes": 10,
+     "beforePhotosRequired": 0,
+     "contactAfterMinutes": 10,
+     "departureFlagMinutes": 15,
+     "departureLeadMinutes": 30,
+     "driveTime": true,
+     "noShowAfterMinutes": 30,
+     "photosPerCleaner": false,
+     "ranking": "weighted",
+     "reconfirmLeadMinutes": 1440,
+     "reminderEnabled": true,
+     "reminderLeadMinutes": 120,
+     "sendAfterPhotoLink": false,
+     "sendBeforePhotoLink": false,
+     "skipElapsed": true,
+     "texts": {},
+     "weights": {
+      "proximity": 30,
+      "rating": 25,
+      "reliability": 20,
+      "workload": 25
+     }
+    },
+    "settings": {
+     "offerWindowMinutes": 15,
+     "travelBufferMinutes": 60
+    }
+   },
+   "reminders": "execute",
+   "rules": {
+    "policy": {
+     "afterPhotosRequired": 0,
+     "alertAfterMinutes": 15,
+     "backupOfferWindowMinutes": 10,
+     "beforePhotosRequired": 0,
+     "contactAfterMinutes": 10,
+     "departureFlagMinutes": 15,
+     "departureLeadMinutes": 30,
+     "driveTime": true,
+     "noShowAfterMinutes": 30,
+     "photosPerCleaner": false,
+     "ranking": "weighted",
+     "reconfirmLeadMinutes": 1440,
+     "reminderEnabled": true,
+     "reminderLeadMinutes": 120,
+     "sendAfterPhotoLink": false,
+     "sendBeforePhotoLink": false,
+     "skipElapsed": true,
+     "texts": {},
+     "weights": {
+      "proximity": 30,
+      "rating": 25,
+      "reliability": 20,
+      "workload": 25
+     }
+    },
+    "settings": {
+     "offerWindowMinutes": 15,
+     "travelBufferMinutes": 60
+    }
+   },
+   "saved": {
+    "policy": {
+     "afterPhotosRequired": 0,
+     "alertAfterMinutes": 15,
+     "backupOfferWindowMinutes": 10,
+     "beforePhotosRequired": 0,
+     "contactAfterMinutes": 10,
+     "departureFlagMinutes": 15,
+     "departureLeadMinutes": 30,
+     "driveTime": true,
+     "noShowAfterMinutes": 30,
+     "photosPerCleaner": false,
+     "ranking": "weighted",
+     "reconfirmLeadMinutes": 1440,
+     "reminderEnabled": true,
+     "reminderLeadMinutes": 120,
+     "sendAfterPhotoLink": false,
+     "sendBeforePhotoLink": false,
+     "skipElapsed": true,
+     "texts": {},
+     "weights": {
+      "proximity": 30,
+      "rating": 25,
+      "reliability": 20,
+      "workload": 25
+     }
+    },
+    "settings": {
+     "offerWindowMinutes": 15,
+     "travelBufferMinutes": 60
+    }
+   },
+   "texts": {
+    "fields": {
+     "first_name": "The cleaner's first name",
+     "service": "The service",
+     "time": "The start time",
+     "when": "The day and arrival time"
+    },
+    "max": 220,
+    "standard": {
+     "checkInNudge": "we don't have a check-in for your {time} job yet. Check in, send an ETA, or tell us you can't make it:",
+     "departure": "are you on your way to your {time} job? Tap to tell us, or say if you're running late or can't make it:",
+     "reconfirm": "are you still good for {when}? Tap to confirm, or tell us if something came up:",
+     "reminder": "your job is {when}. Open it to check in when you arrive, or to tell us if you're running late:"
+    }
+   },
+   "timezone": "America/Chicago"
+  },
+  "preview": {
+   "conflicts": [],
+   "counts": {
+    "now": {
+     "most": 7,
+     "usual": 6
+    },
+    "then": {
+     "most": 7,
+     "usual": 6
+    }
+   },
+   "examples": [
+    {
+     "entries": [
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Alex",
+       "state": "records",
+       "step": "accepted",
+       "title": "Alex accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Sam",
+       "state": "records",
+       "step": "accepted",
+       "title": "Sam accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Alex",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Alex says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Sam",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Sam says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804088160000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Alex",
+       "state": "records",
+       "step": "departed",
+       "title": "Alex says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088400000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Sam",
+       "state": "records",
+       "step": "departed",
+       "title": "Sam says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Alex",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Sam",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804089480000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Alex",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Alex checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804089540000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Sam",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Sam checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804096740000,
+       "detail": "Missing checklist items or photos are named first. Quality reviews it. Nothing is paid.",
+       "name": null,
+       "state": "records",
+       "step": "done",
+       "title": "Work reported done",
+       "to": "office"
+      }
+     ],
+     "key": "plan",
+     "title": "Two cleaners, both on time"
+    },
+    {
+     "entries": [
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Alex",
+       "state": "records",
+       "step": "accepted",
+       "title": "Alex accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Sam",
+       "state": "records",
+       "step": "accepted",
+       "title": "Sam accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Alex",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Alex says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Sam",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Sam says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804088160000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Alex",
+       "state": "records",
+       "step": "departed",
+       "title": "Alex says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Alex",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "Shown on Live Jobs. No second text, and not a no-show.",
+       "name": "Sam",
+       "state": "if_needed",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804089000000,
+       "detail": "Every step for a missing check-in now counts from it.",
+       "name": "Sam",
+       "state": "records",
+       "step": "eta",
+       "title": "Sam sends a new ETA",
+       "to": "office"
+      },
+      {
+       "at": 1804089000000,
+       "detail": "Care has it, naming only this cleaner. A person sends it.",
+       "name": "Sam",
+       "state": "office",
+       "step": "customer_delay",
+       "title": "Update for the customer, drafted",
+       "to": "customer"
+      },
+      {
+       "at": 1804089480000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Alex",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Alex checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804091040000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Sam",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Sam checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804098240000,
+       "detail": "Missing checklist items or photos are named first. Quality reviews it. Nothing is paid.",
+       "name": null,
+       "state": "records",
+       "step": "done",
+       "title": "Work reported done",
+       "to": "office"
+      }
+     ],
+     "key": "eta",
+     "title": "Sam is running late"
+    },
+    {
+     "entries": [
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830400000,
+       "detail": "15 minutes to answer, then the next cleaner is asked.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "offer",
+       "title": "Job offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Alex",
+       "state": "records",
+       "step": "accepted",
+       "title": "Alex accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803830760000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Sam",
+       "state": "records",
+       "step": "accepted",
+       "title": "Sam accepts",
+       "to": "office"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1803831060000,
+       "detail": "Once, when the visit has a checklist.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "No answer is shown to you. It never takes them off the visit.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804003200000,
+       "detail": "Its time had passed when they took the visit, so the confirmation is the only text.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "reconfirm",
+       "title": "Still coming?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Alex",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Alex says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804004700000,
+       "detail": "Recorded apart from the acceptance.",
+       "name": "Sam",
+       "state": "records",
+       "step": "reconfirmed",
+       "title": "Sam says they're still coming",
+       "to": "office"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Their job link: directions, the way in and running late.",
+       "name": "Sam",
+       "state": "goes",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804082400000,
+       "detail": "Its time had passed when they took the visit, so the confirmation is the only text.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "reminder",
+       "title": "Job reminder",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804085100000,
+       "detail": "Their links close at once and cover starts.",
+       "name": "Sam",
+       "state": "records",
+       "step": "dropped",
+       "title": "Sam says they can't come",
+       "to": "office"
+      },
+      {
+       "at": 1804085100000,
+       "detail": "10 minutes to answer, then the next cleaner is asked.",
+       "name": "Jo",
+       "state": "goes",
+       "step": "offer",
+       "title": "Cover offer",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804085520000,
+       "detail": "Only an acceptance counts as covered.",
+       "name": "Jo",
+       "state": "records",
+       "step": "accepted",
+       "title": "Jo accepts",
+       "to": "office"
+      },
+      {
+       "at": 1804085520000,
+       "detail": "Their job link, with the address and the way in behind it.",
+       "name": "Jo",
+       "state": "goes",
+       "step": "confirmed",
+       "title": "Confirmation",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804085520000,
+       "detail": "The job link they just got opens the checklist too.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "checklist",
+       "title": "Checklist link",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Alex",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804087800000,
+       "detail": "On my way, running late, or can't attend.",
+       "name": "Jo",
+       "state": "goes",
+       "step": "departure",
+       "title": "On your way?",
+       "to": "cleaner"
+      },
+      {
+       "at": 1804088160000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Alex",
+       "state": "records",
+       "step": "departed",
+       "title": "Alex says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088280000,
+       "detail": "Nothing is said about anyone else on the crew.",
+       "name": "Jo",
+       "state": "records",
+       "step": "departed",
+       "title": "Jo says they're on the way",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Alex",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804088700000,
+       "detail": "They had said, so nothing is raised.",
+       "name": "Jo",
+       "state": "skipped",
+       "step": "departure_flag",
+       "title": "No word they've left",
+       "to": "office"
+      },
+      {
+       "at": 1804089480000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Alex",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Alex checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804089540000,
+       "detail": "Every question to them stops. The checklist and photos open.",
+       "name": "Jo",
+       "state": "records",
+       "step": "checked_in",
+       "title": "Jo checks in",
+       "to": "office"
+      },
+      {
+       "at": 1804096740000,
+       "detail": "Missing checklist items or photos are named first. Quality reviews it. Nothing is paid.",
+       "name": null,
+       "state": "records",
+       "step": "done",
+       "title": "Work reported done",
+       "to": "office"
+      }
+     ],
+     "key": "replaced",
+     "title": "Sam can't come, and Jo covers"
+    }
+   ],
+   "ok": true,
+   "texts": [
+    {
+     "body": "Alpha Cleaning: are you still good for Wed, Mar 3 at 10:00 AM? Tap to confirm, or tell us if something came up: [their own link]",
+     "key": "reconfirm",
+     "on": true
+    },
+    {
+     "body": "Alpha Cleaning reminder: your job is Wed, Mar 3 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their own link]",
+     "key": "reminder",
+     "on": true
+    },
+    {
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their own link]",
+     "key": "departure",
+     "on": true
+    },
+    {
+     "body": "Alpha Cleaning: we don't have a check-in for your 10:00 AM job yet. Check in, send an ETA, or tell us you can't make it: [their own link]",
+     "key": "checkInNudge",
+     "on": true
+    }
+   ],
+   "timezone": "America/Chicago",
+   "travel": {
+    "cleanersAffected": 0,
+    "days": 14,
+    "truncated": false,
+    "unmapped": 1,
+    "visits": [],
+    "visitsAffected": 0,
+    "visitsAtHomes": 1
+   }
+  }
+ },
+ "readiness": {
+  "all": null,
+  "from": 1803902400000,
+  "groups": [
+   {
+    "code": "no_cleaner",
+    "fix": "Offer them to a cleaner, or let Dispatch look.",
+    "href": "/app/agents/dispatch/dispatch-board",
+    "items": [
+     {
+      "customer": "Dana Whitfield",
+      "detail": "1 asked, no answer yet",
+      "jobId": "0000000000000000000000010109jobs",
+      "startsAt": 1804013100000
+     }
+    ],
+    "label": "Visits with no cleaner",
+    "more": 0,
+    "visits": 1
+   }
+  ],
+  "held": 0,
+  "ready": 1,
+  "texting": null,
+  "to": 1805112000000,
+  "total": 2,
+  "truncated": false
+ },
+ "visit": {
+  "before": {
+   "activity": [
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803916860006,
+     "described": true,
+     "id": "00000000000000000000010138events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena is still coming to the visit tomorrow at 10:00 AM for Dana Whitfield",
+     "type": "assignment.attendance_confirmed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Rosa (by link)"
+     },
+     "at": 1803902400012,
+     "described": true,
+     "id": "00000000000000000000010096events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Rosa accepted the visit tomorrow at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803902400006,
+     "described": true,
+     "id": "00000000000000000000010084events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena accepted the visit tomorrow at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "member",
+      "label": "owner-a"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010056events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "scheduled the visit tomorrow at 10:00 AM for Dana Whitfield",
+     "type": "job.created"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010060events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit tomorrow at 10:00 AM for Dana Whitfield to Lena",
+     "type": "assignment.offered"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010068events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit tomorrow at 10:00 AM for Dana Whitfield to Rosa",
+     "type": "assignment.offered"
+    }
+   ],
+   "asOf": 1803916860006,
+   "hold": null,
+   "progress": {
+    "areas": [],
+    "checklist": [],
+    "checklistVersion": null,
+    "customized": null,
+    "photos": [],
+    "reports": [],
+    "time": [
+     {
+      "assignmentId": "000000000000000010059assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [],
+      "name": "Lena",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": false,
+      "sessions": 0,
+      "workMinutes": 0
+     },
+     {
+      "assignmentId": "000000000000000010067assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [],
+      "name": "Rosa",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": false,
+      "sessions": 0,
+      "workMinutes": 0
+     }
+    ],
+    "timezone": "America/Chicago"
+   },
+   "quality": {
+    "cases": [],
+    "paused": false,
+    "requests": [],
+    "review": null,
+    "state": {
+     "retryable": false,
+     "reviewId": null,
+     "round": 1,
+     "state": "not_submitted",
+     "why": null
+    }
+   },
+   "review": [],
+   "row": {
+    "acceptedCrew": 2,
+    "arrivalEndsAt": 1804003200000,
+    "checklist": {
+     "done": 0,
+     "skipped": 0,
+     "total": 0
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [
+     {
+      "acceptedAt": 1803902400006,
+      "affectedLaterJobs": [],
+      "arrival": "not_due",
+      "assignmentId": "000000000000000010059assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010019cleaners",
+      "completion": null,
+      "contactStage": null,
+      "departed": null,
+      "departureFlaggedAt": null,
+      "hasPhone": true,
+      "late": null,
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010063messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400008,
+        "failedAt": null,
+        "messageId": "000000000000000000010088messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400006,
+        "sentAt": 1803902400008,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010125messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Lena",
+      "next": {
+       "at": 1803996000000,
+       "key": "reminder",
+       "words": "Dispatch texts the reminder"
+      },
+      "noShowNotYet": null,
+      "payCents": 12000,
+      "phone": "+15550101010",
+      "reconfirmed": {
+       "at": 1803916860006,
+       "via": "link"
+      },
+      "role": "lead",
+      "steps": {
+       "alertAt": 1804004100000,
+       "ask": "not_due",
+       "askWhy": null,
+       "askedAt": null,
+       "contactAt": 1804003800000,
+       "deadlineAt": 1804003200000,
+       "moved": false,
+       "noShowAt": 1804005000000
+      }
+     },
+     {
+      "acceptedAt": 1803902400012,
+      "affectedLaterJobs": [],
+      "arrival": "not_due",
+      "assignmentId": "000000000000000010067assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010029cleaners",
+      "completion": null,
+      "contactStage": null,
+      "departed": null,
+      "departureFlaggedAt": null,
+      "hasPhone": true,
+      "late": null,
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010071messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400014,
+        "failedAt": null,
+        "messageId": "000000000000000000010100messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400012,
+        "sentAt": 1803902400014,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010129messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Rosa",
+      "next": {
+       "at": 1803996000000,
+       "key": "reminder",
+       "words": "Dispatch texts the reminder"
+      },
+      "noShowNotYet": null,
+      "payCents": 12000,
+      "phone": "+15550102020",
+      "reconfirmed": null,
+      "role": "support",
+      "steps": {
+       "alertAt": 1804004100000,
+       "ask": "not_due",
+       "askWhy": null,
+       "askedAt": null,
+       "contactAt": 1804003800000,
+       "deadlineAt": 1804003200000,
+       "moved": false,
+       "noShowAt": 1804005000000
+      }
+     }
+    ],
+    "customer": "Dana Whitfield",
+    "drops": [],
+    "ended": [],
+    "endsAt": 1804010400000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "accepted",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "scheduled",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "cleaner",
+      "words": "Crew arrives in the window."
+     },
+     "point": null,
+     "propertyId": "0000000000000000010017properties",
+     "propertyLabel": null,
+     "stage": "confirmed",
+     "street": "12 Elm St",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 0
+     },
+     "unmapped": {
+      "why": "not_located_yet",
+      "words": "Not looked up yet. Locating runs in the background, or choose Locate."
+     }
+    },
+    "group": "fully_staffed",
+    "hardDeadlineAt": null,
+    "hasLead": true,
+    "jobId": "0000000000000000000000010055jobs",
+    "noShows": [],
+    "offers": [],
+    "offersOut": 0,
+    "openPlaces": 0,
+    "openReports": [],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "perCleaner": false,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 2,
+    "serviceType": "Standard clean",
+    "startsAt": 1804003200000,
+    "status": "scheduled",
+    "task": null
+   },
+   "said": [
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Support, crew of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010071messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Lead of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010063messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400008,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010088messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400014,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010100messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010129messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010125messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    }
+   ],
+   "visit": {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "label": null,
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "customer": "Dana Whitfield",
+    "customerAccess": null,
+    "extras": [],
+    "instructions": null,
+    "mapSource": null,
+    "parking": null,
+    "repeats": null
+   },
+   "waiting": []
+  },
+  "flagged": {
+   "activity": [
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1804002360000,
+     "described": true,
+     "id": "00000000000000000000010170events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "told the office that Rosa has not said they are on the way to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.departure_unconfirmed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1804001400006,
+     "described": true,
+     "id": "00000000000000000000010168events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena is on the way to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.departed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803916860006,
+     "described": true,
+     "id": "00000000000000000000010138events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena is still coming to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.attendance_confirmed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Rosa (by link)"
+     },
+     "at": 1803902400012,
+     "described": true,
+     "id": "00000000000000000000010096events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Rosa accepted the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803902400006,
+     "described": true,
+     "id": "00000000000000000000010084events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena accepted the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "member",
+      "label": "owner-a"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010056events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "scheduled the visit today at 10:00 AM for Dana Whitfield",
+     "type": "job.created"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010060events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit today at 10:00 AM for Dana Whitfield to Lena",
+     "type": "assignment.offered"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010068events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit today at 10:00 AM for Dana Whitfield to Rosa",
+     "type": "assignment.offered"
+    }
+   ],
+   "asOf": 1804002360006,
+   "hold": null,
+   "progress": {
+    "areas": [],
+    "checklist": [],
+    "checklistVersion": null,
+    "customized": null,
+    "photos": [],
+    "reports": [],
+    "time": [
+     {
+      "assignmentId": "000000000000000010059assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [],
+      "name": "Lena",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": false,
+      "sessions": 0,
+      "workMinutes": 0
+     },
+     {
+      "assignmentId": "000000000000000010067assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [],
+      "name": "Rosa",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": false,
+      "sessions": 0,
+      "workMinutes": 0
+     }
+    ],
+    "timezone": "America/Chicago"
+   },
+   "quality": {
+    "cases": [],
+    "paused": false,
+    "requests": [],
+    "review": null,
+    "state": {
+     "retryable": false,
+     "reviewId": null,
+     "round": 1,
+     "state": "not_submitted",
+     "why": null
+    }
+   },
+   "review": [],
+   "row": {
+    "acceptedCrew": 2,
+    "arrivalEndsAt": 1804003200000,
+    "checklist": {
+     "done": 0,
+     "skipped": 0,
+     "total": 0
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [
+     {
+      "acceptedAt": 1803902400006,
+      "affectedLaterJobs": [],
+      "arrival": "not_due",
+      "assignmentId": "000000000000000010059assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010019cleaners",
+      "completion": null,
+      "contactStage": null,
+      "departed": {
+       "at": 1804001400006,
+       "etaAt": 1804002600006,
+       "via": "link"
+      },
+      "departureFlaggedAt": null,
+      "hasPhone": true,
+      "late": null,
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010063messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400008,
+        "failedAt": null,
+        "messageId": "000000000000000000010088messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400006,
+        "sentAt": 1803902400008,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010125messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803996000002,
+        "failedAt": null,
+        "messageId": "000000000000000000010141messages",
+        "problem": null,
+        "purpose": "reminder",
+        "queuedAt": 1803996000000,
+        "sentAt": 1803996000002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1804001400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010156messages",
+        "problem": null,
+        "purpose": "departure_check",
+        "queuedAt": 1804001400000,
+        "sentAt": 1804001400002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Lena",
+      "next": {
+       "at": 1804003800000,
+       "key": "missing_check_in",
+       "words": "Dispatch asks where they are if there's no check-in"
+      },
+      "noShowNotYet": null,
+      "payCents": 12000,
+      "phone": "+15550101010",
+      "reconfirmed": {
+       "at": 1803916860006,
+       "via": "link"
+      },
+      "role": "lead",
+      "steps": {
+       "alertAt": 1804004100000,
+       "ask": "not_due",
+       "askWhy": null,
+       "askedAt": null,
+       "contactAt": 1804003800000,
+       "deadlineAt": 1804003200000,
+       "moved": false,
+       "noShowAt": 1804005000000
+      }
+     },
+     {
+      "acceptedAt": 1803902400012,
+      "affectedLaterJobs": [],
+      "arrival": "not_due",
+      "assignmentId": "000000000000000010067assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010029cleaners",
+      "completion": null,
+      "contactStage": null,
+      "departed": null,
+      "departureFlaggedAt": 1804002360000,
+      "hasPhone": true,
+      "late": null,
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010071messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400014,
+        "failedAt": null,
+        "messageId": "000000000000000000010100messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400012,
+        "sentAt": 1803902400014,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010129messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803996000002,
+        "failedAt": null,
+        "messageId": "000000000000000000010145messages",
+        "problem": null,
+        "purpose": "reminder",
+        "queuedAt": 1803996000000,
+        "sentAt": 1803996000002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1804001400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010160messages",
+        "problem": null,
+        "purpose": "departure_check",
+        "queuedAt": 1804001400000,
+        "sentAt": 1804001400002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Rosa",
+      "next": {
+       "at": 1804003800000,
+       "key": "missing_check_in",
+       "words": "Dispatch asks where they are if there's no check-in"
+      },
+      "noShowNotYet": null,
+      "payCents": 12000,
+      "phone": "+15550102020",
+      "reconfirmed": null,
+      "role": "support",
+      "steps": {
+       "alertAt": 1804004100000,
+       "ask": "not_due",
+       "askWhy": null,
+       "askedAt": null,
+       "contactAt": 1804003800000,
+       "deadlineAt": 1804003200000,
+       "moved": false,
+       "noShowAt": 1804005000000
+      }
+     }
+    ],
+    "customer": "Dana Whitfield",
+    "drops": [],
+    "ended": [],
+    "endsAt": 1804010400000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [
+      {
+       "code": "departure",
+       "words": "It starts soon, and a cleaner has not said they are on the way."
+      }
+     ],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "accepted",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "scheduled",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "you",
+      "words": "Check that the cleaner is on the way."
+     },
+     "point": null,
+     "propertyId": "0000000000000000010017properties",
+     "propertyLabel": null,
+     "stage": "confirmed",
+     "street": "12 Elm St",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 0
+     },
+     "unmapped": {
+      "why": "not_located_yet",
+      "words": "Not looked up yet. Locating runs in the background, or choose Locate."
+     }
+    },
+    "group": "fully_staffed",
+    "hardDeadlineAt": null,
+    "hasLead": true,
+    "jobId": "0000000000000000000000010055jobs",
+    "noShows": [],
+    "offers": [],
+    "offersOut": 0,
+    "openPlaces": 0,
+    "openReports": [],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "perCleaner": false,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 2,
+    "serviceType": "Standard clean",
+    "startsAt": 1804003200000,
+    "status": "scheduled",
+    "task": null
+   },
+   "said": [
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Support, crew of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010071messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Lead of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010063messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400008,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010088messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400014,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010100messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010129messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010125messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    },
+    {
+     "assignmentId": null,
+     "at": 1803916860006,
+     "body": "Hi Dana, a heads up that we'll arrive at 10:00 AM tomorrow. See [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010140messages",
+     "name": "Dana Whitfield",
+     "state": "delivered",
+     "to": "customer",
+     "what": "Message",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803996000002,
+     "body": "Alpha Cleaning reminder: your job is Tue, Mar 2 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010145messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job reminder",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803996000002,
+     "body": "Alpha Cleaning reminder: your job is Tue, Mar 2 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010141messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job reminder",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1804001400002,
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010160messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "On-the-way question",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1804001400002,
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010156messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "On-the-way question",
+     "why": null
+    }
+   ],
+   "visit": {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "label": null,
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "customer": "Dana Whitfield",
+    "customerAccess": null,
+    "extras": [],
+    "instructions": null,
+    "mapSource": null,
+    "parking": null,
+    "repeats": null
+   },
+   "waiting": [
+    {
+     "dueAt": 1804003200000,
+     "owner": "dispatch",
+     "question": "Rosa was asked on Mon, Mar 1 at 10:01 AM to reconfirm Dana Whitfield's visit and has not answered. They are still on it: call them, or leave it. Dispatch takes nobody off a visit for not answering.",
+     "taskId": "000000000000000000000010149tasks",
+     "title": "Not reconfirmed: Rosa"
+    }
+   ]
+  },
+  "late": {
+   "activity": [
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Rosa (by link)"
+     },
+     "at": 1804002720000,
+     "described": true,
+     "id": "00000000000000000000010172events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Rosa is running late for the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.delay_reported"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1804002360000,
+     "described": true,
+     "id": "00000000000000000000010170events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "told the office that Rosa has not said they are on the way to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.departure_unconfirmed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1804001400006,
+     "described": true,
+     "id": "00000000000000000000010168events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena is on the way to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.departed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803916860006,
+     "described": true,
+     "id": "00000000000000000000010138events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena is still coming to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.attendance_confirmed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Rosa (by link)"
+     },
+     "at": 1803902400012,
+     "described": true,
+     "id": "00000000000000000000010096events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Rosa accepted the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803902400006,
+     "described": true,
+     "id": "00000000000000000000010084events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena accepted the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "member",
+      "label": "owner-a"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010056events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "scheduled the visit today at 10:00 AM for Dana Whitfield",
+     "type": "job.created"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010060events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit today at 10:00 AM for Dana Whitfield to Lena",
+     "type": "assignment.offered"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010068events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit today at 10:00 AM for Dana Whitfield to Rosa",
+     "type": "assignment.offered"
+    }
+   ],
+   "asOf": 1804002720006,
+   "hold": null,
+   "progress": {
+    "areas": [],
+    "checklist": [],
+    "checklistVersion": null,
+    "customized": null,
+    "photos": [],
+    "reports": [],
+    "time": [
+     {
+      "assignmentId": "000000000000000010059assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [],
+      "name": "Lena",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": false,
+      "sessions": 0,
+      "workMinutes": 0
+     },
+     {
+      "assignmentId": "000000000000000010067assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [],
+      "name": "Rosa",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": false,
+      "sessions": 0,
+      "workMinutes": 0
+     }
+    ],
+    "timezone": "America/Chicago"
+   },
+   "quality": {
+    "cases": [],
+    "paused": false,
+    "requests": [],
+    "review": null,
+    "state": {
+     "retryable": false,
+     "reviewId": null,
+     "round": 1,
+     "state": "not_submitted",
+     "why": null
+    }
+   },
+   "review": [],
+   "row": {
+    "acceptedCrew": 2,
+    "arrivalEndsAt": 1804003200000,
+    "checklist": {
+     "done": 0,
+     "skipped": 0,
+     "total": 0
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [
+     {
+      "acceptedAt": 1803902400006,
+      "affectedLaterJobs": [],
+      "arrival": "not_due",
+      "assignmentId": "000000000000000010059assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010019cleaners",
+      "completion": null,
+      "contactStage": null,
+      "departed": {
+       "at": 1804001400006,
+       "etaAt": 1804002600006,
+       "via": "link"
+      },
+      "departureFlaggedAt": null,
+      "hasPhone": true,
+      "late": null,
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010063messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400008,
+        "failedAt": null,
+        "messageId": "000000000000000000010088messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400006,
+        "sentAt": 1803902400008,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010125messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803996000002,
+        "failedAt": null,
+        "messageId": "000000000000000000010141messages",
+        "problem": null,
+        "purpose": "reminder",
+        "queuedAt": 1803996000000,
+        "sentAt": 1803996000002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1804001400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010156messages",
+        "problem": null,
+        "purpose": "departure_check",
+        "queuedAt": 1804001400000,
+        "sentAt": 1804001400002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Lena",
+      "next": {
+       "at": 1804003800000,
+       "key": "missing_check_in",
+       "words": "Dispatch asks where they are if there's no check-in"
+      },
+      "noShowNotYet": null,
+      "payCents": 12000,
+      "phone": "+15550101010",
+      "reconfirmed": {
+       "at": 1803916860006,
+       "via": "link"
+      },
+      "role": "lead",
+      "steps": {
+       "alertAt": 1804004100000,
+       "ask": "not_due",
+       "askWhy": null,
+       "askedAt": null,
+       "contactAt": 1804003800000,
+       "deadlineAt": 1804003200000,
+       "moved": false,
+       "noShowAt": 1804005000000
+      }
+     },
+     {
+      "acceptedAt": 1803902400012,
+      "affectedLaterJobs": [],
+      "arrival": "late_with_eta",
+      "assignmentId": "000000000000000010067assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010029cleaners",
+      "completion": null,
+      "contactStage": null,
+      "departed": null,
+      "departureFlaggedAt": 1804002360000,
+      "hasPhone": true,
+      "late": {
+       "etaAt": 1804004700000,
+       "reason": "Flat tire",
+       "reportedAt": 1804002720000
+      },
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010071messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400014,
+        "failedAt": null,
+        "messageId": "000000000000000000010100messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400012,
+        "sentAt": 1803902400014,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010129messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803996000002,
+        "failedAt": null,
+        "messageId": "000000000000000000010145messages",
+        "problem": null,
+        "purpose": "reminder",
+        "queuedAt": 1803996000000,
+        "sentAt": 1803996000002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1804001400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010160messages",
+        "problem": null,
+        "purpose": "departure_check",
+        "queuedAt": 1804001400000,
+        "sentAt": 1804001400002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Rosa",
+      "next": {
+       "at": 1804005300000,
+       "key": "missing_check_in",
+       "words": "Dispatch asks where they are if there's no check-in"
+      },
+      "noShowNotYet": null,
+      "payCents": 12000,
+      "phone": "+15550102020",
+      "reconfirmed": null,
+      "role": "support",
+      "steps": {
+       "alertAt": 1804005600000,
+       "ask": "not_due",
+       "askWhy": null,
+       "askedAt": null,
+       "contactAt": 1804005300000,
+       "deadlineAt": 1804004700000,
+       "moved": false,
+       "noShowAt": 1804006500000
+      }
+     }
+    ],
+    "customer": "Dana Whitfield",
+    "drops": [],
+    "ended": [],
+    "endsAt": 1804010400000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "accepted",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "scheduled",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "cleaner",
+      "words": "Crew arrives in the window."
+     },
+     "point": null,
+     "propertyId": "0000000000000000010017properties",
+     "propertyLabel": null,
+     "stage": "confirmed",
+     "street": "12 Elm St",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 0
+     },
+     "unmapped": {
+      "why": "not_located_yet",
+      "words": "Not looked up yet. Locating runs in the background, or choose Locate."
+     }
+    },
+    "group": "fully_staffed",
+    "hardDeadlineAt": null,
+    "hasLead": true,
+    "jobId": "0000000000000000000000010055jobs",
+    "noShows": [],
+    "offers": [],
+    "offersOut": 0,
+    "openPlaces": 0,
+    "openReports": [],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "perCleaner": false,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 2,
+    "serviceType": "Standard clean",
+    "startsAt": 1804003200000,
+    "status": "scheduled",
+    "task": null
+   },
+   "said": [
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Support, crew of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010071messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Lead of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010063messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400008,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010088messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400014,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010100messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010129messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010125messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    },
+    {
+     "assignmentId": null,
+     "at": 1803916860006,
+     "body": "Hi Dana, a heads up that we'll arrive at 10:00 AM tomorrow. See [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010140messages",
+     "name": "Dana Whitfield",
+     "state": "delivered",
+     "to": "customer",
+     "what": "Message",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803996000002,
+     "body": "Alpha Cleaning reminder: your job is Tue, Mar 2 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010145messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job reminder",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803996000002,
+     "body": "Alpha Cleaning reminder: your job is Tue, Mar 2 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010141messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job reminder",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1804001400002,
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010160messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "On-the-way question",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1804001400002,
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010156messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "On-the-way question",
+     "why": null
+    }
+   ],
+   "visit": {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "label": null,
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "customer": "Dana Whitfield",
+    "customerAccess": null,
+    "extras": [],
+    "instructions": null,
+    "mapSource": null,
+    "parking": null,
+    "repeats": null
+   },
+   "waiting": [
+    {
+     "dueAt": 1804003200000,
+     "owner": "customer_care",
+     "question": "Rosa expects to arrive about 10:25 AM for the visit due Tue, Mar 2 at 10:00 AM. Draft: \"Hi Dana, it's Alpha Cleaning. Rosa, one of your 2 cleaners, is running late. They should arrive around 10:25 AM. Sorry about that!\" Send it, or call them.",
+     "taskId": "000000000000000000000010173tasks",
+     "title": "Tell Dana Whitfield their cleaner is running late"
+    }
+   ]
+  },
+  "missing": {
+   "activity": [
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1804005360002,
+     "described": true,
+     "id": "00000000000000000000010188events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "asked Rosa about the missing check-in for the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.no_check_in_contacted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1804003020000,
+     "described": true,
+     "id": "00000000000000000000010180events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "started the visit today at 10:00 AM for Dana Whitfield",
+     "type": "job.in_progress"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1804003020000,
+     "described": true,
+     "id": "00000000000000000000010179events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded Lena's check-in for the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.checked_in"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1804003020000,
+     "described": true,
+     "id": "00000000000000000000010178events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded Lena on site for the visit today at 10:00 AM for Dana Whitfield",
+     "type": "time.work_started"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Rosa (by link)"
+     },
+     "at": 1804002720000,
+     "described": true,
+     "id": "00000000000000000000010172events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Rosa is running late for the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.delay_reported"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1804002360000,
+     "described": true,
+     "id": "00000000000000000000010170events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "told the office that Rosa has not said they are on the way to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.departure_unconfirmed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1804001400006,
+     "described": true,
+     "id": "00000000000000000000010168events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena is on the way to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.departed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803916860006,
+     "described": true,
+     "id": "00000000000000000000010138events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena is still coming to the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.attendance_confirmed"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Rosa (by link)"
+     },
+     "at": 1803902400012,
+     "described": true,
+     "id": "00000000000000000000010096events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Rosa accepted the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "system",
+      "label": "Lena (by link)"
+     },
+     "at": 1803902400006,
+     "described": true,
+     "id": "00000000000000000000010084events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "recorded that Lena accepted the visit today at 10:00 AM for Dana Whitfield",
+     "type": "assignment.accepted"
+    },
+    {
+     "actor": {
+      "agent": null,
+      "kind": "member",
+      "label": "owner-a"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010056events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "scheduled the visit today at 10:00 AM for Dana Whitfield",
+     "type": "job.created"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010060events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit today at 10:00 AM for Dana Whitfield to Lena",
+     "type": "assignment.offered"
+    },
+    {
+     "actor": {
+      "agent": "dispatch",
+      "kind": "agent",
+      "label": "Dispatch"
+     },
+     "at": 1803902400001,
+     "described": true,
+     "id": "00000000000000000000010068events",
+     "ref": {
+      "id": "0000000000000000000000010055jobs",
+      "kind": "job"
+     },
+     "text": "offered the visit today at 10:00 AM for Dana Whitfield to Rosa",
+     "type": "assignment.offered"
+    }
+   ],
+   "asOf": 1804005360006,
+   "hold": null,
+   "progress": {
+    "areas": [],
+    "checklist": [],
+    "checklistVersion": null,
+    "customized": null,
+    "photos": [],
+    "reports": [],
+    "time": [
+     {
+      "assignmentId": "000000000000000010059assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [
+       {
+        "endVia": null,
+        "endedAt": null,
+        "flag": null,
+        "hasEndPosition": false,
+        "hasStartPosition": false,
+        "id": "000000000000000010177timeEntries",
+        "kind": "work",
+        "startVia": "link",
+        "startedAt": 1804003020000
+       }
+      ],
+      "name": "Lena",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": true,
+      "sessions": 1,
+      "workMinutes": 0
+     },
+     {
+      "assignmentId": "000000000000000010067assignments",
+      "breakMinutes": 0,
+      "complete": false,
+      "corrections": [],
+      "entries": [],
+      "name": "Rosa",
+      "netMinutes": 0,
+      "openBreak": false,
+      "openWork": false,
+      "sessions": 0,
+      "workMinutes": 0
+     }
+    ],
+    "timezone": "America/Chicago"
+   },
+   "quality": {
+    "cases": [],
+    "paused": false,
+    "requests": [],
+    "review": null,
+    "state": {
+     "retryable": false,
+     "reviewId": null,
+     "round": 1,
+     "state": "not_submitted",
+     "why": null
+    }
+   },
+   "review": [],
+   "row": {
+    "acceptedCrew": 2,
+    "arrivalEndsAt": 1804003200000,
+    "checklist": {
+     "done": 0,
+     "skipped": 0,
+     "total": 0
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [
+     {
+      "acceptedAt": 1803902400006,
+      "affectedLaterJobs": [],
+      "arrival": "checked_in",
+      "assignmentId": "000000000000000010059assignments",
+      "checkInHasPosition": false,
+      "checkedInAt": 1804003020000,
+      "cleanerId": "000000000000000000010019cleaners",
+      "completion": null,
+      "contactStage": null,
+      "departed": {
+       "at": 1804001400006,
+       "etaAt": 1804002600006,
+       "via": "link"
+      },
+      "departureFlaggedAt": null,
+      "hasPhone": true,
+      "late": null,
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010063messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400008,
+        "failedAt": null,
+        "messageId": "000000000000000000010088messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400006,
+        "sentAt": 1803902400008,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010125messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803996000002,
+        "failedAt": null,
+        "messageId": "000000000000000000010141messages",
+        "problem": null,
+        "purpose": "reminder",
+        "queuedAt": 1803996000000,
+        "sentAt": 1803996000002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1804001400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010156messages",
+        "problem": null,
+        "purpose": "departure_check",
+        "queuedAt": 1804001400000,
+        "sentAt": 1804001400002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Lena",
+      "next": null,
+      "noShowNotYet": null,
+      "payCents": 12000,
+      "phone": "+15550101010",
+      "reconfirmed": {
+       "at": 1803916860006,
+       "via": "link"
+      },
+      "role": "lead",
+      "steps": null
+     },
+     {
+      "acceptedAt": 1803902400012,
+      "affectedLaterJobs": [],
+      "arrival": "cleaner_asked",
+      "assignmentId": "000000000000000010067assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010029cleaners",
+      "completion": null,
+      "contactStage": "contacted",
+      "departed": null,
+      "departureFlaggedAt": 1804002360000,
+      "hasPhone": true,
+      "late": {
+       "etaAt": 1804004700000,
+       "reason": "Flat tire",
+       "reportedAt": 1804002720000
+      },
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010071messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400014,
+        "failedAt": null,
+        "messageId": "000000000000000000010100messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400012,
+        "sentAt": 1803902400014,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803916860002,
+        "failedAt": null,
+        "messageId": "000000000000000000010129messages",
+        "problem": null,
+        "purpose": "reconfirm",
+        "queuedAt": 1803916860000,
+        "sentAt": 1803916860002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803996000002,
+        "failedAt": null,
+        "messageId": "000000000000000000010145messages",
+        "problem": null,
+        "purpose": "reminder",
+        "queuedAt": 1803996000000,
+        "sentAt": 1803996000002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1804001400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010160messages",
+        "problem": null,
+        "purpose": "departure_check",
+        "queuedAt": 1804001400000,
+        "sentAt": 1804001400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1804005360002,
+        "failedAt": null,
+        "messageId": "000000000000000000010182messages",
+        "problem": null,
+        "purpose": "check_in_nudge",
+        "queuedAt": 1804005360000,
+        "sentAt": 1804005360002,
+        "status": "delivered"
+       }
+      ],
+      "name": "Rosa",
+      "next": {
+       "at": 1804005660000,
+       "key": "alert",
+       "words": "You're told to call if there's still no check-in"
+      },
+      "noShowNotYet": [
+       "the operator has not been alerted yet",
+       "the cleaner has not had the full wait since they were asked"
+      ],
+      "payCents": 12000,
+      "phone": "+15550102020",
+      "reconfirmed": null,
+      "role": "support",
+      "steps": {
+       "alertAt": 1804005660000,
+       "ask": "delivered",
+       "askWhy": null,
+       "askedAt": 1804005360002,
+       "contactAt": 1804005300000,
+       "deadlineAt": 1804004700000,
+       "moved": true,
+       "noShowAt": 1804006560000
+      }
+     }
+    ],
+    "customer": "Dana Whitfield",
+    "drops": [],
+    "ended": [],
+    "endsAt": 1804010400000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [
+      {
+       "code": "arrival",
+       "words": "A cleaner has not checked in after the arrival window."
+      }
+     ],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "accepted",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "in_progress",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "dispatch",
+      "words": "Reach the cleaner who has not checked in."
+     },
+     "point": null,
+     "propertyId": "0000000000000000010017properties",
+     "propertyLabel": null,
+     "stage": "in_progress",
+     "street": "12 Elm St",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 1
+     },
+     "unmapped": {
+      "why": "not_located_yet",
+      "words": "Not looked up yet. Locating runs in the background, or choose Locate."
+     }
+    },
+    "group": "in_progress",
+    "hardDeadlineAt": null,
+    "hasLead": true,
+    "jobId": "0000000000000000000000010055jobs",
+    "noShows": [],
+    "offers": [],
+    "offersOut": 0,
+    "openPlaces": 0,
+    "openReports": [],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "perCleaner": false,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 2,
+    "serviceType": "Standard clean",
+    "startsAt": 1804003200000,
+    "status": "in_progress",
+    "task": null
+   },
+   "said": [
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Support, crew of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010071messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400002,
+     "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2 at 10:00 AM, about 2 hours. Austin 78701. Lead of 2. Est. pay $120.00. Answer by 8:00 AM Mon, Mar 1: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010063messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job offer",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803902400008,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010088messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803902400014,
+     "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2 at 10:00 AM. Address, instructions, checklist and check-in are here: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010100messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Assignment confirmed",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010129messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803916860002,
+     "body": "Alpha Cleaning: are you still good for Tue, Mar 2 at 10:00 AM? Tap to confirm, or tell us if something came up: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010125messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Reconfirmation request",
+     "why": null
+    },
+    {
+     "assignmentId": null,
+     "at": 1803916860006,
+     "body": "Hi Dana, a heads up that we'll arrive at 10:00 AM tomorrow. See [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010140messages",
+     "name": "Dana Whitfield",
+     "state": "delivered",
+     "to": "customer",
+     "what": "Message",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1803996000002,
+     "body": "Alpha Cleaning reminder: your job is Tue, Mar 2 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010145messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job reminder",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1803996000002,
+     "body": "Alpha Cleaning reminder: your job is Tue, Mar 2 at 10:00 AM. Open it to check in when you arrive, or to tell us if you're running late: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010141messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Job reminder",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1804001400002,
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010160messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "On-the-way question",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010059assignments",
+     "at": 1804001400002,
+     "body": "Alpha Cleaning: are you on your way to your 10:00 AM job? Tap to tell us, or say if you're running late or can't make it: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010156messages",
+     "name": "Lena",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "On-the-way question",
+     "why": null
+    },
+    {
+     "assignmentId": "000000000000000010067assignments",
+     "at": 1804005360002,
+     "body": "Alpha Cleaning: we don't have a check-in for your 10:00 AM job yet. Check in, send an ETA, or tell us you can't make it: [their link]",
+     "channel": "sms",
+     "id": "000000000000000000010182messages",
+     "name": "Rosa",
+     "state": "delivered",
+     "to": "cleaner",
+     "what": "Check-in nudge",
+     "why": null
+    }
+   ],
+   "visit": {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "label": null,
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "customer": "Dana Whitfield",
+    "customerAccess": null,
+    "extras": [],
+    "instructions": null,
+    "mapSource": null,
+    "parking": null,
+    "repeats": null
+   },
+   "waiting": [
+    {
+     "dueAt": 1804003200000,
+     "owner": "customer_care",
+     "question": "Rosa expects to arrive about 10:25 AM for the visit due Tue, Mar 2 at 10:00 AM. Draft: \"Hi Dana, it's Alpha Cleaning. Rosa, one of your 2 cleaners, is running late. They should arrive around 10:25 AM. Sorry about that!\" Send it, or call them.",
+     "taskId": "000000000000000000000010173tasks",
+     "title": "Tell Dana Whitfield their cleaner is running late"
+    }
+   ]
+  }
+ },
+ "cleaner": {
+  "asked": {
+   "asOf": 1803916860006,
+   "cleanerFirstName": "Lena",
+   "company": "Alpha Cleaning",
+   "detail": {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "label": null,
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "areas": [],
+    "arrivalEndsAt": 1804003200000,
+    "before": {
+     "canReconfirm": true,
+     "canSayOnTheWay": false,
+     "onTheWayAt": null,
+     "reconfirmedAt": null
+    },
+    "beforeSubmit": [
+     "Check in first."
+    ],
+    "checkInOpensAt": 1803996000000,
+    "checkedInAt": null,
+    "checklist": [],
+    "completion": null,
+    "confirmsAreas": true,
+    "crew": [
+     {
+      "checkedIn": false,
+      "name": "Lena",
+      "role": "lead",
+      "submitted": false,
+      "you": true
+     },
+     {
+      "checkedIn": false,
+      "name": "Rosa",
+      "role": "support",
+      "submitted": false,
+      "you": false
+     }
+    ],
+    "crewNotes": null,
+    "crewSize": 2,
+    "customerAccess": null,
+    "customerFirstName": "Dana",
+    "duration": "about 2 hours",
+    "estimatedPay": "$120.00",
+    "extras": [],
+    "gaps": [
+     {
+      "code": "check_in",
+      "text": "Check in first."
+     }
+    ],
+    "guidance": [],
+    "instructions": null,
+    "isLead": true,
+    "late": null,
+    "leadName": null,
+    "mustFinishBy": null,
+    "parking": null,
+    "photos": {
+     "after": [],
+     "before": [],
+     "issue": [],
+     "item": []
+    },
+    "place": [],
+    "reports": [],
+    "required": {
+     "after": 0,
+     "before": 0,
+     "each": false
+    },
+    "returned": null,
+    "role": "Lead of 2",
+    "safety": {
+     "guidance": "If anyone is in danger or hurt, leave the area and call 911 first. Then call the office. Don't wait for an answer here.",
+     "phone": null
+    },
+    "scope": "Two bedrooms, one bathroom",
+    "serviceType": "Standard clean",
+    "site": null,
+    "startsAt": 1804003200000,
+    "time": {
+     "breakMinutes": 0,
+     "complete": false,
+     "corrections": [],
+     "entries": [],
+     "netMinutes": 0,
+     "openBreak": false,
+     "openWork": false,
+     "sessions": 0,
+     "workMinutes": 0
+    },
+    "timezone": "America/Chicago",
+    "when": "Tue, Mar 2 at 10:00 AM"
+   },
+   "focus": {
+    "allowed": [
+     "check_in",
+     "report_delay",
+     "cannot_attend",
+     "checklist",
+     "photos",
+     "report",
+     "complete"
+    ],
+    "photoKind": null,
+    "purpose": "job"
+   },
+   "state": "active"
+  },
+  "ready": {
+   "asOf": 1804001400006,
+   "cleanerFirstName": "Lena",
+   "company": "Alpha Cleaning",
+   "detail": {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "label": null,
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "areas": [],
+    "arrivalEndsAt": 1804003200000,
+    "before": {
+     "canReconfirm": false,
+     "canSayOnTheWay": true,
+     "onTheWayAt": null,
+     "reconfirmedAt": 1803916860006
+    },
+    "beforeSubmit": [
+     "Check in first."
+    ],
+    "checkInOpensAt": 1803996000000,
+    "checkedInAt": null,
+    "checklist": [],
+    "completion": null,
+    "confirmsAreas": true,
+    "crew": [
+     {
+      "checkedIn": false,
+      "name": "Lena",
+      "role": "lead",
+      "submitted": false,
+      "you": true
+     },
+     {
+      "checkedIn": false,
+      "name": "Rosa",
+      "role": "support",
+      "submitted": false,
+      "you": false
+     }
+    ],
+    "crewNotes": null,
+    "crewSize": 2,
+    "customerAccess": null,
+    "customerFirstName": "Dana",
+    "duration": "about 2 hours",
+    "estimatedPay": "$120.00",
+    "extras": [],
+    "gaps": [
+     {
+      "code": "check_in",
+      "text": "Check in first."
+     }
+    ],
+    "guidance": [],
+    "instructions": null,
+    "isLead": true,
+    "late": null,
+    "leadName": null,
+    "mustFinishBy": null,
+    "parking": null,
+    "photos": {
+     "after": [],
+     "before": [],
+     "issue": [],
+     "item": []
+    },
+    "place": [],
+    "reports": [],
+    "required": {
+     "after": 0,
+     "before": 0,
+     "each": false
+    },
+    "returned": null,
+    "role": "Lead of 2",
+    "safety": {
+     "guidance": "If anyone is in danger or hurt, leave the area and call 911 first. Then call the office. Don't wait for an answer here.",
+     "phone": null
+    },
+    "scope": "Two bedrooms, one bathroom",
+    "serviceType": "Standard clean",
+    "site": null,
+    "startsAt": 1804003200000,
+    "time": {
+     "breakMinutes": 0,
+     "complete": false,
+     "corrections": [],
+     "entries": [],
+     "netMinutes": 0,
+     "openBreak": false,
+     "openWork": false,
+     "sessions": 0,
+     "workMinutes": 0
+    },
+    "timezone": "America/Chicago",
+    "when": "Tue, Mar 2 at 10:00 AM"
+   },
+   "focus": {
+    "allowed": [
+     "check_in",
+     "report_delay",
+     "cannot_attend",
+     "checklist",
+     "photos",
+     "report",
+     "complete"
+    ],
+    "photoKind": null,
+    "purpose": "job"
+   },
+   "state": "active"
+  },
+  "onTheWay": {
+   "asOf": 1804001400006,
+   "cleanerFirstName": "Lena",
+   "company": "Alpha Cleaning",
+   "detail": {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "label": null,
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "areas": [],
+    "arrivalEndsAt": 1804003200000,
+    "before": {
+     "canReconfirm": false,
+     "canSayOnTheWay": false,
+     "onTheWayAt": 1804001400006,
+     "reconfirmedAt": 1803916860006
+    },
+    "beforeSubmit": [
+     "Check in first."
+    ],
+    "checkInOpensAt": 1803996000000,
+    "checkedInAt": null,
+    "checklist": [],
+    "completion": null,
+    "confirmsAreas": true,
+    "crew": [
+     {
+      "checkedIn": false,
+      "name": "Lena",
+      "role": "lead",
+      "submitted": false,
+      "you": true
+     },
+     {
+      "checkedIn": false,
+      "name": "Rosa",
+      "role": "support",
+      "submitted": false,
+      "you": false
+     }
+    ],
+    "crewNotes": null,
+    "crewSize": 2,
+    "customerAccess": null,
+    "customerFirstName": "Dana",
+    "duration": "about 2 hours",
+    "estimatedPay": "$120.00",
+    "extras": [],
+    "gaps": [
+     {
+      "code": "check_in",
+      "text": "Check in first."
+     }
+    ],
+    "guidance": [],
+    "instructions": null,
+    "isLead": true,
+    "late": null,
+    "leadName": null,
+    "mustFinishBy": null,
+    "parking": null,
+    "photos": {
+     "after": [],
+     "before": [],
+     "issue": [],
+     "item": []
+    },
+    "place": [],
+    "reports": [],
+    "required": {
+     "after": 0,
+     "before": 0,
+     "each": false
+    },
+    "returned": null,
+    "role": "Lead of 2",
+    "safety": {
+     "guidance": "If anyone is in danger or hurt, leave the area and call 911 first. Then call the office. Don't wait for an answer here.",
+     "phone": null
+    },
+    "scope": "Two bedrooms, one bathroom",
+    "serviceType": "Standard clean",
+    "site": null,
+    "startsAt": 1804003200000,
+    "time": {
+     "breakMinutes": 0,
+     "complete": false,
+     "corrections": [],
+     "entries": [],
+     "netMinutes": 0,
+     "openBreak": false,
+     "openWork": false,
+     "sessions": 0,
+     "workMinutes": 0
+    },
+    "timezone": "America/Chicago",
+    "when": "Tue, Mar 2 at 10:00 AM"
+   },
+   "focus": {
+    "allowed": [
+     "check_in",
+     "report_delay",
+     "cannot_attend",
+     "checklist",
+     "photos",
+     "report",
+     "complete"
+    ],
+    "photoKind": null,
+    "purpose": "job"
+   },
+   "state": "active"
+  }
+ }
+}

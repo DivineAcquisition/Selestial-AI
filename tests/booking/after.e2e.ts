@@ -11,7 +11,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { defaultModifiers } from "../../convex/lib/services/spec";
 import { ALPHA, BETA, bookingCompany, choosePolicy, connectStripe, records, saveRules, type BookingCompany } from "../bookingHarness";
 import { flatSpec, HALF } from "../offerHarness";
-import { address, details, enterZip, forward, shot, SITE, time, world, type World } from "./journey";
+import { address, details, enterZip, forward, range, shot, SITE, time, world, type World } from "./journey";
 
 let w: World;
 let alpha: BookingCompany;
@@ -50,6 +50,7 @@ async function toReview(page: Page, c: BookingCompany, name: string, query: stri
   await page.getByLabel("Email").fill(`${name.toLowerCase()}@example.com`);
   await page.getByLabel("Phone number").fill(`+1 (617) 555-01${String(nth + 10)}`);
   await page.getByRole("button", { name: "See my price" }).click();
+  await range(page);
   await page.getByRole("button", { name: /^Choose Flat clean/ }).click();
   await page.getByRole("button", { name: "Selected" }).waitFor();
   await time(page);

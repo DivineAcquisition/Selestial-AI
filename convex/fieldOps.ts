@@ -15,15 +15,19 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { countBetween, jobsBetween, liveRow } from "./dispatchViews";
 import { owned } from "./lib/access";
 import { missingPair } from "./lib/checklist/areas";
+import { bookedExtras, visitRepeats } from "./lib/checklist/customerScope";
 import { jobAreas } from "./lib/checklist/records";
+import { authorityFor } from "./lib/authority";
 import { atSiteClock } from "./lib/commercial/facilities";
 import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
 import { jobChecklist, jobEvidence } from "./lib/dispatch/live";
 import { signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
+import { SEND_REMINDER } from "./lib/dispatch/prompts";
 import { userError } from "./lib/errors";
 import { describeEvents } from "./lib/eventWords";
 import { recordEvent } from "./lib/events";
 import { needsLookup } from "./lib/field/geo";
+import { saidAbout } from "./lib/field/history";
 import { DEFAULT_EMERGENCY, ISSUE_RULES, OWNER_WORDS, responseWords, type IssueOwner } from "./lib/field/issues";
 import { visitFacts } from "./lib/field/project";
 import { fieldSettingsValidator } from "./lib/field/schema";
@@ -219,6 +223,30 @@ export const visit = companyQuery({
     events.sort((a, b) => b.at - a.at);
     const activity = await describeEvents(ctx, ctx.company, events.slice(0, 80), now);
 
+    // What is waiting on a person about this visit and its crew: tasks to decide, and texts that wait for approval.
+    const about: (Id<"jobs"> | Id<"assignments">)[] = [job._id, ...row.crew.map((c) => c.assignmentId)];
+    const waiting: { taskId: Id<"tasks">; title: string; question: string | null; dueAt: number; owner: string }[] = [];
+    for (const id of about) {
+      const tasks = await ctx.db
+        .query("tasks")
+        .withIndex("by_company_about", (q) => q.eq("companyId", ctx.companyId).eq("about.id", id))
+        .order("desc")
+        .take(30);
+      for (const task of tasks) if (task.status === "needs_decision" && (task.agent === "dispatch" || task.handoffTo === "customer_care")) waiting.push({ taskId: task._id, title: task.title, question: task.openQuestion ?? null, dueAt: task.dueAt, owner: task.handoffTo ?? task.agent });
+    }
+    const review = new Map<string, { approvalId: Id<"approvals">; words: string; decideBy: number }>();
+    for (const member of row.crew) {
+      const assignment = (await ctx.db.get(member.assignmentId))!;
+      for (const prompt of Object.values(assignment.prompts ?? {})) {
+        const approval = prompt?.approvalId ? await ctx.db.get(prompt.approvalId) : null;
+        if (approval?.status === "pending") review.set(member.assignmentId, { approvalId: approval._id, words: approval.summary, decideBy: approval.decideBy });
+      }
+    }
+    // Whether Dispatch's next text about this visit can go, said beside each step it is planning.
+    const reminders = await authorityFor(ctx, ctx.companyId, SEND_REMINDER);
+    const hold = reminders.kind === "paused" ? "Dispatch is paused, so nothing goes until it's resumed." : reminders.kind !== "level" || reminders.level === "off" ? "Dispatch isn't allowed to text cleaners about their visits, so this doesn't go." : reminders.level === "propose" ? "It waits for your approval first." : null;
+    const said = await saidAbout(ctx, job, customer, ctx.role === "owner");
+
     return {
       asOf: now,
       row: { ...row, field },
@@ -230,6 +258,9 @@ export const visit = companyQuery({
         accessInstructions: manager ? (property?.accessInstructions ?? null) : null,
         customerAccess: manager && job.customerAccess ? { text: job.customerAccess.text, at: job.customerAccess.at } : null,
         parking: property?.parking ?? null,
+        /** The extras booked for this visit and how often it comes round, by name. Never a price. */
+        extras: await bookedExtras(ctx, job),
+        repeats: await visitRepeats(ctx, job),
       },
       progress: {
         checklist: items.map((i) => ({ id: i._id, section: i.section ?? null, areaKey: i.areaKey ?? null, label: i.label, state: i.state, skipReason: i.skipReason ?? null, requiresPhoto: i.requiresPhoto, by: i.byCleanerId ? (names.get(i.byCleanerId) ?? "A cleaner") : null, at: i.at ?? null })),
@@ -256,6 +287,11 @@ export const visit = companyQuery({
         paused: ctx.company.pausedAgents.includes("quality"),
       },
       activity,
+      /** What each cleaner and, apart from them, the customer were sent about this visit. */
+      said,
+      waiting: waiting.sort((a, b) => a.dueAt - b.dueAt),
+      review: [...review].map(([assignmentId, entry]) => ({ assignmentId: assignmentId as Id<"assignments">, ...entry })),
+      hold,
     };
   },
 });

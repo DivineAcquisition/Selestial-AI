@@ -19,9 +19,10 @@ import { linkMutation, linkQuery, type LinkAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
 import { assignmentLinks, linkState, liveLink, opensJob, photoKindsFor, tokenFor } from "./lib/dispatch/links";
-import { cannotAttend, checkIn, reportDelay, submitCompletion } from "./lib/dispatch/live";
+import { cannotAttend, checkIn, confirmAttendance, recordDeparture, reportDelay, submitCompletion } from "./lib/dispatch/live";
 import { money } from "./lib/dispatch/pay";
-import { areaWords, roleWords } from "./lib/dispatch/sms";
+import { offerMiles } from "./lib/dispatch/rankingFacts";
+import { areaWords, milesWords, roleWords } from "./lib/dispatch/sms";
 import { whenWords } from "./lib/dispatch/workflow";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { type Actor } from "./lib/events";
@@ -114,6 +115,8 @@ export const offer = linkQuery({
         place: placeLines(job.placeDetails),
         /** City and postal code only. The street and the way in come after acceptance. */
         area: areaWords(await ctx.db.get(job.propertyId)),
+        /** How far it is from their other visit that day, only when it is known. */
+        distance: await offerMiles(ctx, ctx.company, job, cleaner._id).then((miles) => (miles === null ? null : milesWords(miles))),
         role: roleWords(assignment.role, crew),
         crewSize: crew,
         estimatedPay: money(assignment.payCents),
@@ -273,6 +276,27 @@ export const requestTimeCorrection = linkMutation({
   handler: async (ctx, args) => {
     fullJobLinkOnly(ctx);
     return visitTimeCorrection(ctx, caller(ctx), args);
+  },
+});
+
+/** "I'm still coming", the day before. Said twice is once. It rides on the link's permission to say when they arrive. */
+export const confirmAttendanceJob = linkMutation({
+  action: "report_delay",
+  args: {},
+  handler: async (ctx) => {
+    jobLinkOnly(ctx);
+    return confirmAttendance(ctx, ctx.link.assignmentId, asCleaner(ctx), "link");
+  },
+});
+
+/** "On my way", with a time if they give one. Not a check-in, and nothing about a teammate. */
+export const onMyWayJob = linkMutation({
+  action: "report_delay",
+  args: { etaMinutes: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    jobLinkOnly(ctx);
+    const result = await recordDeparture(ctx, ctx.link.assignmentId, args, asCleaner(ctx), "link");
+    return { status: result.status, etaWords: result.etaAt === null ? null : whenWords(result.etaAt, ctx.company.timezone), pastWindow: result.pastWindow };
   },
 });
 

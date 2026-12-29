@@ -11,6 +11,7 @@ import { releaseHolds } from "./lib/booking/capacity";
 import { closeUnpaidCheckout } from "./lib/booking/checkout";
 import { commitBooking, needsAttention } from "./lib/booking/handoff";
 import { releaseCredit } from "./lib/booking/credit";
+import { bookingPaymentChanged } from "./lib/booking/payments";
 import { settleReferral } from "./lib/booking/referral";
 import { funnel } from "./lib/booking/funnel";
 import { customerName, load, recalc } from "./lib/booking/session";
@@ -36,6 +37,18 @@ export const finalize = internalMutation({
     }
     if (session.status !== "active") return { outcome: "skipped" as const };
     return { outcome: await commitBooking(ctx, args.sessionId) };
+  },
+});
+
+/** The Owner recorded money for a booking's invoice themselves, or took that record back (finance.recordPayment, voidPayment). */
+export const recorded = internalMutation({
+  args: { paymentId: v.id("payments") },
+  handler: async (ctx, args) => {
+    const payment = await ctx.db.get(args.paymentId);
+    if (payment?.source !== "manual") return;
+    await bookingPaymentChanged(ctx, payment);
+    const sessionId = (await ctx.db.get(payment.invoiceId))?.bookingSessionId;
+    if (sessionId && (await ctx.db.get(sessionId))?.status === "active") await recalc(ctx, sessionId);
   },
 });
 

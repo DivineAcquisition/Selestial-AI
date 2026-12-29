@@ -286,6 +286,34 @@ describe("Dispatch: what a person does on the day", () => {
   });
 });
 
+describe("Dispatch: asking again after a text that never left", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it("says it did not go, and sends one once what stopped it is fixed", async () => {
+    const s = await setup();
+    const a = await accepted(s);
+    vi.setSystemTime(JOB_START + 5 * 60_000);
+    const links = await s.t.run(async (ctx) => (await ctx.db.query("actionLinks").collect()).filter((row) => row.assignmentId === a.assignmentId && row.purpose === "job"));
+    for (const link of links) await s.as.mutation(api.dispatchOps.revokeActionLink, { companyId: s.companyId, linkId: link._id, reason: "Wrong phone" });
+    const ask = () => s.as.mutation(api.dispatchOps.askCleaner, { companyId: s.companyId, assignmentId: a.assignmentId });
+    const nudges = () => mockOutbox.filter((row) => /don't have a check-in/.test(row.body)).length;
+    expect(await ask()).toMatchObject({ status: "not_sent", repeated: false, problem: expect.any(String) });
+    // Nothing went, so a second press is not told that a text already did.
+    expect(await ask()).toMatchObject({ status: "not_sent", repeated: false, problem: expect.any(String) });
+    await flush(s.t);
+    expect(nudges()).toBe(0);
+    await s.as.mutation(api.dispatchOps.reissueLink, { companyId: s.companyId, assignmentId: a.assignmentId });
+    expect(await ask()).toMatchObject({ repeated: false, problem: null });
+    expect(await ask()).toMatchObject({ repeated: true });
+    await flush(s.t);
+    expect(nudges()).toBe(1);
+  });
+});
+
 describe("Dispatch: how a crew is paid is the Owner's setting", () => {
   let undo = () => {};
   beforeEach(() => {

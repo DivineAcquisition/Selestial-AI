@@ -375,6 +375,7 @@ describe("The companies row left after a company deletion", () => {
         quality: { linkDays: 9 },
         clientCare: { policy: { source: "Maria Lopez's own rules, section 4" } },
         fieldOps: { safetyPhone: "+15125550199" },
+        residentialPlaybook: { on: true, revision: 1, appliedAt: 1, updatedAt: 1, updatedBy: owner._id, settings: { offerWindowMinutes: 15, travelBufferMinutes: 60 }, policy: { texts: { reminder: "Maria will meet you at {time}" } } },
         ownershipOffer: { to: owner._id, by: owner._id, at: 1, expiresAt: 2 },
         security: { requireTwoStep: true, changedAt: 1, changedBy: owner._id },
         messagingPause: { at: 1, by: owner._id, reason: "Maria is in hospital this week" },
@@ -396,7 +397,7 @@ describe("The companies row left after a company deletion", () => {
     const tomb = (await t.run((ctx) => ctx.db.get(a.companyId)))! as unknown as Record<string, unknown>;
     expect(tomb.name).toBe(DELETED_COMPANY);
     expect(tomb.deletedAt).toBeDefined();
-    const left = ["quality", "clientCare", "fieldOps", "ownershipOffer", "security", "messagingPause", "foundingProfile", "payTiers", "aiFeatures", "controlsRevision", "settingsRevision", "createdBy", "setupKey"].filter((field) => tomb[field] !== undefined);
+    const left = ["residentialPlaybook", "quality", "clientCare", "fieldOps", "ownershipOffer", "security", "messagingPause", "foundingProfile", "payTiers", "aiFeatures", "controlsRevision", "settingsRevision", "createdBy", "setupKey"].filter((field) => tomb[field] !== undefined);
     expect(left).toEqual([]);
     // Nothing is left on the row but what the tombstone keeps.
     const kept = new Set(Object.keys(COMPANY_TOMBSTONE_KEEPS ?? {}));

@@ -715,6 +715,7 @@ export const PLAN_BY_TABLE: ReadonlyMap<string, TablePlan> = new Map(DELETION_PL
 export const COMPANY_TOMBSTONE_CLEARS = [
   "dispatch",
   "dispatchPolicy",
+  "residentialPlaybook",
   "coverRule",
   "quoteRule",
   "customWorkflows",

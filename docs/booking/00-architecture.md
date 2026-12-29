@@ -87,8 +87,13 @@ the 100-form limit, and are restored from Archived forms below it.
    under `selestial.booking.v1.<handle>.<slug>`; nothing else about the visitor is kept in browser
    storage. Campaign words and the referring site are kept; any other query string is dropped.
 2. **Area, size, service.** See section 9 for the service area rule. Out-of-area ZIPs stop here, before contact,
-   prices or times; the visitor may ask about future service when the Owner allows it. Size cards are built from the union
-   of the offered services' price bands, or bedrooms/bathrooms, or square footage, or beds for a rental.
+   prices or times; the visitor may ask about future service when the Owner allows it. Every home is asked its square feet, as a
+   range: the union of the offered services' price bands or, when none has its own, the usual ranges (`DEFAULT_SIZES` in
+   `lib/booking/logic.ts`, from Novara Cleaning's own site), which change no price. Bedrooms and bathrooms, beds for a rental and an
+   exact size for a service priced by the square foot (otherwise the top of the range is priced) are asked on the same step.
+   A new form then takes the payment, and asks for the address after it, until the Owner chooses "Before payment"
+   (`detailsTiming`). A company that serves a distance says yes to a ZIP code whose middle is inside a circle
+   (`zipPlace`); one further out gives its address before any money.
    Every price shown comes from `quote()` on the server with the published service version. A service priced by the unit
    has its count asked here too. Choosing a service is followed by a date and a time and nothing else: no extras,
    condition, frequency or question is asked there.
@@ -197,7 +202,7 @@ companies on Square (docs/finance/square.md), and an email provider.
 |---|---|
 | ZIP gate, out-of-area handling | Implemented; out-of-area becomes a request |
 | Sticky branded header, help links, progress | Implemented; links and colors from booking rules |
-| Illustrated home-size cards | Implemented; built from the services' own price bands |
+| Illustrated home-size cards | Implemented; built from the services' own price bands, or the usual square-foot ranges (`DEFAULT_SIZES`) |
 | Stacked offer cards, featured card, "most popular" | Implemented; badge and order editable |
 | What's-included comparison | Implemented; rows from published scope |
 | Frequency choice with discounts | Not asked, unless the Owner lets this service's plan start online (section 14). A schedule set up by the team is still a request |
@@ -494,6 +499,23 @@ tried again by itself.
 touches a visit, an invoice or a payment that already exists: a balance is then paid by link.
 
 **Verified by** `convex/bookingBalance.test.ts`, against a stand-in for Stripe. Not verified against Stripe itself.
+
+### Paid another way before there is a visit
+
+A customer who stops at the card form may pay the company in cash instead. Recording it on the invoice in Revenue finishes the
+booking as a card payment would (`finance.recordPayment` → `bookingOps.recorded` → `bookingPaymentChanged`), and the window says so
+before it is recorded.
+
+- **It covers what is due today:** the visit is made and confirmed to the customer, and the card form is closed.
+- **It doesn't yet:** nothing is booked, one task says what is missing, and the page takes no card meanwhile. Parts add up.
+- **The time was taken, or has passed:** a person agrees another with the customer and presses Confirm time. A visit is never made
+  in the past.
+- **The record is voided before there is a visit:** the booking goes back to where the customer left it. After there is one, the
+  visit stays and the money is owed again.
+- **A plan paid for this way** is paid by link, because no card was saved.
+
+Verified by `convex/bookingCash.test.ts` and, in any order with everything else, `convex/bookingOffersFuzz.test.ts` and
+`convex/bookingJourneyFuzz.test.ts`.
 
 ## 14. Plans that start from the booking page
 

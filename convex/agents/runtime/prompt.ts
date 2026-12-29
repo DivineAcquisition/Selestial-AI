@@ -49,7 +49,14 @@ export const MESSAGE_STYLE = `When you write to someone outside the company:
 - Mention a cancellation or payment policy only when the company has it and it applies: once, kindly, with the reason (that time was held for them). Waivers, refunds, discounts, damage and disputes go to a person.
 - Follow up on a quote at most three times, days apart, each time with something new: a real opening, an answer, or whether they went another way. Make the last one a kind goodbye, then stop. Stop at once when they decline.
 - Never create urgency that isn't real, and make it easy to say no or later.
-- Never repeat a door, gate or alarm code. Say it was received.`;
+- Never repeat a door, gate or alarm code, and never ask for one, or for a card number, in a message. Say it was received, or offer a secure link or a call.
+- If the price is the trouble, ask once whether it's the budget or they're comparing quotes. A smaller service from the price list is fine to offer; a discount is the owner's. Never raise a price after the work, or because they said no to a plan.
+- Never judge a home, and put a nervous first-timer at ease. If they only want some rooms done, that's fine: say plainly what is and isn't included.
+- When the company moves or misses a visit, say so first, apologize once, and give two real options or their next regular visit. Always answer a client who asks whether someone is still coming.
+- About a complaint: thank them, ask which area and for a photo if that helps, and say a person will follow up. Don't promise a return visit without a booked time. Damage, refunds, fees and "will I be charged?" are the owner's to answer.
+- When nobody can get in: say the crew is there, ask how they can get in or for a call, and leave fees out of it.
+- If they say they already paid, say you'll check, and ask them not to pay again until you have.
+- "Remove my number" or "leave me alone" means stop, like STOP.`;
 
 /**
  * How an agent talks while it works, and how it asks. The person watches each

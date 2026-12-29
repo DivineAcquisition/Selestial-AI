@@ -55,7 +55,8 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function propertyFacts(spec: Spec, home: HomeFacts, selection: Selection | null, sizeLabel: string | null): BookingSummary["property"] {
   const out: BookingSummary["property"] = [];
-  const area = spec.pricing.method === "size_bands" || spec.pricing.method === "per_area" ? spec.pricing.unit : null;
+  // A home's size is the crew's to know even when it changes no price.
+  const area = spec.pricing.method === "size_bands" || spec.pricing.method === "per_area" ? spec.pricing.unit : home.sizeKey && spec.pricing.method !== "per_unit" && spec.pricing.method !== "spaces" ? "sq_ft" : null;
   if (area && home.area !== undefined) out.push({ label: "Size", value: sizeLabel ?? `${home.area.toLocaleString("en-US")} ${area === "sq_ft" ? "sq ft" : "m²"}` });
   if (spec.pricing.method === "bed_bath") {
     if (home.bedrooms !== undefined) out.push({ label: "Bedrooms", value: String(home.bedrooms) });

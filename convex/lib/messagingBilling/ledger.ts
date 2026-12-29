@@ -66,6 +66,8 @@ const ACTIVITY: Partial<Record<Message["purpose"], string>> = {
   after_photos: "After-photo request to a cleaner",
   checklist_link: "Checklist link to a cleaner",
   check_in_nudge: "Check-in reminder to a cleaner",
+  reconfirm: "Reconfirmation request to a cleaner",
+  departure_check: "On-the-way question to a cleaner",
   offer_withdrawn: "Offer withdrawn notice to a cleaner",
   assignment_ended: "Assignment ended notice to a cleaner",
   application_invitation: "Application invitation",

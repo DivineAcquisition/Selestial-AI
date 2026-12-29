@@ -18,7 +18,7 @@ import { shiftWords } from "./lib/commercial/facilities";
 import { cleanerMutation, cleanerQuery, signedInMutation, signedInQuery, type CleanerAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
-import { cannotAttend, checkIn, reportDelay, submitCompletion } from "./lib/dispatch/live";
+import { cannotAttend, checkIn, confirmAttendance, recordDeparture, reportDelay, submitCompletion } from "./lib/dispatch/live";
 import { money } from "./lib/dispatch/pay";
 import { areaWords, roleWords } from "./lib/dispatch/sms";
 import { whenWords } from "./lib/dispatch/workflow";
@@ -286,6 +286,23 @@ export const backOnSiteVisit = cleanerMutation({
 export const setBreak = cleanerMutation({
   args: { assignmentId: v.id("assignments"), on: v.boolean() },
   handler: async (ctx, args) => visitBreak(ctx, await mine(ctx, args.assignmentId), args.on),
+});
+
+export const confirmAttendanceVisit = cleanerMutation({
+  args: { assignmentId: v.id("assignments") },
+  handler: async (ctx, args) => {
+    const me = await mine(ctx, args.assignmentId);
+    return confirmAttendance(ctx, me.assignmentId, me.actor, "my_work");
+  },
+});
+
+export const onMyWayVisit = cleanerMutation({
+  args: { assignmentId: v.id("assignments"), etaMinutes: v.optional(v.number()) },
+  handler: async (ctx, { assignmentId, ...rest }) => {
+    const me = await mine(ctx, assignmentId);
+    const result = await recordDeparture(ctx, me.assignmentId, rest, me.actor, "my_work");
+    return { status: result.status, etaWords: result.etaAt === null ? null : whenWords(result.etaAt, ctx.company.timezone), pastWindow: result.pastWindow };
+  },
 });
 
 export const reportDelayVisit = cleanerMutation({

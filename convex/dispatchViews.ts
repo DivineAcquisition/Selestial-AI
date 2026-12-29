@@ -17,12 +17,16 @@ import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { linkState } from "./lib/dispatch/links";
 import { jobAreas } from "./lib/checklist/records";
+import { arrivalClock, askState, inCycle } from "./lib/dispatch/arrival";
 import { affectedLaterJobs, arrivalEndsAt, jobChecklist, jobEvidence, noShowConditions } from "./lib/dispatch/live";
 import { isManager } from "./lib/roles";
 import { photoLinksReady, signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
+import { nextStepFor } from "./lib/dispatch/cadence";
 import { dispatchPolicy } from "./lib/dispatch/policy";
+import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
+import { withoutPay } from "./lib/field/history";
 import { liveTaskByKey } from "./lib/taskState";
 import { fileGate, fileUrl, type FileGate } from "./lib/files/intake";
 
@@ -42,13 +46,18 @@ export function boardGroup(input: { status: Doc<"jobs">["status"]; completionRep
   return input.accepted > 0 ? "partially_staffed" : "needs_staffing";
 }
 
-/** What is known about a text: its last reported state. "none" means no text was ever planned. */
-export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
-  const rows = await ctx.db
+async function assignmentTexts(ctx: Ctx, assignmentId: Id<"assignments">) {
+  return ctx.db
     .query("messages")
     .withIndex("by_company_assignment", (q) => q.eq("companyId", ctx.companyId).eq("assignmentId", assignmentId))
     .take(50);
-  return rows.map((row) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null }));
+}
+
+const textRow = (row: Doc<"messages">) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null });
+
+/** What is known about a text: its last reported state. "none" means no text was ever planned. */
+export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
+  return (await assignmentTexts(ctx, assignmentId)).map(textRow);
 }
 
 export async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
@@ -281,7 +290,8 @@ export const offersAndCoverage = companyQuery({
 
 /** One visit as Live Jobs shows it: the board row, each accepted cleaner's arrival as recorded facts, progress and reports. */
 export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
-  const policy = dispatchPolicy(ctx.company);
+  const rules = await forVisit(ctx, ctx.company, job);
+  const policy = dispatchPolicy(rules);
   const row = await jobRow(ctx, job);
   const items = await jobChecklist(ctx, job);
   const evidence = await jobEvidence(ctx, job);
@@ -295,15 +305,40 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
     else if (member.late && now < member.late.etaAt) arrival = "late_with_eta";
     else if (now < job.startsAt) arrival = "not_due";
     else arrival = now <= row.arrivalEndsAt ? "due" : "not_checked_in";
-    const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: ctx.company }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
+    const texts = await assignmentTexts(ctx, member.assignmentId);
+    // The same clock the sweep runs on (lib/dispatch/arrival.ts), so a countdown here never differs from what happens.
+    const clock = arrivalClock(job, assignment, policy, now);
+    const question = texts.filter((text) => text.purpose === "check_in_nudge" && inCycle(text.dedupeKey, assignment._id, clock)).at(-1) ?? null;
+    const review = assignment.prompts?.missing_check_in?.cycleAt === clock.deadlineAt ? assignment.prompts.missing_check_in.approvalId : undefined;
+    const reviewed = review ? await ctx.db.get(review) : null;
+    const asked = askState({
+      clock,
+      now,
+      checkedIn: member.checkedInAt !== null,
+      text: question,
+      awaitingReview: reviewed?.status === "pending",
+      skipped: reviewed !== null && (reviewed.status === "skipped" || reviewed.status === "changed" || reviewed.status === "expired"),
+      blocked: ctx.company.pausedAgents.includes("dispatch") ? "Dispatch is paused, so nobody has asked them." : null,
+    });
+    const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: rules }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
     const cleaner = await ctx.db.get(member.cleanerId);
     // What still stands between this cleaner and a no-show, so a person confirms one knowing it.
-    const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, null).missing.filter((row) => !row.startsWith("the cleaner checked in"));
+    const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, question).missing.filter((row) => !row.startsWith("the cleaner checked in"));
     crew.push({
       ...member,
       arrival,
       affectedLaterJobs: affected,
-      messages: await delivery(ctx, member.assignmentId),
+      /** What they said before arriving, each its own fact: still coming, and on the way with the time they gave. */
+      reconfirmed: assignment.reconfirmed ?? null,
+      departed: assignment.departed ?? null,
+      /** The office was told nobody had heard they left. Not lateness. */
+      departureFlaggedAt: assignment.departureFlaggedAt ?? null,
+      acceptedAt: assignment.respondedAt ?? null,
+      /** What Dispatch does about them next, and when, on the rules this visit runs on. */
+      next: nextStepFor(rules, job, assignment, now),
+      messages: texts.map(textRow),
+      /** When each step for a missing check-in comes due, and where asking the cleaner stands. Null once they checked in. */
+      steps: member.checkedInAt === null ? { deadlineAt: clock.deadlineAt, contactAt: clock.contactAt, alertAt: clock.alertAt, noShowAt: clock.noShowAt, moved: clock.moved, ask: asked.state, askWhy: asked.why, askedAt: assignment.contact?.contactedAt ?? null } : null,
       /** A phone number is shown to Owners and Managers, who are the ones who call. */
       phone: isManager(ctx.role) ? (cleaner?.phone ?? null) : null,
       hasPhone: Boolean(cleaner?.phone),
@@ -316,7 +351,7 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
     noShows: row.ended.filter((entry) => entry.cause === "no_show"),
     drops: row.ended.filter((entry) => entry.cause === "dropped"),
     checklist: { total: items.length, done: items.filter((item) => item.state === "done").length, skipped: items.filter((item) => item.state === "skipped").length },
-    photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired },
+    photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired, /** Asked of each cleaner, not once for the visit. */ perCleaner: policy.photosPerCleaner },
     openReports: (
       await ctx.db
         .query("jobReports")
@@ -402,11 +437,6 @@ async function linkRows(ctx: Ctx, links: Doc<"actionLinks">[]) {
     });
   }
   return out;
-}
-
-/** A text as a non-owner may read it: the pay amount an offer states is left out. */
-function withoutPay(body: string): string {
-  return body.replace(/Est\. pay \$[0-9,]+(?:\.[0-9]{2})?\.?/g, "Est. pay (shown to the Owner).");
 }
 
 /** Action Links: every link issued, newest first, with its recipient, texts, last action, deadline and next step. */

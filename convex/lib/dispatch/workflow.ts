@@ -9,7 +9,6 @@
  * it runs inside the mutation that changed the job.
  */
 import { briefScope } from "../booking/summary";
-import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { countSends, runsAbout, sendsLeft, workingOn } from "../../agents/runtime/unfinished";
@@ -27,11 +26,13 @@ import { OPEN_RUNS } from "../workflows/custom/schema";
 import { nextRole, requiredCrew, staffing } from "./crew";
 import { DISPATCH_RULES, isStaffingGap, rankCleaners, type Candidate, type Excluded } from "./eligibility";
 import { jobAssignments, jobFacts, jobHistory, readyCleanerFacts } from "./facts";
+import { inOrder } from "./rankingFacts";
 import { handOff } from "./handoffs";
-import { carryOutReminder } from "./live";
-import { offerProblem, placeOffer, type OfferKind } from "./offers";
+import { carryOutQuestion, carryOutReminder } from "./live";
+import { exactWindow, offerProblem, placeOffer, type OfferKind } from "./offers";
 import { money, payFor } from "./pay";
 import { crewPayOf, dispatchPolicy } from "./policy";
+import { forVisit } from "./residential";
 import { dispatchSettings, opensAt, type DispatchSettings } from "./settings";
 import { greetingName, knownFirstName } from "../greeting";
 import { agentSender } from "../messaging/sender";
@@ -101,14 +102,19 @@ function skippedCleaners(approvals: Doc<"approvals">[]): Id<"cleaners">[] {
   return out;
 }
 
-/** Who Dispatch could ask for this job right now, best first, and who it cannot ask with the reason. */
-export async function candidatesFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, job: Doc<"jobs">) {
+/**
+ * Who Dispatch could ask for this job right now, best first, and who it cannot ask with the reason. `ordered: false`
+ * for a caller that needs only who qualifies: the weighted order reads each candidate's records, which a whole day of
+ * visits in one query has no room for.
+ */
+export async function candidatesFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, { ordered = true }: { ordered?: boolean } = {}) {
   const assignments = await jobAssignments(ctx, job);
   // A cleaner a person agreed not to send to this visit (job.avoidCleanerIds) is passed over like one a person skipped.
   const history = await jobHistory(ctx, job, assignments, [...skippedCleaners(await jobApprovals(ctx, job)), ...(job.avoidCleanerIds ?? [])]);
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
-  const ranked = rankCleaners(facts, await jobFacts(ctx, company, job), DISPATCH_RULES);
-  return { ...ranked, cleaners, assignments, history };
+  const jobView = await jobFacts(ctx, company, job);
+  const ranked = rankCleaners(facts, jobView, DISPATCH_RULES);
+  return { ...ranked, candidates: ordered ? await inOrder(ctx, company, job, ranked.candidates, jobView) : ranked.candidates, cleaners, assignments, history };
 }
 
 /**
@@ -186,14 +192,6 @@ const isOpenRequest = (row: Doc<"coverageRequests">) => row.status === "open" ||
  */
 export function coverNow(company: Pick<Doc<"companies">, "workflows">, job: Pick<Doc<"jobs">, "startsAt">, requests: Doc<"coverageRequests">[]): Doc<"coverageRequests">[] {
   return requests.filter((row) => isOpenRequest(row) && inCoverWindow(ruleForRequest(company, row), row.openedAt, job.startsAt));
-}
-
-/**
- * Under an owner's callout rule an offer is ended at its deadline exactly, not at the next five-minute sweep, so
- * the next cleaner is asked as soon as the window the owner chose is over. The sweep stays as the safety net.
- */
-async function wakeAtDeadline(ctx: MutationCtx, assignmentId: Id<"assignments">, respondBy: number) {
-  await ctx.scheduler.runAt(respondBy + 1, internal.assignments.expireOne, { assignmentId });
 }
 
 /**
@@ -298,7 +296,9 @@ function fitWords(candidate: Candidate, others: number): string {
   const reasons = candidate.reasons;
   const list = reasons.length > 1 ? `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}` : reasons[0];
   const rest = others === 0 ? "Nobody else is eligible." : `${others} other ${others === 1 ? "cleaner is" : "cleaners are"} also eligible.`;
-  return `${candidate.name} ${list}. ${rest}`;
+  // Ordered by the Owner's weights, the proposal says what they came out on.
+  const weighed = candidate.rank && others > 0 ? ` First by your weights, among cleaners alike in who knows this customer: ${candidate.rank.parts.map((part) => part.words.charAt(0).toLowerCase() + part.words.slice(1)).join("; ")}.` : "";
+  return `${candidate.name} ${list}. ${rest}${weighed}`;
 }
 
 /** What a person might hold against this offer, from the same facts that ranked the cleaner: offered first when they skip it. */
@@ -326,9 +326,10 @@ function unresolvedWords(job: Doc<"jobs">, assignments: Doc<"assignments">[], ex
 export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<CoverState> {
   const job = await ctx.db.get(jobId);
   if (!job) return "gone";
-  const company = await ctx.db.get(job.companyId);
-  if (!company) return "gone";
+  const own = await ctx.db.get(job.companyId);
+  if (!own) return "gone";
   if (job.migration?.held) return "held";
+  const company = await forVisit(ctx, own, job);
   const settings = dispatchSettings(company);
   const policy = dispatchPolicy(company);
   const now = Date.now();
@@ -494,7 +495,9 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
   // Under the owner's callout rule, someone who has cleaned this home comes first (lib/dispatch/coverRule.ts).
   const jobView = { ...(await jobFacts(ctx, company, job)), ...(backup && rules[0] ? { preferSameHome: true } : {}) };
-  const { candidates, excluded } = rankCleaners(facts, jobView, DISPATCH_RULES);
+  const ranked = rankCleaners(facts, jobView, DISPATCH_RULES);
+  const candidates = await inOrder(ctx, company, job, ranked.candidates, jobView);
+  const { excluded } = ranked;
   // A place lost under the owner's rule keeps the cover window in force when it was lost (lib/dispatch/coverRule.ts).
   const windowMinutes = backup ? (rules[0]?.offerMinutes ?? policy.backupOfferWindowMinutes) : settings.offerWindowMinutes;
   const respondBy = respondByFor(now, windowMinutes, job, lateCover);
@@ -567,9 +570,8 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
       continue;
     }
 
-    const assignmentId = await placeOffer(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateCover }, DISPATCH, { action }, { kind: offerKindFor(action), coverageRequestId: request?._id, ...(backup && ruled ? { windowMinutes } : {}) });
+    const assignmentId = await placeOffer(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateCover }, DISPATCH, { action }, { kind: offerKindFor(action), coverageRequestId: request?._id, windowMinutes: exactWindow(windowMinutes, (backup && ruled) || company !== own) });
     assignments.push((await ctx.db.get(assignmentId))!);
-    if (backup && ruled) await wakeAtDeadline(ctx, assignmentId, respondBy);
     if (authority.level === "execute_and_report") {
       await recordEvent(ctx, { companyId: job.companyId, type: "dispatch.reported", actor: DISPATCH, subject: { table: "assignments", id: assignmentId }, data: { action, jobId: job._id, cleanerId: cleaner._id, ref: assignmentId, stage: "queued" } });
     }
@@ -661,6 +663,7 @@ export type CarriedOut = { ok: boolean; detail: string };
 export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">, decision: "approved" | "changed" | "skipped", decidedBy: Actor): Promise<CarriedOut | null> {
   const proposal = approval.proposal;
   if (proposal?.kind === "send_reminder") return decision === "approved" ? carryOutReminder(ctx, approval, proposal.assignmentId) : null;
+  if (proposal?.kind === "ask_cleaner") return decision === "approved" ? carryOutQuestion(ctx, approval, proposal) : null;
   if (!proposal || proposal.kind !== "offer_assignment") return null;
   const job = await ctx.db.get(proposal.jobId);
   const cleaner = await ctx.db.get(proposal.cleanerId);
@@ -716,10 +719,9 @@ export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">
     {
       kind: offerKindFor(approval.action),
       coverageRequestId: approval.action === RUN_BACKUP ? coverRequest?._id : undefined,
-      ...(approval.action === RUN_BACKUP && coverRequest && ruleForRequest(company, coverRequest) ? { windowMinutes: proposal.respondWithinMinutes } : {}),
+      windowMinutes: exactWindow(proposal.respondWithinMinutes, (approval.action === RUN_BACKUP && coverRequest !== undefined && ruleForRequest(company, coverRequest) !== null) || (await forVisit(ctx, company, job)) !== company),
     },
   );
-  if (approval.action === RUN_BACKUP && coverRequest && ruleForRequest(company, coverRequest)) await wakeAtDeadline(ctx, assignmentId, respondBy);
   const detail = `Offered to ${cleaner.name}. Their answer is due ${whenWords(respondBy, company.timezone)}.`;
   await ctx.db.patch(approval._id, { carriedOut: { ok: true, detail, at: now } });
   await recordEvent(ctx, { companyId: approval.companyId, type: "approval.carried_out", actor: DISPATCH, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, assignmentId } });

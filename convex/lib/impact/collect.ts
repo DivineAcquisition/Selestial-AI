@@ -42,6 +42,8 @@ const PURPOSE_WORDS: Record<string, string> = {
   after_photos: "After-photos request",
   checklist_link: "Checklist link",
   check_in_nudge: "Check-in reminder",
+  reconfirm: "Reconfirmation request",
+  departure_check: "On-the-way question",
   offer_withdrawn: "Offer withdrawn notice",
   assignment_ended: "Assignment ended notice",
   availability_check: "Availability check",

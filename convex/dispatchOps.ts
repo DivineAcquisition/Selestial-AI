@@ -17,8 +17,11 @@ import { coverRuleOf } from "./lib/dispatch/coverRule";
 import { afterOfferTextRefused } from "./lib/dispatch/delivery";
 import { assignmentLinks, issueLink, linkPath, linkState, liveLink, revokeLink, siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { reissueFocusLinks } from "./lib/dispatch/focusLinks";
-import { cannotAttend, declareNoShow, jobChecklist, noCheckInKey, noShowConditions, watchJob } from "./lib/dispatch/live";
+import { cannotAttend, declareNoShow, jobChecklist, liveAssignment, noShowConditions, recordEta, watchJob } from "./lib/dispatch/live";
+import { latestText, missingCheckIn } from "./lib/dispatch/prompts";
 import { checkedPolicy, dispatchPolicy, POLICY_LIMITS, type DispatchPolicy } from "./lib/dispatch/policy";
+import { offerMiles } from "./lib/dispatch/rankingFacts";
+import { forVisit } from "./lib/dispatch/residential";
 import { checkedSettings } from "./lib/dispatch/settings";
 import { beforePhotosSms, checkInNudgeSms, confirmedSms, endedSms, offerSms, reminderSms, withdrawnSms } from "./lib/dispatch/sms";
 import { newest, serviceKey, serviceRefOf } from "./lib/dispatch/templates";
@@ -26,7 +29,7 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { messageByKey, queueMessage } from "./lib/messaging/outbox";
 import { messagingProvider } from "./lib/messaging/provider";
-import { liveTaskByKey, setTaskState } from "./lib/taskState";
+import { setTaskState } from "./lib/taskState";
 import { optionalText, text } from "./lib/text";
 import { dispatchPolicyValidator } from "./schema";
 
@@ -348,6 +351,11 @@ export const messageSamples = companyQuery({
   },
 });
 
+/** An imported visit waits for the Owner to release it. Until then nobody texts, links or decides anything about its crew. */
+function refuseHeld(job: Doc<"jobs">) {
+  if (job.migration?.held) throw userError("This visit came from your old system and is still held. Release the schedule in Migration first.");
+}
+
 // ── No-show ──────────────────────────────────────────────────────────────────────────────────────
 
 /** A person confirms the no-show. The record says which of the configured steps had and had not run. */
@@ -358,8 +366,11 @@ export const confirmNoShow = managerMutation({
     const assignment = await owned(ctx, args.assignmentId);
     const job = await ctx.db.get(assignment.jobId);
     if (!job || assignment.status !== "accepted") throw userError("Only an accepted assignment can be a no-show.");
-    const nudge = assignment.contact ? await messageByKey(ctx, ctx.companyId, `check_in_nudge:${assignment._id}:${Math.max(job.startsAt + (job.arrivalWindowMinutes ?? 0) * 60_000, assignment.late?.etaAt ?? 0)}`) : null;
-    const conditions = noShowConditions(assignment, job, dispatchPolicy(ctx.company), Date.now(), nudge);
+    refuseHeld(job);
+    const cleaner = await ctx.db.get(assignment.cleanerId);
+    const rules = await forVisit(ctx, ctx.company, job);
+    const nudge = cleaner ? await latestText(ctx, ctx.companyId, (await missingCheckIn(ctx, { assignment, job, company: rules, cleaner })).key) : null;
+    const conditions = noShowConditions(assignment, job, dispatchPolicy(rules), Date.now(), nudge);
     if (Date.now() < job.startsAt) throw userError("The visit has not started, so nobody can be a no-show yet. Release the cleaner instead.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "assignment.no_show_confirmed", actor: byMember(ctx), subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, stepsComplete: conditions.met, notMet: conditions.missing.join("; ").slice(0, 300) } });
     await declareNoShow(ctx, assignment._id, byMember(ctx), optionalText(args.note, "The note", 500));
@@ -375,12 +386,8 @@ export const cleanerIsComing = managerMutation({
     const assignment = await owned(ctx, args.assignmentId);
     if (assignment.status !== "accepted" || assignment.checkIn) throw userError("This only applies to an accepted cleaner who has not checked in.");
     if (!Number.isInteger(args.etaMinutes) || args.etaMinutes < 1 || args.etaMinutes > 480) throw userError("Give the ETA in minutes, from 1 to 480.");
-    const now = Date.now();
     const note = text(args.note, "The note", 500);
-    await ctx.db.patch(assignment._id, { late: { reportedAt: now, etaAt: now + args.etaMinutes * 60_000, reason: note }, contact: undefined });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "assignment.delay_recorded", actor: byMember(ctx), subject: { table: "assignments", id: assignment._id }, data: { jobId: assignment.jobId, etaAt: now + args.etaMinutes * 60_000 } });
-    const task = await liveTaskByKey(ctx, ctx.companyId, noCheckInKey(assignment._id));
-    if (task) await setTaskState(ctx, task, "done", { outcome: `Reached by a person: ${note}`, closedAt: now, withPersonSince: null }, byMember(ctx));
+    await recordEta(ctx, await liveAssignment(ctx, assignment._id), { etaAt: Date.now() + args.etaMinutes * 60_000, reason: note }, byMember(ctx), "office");
     return null;
   },
 });
@@ -400,9 +407,16 @@ export const askCleaner = managerMutation({
     if (!job || !cleaner) notFound();
     if (assignment.status !== "accepted" || assignment.checkIn) throw userError("This only applies to an accepted cleaner who has not checked in.");
     if (job.status !== "scheduled" && job.status !== "in_progress") throw userError("This visit is closed.");
+    refuseHeld(job);
     if (!cleaner.phone) throw userError(`${cleaner.name} has no phone number on record. Add one on their record, or call them another way.`);
-    const dedupeKey = `manual_nudge:${assignment._id}:${Math.floor(Date.now() / (15 * 60_000))}`;
-    const repeated = (await messageByKey(ctx, ctx.companyId, dedupeKey)) !== null;
+    // At most one text a quarter hour. One that never left (no link, no texting set up) isn't one: it can be tried again.
+    let dedupeKey = `manual_nudge:${assignment._id}:${Math.floor(Date.now() / (15 * 60_000))}`;
+    let before = await messageByKey(ctx, ctx.companyId, dedupeKey);
+    for (let i = 0; before?.status === "not_sent" && i < 10; i += 1) {
+      dedupeKey = `manual_nudge:${assignment._id}:after:${before._id}`;
+      before = await messageByKey(ctx, ctx.companyId, dedupeKey);
+    }
+    const repeated = before !== null;
     const message = await queueMessage(ctx, {
       companyId: ctx.companyId,
       purpose: "check_in_nudge",
@@ -411,7 +425,7 @@ export const askCleaner = managerMutation({
       assignmentId: assignment._id,
       link: await liveLink(ctx, assignment, "job"),
       linkPath: "/delay",
-      body: checkInNudgeSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
+      body: checkInNudgeSms({ company: await atSiteClock(ctx, ctx.company, job), job, cleaner: cleaner.name, own: dispatchPolicy(await forVisit(ctx, ctx.company, job)).texts.checkInNudge }),
       dedupeKey,
       actor: byMember(ctx),
     });
@@ -497,6 +511,7 @@ export const reissueLink = managerMutation({
     if (!job || !cleaner) notFound();
     if (assignment.status !== "offered" && assignment.status !== "accepted") throw userError("This assignment has ended, so it has no link to issue.");
     if (job.status === "cancelled" || job.status === "completed") throw userError("This job is closed.");
+    refuseHeld(job);
     const purpose = assignment.status === "offered" ? ("offer" as const) : ("job" as const);
     const now = Date.now();
     const expiresAt = purpose === "offer" ? assignment.respondBy : job.endsAt + dispatchPolicy(ctx.company).jobAccessGraceHours * HOUR;
@@ -512,12 +527,12 @@ export const reissueLink = managerMutation({
       jobId: job._id,
       assignmentId: assignment._id,
       link,
-      body: purpose === "offer" ? offerSms({ company: await atSiteClock(ctx, ctx.company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup" }) : confirmedSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
+      body: purpose === "offer" ? offerSms({ company: await atSiteClock(ctx, ctx.company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup", miles: await offerMiles(ctx, ctx.company, job, cleaner._id) }) : confirmedSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
       dedupeKey: `reissue:${link._id}`,
       actor: byMember(ctx),
     });
     // A lost phone also holds the checklist and photos links: they close and come again on new links.
-    if (purpose === "job") await reissueFocusLinks(ctx, { company: ctx.company, job, assignment, cleaner }, previous, byMember(ctx));
+    if (purpose === "job") await reissueFocusLinks(ctx, { company: await forVisit(ctx, ctx.company, job), job, assignment, cleaner }, previous, byMember(ctx));
     return { linkId: link._id, messageStatus: message.status, problem: message.problem ?? null };
   },
 });

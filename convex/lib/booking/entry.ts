@@ -15,7 +15,7 @@ export const wantedValidator = v.object({ service: v.optional(v.string()), size:
 export type Wanted = typeof wantedValidator.type;
 
 /** The parts of a link that are really offered here. */
-export function checkedWant(L: Loaded, want: Wanted): { serviceKey?: string; schedule?: string; home?: { sizeKey: string; area: number } } {
+export function checkedWant(L: Loaded, want: Wanted): { serviceKey?: string; schedule?: string; home?: { sizeKey: string; area: number; areaTo?: number } } {
   const row = want.service && want.service.length <= 80 ? L.offered.find((r) => r.service.key === want.service && !L.policyFor(r.service.key).missing) : undefined;
   const repeats = row && startsPlans(L, row).some((option) => option.schedule === want.every);
   const area = L.plan.area;
@@ -23,7 +23,7 @@ export function checkedWant(L: Loaded, want: Wanted): { serviceKey?: string; sch
   return {
     ...(row ? { serviceKey: row.service.key } : {}),
     ...(repeats ? { schedule: want.every } : {}),
-    ...(card ? { home: { sizeKey: card.key, area: card.facts.area! } } : {}),
+    ...(card ? { home: { sizeKey: card.key, area: card.facts.area!, areaTo: card.facts.areaTo } } : {}),
   };
 }
 

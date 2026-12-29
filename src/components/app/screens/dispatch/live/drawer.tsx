@@ -3,42 +3,30 @@
 import { InputNotice } from "@/lib/app/request-error";
 
 /**
- * One visit's drawer on Live Jobs: Visit, Progress, Quality and Activity. Everything here comes from
- * api.fieldOps.visit, which already applies permissions (the way in, time records and money are for Owners
- * and Managers; pay amounts for the Owner). Each action names what it does and what it does not.
+ * The deeper sections of one visit on Live Jobs: Visit, Progress and Quality (Activity is ./timeline.tsx, and the frame
+ * around them ./inspector.tsx). Everything here comes from api.fieldOps.visit, which already applies permissions (the
+ * way in, time records and money are for Owners and Managers; pay amounts for the Owner). Each action names what it
+ * does and what it does not.
  */
-import { useMutation, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
+import { useMutation } from "convex/react";
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
-import { useDetail } from "@/components/app/detail-panel";
 import { FormError, TextInput, useRun } from "@/components/app/form";
-import { useNow } from "@/components/app/use-now";
 import { AreaHeader, ProgressSummary, StateMark } from "@/components/checklists/areas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { clock, dayName, durationLabel, localDate, zonedInstant } from "@/lib/app/format";
 import { groupAreas, OUTCOME_WORDS, reviewedWords, totalsOf } from "@/lib/app/areas";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../../convex/_generated/api";
 import type { Id } from "../../../../../../convex/_generated/dataModel";
-import { arrivalLabel } from "../shared";
-import { CrewMember } from "./crew";
+import { escapeForm, useDraft } from "./drafts";
+import type { VisitData } from "./glance";
 import { ASSIGNMENT_WORDS, CLEANER_PAY_WORDS, CUSTOMER_WORDS, EXECUTION_WORDS, OWNER_WORDS, PAYMENT_WORDS, QUALITY_LOOK, type Owner, type Tone } from "./logic";
 import { copiedLabel, useCopy } from "@/lib/app/clipboard";
-
-export type VisitData = FunctionReturnType<typeof api.fieldOps.visit>;
-type Tab = "visit" | "progress" | "quality" | "activity";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "visit", label: "Visit" },
-  { id: "progress", label: "Progress" },
-  { id: "quality", label: "Quality" },
-  { id: "activity", label: "Activity" },
-];
 
 const TONE_BADGE: Record<Tone, "outline" | "info" | "success" | "warning" | "error"> = { neutral: "outline", info: "info", success: "success", warning: "warning", danger: "error" };
 
@@ -52,8 +40,11 @@ export function QualityBadge({ state }: { state: keyof typeof QUALITY_LOOK }) {
 }
 
 export function OwnerChip({ owner }: { owner: string }) {
-  return <span className="inline-flex h-5 items-center rounded-md border border-brand-500/30 bg-brand-950 px-1.5 text-2xs font-semibold text-brand-300">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
+  return <span className="inline-flex h-5 shrink-0 items-center rounded-md border border-brand-500/30 bg-brand-950 px-1.5 text-2xs font-semibold whitespace-nowrap text-brand-300">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
 }
+
+/** How many are required, and of whom: the crew together, or each cleaner. */
+const needed = (count: number, each: boolean | undefined) => (count === 0 ? "" : each ? ` (${count} required from each cleaner)` : ` of ${count} required`);
 
 function CopyLinkButton({ url }: { url: string }) {
   const { state, copy } = useCopy();
@@ -64,15 +55,25 @@ function CopyLinkButton({ url }: { url: string }) {
   );
 }
 
-function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+/** `focus` names a section another part of the visit can lead to; it is where the keyboard lands. */
+export function Section({ title, children, aside, focus }: { title: string; children: ReactNode; aside?: ReactNode; focus?: string }) {
   return (
-    <section className="grid gap-2">
+    <section data-focus={focus} tabIndex={focus ? -1 : undefined} aria-label={focus ? title : undefined} className="grid scroll-mt-14 gap-2 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
         {aside}
       </div>
       {children}
     </section>
+  );
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-strong tabular-nums">{children}</dd>
+    </>
   );
 }
 
@@ -85,91 +86,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function VisitDrawer({ jobId, onClose, className }: { jobId: Id<"jobs">; onClose: () => void; className?: string }) {
-  const { companyId, timezone } = useCompany();
-  const now = useNow();
-  const data = useQuery(api.fieldOps.visit, now ? { companyId, jobId, asOf: now } : "skip");
-  const [tab, setTab] = useState<Tab>("visit");
-  const base = useId();
-
-  if (data === undefined) {
-    return (
-      <div className={cn("grid gap-3 p-4", className)}>
-        <Skeleton className="h-6 w-2/3" />
-        <Skeleton className="h-40" />
-      </div>
-    );
-  }
-  const row = data.row;
-  return (
-    <div className={cn("flex min-h-0 flex-col", className)}>
-      <header className="grid gap-1 border-b border-border px-4 pt-4 pb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold text-strong">
-              {row.customer ?? "Unknown customer"} · {row.serviceType}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {dayName(row.startsAt, timezone)} · {arrivalLabel(row, timezone)} · ends {clock(row.endsAt, timezone)}
-            </p>
-          </div>
-          <Button variant="ghost" size="xs" onClick={onClose} aria-label="Close the visit">
-            Close
-          </Button>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="outline" size="sm">
-            {EXECUTION_WORDS[row.field.dims.execution]}
-          </Badge>
-          <QualityBadge state={row.field.dims.quality.state} />
-          {row.field.attention.length ? (
-            <Badge variant="warning" size="sm">
-              Needs attention
-            </Badge>
-          ) : null}
-        </div>
-      </header>
-      <div role="tablist" aria-label="Visit details" className="flex gap-1 border-b border-border px-3">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            id={`${base}-${t.id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            aria-controls={`${base}-${t.id}-panel`}
-            onClick={() => setTab(t.id)}
-            onKeyDown={(event) => {
-              const i = TABS.findIndex((x) => x.id === tab);
-              if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-                const next = TABS[(i + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]!;
-                setTab(next.id);
-                document.getElementById(`${base}-${next.id}`)?.focus();
-              }
-            }}
-            tabIndex={tab === t.id ? 0 : -1}
-            className={cn("-mb-px border-b-2 px-2.5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", tab === t.id ? "border-brand-500 text-strong" : "border-transparent text-muted-foreground hover:text-strong")}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`${base}-${tab}-panel`} aria-labelledby={`${base}-${tab}`} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {tab === "visit" ? <VisitTab data={data} now={now} timezone={timezone} /> : null}
-        {tab === "progress" ? <ProgressTab data={data} timezone={timezone} /> : null}
-        {tab === "quality" ? <QualityTab data={data} timezone={timezone} /> : null}
-        {tab === "activity" ? <ActivityTab data={data} timezone={timezone} /> : null}
-      </div>
-    </div>
-  );
-}
-
 // ── Visit ───────────────────────────────────────────────────────────────────────────────────────────
 
-function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timezone: string }) {
+export function VisitTab({ data, timezone }: { data: VisitData; timezone: string }) {
   const { companyId, role } = useCompany();
   const manager = canManage(role);
-  const open = useDetail();
   const locate = useMutation(api.fieldOps.locate);
   const share = useMutation(api.fieldOps.shareVisitLink);
   const { busy, error, run } = useRun();
@@ -180,26 +101,26 @@ function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timez
   const d = f.dims;
   return (
     <div className="grid gap-5">
-      {f.attention.length ? (
-        <Section title="Needs attention">
-          <ul className="grid gap-1.5">
-            {f.attention.map((a) => (
-              <li key={a.code + a.words} className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-1.5 text-sm text-strong">
-                {a.words}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-      <Section title="Next">
-        {f.next ? (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
-            <OwnerChip owner={f.next.owner} />
-            {f.next.words}
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">Nothing is waiting on anyone.</p>
-        )}
+      <Section title="The booking">
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+          <Line label="Service">{row.serviceType}</Line>
+          <Line label="Booked for">
+            {dayName(row.startsAt, timezone)}, {clock(row.startsAt, timezone)} to {clock(row.endsAt, timezone)}
+          </Line>
+          <Line label="Arrival">{row.arrivalEndsAt > row.startsAt ? `${clock(row.startsAt, timezone)} to ${clock(row.arrivalEndsAt, timezone)}` : `At ${clock(row.startsAt, timezone)}`}</Line>
+          {row.hardDeadlineAt ? <Line label="Finished by">{localDate(row.hardDeadlineAt, timezone) === localDate(row.startsAt, timezone) ? clock(row.hardDeadlineAt, timezone) : `${dayName(row.hardDeadlineAt, timezone)}, ${clock(row.hardDeadlineAt, timezone)}`}</Line> : null}
+          {data.visit.repeats ? <Line label="Repeats">{data.visit.repeats}</Line> : null}
+          {row.place.length ? (
+            <Line label="Size and home">
+              {row.place.map((line) => (
+                <span key={line} className="block">
+                  {line}
+                </span>
+              ))}
+            </Line>
+          ) : null}
+          {data.visit.extras.length ? <Line label="Extras">{data.visit.extras.join(", ")}</Line> : null}
+        </dl>
       </Section>
       <Section title="Where it stands">
         <dl className="grid grid-cols-2 gap-2">
@@ -211,22 +132,6 @@ function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timez
           {d.cleanerPay ? <Fact label="Cleaner pay">{CLEANER_PAY_WORDS[d.cleanerPay] ?? d.cleanerPay}</Fact> : null}
         </dl>
         <p className="text-xs text-muted-foreground">Each is its own record. Completing a visit approves no pay, and a paid invoice says nothing about Quality.</p>
-      </Section>
-      <Section title={`Crew · ${row.acceptedCrew} of ${row.requiredCrew} accepted`}>
-        {row.crew.length === 0 ? (
-          <p className="text-sm text-destructive-foreground">
-            Nobody is accepted yet{row.offersOut > 0 ? `; ${row.offersOut} ${row.offersOut === 1 ? "offer is" : "offers are"} out` : ""}.
-          </p>
-        ) : (
-          <ul className="grid gap-2">
-            {row.crew.map((member) => (
-              <CrewMember key={member.assignmentId} job={row} member={member} now={now} timezone={timezone} />
-            ))}
-          </ul>
-        )}
-        {row.noShows.length + row.drops.length > 0 ? (
-          <p className="text-xs text-muted-foreground">Came off this visit: {[...row.noShows.map((r) => `${r.name} (no-show)`), ...row.drops.map((r) => `${r.name} (could not attend)`)].join(", ")}.</p>
-        ) : null}
       </Section>
       <Section title="Property">
         <p className="text-sm text-strong">
@@ -282,23 +187,20 @@ function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timez
           <CopyLinkButton url={link.url} />
         </div>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="xs" onClick={() => open({ kind: "job", id: row.jobId })}>
-          Open the full visit
-        </Button>
-        {manager && row.status !== "cancelled" ? (
+      {manager && row.status !== "cancelled" ? (
+        <div>
           <Button variant="outline" size="xs" loading={busy} onClick={() => void run(async () => setLink(await share({ companyId, jobId: row.jobId })))}>
             Get the customer’s visit link
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 // ── Progress ────────────────────────────────────────────────────────────────────────────────────────
 
-function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) {
+export function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) {
   const p = data.progress;
   const row = data.row;
   const clockWords = (at: number) => clock(at, p.timezone ?? timezone);
@@ -384,8 +286,8 @@ function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) 
       <Section title="Photos">
         <p className="text-xs text-muted-foreground">
           Before {row.photos.before}
-          {row.photos.requiredBefore ? ` of ${row.photos.requiredBefore} required` : ""} · After {row.photos.after}
-          {row.photos.requiredAfter ? ` of ${row.photos.requiredAfter} required` : ""}. Only photos the server received are counted.
+          {needed(row.photos.requiredBefore, row.photos.perCleaner)} · After {row.photos.after}
+          {needed(row.photos.requiredAfter, row.photos.perCleaner)}. Only photos the server received are counted.
         </p>
         {kinds.map((kind) => {
           // A task's and an area's own photos are beside them above.
@@ -399,11 +301,11 @@ function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) 
           );
         })}
       </Section>
-      <Section title="Issues from the crew">
+      <Section title="Issues from the crew" focus="issue">
         {p.reports.length === 0 ? <p className="text-sm text-muted-foreground">None reported.</p> : <Reports data={data} timezone={timezone} />}
       </Section>
       {p.time ? (
-        <Section title="Time records">
+        <Section title="Time records" focus="time">
           <TimeRecords data={data} timezone={timezone} />
         </Section>
       ) : null}
@@ -418,17 +320,27 @@ function Thumbs({ photos, of, clockWords }: { photos: VisitData["progress"]["pho
     <ul className="grid grid-cols-3 gap-1.5">
       {photos.map((photo) => (
         <li key={photo.id}>
-          {photo.url ? (
-            <a href={photo.url} target="_blank" rel="noreferrer" className="block focus-visible:outline-2 focus-visible:outline-brand-500">
-              {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived storage URLs */}
-              <img src={photo.url} alt={`${of ? `${of}: ` : ""}${photo.kind === "item" ? "task" : photo.kind} photo by ${photo.by}, ${clockWords(photo.uploadedAt)}`} className="aspect-square w-full rounded-md object-cover" loading="lazy" />
-            </a>
-          ) : (
-            <span className="grid aspect-square place-items-center rounded-md bg-muted text-2xs text-muted-foreground">Unavailable</span>
-          )}
+          <Photo key={photo.url ?? "none"} url={photo.url} alt={`${of ? `${of}: ` : ""}${photo.kind === "item" ? "task" : photo.kind} photo by ${photo.by}, ${clockWords(photo.uploadedAt)}`} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Its address works for half an hour and is renewed while the visit is open. One that has run out says so until then. */
+function Photo({ url, alt }: { url: string | null; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed)
+    return (
+      <span role="img" aria-label={`${alt}. ${url ? "It did not load." : "Unavailable."}`} className="grid aspect-square place-items-center rounded-md bg-muted px-1 text-center text-2xs text-muted-foreground">
+        {url ? "Didn’t load. It’s tried again shortly." : "Unavailable"}
+      </span>
+    );
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="block focus-visible:outline-2 focus-visible:outline-brand-500">
+      {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived storage URLs */}
+      <img src={url} alt={alt} onError={() => setFailed(true)} className="aspect-square w-full rounded-md object-cover" loading="lazy" />
+    </a>
   );
 }
 
@@ -499,6 +411,14 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
   // A decline needs a reason the cleaner reads (lib/field/time.ts decideCorrection refuses one without).
   const [declining, setDeclining] = useState<Id<"timeCorrections"> | null>(null);
   const [why, setWhy] = useState("");
+  const typedFix = fixing !== null && (end !== "" || reason.trim() !== "");
+  const typedWhy = declining !== null && why.trim() !== "";
+  useDraft(typedFix || typedWhy);
+  const stopFixing = () => {
+    setFixing(null);
+    setEnd("");
+    setReason("");
+  };
   const time = data.progress.time ?? [];
   if (time.length === 0) return <p className="text-sm text-muted-foreground">No time recorded yet.</p>;
   return (
@@ -559,6 +479,7 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
               {declining === c.id ? (
                 <form
                   className="grid gap-2 rounded-md border border-border bg-card p-2"
+                  onKeyDown={escapeForm(typedWhy, () => setDeclining(null))}
                   onSubmit={(event) => {
                     event.preventDefault();
                     void run(async () => {
@@ -587,14 +508,14 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
       {fixing ? (
         <form
           className="grid gap-2 rounded-lg border border-border bg-muted p-2.5"
+          onKeyDown={escapeForm(typedFix, stopFixing)}
           onSubmit={(event) => {
             event.preventDefault();
             const endedAt = zonedInstant(localDate(fixing.startedAt, timezone), end, timezone);
             void run(async () => {
               if (endedAt === null || endedAt <= fixing.startedAt) throw new InputNotice("Choose a check-out time after the check-in.");
               await correct({ companyId, assignmentId: fixing.assignmentId, entryId: fixing.entryId, kind: "work", startedAt: fixing.startedAt, endedAt, reason: reason.trim() });
-              setFixing(null);
-              setReason("");
+              stopFixing();
             });
           }}
         >
@@ -607,7 +528,7 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
             <Button type="submit" size="xs" loading={busy}>
               Record it
             </Button>
-            <Button variant="ghost" size="xs" onClick={() => setFixing(null)}>
+            <Button variant="ghost" size="xs" onClick={stopFixing}>
               Never mind
             </Button>
           </div>
@@ -622,7 +543,7 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
 
 const RECOMMENDATION_WORDS: Record<string, string> = { approve: "Approve", request_information: "Ask for more information", correct: "Correct the work", investigate: "Investigate" };
 
-function QualityTab({ data, timezone }: { data: VisitData; timezone: string }) {
+export function QualityTab({ data, timezone }: { data: VisitData; timezone: string }) {
   const { companyId, role } = useCompany();
   const manager = canManage(role);
   const retry = useMutation(api.fieldOps.retryReview);
@@ -749,28 +670,6 @@ function QualityTab({ data, timezone }: { data: VisitData; timezone: string }) {
           </ul>
         </Section>
       ) : null}
-    </div>
-  );
-}
-
-// ── Activity ────────────────────────────────────────────────────────────────────────────────────────
-
-function ActivityTab({ data, timezone }: { data: VisitData; timezone: string }) {
-  if (data.activity.length === 0) return <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>;
-  return (
-    <div className="grid gap-2">
-      <p className="text-xs text-muted-foreground">What was recorded on this visit, newest first. Agents appear only for work they actually did.</p>
-      <ol className="grid gap-2">
-        {data.activity.map((e) => (
-          <li key={e.id} className="grid grid-cols-[4.5rem_1fr] gap-2 text-sm">
-            <span className="text-xs text-muted-foreground tabular-nums">{clock(e.at, timezone)}</span>
-            <span>
-              <span className={cn("font-medium", e.actor.kind === "agent" ? "text-brand-700" : "text-strong")}>{e.actor.label}</span> {e.text}
-              <span className="block text-2xs text-muted-foreground">{dayName(e.at, timezone)}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }
