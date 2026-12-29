@@ -12,7 +12,7 @@
  */
 import { isAuthPath } from "./auth/routes";
 
-export const HOST_ROLES = ["public", "app", "link", "admin", "hq", "founding", "docs", "partners", "status"] as const;
+export const HOST_ROLES = ["public", "app", "link", "admin", "hq", "founding", "docs", "updates", "partners", "status"] as const;
 export type HostRole = (typeof HOST_ROLES)[number];
 
 /** The setting that names each host. Each holds an origin, such as https://app.selestial.io. */
@@ -23,7 +23,7 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
   admin: "ADMIN_ORIGIN",
   /**
    * HQ, https://hq.selestial.io: Selestial running its own business (docs/hq/00-architecture.md). Sales today
-   * (/sales); its own dashboard and agents later. The admin host runs the platform and holds no sales pages. Set this
+   * (/sales) and product news (/releases); its own dashboard and agents later. The admin host runs the platform and holds no sales pages. Set this
    * only once the name answers: from then on every other host sends /sales there.
    */
   hq: "HQ_ORIGIN",
@@ -35,6 +35,12 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
    */
   founding: "FOUNDING_ORIGIN",
   docs: "DOCS_ORIGIN",
+  /**
+   * The updates host, https://updates.selestial.io: what changed in Selestial, week by week (/updates). Its root shows
+   * every week and /2026-12-28 the week that began that Monday. Without the setting both are still reachable under
+   * /updates on any host. The same name also sends Selestial's email, which needs nothing from this.
+   */
+  updates: "UPDATES_ORIGIN",
   /**
    * The partners host, https://partners.selestial.io: Selestial Partners, the affiliate program. Its root shows the
    * program page (/partners) and each portal page sits at the root (/dashboard is /partners/dashboard). Without
@@ -102,11 +108,20 @@ export function partnersPage(pathname: string): string {
   return pathname === "/" ? PARTNERS_PATH : `${PARTNERS_PATH}${pathname}`;
 }
 
+/** The weekly updates: every page lives under this path in the app; the updates host shows them at its root. */
+export const UPDATES_PATH = "/updates";
+
+/** /updates/2026-12-28 on the updates host is /2026-12-28; /updates is /. */
+export function updatesAddress(pathname: string): string {
+  if (pathname === UPDATES_PATH) return "/";
+  return pathname.startsWith(`${UPDATES_PATH}/`) ? pathname.slice(UPDATES_PATH.length) : pathname;
+}
+
 /** Where the staff host opens: the staff dashboard. */
 export const ADMIN_LANDING = "/staff";
 
 /** The sections HQ serves. A new one (the dashboard, Selestial's own agents) is added here and to src/components/hq/nav.ts. */
-export const HQ_PREFIXES = ["/sales"] as const;
+export const HQ_PREFIXES = ["/sales", "/releases"] as const;
 /** Where HQ opens. */
 export const HQ_LANDING = "/sales";
 
@@ -176,7 +191,7 @@ export function roleOfHost(host: string, map: HostMap): HostRole | null {
 }
 
 /** Which host a path belongs to. "shared" paths are served on every host. */
-export type PathRole = "public" | "app" | "link" | "admin" | "hq" | "founding" | "docs" | "partners" | "shared";
+export type PathRole = "public" | "app" | "link" | "admin" | "hq" | "founding" | "docs" | "updates" | "partners" | "shared";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -199,9 +214,10 @@ export function roleOfPath(pathname: string): PathRole {
   // live status (the claim itself continues on the workspace host).
   if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, "/api/recruiter") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
   if (isDocsPath(path)) return "docs";
+  if (under(path, UPDATES_PATH)) return "updates";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
-  // HQ: Selestial's own sales work, for its own staff. Sign-in stays on the workspace host, as for the console.
+  // HQ: Selestial's own sales work and product news, for its own staff. Sign-in stays on the workspace host, as for the console.
   if (HQ_PREFIXES.some((base) => under(path, base))) return "hq";
   // Selestial's MCP server (src/app/api/mcp/route.ts): on the workspace host alone, the address its tokens are issued for
   // (convex/mcpAccess.ts mcpAudience). An assistant POSTs here, and a POST to any other host is refused, never replayed.
@@ -239,6 +255,8 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     // DOCS_ORIGIN, so they still serve it themselves.
     const safe = request.method === undefined || request.method === "GET" || request.method === "HEAD";
     if (map.docs && safe && isDocsPath(request.pathname)) return { kind: "redirect", to: `${map.docs}${request.pathname}${request.search ?? ""}` };
+    // The same for the weekly updates.
+    if (map.updates && safe && roleOfPath(request.pathname) === "updates") return { kind: "redirect", to: `${map.updates}${updatesAddress(request.pathname)}${request.search ?? ""}` };
     // The same for Selestial Partners: its pages and referral links open only on the partners host once it is set.
     if (map.partners && safe && roleOfPath(request.pathname) === "partners") return { kind: "redirect", to: `${map.partners}${partnersAddress(request.pathname)}${request.search ?? ""}` };
     // A host no setting names: local development, previews, beta.selestial.io, the production *.vercel.app address.
@@ -248,7 +266,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
 
   const path = roleOfPath(request.pathname);
   // The founding page is a public marketing page, and the documentation is public reading: both indexable on their own host.
-  const noindex = role !== "public" && role !== "founding" && role !== "docs" && !(role === "partners" && (request.pathname === "/" || request.pathname === ""));
+  const noindex = role !== "public" && role !== "founding" && role !== "docs" && role !== "updates" && !(role === "partners" && (request.pathname === "/" || request.pathname === ""));
   // The access host never takes a sign-in return: those belong to the workspace host.
   if (role === "founding" && under(request.pathname, "/oauth")) return { kind: "not_found", message: "Not found." };
   // HighLevel's OAuth callback must land on the app host so the redirect_uri in the token exchange matches
@@ -274,6 +292,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
       return { kind: "redirect", to: `${origin}${accessAddress(pathname)}${request.search ?? ""}` };
     }
     if (to === "partners") return { kind: "redirect", to: `${origin}${partnersAddress(pathname)}${request.search ?? ""}` };
+    if (to === "updates") return { kind: "redirect", to: `${origin}${updatesAddress(pathname)}${request.search ?? ""}` };
     return { kind: "redirect", to: `${origin}${pathname}${request.search ?? ""}` };
   };
 
@@ -284,9 +303,19 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     // One address per page: /partners/x asked for on this host is shown at /x.
     if (path === "partners") return safe ? { kind: "redirect", to: `${map.partners}${partnersAddress(at)}${request.search ?? ""}` } : { kind: "not_found", message: "Not found." };
     // Sign-in and the workspace belong to the workspace host.
-    if (path === "app" || path === "admin" || path === "hq" || path === "link" || path === "docs" || path === "founding") return send(path, at);
+    if (path === "app" || path === "admin" || path === "hq" || path === "link" || path === "docs" || path === "updates" || path === "founding") return send(path, at);
     // Everything else on this host is a partner page, shown from /partners.
     return { kind: "rewrite", to: at === "/" ? PARTNERS_PATH : `${PARTNERS_PATH}${at}`, noindex };
+  }
+
+  if (role === "updates") {
+    const at = request.pathname === "" ? "/" : request.pathname;
+    // One address per page: /updates/2026-12-28 asked for on this host is shown at /2026-12-28.
+    if (path === "updates") return safe ? { kind: "redirect", to: `${map.updates}${updatesAddress(at)}${request.search ?? ""}` } : { kind: "not_found", message: "Not found." };
+    if (at === "/") return { kind: "rewrite", to: UPDATES_PATH, noindex };
+    if (/^\/\d{4}-\d{2}-\d{2}$/.test(at)) return { kind: "rewrite", to: `${UPDATES_PATH}${at}`, noindex };
+    // Guides, sign-in, the workspace and the public site each go to their own host, keeping the path and query.
+    return send(path, at);
   }
 
   if (role === "founding") {
@@ -357,7 +386,7 @@ function accessAddress(pathname: string): string {
 export function indexable(host: string, map: HostMap): boolean {
   if (!map.public) return true;
   const role = roleOfHost(host, map);
-  return role === "public" || role === "founding" || role === "docs" || role === "partners";
+  return role === "public" || role === "founding" || role === "docs" || role === "updates" || role === "partners";
 }
 
 /**
@@ -371,6 +400,7 @@ export function hrefFor(href: string, map: HostMap): string {
   const path = roleOfPath(pathname);
   if (path === "shared" || under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding") || under(pathname, "/api/recruiter")) return href;
   if (path === "founding") return map.founding ? `${map.founding}${accessAddress(pathname)}${href.slice(pathname.length)}` : href;
+  if (path === "updates") return map.updates ? `${map.updates}${updatesAddress(pathname)}${href.slice(pathname.length)}` : href;
   if (path === "partners") return map.partners ? `${map.partners}${partnersAddress(pathname)}${href.slice(pathname.length)}` : href;
   const origin = map[path];
   return origin ? `${origin}${href}` : href;

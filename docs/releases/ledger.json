@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "baseline": null,
+  "items": {
+    "pr:473": {
+      "decision": "hold",
+      "reason": "A limited release by the code's own notes (a release switch, and a test run for one company). Not announced, by the Owner's decision of 2026-12-29. Look again when every company it is for has it.",
+      "title": "Launch ads",
+      "on": "2026-12-29"
+    },
+    "pr:476": {
+      "decision": "hold",
+      "reason": "A limited release by the code's own notes (a release switch, and a test run for one company). Not announced, by the Owner's decision of 2026-12-29. Look again when every company it is for has it.",
+      "title": "Launch ads",
+      "on": "2026-12-29"
+    },
+    "pr:519": {
+      "decision": "hold",
+      "reason": "A limited release by the code's own notes (a release switch, and a test run for one company). Not announced, by the Owner's decision of 2026-12-29. Look again when every company it is for has it.",
+      "title": "Launch ads",
+      "on": "2026-12-29"
+    },
+    "pr:520": {
+      "decision": "hold",
+      "reason": "A limited release by the code's own notes (a release switch, and a test run for one company). Not announced, by the Owner's decision of 2026-12-29. Look again when every company it is for has it.",
+      "title": "Launch ads",
+      "on": "2026-12-29"
+    },
+    "pr:530": {
+      "decision": "hold",
+      "reason": "Written as 2026-12-28-booking-form-payments. Mark it published once the release with it is live.",
+      "title": "Booking forms that book instantly take a deposit",
+      "on": "2026-12-29"
+    },
+    "pr:541": {
+      "decision": "hold",
+      "reason": "Written as 2026-12-28-two-pipelines. Mark it published once the release with it is live.",
+      "title": "Homes and commercial work each have their own pipeline",
+      "on": "2026-12-29"
+    },
+    "pr:545": {
+      "decision": "hold",
+      "reason": "Written as 2026-12-28-cash-finishes-booking. Mark it published once the release with it is live.",
+      "title": "Cash finishes an online booking",
+      "on": "2026-12-29"
+    },
+    "pr:549": {
+      "decision": "hold",
+      "reason": "Written as 2026-12-28-booking-form-payments, with pr:530. Mark it published once the release with it is live.",
+      "title": "Booking forms ask a home's size; new ones take payment before the address",
+      "on": "2026-12-29"
+    },
+    "pr:552": {
+      "decision": "hold",
+      "reason": "Written as 2026-12-29-square-book-again. Mark it published once the release with it is live.",
+      "title": "Book again after paying with Square",
+      "on": "2026-12-29"
+    }
+  }
+}

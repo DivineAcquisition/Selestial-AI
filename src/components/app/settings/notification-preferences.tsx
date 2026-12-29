@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { useId } from "react";
+import { Fragment, useId } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { useRun } from "@/components/app/form";
@@ -50,6 +50,22 @@ function Row({ label, about, on, locked, onChange, busy }: { label: string; abou
   );
 }
 
+/** Developer news is asked for apart from the rest. Shown only once Product news is on, and only where this company's plan and this person's role can use it. */
+function DeveloperNews({ news, busy, onChange }: { news: PreferencesData["productNews"]; busy: boolean; onChange: (next: { frequency: PreferencesData["productNews"]["frequency"]; developers: boolean }) => void }) {
+  const developers = useId();
+  return (
+    <li className="flex items-start justify-between gap-4 bg-muted/20 px-4 py-3.5 sm:px-5">
+      <div className="min-w-0">
+        <p id={developers} className="text-sm font-medium text-strong">
+          Developer changes
+        </p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Major changes to the Selestial API and webhooks, in emails of their own.</p>
+      </div>
+      <SwitchButton checked={news.developers} onChange={(on) => onChange({ frequency: news.frequency, developers: on })} disabled={busy} labelledBy={developers} className="mt-0.5" />
+    </li>
+  );
+}
+
 export type PreferencesData = (typeof api.notifications.mine)["_returnType"];
 
 /**
@@ -61,6 +77,7 @@ export function NotificationPreferences() {
   const mine = useQuery(api.notifications.mine, { companyId });
   const setEmail = useMutation(api.notifications.setEmail);
   const clearBlock = useMutation(api.notifications.clearBlock);
+  const setProductNews = useMutation(api.notifications.setProductNews);
   const { busy, error, run } = useRun();
   if (mine === undefined) {
     return (
@@ -72,13 +89,13 @@ export function NotificationPreferences() {
   }
   return (
     <div className="grid gap-4">
-      <PreferencesView data={mine} timezone={timezone} busy={busy} error={error} onToggle={(category, on) => void run(() => setEmail({ companyId, category, on }))} onClearBlock={() => void run(() => clearBlock({ companyId }))} />
+      <PreferencesView data={mine} timezone={timezone} busy={busy} error={error} onToggle={(category, on) => void run(() => setEmail({ companyId, category, on }))} onClearBlock={() => void run(() => clearBlock({ companyId }))} onProductNews={(next) => void run(() => setProductNews({ companyId, ...next }))} />
       <TextPreferences categories={mine.categories} quiet={mine.textQuiet} />
     </div>
   );
 }
 
-export function PreferencesView({ data: mine, timezone, busy, error, onToggle, onClearBlock }: { data: PreferencesData; timezone: string; busy: boolean; error: string | null; onToggle: (category: PreferencesData["categories"][number]["category"], on: boolean) => void; onClearBlock: () => void }) {
+export function PreferencesView({ data: mine, timezone, busy, error, onToggle, onClearBlock, onProductNews = () => undefined }: { data: PreferencesData; timezone: string; busy: boolean; error: string | null; onToggle: (category: PreferencesData["categories"][number]["category"], on: boolean) => void; onClearBlock: () => void; onProductNews?: (next: { frequency: PreferencesData["productNews"]["frequency"]; developers: boolean }) => void }) {
   const when = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
   return (
     <div className="grid gap-4">
@@ -103,7 +120,10 @@ export function PreferencesView({ data: mine, timezone, busy, error, onToggle, o
         <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground sm:px-5">Each switch saves as soon as you change it. There is nothing else to save.</p>
         <ul className="divide-y divide-border">
           {mine.categories.map((row) => (
-            <Row key={row.category} label={row.label} about={row.about} on={row.on} locked={row.locked} busy={busy} onChange={(on) => onToggle(row.category, on)} />
+            <Fragment key={row.category}>
+              <Row label={row.label} about={row.about} on={row.on} locked={row.locked} busy={busy} onChange={(on) => onToggle(row.category, on)} />
+              {row.category === "product" && row.on && (mine.productNews.developersOffered || mine.productNews.developers) ? <DeveloperNews news={mine.productNews} busy={busy} onChange={onProductNews} /> : null}
+            </Fragment>
           ))}
         </ul>
       </Panel>

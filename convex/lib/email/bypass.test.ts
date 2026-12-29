@@ -36,6 +36,7 @@ const SENDERS: Record<string, string> = {
   "convex/partnerNotices.ts": "layout with the closing",
   "convex/platformSms.ts": "texts only",
   "convex/prospectorSend.ts": "Prospector's own footer (lib/prospector/write.ts)",
+  "convex/releaseWorker.ts": "kit, with the reason, notification settings, opt-out and Selestial's postal address",
   "convex/requests.ts": "Selestial staff only",
   "convex/salesInbound.ts": "reads received email only",
   "convex/signupAlerts.ts": "Selestial staff only",

@@ -73,7 +73,7 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
       { href: "/using-selestial", label: "Using Selestial" },
       { href: "/walkthroughs", label: "Walkthroughs" },
       { href: "/developers", label: "Developers" },
-      { href: "/changelog", label: "What’s new" },
+      { href: "/updates", label: "What’s new" },
       { href: "/using-selestial/get-help", label: "Help" },
       { href: "mailto:support@selestial.io", label: "Contact" },
       { href: "/sign-in", label: "Sign in" },

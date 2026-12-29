@@ -296,6 +296,8 @@ export type Footer = {
   preferencesUrl?: string | null;
   /** Only for email a person can opt out of. Security and account notices never carry one. */
   unsubscribeUrl?: string | null;
+  /** Selestial's postal address, on its own promotional email (product news), as US law asks of commercial mail. */
+  postalAddress?: string | null;
 };
 
 function header(identity: Identity): Block {
@@ -334,7 +336,7 @@ function footerParts(identity: Identity, f: Footer): { reason: string; help: str
     reason: oneLine(f.reason),
     help: platform ? PLATFORM_HELP : support && /^[^\s@<>"]+@[^\s@<>"]+$/.test(support) ? `Questions? Contact ${support}.` : null,
     links: candidates.filter((c): c is { label: string; url: string } => c.url !== null),
-    sender: platform ? platformSenderLine() : `${oneLine(identity.name)}${identity.viaSelestial ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`,
+    sender: platform ? `${platformSenderLine()}${f.postalAddress ? ` · ${oneLine(f.postalAddress)}` : ""}` : `${oneLine(identity.name)}${identity.viaSelestial ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`,
   };
 }
 

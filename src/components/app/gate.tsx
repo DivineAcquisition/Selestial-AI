@@ -17,6 +17,7 @@ import { UpgradeProvider } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
 import { HelpProvider } from "@/components/app/help/context";
 import { HelpPanel } from "@/components/app/help/panel";
+import { useNewsMark } from "@/components/app/help/whats-new";
 import { ChatProvider } from "@/components/app/chat/chat-context";
 import { AskButton, ChatSheets } from "@/components/app/chat/panel";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
@@ -282,7 +283,9 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
   const facts = useQuery(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
   const help = useQuery(api.supportRequests.overview, { companyId });
   const entitlements = useQuery(api.billing.entitlements, { companyId });
-  return <Sidebar branch={<BranchSwitch />} recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} />;
+  // Never throws: a changelog that can't be read shows no mark, and the sidebar is drawn as usual.
+  const news = useNewsMark(companyId);
+  return <Sidebar branch={<BranchSwitch />} recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} helpNews={news} onNavigate={onNavigate} />;
 }
 
 /** The Supervisor's workspace, held to the company's two-step rule like any other. */

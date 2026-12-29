@@ -62,3 +62,6 @@ public/tutorial-media/
 
 # Lesson videos: footage, voice and renders are made again from videos/lessons
 videos/lessons/build/
+
+# Release note drafts: private reports with internal references (docs/releases/00-runbook.md)
+/.release-notes/

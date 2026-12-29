@@ -20,6 +20,8 @@ export type HelpView =
   | { name: "answers"; conversation?: Id<"supportRequests"> }
   | { name: "report"; area?: Area; subject?: string; kind?: "problem" | "question" }
   | { name: "requests" }
+  /** What's new: the latest changes to Selestial. */
+  | { name: "updates" }
   /** Account health; with a part, scrolled to that part. */
   | { name: "health"; part?: HealthKey }
   | { name: "request"; id: Id<"supportRequests"> };

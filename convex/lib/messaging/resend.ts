@@ -75,6 +75,20 @@ export function webhookOutcome(body: string): WebhookOutcome {
   return outcome ? { providerMessageId: id, outcome } : null;
 }
 
+/**
+ * The email a click was in, or null for any other event. Resend reports clicks only for a domain with click tracking turned
+ * on. The address opened, the reader's IP and their browser are in the event too: none of them is read.
+ */
+export function clickedEmailId(body: string): string | null {
+  try {
+    const event = JSON.parse(body) as { type?: unknown; data?: { email_id?: unknown } };
+    const id = event.data?.email_id;
+    return event.type === "email.clicked" && typeof id === "string" && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The id of an email that arrived at the receiving domain, from the service's notice, or null for any other event. The notice carries no body. */
 export function receivedEmailId(body: string): string | null {
   try {

@@ -78,7 +78,7 @@ import { HL_CALLBACK_PATH, HL_LEGACY_CALLBACK_PATH, HL_WEBHOOK_PATH, verifyHighL
 import { exchange as googleExchange, googleApp as googleConnectApp, identityFrom, redirectUri as googleConnectRedirect } from "./lib/google/oauth";
 import { endpoints as googleEndpoints } from "./lib/google/platform";
 import { googleKeys, pushData, tokenKid, verifyOidc } from "./lib/google/pubsub";
-import { receivedNotice, verifyWebhook, webhookOutcome } from "./lib/messaging/resend";
+import { clickedEmailId, receivedNotice, verifyWebhook, webhookOutcome } from "./lib/messaging/resend";
 import { clerkEvent, isClerkCode } from "./lib/platform/clerk";
 import { countSegments } from "./lib/messagingBilling/segments";
 import { sendPlatformText } from "./platformSms";
@@ -114,6 +114,12 @@ http.route({
       const received = receivedNotice(body);
       if (received) {
         await ctx.runMutation(internal.emailInbound.record, received);
+        return;
+      }
+      // Only product news counts clicks, and only that there was one (convex/releaseWorker.ts).
+      const clicked = clickedEmailId(body);
+      if (clicked) {
+        await ctx.runMutation(internal.releaseWorker.clicked, { providerMessageId: clicked });
         return;
       }
       const outcome = webhookOutcome(body);
