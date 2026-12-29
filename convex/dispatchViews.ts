@@ -21,10 +21,12 @@ import { arrivalClock, askState, inCycle } from "./lib/dispatch/arrival";
 import { affectedLaterJobs, arrivalEndsAt, jobChecklist, jobEvidence, noShowConditions } from "./lib/dispatch/live";
 import { isManager } from "./lib/roles";
 import { photoLinksReady, signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
+import { nextStepFor } from "./lib/dispatch/cadence";
 import { dispatchPolicy } from "./lib/dispatch/policy";
 import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
+import { withoutPay } from "./lib/field/history";
 import { liveTaskByKey } from "./lib/taskState";
 import { fileGate, fileUrl, type FileGate } from "./lib/files/intake";
 
@@ -331,6 +333,9 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
       departed: assignment.departed ?? null,
       /** The office was told nobody had heard they left. Not lateness. */
       departureFlaggedAt: assignment.departureFlaggedAt ?? null,
+      acceptedAt: assignment.respondedAt ?? null,
+      /** What Dispatch does about them next, and when, on the rules this visit runs on. */
+      next: nextStepFor(rules, job, assignment, now),
       messages: texts.map(textRow),
       /** When each step for a missing check-in comes due, and where asking the cleaner stands. Null once they checked in. */
       steps: member.checkedInAt === null ? { deadlineAt: clock.deadlineAt, contactAt: clock.contactAt, alertAt: clock.alertAt, noShowAt: clock.noShowAt, moved: clock.moved, ask: asked.state, askWhy: asked.why, askedAt: assignment.contact?.contactedAt ?? null } : null,
@@ -432,11 +437,6 @@ async function linkRows(ctx: Ctx, links: Doc<"actionLinks">[]) {
     });
   }
   return out;
-}
-
-/** A text as a non-owner may read it: the pay amount an offer states is left out. */
-function withoutPay(body: string): string {
-  return body.replace(/Est\. pay \$[0-9,]+(?:\.[0-9]{2})?\.?/g, "Est. pay (shown to the Owner).");
 }
 
 /** Action Links: every link issued, newest first, with its recipient, texts, last action, deadline and next step. */

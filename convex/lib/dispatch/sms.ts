@@ -24,9 +24,15 @@ export function arrivalWords(job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowM
   return `${day}, arrive ${clock(job.startsAt, timezone)} to ${clock(job.startsAt + width * MINUTE, timezone)}`;
 }
 
-/** What a person can send the client when their cleaner is late. */
-export function lateDraft(input: { client: string | undefined; company: string; cleaner: string; eta: string }): string {
-  return `Hi ${greetingName(input.client)}, it's ${input.company}. ${knownFirstName(input.cleaner) ?? "Your cleaner"}'s running behind on the last job. New arrival time is around ${input.eta}. Sorry about that!`;
+/**
+ * What a person can send the client when their cleaner is late. It says who, and when: not why, which the client was
+ * never told, and on a crew that it is one of them, not all of them.
+ */
+export function lateDraft(input: { client: string | undefined; company: string; cleaner: string; eta: string; crew?: number }): string {
+  const name = knownFirstName(input.cleaner);
+  const crew = input.crew ?? 1;
+  const who = crew > 1 ? `${name ? `${name}, one` : "One"} of your ${crew} cleaners${name ? "," : ""} is` : name ? `${name}'s` : "Your cleaner's";
+  return `Hi ${greetingName(input.client)}, it's ${input.company}. ${who} running late. ${crew > 1 ? "They should arrive" : "New arrival time is"} around ${input.eta}. Sorry about that!`;
 }
 
 /** What a person can send when the crew is at the door and can't get in. It assumes the best, and asks for a way in, never for a code. */

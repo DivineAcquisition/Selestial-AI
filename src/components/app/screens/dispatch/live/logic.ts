@@ -132,6 +132,16 @@ export function stepWords(steps: CheckInSteps, clockOf: (at: number) => string, 
   }
 }
 
+/** What a cleaner told us before arriving, each as its own fact with its own time. */
+export function saidWords(member: { acceptedAt?: number | null; reconfirmed?: { at: number; via: string } | null; departed?: { at: number; via: string; etaAt?: number } | null }, when: (at: number) => string, clockOf: (at: number) => string): string[] {
+  const how: Record<string, string> = { link: "on their link", text: "by text", my_work: "in My Work", office: "to the office" };
+  return [
+    ...(member.acceptedAt ? [`Accepted ${when(member.acceptedAt)}`] : []),
+    ...(member.reconfirmed ? [`Said they’re still coming ${when(member.reconfirmed.at)}, ${how[member.reconfirmed.via] ?? member.reconfirmed.via}`] : []),
+    ...(member.departed ? [`Said they’re on the way ${when(member.departed.at)}, ${how[member.departed.via] ?? member.departed.via}${member.departed.etaAt ? `, there about ${clockOf(member.departed.etaAt)}` : ""}`] : []),
+  ];
+}
+
 // ── Filters ─────────────────────────────────────────────────────────────────────────────────────────
 
 export type Filters = { area: string; team: string; service: string; status: string; quality: string; attention: boolean };

@@ -105,12 +105,13 @@ describe("Dispatch: the weighted order", () => {
   });
 
   it("leaves out someone who couldn't drive there in time, says why, and asks nobody the rule leaves out", async () => {
-    const s = await setup(["Lena"]);
+    const s = await setup(["Lena", "Rosa"]);
     await s.autonomous();
     await pin(s);
     const far = await home(s, 15);
     // Free from noon to 1:30 PM: more than the 60 minutes kept, less than that and the drive.
     await holds(s, "Lena", far, JOB_START + 3.5 * HOUR);
+    await holds(s, "Rosa", far, JOB_START + 3.5 * HOUR);
     const args = { companyId: s.companyId, asOf: NOW, settings: RESIDENTIAL_PRESET.settings };
     const jobId = await dispatchJob(s.as, s.companyId, s.place);
     await flush(s.t);
@@ -118,7 +119,9 @@ describe("Dispatch: the weighted order", () => {
     expect((await s.job(jobId)).assignments).toHaveLength(1);
     const shown = await s.as.query(api.dispatchPlaybook.preview, { ...args, policy: RESIDENTIAL_PRESET.policy });
     if (!shown.ok) throw new Error(shown.problem);
-    expect(shown.travel).toMatchObject({ visitsAtHomes: 2, cleanersAffected: 1, unmapped: 0 });
+    // Lena already has the offer, so only Rosa is someone who could still be asked.
+    expect(shown.travel).toMatchObject({ visitsAtHomes: 3, cleanersAffected: 1, unmapped: 0 });
+    expect(shown.travel.visits[0].cleaners.map((row) => row.name)).toEqual(["Rosa"]);
     expect(shown.travel.visits[0].cleaners[0].reason).toMatch(/has another job within 1\d\d minutes of this one: 60 kept between jobs and about \d+ to drive there/);
     const without = await s.as.query(api.dispatchPlaybook.preview, { ...args, policy: { ...RESIDENTIAL_PRESET.policy, driveTime: false } });
     if (!without.ok) throw new Error(without.problem);
@@ -132,7 +135,7 @@ describe("Dispatch: the weighted order", () => {
     await flush(s.t);
     const found = await s.as.query(api.dispatch.candidates, { companyId: s.companyId, jobId: next });
     expect(found.candidates).toEqual([]);
-    expect(found.excluded).toMatchObject([{ name: "Lena", code: "too_close", reason: expect.stringContaining("to drive there") }]);
+    expect(found.excluded).toMatchObject(["Lena", "Rosa"].map((name) => ({ name, code: "too_close", reason: expect.stringContaining("to drive there") })));
     expect((await s.job(next)).assignments).toEqual([]);
     const task = (await s.tasks("needs_decision")).find((row) => row.about?.id === next)!;
     expect(task.openQuestion).toContain("Lena has another job within");

@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 
 import { ChecklistEditor, HowItWorks, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type PlaybookFlow, type WorkflowStep } from "@/components/app/agentic";
 import { onVioletQuiet } from "@/components/app/one-answer";
-import { CalendarCheckIcon, Hand, HistoryIcon, Link2, MessagesSquare, ShieldCheck, Users, Workflow as WorkflowIcon, type LucideIcon } from "@/components/icons";
+import { CalendarCheckIcon, Hand, HistoryIcon, HouseIcon, Link2, MessagesSquare, ShieldCheck, Users, Workflow as WorkflowIcon, type LucideIcon } from "@/components/icons";
 import { ScopeArea } from "@/components/checklists/areas";
 import { checklistProblems, checklistRules, checklistSummary, flattenChecklist, groupChecklist, minutesWords, newAreaId, type ChecklistSection } from "@/lib/app/agentic";
 
@@ -27,6 +27,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { CATEGORY_LABELS } from "../../../../../convex/lib/services/spec";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { CalloutWorkflow } from "./callout-workflow";
+import { ResidentialPlaybook } from "./residential-playbook";
 import { NumberField } from "@/components/ui/fields";
 
 type Policy = FunctionReturnType<typeof api.dispatchOps.policy>;
@@ -58,7 +59,7 @@ const ROWS: Record<Exclude<SectionId, "communication" | "permissions">, Row[]> =
   assignment: [
     { key: "offerWindowMinutes", label: "Time a cleaner has to answer an offer", unit: "minutes", hint: "After this the offer expires and the next cleaner is asked. Never later than the visit’s start." },
     { key: "lookAheadDays", label: "How far ahead Dispatch staffs visits", unit: "days", hint: "Visits further out wait until they come into view." },
-    { key: "travelBufferMinutes", label: "Time kept free between a cleaner’s visits", unit: "minutes", hint: "A fixed allowance. It is not a measured drive: travel time between properties is not looked up." },
+    { key: "travelBufferMinutes", label: "Time kept free between a cleaner’s visits", unit: "minutes", hint: "A fixed allowance, not a measured drive. The drive can be added for visits at homes." },
     { key: "leadPremiumPercent", label: "Extra pay for the lead of a crew", unit: "%", hint: "On top of what the lead would otherwise get. Only on visits that need more than one cleaner." },
     { key: "weeklyHoursMark", label: "Tell me when a shift would take a cleaner past", unit: "hours a week", hint: "Sunday to Saturday, from recorded and booked time. A planning warning, not a payroll or overtime decision. 0 turns it off." },
   ],
@@ -534,7 +535,7 @@ function Messages() {
     <div className="grid gap-3">
       <div>
         <p className="text-sm font-medium text-strong">The texts cleaners receive</p>
-        <p className="text-xs leading-relaxed text-muted-foreground">Worded exactly as they go out, shown here for an example visit. Each names the company and carries at most one link. They are fixed wording, kept short and factual; changing them is not built yet.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Worded exactly as they go out, shown here for an example visit. Each names the company and carries at most one link. They are kept short and factual. The reminder and the questions for visits at homes can be worded under <a href="#homes" className="font-medium text-brand-300 underline-offset-4 hover:underline">Visits at homes</a>.</p>
       </div>
       {samples === undefined ? (
         <Skeleton className="h-32" />
@@ -564,6 +565,7 @@ export function PlaybookScreen() {
   const settings = useQuery(api.dispatch.settings, { companyId });
   const permissions = useQuery(api.permissions.list, { companyId });
   const owner = role === "owner";
+  const homes = useQuery(api.dispatchPlaybook.view, { companyId });
   const ready = policy && settings && permissions;
   const levelOf = (key: string) => permissions?.actions.find((action) => action.key === key)?.level;
   const coverLevel = levelOf("dispatch.run_backup_coverage");
@@ -576,6 +578,14 @@ export function PlaybookScreen() {
     return (
       <Panel>
         <div className="grid gap-6">
+          {homes?.applied?.on && (section === "assignment" || section === "coverage" || section === "day-of") ? (
+            <p className="rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+              Visits at homes follow your Residential playbook for the values it sets. These are for every other visit.{" "}
+              <a href="#homes" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+                Open Visits at homes
+              </a>
+            </p>
+          ) : null}
           {section === "assignment" || section === "coverage" || section === "day-of" ? <NumbersForm section={section} policy={policy} settings={settings} canEdit={owner} coverLevels={coverLevels} /> : null}
           {section === "day-of" ? <Templates canEdit={role !== "office"} /> : null}
           {section === "day-of" ? <FieldSettings canEdit={owner} /> : null}
@@ -629,6 +639,7 @@ export function PlaybookScreen() {
       }
       sections={[
         { id: "steps", label: "Step by step", flows, content: ready ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
+        { id: "homes", aliases: ["residential"], label: "Visits at homes", icon: HouseIcon, detail: homes ? (homes.applied?.on ? "Your Residential playbook is on" : "A ready set of rules to look over") : "Rules for homes only", badge: homes ? (homes.applied?.on ? "On" : "Off") : undefined, group: "everyday" as const, content: <ResidentialPlaybook /> },
         ...SECTIONS.map((section) => ({ id: section.id, label: section.label, icon: SECTION_ICON[section.id], detail: DETAIL[section.id], group: section.id === "permissions" ? ("detailed" as const) : ("everyday" as const), content: body(section.id) })),
         { id: "reach", label: "Connections", icon: Link2, detail: "What Dispatch can reach right now", group: "detailed" as const, content: policy ? <Health policy={policy} /> : <Skeleton className="h-40 rounded-2xl" /> },
         { id: "workflows", label: "Workflows", icon: WorkflowIcon, detail: "Your own rules for a callout", group: "detailed" as const, content: <CalloutWorkflow /> },

@@ -23,6 +23,7 @@ import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { clock } from "../time";
 import { arrivalClock, arrivalEndsAt, reachedBy, sameEta, type ArrivalClock } from "./arrival";
 import { endAssignment } from "./assignmentState";
+import { requiredCrew } from "./crew";
 import { openCoverageRequest } from "./coverage";
 import { jobAssignments } from "./facts";
 import { handOff } from "./handoffs";
@@ -340,7 +341,7 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
   const updateKey = delayUpdateKey(assignment, job);
   if (pastWindow) {
     const customer = await ctx.db.get(job.customerId);
-    const question = `${cleaner.name} expects to arrive about ${eta} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta })}" Send it, or call them.`;
+    const question = `${cleaner.name} expects to arrive about ${eta} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta, crew: requiredCrew(job) })}" Send it, or call them.`;
     const existing = await liveTaskByKey(ctx, company._id, updateKey);
     // The draft a person sends always names the latest ETA, never the first one.
     if (existing) await setTaskState(ctx, existing, "needs_decision", { openQuestion: question.slice(0, 1000), dueAt: Math.max(windowEndsAt, now) }, DISPATCH, { sameStatus: true });

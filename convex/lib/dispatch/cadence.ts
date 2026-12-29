@@ -6,9 +6,11 @@
  *
  * Pure, over an example visit or a real one's facts. It says what would be sent; it proves nothing was.
  */
+import type { Doc } from "../../_generated/dataModel";
 import { arrivalClock, arrivalEndsAt } from "./arrival";
-import { PHOTO_LEAD_MINUTES } from "./focusLinks";
-import type { DispatchPolicy } from "./policy";
+import { expectedFinish, PHOTO_LEAD_MINUTES } from "./focusLinks";
+import { dispatchPolicy, type DispatchPolicy } from "./policy";
+import { elapsed, type PlaybookStep } from "./residential";
 import type { DispatchSettings } from "./settings";
 
 const MINUTE = 60_000;
@@ -110,6 +112,39 @@ export function timelineFor(visit: ExampleVisit, cleaner: ExampleCleaner, { sett
   const finish = cleaner.checkedInAt !== undefined ? cleaner.checkedInAt + (visit.endsAt - visit.startsAt) : visit.endsAt;
   if (wantsAfter(policy)) text(finish - PHOTO_LEAD_MINUTES * MINUTE, "after_photos", "After photos", `${policy.afterPhotosRequired > 0 ? `${policy.afterPhotosRequired} required.` : "Optional."} Counted from their own check-in.`);
   return out;
+}
+
+/** What Dispatch does next about one accepted cleaner, and exactly when. Null when nothing more is planned for them. */
+export type NextStep = { at: number; key: "reconfirm" | "reminder" | "departure" | "departure_flag" | "before_photos" | "missing_check_in" | "alert" | "no_show" | "after_photos"; words: string };
+
+/**
+ * Read from the same times the sweep runs on, for the assignment as it is now: what they already said, and what was
+ * skipped because it had passed before they took the visit, are left out. Whether it may go (a pause, an approval) is
+ * for the caller to say beside it.
+ */
+export function nextStepFor(company: Pick<Doc<"companies">, "dispatchPolicy" | "residentialPlaybook">, job: Pick<Doc<"jobs">, "startsAt" | "endsAt" | "arrivalWindowMinutes" | "status">, assignment: Doc<"assignments">, now: number): NextStep | null {
+  if (job.status !== "scheduled" && job.status !== "in_progress") return null;
+  const policy = dispatchPolicy(company);
+  const steps: NextStep[] = [];
+  if (assignment.checkIn) {
+    if (!assignment.completion && wantsAfter(policy)) steps.push({ at: expectedFinish(job, assignment) - PHOTO_LEAD_MINUTES * MINUTE, key: "after_photos", words: "Dispatch texts the after-photos link" });
+  } else {
+    const lead = (minutes: number) => job.startsAt - minutes * MINUTE;
+    const heard = assignment.departed !== undefined || assignment.late !== undefined;
+    const due = (at: number, step: PlaybookStep | null) => !elapsed(company, assignment, step, at);
+    const [reconfirm, reminder, departure, flag] = [lead(policy.reconfirmLeadMinutes), lead(policy.reminderLeadMinutes), lead(policy.departureLeadMinutes), lead(policy.departureFlagMinutes)];
+    if (policy.reconfirmLeadMinutes > 0 && !assignment.reconfirmed && !heard && due(reconfirm, "reconfirm")) steps.push({ at: reconfirm, key: "reconfirm", words: "Dispatch asks if they're still coming" });
+    if (policy.reminderEnabled && assignment.reminderQueuedAt === undefined && due(reminder, "reminder")) steps.push({ at: reminder, key: "reminder", words: "Dispatch texts the reminder" });
+    if (policy.departureLeadMinutes > 0 && !heard && due(departure, "departure")) steps.push({ at: departure, key: "departure", words: "Dispatch asks if they're on their way" });
+    if (policy.departureFlagMinutes > 0 && !heard && assignment.departureFlaggedAt === undefined && (policy.departureLeadMinutes === 0 || due(departure, "departure"))) steps.push({ at: flag, key: "departure_flag", words: "You're told if they haven't said they left" });
+    if (wantsBefore(policy) && due(lead(PHOTO_LEAD_MINUTES), null)) steps.push({ at: lead(PHOTO_LEAD_MINUTES), key: "before_photos", words: "Dispatch texts the before-photos link" });
+    const clock = arrivalClock(job, assignment, policy, now);
+    const asked = assignment.contact?.contactedAt !== undefined;
+    if (!asked) steps.push({ at: clock.contactAt, key: "missing_check_in", words: "Dispatch asks where they are if there's no check-in" });
+    if (assignment.contact?.alertedAt === undefined) steps.push({ at: clock.alertAt, key: "alert", words: "You're told to call if there's still no check-in" });
+    if (assignment.contact?.stage !== "no_show_suspected") steps.push({ at: clock.noShowAt, key: "no_show", words: "A no-show can be decided if there's still no check-in" });
+  }
+  return steps.filter((step) => step.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
 }
 
 const ORDER: Record<Entry["state"], number> = { records: 0, goes: 1, office: 2, skipped: 3, if_needed: 4 };

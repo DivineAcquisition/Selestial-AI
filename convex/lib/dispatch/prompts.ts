@@ -20,7 +20,7 @@ import { liveLink } from "./links";
 import { dispatchPolicy } from "./policy";
 import { elapsed, forVisit } from "./residential";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
-import { clock as clockWords } from "../time";
+import { clock as clockWords, dayName } from "../time";
 import { checkInNudgeSms, departureSms, reconfirmSms } from "./sms";
 
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
@@ -200,7 +200,7 @@ export async function askBeforeVisit(ctx: MutationCtx, loaded: Loaded, now: numb
       const sentAt = asked.text && reachedBy(asked.text) ? asked.text.sentAt : undefined;
       if (sentAt !== undefined && now >= Math.min(sentAt + RECONFIRM_WAIT, Math.max(next, sentAt + 60 * MINUTE)) && !(await openedBefore(ctx, company._id, reconfirmKey(assignment._id)))) {
         const customer = await ctx.db.get(job.customerId);
-        const words = `${cleaner.name} was asked at ${clockWords(sentAt, company.timezone)} to reconfirm ${customer?.name ?? "a customer"}'s visit and has not answered. They are still on it: call them, or leave it. Dispatch takes nobody off a visit for not answering.`;
+        const words = `${cleaner.name} was asked on ${dayName(sentAt, company.timezone)} at ${clockWords(sentAt, company.timezone)} to reconfirm ${customer?.name ?? "a customer"}'s visit and has not answered. They are still on it: call them, or leave it. Dispatch takes nobody off a visit for not answering.`;
         const taskId = await openTask(ctx, { companyId: company._id, agent: "dispatch", title: `Not reconfirmed: ${cleaner.name}`, nextAction: "Check with the cleaner", dueAt: job.startsAt, completionCondition: "The cleaner said they are coming, or a person decided what to do", about: { table: "assignments", id: assignment._id }, key: reconfirmKey(assignment._id), actor: DISPATCH });
         await ctx.db.patch(taskId, { trigger: "No answer to the question whether they are still coming.", escalation: "The reminder and the questions on the day still go out. Silence alone changes nothing on the visit." });
         await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: words, dueAt: job.startsAt }, DISPATCH);

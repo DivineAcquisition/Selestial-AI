@@ -134,7 +134,10 @@ async function travelImpact(ctx: Ctx, draft: Rules, now: number) {
     const span = { startsAt: job.startsAt, endsAt: job.endsAt };
     const out: { name: string; reason: string }[] = [];
     for (const cleaner of cleaners) {
-      const near = (held.get(cleaner._id) ?? []).filter((other) => other.jobId !== job._id && other.startsAt < job.endsAt + DAY / 4 && other.endsAt > job.startsAt - DAY / 4);
+      const mine = held.get(cleaner._id) ?? [];
+      // Already on this visit, or asked about it: there is nothing to ask them.
+      if (mine.some((other) => other.jobId === job._id)) continue;
+      const near = mine.filter((other) => other.startsAt < job.endsAt + DAY / 4 && other.endsAt > job.startsAt - DAY / 4);
       if (near.length === 0 || near.some((other) => overlaps(other, span))) continue;
       if (!cleaner.serviceAreas.includes(places.get(job.propertyId)!.postalCode) || job.requiredSkills.some((skill) => !cleaner.skills.includes(skill))) continue;
       const others: Parameters<typeof tooClose>[0] = [];

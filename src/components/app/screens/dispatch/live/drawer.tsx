@@ -28,6 +28,7 @@ import { api } from "../../../../../../convex/_generated/api";
 import type { Id } from "../../../../../../convex/_generated/dataModel";
 import { arrivalLabel } from "../shared";
 import { CrewMember } from "./crew";
+import { MessageHistory } from "./messages";
 import { ASSIGNMENT_WORDS, CLEANER_PAY_WORDS, CUSTOMER_WORDS, EXECUTION_WORDS, OWNER_WORDS, PAYMENT_WORDS, QUALITY_LOOK, type Owner, type Tone } from "./logic";
 import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
@@ -161,7 +162,7 @@ export function VisitDrawer({ jobId, onClose, className }: { jobId: Id<"jobs">; 
         {tab === "visit" ? <VisitTab data={data} now={now} timezone={timezone} /> : null}
         {tab === "progress" ? <ProgressTab data={data} timezone={timezone} /> : null}
         {tab === "quality" ? <QualityTab data={data} timezone={timezone} /> : null}
-        {tab === "activity" ? <ActivityTab data={data} timezone={timezone} /> : null}
+        {tab === "activity" ? <ActivityTab data={data} now={now} timezone={timezone} /> : null}
       </div>
     </div>
   );
@@ -189,6 +190,20 @@ function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timez
             {f.attention.map((a) => (
               <li key={a.code + a.words} className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-1.5 text-sm text-strong">
                 {a.words}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+      {data.waiting.length ? (
+        <Section title="Waiting on a person">
+          <ul className="grid gap-1.5">
+            {data.waiting.map((task) => (
+              <li key={task.taskId}>
+                <button type="button" onClick={() => open({ kind: "task", id: task.taskId })} className="grid w-full gap-0.5 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                  <span className="font-medium text-strong">{task.title}</span>
+                  {task.question ? <span className="text-xs leading-relaxed text-muted-foreground">{task.question}</span> : null}
+                </button>
               </li>
             ))}
           </ul>
@@ -223,7 +238,7 @@ function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timez
         ) : (
           <ul className="grid gap-2">
             {row.crew.map((member) => (
-              <CrewMember key={member.assignmentId} job={row} member={member} now={now} timezone={timezone} />
+              <CrewMember key={member.assignmentId} job={row} member={member} now={now} timezone={timezone} hold={data.hold} review={data.review.find((entry) => entry.assignmentId === member.assignmentId) ?? null} />
             ))}
           </ul>
         )}
@@ -758,7 +773,20 @@ function QualityTab({ data, timezone }: { data: VisitData; timezone: string }) {
 
 // ── Activity ────────────────────────────────────────────────────────────────────────────────────────
 
-function ActivityTab({ data, timezone }: { data: VisitData; timezone: string }) {
+function ActivityTab({ data, now, timezone }: { data: VisitData; now: number; timezone: string }) {
+  return (
+    <div className="grid gap-5">
+      <Section title="Messages">
+        <MessageHistory said={data.said} now={now} timezone={timezone} />
+      </Section>
+      <Section title="What happened">
+        <Recorded data={data} timezone={timezone} />
+      </Section>
+    </div>
+  );
+}
+
+function Recorded({ data, timezone }: { data: VisitData; timezone: string }) {
   if (data.activity.length === 0) return <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>;
   return (
     <div className="grid gap-2">

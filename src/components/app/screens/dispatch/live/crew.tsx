@@ -14,12 +14,12 @@ import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
-import { clock, until } from "@/lib/app/format";
+import { clock, until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../../convex/_generated/api";
 import { deliveryOf } from "../shared";
-import { stepWords } from "./logic";
+import { saidWords, stepWords } from "./logic";
 
 type LiveJob = FunctionReturnType<typeof api.fieldOps.visit>["row"];
 type Member = LiveJob["crew"][number];
@@ -41,7 +41,12 @@ export const ARRIVAL: Record<Arrival, { label: string; variant: Variant; rank: n
   checked_in: { label: "Checked in", variant: "success", rank: 7 },
 };
 
-export function CrewMember({ job, member, now, timezone }: { job: LiveJob; member: Member; now: number; timezone: string }) {
+const ON_THE_WAY = { label: "On the way", variant: "info" as Variant };
+
+/** Steps where Dispatch tells the office something. Nothing is texted, so an approval or a pause on texts doesn't hold them. */
+const WATCHES = new Set(["departure_flag", "alert", "no_show"]);
+
+export function CrewMember({ job, member, now, timezone, hold = null, review = null }: { job: LiveJob; member: Member; now: number; timezone: string; /** Why Dispatch's texts about visits wait or don't go, when that is so. */ hold?: string | null; /** A text about this cleaner that waits for approval. */ review?: { words: string; decideBy: number } | null }) {
   const { companyId, role } = useCompany();
   const ask = useMutation(api.dispatchOps.askCleaner);
   const coming = useMutation(api.dispatchOps.cleanerIsComing);
@@ -52,9 +57,11 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
   const [words, setWords] = useState("");
   const [eta, setEta] = useState("15");
   const [note, setNote] = useState<string | null>(null);
-  const state = ARRIVAL[member.arrival];
+  // Having left is not having arrived: it is its own state, only until they are due and nothing was heard since.
+  const state = member.departed && member.arrival === "not_due" ? ON_THE_WAY : ARRIVAL[member.arrival];
   const manager = canManage(role);
   const step = member.steps && member.arrival !== "not_due" ? stepWords(member.steps, (at) => clock(at, timezone), now) : null;
+  const said = member.checkedInAt === null ? saidWords(member, (at) => whenLabel(at, now, timezone), (at) => clock(at, timezone)) : [];
   const waiting = member.checkedInAt === null && member.arrival !== "not_due" && member.arrival !== "due";
   const lastText = member.messages.length > 0 ? deliveryOf(member.messages) : null;
   const close = () => {
@@ -86,6 +93,18 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
           </span>
         ) : null}
         {member.completion ? <span>{member.completion.incomplete ? "Submitted with work left unfinished" : "Submitted as done"} · {clock(member.completion.submittedAt, timezone)}</span> : member.checkedInAt !== null ? <span>Has not submitted yet</span> : null}
+        {said.map((words) => (
+          <span key={words} className="tabular-nums">
+            {words}
+          </span>
+        ))}
+        {member.departureFlaggedAt !== null && !member.departed && !member.late && member.checkedInAt === null && member.arrival === "not_due" ? <span className="font-medium text-warning-foreground">Hasn’t said they’re on the way. That isn’t lateness.</span> : null}
+        {review ? <span className="font-medium text-warning-foreground">Waits for your approval by {clock(review.decideBy, timezone)}: {review.words}.</span> : null}
+        {member.next && !step ? (
+          <span className="tabular-nums" data-testid="next-step">
+            <span className="font-medium text-strong">Next, {whenLabel(member.next.at, now, timezone)}</span>: {member.next.words}.{hold && !WATCHES.has(member.next.key) ? ` ${hold}` : ""}
+          </span>
+        ) : null}
         {step ? <span className={cn("tabular-nums", step.problem && "font-medium text-warning-foreground")}>{step.words}</span> : null}
         {lastText ? (
           <span className={cn(lastText.failed && "text-destructive-foreground")} title={lastText.problem ?? undefined}>
