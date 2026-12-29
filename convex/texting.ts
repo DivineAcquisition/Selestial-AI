@@ -232,17 +232,18 @@ async function chargeMonth(ctx: MutationCtx, row: Doc<"textingRequests">, at: nu
   if (Object.keys(patch).length) await ctx.db.patch(row._id, patch);
 }
 
-/** Every few hours: each active number's fees for the new month, charged once. */
+/** Every few hours: each active number's fees for the new month, charged once. Every active number, a page at a time. */
 export const chargeNumbers = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const now = args.now ?? Date.now();
     const active = await ctx.db
       .query("textingRequests")
       .withIndex("by_status_requested", (q) => q.eq("status", "active"))
-      .take(1000);
-    for (const row of active) await chargeMonth(ctx, row, now);
-    return active.length;
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    if (!active.isDone) await ctx.scheduler.runAfter(0, internal.texting.chargeNumbers, { cursor: active.continueCursor, now });
+    for (const row of active.page) await chargeMonth(ctx, row, now);
+    return active.page.length;
   },
 });
 

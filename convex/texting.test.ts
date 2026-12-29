@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, refusal, start } from "../tests/harness";
+import { addMember, company, dispatchCleaner, refusal, runSteps, start } from "../tests/harness";
 import { ADMIN } from "../tests/trustHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -691,6 +691,29 @@ describe("Texting launch fixes", () => {
     vi.setSystemTime(Date.UTC(2026, 11, 2, 15));
     for (let i = 0; i < 3; i += 1) await t.mutation(internal.texting.chargeNumbers, {});
     expect(await recorded()).toEqual(["2026-11", "2026-12"]);
+  });
+
+  it("charges every active number its month, past the first 1,000 of them", async () => {
+    process.env.MESSAGING_BILLING = "on";
+    vi.setSystemTime(Date.UTC(2026, 10, 19, 15));
+    vi.stubGlobal("fetch", fakeTelnyx().fetcher);
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.action(internal.billing.syncCompany, { companyId });
+    await prepare(t, as, companyId);
+    const { requestId } = await submit(as, companyId);
+    await t.withIdentity(ADMIN).mutation(api.texting.approve, { requestId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    // 1,000 numbers already charged for this month, registered before one that is not.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, setupId, ...row } = (await ctx.db.get(requestId))!;
+      for (let i = 0; i < 1000; i += 1) await ctx.db.insert("textingRequests", { ...row, requestedAt: row.requestedAt - 1000 + i, feeMonth: "2026-12" });
+    });
+    vi.setSystemTime(Date.UTC(2026, 11, 2, 15));
+    await t.mutation(internal.texting.chargeNumbers, {});
+    await runSteps(t, { "texting:chargeNumbers": internal.texting.chargeNumbers });
+    const fees = (await t.run(async (ctx) => ctx.db.query("messagingCharges").collect())).filter((row) => row.kind === "number_monthly").map((row) => row.activity);
+    expect(fees).toEqual([`Texting number ${NUMBER}, 2026-11`, `Texting number ${NUMBER}, 2026-12`]);
   });
 
   it("treats REVOKE, OPTOUT and a plain 'please stop' as opt-outs, and lets START undo a stop said in the person's own words", async () => {
