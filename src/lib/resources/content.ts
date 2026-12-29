@@ -210,7 +210,7 @@ export const RESOURCES: Record<ResourceId, Resource> = {
       { q: "Do you keep the scores?", a: "No. They stay on this page and clear when you close it. Print the scorecard if you want to keep it." },
     ],
     related: ["cleaner-call-out-plan", "cleaning-checklists"],
-    selestial: { title: "Recruiter can fill the interview list", body: "Recruiter checks applications against your requirements and books interviews from your open times. Every hiring decision is yours." },
+    selestial: { title: "Recruiter can fill the interview list", body: "Recruiter checks applications against your requirements and books interviews from your open times. You decide what a role requires and what it offers." },
     sources: [
       { publisher: "US Equal Employment Opportunity Commission", label: "What can’t I ask when hiring?", url: "https://www.eeoc.gov/employers/small-business/4-what-cant-i-ask-when-hiring", says: "Before an offer you can’t ask about disability. You can ask someone to describe or show how they’d do a task.", checkedOn: CHECKED },
       { publisher: "US Equal Employment Opportunity Commission", label: "Prohibited employment policies and practices", url: "https://www.eeoc.gov/prohibited-employment-policiespractices", says: "Keep to what shows someone is qualified. Race, sex, national origin, age and religion aren’t relevant.", checkedOn: CHECKED },

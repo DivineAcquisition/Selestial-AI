@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 
 import { getFunctionName } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { CompanyProvider } from "@/components/app/company";
 
@@ -10,6 +10,8 @@ const data: Record<string, unknown> = {};
 let search = "";
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
+  // Each of several reads at once, answered as one read would be.
+  useQueries: (asked: Record<string, { query: Parameters<typeof getFunctionName>[0] }>) => Object.fromEntries(Object.entries(asked).map(([key, { query }]) => [key, data[getFunctionName(query)]])),
   useMutation: () => async () => undefined,
   useConvex: () => ({ query: async () => null }),
 }));
@@ -100,6 +102,8 @@ function fill() {
     gmailAvailable: true,
   };
   data["applications:list"] = rows;
+  // Screening by rules is off: the page lists the newest of each stage, as it always did.
+  data["applicantSearch:state"] = { offered: false, ready: false, built: 0 };
   const finding = (id: string, applicationId: string, name: string, kind: string, status: string, extra: Record<string, unknown> = {}) => ({
     findingId: id,
     applicationId,
@@ -369,6 +373,27 @@ describe("Recruiter's screens", () => {
     for (const text of ["How Recruiter got here", "Found in the hiring inbox (Indeed)", "Application: “New application for House Cleaner”", "Recruiter suggests an interview", "Application link · delivered", "Changes to the brief", "Phone: “(512) 555-0142” → “512.555.0177”", "Owner A · on screen"]) expect(activity, text).toContain(text);
   });
 
+  it("is what it was for a company that doesn't screen by rules: no guided call, hold with a day, shortcuts or role sections", () => {
+    fill();
+    const added = ["Call with a guide", "Hold or waitlist", "Invite to interview", "Make an offer"];
+    const opened = (byRules: boolean) => {
+      data["applications:get"] = { ...(data["applications:get"] as object), byRules };
+      search = "open=a2";
+      const page = html(<ApplicantsScreen />);
+      search = "";
+      return page;
+    };
+    for (const text of added) expect(opened(false), text).not.toContain(text);
+    for (const text of added) expect(opened(true), text).toContain(text);
+    const roles = (available: boolean) => {
+      data["hiringPath:company"] = { screening: { available, on: false }, hiring: { available, on: false }, newRolePath: "interview_review", paths: {}, roles: [] };
+      return html(<HiringNeedsScreen embedded />);
+    };
+    expect(roles(false)).not.toMatch(/Screening for|Hiring path for/);
+    expect(roles(true)).toMatch(/Screening for[\s\S]*Hiring path for/);
+    delete data["hiringPath:company"];
+  });
+
   it("an applicant's documents: the brief with its sources and bases, the role without a score, and next steps a person takes", () => {
     fill();
     search = "open=a2&tab=documents";
@@ -602,5 +627,42 @@ describe("Applicant search across views", () => {
     expect(matchesSearch("  maria ", "Maria Lopez", "Cleaner")).toBe(true);
     expect(matchesSearch("clean", null, "House Cleaner")).toBe(true);
     expect(matchesSearch("dana", "Maria Lopez", "Cleaner")).toBe(false);
+  });
+});
+
+describe("applicants over everyone, once the searchable list is whole", () => {
+  const found = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ applicationId: id, rev: 1, name, detailsRemoved: false, needId: "n1", role: "House Cleaner", roleSeen: null, stage: "screening", next: "you", source: "website", appliedAt: T - DAY, submittedAt: T - DAY, requirement: "none", standing: "not_scored", standingWords: "Not screened by rules", match: null, stale: false, rubricVersion: null, pending: [], nextAction: { by: "owner", what: "Decide the next step", dueAt: T + DAY }, hold: null, route: null, closure: null, contactStatus: "direct", bounced: false, withPerson: false, waitingOnReply: false, ...extra });
+  const show = (rows: unknown[], count = { matched: rows.length, unresolved: 0 }) => {
+    data["applicantSearch:state"] = { offered: true, ready: true };
+    data["applicantSearch:page"] = { rows, next: null, done: true, looked: rows.length, unresolved: 0, search: { ready: true } };
+    data["applicantSearch:count"] = { ...count, looked: rows.length, next: null, done: true, stages: { screening: rows.length }, standings: {}, search: { ready: true } };
+    data["applicantSearch:views"] = { screening: true, presets: [{ key: "all", name: "All", words: "", filter: { open: true }, sort: "newest", count: rows.length }], next: null, done: true, ready: null, saved: [], canShare: true, search: { ready: true } };
+  };
+  afterAll(() => {
+    data["applicantSearch:state"] = { offered: false, ready: false, built: 0 };
+  });
+
+  it("shows where each person stands and their points or range, and nothing like a score for a role without approved rules", () => {
+    search = "";
+    show([
+      found("a1", "Dana Reyes", { requirement: "met", standing: "needs_information", match: { low: 80, high: 100, complete: false, words: "" } }),
+      found("a2", "Sam Lee", { requirement: "unmet", standing: "mismatch", match: { low: 79.6, high: 79.6, complete: true, words: "" } }),
+      found("a3", "Nia Cole"),
+    ]);
+    const page = html(<ApplicantsScreen />);
+    for (const words of ["Dana Reyes", "Needs information", "80–100 possible", "Requirement mismatch", "79.6/100", "3 applicants"]) expect(page, words).toContain(words);
+    const nia = page.slice(page.lastIndexOf('data-testid="found-row"'));
+    expect(nia).toContain("Nia Cole");
+    expect(nia).not.toMatch(/\/100|possible|Not screened|role match/);
+  });
+
+  it("says who can't be told, and names a part of a link it couldn't read instead of ignoring it", () => {
+    search = "days=Saturday,Sunday&daymatch=all&hours=600-900&jobs=3&stage=nonsense";
+    show([], { matched: 0, unresolved: 4 });
+    const page = html(<ApplicantsScreen />);
+    expect(page).toContain("4 more can");
+    expect(page).toContain("can work both Saturday and Sunday, 10am to 3pm");
+    expect(page).toContain("couldn&#x27;t be read (stage)");
+    search = "";
   });
 });

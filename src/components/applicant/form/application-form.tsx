@@ -73,7 +73,7 @@ const GATE_FALLBACK = "With this answer, we can't move forward with an applicati
 export function ApplicationForm(props: {
   look: Look;
   greeting?: string | null;
-  about?: { location: string; availability: string } | null;
+  about?: { location: string; availability: string; /** What the role requires, as the company approved it. */ requires?: string[]; /** How answers are read, and by whom. */ notice?: string | null } | null;
   fields: Field[];
   sections: Section[];
   answers: Answers;
@@ -187,6 +187,13 @@ export function ApplicationForm(props: {
             <>
               <Row label="Where">{props.about.location}</Row>
               <Row label="Availability needed">{props.about.availability}</Row>
+              {props.about.requires?.length ? (
+                <Row label="What the role requires">
+                  <ul className="grid gap-1" data-testid="requires">
+                    {props.about.requires.map((line) => <li key={line}>{line}</li>)}
+                  </ul>
+                </Row>
+              ) : null}
             </>
           ) : null}
         </Card>
@@ -222,6 +229,7 @@ export function ApplicationForm(props: {
                   </Row>
                 ),
               )}
+            {props.about?.notice ? <p className="text-xs text-muted-foreground" data-testid="reading-notice">{props.about.notice}</p> : null}
             {shown.some((field) => field.key === "smsConsent") ? <Row label="May we text you about this application?">{answers.smsConsent === true ? "Yes" : "No"}</Row> : null}
           </Card>
           {props.generalFiles && props.files ? <GeneralFiles files={props.files} /> : null}

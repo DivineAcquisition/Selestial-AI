@@ -25,6 +25,8 @@ import { AWAITING_FORM, USABLE_CONTACT } from "./schema";
 import { remindersFor } from "./reminderRule";
 import { recruiterSettings, type RecruiterSettings } from "./settings";
 import { startingState } from "../messaging/planning";
+import { liveOffer } from "./offers";
+import { policyProblem } from "./match/policy";
 
 export type ApplicantPurpose = Extract<
   Doc<"messages">["purpose"],
@@ -63,6 +65,7 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
   if (applicant.redactedAt || application.redactedAt) return "This applicant's details were removed.";
   if (application.stage === "withdrawn") return "The applicant withdrew.";
   if (application.stage === "closed" && purpose !== "application_decline") return "The application is closed.";
+  if (purpose === "hiring_offer") return offerProblem(ctx, application);
   if (purpose === "application_invitation" || purpose === "application_follow_up") {
     if (application.submittedAt) return "The application was already submitted.";
     const need = application.needId ? await ctx.db.get(application.needId) : null;
@@ -81,6 +84,22 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
     if (application.followUpsSent + (application.remindersSkipped ?? 0) >= limit) return application.remindersSkipped ? "Every reminder allowed has been sent or skipped." : "The most reminders allowed have been sent.";
   }
   return null;
+}
+
+/**
+ * An offer sent under the role's standing permission goes only while that permission still holds, exactly as given
+ * (lib/recruiter/match/policy.ts): asked when it is planned and again as it leaves. A person's own offer was approved by
+ * that person, and is checked where they approved it (offers.ts).
+ */
+async function offerProblem(ctx: QueryCtx | MutationCtx, application: Doc<"applications">): Promise<string | null> {
+  const offer = await liveOffer(ctx, application);
+  if (!offer?.policy) return null;
+  const policy = await ctx.db.get(offer.policy.policyId);
+  const company = await ctx.db.get(application.companyId);
+  const need = await ctx.db.get(offer.needId);
+  if (offer.status !== "sent" || !policy || !company || !need) return "The offer is no longer open.";
+  if (offer.expiresAt !== undefined && Date.now() >= offer.expiresAt) return "The offer's last day passed before it went.";
+  return (await policyProblem(ctx, company, need, policy, "deliver", Date.now()))?.words ?? null;
 }
 
 function emailProblem(application: Doc<"applications">, settings: RecruiterSettings, managedReplies: boolean): string | null {

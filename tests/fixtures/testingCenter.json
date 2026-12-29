@@ -73,7 +73,7 @@
        "state": "passed"
       }
      ],
-     "startedAt": 1797987582443,
+     "startedAt": 1798580942965,
      "status": "passed"
     },
     "proves": "A booking, delivered twice and then moved, is one prospect with one current call and its first campaign."
@@ -149,7 +149,7 @@
        "state": "not_reached"
       }
      ],
-     "startedAt": 1797987582466,
+     "startedAt": 1798580942988,
      "status": "blocked"
     },
     "proves": "The same event never starts a second run, and a new event about the same record joins the run already working on it."
@@ -224,7 +224,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1797987582457,
+     "startedAt": 1798580942981,
      "status": "passed"
     },
     "proves": "While the model fails for run after run, new work stays with the built-in workflow and no run is started."
@@ -300,7 +300,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1797987582460,
+     "startedAt": 1798580942983,
      "status": "passed"
     },
     "proves": "The Owner's stop holds the agent and the workflow alike."
@@ -378,7 +378,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1797987582462,
+     "startedAt": 1798580942984,
      "status": "passed"
     },
     "proves": "A STOP to one company refuses that company's texts, and says nothing about another company with the same number on file."
@@ -453,7 +453,7 @@
        "state": "not_applicable"
       }
      ],
-     "startedAt": 1797987582464,
+     "startedAt": 1798580942987,
      "status": "passed"
     },
     "proves": "A held text past its time is never sent late."
@@ -462,7 +462,7 @@
   "complete": true,
   "environment": "non_production",
   "modelReady": true,
-  "now": 1797987582471,
+  "now": 1798580942993,
   "rows": [
    {
     "area": "agent",
@@ -505,7 +505,10 @@
     "tests": [
      "convex/dispatch.test.ts",
      "convex/dispatchFlow.test.ts",
-     "convex/linkAudit.test.ts"
+     "convex/dispatchHandover.test.ts",
+     "convex/linkAudit.test.ts",
+     "convex/reliabilityBusinessJourney.test.ts",
+     "convex/reliabilityMixedLoad.test.ts"
     ],
     "trigger": "Events: job.created, assignment.cancelled, assignment.no_show_suspected; agent chat and Company Chat; its built-in workflows"
    },
@@ -524,10 +527,12 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/dispatchHandover.test.ts",
      "convex/linkAudit.test.ts",
      "convex/notifications.test.ts",
-     "convex/workflows.test.ts",
-     "convex/workflowsRuntimeOwnership.test.ts"
+     "convex/reliabilityDispatch.test.ts",
+     "convex/reliabilityMixedLoad.test.ts",
+     "convex/reliabilitySuspended.test.ts"
     ],
     "trigger": "Events: job.created, assignment.cancelled, assignment.no_show_suspected; agent chat and Company Chat; its built-in workflows"
    },
@@ -560,13 +565,16 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "dispatch.declare_no_show",
     "label": "Declare a no-show once the contact steps have run",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "dispatch",
     "planned": null,
     "provider": "None: a record in Selestial",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
-    "tests": [],
+    "tests": [
+     "convex/dispatchArrival.test.ts",
+     "convex/dispatchReadiness.test.ts"
+    ],
     "trigger": "Events: job.created, assignment.cancelled, assignment.no_show_suspected; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -607,8 +615,8 @@
      "convex/agents/noLimits.test.ts",
      "convex/authority.test.ts",
      "convex/controls.test.ts",
-     "convex/isolation.test.ts",
-     "convex/linkAudit.test.ts"
+     "convex/dispatchArrival.test.ts",
+     "convex/dispatchPlaybook.test.ts"
     ],
     "trigger": "Events: job.created, assignment.cancelled, assignment.no_show_suspected; agent chat and Company Chat; its built-in workflows"
    },
@@ -619,7 +627,7 @@
     "failedAt": null,
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "dispatch.act_on_cleaner_reply",
-    "label": "Act on a cleaner's text: running late, can't come, or declining an offer",
+    "label": "Act on a cleaner's text: on the way, still coming, running late, can't come, or declining an offer",
     "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "dispatch",
     "planned": null,
@@ -776,9 +784,12 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/agentVoice.test.ts",
+     "convex/customerTexts.test.ts",
+     "convex/deskPreview.test.ts",
+     "convex/earnedTrust.test.ts",
      "convex/intelligence/detectors.test.ts",
-     "convex/presenterSales.test.ts",
-     "convex/recordOnly.test.ts"
+     "convex/notifications.test.ts"
     ],
     "trigger": "Events: opportunity.created, opportunity.reply_received; a daily check; agent chat and Company Chat; its built-in workflows"
    },
@@ -801,7 +812,8 @@
      "convex/controls.test.ts",
      "convex/intelligence/improvement.test.ts",
      "convex/intelligence/intelligence.test.ts",
-     "convex/workflowsRuntimeOwnership.test.ts"
+     "convex/notifications.test.ts",
+     "convex/objectivesCompose.test.ts"
     ],
     "trigger": "Events: opportunity.created, opportunity.reply_received; a daily check; agent chat and Company Chat; its built-in workflows"
    },
@@ -822,6 +834,7 @@
     "tests": [
      "convex/authority.test.ts",
      "convex/controls.test.ts",
+     "convex/objectivesCompose.test.ts",
      "convex/objectivesRevenue.test.ts"
     ],
     "trigger": "Events: opportunity.created, opportunity.reply_received; a daily check; agent chat and Company Chat; its built-in workflows"
@@ -840,7 +853,9 @@
     "provider": "None: a record in Selestial",
     "result": "planned",
     "success": "A logged step and the record it changed",
-    "tests": [],
+    "tests": [
+     "convex/lib/controls/resolve.test.ts"
+    ],
     "trigger": "Events: opportunity.created, opportunity.reply_received; a daily check; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -851,13 +866,15 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "sales.confirm_booking",
     "label": "Book an accepted quote: hold the time and send the customer the booking steps",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "sales",
     "planned": null,
     "provider": "Telnyx, Quo, Resend or a connected inbox; The company's published prices",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
-    "tests": [],
+    "tests": [
+     "convex/reliabilityBooking.test.ts"
+    ],
     "trigger": "Events: opportunity.created, opportunity.reply_received; a daily check; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -920,6 +937,8 @@
     "tests": [
      "convex/presenterRetention.test.ts",
      "convex/recordOnly.test.ts",
+     "convex/reliabilityAgents.test.ts",
+     "convex/reliabilityBusinessJourney.test.ts",
      "convex/retentionAgent.test.ts",
      "convex/workflowRunsAgents.test.ts"
     ],
@@ -940,8 +959,10 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/objectivesCompose.test.ts",
      "convex/objectivesTeam.test.ts",
-     "convex/retentionAgent.test.ts"
+     "convex/retentionAgent.test.ts",
+     "convex/retentionComplaintHold.test.ts"
     ],
     "trigger": "Events: retention_signal.raised, retention_feedback.received, payment.failed; a daily check; agent chat and Company Chat; its built-in workflows"
    },
@@ -960,7 +981,8 @@
     "result": "planned",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
-     "convex/controls.test.ts"
+     "convex/controls.test.ts",
+     "convex/earnedTrust.test.ts"
     ],
     "trigger": "Events: retention_signal.raised, retention_feedback.received, payment.failed; a daily check; agent chat and Company Chat; its built-in workflows"
    },
@@ -1041,6 +1063,7 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/agents/collabSafety.test.ts",
      "convex/agents/executionSafety.test.ts",
      "convex/agents/runtime/stepWords.test.ts",
      "convex/lib/evals/level2.test.ts",
@@ -1284,10 +1307,12 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/agentVoice.test.ts",
      "convex/authority.test.ts",
      "convex/careScreens.test.ts",
      "convex/clientTriage.test.ts",
-     "convex/objectivesService.test.ts"
+     "convex/objectivesService.test.ts",
+     "convex/reliabilityAgents.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
@@ -1349,6 +1374,7 @@
     "success": "A logged step, then the message's own delivery report",
     "tests": [
      "convex/authority.test.ts",
+     "convex/retentionComplaintHold.test.ts",
      "convex/workflowsRuntimeOwnership.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
@@ -1368,11 +1394,12 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/earnedTrust.test.ts",
+     "convex/notifications.test.ts",
+     "convex/reliabilityAgents.test.ts",
      "convex/workflowRunsAgents.test.ts",
      "convex/workflowRunsCover.test.ts",
-     "convex/workflowsCare.test.ts",
-     "convex/workflowsHoldStop.test.ts",
-     "convex/workflowsRuntimeOwnership.test.ts"
+     "convex/workflowsCare.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
@@ -1434,7 +1461,7 @@
      "convex/clientTriage.test.ts",
      "convex/jobberInvites.test.ts",
      "convex/presenterCare.test.ts",
-     "convex/retentionAgent.test.ts"
+     "convex/reliabilityAgents.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
@@ -1454,6 +1481,7 @@
     "success": "A logged step, then the message's own delivery report",
     "tests": [
      "convex/clientCare.test.ts",
+     "convex/reliabilityCareReplies.test.ts",
      "convex/reviewSalesCare.test.ts"
     ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
@@ -1486,13 +1514,15 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "care.add_extra",
     "label": "Add a published extra to an upcoming visit at its current price, once the client accepts it",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "customer-care",
     "planned": null,
     "provider": "Telnyx, Quo, Resend or a connected inbox",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
-    "tests": [],
+    "tests": [
+     "convex/reliabilityCareReplies.test.ts"
+    ],
     "trigger": "Events: care_request.opened, care_request.needs_attention; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -1587,7 +1617,8 @@
     "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
     "tests": [
-     "convex/marketingBoundaries.test.ts"
+     "convex/marketingBoundaries.test.ts",
+     "convex/objectivesCompose.test.ts"
     ],
     "trigger": "agent chat and Company Chat; its built-in workflows"
    },
@@ -1626,7 +1657,6 @@
     "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
     "tests": [
-     "convex/lib/controls/enforced.test.ts",
      "convex/marketingBoundaries.test.ts"
     ],
     "trigger": "agent chat and Company Chat; its built-in workflows"
@@ -1685,8 +1715,12 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/lib/controls/resolve.test.ts",
      "convex/marketingBoundaries.test.ts",
-     "convex/marketingExecution.test.ts"
+     "convex/marketingExecution.test.ts",
+     "convex/objectivesAcquire.test.ts",
+     "convex/objectivesCompose.test.ts",
+     "convex/objectivesOrder.test.ts"
     ],
     "trigger": "agent chat and Company Chat; its built-in workflows"
    },
@@ -1705,8 +1739,12 @@
     "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
     "tests": [
+     "convex/lib/controls/resolve.test.ts",
      "convex/marketingBoundaries.test.ts",
-     "convex/marketingExecution.test.ts"
+     "convex/marketingExecution.test.ts",
+     "convex/objectivesAcquire.test.ts",
+     "convex/objectivesCompose.test.ts",
+     "convex/objectivesOrder.test.ts"
     ],
     "trigger": "agent chat and Company Chat; its built-in workflows"
    },
@@ -1725,6 +1763,7 @@
     "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
     "tests": [
+     "convex/lib/controls/resolve.test.ts",
      "convex/marketingBoundaries.test.ts",
      "convex/marketingExecution.test.ts"
     ],
@@ -1745,6 +1784,7 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/lib/controls/resolve.test.ts",
      "convex/marketingBoundaries.test.ts",
      "convex/marketingExecution.test.ts"
     ],
@@ -1798,13 +1838,16 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "prospector.research_accounts",
     "label": "Find and research commercial businesses in your service area for the industries you chose (uses credits within your Prospector limit)",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "prospector",
     "planned": null,
     "provider": "None: a record in Selestial",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
-    "tests": [],
+    "tests": [
+     "convex/lib/controls/resolve.test.ts",
+     "convex/objectivesCompose.test.ts"
+    ],
     "trigger": "agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -1839,8 +1882,10 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/lib/controls/resolve.test.ts",
      "convex/prospector.test.ts",
      "convex/prospectorCampaigns.test.ts",
+     "convex/providerReadiness.test.ts",
      "convex/reviewProspectorSending.test.ts"
     ],
     "trigger": "agent chat and Company Chat; its built-in workflows"
@@ -1927,13 +1972,15 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "sales.app_action",
     "label": "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "sales",
     "planned": null,
     "provider": "None: a record in Selestial",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
-    "tests": [],
+    "tests": [
+     "convex/agents/collabRecovery.test.ts"
+    ],
     "trigger": "Events: opportunity.created, opportunity.reply_received; a daily check; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -1944,13 +1991,16 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "dispatch.app_action",
     "label": "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "dispatch",
     "planned": null,
     "provider": "None: a record in Selestial",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
-    "tests": [],
+    "tests": [
+     "convex/agents/collabRecovery.test.ts",
+     "convex/standingGrants.test.ts"
+    ],
     "trigger": "Events: job.created, assignment.cancelled, assignment.no_show_suspected; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -2019,7 +2069,8 @@
     "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
     "tests": [
-     "convex/marketingBoundaries.test.ts"
+     "convex/marketingBoundaries.test.ts",
+     "convex/workflowRunsAskAgent.test.ts"
     ],
     "trigger": "agent chat and Company Chat; its built-in workflows"
    },
@@ -2120,13 +2171,16 @@
     "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
     "key": "recruiter.acknowledge_and_collect",
     "label": "Acknowledge, answer questions, request missing details",
-    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "next": "No use recorded in this window. Try it on the sandbox.",
     "owner": "recruiter",
     "planned": null,
     "provider": "Resend or a connected inbox",
-    "result": "no_activity",
+    "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
-    "tests": [],
+    "tests": [
+     "convex/hiringPath.test.ts",
+     "convex/screeningTools.test.ts"
+    ],
     "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
    },
    {
@@ -2202,7 +2256,9 @@
     "result": "automated_tests_only",
     "success": "A logged step and the record it changed",
     "tests": [
-     "convex/agents/recruiterRecords.test.ts"
+     "convex/agents/recruiterRecords.test.ts",
+     "convex/reliabilityAgents.test.ts",
+     "convex/screeningTools.test.ts"
     ],
     "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
    },
@@ -2221,12 +2277,12 @@
     "result": "automated_tests_only",
     "success": "A logged step, then the message's own delivery report",
     "tests": [
+     "convex/agentVoice.test.ts",
      "convex/agents/api.test.ts",
      "convex/agents/recruiterRecords.test.ts",
      "convex/controls.test.ts",
      "convex/intelligence/intelligence.test.ts",
-     "convex/recordOnly.test.ts",
-     "convex/recruiterFindings.test.ts"
+     "convex/recordOnly.test.ts"
     ],
     "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
    },
@@ -2248,9 +2304,9 @@
      "convex/intelligence/intelligence.test.ts",
      "convex/recruiterInvite.test.ts",
      "convex/recruiterPolicy.test.ts",
+     "convex/reliabilityHiring.test.ts",
      "convex/workflowRuns.test.ts",
-     "convex/workflowsApplicationReminders.test.ts",
-     "convex/workflowsRuntimeOwnership.test.ts"
+     "convex/workflowsApplicationReminders.test.ts"
     ],
     "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
    },
@@ -2333,10 +2389,65 @@
     "tests": [
      "convex/approvalsBulk.test.ts",
      "convex/authority.test.ts",
+     "convex/earnedTrust.test.ts",
      "convex/objectives.test.ts",
      "convex/presenterRecruiter.test.ts",
-     "convex/recruiterHiring.test.ts",
-     "convex/recruiterSetup.test.ts"
+     "convex/recruiterHiring.test.ts"
+    ],
+    "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
+   },
+   {
+    "area": "agent",
+    "eligibility": "Plan, credits, not paused, the Owner's level; Resend or a connected inbox; Selestial's signed links",
+    "executedAt": null,
+    "failedAt": null,
+    "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
+    "key": "recruiter.send_standing_offer",
+    "label": "Send the offer you approved for a role to an applicant who meets every requirement, on a role whose hiring path you approved",
+    "next": "No use recorded in this window. Try it on the sandbox.",
+    "owner": "recruiter",
+    "planned": null,
+    "provider": "Resend or a connected inbox; Selestial's signed links",
+    "result": "automated_tests_only",
+    "success": "A logged step, then the message's own delivery report",
+    "tests": [
+     "convex/hiringPath.test.ts"
+    ],
+    "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
+   },
+   {
+    "area": "agent",
+    "eligibility": "Plan, credits, not paused, the Owner's level; Resend or a connected inbox; Selestial's signed links",
+    "executedAt": null,
+    "failedAt": null,
+    "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
+    "key": "recruiter.send_standing_agreement",
+    "label": "Prepare and send the working agreement you approved and signed ahead for a role, and add your signature once the new cleaner has signed",
+    "next": "Nothing proves it yet: no test names it and no use is recorded.",
+    "owner": "recruiter",
+    "planned": null,
+    "provider": "Resend or a connected inbox; Selestial's signed links",
+    "result": "no_activity",
+    "success": "A logged step, then the message's own delivery report",
+    "tests": [],
+    "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
+   },
+   {
+    "area": "agent",
+    "eligibility": "Plan, credits, not paused, the Owner's level",
+    "executedAt": null,
+    "failedAt": null,
+    "failure": "Refused with a reason, or held for approval; a failed step keeps nothing it started",
+    "key": "recruiter.activate_worker",
+    "label": "Make a new cleaner active once every check needed for work is done, on a role whose hiring path you approved",
+    "next": "No use recorded in this window. Try it on the sandbox.",
+    "owner": "recruiter",
+    "planned": null,
+    "provider": "None: a record in Selestial",
+    "result": "automated_tests_only",
+    "success": "A logged step and the record it changed",
+    "tests": [
+     "convex/hiringPath.test.ts"
     ],
     "trigger": "Events: application.received, application.reply_answered; agent chat and Company Chat; its built-in workflows"
    },
@@ -2819,12 +2930,12 @@
     "fix": "Finish or wait for the carrier registration under Texting.",
     "kind": "registration",
     "label": "Texting registration",
-    "oldestAt": 1797037182442,
+    "oldestAt": 1797630542964,
     "tooOld": 1,
     "who": "The Owner, then the carriers"
    }
   ],
-  "now": 1797987582485,
+  "now": 1798580943010,
   "total": 1
  }
 }

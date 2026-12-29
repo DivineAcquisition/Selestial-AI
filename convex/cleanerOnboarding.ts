@@ -126,6 +126,8 @@ export const view = portalQuery({
           canSign: g.facts.agreementToSign,
           signedAt: a.signer?.signature?.at ?? null,
           typedName: a.signer?.signature?.typedName ?? null,
+          /** The company's Owner approved these words and signed them ahead: said before the worker signs, not after. */
+          signedAhead: a.agreement.standing !== undefined && a.agreement.workflow !== "signed",
           others: a.request ? a.request.signers.filter((s) => s.email !== a.signer?.signerEmail).map((s) => ({ name: s.name, role: s.role, signed: s.status === "signed" })) : [],
           expiresAt: a.request?.expiresAt ?? null,
           consent: CONSENT,
@@ -255,7 +257,8 @@ export const signedCopy = portalQuery({
       complete: a.agreement.workflow === "signed",
       signatures: a.request.signers.map((s) => {
         const sig = links.find((row) => row.signerEmail === s.email)?.signature;
-        return { name: s.name, role: s.role, typedName: sig?.typedName ?? null, at: sig?.at ?? s.signedAt ?? null };
+        /** `ahead`: when the company's Owner approved these words and typed that name, before it was added here. */
+        return { name: s.name, role: s.role, typedName: sig?.typedName ?? null, at: sig?.at ?? s.signedAt ?? null, ahead: sig?.standing?.approvedAt ?? null };
       }),
     };
   },

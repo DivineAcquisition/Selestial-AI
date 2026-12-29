@@ -71,8 +71,9 @@ Actions: `addManually`, `resolveContact`, `assignRole`, `takeOver`, `handBack`, 
 Each submitted application with its latest screening: per criterion the outcome (meets, does not meet,
 needs clarification, not applicable), the answer quoted as evidence, its source and whether it is a
 fixed requirement; missing information; contradictions; the summary (experience, availability, met,
-concerns, suggested next step); and the recommendation (advance, clarify, review requirement). There
-is no score.
+concerns, suggested next step); and the recommendation (advance, clarify, review requirement). This
+reading carries no score. A role whose Owner approved screening rules also shows its result beside it
+([15-screening-and-hiring-path.md](15-screening-and-hiring-path.md)); a role without them never does.
 
 Actions: `applications.decide` (interview, hold, offer, reject with reason), `rescreen`, `askApplicant`.
 

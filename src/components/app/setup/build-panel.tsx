@@ -199,7 +199,7 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
 
 /** What stays with the owner. Fixed by the agents' own rules, not by setup, so it is said the same way every time. */
 const STAYS_WITH_YOU: Record<string, string[]> = {
-  recruiter: ["Who moves forward, and every offer or decline, is decided by a person.", "Messages to applicants follow Recruiter's permissions; setup changes none of them."],
+  recruiter: ["Who moves forward, and every offer or decline, is decided by a person until you hand a step over for a role.", "Messages to applicants follow Recruiter's permissions; setup changes none of them."],
   default: ["Anything that reaches a customer or cleaner still follows each agent's permissions and approvals.", "Setup publishes, prices and sends nothing, and turns on no paid feature."],
 };
 

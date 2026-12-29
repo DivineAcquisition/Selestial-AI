@@ -35,6 +35,7 @@ import { optionalEmail, optionalText, tags, text } from "./lib/text";
 import { localParts } from "./lib/availability";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
 import { syncHandoffRequirement } from "./lib/cleaners/handoff";
+import { onboardingMoved } from "./lib/recruiter/match/route";
 import { cleanerTextWording } from "./lib/texting/wording";
 
 type Ctx = (QueryCtx | MutationCtx) & PortalAccess;
@@ -344,6 +345,8 @@ export const setAvailability = portalMutation({
     if (args.areas !== undefined) patch.serviceAreas = tags(args.areas, "Service areas", 50).map((code) => code.toUpperCase());
     await ctx.db.patch(cleaner._id, patch);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.availability_set", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { windows: args.windows.length, from: "portal" } });
+    // Their hours can be the last thing a new hire's path was waiting for.
+    await onboardingMoved(ctx, cleaner);
     const impact = await impactOf(ctx, cleaner);
     await tellOffice(ctx, cleaner, impact, { title: "changed their hours around accepted work", did: "changed their weekly hours", key: `cleaners.hours_changed:${cleaner._id}:${Date.now()}` });
     return { impact };

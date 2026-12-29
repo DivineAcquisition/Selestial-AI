@@ -14,11 +14,14 @@ import { askPerson, isActive, setStage, SYSTEM } from "./applications";
 import { reminderPinFor } from "./reminderRule";
 import { DAY } from "./settings";
 import { afterFindingMessage } from "./findings";
+import { lookAgain } from "./match/route";
 
 /** `accepted`: the provider took it. `delivered`: a later report that it arrived. `failed`: it did not go, or nobody knows. */
 export async function afterApplicantMessage(ctx: MutationCtx, message: Doc<"messages">, event: "accepted" | "delivered" | "failed"): Promise<void> {
   // The finding that sent it shows what became of it: accepted, delivered, or a failure to look at.
   await afterFindingMessage(ctx, message, event);
+  // Whether an offer went, arrived or failed is what the hiring path waits on.
+  if (message.purpose === "hiring_offer" && message.applicationId) await lookAgain(ctx, message.applicationId);
   if (!message.applicationId || event === "delivered") return;
   const application = await ctx.db.get(message.applicationId);
   if (!application || !isActive(application)) return;

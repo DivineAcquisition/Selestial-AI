@@ -280,7 +280,7 @@ export const CONTROL = {
   /** Each is a control the product has (permissionCatalog.ts ceilings, sales discount band, messaging monthly limit, Retention's per-action and per-day limits). */
   points: [
     { title: "Your standards", body: "Prices, service areas, cleaner requirements and the rules for customer changes." },
-    { title: "Your approval rules", body: "Off, propose for approval, act and tell you, or act. Hiring offers always wait for you." },
+    { title: "Your approval rules", body: "Off, propose for approval, act and tell you, or act. No hiring offer goes out that you haven’t approved." },
     { title: "Your spending limits", body: "Discount bands, a monthly messaging limit, and limits on what Retention may offer." },
     { title: "Your decisions on exceptions", body: "Anything outside your rules comes to you with the reason and what has already been done." },
   ],

@@ -88,6 +88,9 @@ class Catch extends Component<{ children: React.ReactNode; at: string }, { error
 const LiveBooking = lazy(async () => ({ default: (await import("@/components/booking/live")).LiveBooking }));
 const RoleApplyPage = lazy(async () => ({ default: (await import("@/components/applicant/public-apply")).RoleApplyPage }));
 const ApplyPage = lazy(async () => ({ default: (await import("@/components/applicant/apply-page")).ApplyPage }));
+const PortalPage = lazy(async () => ({ default: (await import("@/components/cleaner/portal-page")).PortalPage }));
+const ClarifyPage = lazy(async () => ({ default: (await import("@/components/applicant/clarify-page")).ClarifyPage }));
+const HiringOfferPage = lazy(async () => ({ default: (await import("@/components/applicant/hiring-offer-page")).HiringOfferPage }));
 const JobPage = lazy(async () => ({ default: (await import("@/components/cleaner/job-page")).JobPage }));
 const FocusPage = lazy(async () => ({ default: (await import("@/components/cleaner/job-page")).FocusPage }));
 const CarePage = lazy(async () => ({ default: (await import("@/components/public/care-page")).CarePage }));
@@ -103,6 +106,9 @@ function outside(pathname: string): React.ReactNode {
   if (kind === "b" && second) return <LiveBooking handle={first} slug={second} />;
   if (kind === "apply" && second) return <RoleApplyPage handle={first} slug={second} />;
   if (kind === "c" && first === "apply" && second) return <ApplyPage token={second} />;
+  if (kind === "c" && first === "clarify" && second) return <ClarifyPage token={second} />;
+  if (kind === "c" && first === "portal" && second) return <PortalPage token={second} />;
+  if (kind === "c" && first === "hiring-offer" && second) return <HiringOfferPage token={second} />;
   if (kind === "c" && first === "job" && second) return <JobPage token={second} view={third === "photos" || third === "delay" ? third : "job"} />;
   if (kind === "c" && (first === "checklist" || first === "photos") && second) return <FocusPage token={second} />;
   if (kind === "c" && first === "care" && second) return <CarePage token={second} />;

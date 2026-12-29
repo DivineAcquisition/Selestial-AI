@@ -73,6 +73,11 @@ export function ruleFor(action: string, company: Doc<"companies">): Rule | null 
       const r = recruiter();
       return { words: `${r.interviewMinutes}-minute interviews from your open times; a reminder ${r.interviewReminderHours} hours before.`, href: AGENT_PLAYBOOK.recruiter };
     }
+    case "recruiter.send_standing_agreement":
+      return { words: "Only for roles whose agreement you signed ahead, in the exact words you read. With none signed ahead, this does nothing.", href: AGENT_PLAYBOOK.recruiter };
+    case "recruiter.send_standing_offer":
+    case "recruiter.activate_worker":
+      return { words: "Only on roles whose hiring path you approved, exactly as you approved it. With none approved, this does nothing.", href: AGENT_PLAYBOOK.recruiter };
     case "recruiter.decline_fixed_requirement":
       return { words: "Only requirements you marked fixed on a published role. Anything else is a person's decision.", href: AGENT_PLAYBOOK.recruiter };
     default:

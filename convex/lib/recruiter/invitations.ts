@@ -10,6 +10,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { syncSearch } from "./match/search";
 import { authorityFor } from "../authority";
 import type { CarriedOut } from "../dispatch/workflow";
 import { workflowHeld } from "../dispatch/coverRule";
@@ -150,6 +151,8 @@ export async function sendInvitation(
 
 /** Does the one next thing for an application that has not been invited yet. Safe to run again at any time. */
 export async function routeApplication(ctx: MutationCtx, applicationId: Id<"applications">): Promise<void> {
+  // Every way an application is made or matched to a role ends here, so its search copy is made here too.
+  await syncSearch(ctx, applicationId);
   const found = await load(ctx, applicationId);
   if (!found) return;
   const { applicant, company, need } = found;

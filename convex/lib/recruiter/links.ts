@@ -13,10 +13,12 @@ import { recordEvent, type Actor } from "../events";
 export const APPLY_ACTIONS = ["save", "upload", "submit", "withdraw"] as const;
 export const INTERVIEW_ACTIONS = ["pick_time", "cancel_time", "withdraw"] as const;
 export const HIRING_OFFER_ACTIONS = ["accept_offer", "decline_offer"] as const;
-export type ApplicantAction = (typeof APPLY_ACTIONS)[number] | (typeof INTERVIEW_ACTIONS)[number] | (typeof HIRING_OFFER_ACTIONS)[number];
+/** A follow-up question on the applicant's own link: it answers what it asks and nothing else (lib/recruiter/match/clarify.ts). */
+export const CLARIFY_ACTIONS = ["answer"] as const;
+export type ApplicantAction = (typeof CLARIFY_ACTIONS)[number] | (typeof APPLY_ACTIONS)[number] | (typeof INTERVIEW_ACTIONS)[number] | (typeof HIRING_OFFER_ACTIONS)[number];
 export type ApplicantLinkPurpose = Doc<"applicantLinks">["purpose"];
 
-const ACTIONS: Record<ApplicantLinkPurpose, readonly ApplicantAction[]> = { apply: APPLY_ACTIONS, interview: INTERVIEW_ACTIONS, "hiring-offer": HIRING_OFFER_ACTIONS };
+const ACTIONS: Record<ApplicantLinkPurpose, readonly ApplicantAction[]> = { apply: APPLY_ACTIONS, interview: INTERVIEW_ACTIONS, "hiring-offer": HIRING_OFFER_ACTIONS, clarify: CLARIFY_ACTIONS };
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
@@ -63,11 +65,13 @@ export async function liveApplicantLink(ctx: QueryCtx | MutationCtx, application
 }
 
 /** Issues a link, or returns the one of this kind that still works. Null when the deployment has no link secret. */
-export async function issueApplicantLink(ctx: MutationCtx, input: { application: Doc<"applications">; purpose: ApplicantLinkPurpose; expiresAt: number; actor: Actor }): Promise<Doc<"applicantLinks"> | null> {
+export async function issueApplicantLink(ctx: MutationCtx, input: { application: Doc<"applications">; purpose: ApplicantLinkPurpose; expiresAt: number; actor: Actor; asks?: string[] }): Promise<Doc<"applicantLinks"> | null> {
   if (!linksConfigured()) return null;
   const { application, purpose } = input;
   const live = await liveApplicantLink(ctx, application, purpose);
-  if (live) return live;
+  // A follow-up link asks what is missing now, not what was missing when an earlier one went.
+  if (live && purpose === "clarify" && input.asks && JSON.stringify(live.asks) !== JSON.stringify(input.asks)) await ctx.db.patch(live._id, { asks: input.asks, expiresAt: Math.max(live.expiresAt, input.expiresAt) });
+  if (live) return (await ctx.db.get(live._id))!;
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   const linkId = await ctx.db.insert("applicantLinks", {
@@ -77,6 +81,7 @@ export async function issueApplicantLink(ctx: MutationCtx, input: { application:
     applicationId: application._id,
     applicantId: application.applicantId,
     allowed: [...ACTIONS[purpose]],
+    ...(input.asks ? { asks: input.asks } : {}),
     expiresAt: input.expiresAt,
     issuedAt: Date.now(),
   });
