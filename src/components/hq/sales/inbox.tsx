@@ -61,6 +61,7 @@ function Bubble({ m, canSend }: { m: Message; canSend: boolean }) {
   return (
     <li className={cn("flex", inbound ? "justify-start" : "justify-end")}>
       <div className={cn("grid max-w-[85%] gap-1 rounded-2xl px-3.5 py-2.5 text-sm sm:max-w-[70%]", inbound ? "rounded-bl-md border border-border bg-card" : m.author === "staff" ? "rounded-br-md bg-brand-500 text-white" : "rounded-br-md border border-brand-500/30 bg-brand-soft text-[#1b0e45] dark:bg-brand-950 dark:text-brand-50")}>
+        {m.other ? <p className="text-xs font-medium text-muted-foreground">From {m.other}. A reply here goes to the main contact, not to them.</p> : null}
         {m.subject ? <p className="text-xs font-semibold">{m.subject}</p> : null}
         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
         {m.attachments.length ? (

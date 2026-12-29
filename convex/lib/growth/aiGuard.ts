@@ -13,47 +13,74 @@
  * the checks below run on what came in and, again, on what the model wrote, so an instruction smuggled into a
  * message can't produce a forbidden reply.
  */
+import { asksToStopEmail, straightQuotes } from "../text";
+
 export type Escalation = { key: "pricing" | "contract" | "unsupported" | "migration" | "dates" | "complaints" | "sensitive" | "opt_out"; why: string };
 
+// A stem ends in \w*: "migrat" on its own is never a whole word, so "migrate" would slip through.
 const INBOUND: { key: Escalation["key"]; match: RegExp; why: string }[] = [
-  { key: "opt_out", match: /\b(stop|unsubscribe|remove me|opt.?out|don'?t (contact|text|email) me)\b/i, why: "They asked not to be contacted" },
-  { key: "pricing", match: /\b(discount|cheaper|lower price|deal|coupon|promo|custom (price|pricing|plan)|negotiat|match (the|their) price|too expensive|price break|waive)\b/i, why: "Asks for a discount or custom pricing" },
-  { key: "contract", match: /\b(contract|terms and conditions|sla|liabilit|indemn|refund guarantee|cancel(lation)? (terms|fee)|lock.?in|commit(ment)? in writing|msa|nda)\b/i, why: "Asks about a contractual commitment" },
-  { key: "migration", match: /\b(migrat|import (all|every|my)|move (all|every|my) (data|customers|clients|history)|transfer (my|all) data|bring over)\b/i, why: "Asks what will be migrated" },
-  { key: "dates", match: /\b(by (monday|tuesday|wednesday|thursday|friday|next week|end of)|go.?live (date|by)|when will (it|we) be (live|ready|set up)|launch date|deadline)\b/i, why: "Asks for an implementation date" },
-  { key: "complaints", match: /\b(complain|angry|upset|frustrat|terrible|scam|lawyer|legal action|report you|bbb|ripped off|unacceptable|disappointed)\b/i, why: "A complaint or a sensitive message" },
-  { key: "sensitive", match: /\b(ssn|social security|password|bank account|routing number|credit card number|medical|diagnos)\b/i, why: "Contains sensitive personal information" },
+  { key: "opt_out", match: /\b(stop|unsubscribe|remove (me|us)|opt(ed|ing)?.?out|(don't|do not|never) (contact|text|e-?mail|call|message) (me|us))\b/i, why: "They asked not to be contacted" },
+  { key: "pricing", match: /\b(discount\w*|cheaper|lower (the |your )?price|deals?|coupons?|promos?|promotions?|custom (prices?|pricing|plans?)|negotia\w*|match (the|their) price|too expensive|price break|waiv\w*)\b/i, why: "Asks for a discount or custom pricing" },
+  { key: "contract", match: /\b(contracts?|contractual\w*|terms and conditions|slas?|liab\w*|indemn\w*|refund guarantee|cancel(lation)? (terms|fees?)|lock(ed)?.?in|commit(ment)? in writing|msa|ndas?)\b/i, why: "Asks about a contractual commitment" },
+  { key: "migration", match: /\b(migrat\w*|import(ing)? (all|every|my|our)|(move|transfer) (all|every|my|our)( of)?( my| our)? (data|customers|clients|history|jobs|records)|bring(ing)? over)\b/i, why: "Asks what will be migrated" },
+  { key: "dates", match: /\b(by (monday|tuesday|wednesday|thursday|friday|next week|next month|(the )?end of)|go.?live (date|by)|when (will|can|could) (it|we|i) be (live|ready|set up)|launch date|deadlines?)\b/i, why: "Asks for an implementation date" },
+  { key: "complaints", match: /\b(complain\w*|angry|upset|frustrat\w*|terribl[ey]|scam\w*|lawyers?|attorneys?|legal action|report you|bbb|ripped off|rip.?off|unacceptable|disappoint\w*)\b/i, why: "A complaint or a sensitive message" },
+  { key: "sensitive", match: /\b(ssn|social security|passwords?|bank accounts?|routing numbers?|credit card numbers?|medical|diagnos\w*)\b/i, why: "Contains sensitive personal information" },
 ];
 
 /** The escalations an inbound message calls for, in order of severity. Empty: AI may answer within its authority. */
 export function inboundEscalations(text: string): Escalation[] {
-  return INBOUND.filter((rule) => rule.match.test(text)).map(({ key, why }) => ({ key, why }));
+  const said = straightQuotes(text);
+  return INBOUND.filter((rule) => rule.match.test(said) || (rule.key === "opt_out" && asksToStopEmail(said))).map(({ key, why }) => ({ key, why }));
 }
 
 const OUTPUT: { rule: string; match: RegExp; why: string }[] = [
-  { rule: "no_money", match: /[$€£]\s?\d|\b\d+\s?(dollars|usd|bucks)\b|\b\d+\s?%|\bpercent\b|\bdiscount\b|\bfree (month|trial|setup)\b/i, why: "States a price, discount or percentage" },
-  { rule: "no_guarantee", match: /\bguarantee|\bpromise\b|\bwe will (have|get) you (live|set up)|\bROI\b|\bsave you\b|\bdouble your\b/i, why: "Makes a promise or a result claim" },
-  { rule: "no_dates", match: /\b(live|ready|set up|migrated|launched) (by|on|before) (monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|the|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d)/i, why: "Promises an implementation date" },
-  { rule: "no_contract", match: /\b(contract|we agree to|binding|liabilit|indemn)\b/i, why: "Makes a contractual statement" },
-  { rule: "no_migration_scope", match: /\bwe('ll| will) (migrate|import|move|bring over) (all|every|your entire)/i, why: "Commits to a migration scope" },
+  { rule: "no_money", match: /[$€£]\s?\d[\d,]*(?:\.\d+)?|(?:\b\d[\d,]*(?:\.\d+)?\s?)?\b(?:dollars|usd|bucks)\b|\b\d+(?:\.\d+)?\s?(?:%|percent\b)|\bpercent\b|\bdiscount\w*|\bfree (?:months?|trial|setup)\b/gi, why: "States a price, discount or percentage" },
+  { rule: "no_guarantee", match: /\bguarantee|\bpromis(?:e|es|ed)\b|\bwe will (have|get) you (live|set up)|\bROI\b|\bsave you\b|\bdouble your\b/gi, why: "Makes a promise or a result claim" },
+  { rule: "no_dates", match: /\b(live|ready|set up|migrated|launched) (by|on|before) (monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|the|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d)/gi, why: "Promises an implementation date" },
+  { rule: "no_contract", match: /\b(contracts?|contractual|we agree to|binding|liab\w*|indemn\w*)\b/gi, why: "Makes a contractual statement" },
+  { rule: "no_migration_scope", match: /\bwe('ll| will| can) (migrate|import|move|bring over) (all|every|your entire)/gi, why: "Commits to a migration scope" },
 ];
 
+/** A price, percentage or term as one comparable thing: "$1,200.00", "1200 dollars" and "$1200" are the same price. */
+function termOf(found: string): string {
+  const text = found.toLowerCase().replace(/,(?=\d{3}\b)/g, "").replace(/\s+/g, " ").trim();
+  const figure = text.match(/\d+(?:\.\d+)?/)?.[0];
+  if (!figure) return text.replace(/s$/, "");
+  return `${/%|percent/.test(text) ? "%" : /[€£]/.exec(text)?.[0] ?? "$"}${Number(figure)}`;
+}
+
+/** A link without what doesn't change where it goes: the scheme, "www.", and the case of the host. */
+function linkOf(url: string): string {
+  const bare = url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/[.,;:!?]+$/, "").replace(/\/+$/, "");
+  const slash = bare.search(/[/?#]/);
+  return slash < 0 ? bare.toLowerCase() : bare.slice(0, slash).toLowerCase() + bare.slice(slash);
+}
+
+// A phone makes a link of "calendly.com/name" too. An email address is not one.
+const LINK = /https?:\/\/[^\s)>"']+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:com|io|co|net|org|app|ai|dev|link|ly|page)\b(?:\/[^\s)>"']*)?/gi;
+
 /**
- * Checks a drafted reply. Prices and links are allowed only when they appear, word for word, in an approved
- * knowledge item: `approvedText` is that text, `approvedUrls` the approved links.
+ * Checks a drafted reply. Every price and link in it is checked, and allowed only when an approved knowledge item states
+ * that same price or link: `approvedText` is that text, `approvedUrls` the approved links.
  */
 export function checkDraft(draft: string, approved: { approvedText: string; approvedUrls: string[] }): { ok: boolean; problems: { rule: string; why: string }[] } {
   const problems: { rule: string; why: string }[] = [];
+  const said = straightQuotes(draft);
   for (const rule of OUTPUT) {
-    const found = draft.match(rule.match);
-    if (!found) continue;
-    // A price or term the approved knowledge states, word for word, may be repeated.
-    if ((rule.rule === "no_money" || rule.rule === "no_contract") && approved.approvedText.toLowerCase().includes(found[0].toLowerCase())) continue;
-    problems.push({ rule: rule.rule, why: rule.why });
+    // A price or term the approved knowledge states may be repeated: the whole figure, and each one in the reply.
+    const repeatable = rule.rule === "no_money" || rule.rule === "no_contract";
+    const allowed = new Set(repeatable ? [...straightQuotes(approved.approvedText).matchAll(rule.match)].map((found) => termOf(found[0])) : []);
+    if ([...said.matchAll(rule.match)].some((found) => !allowed.has(termOf(found[0])))) problems.push({ rule: rule.rule, why: rule.why });
   }
-  for (const url of draft.match(/https?:\/\/[^\s)>"']+/gi) ?? []) {
-    const clean = url.replace(/[.,;:!?]+$/, "");
-    if (!approved.approvedUrls.some((allowed) => clean === allowed || clean.startsWith(`${allowed.replace(/\/+$/, "")}/`) || clean.startsWith(`${allowed}?`))) problems.push({ rule: "approved_links", why: `Links to something not approved: ${clean.slice(0, 80)}` });
+  const urls = approved.approvedUrls.map(linkOf);
+  // Their own site named without a link, as an approved item names it.
+  const named = new Set([...approved.approvedText.matchAll(LINK)].map((found) => linkOf(found[0])));
+  for (const [url] of said.matchAll(LINK)) {
+    const clean = linkOf(url);
+    const bare = !/^https?:/i.test(url);
+    const ok = urls.some((allowed) => clean === allowed || clean.startsWith(`${allowed}/`) || clean.startsWith(`${allowed}?`) || (bare && clean === allowed.split(/[/?#]/)[0])) || (bare && named.has(clean));
+    if (!ok) problems.push({ rule: "approved_links", why: `Links to something not approved: ${clean.slice(0, 80)}` });
   }
   if (draft.length > 1200) problems.push({ rule: "length", why: "Too long for a conversational reply" });
   if (!draft.trim()) problems.push({ rule: "empty", why: "Nothing was written" });

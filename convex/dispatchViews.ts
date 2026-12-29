@@ -25,8 +25,9 @@ import { nextStepFor } from "./lib/dispatch/cadence";
 import { dispatchPolicy } from "./lib/dispatch/policy";
 import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
-import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
+import { coverKey, coverTasks, jobApprovals } from "./lib/dispatch/workflow";
 import { withoutPay } from "./lib/field/history";
+import { readOnce } from "./lib/readOnce";
 import { liveTaskByKey } from "./lib/taskState";
 import { fileGate, fileUrl, type FileGate } from "./lib/files/intake";
 
@@ -53,6 +54,15 @@ async function assignmentTexts(ctx: Ctx, assignmentId: Id<"assignments">) {
     .take(50);
 }
 
+/** The texts of everyone on a visit, by assignment: one read for the visit, however many are on it. */
+async function crewTexts(ctx: Ctx, job: Doc<"jobs">, crew: Id<"assignments">[]) {
+  const texts = new Map<string, Doc<"messages">[]>();
+  const all = crew.length > 1 ? await ctx.db.query("messages").withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id)).take(200) : null;
+  // A visit with more texts than that is read a cleaner at a time, so none of theirs is missed.
+  for (const id of crew) texts.set(id, all && all.length < 200 ? all.filter((row) => row.assignmentId === id).slice(0, 50) : await assignmentTexts(ctx, id));
+  return texts;
+}
+
 const textRow = (row: Doc<"messages">) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null });
 
 /** What is known about a text: its last reported state. "none" means no text was ever planned. */
@@ -60,12 +70,14 @@ export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
   return (await assignmentTexts(ctx, assignmentId)).map(textRow);
 }
 
-export async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
-  const assignments = await jobAssignments(ctx, job);
+export async function jobRow(ctx: Ctx, job: Doc<"jobs">, known?: Doc<"assignments">[]) {
+  const assignments = known ?? (await jobAssignments(ctx, job));
   const staff = staffing(job, assignments);
-  const approvals = (await jobApprovals(ctx, job)).filter((row) => row.status === "pending");
+  const tasks = await coverTasks(ctx, job);
+  const approvals = (await jobApprovals(ctx, job, tasks)).filter((row) => row.status === "pending");
   const requests = await jobCoverageRequests(ctx, job);
-  const task = await liveTaskByKey(ctx, ctx.companyId, coverKey(job._id));
+  // Among those just read, unless there are more than were read: then the newest are looked at on their own.
+  const task = tasks.length < 20 ? (tasks.findLast((row) => row.status !== "done" && row.status !== "cancelled") ?? null) : await liveTaskByKey(ctx, ctx.companyId, coverKey(job._id));
   const customer = await ctx.db.get(job.customerId);
   const property = await ctx.db.get(job.propertyId);
   const names = new Map<string, string>();
@@ -292,12 +304,14 @@ export const offersAndCoverage = companyQuery({
 export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
   const rules = await forVisit(ctx, ctx.company, job);
   const policy = dispatchPolicy(rules);
-  const row = await jobRow(ctx, job);
+  const assignments = await jobAssignments(ctx, job);
+  const row = await jobRow(ctx, job, assignments);
   const items = await jobChecklist(ctx, job);
   const evidence = await jobEvidence(ctx, job);
+  const textsOf = await crewTexts(ctx, job, row.crew.map((member) => member.assignmentId));
   const crew = [];
   for (const member of row.crew) {
-    const assignment = (await ctx.db.get(member.assignmentId))!;
+    const assignment = assignments.find((one) => one._id === member.assignmentId)!;
     let arrival: "not_due" | "due" | "checked_in" | "late_with_eta" | "not_checked_in" | "cleaner_asked" | "operator_alerted" | "no_show_suspected";
     if (member.checkedInAt !== null) arrival = "checked_in";
     else if (member.contactStage === "contacted") arrival = "cleaner_asked";
@@ -305,7 +319,7 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
     else if (member.late && now < member.late.etaAt) arrival = "late_with_eta";
     else if (now < job.startsAt) arrival = "not_due";
     else arrival = now <= row.arrivalEndsAt ? "due" : "not_checked_in";
-    const texts = await assignmentTexts(ctx, member.assignmentId);
+    const texts = textsOf.get(member.assignmentId)!;
     // The same clock the sweep runs on (lib/dispatch/arrival.ts), so a countdown here never differs from what happens.
     const clock = arrivalClock(job, assignment, policy, now);
     const question = texts.filter((text) => text.purpose === "check_in_nudge" && inCycle(text.dedupeKey, assignment._id, clock)).at(-1) ?? null;
@@ -370,9 +384,10 @@ export const liveJobs = companyQuery({
     const now = Date.now();
     const out = [];
     const all = await jobsBetween(ctx, args.from, args.to);
+    const once = readOnce(ctx);
     for (const job of all) {
       if (job.status === "cancelled") continue;
-      out.push(await liveRow(ctx, job, now));
+      out.push(await liveRow(once, job, now));
     }
     return { asOf: now, jobs: out, truncated: all.length === 200, total: all.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: all.length, atLeast: false } };
   },

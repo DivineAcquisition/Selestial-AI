@@ -8,6 +8,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { countBetween, jobsBetween } from "./dispatchViews";
 import { companyQuery } from "./lib/builders";
+import { companyFacts } from "./lib/cleaners/records";
 import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments, standingProblem } from "./lib/dispatch/facts";
 import { jobApprovals } from "./lib/dispatch/workflow";
@@ -47,6 +48,8 @@ export const upcoming = companyQuery({
       if (!cleaners.has(id)) cleaners.set(id, await ctx.db.get(id));
       return cleaners.get(id) ?? null;
     };
+    // What the company asks of its cleaners is read once for everyone, not again for each of their visits.
+    const known = { company: ctx.company, facts: await companyFacts(ctx, ctx.company) };
     const reach = new Map<string, string | null>();
     let texting: string | null = null;
     /** Why this cleaner can't be texted, or null. A reason that stops every text is kept for the company instead. */
@@ -81,7 +84,7 @@ export const upcoming = companyQuery({
       for (const row of crew) {
         const cleaner = await cleanerOf(row.cleanerId);
         if (!cleaner) continue;
-        const problem = await standingProblem(ctx, job, cleaner);
+        const problem = await standingProblem(ctx, job, cleaner, known);
         if (problem) reasons.push(["cleaner_not_ready", `${cleaner.name} ${problem}`]);
         const why = await unreachable(cleaner);
         if (why) reasons.push(["no_contact", `${cleaner.name}: ${why}`]);

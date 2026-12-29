@@ -69,7 +69,7 @@ export async function later(t: T, ms: number, step = 5 * MIN) {
 }
 
 export async function achCompany(options: { availableCents?: number; feeCents?: number; t?: T; subject?: string; name?: string } = {}) {
-  const t = options.t ?? start({ limits: true });
+  const t = options.t ?? start(true);
   const { as, companyId } = await company(t, options.subject ?? "owner-a", options.name ?? "Alpha Cleaning");
   const ownerId = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!._id);
   const ana = await dispatchCleaner(as, companyId, "Ana Lopez");

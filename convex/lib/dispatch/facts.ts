@@ -180,9 +180,9 @@ export async function jobReadiness(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
 }
 
 /** Why this cleaner cannot take this job now, by their standing and requirements, or null. Read again when an offer is accepted. */
-export async function standingProblem(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">): Promise<string | null> {
+export async function standingProblem(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">, known?: { company: Doc<"companies">; facts: CompanyFacts }): Promise<string | null> {
   if (cleaner.status !== "ready") return "is not marked ready for work";
-  const { blockers, notTakingWork } = await jobReadiness(ctx, job, cleaner);
+  const { blockers, notTakingWork } = await jobReadiness(ctx, job, cleaner, known);
   if (notTakingWork) return notTakingWork;
   if (blockers.length > 0) return `has not met what is needed before work: ${blockers.map((label) => label.toLowerCase()).join(", ")}`;
   return null;

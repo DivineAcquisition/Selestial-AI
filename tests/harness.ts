@@ -13,9 +13,9 @@ import { currentVersion } from "../convex/lib/trust/documents";
 
 const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.test.ts"]);
 
-/** `limits` holds every transaction to Convex's published limits, which a deployment enforces and this harness otherwise doesn't. */
-export function start(options: { limits?: boolean } = {}) {
-  return convexTest({ schema, modules, transactionLimits: options.limits ?? false });
+/** `limits`: refuse a call that reads or writes more than Convex allows in one (4,096 lookups and the rest). */
+export function start(limits = false) {
+  return limits ? convexTest({ schema, modules, transactionLimits: true }) : convexTest(schema, modules);
 }
 export type T = ReturnType<typeof start>;
 

@@ -213,13 +213,14 @@ function checkTimes(job: Doc<"jobs">, startedAt: number | undefined, endedAt: nu
 }
 
 /**
- * A session or break that was never recorded may not overlap one of the same kind that was, on this cleaner's
- * record for the visit: Team Pay would count the same minutes twice. Checked when it is asked for and again when
- * it is approved, against the record as it is then. An open session runs on, so anything after its start overlaps.
+ * A session or break, added or given new times, may not overlap another of the same kind on this cleaner's record for
+ * the visit: Team Pay would count the same minutes twice. Checked when it is asked for and again when it is approved,
+ * against the record as it is then. An open session runs on, so anything after its start overlaps. `own` is the entry
+ * being corrected, which never clashes with itself.
  */
-async function refuseOverlapping(ctx: Ctx, assignment: Pick<Doc<"assignments">, "_id" | "companyId">, kind: "work" | "break", startedAt: number, endedAt: number, timezone: string) {
+async function refuseOverlapping(ctx: Ctx, assignment: Pick<Doc<"assignments">, "_id" | "companyId">, kind: "work" | "break", startedAt: number, endedAt: number | undefined, timezone: string, own?: Id<"timeEntries">) {
   const recorded = await assignmentEntries(ctx, assignment);
-  const clash = recorded.find((row) => row.kind === kind && row.startedAt < endedAt && (row.endedAt === undefined || row.endedAt > startedAt));
+  const clash = recorded.find((row) => row._id !== own && row.kind === kind && row.startedAt < (endedAt ?? Infinity) && (row.endedAt === undefined || row.endedAt > startedAt));
   if (!clash) return;
   const what = kind === "work" ? "work session" : "break";
   const span = clash.endedAt === undefined ? `since ${clock(clash.startedAt, timezone)}, still open` : `${clock(clash.startedAt, timezone)} to ${clock(clash.endedAt, timezone)}`;
@@ -249,7 +250,7 @@ export async function requestCorrection(
   const endedAt = input.endedAt ?? entry?.endedAt;
   if (input.startedAt === undefined && input.endedAt === undefined) throw userError("Give the time that should change.");
   checkTimes(loaded.job, startedAt, endedAt, now);
-  if (!entry) await refuseOverlapping(ctx, loaded.assignment, input.kind, startedAt!, endedAt!, loaded.company.timezone);
+  await refuseOverlapping(ctx, loaded.assignment, entry?.kind ?? input.kind, startedAt!, endedAt, loaded.company.timezone, entry?._id);
   const pending = (
     await ctx.db
       .query("timeCorrections")
@@ -277,6 +278,8 @@ export async function requestCorrection(
 
 /** Applies a correction to its entry (or makes the missing entry), checking the entry has not changed since. */
 async function apply(ctx: MutationCtx, correction: Doc<"timeCorrections">, now: number): Promise<{ before?: { startedAt: number; endedAt?: number }; after: { startedAt: number; endedAt?: number }; entryId: Id<"timeEntries"> }> {
+  const record = { _id: correction.assignmentId, companyId: correction.companyId };
+  const timezone = (await ctx.db.get(correction.companyId))?.timezone ?? "UTC";
   if (correction.entryId) {
     const entry = await ctx.db.get(correction.entryId);
     if (!entry) throw userError("The time entry no longer exists.");
@@ -284,12 +287,12 @@ async function apply(ctx: MutationCtx, correction: Doc<"timeCorrections">, now: 
     const before = { startedAt: entry.startedAt, endedAt: entry.endedAt };
     const after = { startedAt: correction.requested.startedAt ?? entry.startedAt, endedAt: correction.requested.endedAt ?? entry.endedAt };
     if (after.endedAt !== undefined && after.endedAt <= after.startedAt) throw userError("The end has to be after the start.");
+    await refuseOverlapping(ctx, record, entry.kind, after.startedAt, after.endedAt, timezone, entry._id);
     await ctx.db.patch(entry._id, { startedAt: after.startedAt, endedAt: after.endedAt, flag: after.endedAt !== undefined && entry.flag === "checkout_missing" ? undefined : entry.flag, revision: entry.revision + 1, updatedAt: now });
     return { before, after, entryId: entry._id };
   }
   const after = { startedAt: correction.requested.startedAt!, endedAt: correction.requested.endedAt! };
-  const company = await ctx.db.get(correction.companyId);
-  await refuseOverlapping(ctx, { _id: correction.assignmentId, companyId: correction.companyId }, correction.kind, after.startedAt, after.endedAt, company?.timezone ?? "UTC");
+  await refuseOverlapping(ctx, record, correction.kind, after.startedAt, after.endedAt, timezone);
   const entryId = await ctx.db.insert("timeEntries", { companyId: correction.companyId, jobId: correction.jobId, assignmentId: correction.assignmentId, cleanerId: correction.cleanerId, kind: correction.kind, startedAt: after.startedAt, endedAt: after.endedAt, startVia: "office", endVia: "office", revision: 1, createdAt: now, updatedAt: now });
   return { after, entryId };
 }

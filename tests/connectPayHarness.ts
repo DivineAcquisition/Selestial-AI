@@ -14,7 +14,7 @@ import { company, dispatchCleaner, start, type T } from "./harness";
 export const PAY_KEY = "sk_test_51ContractorPay0000000000000000000000000000";
 
 export async function connectCompany(options: { t?: T; stripe?: FakeStripeConnect; subject?: string; name?: string; bank?: boolean; payees?: boolean } = {}) {
-  const t = options.t ?? start({ limits: true });
+  const t = options.t ?? start(true);
   const stripe = options.stripe ?? fakeStripeConnect();
   const { as, companyId } = await company(t, options.subject ?? "owner-a", options.name ?? "Alpha Cleaning");
   const ownerId = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!._id);

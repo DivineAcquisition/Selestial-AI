@@ -554,6 +554,7 @@ export const create = staffMutation({
     // The same person captured twice is the same opportunity.
     const dupes = await duplicatesOf(ctx, email, phone);
     if (dupes.length) {
+      if (args.note?.trim()) await ctx.db.insert("prospectNotes", { prospectId: dupes[0]._id, staffId: ctx.staff._id, body: args.note.trim().slice(0, 4000), at: Date.now() });
       await activity(ctx, dupes[0]._id, "recaptured", `Captured again by hand (${SOURCE_WORDS[args.source]}): no second record was made`, { kind: "staff", staffId: ctx.staff._id });
       await ctx.db.patch(dupes[0]._id, { lastSource: { channel: args.source, at: Date.now(), ...(args.sourceDetail ? { detail: clip(args.sourceDetail) } : {}), ...(args.campaignId ? { campaignId: args.campaignId } : {}) }, updatedAt: Date.now() });
       return { prospectId: dupes[0]._id, duplicate: true };
