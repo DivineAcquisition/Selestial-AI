@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CardLink, HoldPanel } from "@/components/app/finance/hold-panel";
 import { calendarDate, moment, moneyInput, parseMoney, usd, type InvoiceStateId } from "@/lib/app/finance";
 import { cn } from "@/lib/utils";
 
@@ -111,6 +112,14 @@ function Issued({ detail }: { detail: Detail }) {
       ) : null}
       {detail.visits.length ? <BoughtVisits detail={detail} /> : null}
       {detail.savedCard && (open || detail.savedCard.tried) ? <SavedCard detail={detail} /> : null}
+      {detail.hold && (open || detail.hold.state === "captured") ? <HoldPanel detail={detail} hold={detail.hold} /> : null}
+      {open && !detail.hold && detail.canProtect ? (
+        <section aria-label="Payment Protection" className="grid gap-2 rounded-2xl border border-border p-4 text-sm">
+          <h3 className="font-medium text-strong">Payment Protection</h3>
+          <p className="text-muted-foreground">Send this customer a private page to put a card on hold for the visit. They read the terms and decide there. You can&apos;t agree for them.</p>
+          <div className="flex flex-wrap gap-2"><CardLink detail={detail} label="Ask for a card hold" /></div>
+        </section>
+      ) : null}
       {open ? <PayLink detail={detail} /> : null}
       {detail.status !== "draft" ? <InvoiceMessages invoiceId={detail.id} /> : null}
       {open ? (

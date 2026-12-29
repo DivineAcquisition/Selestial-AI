@@ -7,7 +7,7 @@
  */
 
 /** Why a choice is sent as a request instead of being booked. */
-export const REQUEST_REASONS = ["out_of_area", "area_check", "estimate", "walkthrough", "agreement", "size", "service", "recurring", "estimated_price", "needs_walkthrough", "answer", "unpayable", "preferred_time"] as const;
+export const REQUEST_REASONS = ["out_of_area", "area_check", "estimate", "walkthrough", "agreement", "size", "service", "recurring", "estimated_price", "needs_walkthrough", "answer", "unpayable", "preferred_time", "arrange_payment"] as const;
 export type RequestReason = (typeof REQUEST_REASONS)[number];
 
 export const REQUEST_WORDS: Record<string, string> = {
@@ -23,6 +23,7 @@ export const REQUEST_WORDS: Record<string, string> = {
   answer: "One of your answers means the team needs to see the property first. They'll arrange a time with you.",
   unpayable: "The team confirms this booking with you. Nothing is charged now.",
   preferred_time: "You choose a preferred time. The team confirms it with you.",
+  arrange_payment: "You asked to arrange payment with the team. They confirm the booking with you, and nothing is charged now.",
   area_check: "We're confirming that we serve your address. The team will reply to confirm your booking.",
 };
 
@@ -41,6 +42,7 @@ export const REASON_WORDS: Record<string, string> = {
   answer: "An answer needs a person",
   unpayable: "Card payments aren't set up",
   preferred_time: "Time to be confirmed",
+  arrange_payment: "Payment to arrange with the team",
 };
 
 const REQUEST_BADGES: Record<RequestReason, string> = {
@@ -57,6 +59,7 @@ const REQUEST_BADGES: Record<RequestReason, string> = {
   answer: "Request a walkthrough",
   unpayable: "Request to book",
   preferred_time: "Request a time",
+  arrange_payment: "Request to book",
 };
 
 /** What a company that set no words for it does with the rest: every online booking leaves an invoice. */

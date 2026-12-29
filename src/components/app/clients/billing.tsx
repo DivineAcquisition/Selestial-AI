@@ -6,6 +6,7 @@
  * is not an invoice. Changes (issuing, recording a payment, refunds, credits) are made in Finance, where
  * the exact effect is shown first.
  */
+import { StatusBadge } from "@/components/app/payment-badge";
 import { useQuery } from "convex/react";
 import Link from "next/link";
 
@@ -73,6 +74,7 @@ export function BillingTab({ profile }: { profile: Profile }) {
                         <Badge variant={STATE_TONE[i.state] ?? "outline"} size="sm">
                           {i.stateWords}
                         </Badge>
+                        {i.hold ? <span className="ml-1.5 inline-block"><StatusBadge label={i.hold.label} tone={i.hold.tone} title={i.hold.next} /></span> : null}
                       </td>
                       <td className="px-1 py-2 text-muted-foreground">{i.issuedOn ?? "Not issued"}</td>
                       <td className="px-1 py-2 text-muted-foreground">{i.dueOn ?? "—"}</td>

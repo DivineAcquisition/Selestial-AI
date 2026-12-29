@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addLocalDays, clock, dayName, durationLabel, until, whenLabel } from "@/lib/app/format";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { StatusBadge, usePayments, type VisitPayment } from "@/components/app/payment-badge";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -51,7 +52,7 @@ function nextOf(row: JobRow, now: number, timezone: string): string {
   return "Offer the open place to a cleaner.";
 }
 
-function Card({ row, now, timezone, onOpen, compact, selected = false }: { row: JobRow; now: number; timezone: string; onOpen: () => void; compact?: boolean; selected?: boolean }) {
+function Card({ row, now, timezone, onOpen, compact, selected = false, payment }: { row: JobRow; now: number; timezone: string; onOpen: () => void; compact?: boolean; selected?: boolean; payment?: VisitPayment }) {
   const deadline = row.hardDeadlineAt;
   const undelivered = row.offers.filter((offer) => offer.text === null || ["failed", "not_sent", "unconfirmed"].includes(offer.text.status));
   const urgent = isUrgent(row, now);
@@ -90,6 +91,7 @@ function Card({ row, now, timezone, onOpen, compact, selected = false }: { row: 
       </span>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Staffing row={row} />
+        {payment ? <StatusBadge label={payment.label} tone={payment.tone} title={payment.next} /> : null}
         {row.requiredCrew > 1 && row.status !== "cancelled" ? <span className={cn("text-xs", row.hasLead ? "text-muted-foreground" : "font-medium text-warning-foreground")}>{row.hasLead ? "Lead accepted" : "No lead accepted"}</span> : null}
         {urgent ? <span className="text-xs font-semibold text-destructive-foreground">Starts {until(row.startsAt, now).text}</span> : null}
       </span>
@@ -205,6 +207,7 @@ export function DispatchBoardScreen() {
   const active = Object.values(filters).filter((value) => value !== "all").length;
 
   const jobs = board?.jobs ?? [];
+  const payments = usePayments(jobs.map((row) => row.jobId));
   const services = [...new Set(jobs.map((row) => row.serviceType))].sort();
   const cleaners = [...new Map(jobs.flatMap((row) => [...row.crew, ...row.offers]).map((person) => [person.cleanerId, person.name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const shown = jobs
@@ -360,7 +363,7 @@ export function DispatchBoardScreen() {
             ) : layout === "list" ? (
               <div className={cn("grid gap-2.5", openId ? "@7xl/main:grid-cols-2" : "lg:grid-cols-2 2xl:grid-cols-3")}>
                 {shown.map((row) => (
-                  <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} />
+                  <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} payment={payments.get(row.jobId)} />
                 ))}
               </div>
             ) : (
@@ -379,7 +382,7 @@ export function DispatchBoardScreen() {
                           <p className={cn("mt-0.5 text-2xs leading-snug text-muted-foreground", !rows.length && "line-clamp-3")} title={rows.length ? undefined : group.hint}>{group.hint}</p>
                         </header>
                         <div className="grid gap-2 p-2.5">
-                          {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">None{filtered ? " match the filters" : ""}.</p> : rows.map((row) => <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} compact />)}
+                          {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">None{filtered ? " match the filters" : ""}.</p> : rows.map((row) => <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} compact payment={payments.get(row.jobId)} />)}
                         </div>
                       </section>
                     );

@@ -18,6 +18,11 @@ import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../f
 import { onlinePaymentState } from "../finance/provider";
 import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
+import { cannotHold, holdHash, holdWords, type HoldTerms } from "../finance/holdOffer";
+import { holdDueAt, type LeadHours } from "../finance/holdRules";
+import { customerHold } from "../finance/holdCustomer";
+import type { HoldAccount } from "../finance/holdAccount";
+import { holdsReady } from "../finance/holds";
 import { authorizationFor, balanceWords, savedCardAccount, type AutopayOffer } from "../finance/savedCard";
 import { amountRequested } from "../finance/invoiceState";
 import { payToken, payUrl } from "../finance/payLinks";
@@ -341,6 +346,8 @@ type Priced = Pick<SessionQuote, "outcome" | "awaitingDate">;
  */
 function choiceReason(session: Doc<"bookingSessions">, L: Loaded, row: OfferedRow | null, selection: Selection | null, quote: Priced | null): RequestReason | null {
   if (session.inArea === false) return "out_of_area";
+  // They would rather arrange payment with the company than have a hold. No money is taken on terms they didn't agree to.
+  if (session.asksToArrange && !moneyMoving(session)) return "arrange_payment";
   // The address is still being looked up (seconds), or the map doesn't know it and nothing would be paid: the team confirms it.
   if (session.address && session.inArea === undefined && L.business.radii.length > 0) return "area_check";
   if (L.def.behavior.mode === "estimate_request") return "estimate";
@@ -628,7 +635,7 @@ export async function quoteFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Loa
  * The offer to charge the rest to today's card, for this booking as it is priced now, or null. Only where the Owner offers
  * it on the policy, the company's Stripe account can do it, something is paid today and something is left.
  */
-export async function autopayOffer(ctx: Ctx, L: Loaded, quote: SessionQuote | null, startsOn?: string): Promise<(AutopayOffer & { required?: true }) | null> {
+export async function autopayOffer(ctx: Ctx, L: Loaded, quote: SessionQuote | null, startsOn?: string, session?: Doc<"bookingSessions">): Promise<(AutopayOffer & { required?: true }) | null> {
   // A plan has terms of its own, with everything it will charge. They aren't optional: there is no plan without them.
   if (quote?.plan) {
     if (quote.outcome !== "firm" || !startsOn) return null;
@@ -637,9 +644,87 @@ export async function autopayOffer(ctx: Ctx, L: Loaded, quote: SessionQuote | nu
     return { words, hash: sha256(words), maxCents: quote.plan.laterCents + quote.plan.laterTaxCents, firstMaxCents: quote.balanceCents, required: true };
   }
   if (!quote?.policy || quote.outcome !== "firm" || quote.dueNowCents <= 0 || quote.balanceCents <= 0 || L.provider !== "stripe" || !L.canPayByCard) return null;
+  // One box, not two: where a hold is offered, it is the hold (holdOffer).
+  if (session && (await holdOffer(ctx, L, session, quote))) return null;
   if (!capabilityOn(L.settings, "auto_balance") || !L.settings.paymentPolicies.find((policy) => policy.id === quote.policy!.id)?.offerAutopay) return null;
   if (!(await savedCardAccount(ctx, L.company._id))) return null;
   return balanceWords({ company: L.settings.profile.displayName || L.company.name, balanceCents: quote.balanceCents, visits: quote.pair ? 2 : 1 });
+}
+
+export type HoldOffer = AutopayOffer & {
+  leadHours: LeadHours;
+  /** When the hold is expected, and whether that is as soon as the booking is made. */
+  placedAt: number;
+  soon: boolean;
+  paidNowCents: number;
+  /** Nothing is paid today, so the card is saved on a form of its own. */
+  needsCard: boolean;
+  declined: "pay_link" | "ask_us";
+  policyVersion: number;
+  quoteHash: string;
+  /** The company's account the card is kept and held on. */
+  account: HoldAccount;
+};
+
+/**
+ * The offer to protect this booking's payment, as it is priced and timed now, or null. Only where the Owner chose it on the
+ * policy and switched it on, the company's own Stripe or Square account can hold a card, and one hold can last until the review.
+ */
+export async function holdOffer(ctx: Ctx, L: Loaded, session: Doc<"bookingSessions">, quote: SessionQuote | null): Promise<HoldOffer | null> {
+  const rule = quote?.policy ? L.settings.paymentPolicies.find((policy) => policy.id === quote.policy!.id)?.hold : undefined;
+  if (!rule || !quote || quote.outcome !== "firm" || !quote.termsHash || !capabilityOn(L.settings, "holds") || !session.schedule || session.schedule.preferredOnly || !session.contact) return null;
+  // A plan keeps a card with its first payment, and only when it is paid by card. A month's fee is never held for.
+  if (quote.plan && (quote.plan.kind !== "per_visit" || quote.plan.collect !== "card" || quote.dueNowCents <= 0)) return null;
+  const ready = await holdsReady(ctx, L.company, L.provider);
+  if (!ready.ready) return null;
+  const now = Date.now();
+  const startsAt = session.schedule.startsAt;
+  if (cannotHold({ startsAt, endsAt: startsAt + quote.elapsedMinutes * MINUTE, capCents: quote.balanceCents, leadHours: rule.leadHours, minCents: L.minCents, visits: quote.pair ? 2 : 1 })) return null;
+  const terms: HoldTerms = {
+    company: L.settings.profile.displayName || L.company.name,
+    paidNowCents: quote.dueNowCents,
+    capCents: quote.balanceCents,
+    leadHours: rule.leadHours,
+    startsAt,
+    ...(quote.plan ? { later: { often: scheduleLabel(quote.plan.schedule as never).toLowerCase(), capCents: quote.plan.laterCents + quote.plan.laterTaxCents } } : {}),
+  };
+  const words = holdWords(terms, now);
+  const policyVersion = rule.version ?? 1;
+  const hash = holdHash(words, terms, { companyId: L.company._id, sessionId: session._id, customer: `${session.contact.email.trim().toLowerCase()} ${customerName(session)}`, quoteHash: quote.termsHash, accountId: ready.account.accountId, livemode: ready.account.livemode, policyVersion });
+  const placedAt = holdDueAt(startsAt, rule.leadHours, now);
+  return {
+    words,
+    hash,
+    maxCents: quote.plan ? quote.plan.laterCents + quote.plan.laterTaxCents : quote.balanceCents,
+    ...(quote.plan ? { firstMaxCents: quote.balanceCents } : {}),
+    leadHours: rule.leadHours,
+    placedAt,
+    soon: placedAt <= now,
+    paidNowCents: quote.dueNowCents,
+    needsCard: quote.dueNowCents <= 0,
+    declined: rule.declined,
+    policyVersion,
+    account: ready.account,
+    quoteHash: quote.termsHash,
+  };
+}
+
+/** What still stands between this booking and the hold it was offered with, in words, or null. */
+export async function holdPending(ctx: Ctx, session: Doc<"bookingSessions">, offer: HoldOffer | null): Promise<string | null> {
+  if (!offer) return null;
+  if (session.hold?.hash !== offer.hash) return offer.declined === "ask_us" ? "The card hold hasn't been agreed to." : null;
+  if (!offer.needsCard) return null;
+  return (await savedForHold(ctx, session, offer.hash)) ? null : "The card for the hold hasn't been saved.";
+}
+
+/** The permission behind this booking's ticked hold, once its card is saved. */
+export async function savedForHold(ctx: Ctx, session: Doc<"bookingSessions">, hash = session.hold?.hash): Promise<Doc<"paymentAuthorizations"> | null> {
+  if (!hash) return null;
+  const rows = await ctx.db
+    .query("paymentAuthorizations")
+    .withIndex("by_company_session", (q) => q.eq("companyId", session.companyId).eq("scope.sessionId", session._id))
+    .take(20);
+  return rows.find((row) => row.status === "active" && row.hold?.termsHash === hash) ?? null;
 }
 
 /** Whether a policy this page asks to be acknowledged still isn't. */
@@ -767,6 +852,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
     paymentMismatch = request || !quote || quote.grandTotalCents === null || !invoice || invoice.totals.totalCents !== quote.grandTotalCents || invoice.totals.paidCents < quote.dueNowCents;
   }
   const terms = quote?.plan && !request && !paidFor ? await autopayOffer(ctx, L, quote, session.schedule?.date) : null;
+  const hold = !request && !paidFor ? await holdPending(ctx, session, await holdOffer(ctx, L, session, quote)) : null;
   const complete = answersComplete(session, L, request);
   const gate = confirmationGate({
     request,
@@ -777,6 +863,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
     ...(quote?.pair ? { followUpStartsAt: (settled ? session.accepted?.followUpStartsAt : session.followUp?.startsAt) ?? null } : {}),
     policiesPending: !paidFor && policiesPending(session, L),
     planPending: terms !== null && session.autopay?.hash !== terms.hash,
+    holdPending: hold,
     sameDayPending: !paidFor && Boolean(session.schedule?.sameDay) && !termsAccepted(L, session.schedule, session.sameDayAccepted),
     agreementRequired: agreementState !== "not_required",
     agreementAccepted: agreementState === "accepted",
@@ -1009,7 +1096,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   // Prices are for places the company serves. Outside them there is nothing to choose from.
   const offers = stopped ? [] : await offersFor(ctx, session, L);
   const chosen = session.selection ? offers.find((o) => o.serviceKey === session.selection!.serviceKey && (o.pair?.id ?? undefined) === session.selection!.pairId) : undefined;
-  const autopay = !paidFor && session.status === "active" && !request ? await autopayOffer(ctx, L, quote, session.schedule?.date) : null;
+  const autopay = !paidFor && session.status === "active" && !request ? await autopayOffer(ctx, L, quote, session.schedule?.date, session) : null;
+  const hold = !paidFor && session.status === "active" && !request ? await holdOffer(ctx, L, session, quote) : null;
   const paidCents = payment?.status === "succeeded" ? payment.amountCents : session.paymentState === "simulated" ? (quote?.dueNowCents ?? 0) : 0;
   // Refunded and closed: nothing is due, and nothing is left to do.
   const outcome =
@@ -1138,6 +1226,26 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     },
     /** The box to have the rest charged to today's card. Null when it isn't offered. Unticked, the rest is paid by link. */
     autopay: autopay ? { words: autopay.words, hash: autopay.hash, accepted: session.autopay?.hash === autopay.hash, required: autopay.required === true } : null,
+    /**
+     * The box for a temporary hold on the card before the visit (holdOffer). Never ticked for them. `declined`: what leaving it
+     * empty means. Null when it isn't offered. `arranging`: they asked to arrange payment with the company instead.
+     */
+    hold: hold
+      ? {
+          words: hold.words,
+          hash: hold.hash,
+          accepted: session.hold?.hash === hold.hash,
+          capCents: hold.maxCents !== hold.firstMaxCents && hold.firstMaxCents !== undefined ? hold.firstMaxCents : hold.maxCents,
+          paidNowCents: hold.paidNowCents,
+          leadHours: hold.leadHours,
+          soon: hold.soon,
+          placedLabel: new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric" }).format(new Date(hold.placedAt)),
+          needsCard: hold.needsCard,
+          cardSaved: hold.needsCard && (await savedForHold(ctx, session, hold.hash)) !== null,
+          declined: hold.declined,
+        }
+      : null,
+    arranging: session.status === "active" && session.asksToArrange === true,
     /** Credit with the company: whether a code can be asked for, and only once it was typed back, what there is and what is used. */
     credit:
       capabilityOn(L.settings, "credits") && session.status === "active" && !request && !paidFor && quote?.outcome === "firm" && (await canEmail(ctx, company._id))
@@ -1187,7 +1295,9 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       /** The agreement as it was signed: the exact words, by whom and when. */
       signed: acceptance && (session.status !== "active" || session.agreementState === "accepted") ? { title: acceptance.title, markdown: acceptance.markdown, signerName: acceptance.signerName, at: acceptance.acceptedAt } : null,
       /** The card they agreed to have charged later, which they can take back here. */
-      savedCard: saved ? { words: saved.words, method: saved.stripe.methodLabel ?? "The card you paid with" } : null,
+      savedCard: saved && !saved.hold ? { words: saved.words, method: saved.stripe?.methodLabel ?? "The card you paid with" } : null,
+      /** The hold on their card for this visit: planned, in place, in need of them, or over. */
+      hold: invoice ? await customerHold(ctx, invoice) : null,
       /** A public link to share: the booking page and nothing about them. What it gives is said only where it is really given. */
       share:
         session.status === "confirmed" && !session.test && capabilityOn(L.settings, "referrals") && L.settings.handle && L.experience.status === "published"

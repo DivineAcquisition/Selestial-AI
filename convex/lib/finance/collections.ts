@@ -24,7 +24,7 @@ export const SCHEDULE: readonly FinanceMessageStage[] = ["before_due", "overdue_
 export const LAST_STEP_AFTER_DAYS = 14;
 
 /** The step of the schedule this invoice is due for now, or null. */
-export function stageDue(invoice: Pick<Doc<"invoices">, "status" | "dueAt" | "issuedAt" | "totals" | "depositCents" | "balanceRequestedAt">, now: number): FinanceMessageStage | null {
+export function stageDue(invoice: Pick<Doc<"invoices">, "status" | "dueAt" | "issuedAt" | "totals" | "depositCents" | "balanceRequestedAt" | "protection">, now: number): FinanceMessageStage | null {
   if (invoice.status !== "open" || invoice.dueAt === undefined || amountRequested(invoice) <= 0) return null;
   const late = now - invoice.dueAt;
   if (late >= 14 * DAY) return "overdue_14";

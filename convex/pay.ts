@@ -121,6 +121,7 @@ export const start = payMutation({
     // A booking whose agreement must be signed first is not paid before it is, at the exact version.
     const gate = await agreementGate(ctx, invoice);
     if (!gate.open) throw userError(gate.reason);
+    if (invoice.protection) throw userError(`${company.name} collects this from the hold on your card after your visit, so there's nothing to pay now. To pay another way, contact them or stop the hold first.`);
     const requested = amountRequested(invoice);
     const settings = settingsOf(await settingsRow(ctx, company._id));
     const partial = settings.allowPartialPayments && !inDepositStage(invoice);
