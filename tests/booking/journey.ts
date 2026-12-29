@@ -16,7 +16,7 @@ import { fakeStripe } from "../fakeStripe";
 import { start, type T } from "../harness";
 import { serveBackend, type Backend } from "./backend";
 import { BACKEND_PORT, CERTS, SITE_PORT, siteEnv } from "./build";
-import { squarePage, stripeScript, type StripeScript } from "./providers";
+import { squareCardScript, squarePage, stripeScript, type StripeScript } from "./providers";
 
 const { chromium } = createRequire(path.join(process.cwd(), "package.json"))("playwright") as typeof import("playwright");
 export const SITE = `http://127.0.0.1:${SITE_PORT}`;
@@ -51,8 +51,13 @@ const reach = (url: string) =>
   });
 
 let visitors = 0;
-export async function world(): Promise<World> {
-  for (const [name, value] of Object.entries({ ...BOOKING_ENV, LINK_ORIGIN: SITE })) vi.stubEnv(name, value);
+/** `square: "real"`: Square's own script and card frame load in the browser, for the Sandbox suite only (tests/sandbox). Everything else stays here. */
+export async function world(options: { square?: "real" } = {}): Promise<World> {
+  const realSquare = options.square === "real";
+  // Square's form opens only over HTTPS or on "localhost".
+  const site = realSquare ? SITE.replace("127.0.0.1", "localhost") : SITE;
+  const SQUARE_HOSTS = /(^|\.)(squarecdn\.com|squareupsandbox\.com|cloudfront\.net|sentry\.io)$/;
+  for (const [name, value] of Object.entries({ ...BOOKING_ENV, LINK_ORIGIN: site })) vi.stubEnv(name, value);
   const stripe = fakeStripe();
   const square = fakeSquare();
   setStripeTransportForTests(stripe.fetch);
@@ -61,14 +66,14 @@ export async function world(): Promise<World> {
   const backend = await serveBackend(t, { key: readFileSync(path.join(CERTS, "key.pem"), "utf8"), cert: readFileSync(path.join(CERTS, "cert.pem"), "utf8") }, BACKEND_PORT);
   // A site left over from a stopped run would answer in place of this one, with another build's pages.
   if (await fetch(SITE).then(() => true, () => false)) throw new Error(`Something is already serving ${SITE}. Stop it, then run this again.`);
-  const site: ChildProcess = spawn("npx", ["next", "start", "-H", "127.0.0.1", "-p", String(SITE_PORT)], { env: siteEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const running: ChildProcess = spawn("npx", ["next", "start", "-H", "127.0.0.1", "-p", String(SITE_PORT)], { env: siteEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
-  for (const stream of [site.stdout, site.stderr]) stream?.on("data", (part: Buffer) => (log += part.toString()));
+  for (const stream of [running.stdout, running.stderr]) stream?.on("data", (part: Buffer) => (log += part.toString()));
   for (let i = 0; !(await reach(`${SITE}/robots.txt`)); i += 1) {
-    if (i > 150 || site.exitCode !== null) throw new Error(`The site didn't start:\n${log.slice(-2000)}`);
+    if (i > 150 || running.exitCode !== null) throw new Error(`The site didn't start:\n${log.slice(-2000)}`);
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  const browser = await chromium.launch(existsSync(chromium.executablePath()) ? {} : { executablePath: "/opt/pw-browsers/chromium" });
+  const browser = await chromium.launch({ ...(existsSync(chromium.executablePath()) ? {} : { executablePath: "/opt/pw-browsers/chromium" }), ...(realSquare && process.env.HTTPS_PROXY ? { args: [`--proxy-server=${process.env.HTTPS_PROXY}`, "--proxy-bypass-list=127.0.0.1;localhost"] } : {}) });
   const problems: string[] = [];
   const bank: World["bank"] = { answer: "succeeded", notice: "now", confirmed: [] };
   const settle = async () => {
@@ -88,7 +93,7 @@ export async function world(): Promise<World> {
 
   const open: World["open"] = async ({ stripeJs = "works", noStorage = false, ...options } = {}) => {
     visitors += 1;
-    const context = await browser.newContext({ baseURL: SITE, viewport: PHONE, deviceScaleFactor: SHOTS ? 2 : 1, ignoreHTTPSErrors: true, reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${visitors % 250}` }, ...options });
+    const context = await browser.newContext({ baseURL: site, viewport: PHONE, /* Emulated density halves the width inside Square's frame, which no real screen does. */ deviceScaleFactor: SHOTS && !realSquare ? 2 : 1, ignoreHTTPSErrors: true, reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${visitors % 250}` }, ...options });
     context.setDefaultTimeout(10_000);
     if (noStorage)
       await context.addInitScript(() => {
@@ -104,11 +109,25 @@ export async function world(): Promise<World> {
         if (message.type() === "error" && !/Failed to load resource|ERR_|WebSocket|\[CONVEX|Failed to load Stripe|<link rel=preload>/.test(message.text())) problems.push(`console at ${new URL(page.url()).pathname}: ${message.text().slice(0, 300)}`);
       });
     });
-    await context.exposeBinding("__bank", async (_source, asked: { clientSecret: string; account: string; returnUrl: string }) => {
+    await context.exposeBinding("__bank", async (_source, asked: { setup?: boolean; clientSecret: string; account: string; returnUrl: string }) => {
+      if (asked.setup) {
+        const setup = [...stripe.state.holds.setups.values()].find((row) => row.client_secret === asked.clientSecret);
+        if (!setup || setup.account !== asked.account) return { error: { type: "invalid_request_error", message: "No such card form on this account." } };
+        if (setup.status !== "requires_payment_method") return { error: { type: "invalid_request_error", message: "This card form is finished." } };
+        bank.confirmed.push({ account: asked.account, returnUrl: asked.returnUrl, intent: setup.id });
+        if (bank.answer === "declined") return { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } };
+        stripe.saveCard(setup.id);
+        return bank.answer === "lost" ? { error: { type: "api_connection_error", message: "The connection dropped." } } : { setupIntent: { id: setup.id, status: "succeeded" } };
+      }
       const intent = [...stripe.state.intents.values()].find((row) => row.client_secret === asked.clientSecret);
       if (!intent || intent.account !== asked.account) return { error: { type: "invalid_request_error", message: "No such payment on this account." } };
       bank.confirmed.push({ account: asked.account, returnUrl: asked.returnUrl, intent: intent.id });
       if (intent.status === "canceled") return { error: { type: "invalid_request_error", message: "This payment was canceled." } };
+      // A hold their bank wants them to approve: approved, it is held and not paid.
+      if (intent.manual) {
+        stripe.approveHold(intent.id, bank.answer !== "declined");
+        return bank.answer === "declined" ? { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } } : { paymentIntent: { id: intent.id, status: "requires_capture" } };
+      }
       if (bank.answer === "declined") {
         stripe.settle(intent.id, "declined");
         return { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } };
@@ -123,6 +142,7 @@ export async function world(): Promise<World> {
       return square.linkFor(orderId)!.redirect_url;
     });
     await context.route(/^https:\/\/js\.stripe\.com\//, (route) => (stripeJs === "blocked" ? route.abort() : route.fulfill({ contentType: "text/javascript", body: stripeScript(stripeJs) })));
+    if (!realSquare) await context.route(/^https:\/\/sandbox\.web\.squarecdn\.com\//, (route) => (stripeJs === "blocked" ? route.abort() : route.fulfill({ contentType: "text/javascript", body: squareCardScript })));
     await context.route(/^https:\/\/square\.link\//, async (route) => {
       const link = [...square.state.links.values()].find((row) => route.request().url().startsWith(row.url));
       const order = link ? square.state.orders.get(link.order_id) : null;
@@ -131,7 +151,7 @@ export async function world(): Promise<World> {
     });
     // Anywhere else is outside this machine: refused, and reported.
     await context.route(
-      (url) => !["127.0.0.1", "js.stripe.com", "square.link"].includes(url.hostname) && !/^(data|blob|about):/.test(url.protocol),
+      (url) => !["127.0.0.1", "localhost", "js.stripe.com", "square.link", "sandbox.web.squarecdn.com"].includes(url.hostname) && !(realSquare && SQUARE_HOSTS.test(url.hostname)) && !/^(data|blob|about):/.test(url.protocol),
       (route) => {
         problems.push(`a page asked for ${route.request().url()}`);
         return route.abort();
@@ -150,7 +170,7 @@ export async function world(): Promise<World> {
     t, backend, browser, stripe, square, problems, bank, open, settle, notify, said,
     close: async () => {
       await browser.close();
-      if (site.pid) process.kill(-site.pid, "SIGTERM");
+      if (running.pid) process.kill(-running.pid, "SIGTERM");
       await backend.close();
       await t.finishInProgressScheduledFunctions();
       setStripeTransportForTests(null);

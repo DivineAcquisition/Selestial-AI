@@ -15,6 +15,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { literals } from "../statuses";
+import { blockValidator, holdStateValidator, leadHoursValidator, refusalValidator } from "./holdRules";
 
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -408,6 +409,11 @@ export const financeTables = {
     createdBy: v.optional(v.id("members")),
     /** The online booking this invoice collects for (convex/lib/booking/payments.ts). */
     bookingSessionId: v.optional(v.id("bookingSessions")),
+    /**
+     * A hold on the customer's card owns what is left to pay (convex/lib/finance/holds.ts). While this is here nothing else asks
+     * for the money: `amountRequested` is zero. scheduled: placed later. held: reserved. settling: the bank's answer is awaited.
+     */
+    protection: v.optional(v.object({ holdId: v.id("paymentHolds"), stage: v.union(v.literal("scheduled"), v.literal("held"), v.literal("settling")) })),
     /** A monthly invoice for a recurring plan: the visits it bills, so none of them is invoiced a second time on its own. */
     coveredJobIds: v.optional(v.array(v.id("jobs"))),
     /** Which line bills which covered visit, so a line taken off a draft frees its visit to be invoiced on its own. */
@@ -484,6 +490,11 @@ export const financeTables = {
         feeCents: v.optional(v.number()),
         methodLabel: v.optional(v.string()),
         createTries: v.number(),
+        /**
+         * Paid on the booking page with Square's own card form instead of a link, because the card is also saved for a hold. The
+         * form's one-time token is here from the press until Square has answered for it; `tries` numbers the cards tried.
+         */
+        card: v.optional(v.object({ source: v.optional(v.string()), /** When this card was typed. */ at: v.optional(v.number()), tries: v.number(), asks: v.number(), customerId: v.optional(v.string()) })),
         /** Selestial closed the link (another payment settled the invoice, or it was replaced). */
         linkClosed: v.optional(v.boolean()),
         /** Other Square payments found on the same order, which need checking in Square. */
@@ -505,6 +516,8 @@ export const financeTables = {
      */
     authorizationId: v.optional(v.id("paymentAuthorizations")),
     automatic: v.optional(v.boolean()),
+    /** This payment is the capture of a hold (convex/lib/finance/holds.ts), which is the only thing that settles it. */
+    holdId: v.optional(v.id("paymentHolds")),
     /** Why it failed or could not be confirmed, in words for a person. */
     problem: v.optional(v.string()),
     /** Refunds that went through, so the payment shows what is left to refund. */
@@ -578,7 +591,13 @@ export const financeTables = {
     companyId: v.id("companies"),
     customerId: v.id("customers"),
     /** What it covers. Nothing else is ever charged with it. */
-    scope: v.union(v.object({ kind: v.literal("booking"), sessionId: v.id("bookingSessions") }), v.object({ kind: v.literal("plan"), sessionId: v.id("bookingSessions"), planId: v.optional(v.id("servicePlans")) })),
+    scope: v.union(v.object({ kind: v.literal("booking"), sessionId: v.id("bookingSessions") }), v.object({ kind: v.literal("plan"), sessionId: v.id("bookingSessions"), planId: v.optional(v.id("servicePlans")) }), /** A visit the office booked: agreed to on a private page (convex/protect.ts). */ v.object({ kind: v.literal("invoice"), invoiceId: v.id("invoices"), sessionId: v.optional(v.id("bookingSessions")) })),
+    /**
+     * They agreed to a temporary hold before the visit, in these words. Absent on a permission that only covers a charge after
+     * it, which is never read as this. `termsHash` covers the words and everything they are for: the company, customer, quote,
+     * currency, payment account and version of the company's rules.
+     */
+    hold: v.optional(v.object({ leadHours: leadHoursValidator, termsHash: v.string(), policyVersion: v.number(), currency: v.literal("usd"), quoteHash: v.optional(v.string()), companyName: v.string(), customerName: v.string() })),
     /** The words the customer ticked, and their hash. */
     words: v.string(),
     wordsHash: v.string(),
@@ -588,7 +607,10 @@ export const financeTables = {
     firstMaxCents: v.optional(v.number()),
     /** pending: the payment that saves the card hasn't arrived. unavailable: Stripe didn't save the card. */
     status: v.union(v.literal("pending"), v.literal("active"), v.literal("stopped"), v.literal("unavailable")),
-    stripe: v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) }),
+    /** The card, at the provider that keeps it: one of these two. */
+    stripe: v.optional(v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) })),
+    /** Only ever for a hold (lib/finance/holdAccount.ts). */
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), merchantId: v.string(), locationId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), cardId: v.optional(v.string()), methodLabel: v.optional(v.string()) })),
     grantedAt: v.number(),
     /** When its next charge should be looked at. Set by a completed visit or a plan's date, cleared once it is settled. */
     collectAt: v.optional(v.number()),
@@ -601,7 +623,156 @@ export const financeTables = {
     .index("by_company_customer", ["companyId", "customerId"])
     .index("by_company_session", ["companyId", "scope.sessionId"])
     .index("by_company_plan", ["companyId", "scope.planId"])
+    .index("by_company_scope_invoice", ["companyId", "scope.invoiceId"])
     .index("by_collect", ["collectAt"]),
+
+  /**
+   * Money a customer agreed to have reserved before a visit (docs/finance/payment-protection.md): one row for one visit and the
+   * invoice that bills it. It never counts as received. Written only by convex/lib/finance/holds.ts.
+   */
+  paymentHolds: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    /** The visit. Its times below are the ones this revision was planned for. */
+    jobId: v.id("jobs"),
+    /** The invoice it is collected on. A later visit of a plan gets one when its hold is due. */
+    invoiceId: v.optional(v.id("invoices")),
+    /** The permission in use. A customer who agrees again replaces it. */
+    authorizationId: v.id("paymentAuthorizations"),
+    state: holdStateValidator,
+    /** Goes up when the visit moves or a new hold is wanted for it. Work planned for an older one does nothing. */
+    revision: v.number(),
+    leadHours: leadHoursValidator,
+    visitStartsAt: v.number(),
+    visitEndsAt: v.number(),
+    /** When the first try is due. */
+    dueAt: v.number(),
+    currency: v.literal("usd"),
+    provider: v.union(v.literal("stripe"), v.literal("square")),
+    /** Stripe's account, or Square's merchant. */
+    accountId: v.string(),
+    livemode: v.boolean(),
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), locationId: v.string() })),
+    /** The provider's reservation, and what it said about it last. */
+    intentId: v.optional(v.string()),
+    authorizedCents: v.optional(v.number()),
+    capturableCents: v.optional(v.number()),
+    capturedCents: v.optional(v.number()),
+    captureBefore: v.optional(v.number()),
+    methodLabel: v.optional(v.string()),
+    /** When the provider last confirmed what is written here. */
+    checkedAt: v.optional(v.number()),
+    /** Tries to place it, for this revision. */
+    attempts: v.number(),
+    firstTryAt: v.optional(v.number()),
+    lastTryAt: v.optional(v.number()),
+    refusal: v.optional(refusalValidator),
+    problem: v.optional(v.string()),
+    /** Why it may not be collected now, beside its state. */
+    block: v.optional(v.object({ reason: blockValidator, at: v.number() })),
+    /** The one request to the provider in flight. While it is here nothing else starts. */
+    operationId: v.optional(v.id("holdOperations")),
+    /** A person chose to let it go, and why. It is not placed again by itself. */
+    letGo: v.optional(v.object({ at: v.number(), by: v.optional(v.id("members")), reason: v.string(), thenAsk: v.boolean() })),
+    /** Somebody with the authority said the visit goes ahead without protection. It moves no money. */
+    goAhead: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string(), risk: v.string() })),
+    /** The payment that is its capture. */
+    paymentId: v.optional(v.id("payments")),
+    /** When it has to be looked at next. Every row that still needs something has one. */
+    nextActionAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_invoice", ["companyId", "invoiceId"])
+    .index("by_company_job", ["companyId", "jobId"])
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_state", ["companyId", "state", "visitStartsAt"])
+    .index("by_authorization", ["authorizationId"])
+    .index("by_intent", ["intentId"])
+    .index("by_next", ["nextActionAt"]),
+
+  /** One request to the provider about a hold: written before it is asked, under one key for every try, and kept. */
+  holdOperations: defineTable({
+    companyId: v.id("companies"),
+    holdId: v.id("paymentHolds"),
+    kind: v.union(v.literal("authorize"), v.literal("capture"), v.literal("release")),
+    /** The hold's revision it was for. */
+    revision: v.number(),
+    amountCents: v.number(),
+    /** pending: to be asked. unknown: asked, and the answer was lost. done, refused: the provider answered. */
+    status: v.union(v.literal("pending"), v.literal("unknown"), v.literal("done"), v.literal("refused")),
+    /** The customer approves this one themselves, on their page. */
+    onSession: v.optional(v.boolean()),
+    requestKey: v.string(),
+    accountId: v.string(),
+    livemode: v.boolean(),
+    intentId: v.optional(v.string()),
+    /** Who may answer for it now: a worker that lost its turn is ignored. */
+    lease: v.number(),
+    leaseUntil: v.number(),
+    tries: v.number(),
+    problem: v.optional(v.string()),
+    /** The Owner or member who asked, when it wasn't the system. */
+    by: v.optional(v.id("members")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_hold", ["companyId", "holdId", "createdAt"])
+    .index("by_status_lease", ["status", "leaseUntil"]),
+
+  /**
+   * One card form a customer opened: to save a card with nothing due today, to change the one a hold uses, or to approve a hold
+   * their bank asked about. Stripe draws the form; Selestial keeps Stripe's ids and never a card number.
+   */
+  cardForms: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    /** What the card is for: a booking still being made, or a hold that exists. */
+    sessionId: v.optional(v.id("bookingSessions")),
+    holdId: v.optional(v.id("paymentHolds")),
+    authorizationId: v.id("paymentAuthorizations"),
+    kind: v.union(v.literal("save"), v.literal("approve")),
+    /** For `approve`: the request to the provider this form finishes. */
+    operationId: v.optional(v.id("holdOperations")),
+    clientKey: v.string(),
+    status: v.union(v.literal("open"), v.literal("done"), v.literal("failed"), v.literal("closed")),
+    accountId: v.string(),
+    livemode: v.boolean(),
+    /**
+     * Square's form gives the page a one-time token, which only this business can use and only once. It is here from the press
+     * until Square has answered for it, and `tries` numbers the cards tried, each asked for under its own key.
+     */
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), locationId: v.string(), customerId: v.optional(v.string()), source: v.optional(v.string()), tries: v.number(), asks: v.number() })),
+    stripeCustomerId: v.optional(v.string()),
+    /** Stripe's SetupIntent, or the hold's PaymentIntent. */
+    intentId: v.optional(v.string()),
+    /** Only while the form is open. */
+    clientSecret: v.optional(v.string()),
+    createTries: v.number(),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_clientKey", ["companyId", "clientKey"])
+    .index("by_company_session", ["companyId", "sessionId", "createdAt"])
+    .index("by_hold", ["holdId", "createdAt"])
+    .index("by_intent", ["intentId"])
+    .index("by_status_updated", ["status", "updatedAt"]),
+
+  /** A private page for one customer and one visit's payment (convex/protect.ts). It ends by itself and can be taken back. */
+  protectionLinks: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    invoiceId: v.id("invoices"),
+    /** 128 random bits. With the deployment's secret it makes the link, which is never stored. */
+    publicId: v.string(),
+    expiresAt: v.number(),
+    revokedAt: v.optional(v.number()),
+    createdBy: v.optional(v.id("members")),
+    createdAt: v.number(),
+  })
+    .index("by_publicId", ["publicId"])
+    .index("by_company_invoice", ["companyId", "invoiceId", "createdAt"]),
 
   /** Money given back on one payment. A Stripe refund follows Stripe's answer; a manual one is recorded. */
   refunds: defineTable({

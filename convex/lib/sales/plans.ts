@@ -10,6 +10,7 @@
  * - A date the company is closed is never moved silently: it becomes an exception for Dispatch.
  * - A plan does not mean every visit has a cleaner: staffing is Dispatch's, shown per visit.
  */
+import { visitChanged } from "../finance/holds";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { endAssignment } from "../dispatch/assignmentState";
@@ -293,6 +294,7 @@ export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason:
     if (!ACTIVE_ASSIGNMENT.includes(assignment.status)) continue;
     await endAssignment(ctx, assignment, "cancelled", actor, { endReason: reason.slice(0, 200), endCause: "job_cancelled", data: { cause: "job_cancelled" } });
   }
+  await visitChanged(ctx, job);
   await coverJob(ctx, job._id);
   return true;
 }

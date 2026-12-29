@@ -37,6 +37,12 @@ export const paymentPolicyValidator = v.object({
   balanceTerms: v.string(),
   /** Offer to charge the rest to the card they pay with, once the work is finished and only if they tick it. Absent: a pay link. */
   offerAutopay: v.optional(v.boolean()),
+  /**
+   * Payment Protection (docs/finance/payment-protection.md): what is left after today is reserved on the customer's card this
+   * many hours before arrival, only if they tick it. On `none` the card is saved with nothing paid today. `declined`: what a
+   * customer who leaves it empty can do: pay by link, or ask the company, which then takes no money online.
+   */
+  hold: v.optional(v.object({ leadHours: v.union(v.literal(24), v.literal(48), v.literal(72)), declined: v.union(v.literal("pay_link"), v.literal("ask_us")), /** Goes up when these terms change, so an acceptance always names the ones it was for. Set by the server. */ version: v.optional(v.number()) })),
 });
 export type PaymentPolicy = typeof paymentPolicyValidator.type;
 
@@ -312,6 +318,10 @@ export const bookingTables = {
     policiesAccepted: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), at: v.number() }))),
     /** They ticked the box to have the rest charged to today's card: the hash of the exact words, and when (lib/finance/savedCard.ts). */
     autopay: v.optional(v.object({ hash: v.string(), at: v.number() })),
+    /** They ticked the box for a hold on their card before the visit: the hash of everything it is for, and when (lib/finance/holdOffer.ts). */
+    hold: v.optional(v.object({ hash: v.string(), at: v.number() })),
+    /** The company needs a hold for this service and they asked to arrange payment with it instead, so this is a request. */
+    asksToArrange: v.optional(v.boolean()),
     /** They typed back the code sent to the email on this customer's record, so its credit may be shown and used here. */
     verified: v.optional(v.object({ customerId: v.id("customers"), at: v.number(), /** They asked for the credit to be used on this booking. */ use: v.boolean() })),
     /** Who sent them, apart from any campaign (referral.ts). */

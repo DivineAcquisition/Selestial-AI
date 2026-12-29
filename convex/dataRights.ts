@@ -6,6 +6,7 @@
  * started by a public request: a person who writes in through the website is answered by staff, who
  * pass the request to the business (convex/requests.ts).
  */
+import { HOLDING } from "./lib/finance/holdRules";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -275,6 +276,9 @@ export const eraseCustomer = ownerMutation({
     if (open.length > 0) {
       throw userError(`This customer has ${open.length} upcoming or active visit${open.length === 1 ? "" : "s"}. Cancel ${open.length === 1 ? "it" : "them"} first, then erase the customer.`);
     }
+    // A bank is still holding this customer's money for the company. It is collected or let go before who they are is forgotten.
+    const held = await ctx.db.query("paymentHolds").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id)).take(500);
+    if (held.some((row) => HOLDING.has(row.state))) throw userError("There is still a hold on this customer's card. Collect or release it on their invoice first, then erase the customer.");
     const steps = await eraseCustomerRecords(ctx, customer);
     const recordId = await record(ctx, { kind: "customer", id: customer._id }, steps);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "customer.erased", actor: byMember(ctx), subject: { table: "customers", id: customer._id }, data: { deletionRecordId: recordId } });

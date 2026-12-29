@@ -21,9 +21,13 @@ import { bookingSettingsOf } from "../booking/settings";
 import { recordEvent, type Actor } from "../events";
 import { sha256 } from "../agreements/hash";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { HOLDING } from "./holdRules";
+import { holdForInvoice, look, permissionStopped, visitChanged } from "./holds";
 import { prepareDraft } from "./collections";
 import { disputeState, inDepositStage } from "./invoiceState";
+import { accountFields, cardOf, withCard, type HoldAccount } from "./holdAccount";
 import { recompute } from "./ledger";
+import { automaticChargesAllowed } from "./switches";
 import { dollars } from "./money";
 import { invoiceForVisit } from "./planBilling";
 import { MIN_CENTS } from "./provider";
@@ -37,13 +41,7 @@ const SYSTEM: Actor = { kind: "system" };
 /** A customer who opened the card form this recently is left to finish it. */
 const PAYING_NOW = 30 * MINUTE;
 
-/**
- * Whether saved cards may be charged on this kind of Stripe account at all. Real money waits for Selestial's own check
- * against Stripe (BOOKING_AUTOMATIC_CHARGES=live); test accounts always may.
- */
-export function automaticChargesAllowed(livemode: boolean): boolean {
-  return !livemode || process.env.BOOKING_AUTOMATIC_CHARGES?.trim() === "live";
-}
+export { automaticChargesAllowed };
 
 /** The company's own Stripe account, when a card can be saved on it and charged later. New automatic billing is Stripe's only. */
 export async function savedCardAccount(ctx: Ctx, companyId: Id<"companies">): Promise<{ accountId: string; livemode: boolean } | null> {
@@ -73,7 +71,7 @@ export function balanceWords(input: { company: string; balanceCents: number; vis
 
 export async function grant(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; customerId: Id<"customers">; scope: Doc<"paymentAuthorizations">["scope"]; offer: AutopayOffer; account: { accountId: string; livemode: boolean }; at: number },
+  input: { companyId: Id<"companies">; customerId: Id<"customers">; scope: Extract<Doc<"paymentAuthorizations">["scope"], { kind: "booking" | "plan" }>; offer: AutopayOffer; hold?: Doc<"paymentAuthorizations">["hold"]; account: HoldAccount; at: number },
 ): Promise<Id<"paymentAuthorizations">> {
   const now = Date.now();
   // Starting the payment again under the same words is the same permission. Other words replace it.
@@ -83,7 +81,7 @@ export async function grant(
     .take(20);
   for (const row of before) {
     if (row.status !== "pending") continue;
-    if (row.wordsHash === input.offer.hash && row.customerId === input.customerId && row.scope.kind === input.scope.kind && row.stripe.accountId === input.account.accountId) return row._id;
+    if (row.wordsHash === input.offer.hash && row.customerId === input.customerId && row.scope.kind === input.scope.kind && cardOf(row).accountId === input.account.accountId) return row._id;
     await ctx.db.patch(row._id, { status: "stopped", updatedAt: now });
   }
   return ctx.db.insert("paymentAuthorizations", {
@@ -93,9 +91,10 @@ export async function grant(
     words: input.offer.words,
     wordsHash: input.offer.hash,
     maxCents: input.offer.maxCents,
+    ...(input.hold ? { hold: input.hold } : {}),
     ...(input.offer.firstMaxCents !== undefined ? { firstMaxCents: input.offer.firstMaxCents } : {}),
     status: "pending",
-    stripe: input.account,
+    ...accountFields(input.account),
     grantedAt: input.at,
     createdAt: now,
     updatedAt: now,
@@ -106,13 +105,14 @@ export async function grant(
 export async function cardSaved(ctx: MutationCtx, payment: Doc<"payments">, saved: { customerId: string; paymentMethodId: string } | undefined, methodLabel?: string): Promise<void> {
   const row = payment.authorizationId ? await ctx.db.get(payment.authorizationId) : null;
   if (!row || row.status !== "pending" || row.companyId !== payment.companyId) return;
-  const ok = saved !== undefined && (row.stripe.customerId === undefined || row.stripe.customerId === saved.customerId);
-  await ctx.db.patch(row._id, { status: ok ? "active" : "unavailable", ...(ok ? { stripe: { ...row.stripe, ...saved, ...(methodLabel ? { methodLabel } : {}) } } : {}), updatedAt: Date.now() });
+  const known = cardOf(row).customerId;
+  const ok = saved !== undefined && (known === undefined || known === saved.customerId);
+  await ctx.db.patch(row._id, { status: ok ? "active" : "unavailable", ...(ok ? withCard(row, { ...saved, methodLabel }) : {}), updatedAt: Date.now() });
   if (ok) await recordEvent(ctx, { companyId: row.companyId, type: "payment_authorization.active", actor: SYSTEM, subject: { table: "customers", id: row.customerId }, data: { scope: row.scope.kind, maxCents: row.maxCents } });
 }
 
 /** The permission that covers this invoice, if the customer gave one for it. */
-export async function authorizationFor(ctx: Ctx, invoice: Pick<Doc<"invoices">, "companyId" | "customerId" | "bookingSessionId" | "servicePlan">): Promise<Doc<"paymentAuthorizations"> | null> {
+export async function authorizationFor(ctx: Ctx, invoice: Pick<Doc<"invoices">, "_id" | "companyId" | "customerId" | "bookingSessionId" | "servicePlan">): Promise<Doc<"paymentAuthorizations"> | null> {
   if (invoice.servicePlan) {
     const planId = invoice.servicePlan.planId;
     const rows = await ctx.db
@@ -121,6 +121,14 @@ export async function authorizationFor(ctx: Ctx, invoice: Pick<Doc<"invoices">, 
       .take(20);
     return rows.find((row) => row.status === "active" && row.customerId === invoice.customerId) ?? null;
   }
+  // Agreed to on a private page of its own, for this invoice (convex/protect.ts). The latest one counts.
+  const own = await ctx.db
+    .query("paymentAuthorizations")
+    .withIndex("by_company_scope_invoice", (q) => q.eq("companyId", invoice.companyId).eq("scope.invoiceId", invoice._id))
+    .order("desc")
+    .take(20);
+  const agreed = own.find((row) => row.status === "active" && row.customerId === invoice.customerId);
+  if (agreed) return agreed;
   if (!invoice.bookingSessionId) return null;
   const rows = await ctx.db
     .query("paymentAuthorizations")
@@ -132,9 +140,10 @@ export async function authorizationFor(ctx: Ctx, invoice: Pick<Doc<"invoices">, 
 /** What the Owner sees on an invoice whose customer agreed to a later charge: the words, the card and how it went. */
 export async function savedCardView(ctx: Ctx, invoice: Doc<"invoices">, payments: Doc<"payments">[]) {
   const row = await authorizationFor(ctx, invoice);
-  if (!row) return null;
+  // A hold has its own panel, and this one's "charge it now" isn't what they agreed to.
+  if (!row || row.hold) return null;
   const tried = payments.filter((p) => p.automatic && p.status !== "canceled").at(-1);
-  return { words: row.words, method: row.stripe.methodLabel ?? "The card they paid with", maxCents: row.maxCents, grantedAt: row.grantedAt, tried: tried ? { status: tried.status, problem: tried.problem ?? null } : null };
+  return { words: row.words, method: cardOf(row).methodLabel ?? "The card they paid with", maxCents: row.maxCents, grantedAt: row.grantedAt, tried: tried ? { status: tried.status, problem: tried.problem ?? null } : null };
 }
 
 /** The booking rule a saved card is charged under: a plan's own, or the one for the rest of a booking. */
@@ -162,6 +171,44 @@ export async function visitsOf(ctx: Ctx, invoice: Pick<Doc<"invoices">, "jobId" 
   return (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((job): job is Doc<"jobs"> => job !== null);
 }
 
+export type NotYet = { code: "cancelled" | "not_finished" | "not_reviewed" | "share" | "concern" | "bank_dispute"; state: "waiting" | "person"; why: string };
+
+/**
+ * Why nothing may be taken for this invoice's work yet, or null. One answer for a saved card and for a hold: every visit is
+ * finished and reviewed, nothing cancelled is still billed, and nobody has raised a concern or a dispute.
+ */
+export async function whyNotYet(ctx: Ctx, invoice: Doc<"invoices">, by?: Actor): Promise<NotYet | null> {
+  const visits = await visitsOf(ctx, invoice);
+  const live = visits.filter((job) => job.status !== "cancelled");
+  if (visits.length && !live.length) return { code: "cancelled", state: "person", why: "The work was cancelled, so nothing is charged." };
+  for (const job of live) if (job.status === "completed" && (await disputedVisit(ctx, job))) return { code: "concern", state: "person", why: "There is an open concern about this visit. Settle it first." };
+  if (live.some((job) => job.status !== "completed")) return { code: "not_finished", state: "waiting", why: live.length > 1 ? "Collected once both visits are finished." : "Collected once the visit is finished." };
+  // A person looked at the work before it is paid for. One closed without a review is for the Owner to decide.
+  if (!by && live.some((job) => job.completionReview?.decision !== "closed")) return { code: "not_reviewed", state: "person", why: "The visit was closed without a review, so the saved card isn't charged by itself." };
+  for (const job of visits) if (job.status === "cancelled" && (afterCancelling(invoice, job._id)?.creditCents ?? 0) > 0) return { code: "share", state: "person", why: "A cancelled visit's share is still on the invoice. Credit it first." };
+  const payments = await ctx.db
+    .query("payments")
+    .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoice._id))
+    .take(200);
+  if (payments.some((p) => ["open", "lost", "prevented"].includes(disputeState(p)))) return { code: "bank_dispute", state: "person", why: "The customer disputed a payment on this invoice with their bank." };
+  return null;
+}
+
+/** The rest of this invoice is a hold's to collect: the hold decides, and nothing is charged beside it or instead of it. */
+async function collectFromHold(ctx: MutationCtx, invoice: Doc<"invoices">, held: Doc<"paymentHolds">, by?: Actor): Promise<Collected> {
+  const authorization = await ctx.db.get(held.authorizationId);
+  if (authorization?.collectAt !== undefined) await ctx.db.patch(authorization._id, { collectAt: undefined, collectInvoiceId: undefined, updatedAt: Date.now() });
+  if (invoice.status !== "open") return { state: "settled", why: invoice.status === "paid" ? "It is already paid." : "It isn't open." };
+  const hold = (await look(ctx, held._id, by))!;
+  if (hold.state === "capture_pending" && hold.paymentId) return { state: "charging", paymentId: hold.paymentId };
+  if (hold.state === "captured") return { state: "settled", why: "The hold was already collected." };
+  const early = await whyNotYet(ctx, invoice, by);
+  if (HOLDING.has(hold.state)) return hold.state === "reconciliation_required" || hold.operationId ? { state: "waiting", why: "The bank's last answer is still being checked, so nothing new is asked of it." } : { state: hold.block ? "person" : (early?.state ?? "person"), why: early?.why ?? "The hold can't be collected right now. Its reason is shown beside it." };
+  if (early) return { state: early.state, why: early.why };
+  if (invoice.totals.balanceCents - invoice.totals.processingCents <= 0) return { state: "settled", why: "Nothing is owed." };
+  return ask(ctx, (await ctx.db.get(invoice._id))!, "The hold on the customer's card ended before it was collected, so no money was taken from it.");
+}
+
 /**
  * Collects what an invoice still asks for, or says why it doesn't. Asked by a finished visit, by the hourly sweep when that
  * was lost, or by the Owner; asked twice it does the same thing once. `by`: the Owner, who can also collect for a visit
@@ -170,6 +217,8 @@ export async function visitsOf(ctx: Ctx, invoice: Pick<Doc<"invoices">, "jobId" 
 export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: Actor): Promise<Collected> {
   const invoice = await ctx.db.get(invoiceId);
   if (!invoice) return { state: "settled", why: "The invoice no longer exists." };
+  const held = await holdForInvoice(ctx, invoice);
+  if (held) return collectFromHold(ctx, invoice, held, by);
   const authorization = await authorizationFor(ctx, invoice);
   if (!authorization) return { state: "off", why: "The customer didn't agree to have a card charged for this." };
   const done = async (answer: Collected): Promise<Collected> => {
@@ -186,23 +235,23 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
   const company = (await ctx.db.get(invoice.companyId))!;
   const settings = await bookingSettingsOf(ctx, company);
   if (company.suspendedAt || !capabilityOn(settings, chargedUnder(authorization))) return done({ state: "off", why: "Automatic collection is switched off in the booking rules, so the customer pays by link." });
+  // They agreed to have a hold collected, and to nothing else: without one, a new charge isn't made in its place.
+  if (!authorization.stripe) {
+    const early = await whyNotYet(ctx, invoice, by);
+    return done(early ? { state: early.state, why: early.why } : await ask(ctx, invoice, "The customer agreed to a hold on their card, and there isn't one."));
+  }
   const account = await savedCardAccount(ctx, invoice.companyId);
   if (!account || account.accountId !== authorization.stripe.accountId || account.livemode !== authorization.stripe.livemode) return done(await ask(ctx, invoice, "The saved card is on a Stripe account that isn't connected any more."));
 
-  const visits = await visitsOf(ctx, invoice);
-  const live = visits.filter((job) => job.status !== "cancelled");
-  if (visits.length && !live.length) return done({ state: "person", why: "The work was cancelled, so nothing is charged." });
-  if (live.some((job) => job.status !== "completed")) return done({ state: "waiting", why: live.length > 1 ? "Collected once both visits are finished." : "Collected once the visit is finished." });
-  // A person looked at the work before it is paid for. One closed without a review is for the Owner to decide.
-  if (!by && live.some((job) => job.completionReview?.decision !== "closed")) return done({ state: "person", why: "The visit was closed without a review, so the saved card isn't charged by itself." });
-  for (const job of visits) if (job.status === "cancelled" && (afterCancelling(invoice, job._id)?.creditCents ?? 0) > 0) return done({ state: "person", why: "A cancelled visit's share is still on the invoice. Credit it first." });
-  for (const job of live) if (await disputedVisit(ctx, job)) return done({ state: "person", why: "There is an open concern about this visit. Settle it first." });
+  const early = await whyNotYet(ctx, invoice, by);
+  if (early) return done({ state: early.state, why: early.why });
+  // They agreed to have a hold collected, and to nothing else: without one, a new charge isn't made in its place.
+  if (authorization.hold) return done(await ask(ctx, invoice, "The customer agreed to a hold on their card, and there isn't one."));
 
   const payments = await ctx.db
     .query("payments")
     .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
     .take(200);
-  if (payments.some((p) => ["open", "lost", "prevented"].includes(disputeState(p)))) return done({ state: "person", why: "The customer disputed a payment on this invoice with their bank." });
   // Once. A declined card is never tried again by itself, and two requests for the same charge are one.
   const tried = payments.filter((p) => p.automatic);
   if (tried.some((p) => !(p.status === "canceled" && p.stripe?.createTries === 0))) return done({ state: "settled", why: "The saved card was already charged, or tried, for this invoice." });
@@ -285,6 +334,8 @@ export async function automaticSettled(ctx: MutationCtx, payment: Doc<"payments"
 export async function collectSoon(ctx: MutationCtx, invoiceId: Id<"invoices">): Promise<void> {
   const invoice = await ctx.db.get(invoiceId);
   const authorization = invoice ? await authorizationFor(ctx, invoice) : null;
+  // The hold it was counting on ended, or they took their permission back: somebody still asks for what is owed.
+  if (invoice && !authorization && (await holdForInvoice(ctx, invoice))) return void (await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId }));
   if (!authorization) return;
   await ctx.db.patch(authorization._id, { collectAt: Date.now(), collectInvoiceId: invoiceId, updatedAt: Date.now() });
   await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId });
@@ -292,6 +343,8 @@ export async function collectSoon(ctx: MutationCtx, invoiceId: Id<"invoices">): 
 
 /** A visit was finished and reviewed: what its invoice still asks for is looked at. A plan's visit gets its invoice first. */
 export async function visitFinished(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  // A hold for this visit is looked at in this same step, so its review and its collection can't be pulled apart.
+  await visitChanged(ctx, job);
   await ctx.scheduler.runAfter(0, internal.financeAutopay.afterVisit, { jobId: job._id });
   // Whoever sent this customer is thanked once their first visit was finished and looked at.
   const referral = await referralOfVisit(ctx, job);
@@ -332,6 +385,8 @@ export async function askForRest(ctx: MutationCtx, jobId: Id<"jobs">): Promise<v
   const invoice = own.find((row) => row.status === "open") ?? (bought ? await ctx.db.get(bought) : null);
   if (!invoice || invoice.companyId !== company._id || invoice.status !== "open" || !inDepositStage(invoice)) return;
   if (invoice.totals.balanceCents - invoice.totals.processingCents <= 0) return;
+  // The bank holds this money for the invoice. Asking for it as well would be asking twice: the hold asks if it ends uncollected.
+  if (invoice.protection) return;
   const card = await authorizationFor(ctx, invoice);
   if (card && capabilityOn(await bookingSettingsOf(ctx, company), chargedUnder(card))) return;
   const visits = await visitsOf(ctx, invoice);
@@ -354,5 +409,6 @@ export async function stop(ctx: MutationCtx, authorization: Doc<"paymentAuthoriz
   if (authorization.status === "stopped") return;
   const now = Date.now();
   await ctx.db.patch(authorization._id, { status: "stopped", stopped: { at: now, by }, collectAt: undefined, collectInvoiceId: undefined, updatedAt: now });
+  await permissionStopped(ctx, authorization);
   await recordEvent(ctx, { companyId: authorization.companyId, type: "payment_authorization.stopped", actor, subject: { table: "customers", id: authorization.customerId }, data: { by: by === "customer" ? "customer" : "company" } });
 }

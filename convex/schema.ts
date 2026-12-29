@@ -1298,6 +1298,8 @@ export default defineSchema({
       v.literal("customer_message"),
       // Booking Experiences, to customers (convex/lib/booking/messages.ts).
       v.literal("booking_confirmation"),
+      /** Payment Protection's notices to the customer about their own card and visit (convex/lib/finance/holdNotices.ts). */
+      v.literal("payment_protection"),
       v.literal("booking_request_received"),
       v.literal("booking_recovery"),
       /** The code a customer asked for to use their credit on a booking (convex/lib/booking/credit.ts). */

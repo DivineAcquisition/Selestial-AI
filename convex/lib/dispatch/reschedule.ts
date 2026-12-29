@@ -10,6 +10,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { atSiteClock } from "../commercial/facilities";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { visitChanged } from "../finance/holds";
 import { queueMessage } from "../messaging/outbox";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { endAssignment } from "./assignmentState";
@@ -160,5 +161,7 @@ export async function commitMove(ctx: MutationCtx, company: Doc<"companies">, jo
     await placeOffer(ctx, { ...request, job: moved }, actor, { movedFrom: job.startsAt }, { moved: true, windowMinutes });
   }
   await afterReschedule(ctx, moved);
+  // A hold on the customer's card was for the old time.
+  await visitChanged(ctx, moved);
   return plan;
 }
