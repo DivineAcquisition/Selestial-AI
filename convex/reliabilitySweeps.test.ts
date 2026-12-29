@@ -214,6 +214,18 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     expect(await t.run((ctx) => ctx.db.get(runId!))).toMatchObject({ status: "queued" });
   });
 
+  it("reports booked jobs to Meta for every company that turned it on, past the first 500 connected", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    const grant = { companyId, capability: "conversions" as const, status: "connected" as const, appId: "1", site: "test", scopes: [], assets: [], simulated: true, createdAt: NOW, updatedAt: NOW };
+    await rows(t, "marketingMetaGrants", 500, () => grant);
+    const [grantId] = await rows(t, "marketingMetaGrants", 1, () => ({ ...grant, sending: { on: true, stages: [], agreedBy: by, agreedAt: NOW } }));
+    await t.mutation(internal.marketingConversions.sweep, {});
+    await runSteps(t, { "marketingConversions:sweep": internal.marketingConversions.sweep });
+    expect(await asked(t, "marketingConversions:collect")).toEqual([{ grantId }]);
+  });
+
   it("reads every custom email domain, past ones the email service never answers for", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
