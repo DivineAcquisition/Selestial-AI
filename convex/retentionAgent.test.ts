@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
+import { fakeStripe } from "../tests/fakeStripe";
 import { addMember, company, dispatchJob, person, refusal } from "../tests/harness";
 import { careLink, CUSTOMER_PHONE, DAY, flush, HOUR, JOB_START, mailingAddress, retentionSetup, textsTo, WEEK } from "../tests/retentionHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
@@ -11,6 +12,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_FOUND } from "./lib/errors";
+import { setStripeTransportForTests } from "./lib/finance/stripe";
 import { mockEmails } from "./lib/messaging/email";
 import { composeNotice } from "./lib/notify/compose";
 import { mockInbox, resetMockInboxes } from "./lib/recruiter/mailbox";
@@ -365,6 +367,32 @@ describe("recurring-service continuity", () => {
     await s.t.run((ctx) => ctx.db.patch(refundId, { status: "succeeded", settledAt: Date.now() }));
     await again();
     expect(await action()).toMatchObject({ status: "done", handoff: { status: "returned" }, actualCostCents: 16000 });
+  });
+
+  it("closes a card form that asks for the old amount when the Owner approves a credit, as Revenue does", async () => {
+    const stripe = fakeStripe();
+    setStripeTransportForTests(stripe.fetch);
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
+    try {
+      const s = await retentionSetup();
+      const jobId = await s.completed({ scope: SCOPE, checklist: CHECKLIST });
+      const caseId = await report(s, jobId, "The shower was missed.");
+      const invoiceId = await openInvoice(s, 16000, { jobId });
+      await s.t.run((ctx) => ctx.db.patch(invoiceId, { lines: [{ id: "line-1", kind: "service", description: "Home cleaning", quantity: 1, unitCents: 16000, amountCents: 16000, taxable: false }] }));
+      // The customer has the card form open for the whole $160.
+      const form = (await (await stripe.fetch("https://api.stripe.com/v1/payment_intents", { method: "POST", headers: { "Stripe-Account": "acct_1" }, body: "amount=16000&currency=usd" })).json()) as { id: string };
+      const paymentId = await s.t.run(async (ctx) => ctx.db.insert("payments", { companyId: s.companyId, invoiceId, customerId: s.place.customerId, amountCents: 16000, method: "card", source: "stripe", status: "awaiting_customer", clientKey: "open-form-0001", stripe: { accountId: "acct_1", livemode: false, createTries: 1, paymentIntentId: form.id }, refundedCents: 0, createdAt: Date.now(), updatedAt: Date.now() }));
+      await s.as.mutation(api.retentionAgent.proposeRemedy, { companyId: s.companyId, caseId, kind: "credit", reason: "The shower was missed.", amountCents: 6000, invoiceId });
+      for (const approval of await s.pending()) await s.approve(approval._id);
+      await flush(s.t);
+      expect((await s.t.run((ctx) => ctx.db.get(invoiceId)))!.totals).toMatchObject({ creditedCents: 6000, balanceCents: 10000 });
+      // It can't be paid any more: they start again on the same link, for the $100 that is owed.
+      expect(stripe.state.intents.get(form.id)!.status).toBe("canceled");
+      expect((await s.t.run((ctx) => ctx.db.get(paymentId)))!.status).toBe("canceled");
+    } finally {
+      setStripeTransportForTests(null);
+      vi.unstubAllEnvs();
+    }
   });
 
   it("pauses service without pausing billing, says so before and after, and raises what is still due", async () => {

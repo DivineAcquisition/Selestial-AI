@@ -19,7 +19,7 @@ import { money } from "../dispatch/pay";
 import { coverKey } from "../dispatch/workflow";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
-import { recompute, REFUND_COUNTS } from "../finance/ledger";
+import { cancelStartedPayments, closeOversizedPayments, recompute, REFUND_COUNTS } from "../finance/ledger";
 import { createVisit } from "../jobs/visits";
 import { isOwner, roleOf } from "../roles";
 import { checkCapacity } from "../sales/capacity";
@@ -494,8 +494,11 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
     // A credit on an open invoice is written by the Owner who approved it, through Finance's own ledger. Anything else is Finance's to do by hand.
     if (action.kind === "credit" && invoice && member && isOwner(roleOf(member.role)) && invoice.status === "open" && amount > 0 && amount <= invoice.totals.balanceCents - invoice.totals.processingCents) {
       const creditId = await ctx.db.insert("invoiceCredits", { companyId: company._id, invoiceId: invoice._id, customerId: invoice.customerId, amountCents: amount, reason: `Service recovery: ${action.reason}`.slice(0, 500), by: member._id, at: Date.now() });
-      await recompute(ctx, invoice._id);
+      const after = await recompute(ctx, invoice._id);
       await recordEvent(ctx, { companyId: company._id, type: "credit.added", actor: decidedBy, subject: { table: "invoiceCredits", id: creditId }, data: { amountCents: amount, via: "retention_case" } });
+      // As when a credit is given in Revenue: a card form still open for the old amount is closed, so it can't take too much.
+      if (after.status === "paid") await cancelStartedPayments(ctx, invoice._id);
+      else await closeOversizedPayments(ctx, invoice._id);
       await setAction(ctx, action, { status: "done", money: { ...action.money!, creditId }, actualCostCents: amount, result: `${money(amount)} credited on invoice ${invoice.number ?? ""}. No money moved.` });
       await addEntry(ctx, row, { kind: "action", text: `Credit of ${money(amount)} recorded on invoice ${invoice.number ?? ""} by the Owner.`, source: { table: "invoiceCredits", id: creditId, label: "Credit" }, actor: decidedBy });
       return { ok: true, detail: `${money(amount)} credited. The case stays open until the outcome is recorded.` };

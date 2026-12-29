@@ -22,7 +22,7 @@ import { amountRequested, depositOutstanding, disputeState, disputeStopsRefund, 
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
 import { savedCardView } from "./lib/finance/savedCard";
-import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
+import { cancelStartedPayments, closeOversizedPayments, emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
 import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/finance/money";
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
 import { invoiceLineValidator, MANUAL_METHODS, paymentMethodValidator, type InvoiceLine, type PaymentMethod } from "./lib/finance/schema";
@@ -33,6 +33,8 @@ import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
+
+export { cancelStartedPayments, closeOversizedPayments };
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { ownerMutation, ownerQuery } = areaBuilders("finance");
@@ -1123,65 +1125,6 @@ export const voidInvoice = ownerMutation({
     return { already: false };
   },
 });
-
-/**
- * Payments a customer started and never finished are stopped, so they can't complete for money no longer
- * owed. A declined card payment counts: Stripe keeps it open for another try, so a tab left open could
- * still pay it after a new payment was started. It is cancelled at Stripe like an unfinished one.
- */
-export async function cancelStartedPayments(ctx: MutationCtx, invoiceId: Id<"invoices">, except?: Id<"payments">) {
-  for (const payment of await paymentsOn(ctx, invoiceId)) if (payment._id !== except) await closeStarted(ctx, payment);
-}
-
-/**
- * Closes a started payment that asks for more than is still owed: money came in another way, or a credit was given,
- * while the customer had the card form open. What still fits stays open, newest first; the page then shows the new balance.
- */
-export async function closeOversizedPayments(ctx: MutationCtx, invoiceId: Id<"invoices">) {
-  const invoice = (await ctx.db.get(invoiceId))!;
-  if (invoice.status !== "open") return;
-  let room = invoice.totals.balanceCents - invoice.totals.processingCents;
-  for (const payment of (await paymentsOn(ctx, invoiceId)).sort((a, b) => b.createdAt - a.createdAt)) {
-    if (!isStarted(payment)) continue;
-    if (payment.amountCents <= room) room -= payment.amountCents;
-    else await closeStarted(ctx, payment);
-  }
-}
-
-async function paymentsOn(ctx: MutationCtx, invoiceId: Id<"invoices">) {
-  const invoice = (await ctx.db.get(invoiceId))!;
-  return ctx.db
-    .query("payments")
-    .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
-    .take(200);
-}
-
-/** A card payment whose start Stripe never clearly answered: whether it exists there isn't known yet. */
-const startUnclear = (payment: Doc<"payments">) => payment.source !== "square" && payment.status === "checking" && payment.stripe !== undefined && !payment.stripe.paymentIntentId;
-/** Whether the customer could still pay this one: a form or checkout that is open, or a declined card Stripe would try again. */
-function isStarted(payment: Doc<"payments">): boolean {
-  const declinedButOpen = payment.status === "failed" && Boolean(payment.stripe?.paymentIntentId);
-  // A Square checkout being confirmed may still be open for the buyer: it is closed too, then read back.
-  const squareOpen = payment.source === "square" && (payment.status === "awaiting_customer" || (payment.status === "checking" && !payment.square?.linkClosed));
-  return payment.status === "awaiting_customer" || declinedButOpen || squareOpen || startUnclear(payment);
-}
-
-async function closeStarted(ctx: MutationCtx, payment: Doc<"payments">) {
-  if (!isStarted(payment)) return;
-  // Its retry would hand the customer a second live payment (platform review). Canceled now; the retry still learns
-  // which payment Stripe made and cancels it there.
-  if (startUnclear(payment)) {
-    await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now(), stripe: { ...payment.stripe!, clientSecret: undefined } });
-    return;
-  }
-  if (payment.source === "square") {
-    // Marked canceled now, so a checkout Square is still making is closed the moment it exists (financeSquarePay.linkCreated).
-    if (!payment.square?.linkId) await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now() });
-    await ctx.scheduler.runAfter(0, internal.financeSquarePay.closeLink, { paymentId: payment._id });
-    return;
-  }
-  await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
-}
 
 // ── Payments recorded by hand ────────────────────────────────────────────────────────────────────
 
