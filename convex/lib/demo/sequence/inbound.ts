@@ -4,6 +4,7 @@
  * A reply is data. It is filed on the booking, Malik's automatic notes stop, and a person answers. Nothing anyone writes
  * moves or cancels an appointment: that happens in Cal.com, and only its signed delivery changes a booking.
  */
+import { asksToStopEmail } from "../../text";
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
@@ -18,7 +19,6 @@ import { HOUR, MINUTE } from "./time";
 
 type Chain = Doc<"demoChains">;
 
-const UNSUBSCRIBE = /^\s*(please\s+)?(unsubscribe|stop|remove me|opt.?out|no more emails)\b/i;
 const CANCEL = /\b(cancel|call (it )?off|can(no|')?t make it|won't make it|not going to make it)\b/i;
 const MOVE = /\b(re-?schedul\w*|move (it|the|our|my)|another (time|day)|different (time|day)|push (it|the|our|back)|can we do|could we do|later in the (day|week)|(mon|tues|wednes|thurs|fri|satur|sun)day (instead|work))\b/i;
 
@@ -67,12 +67,12 @@ export async function receiveDemoEmail(ctx: MutationCtx, args: { providerId: str
   if (!from) return { taken: false, why: "no_sender" };
   // Mail programs' own Unsubscribe button sends a message whose body can be empty.
   const written = replyText(args.text).slice(0, 8000);
-  const body = written || (UNSUBSCRIBE.test(args.subject) ? args.subject : "");
+  const body = written || (asksToStopEmail(args.subject) ? args.subject : "");
   if (!body) return { taken: false, why: "empty" };
   if (!(await allow(ctx, `demo-inbound-email:${chain._id}`, 60, HOUR))) return { taken: false, why: "limited" };
   const at = Math.min(args.receivedAt, Date.now());
   const theirs = normalEmail(from) === chain.email && !args.failedAuthentication;
-  const optOut = theirs && UNSUBSCRIBE.test(body);
+  const optOut = theirs && asksToStopEmail(body);
   const kind = !theirs ? "unverified" : optOut ? "opt_out" : intentOf(body);
   await ctx.db.insert("demoReplies", { chainId: chain._id, channel: "email", kind, from, ...(args.subject ? { subject: args.subject.slice(0, 200) } : {}), body, providerKey: args.providerId, at });
   if (!theirs) {
