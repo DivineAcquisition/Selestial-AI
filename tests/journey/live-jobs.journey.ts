@@ -163,7 +163,7 @@ describe("a visit open beside the day it belongs to", () => {
     for (const words of ["Deep clean, 10:00 AM to 1:00 PM", "418 Juniper Ave · arrive 10:00 AM to 10:30 AM", "Crew arriving", "1 of 2 on site", "3 of 12 tasks", "Next action · Dispatch · 10:40 AM", "Text Rosa if they haven’t checked in", "Rosa is running late. Their ETA is 10:25 AM, before the arrival window ends at 10:30 AM.", "Text Rosa", "2 of 2 accepted", "Expected 10:25 AM", "Checked in 9:58 AM"]) expect(first, words).toContain(words);
     expect(param(page, "visit")).toBe(v.okafor);
     expect(param(page, "from"), "what else is in the address stays").toBe("home");
-    await shot(page, "live-jobs-open-1440", false);
+    await shot(page, "live-jobs-from-a-pin-1440", false);
     expect(await focused(page), "a click leaves the keyboard where it was").toContain(v.okafor);
     await page.keyboard.press("Escape");
     await panel(page).waitFor({ state: "detached" });
@@ -534,7 +534,7 @@ describe("a visit open beside the day it belongs to", () => {
     await expect.poll(() => focused(page)).toBe(v.halcyon);
     await page.close();
 
-    for (const [label, width, height] of [["laptop", 1280, 800], ["tablet", 820, 1180], ["small desktop", 1024, 768]] as const) {
+    for (const [label, width, height] of [["desktop", 1440, 900], ["laptop", 1280, 800], ["tablet", 820, 1180], ["small desktop", 1024, 768]] as const) {
       const wide = await open(`?visit=${v.okafor}`, { viewport: { width, height } });
       await showing(wide, "Maren Okafor");
       await wide.waitForTimeout(400);
