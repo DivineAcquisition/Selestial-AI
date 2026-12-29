@@ -172,4 +172,26 @@ describe("what a client is told about when", () => {
     expect(heard()).toEqual([]);
     expect(await s.t.run(async (ctx) => ctx.db.get(waiting._id))).toMatchObject({ status: "not_sent", problem: "The visit moved again before this went." });
   });
+
+  it("says every time to a client, and back to the cleaner, on the clock of the visit's own address", async () => {
+    vi.setSystemTime(Date.now() + 3 * HOUR);
+    const s = await setup();
+    // The company runs on Chicago time. This client's home is in New York, an hour ahead.
+    await s.t.run(async (ctx) => ctx.db.patch(s.place.propertyId, { timezone: "America/New_York" }));
+    const a = await accepted(s);
+    const heard = await reachableClient(s);
+    const { preview } = await moveTo(s, a.jobId, JOB_START + 2 * HOUR);
+    await flush(s.t);
+    expect(preview.commitments).toContain("The client was told Tue, Mar 2 at 11:00 AM EST.");
+    expect(heard()).toEqual(["Alpha Cleaning: your standard visit on Tue, Mar 2 at 11:00 AM has moved to Tue, Mar 2 at 1:00 PM EST. Reply to this message with any questions."]);
+
+    await s.t.mutation(api.links.acceptOffer, { token: linkFor(PHONES.Lena, "offer") });
+    await flush(s.t);
+    vi.setSystemTime(JOB_START + 2 * HOUR + 5 * MINUTE);
+    const token = linkFor(PHONES.Lena, "job");
+    expect((await s.t.mutation(api.links.reportDelayJob, { token, etaMinutes: 55 })).etaWords).toBe("Tue, Mar 2, 2:00 PM EST");
+    const [update] = await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision" });
+    // The office reads its own clock. The words it can send are on the client's.
+    expect(update.openQuestion).toBe("Lena expects to arrive about 1:00 PM for the visit due Tue, Mar 2 at 12:00 PM. Draft: \"Hi Dana, it's Alpha Cleaning. Lena's running late. New arrival time is around 2:00 PM EST. Sorry about that!\" Send it, or call them.");
+  });
 });

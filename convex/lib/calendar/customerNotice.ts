@@ -10,6 +10,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { intentFor, sendCheck, targetsOf, type Target } from "../clients/conversations";
+import { atSiteClock } from "../commercial/facilities";
 import { readProfile } from "../compliance/profile";
 import { recordEvent, type Actor } from "../events";
 import { emailProvider } from "../messaging/email";
@@ -36,10 +37,11 @@ export async function noticePlan(ctx: Ctx, customer: Doc<"customers">): Promise<
   return { ready: false, channel: null, to: null, name: own.name, target: null, words: reasons[0] ?? `${own.name} has no phone number or email on file.` };
 }
 
-export function noticeBody(company: Doc<"companies">, job: Pick<Doc<"jobs">, "serviceType" | "arrivalWindowMinutes">, from: number, to: number): string {
-  const timezone = company.timezone;
+/** Both times are on the clock of the visit's own address, named when that isn't the company's: the client reads them there. */
+export async function noticeBody(ctx: Ctx, own: Doc<"companies">, job: Pick<Doc<"jobs">, "propertyId" | "startsAt" | "serviceType" | "arrivalWindowMinutes">, from: number, to: number): Promise<string> {
+  const { timezone, zone, name } = await atSiteClock(ctx, own, { ...job, startsAt: to });
   const window = job.arrivalWindowMinutes ? ` (arriving between ${clock(to, timezone)} and ${clock(to + job.arrivalWindowMinutes * 60_000, timezone)})` : "";
-  return `${company.name}: your ${job.serviceType} visit on ${dayName(from, timezone)} at ${clock(from, timezone)} has moved to ${dayName(to, timezone)} at ${clock(to, timezone)}${window}. Reply to this message with any questions.`;
+  return `${name}: your ${job.serviceType} visit on ${dayName(from, timezone)} at ${clock(from, timezone)} has moved to ${dayName(to, timezone)} at ${clock(to, timezone)}${zone ? ` ${zone}` : ""}${window}. Reply to this message with any questions.`;
 }
 
 const NOTICE = "calendar-move";
@@ -94,7 +96,7 @@ export async function queueMoveNotice(ctx: MutationCtx, input: { company: Doc<"c
     about: { table: "jobs", id: input.job._id, label: `${input.job.serviceType}, ${dayName(input.to, input.company.timezone)}` },
     jobId: input.job._id,
     to: plan.to,
-    body: noticeBody(input.company, input.job, input.from, input.to),
+    body: await noticeBody(ctx, input.company, input.job, input.from, input.to),
     dedupeKey,
     status: "queued",
     attempts: 0,

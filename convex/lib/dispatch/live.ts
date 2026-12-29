@@ -341,7 +341,10 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
   const updateKey = delayUpdateKey(assignment, job);
   if (pastWindow) {
     const customer = await ctx.db.get(job.customerId);
-    const question = `${cleaner.name} expects to arrive about ${eta} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta, crew: requiredCrew(job) })}" Send it, or call them.`;
+    // The office reads its own clock; the draft is for the client, on theirs.
+    const site = await atSiteClock(ctx, company, job);
+    const theirs = `${clock(etaAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}`;
+    const question = `${cleaner.name} expects to arrive about ${eta} for the visit due ${arrivalWords(job, company.timezone)}. Draft: "${lateDraft({ client: customer?.name, company: await agentSender(ctx, company), cleaner: cleaner.name, eta: theirs, crew: requiredCrew(job) })}" Send it, or call them.`;
     const existing = await liveTaskByKey(ctx, company._id, updateKey);
     // The draft a person sends always names the latest ETA, never the first one.
     if (existing) await setTaskState(ctx, existing, "needs_decision", { openQuestion: question.slice(0, 1000), dueAt: Math.max(windowEndsAt, now) }, DISPATCH, { sameStatus: true });
@@ -363,6 +366,14 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
   if (affected.length) await raiseDownstream(ctx, loaded, affected, `${cleaner.name} reported a delay.`);
   else await settle(ctx, company._id, delayKey(assignment._id), `${cleaner.name} now expects to arrive about ${eta}, in time for their later visits.`, DISPATCH);
   return { etaAt, affected: affected.length, pastWindow };
+}
+
+/** The ETA said back to the cleaner who gave it, on the clock of the visit's own address, as the rest of their page is. */
+export async function etaWords(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, assignmentId: Id<"assignments">, etaAt: number): Promise<string> {
+  const assignment = await ctx.db.get(assignmentId);
+  const job = assignment ? await ctx.db.get(assignment.jobId) : null;
+  const site: { timezone: string; zone?: string } = job ? await atSiteClock(ctx, company, job) : company;
+  return `${whenWords(etaAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}`;
 }
 
 // ── Leaving a job ────────────────────────────────────────────────────────────────────────────────

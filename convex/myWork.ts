@@ -18,7 +18,7 @@ import { shiftWords } from "./lib/commercial/facilities";
 import { cleanerMutation, cleanerQuery, signedInMutation, signedInQuery, type CleanerAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
-import { cannotAttend, checkIn, confirmAttendance, recordDeparture, reportDelay, submitCompletion } from "./lib/dispatch/live";
+import { cannotAttend, checkIn, confirmAttendance, etaWords, recordDeparture, reportDelay, submitCompletion } from "./lib/dispatch/live";
 import { money } from "./lib/dispatch/pay";
 import { areaWords, roleWords } from "./lib/dispatch/sms";
 import { whenWords } from "./lib/dispatch/workflow";
@@ -301,7 +301,7 @@ export const onMyWayVisit = cleanerMutation({
   handler: async (ctx, { assignmentId, ...rest }) => {
     const me = await mine(ctx, assignmentId);
     const result = await recordDeparture(ctx, me.assignmentId, rest, me.actor, "my_work");
-    return { status: result.status, etaWords: result.etaAt === null ? null : whenWords(result.etaAt, ctx.company.timezone), pastWindow: result.pastWindow };
+    return { status: result.status, etaWords: result.etaAt === null ? null : await etaWords(ctx, ctx.company, me.assignmentId, result.etaAt), pastWindow: result.pastWindow };
   },
 });
 
@@ -310,7 +310,7 @@ export const reportDelayVisit = cleanerMutation({
   handler: async (ctx, { assignmentId, ...rest }) => {
     const me = await mine(ctx, assignmentId);
     const result = await reportDelay(ctx, me.assignmentId, rest, me.actor);
-    return { etaAt: result.etaAt, etaWords: whenWords(result.etaAt, ctx.company.timezone) };
+    return { etaAt: result.etaAt, etaWords: await etaWords(ctx, ctx.company, me.assignmentId, result.etaAt) };
   },
 });
 

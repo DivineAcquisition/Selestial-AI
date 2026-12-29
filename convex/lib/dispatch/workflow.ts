@@ -14,7 +14,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { countSends, runsAbout, sendsLeft, workingOn } from "../../agents/runtime/unfinished";
 import { runForVisitInRange } from "../../agents/triggers/events";
 import { requestApproval } from "../approvalQueue";
-import { hoursWarning, weekMinutes } from "../commercial/facilities";
+import { atSiteClock, hoursWarning, weekMinutes } from "../commercial/facilities";
 import { authorityFor, UNFINISHED } from "../authority";
 import { agentMayAct, planEnded } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
@@ -207,9 +207,10 @@ async function prepareCareUpdates(ctx: MutationCtx, company: Doc<"companies">, j
     const filledBy = assignments.find((row) => row._id === request.filledByAssignmentId && row.status === "accepted");
     if (!filledBy) continue;
     const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(filledBy.cleanerId)]);
+    const site = await atSiteClock(ctx, company, job);
     const draft = careUpdateDraft({
       customerFirstName: greetingName(customer?.name),
-      when: whenWords(job.startsAt, company.timezone),
+      when: `${whenWords(job.startsAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}`,
       cleanerFirstName: knownFirstName(cleaner?.name),
       companyName: await agentSender(ctx, company),
     });
