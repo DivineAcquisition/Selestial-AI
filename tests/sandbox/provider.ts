@@ -44,6 +44,10 @@ export function wayOut(host: string, bearer?: string) {
   return { fetch: fetchOut, sent, lose, run };
 }
 
+export type TestAccount = { id: string; charges_enabled: boolean; capabilities?: { card_payments?: string } | null };
+/** A connected test account a customer can pay by card on. Accounts made for cleaners' payouts say they can charge and can't take one. */
+export const takesCards = (row: TestAccount) => row.charges_enabled && row.capabilities?.card_payments === "active";
+
 /** Lets the app's scheduled work run in real time until `done` answers something. */
 export async function until<R>(t: { finishInProgressScheduledFunctions: () => Promise<void> }, what: string, done: () => Promise<R | null | undefined | false>, seconds = 30): Promise<R> {
   const end = Date.now() + seconds * 1000;

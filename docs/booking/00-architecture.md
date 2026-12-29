@@ -503,6 +503,8 @@ touches a visit, an invoice or a payment that already exists: a balance is then 
 
 **Verified by** `convex/bookingBalance.test.ts`, against a stand-in for Stripe. Not verified against Stripe itself.
 
+**Holding it before the visit** is a separate choice with its own words and its own switch: `docs/finance/payment-protection.md`.
+
 ### Paid another way before there is a visit
 
 A customer who stops at the card form may pay the company in cash instead. Recording it on the invoice in Revenue finishes the

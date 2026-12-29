@@ -6,6 +6,7 @@ import { Block, Lane } from "@/components/app/screens/dispatch/schedule";
 import { Flag, TriangleAlert } from "@/components/icons";
 import { cellLabel, hoursFor, isToday, minuteOf, monthOf, placeInDay, type Range } from "@/lib/app/calendar";
 import { clock, localDate, longDay } from "@/lib/app/format";
+import { StatusBadge, usePayments } from "@/components/app/payment-badge";
 import { cn } from "@/lib/utils";
 
 import { blockClass, CrewLine, HATCH, itemLabel, LAYER_LOOK, QUIET, timeLabel, TimingMark, type CalendarData, type Item } from "./look";
@@ -303,7 +304,11 @@ export function MonthGrid({ range, items, timezone, now, onOpen, onDay }: { rang
 
 // ── Agenda ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** The visit an item is, or null for anything else on the calendar. */
+const visitOf = (item: Item): string | null => (item.key.startsWith("jobs:") ? item.key.slice(5) : null);
+
 export function Agenda({ range, items, timezone, now, onOpen }: { range: Range; items: Item[]; timezone: string; now: number; onOpen: Open }) {
+  const payments = usePayments(items.map(visitOf).filter((id) => id !== null));
   const days = range.days.map((from, index) => ({ from, to: range.days[index + 1] ?? range.to })).map((day) => ({ ...day, items: items.filter((item) => inDay(item, day.from, day.to)).sort((a, b) => Math.max(a.startsAt, day.from) - Math.max(b.startsAt, day.from) || a.key.localeCompare(b.key)) }));
   const any = days.some((day) => day.items.length > 0);
   if (!any) return <p className="px-5 py-12 text-center text-sm text-muted-foreground">Nothing is scheduled {range.label ? `from ${range.label}` : "in this range"} with the layers and filters chosen.</p>;
@@ -331,6 +336,7 @@ export function Agenda({ range, items, timezone, now, onOpen }: { range: Range; 
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
                         <span className="font-medium">{item.statusLabel}</span>
                         <CrewLine item={item} className={QUIET} />
+                        {visitOf(item) && payments.get(visitOf(item)!) ? <StatusBadge label={payments.get(visitOf(item)!)!.label} tone={payments.get(visitOf(item)!)!.tone} /> : null}
                       </span>
                       {item.problems.length > 0 ? (
                         <span className="flex items-start gap-1 text-xs text-destructive-foreground">

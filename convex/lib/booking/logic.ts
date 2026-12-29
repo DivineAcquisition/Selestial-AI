@@ -396,6 +396,8 @@ export type ConfirmationFacts = {
   policiesPending?: boolean;
   /** A plan's own terms haven't been agreed to as they read now. */
   planPending?: boolean;
+  /** What a hold on the card still needs before this can be confirmed, in words. Null when nothing. */
+  holdPending?: string | null;
   /** The visit is for today and its same-day terms haven't been accepted as they read now. */
   sameDayPending?: boolean;
   agreementRequired: boolean;
@@ -448,6 +450,7 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
   }
   if (!f.request && f.sameDayPending) blockers.push("The same-day terms haven't been accepted.");
   if (!f.request && f.planPending) blockers.push("The plan's terms haven't been agreed to.");
+  if (!f.request && f.holdPending) blockers.push(f.holdPending);
   if (!f.request && f.policiesPending) blockers.push("The company's policies haven't been acknowledged.");
   if (f.agreementRequired && !f.agreementAccepted) blockers.push("The service agreement hasn't been signed.");
   if (f.paymentMismatch) blockers.push("The payment received doesn't match this booking as it now stands.");

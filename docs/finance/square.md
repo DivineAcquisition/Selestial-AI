@@ -53,7 +53,7 @@ any deployment yet.
 | Question | Decision |
 |---|---|
 | Authorization | Square OAuth **code flow** (a server app with a secret), one authorization per company. Refresh tokens don't expire and aren't rotated (Square docs); access tokens last 30 days. Selestial refreshes when 7 or fewer days remain, and daily checks keep that true |
-| Permissions | `MERCHANT_PROFILE_READ`, `ORDERS_READ`, `ORDERS_WRITE`, `PAYMENTS_READ`, `PAYMENTS_WRITE`. Nothing for customers, fees, devices or catalog |
+| Permissions | `MERCHANT_PROFILE_READ`, `ORDERS_READ`, `ORDERS_WRITE`, `PAYMENTS_READ`, `PAYMENTS_WRITE`. Nothing for fees, devices or catalog. Where card holds are switched on, also `CUSTOMERS_READ` and `CUSTOMERS_WRITE` (docs/finance/payment-protection.md) |
 | Environment | Taken from the application ID: `sandbox-sq0idb-` is Sandbox, `sq0idp-` is Production. A deployment that is not production never uses a Production application ID (as with live Stripe keys). Connections are stored with their environment and never cross |
 | Confirm the merchant | The callback has no session, so nothing is connected there. Tokens are sealed and held on the one-time state. The signed-in Owner who started sees the Square business and confirms it; unconfirmed, the hold is discarded after 15 minutes |
 | Same Square account, two companies | Refused at confirmation. Access is never shared |
@@ -251,7 +251,8 @@ not HTTP actions, so it must not be used here. The routes exist once this change
    - **API version:** `2026-11-18`, the version Selestial sends.
    - **Signature key:** copy it into `SQUARE_WEBHOOK_SIGNATURE_KEY`.
 3. **Permissions requested** (no other settings are needed; they are asked for in the authorization
-   link): `MERCHANT_PROFILE_READ`, `ORDERS_READ`, `ORDERS_WRITE`, `PAYMENTS_READ`, `PAYMENTS_WRITE`.
+   link): `MERCHANT_PROFILE_READ`, `ORDERS_READ`, `ORDERS_WRITE`, `PAYMENTS_READ`, `PAYMENTS_WRITE`. Where card holds are switched on, `CUSTOMERS_READ` and
+   `CUSTOMERS_WRITE` as well.
 
 ### Production activation
 

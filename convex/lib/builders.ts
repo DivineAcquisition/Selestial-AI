@@ -21,6 +21,7 @@ import type { Requirement } from "./billing/entitledModules";
 import { applicantLinkForToken, applicantLinkState, noteApplicantAction, type ApplicantAction, type ApplicantLinkPurpose } from "./recruiter/links";
 import { invitationForToken } from "./invitations";
 import { invoiceForToken } from "./finance/payLinks";
+import { linkForProtectToken } from "./finance/protectLinks";
 import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
 import { publicId } from "./developer/keys";
@@ -928,6 +929,52 @@ export function payMutation<V extends AnyValidators, R>(def: {
       const { pay } = await payAccess(ctx, token);
       if (!pay) notFound();
       return def.handler({ ...ctx, invoice: pay.invoice, company: pay.company, companyId: pay.company._id }, rest as ObjectType<V>);
+    },
+  } as any);
+}
+
+// ── Card links: a customer agreeing to a hold for one visit, or giving another card, without signing in ─────────
+
+export type ProtectAccess = {
+  /** The invoice this link was made for, or null when the token names nothing that still works. */
+  protect: { invoice: Doc<"invoices">; company: Doc<"companies">; link: Doc<"protectionLinks"> } | null;
+};
+
+async function protectAccess(ctx: QueryCtx | MutationCtx, token: string): Promise<ProtectAccess> {
+  const link = await linkForProtectToken(ctx, token);
+  const invoice = link ? await ctx.db.get(link.invoiceId) : null;
+  const company = link ? await ctx.db.get(link.companyId) : null;
+  refuseGone(company);
+  // The link was made for this customer. An invoice that has since moved to somebody else's record isn't shown to them.
+  return { protect: link && invoice && company && invoice.companyId === company._id && invoice.customerId === link.customerId ? { invoice, company, link } : null };
+}
+
+/** A read through a card link. Everything shown must hang off `ctx.protect`. An ended link and an unknown one look the same. */
+export function protectQuery<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: QueryCtx & ProtectAccess, args: ObjectType<V>) => R;
+}): RegisteredQuery<"public", ObjectType<V> & { token: string }, R> {
+  return query({
+    args: { token: v.string(), ...def.args },
+    handler: async (ctx: QueryCtx, args: { token: string }) => {
+      const { token, ...rest } = args;
+      return def.handler({ ...ctx, ...(await protectAccess(ctx, token)) }, rest as ObjectType<V>);
+    },
+  } as any);
+}
+
+/** One action through a card link. Refused once the link ended or was taken back. */
+export function protectMutation<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: MutationCtx & { invoice: Doc<"invoices">; company: Doc<"companies">; companyId: Id<"companies">; link: Doc<"protectionLinks"> }, args: ObjectType<V>) => R;
+}): RegisteredMutation<"public", ObjectType<V> & { token: string }, R> {
+  return mutation({
+    args: { token: v.string(), ...def.args },
+    handler: async (ctx: MutationCtx, args: { token: string }) => {
+      const { token, ...rest } = args;
+      const { protect } = await protectAccess(ctx, token);
+      if (!protect) notFound();
+      return def.handler({ ...ctx, invoice: protect.invoice, company: protect.company, companyId: protect.company._id, link: protect.link }, rest as ObjectType<V>);
     },
   } as any);
 }

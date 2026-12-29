@@ -19,12 +19,14 @@ import { Notice, Segmented } from "@/components/app/services/shared";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { dueNow } from "../../../../convex/lib/booking/settings";
 import { CheckboxRow, Consequence, Select, type Option } from "@/components/ui/selection";
+import { DEFAULT_HOLD, withPreset } from "@/lib/app/protection";
 
 import { api } from "../../../../convex/_generated/api";
+import { ProtectionPanel } from "./protection";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CentsField, Disclosure, EmailInput, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 
-type Policy = { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string; offerAutopay?: boolean };
+type Policy = { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string; offerAutopay?: boolean; hold?: { leadHours: 24 | 48 | 72; declined: "pay_link" | "ask_us"; version?: number } };
 type Agreement = { id: string; label: string; templateId: Id<"agreementTemplates">; standing: Record<string, string | number | boolean> };
 
 const PAY_KINDS: Option<Policy["kind"]>[] = [
@@ -103,13 +105,15 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
   const uploadUrl = useMutation(api.bookingExperiences.uploadUrl);
   const { busy, error, run } = useRun();
   const [saved, setSaved] = useState(false);
+  const recommend = rules.revision === 0 && rules.canChange && rules.holds.ready;
   const [state, setState] = useState(() => ({
     handle: rules.handle ?? "",
     profile: { displayName: rules.profile.displayName, phone: rules.profile.phone ?? "", email: rules.profile.email ?? "", website: rules.profile.website ?? "", logo: rules.profile.logo as Id<"_storage"> | undefined, brandColor: rules.profile.brandColor, accentColor: rules.profile.accentColor, mailingAddress: rules.profile.mailingAddress ?? "" },
     scheduling: rules.scheduling,
-    capabilities: rules.capabilities,
+    // Never saved, and able to: the recommended preset is filled in, for the Owner to look over and save.
+    capabilities: { ...rules.capabilities, ...(recommend ? { holds: true } : {}) },
     referrals: rules.referrals as RulesData["referrals"],
-    policies: rules.paymentPolicies as Policy[],
+    policies: recommend ? withPreset(rules.paymentPolicies as Policy[], "protected", DEFAULT_HOLD) : (rules.paymentPolicies as Policy[]),
     agreements: rules.agreements as Agreement[],
     revision: rules.revision,
     logoUrl: rules.profile.logoUrl as string | null,
@@ -251,6 +255,17 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               <Link href="/app/finance/setup" className="font-medium text-brand-300 hover:underline">{rules.paymentReady ? "Payment setup in Revenue" : "Finish payment setup in Revenue"}</Link>
             </div>
           </div>
+          <ProtectionPanel
+            policies={state.policies}
+            on={state.capabilities.holds === true}
+            holds={rules.holds}
+            provider={rules.paymentProvider}
+            testMode={rules.paymentTestMode}
+            forms={rules.forms}
+            firstTime={rules.revision === 0}
+            canChange={can && !busy}
+            onChange={(next) => set({ policies: next.policies as Policy[], capabilities: { ...state.capabilities, holds: next.on || undefined } })}
+          />
           {!rules.paymentReady && state.policies.some((p) => p.kind !== "none") ? (
             <Notice tone="warning" title={`${rules.paymentProvider === "square" ? "Square" : "Stripe"} can't take payments yet`}>Published forms that ask for a payment stop at checkout until this is fixed. Selestial never switches to another provider for you.</Notice>
           ) : null}
@@ -314,7 +329,8 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 <p className="text-sm font-medium text-warning-foreground">Saving this changes what customers pay right away on your published forms that use it. Anyone part-way through booking is asked to accept the new amount first. Payments already made stay as they are.</p>
               ) : null}
               <PolicyForms policyId={p.id} saved={rules.paymentPolicies.some((x) => x.id === p.id)} forms={rules.forms} canChange={can} />
-              {(p.kind === "deposit_percent" || p.kind === "deposit_fixed") && state.capabilities.auto_balance ? (
+              {p.hold && state.capabilities.holds ? <p className="text-sm text-muted-foreground">Payment Protection is on for this policy: the rest is held {p.hold.leadHours} hours before the visit.</p> : null}
+              {(p.kind === "deposit_percent" || p.kind === "deposit_fixed") && state.capabilities.auto_balance && !(p.hold && state.capabilities.holds) ? (
                 <CheckboxRow
                   checked={p.offerAutopay === true}
                   onCheckedChange={(on) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, offerAutopay: on || undefined } : x)) })}

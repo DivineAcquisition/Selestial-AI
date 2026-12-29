@@ -12,6 +12,7 @@ import { companyFacts } from "./lib/cleaners/records";
 import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments, standingProblem } from "./lib/dispatch/facts";
 import { jobApprovals } from "./lib/dispatch/workflow";
+import { readinessOf } from "./lib/finance/holdStaff";
 import { checkSend, type PolicyCode } from "./lib/messaging/policy";
 import { sendablePhone } from "./lib/messaging/provider";
 import { readOnce } from "./lib/readOnce";
@@ -25,6 +26,7 @@ export const REASONS = {
   short_crew: { label: "Visits short of a full crew", fix: "Fill the open places.", href: "/app/agents/dispatch/dispatch-board" },
   cleaner_not_ready: { label: "Accepted cleaners who aren't ready for work", fix: "Finish what each cleaner still needs, or give the visit to someone who is ready.", href: "/app/cleaners" },
   no_contact: { label: "Accepted cleaners Dispatch can't text", fix: "Add a working number, or get their agreement to work texts.", href: "/app/cleaners" },
+  payment: { label: "Visits whose card hold needs a decision", fix: "Decide whether each goes ahead, and how it is paid. The crew stays on it until you do.", href: "/app/finance" },
   approval: { label: "Visits waiting on your approval", fix: "Decide them in Approvals.", href: "/app/approvals" },
 } as const;
 export type ReasonCode = keyof typeof REASONS;
@@ -79,6 +81,8 @@ export const upcoming = companyQuery({
         if (why) reasons.push(["no_contact", `${cleaner.name}: ${why}`]);
         stops ??= all;
       }
+      const payment = await readinessOf(ctx, job);
+      if (payment?.needsDecision) reasons.push(["payment", payment.label]);
       if ((await jobApprovals(ctx, job)).some((row) => row.status === "pending")) reasons.push(["approval", null]);
       return { job, reasons, isHeld, stops, customer: (await once.db.get(job.customerId))?.name ?? null };
     }));

@@ -17,6 +17,7 @@ import { coverJob } from "../dispatch/workflow";
 import { purchaseVisitCancelled } from "../booking/purchase";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { visitChanged } from "../finance/holds";
 import { liveInvoiceForJob } from "../finance/ledger";
 import { syncJobEarnings } from "../finance/teamPay";
 import { supersede } from "../notices/engine";
@@ -240,5 +241,7 @@ export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"
   await onVisitEnded(ctx, job, "cancelled");
   await coverJob(ctx, job._id);
   await purchaseVisitCancelled(ctx, job);
+  // Anything held on the customer's card for it is let go. What was already paid is refunded by a person, by the company's terms.
+  await visitChanged(ctx, job);
   await refreshClient(ctx, job.customerId);
 }

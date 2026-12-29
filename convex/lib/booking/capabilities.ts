@@ -5,6 +5,7 @@
  *
  *  pairs          two visits sold as one purchase (pairs.ts)
  *  plans          recurring visits and monthly memberships that start from the booking page (enroll.ts)
+ *  holds          the rest of a booking reserved on the customer's card before the visit, with their consent (lib/finance/holds.ts)
  *  auto_balance   the rest of a booking collected from the customer's saved card, with their consent (lib/finance/savedCard.ts)
  *  credits        customers use credit the company gave them, after proving the email on file is theirs (credit.ts)
  *  referrals      customers share a code that names them, and earn credit when somebody new books with it (referral.ts)
@@ -13,10 +14,10 @@
  */
 import { v } from "convex/values";
 
-export const CAPABILITIES = ["pairs", "plans", "auto_balance", "credits", "referrals"] as const;
+export const CAPABILITIES = ["pairs", "plans", "auto_balance", "credits", "referrals", "holds"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-export const capabilitiesValidator = v.object({ pairs: v.optional(v.boolean()), plans: v.optional(v.boolean()), auto_balance: v.optional(v.boolean()), credits: v.optional(v.boolean()), referrals: v.optional(v.boolean()) });
+export const capabilitiesValidator = v.object({ pairs: v.optional(v.boolean()), plans: v.optional(v.boolean()), auto_balance: v.optional(v.boolean()), credits: v.optional(v.boolean()), referrals: v.optional(v.boolean()), holds: v.optional(v.boolean()) });
 export type Capabilities = typeof capabilitiesValidator.type;
 
 function stopped(name: Capability): boolean {

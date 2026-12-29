@@ -294,6 +294,7 @@ the code has a safe default.
 | `CONNECT_PAY_COMPANIES`, `CONNECT_PAY_SEND`, `CONNECT_PAY_LIVE_URL`, `CONNECT_PAY_MAX_RUN_CENTS` | Who contractor pay is open to, its on switch, the one deployment for real money, and the most one run can charge | Setting | Unset: off |
 | `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` | Verify Stripe webhooks | Secret | Per backend |
 | `BOOKING_AUTOMATIC_CHARGES` | `live` lets companies' live Stripe accounts save and charge a customer's card with their permission (docs/booking/00-architecture.md, section 13). Anything else: test accounts only | Setting | Optional; unset until it was checked against Stripe |
+| `PAYMENT_HOLDS` | Card holds before a visit (docs/finance/payment-protection.md). `test`: companies on Stripe test accounts. `live`: live accounts too, and only with `BOOKING_AUTOMATIC_CHARGES=live`. Unset: off everywhere | Setting | Optional; unset until the sandbox step in that document is done |
 | `BOOKING_CAPABILITIES_OFF` | Stops `pairs`, `plans`, `auto_balance`, `credits` or `referrals` (comma separated) for every company at once | Setting | Optional |
 | `AUTUMN_SECRET_KEY`, `AUTUMN_WEBHOOK_SECRET` | Plans and credits | Secret | Prod `am_sk_live_`; test `am_sk_test_` |
 | `BILLING_RATE_CARD`, `BILLING_TOP_UP_PACKS`, `EARLY_OFFER`, `RECRUITER_CHECKOUT`, `SELESTIAL_RECRUITER_CREDITS` (sandbox override only), `RETENTION_OFFERS`, `RETENTION_ACROSS_PRICE_CHANGE` | Pricing and offers | Config | Prod |

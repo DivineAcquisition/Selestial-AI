@@ -19,6 +19,7 @@
  *
  * Nothing here ever starts by itself: the non-payment clock only opens the request.
  */
+import { HOLDING } from "./lib/finance/holdRules";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -167,7 +168,10 @@ export async function preconditions(ctx: QueryCtx | MutationCtx, company: Doc<"c
   const disputed = await ctx.db.query("payments").withIndex("by_company_dispute", (q) => q.eq("companyId", companyId).gte("dispute.status", "")).take(2000);
   const disputes = disputed.filter((row) => disputeState(row) === "open");
   const openInvoices = await ctx.db.query("invoices").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open")).take(200);
-  const money = [inFlight.length ? plural(inFlight.length, "card payment in progress", "card payments in progress") : "", refunds.length ? plural(refunds.length, "refund in progress", "refunds in progress") : "", disputes.length ? plural(disputes.length, "open dispute", "open disputes") : "", openInvoices.length ? plural(openInvoices.length, "open invoice", "open invoices") : ""].filter(Boolean);
+  // Money a bank is holding for this company, or is being asked about. Deleting its record would leave it held with nobody to let it go.
+  const holds = [];
+  for (const state of HOLDING) holds.push(...(await ctx.db.query("paymentHolds").withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", state)).take(50)));
+  const money = [holds.length ? plural(holds.length, "hold on a customer's card", "holds on customers' cards") : "", inFlight.length ? plural(inFlight.length, "card payment in progress", "card payments in progress") : "", refunds.length ? plural(refunds.length, "refund in progress", "refunds in progress") : "", disputes.length ? plural(disputes.length, "open dispute", "open disputes") : "", openInvoices.length ? plural(openInvoices.length, "open invoice", "open invoices") : ""].filter(Boolean);
   item("payments", "No customer payments, refunds or disputes in flight", money.length === 0, money.length ? `${money.join(", ")}. Let them settle, or have the Owner void the invoices.` : "Nothing in flight.");
 
   // Contractor pay over Stripe Connect (convex/connectPay.ts): the company's own money may be in Selestial's account, or owed to it.
