@@ -341,6 +341,8 @@ export const salesTables = {
     version: v.number(),
     /** The first date this version applies to. Visits before it keep the version they were made with. */
     effectiveFrom: v.string(),
+    /** The date its weeks are counted from, when that isn't its own first date: a change that keeps how often the crew comes keeps the weeks it comes on. */
+    anchorDate: v.optional(v.string()),
     cadence: cadenceValidator,
     arrivalMinute: v.number(),
     arrivalWindowMinutes: v.number(),

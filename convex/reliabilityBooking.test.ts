@@ -8,8 +8,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accept, ADDRESS, ALPHA, BOOKING_ENV, bookingCompany, giveDetails, pickTime, records, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
-import { AREA, NOW, readyMessaging, refusal, start, type T } from "../tests/harness";
-import { agentSetup, flush, PROSPECT, quoteLink } from "../tests/salesHarness";
+import { addMember, AREA, company, dispatchCleaner, NOW, readyMessaging, refusal, start, type T } from "../tests/harness";
+import { agentSetup, flush, homeSpec, PROSPECT, publish, quoteLink, republish } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockEmails } from "./lib/messaging/email";
@@ -324,5 +324,118 @@ describe("Sales stops chasing a customer who has booked", () => {
     await giveDetails(s.t, token);
     expect(await s.t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
     expect((await s.reminders()).map((row) => row.status)).toEqual(["scheduled"]);
+  }, 60_000);
+});
+
+describe("a Sales plan comes when, and at the price, the client was told", () => {
+  const spec = (patch = {}) => homeSpec({ modifiers: { ...homeSpec().modifiers, recurring: { enabled: true, options: [{ schedule: "every_14_days", discount: { kind: "percent", value: 10 } }] } }, ...patch });
+  const wall = (at: number) => { const part = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at)).map((row) => [row.type, row.value])); return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`; };
+
+  /** A recurring booking the office took, confirmed, and paid for when it asks for payment up front. */
+  async function plan(body: Record<string, unknown>, firstDeep = false) {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const key = await publish(as, companyId, spec());
+    const deep = firstDeep ? await publish(as, companyId, spec({ name: "Deep clean", pricing: { ...homeSpec().pricing, baseCents: 30000 } })) : null;
+    for (const name of ["Ana", "Bo"]) {
+      const cleanerId = await dispatchCleaner(as, companyId, name, { shareBps: null });
+      await as.mutation(api.availability.setWeek, { companyId, cleanerId, windows: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 0, endMinute: 1440 })) });
+    }
+    const customerId = await as.mutation(api.customers.create, { companyId, name: "Dana Whitfield", kind: "home", email: "dana@example.com" });
+    const propertyId = await as.mutation(api.properties.create, { companyId, customerId, kind: "home", address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: AREA } });
+    const draftId = await as.mutation(api.sales.startDraft, { companyId, mode: "booking", customerId, propertyId, bookingKind: "recurring" });
+    const { revision } = await as.mutation(api.sales.saveDraft, { companyId, draftId, revision: 0, body: { service: { key, input: { bedrooms: 1, bathrooms: 1 } }, ...(deep ? { firstVisit: { mode: "different", service: { key: deep, input: { bedrooms: 1, bathrooms: 1 } } } } : {}), payment: { policy: "after_service" }, ...body } });
+    const { bookingId } = await as.mutation(api.bookings.request, { companyId, draftId, revision, sendLinks: false });
+    const invoiceId = (await as.query(api.bookings.get, { companyId, bookingId })).booking.invoiceId;
+    if (invoiceId) {
+      const { totals } = (await t.run((ctx) => ctx.db.get(invoiceId)))!;
+      await as.mutation(api.finance.recordPayment, { companyId, invoiceId, amountCents: totals.balanceCents, method: "cash", receivedOn: "2027-03-01", reference: null, note: null, confirmedReceived: true, clientKey: "paid-0001-0000" });
+    }
+    await settle(t);
+    const planId = (await as.query(api.bookings.get, { companyId, bookingId })).booking.planId!;
+    /** Every visit still to come, as the client would be told it. */
+    const visits = () => t.run(async (ctx) => {
+      const rows = await ctx.db.query("planVisits").withIndex("by_plan_date", (q) => q.eq("planId", planId)).collect();
+      const jobs = await Promise.all(rows.map((row) => (row.jobId ? ctx.db.get(row.jobId) : null)));
+      return jobs.filter((job) => job?.status === "scheduled").map((job) => ({ at: wall(job!.startsAt), cents: job!.priceCents, service: job!.serviceType, id: job!._id })).sort((a, b) => a.at.localeCompare(b.at));
+    });
+    return { t, as, companyId, key, planId, bookingId, invoiceId, visits };
+  }
+  const every = (kind: string, weekday: number) => ({ cadence: kind === "weekly" ? { kind, weekdays: [weekday] } : { kind, weekday }, billing: "per_visit" });
+
+  // Before the repair a plan that began on the day the clocks change kept the minutes since midnight: every visit was made for 9:00.
+  it.each([["2027-03-14", "forward"], ["2027-11-07", "back"]])("keeps 10:00 for a plan that begins on %s, the day the clocks go %s", async (date) => {
+    if (date > "2027-04") vi.setSystemTime(Date.UTC(2027, 10, 1, 12));
+    const p = await plan({ schedule: { date, arrivalMinute: 10 * 60, windowMinutes: 60 }, recurring: every("weekly", 0) });
+    const made = await p.visits();
+    expect(made[0]!.at).toBe(`${date} 10:00`);
+    expect(new Set(made.map((visit) => visit.at.slice(11)))).toEqual(new Set(["10:00"]));
+  }, 60_000);
+
+  // Before the repair 11 PM on the night the clocks go forward was midnight of the next day.
+  it("puts a late visit at its own hour on the night the clocks change", () => {
+    for (const [date, minute, said] of [["2027-03-14", 23 * 60, "2027-03-14 23:00"], ["2027-03-14", 23 * 60 + 45, "2027-03-14 23:45"], ["2027-11-07", 23 * 60 + 30, "2027-11-07 23:30"], ["2027-07-04", 23 * 60, "2027-07-04 23:00"]] as const) expect(wall(localInstant(date, minute, TZ))).toBe(said);
+  });
+
+  // Before the repair the weeks were counted again from the day of the change, so the crew came on the weeks between. Calendar's
+  // "Every upcoming visit" sends exactly this, with today's date.
+  it.each([["every_2_weeks", ["2027-03-16", "2027-03-30", "2027-04-13", "2027-04-27"]], ["every_4_weeks", ["2027-03-30", "2027-04-27"]]])("keeps the weeks of a plan that comes %s when only its time of day changes", async (kind, days) => {
+    const p = await plan({ schedule: { date: "2027-03-02", arrivalMinute: 9 * 60, windowMinutes: 60 }, recurring: every(kind, 2) });
+    vi.setSystemTime(Date.UTC(2027, 2, 8, 15));
+    await p.as.mutation(api.plans.changeFuture, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-08", arrivalMinute: 11 * 60, reason: "Moved in Calendar." });
+    // Twice, as people do.
+    await p.as.mutation(api.plans.changeFuture, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-10", arrivalMinute: 12 * 60, reason: "Moved in Calendar." });
+    expect((await p.visits()).map((visit) => visit.at).filter((at) => at > "2027-03-03")).toEqual(days.map((day) => `${day} 12:00`));
+  }, 60_000);
+
+  // Before the repair moving a series in Calendar priced it again from the catalog: an Owner raised a client's price without seeing it,
+  // and a Manager's move waited on an approval while the screen said it was done.
+  it("keeps the agreed price when only the time of day changes, whatever Services charges now", async () => {
+    const p = await plan({ schedule: { date: "2027-03-02", arrivalMinute: 9 * 60, windowMinutes: 60 }, recurring: every("weekly", 2) });
+    await republish(p.as, p.companyId, p.key, spec({ pricing: { ...homeSpec().pricing, baseCents: 20000 } }));
+    const manager = await addMember(p.t, p.as, p.companyId, "manager-1", "manager");
+    expect(await manager.query(api.plans.changePreview, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-09" })).toMatchObject({ currentPriceCents: 12000, newPriceCents: 12000, priceChanges: false, needsApproval: false });
+    expect(await manager.mutation(api.plans.changeFuture, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-09", arrivalMinute: 11 * 60, reason: "Moved in Calendar." })).toMatchObject({ applied: true, waitingForApproval: false });
+    const made = await p.visits();
+    expect(made.map((visit) => visit.at).slice(0, 3)).toEqual(["2027-03-02 09:00", "2027-03-09 11:00", "2027-03-16 11:00"]);
+    expect(new Set(made.map((visit) => visit.cents))).toEqual(new Set([12000]));
+    // A change to the work itself is priced from Services, as before.
+    await p.as.mutation(api.plans.changeFuture, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-16", quoteInput: { bedrooms: 2, bathrooms: 1 }, reason: "Added a bedroom" });
+    expect((await p.visits()).map((visit) => visit.cents).slice(0, 3)).toEqual([12000, 12000, 22000]);
+  }, 60_000);
+
+  // Before the repair a change dated before the plan's first day sent a crew that week, and the deep clean the client had paid for was
+  // cancelled and made again as an ordinary visit with no invoice.
+  it("brings nothing forward and keeps the first visit the client paid for", async () => {
+    const p = await plan({ schedule: { date: "2027-03-09", arrivalMinute: 9 * 60, windowMinutes: 60 }, recurring: every("weekly", 2), payment: { policy: "full" } }, true);
+    const [paid] = await p.visits();
+    expect(paid).toMatchObject({ at: "2027-03-09 09:00", cents: 30000, service: "Deep clean" });
+    const change = (args: Record<string, unknown>) => p.as.mutation(api.plans.changeFuture, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-02", reason: "Asked", ...args } as never);
+    await change({ arrivalMinute: 11 * 60 });
+    let made = await p.visits();
+    expect(made.slice(0, 2)).toMatchObject([{ id: paid!.id, at: "2027-03-09 11:00", cents: 30000, service: "Deep clean" }, { at: "2027-03-16 11:00", cents: 12000, service: "Standard clean" }]);
+    expect(await p.t.run((ctx) => ctx.db.get(p.invoiceId!))).toMatchObject({ jobId: paid!.id, status: "paid" });
+    // On other days it goes with the series; a new price leaves it alone.
+    await change({ cadence: { kind: "weekly", weekdays: [4] } });
+    await change({ quoteInput: { bedrooms: 2, bathrooms: 1 } });
+    made = await p.visits();
+    expect(made.slice(0, 2)).toMatchObject([{ id: paid!.id, at: "2027-03-11 11:00", cents: 30000 }, { at: "2027-03-18 11:00", cents: 14000 }]);
+    // One the office moved by itself stays where it was put.
+    const job = (await p.t.run((ctx) => ctx.db.get(paid!.id)))!;
+    await p.t.run((ctx) => ctx.db.patch(job._id, { startsAt: job.startsAt + 24 * HOUR, endsAt: job.endsAt + 24 * HOUR }));
+    await change({ quoteInput: { bedrooms: 3, bathrooms: 1 } });
+    expect((await p.visits())[0]).toMatchObject({ id: paid!.id, at: "2027-03-12 11:00" });
+  }, 60_000);
+
+  // Before the repair the Owner was told "The new price applies from 2027-03-16", and every visit kept the old one.
+  it("does not say an approved price applies when the plan was changed after it was asked for", async () => {
+    const p = await plan({ schedule: { date: "2027-03-02", arrivalMinute: 9 * 60, windowMinutes: 60 }, recurring: every("weekly", 2) });
+    const manager = await addMember(p.t, p.as, p.companyId, "manager-1", "manager");
+    expect(await manager.mutation(api.plans.changeFuture, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-16", quoteInput: { bedrooms: 2, bathrooms: 1 }, reason: "Added a bedroom" })).toMatchObject({ waitingForApproval: true });
+    await p.as.mutation(api.plans.changeFuture, { companyId: p.companyId, planId: p.planId, effectiveFrom: "2027-03-09", arrivalMinute: 11 * 60, reason: "Later in the day" });
+    const approval = (await p.t.run((ctx) => ctx.db.query("approvals").collect())).find((row) => row.proposal?.kind === "plan_change")!;
+    const decided = await p.as.mutation(api.approvals.decide, { companyId: p.companyId, approvalId: approval._id, decision: "approved" });
+    expect(decided).toMatchObject({ carriedOut: { ok: false, detail: expect.stringMatching(/changed after this was asked, so the new price wasn't applied/) } });
+    expect(new Set((await p.visits()).map((visit) => visit.cents))).toEqual(new Set([12000]));
   }, 60_000);
 });

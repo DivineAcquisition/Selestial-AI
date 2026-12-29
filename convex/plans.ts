@@ -22,7 +22,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { cadenceValidator } from "./lib/sales/schema";
 import { cadenceLabel, cadenceProblem, cadenceRate, type Cadence } from "./lib/sales/cadence";
-import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, pausedPlan, pauseOf, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
+import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, moveSoldVisits, pausedPlan, pauseOf, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
 import { priceChoice } from "./lib/sales/pricing";
 import { pricingSchedule } from "./lib/sales/cadence";
 import { quoteInputValidator } from "./lib/services/schema";
@@ -201,6 +201,13 @@ export const resume = companyMutation({
   },
 });
 
+/**
+ * Only the time of day changes: neither how often, nor the service, nor its answers. The visits keep the price, the length and
+ * the crew they have, as a Clients' plan does (servicePlans.changeSeries). Priced again, a visit agreed in a proposal took
+ * the catalog's price, and one agreed last year took this year's, with nobody told.
+ */
+const sameWork = (args: { cadence?: unknown; serviceKey?: unknown; quoteInput?: unknown }) => args.cadence === undefined && args.serviceKey === undefined && args.quoteInput === undefined;
+
 /** What a change from a date would do, before it is applied. */
 export const changePreview = companyQuery({
   args: { planId: v.id("recurringPlans"), effectiveFrom: v.string(), serviceKey: v.optional(v.string()), quoteInput: v.optional(quoteInputValidator), cadence: v.optional(cadenceValidator) },
@@ -209,13 +216,13 @@ export const changePreview = companyQuery({
     const versions = await versionsOf(ctx, plan._id);
     const current = versionFor(versions, args.effectiveFrom) ?? versions[versions.length - 1]!;
     const cadence = (args.cadence ?? current.cadence) as Cadence;
-    const priced = await priceChoice(ctx, ctx.company, { key: args.serviceKey ?? current.serviceKey, input: args.quoteInput ?? current.quoteInput }, { schedule: pricingSchedule(cadence) }, null);
+    const priced = sameWork(args) ? null : await priceChoice(ctx, ctx.company, { key: args.serviceKey ?? current.serviceKey, input: args.quoteInput ?? current.quoteInput }, { schedule: pricingSchedule(cadence) }, null);
     const replaced = isDate(args.effectiveFrom) ? await futureVisits(ctx, plan, args.effectiveFrom) : [];
-    const newPrice = priced?.quote.totalCents ?? null;
+    const newPrice = sameWork(args) ? current.visitPriceCents : (priced?.quote.totalCents ?? null);
     return {
       currentPriceCents: current.visitPriceCents,
       newPriceCents: newPrice,
-      outcome: priced?.quote.outcome ?? null,
+      outcome: sameWork(args) ? "firm" : (priced?.quote.outcome ?? null),
       cadence: cadenceLabel(cadence),
       priceChanges: newPrice !== null && newPrice !== current.visitPriceCents,
       needsApproval: newPrice !== null && newPrice !== current.visitPriceCents && !isOwner(ctx.role),
@@ -228,6 +235,7 @@ export const changePreview = companyQuery({
 /**
  * Changes the series from a date: how often, the arrival time, the service or its answers. The price is
  * the engine's on the published service; a different price waits for the Owner unless the Owner made it.
+ * A new arrival time alone changes no price. The weeks the crew comes on stay as they are unless how often changes.
  */
 export const changeFuture = companyMutation({
   args: {
@@ -256,9 +264,10 @@ export const changeFuture = companyMutation({
       if (lost.length) throw userError(`The client's contract has work on days the crew would no longer come: ${lost.join(", ")}. Change the scope of work first.`);
     }
     if (args.arrivalMinute !== undefined && (!Number.isInteger(args.arrivalMinute) || args.arrivalMinute < 0 || args.arrivalMinute >= 24 * 60)) throw userError("Choose an arrival time in the day.");
-    const priced = await priceChoice(ctx, ctx.company, { key: args.serviceKey ?? current.serviceKey, input: args.quoteInput ?? current.quoteInput }, { schedule: pricingSchedule(cadence) }, null);
-    if (!priced || priced.quote.totalCents === null || priced.quote.outcome === "incomplete" || priced.quote.outcome === "walkthrough") throw userError("The new service can't be priced from its answers. Check them in Services.");
-    const priceChanges = priced.quote.totalCents !== current.visitPriceCents;
+    const priced = sameWork(args) ? null : await priceChoice(ctx, ctx.company, { key: args.serviceKey ?? current.serviceKey, input: args.quoteInput ?? current.quoteInput }, { schedule: pricingSchedule(cadence) }, null);
+    const newCents = sameWork(args) ? current.visitPriceCents : priced && priced.quote.outcome !== "incomplete" && priced.quote.outcome !== "walkthrough" ? priced.quote.totalCents : null;
+    if (newCents === null) throw userError("The new service can't be priced from its answers. Check them in Services.");
+    const priceChanges = newCents !== current.visitPriceCents;
     const all = await ctx.db
       .query("recurringPlanVersions")
       .withIndex("by_plan_version", (q) => q.eq("planId", plan._id))
@@ -271,14 +280,13 @@ export const changeFuture = companyMutation({
       version,
       effectiveFrom: args.effectiveFrom,
       cadence,
+      ...(args.cadence === undefined ? { anchorDate: current.anchorDate ?? current.effectiveFrom } : {}),
       arrivalMinute: args.arrivalMinute ?? current.arrivalMinute,
       arrivalWindowMinutes: current.arrivalWindowMinutes,
-      durationMinutes: Math.max(15, priced.quote.time.elapsedMinutes),
-      crew: priced.quote.time.crewSize,
-      serviceKey: priced.serviceKey,
-      versionId: priced.versionId,
-      quoteInput: priced.input,
-      visitPriceCents: priced.quote.totalCents,
+      ...(priced
+        ? { durationMinutes: Math.max(15, priced.quote.time.elapsedMinutes), crew: priced.quote.time.crewSize, serviceKey: priced.serviceKey, versionId: priced.versionId, quoteInput: priced.input }
+        : { durationMinutes: current.durationMinutes, crew: current.crew, serviceKey: current.serviceKey, versionId: current.versionId, quoteInput: current.quoteInput }),
+      visitPriceCents: newCents,
       ...(current.preferredCleanerId ? { preferredCleanerId: current.preferredCleanerId } : {}),
       reason,
       state: pending ? "pending" : "active",
@@ -290,7 +298,7 @@ export const changeFuture = companyMutation({
       const approvalId = await requestApproval(ctx, {
         companyId: ctx.companyId,
         action: "sales.discount_out_of_band",
-        summary: `Change ${customer?.name ?? "a customer"}'s recurring price from ${formatCents(current.visitPriceCents)} to ${formatCents(priced.quote.totalCents)} per visit from ${args.effectiveFrom}`,
+        summary: `Change ${customer?.name ?? "a customer"}'s recurring price from ${formatCents(current.visitPriceCents)} to ${formatCents(newCents)} per visit from ${args.effectiveFrom}`,
         reason,
         decideBy: Date.now() + 3 * 86_400_000,
         authorizes: "Using the new price for visits on and after that date. Earlier visits, invoices and payments are unchanged.",
@@ -309,6 +317,8 @@ export const changeFuture = companyMutation({
 async function applyVersion(ctx: MutationCtx, plan: Doc<"recurringPlans">, effectiveFrom: string, version: number, reason: string) {
   const actor = { kind: "system" as const };
   const replaced = await replaceFrom(ctx, plan, effectiveFrom, `Plan changed: ${reason}`, actor);
+  const applied = (await versionsOf(ctx, plan._id)).find((row) => row.version === version);
+  if (applied) await moveSoldVisits(ctx, plan, applied, actor);
   await ctx.db.patch(plan._id, { currentVersion: version, updatedAt: Date.now() });
   await generateVisits(ctx, (await ctx.db.get(plan._id))!, actor);
   await recordEvent(ctx, { companyId: plan.companyId, type: "recurring_plan.changed", actor, subject: { table: "recurringPlans", id: plan._id }, data: { version, effectiveFrom, replaced } });
@@ -334,6 +344,11 @@ export async function afterPlanDecision(ctx: MutationCtx, approval: Doc<"approva
   if (row.effectiveFrom < todayIn(plan.timezone)) {
     await ctx.db.patch(row._id, { state: "declined" });
     return { ok: false, detail: "The change's start date has passed. Make the change again with a new date.", at };
+  }
+  // Visits follow the newest change, so one asked for before it can't take effect any more. It read as applied, and wasn't.
+  if ((await versionsOf(ctx, plan._id)).some((other) => other.version > row.version)) {
+    await ctx.db.patch(row._id, { state: "declined" });
+    return { ok: false, detail: "The plan was changed after this was asked, so the new price wasn't applied. Make the change again if it is still wanted.", at };
   }
   await ctx.db.patch(row._id, { state: "active" });
   const replaced = await applyVersion(ctx, plan, row.effectiveFrom, row.version, row.reason ?? "Approved price change");
