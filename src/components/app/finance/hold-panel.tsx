@@ -59,10 +59,10 @@ export function HoldPanel({ detail, hold }: { detail: Detail; hold: Hold }) {
       </dl>
       <dl className="grid gap-1">
         {hold.method ? <Fact label="Card" value={hold.method} /> : null}
-        {hold.dueAt ? <Fact label={hold.state === "scheduled" ? "Hold placed" : "Tried again"} value={moment(hold.dueAt, timezone)} /> : null}
-        {hold.captureBefore ? <Fact label="Hold ends" value={moment(hold.captureBefore, timezone)} /> : hold.heldCents > 0 ? <Fact label="Hold ends" value="Not known" /> : null}
+        {hold.dueAt ? <Fact label={hold.state === "scheduled" ? "Hold placed" : "Tried again"} value={moment(hold.dueAt, timezone, true)} /> : null}
+        {hold.heldCents > 0 ? <Fact label="Hold ends" value={hold.captureBefore ? moment(hold.captureBefore, timezone, true) : "Not known"} /> : null}
         {hold.attempts ? <Fact label="Tries" value={`${hold.attempts} of 3`} /> : null}
-        {hold.checkedAt ? <Fact label="Read from Stripe" value={moment(hold.checkedAt, timezone)} /> : null}
+        {hold.checkedAt ? <Fact label="Read from Stripe" value={moment(hold.checkedAt, timezone, true)} /> : null}
         <Fact label="Customer's permission" value={hold.permission === "active" ? `Given ${hold.agreedAt ? moment(hold.agreedAt, timezone) : ""}` : "Taken back or ended"} />
         {hold.problem ? <Fact label="What went wrong" value={hold.problem} /> : null}
         {hold.goAhead ? <Fact label="Goes ahead without a hold" value={`${hold.goAhead.reason} ${hold.goAhead.risk}`} /> : null}
@@ -121,7 +121,7 @@ export function HoldPanel({ detail, hold }: { detail: Detail; hold: Hold }) {
           {hold.history.map((row) => (
             <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="text-strong">{row.title}{row.amountCents !== null ? ` · ${usd(row.amountCents)}` : ""}</span>
-              <span className="text-xs">{moment(row.at, timezone)}</span>
+              <span className="text-xs">{moment(row.at, timezone, true)}</span>
               {row.detail ? <span className="w-full text-xs">{row.detail}</span> : null}
             </li>
           ))}

@@ -95,7 +95,7 @@ describe("T02: $300, $75 today, $225 held, collected once after the review", () 
     const b = await bookProtected(stripe);
     await b.to(due(b) + 1000);
     const drawer = await b.c.as.query(api.finance.invoice, { companyId: b.c.companyId, invoiceId: b.invoiceId });
-    expect(drawer).toMatchObject({ state: "deposit_paid", requestedCents: 0, totals: { paidCents: 7500, balanceCents: 22500 }, hold: { heldCents: 22500, owedCents: 22500, protected: true, actions: ["collect", "release", "check"] } });
+    expect(drawer).toMatchObject({ state: "deposit_paid", requestedCents: 0, totals: { paidCents: 7500, balanceCents: 22500 }, hold: { heldCents: 22500, owedCents: 22500, protected: true, actions: ["release", "check"] } });
     const page = await see(b.t, b.token);
     expect(page.confirmation.hold).toMatchObject({ kind: "held", title: "$225.00 is held on Visa ending 4242", heldCents: 22500, payUrl: null });
     expect(page.confirmation.money).toMatchObject({ paidCents: 7500, leftCents: 22500, askedCents: 0 });

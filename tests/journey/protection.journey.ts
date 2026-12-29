@@ -72,8 +72,13 @@ describe("a protected booking in the company's own app", () => {
   });
 
   async function open(who: string, address: string, viewport: { width: number; height: number }): Promise<Page> {
-    const { page, context } = await j.open(who, { viewport });
-    await context.clock.install({ time: Date.now() });
+    const { page } = await j.open(who, { viewport });
+    // The browser reads the held date; time inside it still runs.
+    await page.addInitScript((shift) => {
+      const Real = Date;
+      const now = () => Real.now() + shift;
+      window.Date = new Proxy(Real, { construct: (target, args) => (args.length ? new target(...(args as [])) : new target(now())), apply: () => new Real(now()).toString(), get: (target, key) => (key === "now" ? now : Reflect.get(target, key)) });
+    }, Date.now() - Math.round(performance.timeOrigin + performance.now()));
     await page.goto(address);
     return page;
   }
@@ -101,8 +106,9 @@ describe("a protected booking in the company's own app", () => {
     await panel(day).getByRole("button", { name: "Back" }).click();
 
     // The visit's record, the board, the calendar and the client say the same word.
-    const board = await open(OWNER, `/app/agents/dispatch/dispatch-board?date=${local(b.startsAt)}`, viewport);
-    await board.locator("h1", { hasText: "Dispatch Board" }).waitFor({ timeout: 30_000 });
+    const board = await open(OWNER, `/app/agents/dispatch/dispatch-board?day=${local(b.startsAt)}`, viewport);
+    await board.getByRole("button", { name: "Board", exact: true }).or(board.getByRole("tab", { name: "Board", exact: true })).or(board.getByRole("radio", { name: "Board", exact: true })).first().click({ timeout: 30_000 });
+    await board.getByText("Payment protected").first().waitFor();
     await sound(board, `board ${label}`);
     await shot(board, `protect-board-${label}`, false);
     const agenda = await open(OWNER, `/app/calendar?view=agenda&date=${local(b.startsAt)}`, viewport);

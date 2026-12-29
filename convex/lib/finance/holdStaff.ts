@@ -5,8 +5,10 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { MemberAccess } from "../builders";
+import { byMember } from "../events";
 import { badgeOf, isProtected, RESERVED } from "./holdRules";
 import { factsOf, holdForInvoice, holdForJob, permittedActions } from "./holds";
+import { whyNotYet } from "./savedCard";
 
 const HISTORY: Record<string, string> = {
   scheduled: "Hold scheduled",
@@ -44,6 +46,7 @@ export async function invoiceHold(ctx: QueryCtx & MemberAccess, invoice: Doc<"in
   if (!hold) return null;
   const now = Date.now();
   const f = await factsOf(ctx, hold);
+  const notYet = await whyNotYet(ctx, invoice, byMember(ctx));
   const events = await ctx.db
     .query("events")
     .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", hold._id))
@@ -70,7 +73,8 @@ export async function invoiceHold(ctx: QueryCtx & MemberAccess, invoice: Doc<"in
     livemode: hold.livemode,
     reference: hold.intentId ? { payment: hold.intentId, account: hold.accountId } : null,
     goAhead: hold.goAhead ? { at: hold.goAhead.at, reason: hold.goAhead.reason, risk: hold.goAhead.risk } : null,
-    actions: hold.operationId ? (["check"] as const).slice() : permittedActions(hold),
+    // Collecting is offered once the server would do it, never as a button that can only refuse.
+    actions: (hold.operationId ? (["check"] as const).slice() : permittedActions(hold)).filter((action) => action !== "collect" || !notYet),
     history: events.map((event) => ({ id: event._id, at: event.at, title: HISTORY[event.type.replace("payment_hold.", "")] ?? "Updated", detail: typeof event.data?.reason === "string" ? event.data.reason : null, amountCents: typeof event.data?.amountCents === "number" ? event.data.amountCents : null })),
   };
 }
