@@ -174,7 +174,7 @@ describe("an email that never arrived", { timeout: 30_000 }, () => {
     expect(after.requests[1].status).toBe("withdrawn");
     expect(mockSigning.requests[0].withdrawn).toBe(true);
     const activity = await s.as.query(api.companyAgreements.activity, { companyId: s.companyId, agreementId: id });
-    expect(activity.map((row) => row.text)).toContain("corrected a signer's email address and approved the version again");
+    expect(activity.map((row) => row.text)).toContain("put a signer's email right and approved it again");
     // Pressed twice, the second changes nothing.
     expect(await refusal(s.as.mutation(api.agreementSigning.fixAddress, { ...args, right: "dana@example.com" }))).toMatch(/changed since/);
   });

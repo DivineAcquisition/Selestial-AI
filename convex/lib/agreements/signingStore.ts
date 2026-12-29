@@ -262,7 +262,8 @@ export async function applyEvent(ctx: MutationCtx, provider: string, event: Prov
   const problem = event.type === "completed" ? "The provider reported the request complete, but not every signer was reported signed. It is not treated as fully signed." : request.problem;
   await ctx.db.patch(request._id, { signers, status: anySigned ? "partially_signed" : request.status, problem });
   if (anySigned && agreement.workflow === "sent") await ctx.db.patch(agreement._id, { workflow: "partially_signed", updatedAt: Date.now() });
-  if (anySigned) await log("agreement.partially_signed", { signed: signers.filter((s) => s.status === "signed").length, of: signers.length });
+  // Only a signature is written down as one: the next signer opening it is not.
+  if (anySigned && event.type === "signed") await log("agreement.partially_signed", { signed: signers.filter((s) => s.status === "signed").length, of: signers.length });
   return { outcome: "applied", requestId: request._id };
 }
 
