@@ -1,0 +1,124 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * The day of service, checked against what Dispatch promises: a place that loses its cleaner is covered until the visit
+ * would end, what a client or cleaner is told is what the record says, and nobody is counted late before they were on it.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
+import { HOUR, JOB_END, JOB_START, refusal } from "../tests/harness";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { resetMockProvider } from "./lib/messaging/provider";
+
+// The first test loads the whole backend, which can take longer than the default five seconds on a cold machine.
+vi.setConfig({ testTimeout: 60_000 });
+
+const MINUTE = 60_000;
+type S = Awaited<ReturnType<typeof setup>>;
+type Name = keyof typeof PHONES;
+const nameOf = (s: S, id: string) => Object.entries(s.cleaners).find(([, one]) => one === id)![0] as Name;
+/** Everyone asked about a visit, in order: "Lena accepted", "Mia cancelled dropped". */
+const crewOf = async (s: S, jobId: Id<"jobs">) => (await s.job(jobId)).assignments.sort((a, b) => a.offeredAt - b.offeredAt).map((row) => [nameOf(s, row.cleanerId), row.status, row.endCause].filter(Boolean).join(" "));
+
+/** A visit for this many cleaners, taken by that many of them, with each one's job link. */
+async function crewVisit(names: Name[], requiredCrew: number) {
+  const s = await setup(names);
+  await s.autonomous();
+  const jobId = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "Two bedrooms", startsAt: JOB_START, endsAt: JOB_END, priceCents: 16000, requiredCrew });
+  await flush(s.t);
+  const tokens = {} as Record<Name, string>;
+  const crew: Name[] = [];
+  for (let n = 0; n < requiredCrew; n += 1) {
+    const name = nameOf(s, (await s.job(jobId)).assignments.find((row) => row.status === "offered")!.cleanerId);
+    tokens[name] = (await s.t.mutation(api.links.acceptOffer, { token: linkFor(PHONES[name], "offer") })).jobToken!;
+    crew.push(name);
+    await flush(s.t);
+  }
+  return { ...s, jobId, tokens, crew };
+}
+
+let undo = () => {};
+beforeEach(() => {
+  undo = dispatchTestEnv();
+  resetMockProvider();
+});
+afterEach(() => undo());
+
+describe("a crew visit that loses a cleaner once the others are there", () => {
+  it("asks the next cleaner, who can take the place, and the visit is full again", async () => {
+    const s = await crewVisit(["Lena", "Mia", "Rosa"], 2);
+    expect(s.crew).toEqual(["Lena", "Mia"]);
+    vi.setSystemTime(JOB_START + 2 * MINUTE);
+    await s.t.mutation(api.links.checkInJob, { token: s.tokens.Lena });
+    await s.t.mutation(api.links.cannotAttendJob, { token: s.tokens.Mia, reason: "My car broke down" });
+    await flush(s.t);
+    // The visit is under way, so the offer that covers it is answered by its end, not by a start that has passed.
+    expect(await crewOf(s, s.jobId)).toEqual(["Lena accepted", "Mia cancelled dropped", "Rosa offered"]);
+    expect((await s.job(s.jobId)).assignments.find((row) => row.status === "offered")).toMatchObject({ offerKind: "backup", respondBy: JOB_START + 22 * MINUTE });
+    expect((await s.t.mutation(api.links.acceptOffer, { token: linkFor(PHONES.Rosa, "offer") })).status).toBe("accepted");
+    await flush(s.t);
+    expect((await s.job(s.jobId)).staffing).toMatchObject({ required: 2, accepted: 2, open: 0 });
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("coverageRequests").collect()).map((row) => row.status))).toEqual(["filled"]);
+  });
+
+  it("lets a person offer the place, and says when the visit would already be over", async () => {
+    const s = await crewVisit(["Lena", "Mia", "Rosa"], 2);
+    await s.allow("dispatch.run_backup_coverage", "off");
+    vi.setSystemTime(JOB_START + 2 * MINUTE);
+    await s.t.mutation(api.links.checkInJob, { token: s.tokens.Lena });
+    await s.as.mutation(api.dispatchOps.recordCannotAttend, { companyId: s.companyId, assignmentId: (await s.job(s.jobId)).assignments.find((row) => row.cleanerId === s.cleaners.Mia)!._id, reason: "Called in sick" });
+    await flush(s.t);
+    expect((await s.tasks("needs_decision")).map((task) => task.openQuestion)).toEqual(["Dispatch is not allowed to find cover for a visit for this company. Offer this visit to a cleaner yourself."]);
+    const offer = (minutes: number) => s.as.mutation(api.assignments.offer, { companyId: s.companyId, jobId: s.jobId, cleanerId: s.cleaners.Rosa, respondBy: Date.now() + minutes * MINUTE, payCents: 5000 });
+    expect(await refusal(offer(180))).toBe("The response deadline must be before the job ends.");
+    await offer(20);
+    expect(await crewOf(s, s.jobId)).toEqual(["Lena accepted", "Mia cancelled dropped", "Rosa offered"]);
+    vi.setSystemTime(JOB_END + MINUTE);
+    expect(await refusal(offer(20))).toBe("Only a scheduled job can be offered.");
+  });
+
+  it("asks a person first where the company says so, and the approved offer goes", async () => {
+    const s = await crewVisit(["Lena", "Mia", "Rosa"], 2);
+    await s.allow("dispatch.run_backup_coverage", "propose");
+    vi.setSystemTime(JOB_START + 2 * MINUTE);
+    await s.t.mutation(api.links.checkInJob, { token: s.tokens.Lena });
+    await s.t.mutation(api.links.cannotAttendJob, { token: s.tokens.Mia, reason: "My car broke down" });
+    await flush(s.t);
+    const [approval] = await s.as.query(api.approvals.list, { companyId: s.companyId });
+    expect(approval.summary).toBe("Offer cover for Dana Whitfield's standard visit on Tue, Mar 2, 10:00 AM to Rosa");
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
+    await flush(s.t);
+    expect(await crewOf(s, s.jobId)).toEqual(["Lena accepted", "Mia cancelled dropped", "Rosa offered"]);
+  });
+
+  it("asks nobody to come for work everyone there has reported done", async () => {
+    const s = await crewVisit(["Lena", "Mia", "Rosa"], 2);
+    vi.setSystemTime(JOB_START + 2 * MINUTE);
+    await s.t.mutation(api.links.checkInJob, { token: s.tokens.Lena });
+    vi.setSystemTime(JOB_START + HOUR);
+    await s.t.mutation(api.links.submitJob, { token: s.tokens.Lena, incomplete: false });
+    const mia = (await s.job(s.jobId)).assignments.find((row) => row.cleanerId === s.cleaners.Mia)!;
+    await s.as.mutation(api.dispatchOps.confirmNoShow, { companyId: s.companyId, assignmentId: mia._id });
+    await flush(s.t);
+    // Lena did it alone: the visit goes to review, one cleaner short, and Rosa isn't sent to a finished house.
+    expect(await crewOf(s, s.jobId)).toEqual(["Lena accepted", "Mia cancelled no_show"]);
+    expect((await s.job(s.jobId)).job.completionReportedAt).toBe(JOB_START + HOUR);
+  });
+
+  it("finds cover once Dispatch is resumed, though the visit has started", async () => {
+    const s = await crewVisit(["Lena", "Rosa"], 1);
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: ["dispatch"] });
+    vi.setSystemTime(JOB_START - 5 * MINUTE);
+    await s.t.mutation(api.links.cannotAttendJob, { token: s.tokens.Lena, reason: "My car broke down" });
+    await flush(s.t);
+    expect((await s.tasks("open")).map((task) => task.nextAction)).toEqual(["Dispatch is paused. Resume Dispatch, or offer this visit to a cleaner yourself."]);
+    vi.setSystemTime(JOB_START + 5 * MINUTE);
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: [] });
+    await s.t.mutation(internal.dispatch.sweep, {});
+    await s.t.mutation(internal.dispatchOps.monitor, {});
+    await flush(s.t);
+    expect(await crewOf(s, s.jobId)).toEqual(["Lena cancelled dropped", "Rosa offered"]);
+  });
+});
