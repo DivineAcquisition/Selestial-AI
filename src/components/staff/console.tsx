@@ -1629,13 +1629,15 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
   const { busy, error, run } = useRun();
   const [note, setNote] = useState("");
   const now = useNow();
-  const daysLeft = !row.stopped && now ? Math.max(0, Math.ceil((row.stopAt - now) / 86_400_000)) : null;
+  // A bank payment is settling: the workspace is open, the countdown waits, and nothing is canceled until it ends.
+  const settling = row.processingSince !== null;
+  const daysLeft = !settling && !row.stopped && now ? Math.max(0, Math.ceil((row.stopAt - now) / 86_400_000)) : null;
   return (
     <QueueCard
       tone={row.stopped || (daysLeft !== null && daysLeft <= 2) ? "danger" : "warning"}
       title={row.company}
       meta={`Locked ${new Date(row.lockedAt).toLocaleDateString()}`}
-      status={row.stopped ? <Badge variant="error">Systems stopped</Badge> : daysLeft !== null ? <Badge variant={daysLeft <= 2 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} until systems stop</Badge> : null}
+      status={settling ? <Badge variant="info">Bank payment settling</Badge> : row.stopped ? <Badge variant="error">Systems stopped</Badge> : daysLeft !== null ? <Badge variant={daysLeft <= 2 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} until systems stop</Badge> : null}
     >
       <div className="grid gap-3 text-sm">
         <dl className="flex flex-wrap gap-6">
@@ -1662,7 +1664,7 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
             size="sm"
             variant="outline"
             loading={busy}
-            disabled={note.trim().length < 10}
+            disabled={settling || note.trim().length < 10}
             onClick={() => {
               if (window.confirm(`Cancel ${row.company}'s plan for non-payment? Their workspace closes until they choose a plan again, and the 90-day deletion clock starts.`)) void run(() => cancel({ id: row.id, note }));
             }}
@@ -1670,8 +1672,12 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
             Cancel plan for non-payment
           </Button>
         </form>
-        <p className="text-xs text-muted-foreground">Selestial never cancels an unpaid plan by itself. Cancel only when the company has gone and you have said why above.</p>
-        <FormError message={error} />
+        <p className="text-xs text-muted-foreground">
+          {settling
+            ? `They paid by bank on ${new Date(row.processingSince!).toLocaleDateString()} and it's still settling, so their workspace is open and the plan can't be canceled. If the bank returns it, the account locks again.`
+            : "Selestial never cancels an unpaid plan by itself. Cancel only when the company has gone and you have said why above."}
+        </p>
+        <FormError message={error ?? (settling ? null : row.cancelProblem)} />
       </div>
     </QueueCard>
   );
