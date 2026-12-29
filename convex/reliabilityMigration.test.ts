@@ -102,6 +102,34 @@ describe("Reliability: migration", () => {
     expect(await suppressed(t)).toEqual(["email pat@example.com", "sms +15125550141"]);
   });
 
+  it("finishes an interrupted undo however many other companies ever opened a migration", async () => {
+    const { t, as, companyId, serviceId } = await begun();
+    await upload(t, as, companyId, "clients.csv", file("201,Pat Lee,,Pat,Lee,Residential,512-555-0141,pat@example.com,12 Elm St,,Austin,TX,78701,,"));
+    await confirmAndImport(t, as, companyId, serviceId);
+    // Five hundred companies that opened a migration before this one.
+    const mine = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("migrations").first())!;
+      await ctx.db.delete(_id);
+      void _creationTime;
+      for (let i = 0; i < 500; i += 1) {
+        const other = await ctx.db.insert("companies", { name: `Company ${i}`, timezone: "America/Chicago", pausedAgents: [], createdBy: `u${i}`, createdAt: 0 } as never);
+        await ctx.db.insert("migrations", { ...row, companyId: other as Id<"companies"> });
+      }
+      const id = await ctx.db.insert("migrations", row);
+      for (const table of ["migrationLinks", "migrationRows", "migrationFiles"] as const) for (const item of await ctx.db.query(table).collect()) await ctx.db.patch(item._id, { migrationId: id } as never);
+      return id;
+    });
+    await as.mutation(api.migration.undo, { companyId, confirm: true, kinds: ["customers"] });
+    // The step that was scheduled never ran (a deploy).
+    await t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+    });
+    vi.setSystemTime(Date.now() + HOUR);
+    await t.mutation(internal.migration.sweep, {});
+    await settle(t);
+    expect((await t.run((ctx) => ctx.db.get(mine)))!.undo).toMatchObject({ status: "done", undone: 1 });
+  });
+
   it("sends nothing and starts nothing about held visits, plans and team while every scheduled job runs past their day", async () => {
     const { t, as, companyId, serviceId } = await begun();
     await readyMessaging(t, companyId, "Alpha Cleaning");
