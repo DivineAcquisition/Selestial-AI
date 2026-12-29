@@ -55,6 +55,9 @@ export function OwnerChip({ owner }: { owner: string }) {
   return <span className="inline-flex h-5 items-center rounded-md border border-brand-500/30 bg-brand-950 px-1.5 text-2xs font-semibold text-brand-300">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
 }
 
+/** How many are required, and of whom: the crew together, or each cleaner. */
+const needed = (count: number, each: boolean | undefined) => (count === 0 ? "" : each ? ` (${count} required from each cleaner)` : ` of ${count} required`);
+
 function CopyLinkButton({ url }: { url: string }) {
   const { state, copy } = useCopy();
   return (
@@ -384,8 +387,8 @@ function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) 
       <Section title="Photos">
         <p className="text-xs text-muted-foreground">
           Before {row.photos.before}
-          {row.photos.requiredBefore ? ` of ${row.photos.requiredBefore} required` : ""} · After {row.photos.after}
-          {row.photos.requiredAfter ? ` of ${row.photos.requiredAfter} required` : ""}. Only photos the server received are counted.
+          {needed(row.photos.requiredBefore, row.photos.perCleaner)} · After {row.photos.after}
+          {needed(row.photos.requiredAfter, row.photos.perCleaner)}. Only photos the server received are counted.
         </p>
         {kinds.map((kind) => {
           // A task's and an area's own photos are beside them above.

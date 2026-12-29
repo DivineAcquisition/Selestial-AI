@@ -196,6 +196,9 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
             declined: `recorded that ${name} declined ${label}`,
             expired: `closed the offer to ${name} for ${label}: no answer in time`,
             checked_in: `recorded ${name}'s check-in for ${label}`,
+            attendance_confirmed: `recorded that ${name} is still coming to ${label}`,
+            departed: `recorded that ${name} is on the way to ${label}`,
+            departure_unconfirmed: `told the office that ${name} has not said they are on the way to ${label}`,
             delay_reported: `recorded that ${name} is running late for ${label}`,
             delay_recorded: `recorded that ${name} is running late for ${label}`,
             completion_submitted: `received ${name}'s completion of ${label}, for review`,
@@ -394,7 +397,7 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
     } else if (event.type === "agreement.accepted") {
       text = data.kind === "terms" ? "accepted the Terms of Service" : "accepted an agreement";
     } else if (subject.table === "companies") {
-      text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", field_saved: "changed the field settings", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
+      text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", residential_playbook_applied: "turned on the Residential playbook for visits at homes", residential_playbook_changed: "changed the Residential playbook", residential_playbook_turned_off: "turned off the Residential playbook", field_saved: "changed the field settings", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
     }
 
     out.push({ id: event._id, at: event.at, type: event.type, actor, text: text ?? "made a change", described: text !== null, ref });

@@ -10,6 +10,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { companyQuery, managerMutation } from "./lib/builders";
+import { pairKey } from "./lib/dispatch/travel";
 import { candidatesFor } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
 import { enqueue } from "./lib/google/jobs";
@@ -19,9 +20,7 @@ import { serviceAccountToken } from "./lib/google/serviceAccount";
 import { addLocalDays, startOfDate } from "./lib/time";
 
 const DAY = 86_400_000;
-const round = (n: number) => Math.round(n * 1000) / 1000;
-/** A pair of points, rounded to about 100 m, so nearby addresses share one answer. */
-export const pairKey = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => `${round(a.lat)},${round(a.lng)}>${round(b.lat)},${round(b.lng)}`;
+export { pairKey };
 
 export function dayBounds(day: string, timezone: string): { start: number; end: number } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw userError("Choose a day as YYYY-MM-DD.");

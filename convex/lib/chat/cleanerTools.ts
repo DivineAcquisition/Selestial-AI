@@ -210,7 +210,7 @@ export const CLEANER_TOOLS: ChatTool[] = [
   {
     name: "explain_cleaner_score",
     label: "Reading their performance",
-    description: `One cleaner's performance from verified records over the last ${PERIOD_DAYS} days: each measure with its definition, sample and breakdown, the versioned score with each part's points (or "not enough history"), records under dispute, and suggestions that rest on records. The score is never used to rank people. Owners and Managers. Answers 'Explain this cleaner's score'.`,
+    description: `One cleaner's performance from verified records over the last ${PERIOD_DAYS} days: each measure with its definition, sample and breakdown, the versioned score with each part's points (or "not enough history"), records under dispute, and suggestions that rest on records. The score is never used to rank people; the method says if the Residential playbook weighs two of the records behind it. Owners and Managers. Answers 'Explain this cleaner's score'.`,
     kind: "read",
     minimumRole: "manager",
     input: { type: "object", properties: { cleanerId: ID("The cleaner's id.") } },

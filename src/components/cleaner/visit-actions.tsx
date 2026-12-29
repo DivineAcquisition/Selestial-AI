@@ -29,6 +29,10 @@ export type VisitActions = {
   checkOut: (position: Position) => Promise<unknown>;
   backOnSite: (position: Position) => Promise<unknown>;
   setBreak: (on: boolean) => Promise<unknown>;
+  /** "I'm still coming", the day before. */
+  confirmAttendance: () => Promise<unknown>;
+  /** "On my way", with how long they will be when they say. */
+  onMyWay: (input: { etaMinutes?: number }) => Promise<unknown>;
   reportDelay: (input: { etaMinutes: number; reason?: string }) => Promise<{ etaWords: string }>;
   cannotAttend: (reason: string) => Promise<unknown>;
   setItem: (input: { itemId: Id<"checklistItems">; state: ItemState; skipReason?: string; expected?: ItemState; /** The answer the screen showed, so an older screen never replaces a newer one. */ revision?: number }) => Promise<unknown>;
@@ -62,6 +66,8 @@ export function useLinkActions(token: string): VisitActions {
   const checkOut = useMutation(api.links.checkOutJob);
   const backOnSite = useMutation(api.links.backOnSiteJob);
   const setBreak = useMutation(api.links.setBreak);
+  const confirmAttendance = useMutation(api.links.confirmAttendanceJob);
+  const onMyWay = useMutation(api.links.onMyWayJob);
   const reportDelay = useMutation(api.links.reportDelayJob);
   const cannotAttend = useMutation(api.links.cannotAttendJob);
   const setItem = useMutation(api.links.setChecklistItem);
@@ -82,6 +88,8 @@ export function useLinkActions(token: string): VisitActions {
       checkOut: (position) => checkOut({ token, ...position }),
       backOnSite: (position) => backOnSite({ token, ...position }),
       setBreak: (on) => setBreak({ token, on }),
+      confirmAttendance: () => confirmAttendance({ token }),
+      onMyWay: (input) => onMyWay({ token, ...input }),
       reportDelay: (input) => reportDelay({ token, ...input }),
       cannotAttend: (reason) => cannotAttend({ token, reason }),
       setItem: (input) => setItem({ token, ...input }),
@@ -94,7 +102,7 @@ export function useLinkActions(token: string): VisitActions {
       requestCorrection: (input) => requestCorrection({ token, ...input }),
       suggest: (text) => suggest({ token, text }),
     }),
-    [token, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, confirmArea, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest],
+    [token, checkIn, checkOut, backOnSite, setBreak, confirmAttendance, onMyWay, reportDelay, cannotAttend, setItem, confirmArea, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest],
   );
 }
 
@@ -104,6 +112,8 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
   const checkOut = useMutation(api.myWork.checkOutVisit);
   const backOnSite = useMutation(api.myWork.backOnSiteVisit);
   const setBreak = useMutation(api.myWork.setBreak);
+  const confirmAttendance = useMutation(api.myWork.confirmAttendanceVisit);
+  const onMyWay = useMutation(api.myWork.onMyWayVisit);
   const reportDelay = useMutation(api.myWork.reportDelayVisit);
   const cannotAttend = useMutation(api.myWork.cannotAttendVisit);
   const setItem = useMutation(api.myWork.setChecklistItemVisit);
@@ -125,6 +135,8 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
       checkOut: (position) => checkOut({ ...base, ...position }),
       backOnSite: (position) => backOnSite({ ...base, ...position }),
       setBreak: (on) => setBreak({ ...base, on }),
+      confirmAttendance: () => confirmAttendance(base),
+      onMyWay: (input) => onMyWay({ ...base, ...input }),
       reportDelay: (input) => reportDelay({ ...base, ...input }),
       cannotAttend: (reason) => cannotAttend({ ...base, reason }),
       setItem: (input) => setItem({ ...base, ...input }),
@@ -137,5 +149,5 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
       requestCorrection: (input) => requestCorrection({ ...base, ...input }),
       suggest: (text) => suggest({ ...base, text }),
     } satisfies VisitActions;
-  }, [companyId, assignmentId, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, confirmArea, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest]);
+  }, [companyId, assignmentId, checkIn, checkOut, backOnSite, setBreak, confirmAttendance, onMyWay, reportDelay, cannotAttend, setItem, confirmArea, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest]);
 }

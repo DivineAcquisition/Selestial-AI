@@ -3,8 +3,8 @@
 /**
  * Performance and coaching on a cleaner's profile, for Owners and Managers. Every number shows what it counts,
  * over which period, from how many records, and the records themselves. The score is versioned and explained
- * part by part, or withheld as "Not enough history". It is never used to rank people or decide who is offered
- * work. Suggestions rest on records; drafts do nothing until a person publishes them.
+ * part by part, or withheld as "Not enough history". The score is never used to rank people or decide who is offered
+ * work; the method line says when an Owner's playbook weighs two of the records behind it. Suggestions rest on records; drafts do nothing until a person publishes them.
  */
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";

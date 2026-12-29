@@ -38,7 +38,7 @@ export const SERVICE_PATHS: Record<string, readonly string[]> = {
   "dispatch.broadcast_offer": ["convex/lib/dispatch/workflow.ts","convex/workflows.ts"],
   "dispatch.declare_no_show": ["convex/lib/dispatch/live.ts"],
   "dispatch.request_urgent_hire": ["convex/intelligence/situations.ts","convex/lib/dispatch/workflow.ts","convex/workflows.ts"],
-  "dispatch.send_reminder": ["convex/lib/dispatch/live.ts","convex/lib/dispatch/tools.ts"],
+  "dispatch.send_reminder": ["convex/lib/dispatch/prompts.ts","convex/lib/dispatch/tools.ts"],
   "dispatch.act_on_cleaner_reply": ["convex/dispatchReplies.ts"],
   "dispatch.notify_running_late": ["convex/lib/dispatch/tools.ts"],
   "dispatch.reassign_confirmed_visit": ["convex/lib/dispatch/tools.ts","convex/lib/dispatch/workflow.ts"],

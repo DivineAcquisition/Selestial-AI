@@ -6,16 +6,22 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { sendablePhone } from "../messaging/provider";
 import { arrivalClock, inCycle } from "./arrival";
+import { NUMBER_CHANGED } from "./numberChange";
 import { dispatchPolicy } from "./policy";
+import { forVisit } from "./residential";
 
-const TO_CLEANERS = new Set<Doc<"messages">["purpose"]>(["offer", "backup_offer", "assignment_confirmed", "reminder", "before_photos", "after_photos", "checklist_link", "check_in_nudge"]);
+const TO_CLEANERS = new Set<Doc<"messages">["purpose"]>(["offer", "backup_offer", "assignment_confirmed", "reminder", "before_photos", "after_photos", "checklist_link", "check_in_nudge", "reconfirm", "departure_check"]);
 
 export async function overtaken(ctx: Pick<QueryCtx, "db">, message: Doc<"messages">, now = Date.now()): Promise<string | null> {
   if (!message.assignmentId || !TO_CLEANERS.has(message.purpose)) return null;
   const assignment = await ctx.db.get(message.assignmentId);
   const job = assignment ? await ctx.db.get(assignment.jobId) : null;
   if (!assignment || !job) return null;
+  // Never to a number that is no longer theirs: whoever has it now could open their visit.
+  const cleaner = await ctx.db.get(assignment.cleanerId);
+  if (cleaner && message.to && sendablePhone(cleaner.phone) !== message.to) return NUMBER_CHANGED;
   if (job.migration?.held) return "This visit came from a migration and is held until you release it, so nothing about it is sent.";
   if (assignment.status !== "accepted") return null;
   switch (message.purpose) {
@@ -25,11 +31,17 @@ export async function overtaken(ctx: Pick<QueryCtx, "db">, message: Doc<"message
       return null;
     case "check_in_nudge": {
       if (assignment.checkIn) return "They checked in before this went.";
-      const company = await ctx.db.get(assignment.companyId);
+      const own = await ctx.db.get(assignment.companyId);
+      const company = own ? await forVisit(ctx, own, job) : null;
       const automatic = message.dedupeKey.startsWith("check_in_nudge:");
       if (company && automatic && !inCycle(message.dedupeKey, assignment._id, arrivalClock(job, assignment, dispatchPolicy(company)))) return "They gave a new ETA before this went.";
       return null;
     }
+    case "reconfirm":
+    case "departure_check":
+      if (assignment.checkIn) return "They checked in before this went.";
+      if (now >= job.startsAt) return "The visit had started before this went.";
+      return assignment.departed || assignment.late || (message.purpose === "reconfirm" && assignment.reconfirmed) ? "They answered before this went." : null;
     case "before_photos":
     case "after_photos":
     case "checklist_link":

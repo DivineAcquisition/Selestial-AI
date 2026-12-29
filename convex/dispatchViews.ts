@@ -22,6 +22,7 @@ import { affectedLaterJobs, arrivalEndsAt, jobChecklist, jobEvidence, noShowCond
 import { isManager } from "./lib/roles";
 import { photoLinksReady, signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
 import { dispatchPolicy } from "./lib/dispatch/policy";
+import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
 import { liveTaskByKey } from "./lib/taskState";
@@ -287,7 +288,8 @@ export const offersAndCoverage = companyQuery({
 
 /** One visit as Live Jobs shows it: the board row, each accepted cleaner's arrival as recorded facts, progress and reports. */
 export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
-  const policy = dispatchPolicy(ctx.company);
+  const rules = await forVisit(ctx, ctx.company, job);
+  const policy = dispatchPolicy(rules);
   const row = await jobRow(ctx, job);
   const items = await jobChecklist(ctx, job);
   const evidence = await jobEvidence(ctx, job);
@@ -316,7 +318,7 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
       skipped: reviewed !== null && (reviewed.status === "skipped" || reviewed.status === "changed" || reviewed.status === "expired"),
       blocked: ctx.company.pausedAgents.includes("dispatch") ? "Dispatch is paused, so nobody has asked them." : null,
     });
-    const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: ctx.company }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
+    const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: rules }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
     const cleaner = await ctx.db.get(member.cleanerId);
     // What still stands between this cleaner and a no-show, so a person confirms one knowing it.
     const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, question).missing.filter((row) => !row.startsWith("the cleaner checked in"));
@@ -324,6 +326,11 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
       ...member,
       arrival,
       affectedLaterJobs: affected,
+      /** What they said before arriving, each its own fact: still coming, and on the way with the time they gave. */
+      reconfirmed: assignment.reconfirmed ?? null,
+      departed: assignment.departed ?? null,
+      /** The office was told nobody had heard they left. Not lateness. */
+      departureFlaggedAt: assignment.departureFlaggedAt ?? null,
       messages: texts.map(textRow),
       /** When each step for a missing check-in comes due, and where asking the cleaner stands. Null once they checked in. */
       steps: member.checkedInAt === null ? { deadlineAt: clock.deadlineAt, contactAt: clock.contactAt, alertAt: clock.alertAt, noShowAt: clock.noShowAt, moved: clock.moved, ask: asked.state, askWhy: asked.why, askedAt: assignment.contact?.contactedAt ?? null } : null,
@@ -339,7 +346,7 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
     noShows: row.ended.filter((entry) => entry.cause === "no_show"),
     drops: row.ended.filter((entry) => entry.cause === "dropped"),
     checklist: { total: items.length, done: items.filter((item) => item.state === "done").length, skipped: items.filter((item) => item.state === "skipped").length },
-    photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired },
+    photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired, /** Asked of each cleaner, not once for the visit. */ perCleaner: policy.photosPerCleaner },
     openReports: (
       await ctx.db
         .query("jobReports")

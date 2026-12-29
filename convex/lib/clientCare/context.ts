@@ -131,6 +131,19 @@ export type VisitState = {
   late: string | null;
 };
 
+/**
+ * What can truthfully be said about a crew on the way: only what each cleaner told us, by name. One of two having left
+ * says nothing about the other, and nothing at all is said from a clock.
+ */
+export function travelWords(crew: { name: string; onTheWay: boolean }[], needed: number): string | null {
+  const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+  const left = crew.filter((row) => row.onTheWay).map((row) => first(row.name));
+  if (left.length === 0) return null;
+  const names = left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left[left.length - 1]}` : left[0]!;
+  if (left.length >= needed && left.length === crew.length) return `${names} told us they're on the way.`;
+  return `${names} told us they're on the way. We haven't heard from the rest of the crew yet.`;
+}
+
 /** What a visit's own record says, in the order a client needs it. Coverage is read from its assignments, never inferred. */
 export async function visitState(ctx: Ctx, job: Doc<"jobs">, timezone: string): Promise<VisitState> {
   const window = job.arrivalWindowMinutes ? `between ${clock(job.startsAt, timezone)} and ${clock(job.startsAt + job.arrivalWindowMinutes * 60_000, timezone)}` : `at ${clock(job.startsAt, timezone)}`;
@@ -150,12 +163,14 @@ export async function visitState(ctx: Ctx, job: Doc<"jobs">, timezone: string): 
     if (cleaner) names.push(cleaner.name.trim().split(/\s+/)[0] ?? cleaner.name);
   }
   const lateRow = accepted.find((row) => row.late && row.late.etaAt > Date.now() - HOUR);
-  const late = lateRow?.late ? `The cleaner reported running late; their own estimate is ${clock(lateRow.late.etaAt, timezone)}.` : null;
+  const windowEndsAt = job.startsAt + (job.arrivalWindowMinutes ?? 0) * 60_000;
+  const late = lateRow?.late ? (lateRow.late.etaAt > windowEndsAt ? `The cleaner reported running late; their own estimate is ${clock(lateRow.late.etaAt, timezone)}.` : `The cleaner expects to arrive about ${clock(lateRow.late.etaAt, timezone)}.`) : null;
+  const travelling = travelWords(await Promise.all(accepted.map(async (row) => ({ name: (await ctx.db.get(row.cleanerId))?.name ?? "A cleaner", onTheWay: row.departed !== undefined && !row.checkIn }))), crew);
   if (job.status === "in_progress") {
     const checkedIn = accepted.find((row) => row.checkIn);
     return { state: "in_progress", words: checkedIn ? `Your visit is under way: the cleaner checked in.` : "Your visit is marked as under way.", confirmed: true, crewNames: names, arrival, late };
   }
-  if (accepted.length >= crew) return { state: "accepted", words: `Your visit is booked for ${arrival}, and ${names.length ? names.join(" and ") : "your cleaner"} ${names.length > 1 ? "have" : "has"} accepted it.`, confirmed: true, crewNames: names, arrival, late };
+  if (accepted.length >= crew) return { state: "accepted", words: `Your visit is booked for ${arrival}, and ${names.length ? names.join(" and ") : "your cleaner"} ${names.length > 1 ? "have" : "has"} accepted it.${travelling ? ` ${travelling}` : ""}`, confirmed: true, crewNames: names, arrival, late };
   if (active.length > 0) return { state: "offered", words: `Your visit is booked for ${arrival}. A cleaner has been asked and hasn't confirmed yet.`, confirmed: false, crewNames: [], arrival, late };
   return { state: "booked", words: `Your visit is booked for ${arrival}. A cleaner hasn't been confirmed for it yet.`, confirmed: false, crewNames: [], arrival, late };
 }

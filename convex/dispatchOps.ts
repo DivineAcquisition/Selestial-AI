@@ -20,6 +20,8 @@ import { reissueFocusLinks } from "./lib/dispatch/focusLinks";
 import { cannotAttend, declareNoShow, jobChecklist, liveAssignment, noShowConditions, recordEta, watchJob } from "./lib/dispatch/live";
 import { latestText, missingCheckIn } from "./lib/dispatch/prompts";
 import { checkedPolicy, dispatchPolicy, POLICY_LIMITS, type DispatchPolicy } from "./lib/dispatch/policy";
+import { offerMiles } from "./lib/dispatch/rankingFacts";
+import { forVisit } from "./lib/dispatch/residential";
 import { checkedSettings } from "./lib/dispatch/settings";
 import { beforePhotosSms, checkInNudgeSms, confirmedSms, endedSms, offerSms, reminderSms, withdrawnSms } from "./lib/dispatch/sms";
 import { newest, serviceKey, serviceRefOf } from "./lib/dispatch/templates";
@@ -366,8 +368,9 @@ export const confirmNoShow = managerMutation({
     if (!job || assignment.status !== "accepted") throw userError("Only an accepted assignment can be a no-show.");
     refuseHeld(job);
     const cleaner = await ctx.db.get(assignment.cleanerId);
-    const nudge = cleaner ? await latestText(ctx, ctx.companyId, (await missingCheckIn(ctx, { assignment, job, company: ctx.company, cleaner })).key) : null;
-    const conditions = noShowConditions(assignment, job, dispatchPolicy(ctx.company), Date.now(), nudge);
+    const rules = await forVisit(ctx, ctx.company, job);
+    const nudge = cleaner ? await latestText(ctx, ctx.companyId, (await missingCheckIn(ctx, { assignment, job, company: rules, cleaner })).key) : null;
+    const conditions = noShowConditions(assignment, job, dispatchPolicy(rules), Date.now(), nudge);
     if (Date.now() < job.startsAt) throw userError("The visit has not started, so nobody can be a no-show yet. Release the cleaner instead.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "assignment.no_show_confirmed", actor: byMember(ctx), subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, stepsComplete: conditions.met, notMet: conditions.missing.join("; ").slice(0, 300) } });
     await declareNoShow(ctx, assignment._id, byMember(ctx), optionalText(args.note, "The note", 500));
@@ -416,7 +419,7 @@ export const askCleaner = managerMutation({
       assignmentId: assignment._id,
       link: await liveLink(ctx, assignment, "job"),
       linkPath: "/delay",
-      body: checkInNudgeSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
+      body: checkInNudgeSms({ company: await atSiteClock(ctx, ctx.company, job), job, cleaner: cleaner.name, own: dispatchPolicy(await forVisit(ctx, ctx.company, job)).texts.checkInNudge }),
       dedupeKey,
       actor: byMember(ctx),
     });
@@ -518,12 +521,12 @@ export const reissueLink = managerMutation({
       jobId: job._id,
       assignmentId: assignment._id,
       link,
-      body: purpose === "offer" ? offerSms({ company: await atSiteClock(ctx, ctx.company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup" }) : confirmedSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
+      body: purpose === "offer" ? offerSms({ company: await atSiteClock(ctx, ctx.company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup", miles: await offerMiles(ctx, ctx.company, job, cleaner._id) }) : confirmedSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
       dedupeKey: `reissue:${link._id}`,
       actor: byMember(ctx),
     });
     // A lost phone also holds the checklist and photos links: they close and come again on new links.
-    if (purpose === "job") await reissueFocusLinks(ctx, { company: ctx.company, job, assignment, cleaner }, previous, byMember(ctx));
+    if (purpose === "job") await reissueFocusLinks(ctx, { company: await forVisit(ctx, ctx.company, job), job, assignment, cleaner }, previous, byMember(ctx));
     return { linkId: link._id, messageStatus: message.status, problem: message.problem ?? null };
   },
 });

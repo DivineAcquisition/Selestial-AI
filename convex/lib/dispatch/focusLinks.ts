@@ -22,6 +22,7 @@ import { sendablePhone } from "../messaging/provider";
 import { textingProvider } from "../quo/route";
 import { issueLink, liveLink, revokeLink, type PhotoKind } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
+import { elapsed } from "./residential";
 import { afterPhotosSms, beforePhotoLinkSms, beforePhotosSms, checklistSms } from "./sms";
 
 const MINUTE = 60_000;
@@ -82,6 +83,9 @@ export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: A
   const claimed = await claimText(ctx, visit, checklistKey(assignment._id), actor);
   if ("planned" in claimed) return claimed.planned;
   if (!stillOn(visit)) return null;
+  // Taken shortly before it starts: the confirmation's own link opens the checklist too, so one text says it all.
+  const policy = dispatchPolicy(company);
+  if (elapsed(company, assignment, null, job.startsAt - policy.reminderLeadMinutes * MINUTE)) return null;
   const items = await jobChecklist(ctx, job);
   if (items.length === 0) return null;
   const link = (await liveLink(ctx, assignment, "checklist")) ?? (await issueLink(ctx, { assignment, purpose: "checklist", expiresAt: focusExpiry(company, job), actor }));
@@ -90,7 +94,7 @@ export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: A
 
 /** Whether the company asks for this kind of photo at all. */
 export function wantsPhotos(policy: DispatchPolicy, kind: PhotoKind): boolean {
-  return kind === "before" ? policy.beforePhotosRequired > 0 || policy.sendBeforePhotoLink : policy.afterPhotosRequired > 0;
+  return kind === "before" ? policy.beforePhotosRequired > 0 || policy.sendBeforePhotoLink : policy.afterPhotosRequired > 0 || policy.sendAfterPhotoLink;
 }
 
 /** Texts one photos link once. Nothing goes out when that kind of photo is already on the job from this cleaner. */
@@ -157,6 +161,8 @@ export async function photoCadence(ctx: MutationCtx, visit: Visit, now: number, 
   // A checklist added after the cleaner accepted still gets its text, while the visit is ahead or under way.
   if (now < job.endsAt) await sendChecklistLink(ctx, visit, actor);
   const finish = expectedFinish(job, assignment);
-  if (now >= job.startsAt - PHOTO_LEAD_MINUTES * MINUTE && now < finish) await sendPhotoLink(ctx, visit, "before", actor);
+  // Someone who took the visit minutes before it gets the photos link when they check in, not on top of the confirmation.
+  const justTaken = !assignment.checkIn && elapsed(company, assignment, null, job.startsAt - PHOTO_LEAD_MINUTES * MINUTE);
+  if (!justTaken && now >= job.startsAt - PHOTO_LEAD_MINUTES * MINUTE && now < finish) await sendPhotoLink(ctx, visit, "before", actor);
   if (now >= finish - PHOTO_LEAD_MINUTES * MINUTE) await sendPhotoLink(ctx, visit, "after", actor);
 }

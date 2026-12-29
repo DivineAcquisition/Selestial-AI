@@ -29,8 +29,10 @@ import { handOff } from "./handoffs";
 import { photoCadence, sendPhotoLink } from "./focusLinks";
 import { liveLink } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
-import { askCleaner, latestText, missingCheckIn, SEND_REMINDER, withdrawPrompts, type Asked } from "./prompts";
+import { answered, askBeforeVisit, askCleaner, latestText, missingCheckIn, questionFor, reconfirmKey, SEND_REMINDER, withdrawPrompts, type Asked, type PromptKind, type Said } from "./prompts";
+import { elapsed, forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
+import { driveBetween, pointOf } from "./travel";
 import { agentSender } from "../messaging/sender";
 import { arrivalWords, endedSms, lateDraft, reminderSms } from "./sms";
 import { coverJob, whenWords, type CarriedOut } from "./workflow";
@@ -53,9 +55,11 @@ type Loaded = { assignment: Doc<"assignments">; job: Doc<"jobs">; company: Doc<"
 export async function liveAssignment(ctx: QueryCtx | MutationCtx, assignmentId: Id<"assignments">): Promise<Loaded> {
   const assignment = await ctx.db.get(assignmentId);
   const job = assignment ? await ctx.db.get(assignment.jobId) : null;
-  const company = assignment ? await ctx.db.get(assignment.companyId) : null;
+  const own = assignment ? await ctx.db.get(assignment.companyId) : null;
   const cleaner = assignment ? await ctx.db.get(assignment.cleanerId) : null;
-  if (!assignment || !job || !company || !cleaner) throw userError("This job is no longer available.", "not_found");
+  if (!assignment || !job || !own || !cleaner) throw userError("This job is no longer available.", "not_found");
+  // The rules this visit runs on: the company's, with the Residential playbook over them at a home.
+  const company = await forVisit(ctx, own, job);
   if (assignment.status !== "accepted") throw userError("You are no longer assigned to this job.", "not_allowed");
   if (job.status === "cancelled") throw userError("This job was cancelled.", "not_allowed");
   if (job.status === "completed") throw userError("This job is closed.", "not_allowed");
@@ -63,6 +67,10 @@ export async function liveAssignment(ctx: QueryCtx | MutationCtx, assignmentId: 
 }
 
 // ── Reminder ─────────────────────────────────────────────────────────────────────────────────────
+
+async function reminderBody(ctx: MutationCtx, { job, company, cleaner }: Pick<Loaded, "job" | "company" | "cleaner">): Promise<string> {
+  return reminderSms({ company: await atSiteClock(ctx, company, job), job, cleaner: cleaner.name, own: dispatchPolicy(company).texts.reminder });
+}
 
 async function queueReminder(ctx: MutationCtx, loaded: Loaded, actor: Actor) {
   const { assignment, job, company, cleaner } = loaded;
@@ -73,7 +81,7 @@ async function queueReminder(ctx: MutationCtx, loaded: Loaded, actor: Actor) {
     jobId: job._id,
     assignmentId: assignment._id,
     link: await liveLink(ctx, assignment, "job"),
-    body: reminderSms({ company: await atSiteClock(ctx, company, job), job }),
+    body: await reminderBody(ctx, loaded),
     dedupeKey: `reminder:${assignment._id}:${job.startsAt}`,
     actor,
   });
@@ -86,7 +94,8 @@ export async function carryOutReminder(ctx: MutationCtx, approval: Doc<"approval
   let ok = false;
   const assignment = await ctx.db.get(assignmentId);
   const job = assignment ? await ctx.db.get(assignment.jobId) : null;
-  const company = await ctx.db.get(approval.companyId);
+  const own = await ctx.db.get(approval.companyId);
+  const company = own && job ? await forVisit(ctx, own, job) : null;
   const cleaner = assignment ? await ctx.db.get(assignment.cleanerId) : null;
   if (!assignment || !job || !company || !cleaner || assignment.companyId !== approval.companyId) detail = "Not carried out. The assignment no longer exists.";
   else if (assignment.status !== "accepted") detail = `Not carried out. ${cleaner.name} is no longer assigned to this visit.`;
@@ -106,7 +115,8 @@ export async function carryOutReminder(ctx: MutationCtx, approval: Doc<"approval
 async function remind(ctx: MutationCtx, loaded: Loaded, policy: DispatchPolicy, now: number) {
   const { assignment, job, company, cleaner } = loaded;
   if (assignment.reminderQueuedAt !== undefined || assignment.checkIn) return;
-  if (now < job.startsAt - policy.reminderLeadMinutes * MINUTE || now >= job.startsAt) return;
+  const dueAt = job.startsAt - policy.reminderLeadMinutes * MINUTE;
+  if (!policy.reminderEnabled || now < dueAt || now >= job.startsAt || elapsed(company, assignment, "reminder", dueAt)) return;
   const authority = await authorityFor(ctx, company._id, SEND_REMINDER);
   // Paused or switched off: nothing goes out, and nothing is marked done, so it goes once Dispatch is back.
   if (authority.kind !== "level" || authority.level === "off") return;
@@ -117,7 +127,7 @@ async function remind(ctx: MutationCtx, loaded: Loaded, policy: DispatchPolicy, 
       action: SEND_REMINDER,
       summary: `Send ${cleaner.name} the reminder for the visit on ${whenWords(job.startsAt, company.timezone)}`,
       reason: `The visit starts ${whenWords(job.startsAt, company.timezone)} and your reminder time is ${policy.reminderLeadMinutes} minutes before.`,
-      authorizes: `Dispatch will text ${cleaner.name}: "${reminderSms({ company: await atSiteClock(ctx, company, job), job }).replace("{link}", "[their job link]")}"`,
+      authorizes: `Dispatch will text ${cleaner.name}: "${(await reminderBody(ctx, loaded)).replace("{link}", "[their job link]")}"`,
       ifWaiting: "No reminder goes out. The visit itself is not affected.",
       proposal: { kind: "send_reminder", assignmentId: assignment._id },
       decideBy: job.startsAt,
@@ -154,7 +164,7 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
   const now = Date.now();
   if (now < job.startsAt - EARLY_CHECK_IN_MINUTES * MINUTE) throw userError(`It is too early to check in. This job is ${arrivalWords(job, company.timezone)}.`);
   const at = { at: now, ...checkedPosition(position) };
-  await withdrawPrompts(ctx, assignment, "They checked in, so there is nothing to ask.");
+  await answered(ctx, assignment, ALL_QUESTIONS, `${cleaner.name} checked in.`, DISPATCH);
   await ctx.db.patch(assignment._id, { checkIn: at, contact: undefined });
   // Check-in also opens the cleaner's own work session (lib/field/time.ts). A session still running at another
   // visit refuses the check-in, and the transaction leaves nothing behind.
@@ -179,6 +189,50 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
   return { status: "checked_in", at: now };
 }
 
+// ── What the cleaner says before arriving ─────────────────────────────────────────────────────────
+
+const ALL_QUESTIONS: PromptKind[] = ["missing_check_in", "reconfirm", "departure"];
+
+/** The day before, or any time until they arrive: the cleaner says they are still coming. Saying it twice is once. */
+export async function confirmAttendance(ctx: MutationCtx, assignmentId: Id<"assignments">, actor: Actor, via: Said): Promise<{ status: "confirmed" | "already_confirmed"; at: number }> {
+  const { assignment, job, company, cleaner } = await liveAssignment(ctx, assignmentId);
+  if (assignment.checkIn) throw userError("You are already checked in for this job.");
+  if (assignment.reconfirmed) return { status: "already_confirmed", at: assignment.reconfirmed.at };
+  const now = Date.now();
+  await answered(ctx, assignment, ["reconfirm"], `${cleaner.name} said they are still coming.`, DISPATCH);
+  await ctx.db.patch(assignment._id, { reconfirmed: { at: now, via } });
+  await recordEvent(ctx, { companyId: company._id, type: "assignment.attendance_confirmed", actor, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, via } });
+  return { status: "confirmed", at: now };
+}
+
+/** A cleaner can say they are on the way from this long before the start. Earlier is a mistake, or about another visit. */
+export const EARLY_DEPARTURE_MINUTES = 240;
+
+/**
+ * The cleaner says they are on their way, with a time if they gave one. It is recorded as that and nothing more: not a
+ * check-in, not lateness, and nothing about the rest of the crew. A time past the arrival window, or one that replaces
+ * an earlier ETA, is an ETA too and is handled as every ETA is.
+ */
+export async function recordDeparture(ctx: MutationCtx, assignmentId: Id<"assignments">, input: { etaMinutes?: number; words?: string }, actor: Actor, via: Said): Promise<{ status: "on_the_way" | "already_on_the_way"; at: number; etaAt: number | null; pastWindow: boolean }> {
+  const loaded = await liveAssignment(ctx, assignmentId);
+  const { assignment, job, company, cleaner } = loaded;
+  if (assignment.checkIn) throw userError("You are already checked in for this job.");
+  const now = Date.now();
+  if (now < job.startsAt - EARLY_DEPARTURE_MINUTES * MINUTE) throw userError(`It is too early to be on your way. This job is ${arrivalWords(job, company.timezone)}.`);
+  if (input.etaMinutes !== undefined && (!Number.isInteger(input.etaMinutes) || input.etaMinutes < 1 || input.etaMinutes > 8 * 60)) throw userError("Give your ETA in minutes, from 1 to 480.");
+  const etaAt = input.etaMinutes === undefined ? undefined : now + input.etaMinutes * MINUTE;
+  const pastWindow = etaAt !== undefined && etaAt > arrivalEndsAt(job);
+  const before = assignment.departed;
+  const repeated = before !== undefined && (etaAt === undefined || (before.etaAt !== undefined && sameEta(before.etaAt, etaAt)));
+  if (repeated) return { status: "already_on_the_way", at: before.at, etaAt: before.etaAt ?? null, pastWindow };
+  await answered(ctx, assignment, ["reconfirm", "departure"], `${cleaner.name} is on the way.`, DISPATCH);
+  // The first departure stands; a later word only adds or changes the time.
+  await ctx.db.patch(assignment._id, { departed: { at: before?.at ?? now, via: before?.via ?? via, ...(etaAt !== undefined ? { etaAt } : {}) } });
+  if (!before) await recordEvent(ctx, { companyId: company._id, type: "assignment.departed", actor, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, via, ...(etaAt !== undefined ? { etaAt } : {}) } });
+  if (etaAt !== undefined && (pastWindow || assignment.late)) await recordEta(ctx, { ...loaded, assignment: (await ctx.db.get(assignment._id))! }, { etaAt, reason: input.words ?? "On the way" }, actor);
+  return { status: before ? "already_on_the_way" : "on_the_way", at: before?.at ?? now, etaAt: etaAt ?? null, pastWindow };
+}
+
 // ── Delay and downstream work ────────────────────────────────────────────────────────────────────
 
 export type Affected = { jobId: Id<"jobs">; assignmentId: Id<"assignments">; startsAt: number; shortByMinutes: number };
@@ -187,6 +241,8 @@ export type Affected = { jobId: Id<"jobs">; assignmentId: Id<"assignments">; sta
 export async function affectedLaterJobs(ctx: QueryCtx | MutationCtx, loaded: Pick<Loaded, "assignment" | "job" | "company">, freeAt: number): Promise<Affected[]> {
   const { assignment, job, company } = loaded;
   const buffer = dispatchSettings(company).travelBufferMinutes * MINUTE;
+  const drives = dispatchPolicy(company).driveTime;
+  const here = drives ? pointOf(await ctx.db.get(job.propertyId)) : null;
   // The cleaner's visits after this one, soonest first, read by their start: the 200 oldest accepted were read, all
   // finished visits for an established cleaner, so the visits a delay reaches were never seen (platform review P3-052).
   // Rows from before the start was kept are read too.
@@ -204,7 +260,9 @@ export async function affectedLaterJobs(ctx: QueryCtx | MutationCtx, loaded: Pic
     const other = await ctx.db.get(row.jobId);
     if (!other || other.status !== "scheduled" || other.startsAt <= job.startsAt) continue;
     const latest = arrivalEndsAt(other);
-    if (freeAt + buffer > latest) out.push({ jobId: other._id, assignmentId: row._id, startsAt: other.startsAt, shortByMinutes: Math.ceil((freeAt + buffer - latest) / MINUTE) });
+    // The time kept between jobs, with the drive there where the company keeps it. Another visit at this property needs neither then.
+    const needed = !drives ? buffer : other.propertyId === job.propertyId ? 0 : buffer + ((await driveBetween(ctx, company._id, here, pointOf(await ctx.db.get(other.propertyId)))) ?? 0) * MINUTE;
+    if (freeAt + needed > latest) out.push({ jobId: other._id, assignmentId: row._id, startsAt: other.startsAt, shortByMinutes: Math.ceil((freeAt + needed - latest) / MINUTE) });
   }
   return out.sort((a, b) => a.startsAt - b.startsAt);
 }
@@ -272,6 +330,7 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
   if (assignment.late && sameEta(assignment.late.etaAt, etaAt) && assignment.late.reason === reason && !assignment.contact) return { etaAt: assignment.late.etaAt, affected: affected.length, pastWindow };
 
   await withdrawPrompts(ctx, assignment, "They gave a new ETA, so this was about an old time.");
+  await settle(ctx, company._id, reconfirmKey(assignment._id), `${cleaner.name} said when they expect to arrive.`, DISPATCH);
   await ctx.db.patch(assignment._id, { late: { reportedAt: now, etaAt, reason }, contact: undefined });
   const data = { jobId: job._id, etaAt, ...(assignment.late ? { replacedEtaAt: assignment.late.etaAt } : {}) };
   await recordEvent(ctx, { companyId: company._id, type: by === "office" ? "assignment.delay_recorded" : "assignment.delay_reported", actor, subject: { table: "assignments", id: assignment._id }, data: { ...data, cleanerId: cleaner._id, minutesPastWindow: Math.max(0, Math.round((etaAt - windowEndsAt) / MINUTE)) } });
@@ -310,7 +369,6 @@ export async function recordEta(ctx: MutationCtx, loaded: Loaded, input: { etaAt
 async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show", reason: string, actor: Actor) {
   const { assignment, job, company, cleaner } = loaded;
   const dropped = cause === "drop";
-  await withdrawPrompts(ctx, assignment, "They are no longer on this visit.");
   // Ending the assignment closes its links in the same step, so the outgoing cleaner's access is gone at once.
   await endAssignment(ctx, assignment, "cancelled", actor, {
     endReason: dropped ? `The cleaner said they cannot attend: ${reason}` : `No-show: ${reason}`,
@@ -322,7 +380,7 @@ async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show
   if (!dropped && cleaner.phone) {
     await queueMessage(ctx, { companyId: company._id, purpose: "assignment_ended", cleaner, jobId: job._id, assignmentId: assignment._id, body: endedSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `ended:${assignment._id}`, actor: SYSTEM });
   }
-  for (const key of [noCheckInKey(assignment._id), delayKey(assignment._id)]) {
+  for (const key of [noCheckInKey(assignment._id), delayKey(assignment._id), reconfirmKey(assignment._id)]) {
     const task = await liveTaskByKey(ctx, company._id, key);
     if (task) await setTaskState(ctx, task, "done", { outcome: dropped ? `${cleaner.name} said they cannot attend. Cover is being arranged.` : `Recorded as a no-show. Cover is being arranged.`, closedAt: Date.now(), withPersonSince: null }, DISPATCH);
   }
@@ -466,11 +524,12 @@ async function alertOperator(ctx: MutationCtx, loaded: Loaded, steps: ArrivalClo
 }
 
 /** An approved question goes only if it is still the one to ask. Everything is read again now. */
-export async function carryOutQuestion(ctx: MutationCtx, approval: Doc<"approvals">, proposal: { assignmentId: Id<"assignments">; cycleAt: number }): Promise<CarriedOut> {
+export async function carryOutQuestion(ctx: MutationCtx, approval: Doc<"approvals">, proposal: { assignmentId: Id<"assignments">; question: PromptKind; cycleAt: number }): Promise<CarriedOut> {
   const now = Date.now();
   const assignment = await ctx.db.get(proposal.assignmentId);
   const job = assignment ? await ctx.db.get(assignment.jobId) : null;
-  const company = await ctx.db.get(approval.companyId);
+  const own = await ctx.db.get(approval.companyId);
+  const company = own && job ? await forVisit(ctx, own, job) : null;
   const cleaner = assignment ? await ctx.db.get(assignment.cleanerId) : null;
   let ok = false;
   let detail: string;
@@ -478,10 +537,11 @@ export async function carryOutQuestion(ctx: MutationCtx, approval: Doc<"approval
   else if (assignment.status !== "accepted") detail = `Not carried out. ${cleaner.name} is no longer assigned to this visit.`;
   else if (job.status !== "scheduled" && job.status !== "in_progress") detail = "Not carried out. The visit is closed.";
   else if (assignment.checkIn) detail = `Not carried out. ${cleaner.name} has already checked in.`;
+  else if (proposal.question !== "missing_check_in" && (now >= job.startsAt || assignment.departed || assignment.late || (proposal.question === "reconfirm" && assignment.reconfirmed))) detail = `Not carried out. ${now >= job.startsAt ? "The visit has started." : `${cleaner.name} already told you.`}`;
   else {
     const loaded = { assignment, job, company, cleaner };
-    const question = await missingCheckIn(ctx, loaded);
-    if (question.cycleAt !== proposal.cycleAt) detail = `Not carried out. ${cleaner.name} gave a new ETA after this was proposed.`;
+    const question = await questionFor(ctx, loaded, proposal.question);
+    if (question.cycleAt !== proposal.cycleAt) detail = `Not carried out. ${proposal.question === "missing_check_in" ? `${cleaner.name} gave a new ETA` : "The visit moved"} after this was proposed.`;
     else {
       const asked = await askCleaner(ctx, loaded, question, { summary: approval.summary, reason: approval.reason, ifWaiting: approval.ifWaiting ?? "", decideBy: approval.decideBy });
       ok = asked.text !== null && asked.text.status !== "not_sent" && asked.text.status !== "failed";
@@ -504,8 +564,9 @@ async function watchOverrun(ctx: MutationCtx, loaded: Loaded, now: number) {
 export async function watchJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<void> {
   const job = await ctx.db.get(jobId);
   if (!job || job.migration?.held || (job.status !== "scheduled" && job.status !== "in_progress")) return;
-  const company = await ctx.db.get(job.companyId);
-  if (!company) return;
+  const own = await ctx.db.get(job.companyId);
+  if (!own) return;
+  const company = await forVisit(ctx, own, job);
   const policy = dispatchPolicy(company);
   const now = Date.now();
   for (const row of await jobAssignments(ctx, job)) {
@@ -516,6 +577,7 @@ export async function watchJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<voi
     if (!cleaner) continue;
     const loaded = { assignment, job, company, cleaner };
     await remind(ctx, loaded, policy, now);
+    await askBeforeVisit(ctx, { ...loaded, assignment: (await ctx.db.get(assignment._id))! }, now);
     await watchArrival(ctx, { ...loaded, assignment: (await ctx.db.get(assignment._id))! }, policy, now);
     const after = await ctx.db.get(assignment._id);
     if (after && after.status === "accepted") await watchOverrun(ctx, { ...loaded, assignment: after }, now);
@@ -549,8 +611,10 @@ export async function completionGapList(ctx: QueryCtx | MutationCtx, loaded: Pic
   const pending = totalsOf(items).left;
   if (pending > 0) gaps.push({ code: "tasks", text: `${pending} checklist ${pending === 1 ? "item is" : "items are"} not done or skipped.` });
   const evidence = await jobEvidence(ctx, job);
-  const before = evidence.filter((row) => row.kind === "before").length;
-  const after = evidence.filter((row) => row.kind === "after").length;
+  // The Owner's choice: the visit's photos, from anyone on it, or this cleaner's own.
+  const counted = policy.photosPerCleaner ? evidence.filter((row) => row.assignmentId === assignment._id) : evidence;
+  const before = counted.filter((row) => row.kind === "before").length;
+  const after = counted.filter((row) => row.kind === "after").length;
   if (before < policy.beforePhotosRequired) gaps.push({ code: "before", text: `${policy.beforePhotosRequired - before} more before ${policy.beforePhotosRequired - before === 1 ? "photo" : "photos"} needed.` });
   if (after < policy.afterPhotosRequired) gaps.push({ code: "after", text: `${policy.afterPhotosRequired - after} more after ${policy.afterPhotosRequired - after === 1 ? "photo" : "photos"} needed.` });
   const pictured = new Set(evidence.map((row) => row.checklistItemId));

@@ -16,6 +16,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { dispatchPolicy } from "../dispatch/policy";
+import { forVisit } from "../dispatch/residential";
 import { serviceKey } from "../dispatch/templates";
 import { userError } from "../errors";
 import { STANDARD_LEVELS, type AppliedRequirement, type Requirement, type StandardLevel, type StandardTemplate } from "./schema";
@@ -193,10 +194,13 @@ export async function resolveStandard(ctx: Ctx, company: Doc<"companies">, job: 
   const merged = mergeStandards(chosen, asOf);
   if (chosen.some((s) => s.level === "company")) return { ...merged, baseline: false, baselineWords: null };
   // No company standard: the company's own rules already on record, never an invented threshold.
-  const policy = dispatchPolicy(company);
+  const policy = dispatchPolicy(await forVisit(ctx, company, job));
   const baseline: Requirement[] = [CHECKLIST];
-  if (policy.afterPhotosRequired > 0) baseline.push({ ...AFTER(policy.afterPhotosRequired), label: `At least ${policy.afterPhotosRequired} after ${policy.afterPhotosRequired === 1 ? "photo" : "photos"} (Dispatch's rule)` });
-  if (policy.beforePhotosRequired > 0) baseline.push({ ...BEFORE(policy.beforePhotosRequired, "required"), label: `At least ${policy.beforePhotosRequired} before ${policy.beforePhotosRequired === 1 ? "photo" : "photos"} (Dispatch's rule)` });
+  // Asked of each cleaner, the visit needs that many from everyone on it, as Dispatch held each of them to (live.ts).
+  const crew = policy.photosPerCleaner ? Math.max(1, job.requiredCrew ?? 1) : 1;
+  const photoRule = (count: number, kind: "before" | "after") => `At least ${count} ${kind} ${count === 1 ? "photo" : "photos"}${crew > 1 ? " from each cleaner" : ""} (Dispatch's rule)`;
+  if (policy.afterPhotosRequired > 0) baseline.push({ ...AFTER(policy.afterPhotosRequired * crew), label: photoRule(policy.afterPhotosRequired, "after") });
+  if (policy.beforePhotosRequired > 0) baseline.push({ ...BEFORE(policy.beforePhotosRequired * crew, "required"), label: photoRule(policy.beforePhotosRequired, "before") });
   const ids = new Set(merged.requirements.map((r) => r.requirement.id));
   const waivedIds = new Set(merged.waived.map((w) => w.requirementId));
   const pseudo = { level: "company" as const, version: 0, name: "Company rules on record" };

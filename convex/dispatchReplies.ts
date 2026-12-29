@@ -5,9 +5,9 @@
  *    opens a reading. Only that cleaner's own visits in that company are ever considered.
  * 2. `read` shows the reader (replyReader.ts) those visits under short labels and gets back which one
  *    the text is about and what it says. The reader can name only a visit it was shown.
- * 3. `decide` checks the answer against the record as it is now. A clear reading of "running late",
- *    "can't come" or "no to an offer" is carried out by Dispatch if the Owner allows it; everything else,
- *    an acceptance included, waits for a person on the reply task, with the reading spelled out.
+ * 3. `decide` checks the answer against the record as it is now. A clear reading of "on my way", "still coming",
+ *    "running late", "can't come" or "no to an offer" is carried out by Dispatch if the Owner allows it; everything
+ *    else, an acceptance included, waits for a person on the reply task, with the reading spelled out.
  * 4. Carrying it out uses the same functions as the cleaner's own link, so every check they make (the
  *    offer still open, places left, no clash, not checked in) runs again at that moment.
  */
@@ -20,12 +20,14 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { authorityFor } from "./lib/authority";
 import { managerMutation } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
-import { cannotAttend, reportDelay } from "./lib/dispatch/live";
-import { replyModel, type ReplyOption } from "./lib/dispatch/replyReader";
+import { cannotAttend, confirmAttendance, EARLY_DEPARTURE_MINUTES, recordDeparture, reportDelay } from "./lib/dispatch/live";
+import { reachedBy } from "./lib/dispatch/arrival";
+import { REPLY_INTENTS, replyModel, type ReplyOption } from "./lib/dispatch/replyReader";
 import { arrivalWords } from "./lib/dispatch/sms";
 import { DISPATCH } from "./lib/dispatch/workflow";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
+import { literals } from "./lib/statuses";
 import { setTaskState } from "./lib/taskState";
 import { clock } from "./lib/time";
 import { recordMeter } from "./agentUsage";
@@ -35,9 +37,22 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 export const ACT_ON_REPLY = "dispatch.act_on_cleaner_reply";
 /** What Dispatch may carry out on its own. Taking a job always needs a person: a text is weaker proof than the cleaner's link. */
-const DISPATCH_MAY = new Set(["running_late", "decline_offer", "cannot_attend"]);
+const DISPATCH_MAY = new Set(["on_the_way", "confirm_attendance", "running_late", "decline_offer", "cannot_attend"]);
+/** What each kind of visit can be told. */
+const FITS: Record<ReplyOption["kind"], ReadonlySet<string>> = { offer: new Set(["accept_offer", "decline_offer"]), job: new Set(["on_the_way", "confirm_attendance", "running_late", "cannot_attend"]) };
 
 type Option = ReplyOption & { assignmentId: Id<"assignments"> };
+
+/** Whether a text asking them to say they are still coming reached them, and they have not answered since. */
+async function wasAskedToReconfirm(ctx: QueryCtx | MutationCtx, row: Doc<"assignments">, job: Doc<"jobs">): Promise<boolean> {
+  if (row.reconfirmed || row.departed || row.checkIn || job.startsAt <= Date.now()) return false;
+  const texts = await ctx.db
+    .query("messages")
+    .withIndex("by_company_assignment", (q) => q.eq("companyId", row.companyId).eq("assignmentId", row._id))
+    .order("desc")
+    .take(50);
+  return texts.some((text) => text.purpose === "reconfirm" && reachedBy(text));
+}
 
 /** The visits this cleaner could mean: open offers, and accepted visits that have not ended. */
 async function optionsFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, cleanerId: Id<"cleaners">): Promise<Option[]> {
@@ -68,7 +83,9 @@ async function optionsFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">
         when: arrivalWords(job, company.timezone),
         service: job.serviceType,
         area: property ? `${property.address.city} ${property.address.postalCode}` : "area not on file",
-        state: status === "offered" ? `Offer open, answer due ${clock(row.respondBy, company.timezone)}.` : row.checkIn ? "Checked in." : row.late ? `Already said they are late, ETA ${clock(row.late.etaAt, company.timezone)}.` : "Not checked in yet.",
+        // Late for, or on the way to: only a visit around now that they have not arrived at.
+        ...(status === "accepted" ? { soon: !row.checkIn && job.startsAt - EARLY_DEPARTURE_MINUTES * 60_000 <= now, asked: await wasAskedToReconfirm(ctx, row, job) } : {}),
+        state: status === "offered" ? `Offer open, answer due ${clock(row.respondBy, company.timezone)}.` : row.checkIn ? "Checked in." : row.departed ? "Already said they are on the way." : row.late ? `Already said they are late, ETA ${clock(row.late.etaAt, company.timezone)}.` : "Not checked in yet.",
       });
     }
   }
@@ -84,7 +101,7 @@ export const context = internalQuery({
     if (!company) return null;
     const options = await optionsFor(ctx, company, reading.cleanerId);
     // Which visit each label stood for, so the answer is applied only to what was shown (never given to the reader).
-    return { companyId: reading.companyId, text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state }) => ({ ref, kind, when, service, area, state })), shown: options.map((option) => option.assignmentId) };
+    return { companyId: reading.companyId, text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state, soon, asked }) => ({ ref, kind, when, service, area, state, soon, asked })), shown: options.map((option) => option.assignmentId) };
   },
 });
 
@@ -102,7 +119,7 @@ export const read = internalAction({
 });
 
 const answerValidator = v.object({
-  intent: v.union(v.literal("accept_offer"), v.literal("decline_offer"), v.literal("running_late"), v.literal("cannot_attend"), v.literal("other")),
+  intent: literals(REPLY_INTENTS),
   ref: v.union(v.string(), v.null()),
   etaMinutes: v.union(v.number(), v.null()),
   clear: v.boolean(),
@@ -117,6 +134,10 @@ function proposalWords(reading: Pick<Doc<"replyReadings">, "intent" | "etaMinute
       return `take the offer for ${visit}`;
     case "decline_offer":
       return `turn down the offer for ${visit}`;
+    case "on_the_way":
+      return `record that they are on the way to ${visit}${reading.etaMinutes ? `, about ${reading.etaMinutes} minutes out` : ""}`;
+    case "confirm_attendance":
+      return `record that they are still coming to ${visit}`;
     case "running_late":
       return `record that they are running about ${reading.etaMinutes} minutes late for ${visit}`;
     case "cannot_attend":
@@ -144,6 +165,14 @@ async function carryOut(ctx: MutationCtx, reading: Doc<"replyReadings">, actor: 
       if (result.status === "refused") return { ok: false, words: result.message };
       if (result.status === "expired") return { ok: false, words: "The offer's deadline had passed, so it expired instead." };
       return { ok: true, words: result.status === "accepted" ? "Recorded as accepted. Their job link was texted to them." : "Recorded as declined. Dispatch looks for the next cleaner." };
+    }
+    if (reading.intent === "on_the_way") {
+      const result = await recordDeparture(ctx, assignment._id, { etaMinutes: reading.etaMinutes ?? undefined, words: `By text: "${reading.excerpt.slice(0, 200)}"` }, actor, "text");
+      return { ok: true, words: `Recorded as on the way${result.etaAt === null ? "" : `, expected about ${clock(result.etaAt, timezone)}`}.${result.pastWindow ? " That is past the arrival window, so telling the customer is now a task." : ""}` };
+    }
+    if (reading.intent === "confirm_attendance") {
+      await confirmAttendance(ctx, assignment._id, actor, "text");
+      return { ok: true, words: "Recorded as still coming." };
     }
     if (reading.intent === "running_late") {
       if (!reading.etaMinutes) return { ok: false, words: "No time was given." };
@@ -183,11 +212,16 @@ export const decide = internalMutation({
     // The answer names a visit by its label. The label is matched to the visits as they are now.
     const options = await optionsFor(ctx, company, reading.cleanerId);
     const option = args.answer.ref ? options.find((row) => row.ref === args.answer.ref) : undefined;
-    const fits = option && ((option.kind === "offer" && (args.answer.intent === "accept_offer" || args.answer.intent === "decline_offer")) || (option.kind === "job" && (args.answer.intent === "running_late" || args.answer.intent === "cannot_attend")));
+    const fits = option !== undefined && FITS[option.kind].has(args.answer.intent);
     // The labels are positions in the list the reader was shown. If the cleaner's visits changed while the text was
     // read, a label can point at a different visit now, so nothing is applied (platform review P2-025).
     const sameList = options.length === args.options.length && (!args.shown || (args.shown.length === options.length && options.every((row, index) => row.assignmentId === args.shown![index])));
-    const clear = args.answer.clear && Boolean(fits) && sameList && (args.answer.intent !== "running_late" || (args.answer.etaMinutes !== null && args.answer.etaMinutes >= 1 && args.answer.etaMinutes <= 480));
+    const { intent, etaMinutes } = args.answer;
+    const timed = etaMinutes !== null && etaMinutes >= 1 && etaMinutes <= 480;
+    // The reader's answer is held to what the record allows, whatever it said: a time for lateness, a visit around now
+    // for leaving, and a question that was asked for a yes to it.
+    const held = intent === "running_late" ? timed : intent === "on_the_way" ? (etaMinutes === null || timed) && option?.soon === true : intent === "confirm_attendance" ? option?.asked === true && !options.some((row) => row.kind === "offer") : true;
+    const clear = args.answer.clear && fits && sameList && held;
     const now = Date.now();
     const task = reading.taskId ? await ctx.db.get(reading.taskId) : null;
 

@@ -22,9 +22,10 @@ import { DISPATCH_RULES } from "./eligibility";
 import { jobAssignments } from "./facts";
 import { handOff } from "./handoffs";
 import { issueLink, liveLink } from "./links";
-import { offerProblem, placeOffer } from "./offers";
+import { exactWindow, offerProblem, placeOffer } from "./offers";
 import { money } from "./pay";
 import { dispatchPolicy } from "./policy";
+import { forVisit } from "./residential";
 import { dispatchSettings } from "./settings";
 import { confirmedSms } from "./sms";
 import { candidatesFor, coverJob, coverKey, currentCoverAction, ensureCoverTask, jobApprovals, RUN_BACKUP, whenWords, issueKey } from "./workflow";
@@ -83,7 +84,7 @@ async function ranked(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"job
   const found = await candidatesFor(ctx, company, job);
   return {
     found,
-    candidates: found.candidates.map((row, index) => ({ cleanerId: row.cleanerId, name: row.name, rank: index + 1, reasons: row.reasons, pay: row.pay.ok ? money(row.pay.payCents) : null })),
+    candidates: found.candidates.map((row, index) => ({ cleanerId: row.cleanerId, name: row.name, rank: index + 1, reasons: row.reasons, ...(row.rank ? { weighed: { points: row.rank.points, parts: row.rank.parts.map((part) => part.words) } } : {}), pay: row.pay.ok ? money(row.pay.payCents) : null })),
     // Hard requirements. None of these can be set aside by a tool.
     excluded: found.excluded.map((row) => ({ cleanerId: row.cleanerId, name: row.name, rule: row.code, reason: row.reason })),
   };
@@ -157,7 +158,8 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
       const pending = (await jobApprovals(ctx, job)).filter((row) => row.status === "pending" && row.proposal?.kind === "offer_assignment");
       if (staff.offersOut + pending.length >= staff.open) return refused(may.label, "Every open place on this job already has an offer or a proposal.", { jobId: job._id });
       const backup = action === RUN_BACKUP;
-      const windowMinutes = backup ? dispatchPolicy(company).backupOfferWindowMinutes : dispatchSettings(company).offerWindowMinutes;
+      const rules = await forVisit(ctx, company, job);
+      const windowMinutes = backup ? dispatchPolicy(rules).backupOfferWindowMinutes : dispatchSettings(rules).offerWindowMinutes;
       const now = Date.now();
       const respondBy = Math.min(now + windowMinutes * MINUTE, job.startsAt);
       const request = { company, job, cleaner, respondBy, payCents: candidate.pay.payCents, rules: DISPATCH_RULES };
@@ -182,7 +184,7 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
         return { outcome: "proposed", authorization: may.label, jobId: job._id, result: { approvalId, cleaner: cleaner.name } };
       }
       const coverRequest = (await jobCoverageRequests(ctx, job)).find((row) => row.status === "open" || row.status === "unresolved");
-      const assignmentId = await placeOffer(ctx, request, DISPATCH, { action, via: "tool" }, { kind: backup ? "backup" : action === "dispatch.request_acceptance" ? "initial" : "replacement", coverageRequestId: backup ? coverRequest?._id : undefined });
+      const assignmentId = await placeOffer(ctx, request, DISPATCH, { action, via: "tool" }, { kind: backup ? "backup" : action === "dispatch.request_acceptance" ? "initial" : "replacement", coverageRequestId: backup ? coverRequest?._id : undefined, windowMinutes: exactWindow(windowMinutes, rules !== company) });
       await coverJob(ctx, job._id);
       return { outcome: "done", authorization: may.label, jobId: job._id, assignmentId, result: { offeredTo: cleaner.name, respondBy } };
     }

@@ -7,6 +7,8 @@ import type { Doc } from "../../_generated/dataModel";
 import { greetingName, knownFirstName } from "../greeting";
 import { clock, dayName } from "../time";
 import { money } from "./pay";
+import type { TextKey } from "./policy";
+import { composeText } from "./texts";
 
 /** `zone` is set when the clock is the building's and not the company's (lib/commercial/facilities.ts atSiteClock), so the text names it. */
 type Company = Pick<Doc<"companies">, "name" | "timezone"> & { zone?: string };
@@ -54,6 +56,9 @@ export function roleWords(role: Doc<"assignments">["role"], crew: number): strin
   return role === "lead" ? `Lead of ${crew}` : `Support, crew of ${crew}`;
 }
 
+/** "about 4 mi from your other visit that day". An estimate from the straight line, and it says what from. */
+export const milesWords = (miles: number) => `about ${miles < 1 ? "1" : Math.round(miles)} mi from your other visit that day`;
+
 /** City and postal code. The street is not part of an offer. */
 export function areaWords(property: Pick<Doc<"properties">, "address"> | null): string {
   return property ? `${property.address.city} ${property.address.postalCode}` : "area not on file";
@@ -62,13 +67,13 @@ export function areaWords(property: Pick<Doc<"properties">, "address"> | null): 
 const deadline = (at: number, timezone: string) => `${clock(at, timezone)} ${dayName(at, timezone)}`;
 const arrives = (job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowMinutes">, company: Company) => `${arrivalWords(job, company.timezone)}${company.zone ? ` ${company.zone}` : ""}`;
 
-export function offerSms(input: { company: Company; job: Job; property: Pick<Doc<"properties">, "address"> | null; assignment: Pick<Doc<"assignments">, "payCents" | "respondBy" | "role">; backup: boolean; moved?: boolean }): string {
+export function offerSms(input: { company: Company; job: Job; property: Pick<Doc<"properties">, "address"> | null; assignment: Pick<Doc<"assignments">, "payCents" | "respondBy" | "role">; backup: boolean; moved?: boolean; /** Straight-line miles from their nearest other visit that day, only when known. */ miles?: number | null }): string {
   const { company, job, assignment } = input;
   const crew = Math.max(1, job.requiredCrew ?? 1);
   return [
     `${company.name}: ${input.moved ? "the job you accepted has moved. Please confirm the new time" : input.backup ? "cover needed" : "job offer"}.`,
     `${job.serviceType}, ${arrives(job, company)}, ${lengthWords(job, company.timezone)}.`,
-    `${areaWords(input.property)}. ${roleWords(assignment.role, crew)}.`,
+    `${areaWords(input.property)}${input.miles != null ? `, ${milesWords(input.miles)}` : ""}. ${roleWords(assignment.role, crew)}.`,
     `Est. pay ${money(assignment.payCents)}.`,
     `Answer by ${deadline(assignment.respondBy, company.timezone)}: {link}`,
   ].join(" ");
@@ -84,8 +89,27 @@ export function returnedSms(input: { company: Company }): string {
 }
 
 /** Says when the job is and where to check in. It never says the cleaner is on the way: nobody has confirmed that. */
-export function reminderSms(input: { company: Company; job: Job }): string {
-  return `${input.company.name} reminder: your job is ${arrives(input.job, input.company)}. Open it to check in when you arrive, or to tell us if you're running late: {link}`;
+export function reminderSms(input: Step): string {
+  return stepSms("reminder", input);
+}
+
+/** `own` is the Owner's wording, checked when it was saved (texts.ts). Without it, Selestial's. */
+type Step = { company: Company; job: Job; cleaner?: string; own?: string };
+
+/** One of the texts an Owner may word: who it is from first, their words with the visit filled in, and the link last. */
+function stepSms(key: TextKey, input: Step): string {
+  const { company, job } = input;
+  return composeText(key, input.own, company.name, { first_name: knownFirstName(input.cleaner) ?? "there", when: arrives(job, company), time: clock(job.startsAt, company.timezone), service: job.serviceType });
+}
+
+/** The day before: an accepted visit is still theirs whatever they answer, and whether or not they do. */
+export function reconfirmSms(input: Step): string {
+  return stepSms("reconfirm", input);
+}
+
+/** Shortly before the start. It asks; it never says they are on their way. */
+export function departureSms(input: Step): string {
+  return stepSms("departure", input);
 }
 
 export function beforePhotosSms(input: { company: Company; count: number }): string {
@@ -110,8 +134,8 @@ export function afterPhotosSms(input: { company: Company; count: number }): stri
   return `${input.company.name}: almost done? Add your after photos${need} here, then report the job done: {link}`;
 }
 
-export function checkInNudgeSms(input: { company: Company; job: Job }): string {
-  return `${input.company.name}: we don't have a check-in for your ${clock(input.job.startsAt, input.company.timezone)} job yet. Check in, send an ETA, or tell us you can't make it: {link}`;
+export function checkInNudgeSms(input: Step): string {
+  return stepSms("checkInNudge", input);
 }
 
 export function withdrawnSms(input: { company: Company; job: Job }): string {

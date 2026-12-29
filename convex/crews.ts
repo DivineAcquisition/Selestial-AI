@@ -22,6 +22,7 @@ import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments, jobHistory } from "./lib/dispatch/facts";
 import { offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
 import { payFor } from "./lib/dispatch/pay";
+import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverJob } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
@@ -238,7 +239,7 @@ export const assembleForJob = managerMutation({
     }
     if (args.leadId && !chosen.includes(args.leadId)) throw userError("The lead must be one of the people chosen.");
     const company = ctx.company;
-    const respondBy = Math.min(job.startsAt - 60 * 60 * 1000, Date.now() + dispatchSettings(company).offerWindowMinutes * 60 * 1000);
+    const respondBy = Math.min(job.startsAt - 60 * 60 * 1000, Date.now() + dispatchSettings(await forVisit(ctx, company, job)).offerWindowMinutes * 60 * 1000);
     if (respondBy <= Date.now()) throw userError("This job starts too soon to wait for answers. Offer it from Dispatch.");
     // The lead is asked first, so Dispatch's crew roles put them in the lead's place.
     const order = args.leadId ? [args.leadId, ...chosen.filter((id) => id !== args.leadId)] : chosen;

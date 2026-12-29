@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
+import { cleanerNumberChanged } from "./lib/dispatch/numberChange";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { cleanerStatusValidator } from "./lib/statuses";
@@ -88,6 +89,7 @@ export const update = managerMutation({
       ...(args.skills !== undefined ? { skills: tags(args.skills, "Skills") } : {}),
       ...(args.serviceAreas !== undefined ? { serviceAreas: tags(args.serviceAreas, "Service areas", 200).map((code) => code.toUpperCase()) } : {}),
     });
+    if (args.phone !== undefined) await cleanerNumberChanged(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, name: cleaner.name, before: cleaner.phone, after: optionalText(args.phone, "Phone", 40), actor: byMember(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.updated", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id } });
     return null;
   },

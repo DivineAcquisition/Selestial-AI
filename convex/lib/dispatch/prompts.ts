@@ -14,11 +14,14 @@ import { authorityFor, pausedWords } from "../authority";
 import { atSiteClock } from "../commercial/facilities";
 import { recordEvent, type Actor } from "../events";
 import { messageByKey, queueMessage, type MessagePurpose } from "../messaging/outbox";
-import { arrivalClock, inCycle, nudgeKey, reachedBy } from "./arrival";
+import { arrivalClock, arrivalEndsAt, inCycle, nudgeKey, reachedBy } from "./arrival";
 import { claimText } from "./focusLinks";
 import { liveLink } from "./links";
 import { dispatchPolicy } from "./policy";
-import { checkInNudgeSms } from "./sms";
+import { elapsed, forVisit } from "./residential";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { clock as clockWords } from "../time";
+import { checkInNudgeSms, departureSms, reconfirmSms } from "./sms";
 
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const SYSTEM: Actor = { kind: "system" };
@@ -29,12 +32,27 @@ type Loaded = { assignment: Doc<"assignments">; job: Doc<"jobs">; company: Doc<"
 
 type Question = { kind: PromptKind; purpose: MessagePurpose; key: string; cycleAt: number; linkPath: string; body: string };
 
-/** The missing-check-in question for the cycle this assignment is in now. */
-export async function missingCheckIn(ctx: QueryCtx | MutationCtx, loaded: Loaded): Promise<Question> {
-  const { assignment, job, company } = loaded;
-  const clock = arrivalClock(job, assignment, dispatchPolicy(company));
-  return { kind: "missing_check_in", purpose: "check_in_nudge", key: nudgeKey(assignment._id, clock), cycleAt: clock.deadlineAt, linkPath: "/delay", body: checkInNudgeSms({ company: await atSiteClock(ctx, company, job), job }) };
+const MINUTE = 60_000;
+/** The texts that put a question to a cleaner, so a later answer can end the ones still waiting. */
+const QUESTION_TEXTS: Record<PromptKind, MessagePurpose> = { missing_check_in: "check_in_nudge", reconfirm: "reconfirm", departure: "departure_check" };
+
+/** One question about this visit as it stands now. `cycleAt` names what is asked about: a move or a new ETA asks afresh. */
+export async function questionFor(ctx: QueryCtx | MutationCtx, loaded: Loaded, kind: PromptKind): Promise<Question> {
+  const { assignment, job, company, cleaner } = loaded;
+  const policy = dispatchPolicy(company);
+  const words = { company: await atSiteClock(ctx, company, job), job, cleaner: cleaner.name };
+  switch (kind) {
+    case "missing_check_in": {
+      const clock = arrivalClock(job, assignment, policy);
+      return { kind, purpose: "check_in_nudge", key: nudgeKey(assignment._id, clock), cycleAt: clock.deadlineAt, linkPath: "/delay", body: checkInNudgeSms({ ...words, own: policy.texts.checkInNudge }) };
+    }
+    case "reconfirm":
+      return { kind, purpose: "reconfirm", key: `reconfirm:${assignment._id}:${job.startsAt}`, cycleAt: job.startsAt, linkPath: "", body: reconfirmSms({ ...words, own: policy.texts.reconfirm }) };
+    case "departure":
+      return { kind, purpose: "departure_check", key: `departure:${assignment._id}:${job.startsAt}`, cycleAt: job.startsAt, linkPath: "", body: departureSms({ ...words, own: policy.texts.departure }) };
+  }
 }
+export const missingCheckIn = (ctx: QueryCtx | MutationCtx, loaded: Loaded) => questionFor(ctx, loaded, "missing_check_in");
 
 /** The newest text planned under this question, a retry after a refusal included. */
 export async function latestText(ctx: MutationCtx, companyId: Id<"companies">, key: string): Promise<Doc<"messages"> | null> {
@@ -100,8 +118,9 @@ export async function afterPromptSent(ctx: MutationCtx, message: Doc<"messages">
   if (message.purpose !== "check_in_nudge" || !message.assignmentId || !reachedBy(message)) return;
   const assignment = await ctx.db.get(message.assignmentId);
   if (!assignment || assignment.status !== "accepted" || assignment.checkIn || assignment.contact?.contactedAt !== undefined) return;
-  const [job, company] = await Promise.all([ctx.db.get(assignment.jobId), ctx.db.get(assignment.companyId)]);
-  if (!job || !company) return;
+  const [job, own] = await Promise.all([ctx.db.get(assignment.jobId), ctx.db.get(assignment.companyId)]);
+  if (!job || !own) return;
+  const company = await forVisit(ctx, own, job);
   const clock = arrivalClock(job, assignment, dispatchPolicy(company));
   // Dispatch's own step only. A person texting them by hand is recorded as theirs, and skips none of the steps.
   if (!inCycle(message.dedupeKey, assignment._id, clock)) return;
@@ -117,13 +136,12 @@ export async function afterPromptFailed(ctx: MutationCtx, message: Doc<"messages
   if (message.purpose !== "check_in_nudge" || !message.assignmentId) return;
   const assignment = await ctx.db.get(message.assignmentId);
   const job = assignment ? await ctx.db.get(assignment.jobId) : null;
-  const company = assignment ? await ctx.db.get(assignment.companyId) : null;
+  const own = assignment ? await ctx.db.get(assignment.companyId) : null;
+  const company = own && job ? await forVisit(ctx, own, job) : null;
   if (!assignment?.contact || !job || !company || assignment.status !== "accepted" || assignment.checkIn) return;
   if (!inCycle(message.dedupeKey, assignment._id, arrivalClock(job, assignment, dispatchPolicy(company)))) return;
   await ctx.db.patch(assignment._id, { contact: assignment.contact.alertedAt === undefined ? undefined : { stage: "operator_alerted", alertedAt: assignment.contact.alertedAt } });
 }
-
-const CLOSED: Record<PromptKind, string> = { missing_check_in: "The cleaner answered before this was decided." };
 
 /**
  * Ends everything still waiting to ask this cleaner: a proposal nobody decided, and a text that has not gone. Used when
@@ -131,11 +149,12 @@ const CLOSED: Record<PromptKind, string> = { missing_check_in: "The cleaner answ
  */
 export async function withdrawPrompts(ctx: MutationCtx, assignment: Doc<"assignments">, why: string, kinds?: PromptKind[]): Promise<void> {
   const prompts = { ...assignment.prompts };
-  for (const kind of kinds ?? (Object.keys(prompts) as PromptKind[])) {
+  const ending = kinds ?? (["missing_check_in", "reconfirm", "departure"] as const);
+  for (const kind of ending) {
     const approvalId = prompts[kind]?.approvalId;
     const approval = approvalId ? await ctx.db.get(approvalId) : null;
     if (approval?.status === "pending") {
-      await ctx.db.patch(approval._id, { status: "expired", note: why || CLOSED[kind] });
+      await ctx.db.patch(approval._id, { status: "expired", note: why });
       await recordEvent(ctx, { companyId: assignment.companyId, type: "approval.expired", actor: SYSTEM, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, cause: "overtaken" } });
     }
     delete prompts[kind];
@@ -147,8 +166,82 @@ export async function withdrawPrompts(ctx: MutationCtx, assignment: Doc<"assignm
     .order("desc")
     .take(50);
   for (const message of waiting) {
-    if ((message.status !== "queued" && message.status !== "held") || message.purpose !== "check_in_nudge") continue;
+    if ((message.status !== "queued" && message.status !== "held") || !ending.some((kind) => QUESTION_TEXTS[kind] === message.purpose)) continue;
     await ctx.db.patch(message._id, { status: "not_sent", problem: why, refusal: "overtaken", holdReason: undefined });
     await recordEvent(ctx, { companyId: message.companyId, type: "message.not_sent", actor: SYSTEM, subject: { table: "messages", id: message._id }, data: { purpose: message.purpose, policy: "overtaken" } });
   }
+}
+
+// ── Before the visit ──────────────────────────────────────────────────────────────────────────────
+
+export const reconfirmKey = (assignmentId: Id<"assignments">) => `dispatch.reconfirm:${assignmentId}`;
+/** How long a cleaner has to say they are still coming before a person is asked to look. */
+const RECONFIRM_WAIT = 4 * 60 * MINUTE;
+
+/**
+ * The questions before a visit, when the company asks them. The day before: are you still coming, once, with a person
+ * told if nobody answers. Shortly before: are you on your way, unless they already said something that answers it. And
+ * with still no word, the office is told. No answer never takes a cleaner off a visit and is never a no-show.
+ */
+export async function askBeforeVisit(ctx: MutationCtx, loaded: Loaded, now: number): Promise<void> {
+  const { assignment, job, company, cleaner } = loaded;
+  const policy = dispatchPolicy(company);
+  if (assignment.checkIn || job.status !== "scheduled" || now >= arrivalEndsAt(job)) return;
+  const lead = (minutes: number) => job.startsAt - minutes * MINUTE;
+  const heard = assignment.departed !== undefined || assignment.late !== undefined;
+
+  if (policy.reconfirmLeadMinutes > 0 && !assignment.reconfirmed && !heard && now < job.startsAt) {
+    const due = lead(policy.reconfirmLeadMinutes);
+    if (now >= due && !elapsed(company, assignment, "reconfirm", due)) {
+      const question = await questionFor(ctx, loaded, "reconfirm");
+      // Once it is close enough for the next question, asking whether they are coming tomorrow would make no sense.
+      const next = policy.reminderEnabled ? lead(policy.reminderLeadMinutes) : policy.departureLeadMinutes ? lead(policy.departureLeadMinutes) : job.startsAt;
+      const asked = now < next ? await askCleaner(ctx, loaded, question, { summary: `Ask ${cleaner.name} to reconfirm the visit at ${clockWords(job.startsAt, company.timezone)}`, reason: "Your playbook asks each cleaner to reconfirm before the visit.", ifWaiting: `${cleaner.name} is not asked. They keep the visit either way.`, decideBy: next }) : { text: await latestText(ctx, company._id, question.key) };
+      const sentAt = asked.text && reachedBy(asked.text) ? asked.text.sentAt : undefined;
+      if (sentAt !== undefined && now >= Math.min(sentAt + RECONFIRM_WAIT, Math.max(next, sentAt + 60 * MINUTE)) && !(await openedBefore(ctx, company._id, reconfirmKey(assignment._id)))) {
+        const customer = await ctx.db.get(job.customerId);
+        const words = `${cleaner.name} was asked at ${clockWords(sentAt, company.timezone)} to reconfirm ${customer?.name ?? "a customer"}'s visit and has not answered. They are still on it: call them, or leave it. Dispatch takes nobody off a visit for not answering.`;
+        const taskId = await openTask(ctx, { companyId: company._id, agent: "dispatch", title: `Not reconfirmed: ${cleaner.name}`, nextAction: "Check with the cleaner", dueAt: job.startsAt, completionCondition: "The cleaner said they are coming, or a person decided what to do", about: { table: "assignments", id: assignment._id }, key: reconfirmKey(assignment._id), actor: DISPATCH });
+        await ctx.db.patch(taskId, { trigger: "No answer to the question whether they are still coming.", escalation: "The reminder and the questions on the day still go out. Silence alone changes nothing on the visit." });
+        await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: words, dueAt: job.startsAt }, DISPATCH);
+      }
+    }
+  }
+
+  // Someone never asked, because they had only just taken the visit or the step was only just switched on, isn't silent.
+  const skipped = policy.departureLeadMinutes > 0 && elapsed(company, assignment, "departure", lead(policy.departureLeadMinutes));
+  if (heard || skipped || now >= job.startsAt) return;
+  if (policy.departureLeadMinutes > 0 && now >= lead(policy.departureLeadMinutes)) {
+    await askCleaner(ctx, loaded, await questionFor(ctx, loaded, "departure"), { summary: `Ask ${cleaner.name} if they are on their way to the ${clockWords(job.startsAt, company.timezone)} visit`, reason: "Your playbook asks each cleaner shortly before the start.", ifWaiting: `${cleaner.name} is not asked.`, decideBy: job.startsAt });
+  }
+  if (policy.departureFlagMinutes > 0 && assignment.departureFlaggedAt === undefined && now >= lead(policy.departureFlagMinutes) && !elapsed(company, assignment, "departure", lead(policy.departureFlagMinutes))) {
+    await ctx.db.patch(assignment._id, { departureFlaggedAt: now });
+    await recordEvent(ctx, { companyId: company._id, type: "assignment.departure_unconfirmed", actor: DISPATCH, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id } });
+  }
+}
+
+/** Whether this task was ever opened. A person who closed it decided, so it is not opened again. */
+async function openedBefore(ctx: MutationCtx, companyId: Id<"companies">, key: string): Promise<boolean> {
+  return (
+    (await ctx.db
+      .query("tasks")
+      .withIndex("by_company_key", (q) => q.eq("companyId", companyId).eq("key", key))
+      .first()) !== null
+  );
+}
+
+export type Said = NonNullable<Doc<"assignments">["reconfirmed"]>["via"];
+
+/** They are no longer on the visit, whoever ended it: nothing about it is asked, decided or followed up any more. */
+export async function endPrompts(ctx: MutationCtx, assignment: Doc<"assignments">): Promise<void> {
+  await withdrawPrompts(ctx, assignment, "They are no longer on this visit.");
+  const task = await liveTaskByKey(ctx, assignment.companyId, reconfirmKey(assignment._id));
+  if (task) await setTaskState(ctx, task, "done", { outcome: "They are no longer on this visit.", closedAt: Date.now(), withPersonSince: null }, DISPATCH);
+}
+
+/** Ends the questions a cleaner just answered, and the task that was waiting on it. */
+export async function answered(ctx: MutationCtx, assignment: Doc<"assignments">, kinds: PromptKind[], outcome: string, actor: Actor): Promise<void> {
+  await withdrawPrompts(ctx, assignment, "They answered before this went.", kinds);
+  const task = await liveTaskByKey(ctx, assignment.companyId, reconfirmKey(assignment._id));
+  if (task) await setTaskState(ctx, task, "done", { outcome: outcome.slice(0, 500), closedAt: Date.now(), withPersonSince: null }, actor);
 }

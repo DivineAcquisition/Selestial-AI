@@ -10,6 +10,7 @@ import { messageByKey } from "../messaging/outbox";
 import { endAssignment } from "./assignmentState";
 import { ruleForRequest } from "./coverRule";
 import { afterPromptFailed } from "./prompts";
+import { onPlaybook } from "./residential";
 import { assignmentLinks } from "./links";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { coverJob } from "./workflow";
@@ -134,8 +135,9 @@ async function windowStillOpen(ctx: MutationCtx, assignment: Doc<"assignments">,
   const job = await ctx.db.get(assignment.jobId);
   if (!job) return false;
   const now = Date.now();
-  // Under an owner's callout rule the window is the one they chose, even when it is shorter than fifteen minutes.
-  const exact = await underCalloutRule(ctx, assignment);
+  // Under an owner's callout rule, or their Residential playbook, the window is the one they chose, even when it is
+  // shorter than fifteen minutes.
+  const exact = (await underCalloutRule(ctx, assignment)) || (await onPlaybook(ctx, assignment.companyId, job));
   // The window kept on the offer, so each move during quiet hours gives the same window again rather than a longer one.
   const window = exact ? (assignment.windowMinutes ?? Math.round((assignment.respondBy - assignment.offeredAt) / MINUTE)) * MINUTE : Math.max(assignment.respondBy - assignment.offeredAt, 15 * MINUTE);
   let until: number | null = null;
