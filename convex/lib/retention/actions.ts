@@ -62,6 +62,8 @@ export const ACTION_WORDS: Record<ActionKind, string> = {
 };
 
 const MESSAGE_KINDS: readonly ActionKind[] = ["request_feedback", "message", "scope_clarification", "confirm_correction", "return_offer"];
+/** What asks a customer to buy more. None goes out over an unresolved concern: sent by Retention, or handed to Sales. */
+const OFFERS: readonly ActionKind[] = ["return_offer", "recurring_offer"];
 const HANDOFF_WORDS: Record<HandoffTo, string> = { dispatch: "Dispatch", sales: "Sales", finance: "Revenue (the Owner)", quality: "Quality (a person)", owner: "The Owner" };
 
 export const whenWords = (at: number, timezone: string) => `${dayName(at, timezone)} at ${clock(at, timezone)}`;
@@ -249,13 +251,13 @@ export async function submitAction(ctx: MutationCtx, company: Doc<"companies">, 
     if (!row.serious) await moveCase(ctx, (await ctx.db.get(row._id))!, { status: "needs_attention", doing: "A correction visit is prepared. It is not booked.", needs: `Set the crew's pay for the correction visit. ${detail}` }, actor);
     return { status: "proposed", detail };
   }
-  // A return offer goes to Approvals only when nothing about this customer is unresolved (checked again at sending).
-  if (action.kind === "return_offer") {
-    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId);
+  // An offer goes to Approvals only when nothing about this customer is unresolved (checked again as it is carried out).
+  if (OFFERS.includes(action.kind)) {
+    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId, row._id);
     if (concerns.count) {
       const detail = `${concernWords(concerns)} ${HELD_OFFER}`;
       await setAction(ctx, action, { result: detail });
-      await moveCase(ctx, row, { status: "needs_attention", doing: "A return offer is prepared and held.", needs: detail }, actor);
+      await moveCase(ctx, row, { status: "needs_attention", doing: `A ${ACTION_WORDS[action.kind].toLowerCase()} is prepared and held.`, needs: detail }, actor);
       return { status: "proposed", detail };
     }
   }
@@ -368,12 +370,12 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
     return { ok: false, detail: "Not carried out. The case was closed first." };
   }
   if (company.pausedAgents.includes("retention") && decidedBy.kind === "agent") return fail("Retention is paused.", "blocked");
-  if (action.kind === "return_offer") {
-    // A return offer is checked for open concerns when it is prepared (relationships.ts) and submitted; a concern
+  if (OFFERS.includes(action.kind)) {
+    // An offer is checked for open concerns when it is prepared (relationships.ts) and submitted; a concern
     // opened while it waited for approval holds it too, at the last moment before it would go. This comes before the
     // evidence check, since a complaint is itself new evidence: the reason it waits is the concern. The offer is kept,
     // back with a person: once the concern is resolved, submitting it again sends it back to Approvals.
-    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId);
+    const concerns = await openConcernsFor(ctx, row.companyId, row.customerId, row._id);
     if (concerns.count) return fail(`${concernWords(concerns)} ${HELD_OFFER}`, "proposed");
   }
   // The evidence as it is now, against what the action was prepared on.

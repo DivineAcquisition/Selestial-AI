@@ -6,7 +6,7 @@
  * The offer is prepared only from facts:
  *  - the customer gave feedback and described no issue, and did not rate the service 3 or lower;
  *  - they are a home customer with no recurring plan running or paused;
- *  - nothing about them is unresolved (no open recovery or plan-change case);
+ *  - nothing about them is unresolved (no open recovery or plan-change case, and no complaint Care is handling);
  *  - they have not been offered one this way before.
  * Retention names no price and no discount: the price is Sales' and the service catalog's.
  *
@@ -16,7 +16,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { actionsOf, prepareAction, submitAction } from "./actions";
-import { addEntry, caseByKey, closeCase, DAY, moveCase, openCase, propertyName, recurringPlansAt, RETENTION, segmentFor, SYSTEM } from "./cases";
+import { addEntry, caseByKey, closeCase, DAY, moveCase, openCase, openConcernsFor, propertyName, recurringPlansAt, RETENTION, segmentFor, SYSTEM } from "./cases";
 import { dayName } from "../time";
 
 type Case = Doc<"retentionCases">;
@@ -37,11 +37,8 @@ export async function offerRecurring(ctx: MutationCtx, company: Doc<"companies">
   if ((await segmentFor(ctx, company._id, customer, null)) !== "residential_one_time") return null;
   const key = `recurring:${customer._id}`;
   if (await caseByKey(ctx, company._id, key)) return null;
-  const others = await ctx.db
-    .query("retentionCases")
-    .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", customer._id))
-    .take(100);
-  if (others.some((row) => row.status !== "closed" && (row.kind === "recovery" || row.kind === "continuity"))) return null;
+  // Nothing is offered over an unresolved concern, whichever agent holds it (docs/workflows/09-cross-agent.md).
+  if ((await openConcernsFor(ctx, company._id, customer._id)).count) return null;
   const tz = company.timezone;
   const service = job.serviceSnapshot?.name ?? job.serviceType;
   const opened = await openCase(ctx, {
