@@ -52,6 +52,25 @@ backend keys and no route off the machine.
 | Set up on a computer, applied to on a phone, found, asked, called and held; phone to active cleaner with no click at the company; hundreds on a phone | `tests/journey/screening.journey.ts` |
 | 10,000 applications, then 10, 50 and 100 people working for ten minutes | `tests/load/screening.load.ts` |
 
+### The load run
+
+December 29, 2026, on one 4-core machine: 10,000 applications for one company and 200 for another, then ten minutes with 10,
+50 and 100 people working, each taking one to three seconds between clicks. 3,884 calls: no fault, nobody from the other
+company in any list, 270 people applied, 25 of 25 openings given once each, the other 245 in line, nobody turned down, and
+no row of the search copy out of step. An earlier run with nobody pausing gave no other fault, only the application page's own
+limit (300 new applicants a role an hour, there before this) refusing the rest in words.
+
+| Milliseconds | One at a time, p95 | 10 people, p50 / p95 / p99 | 50 people | 100 people |
+| --- | --- | --- | --- | --- |
+| Filtered first page (budget: p95 under 1,000) | 43 (129 by role match) | 142 / 386 / 740 | 144 / 5,812 / 13,997 | 152 / 12,473 / 13,991 |
+| Sent in, screened and in the list (budget: under 5,000) | 393 | 507 / 1,249 / 1,492 | 13,451 / 25,564 / 27,093 | 27,043 / 33,501 / 35,221 |
+| Opening an applicant | | 69 / 472 / 1,388 | 71 / 5,817 / 6,362 | 74 / 13,285 / 15,122 |
+
+**Both budgets hold one at a time and with 10 people, and neither holds here with 50 or 100.** Everything shares one thread,
+and the in-memory database reads whole tables where Convex uses an index, so past about 10 people the time is spent waiting
+in line. This says nothing either way about a deployment: the budgets for 50 and 100 people are unproven until the same mix
+runs on a development deployment.
+
 ### What this doesn't prove
 
 - **A real Convex deployment.** The functions run in `convex-test`, one process, with Convex's read and write limits

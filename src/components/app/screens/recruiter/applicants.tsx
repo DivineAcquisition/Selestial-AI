@@ -11,6 +11,7 @@ import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { formatPhone } from "@/components/app/texting/context";
 import { useNow } from "@/components/app/use-now";
 import { AgentBust, AgentPanel, agentWash } from "@/components/app/agent-panel";
 import { ArrowRight, BriefcaseBusiness, Clock, FunnelIcon, Mail, MapPin, MessageSquareText, Paperclip, Phone as PhoneIcon, Plus, X } from "@/components/icons";
@@ -855,7 +856,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
           <section className="grid gap-1 text-sm">
             <h3 className="text-xs font-semibold text-muted-foreground">Contact</h3>
             <p className="text-strong">
-              {detail.applicant.email ?? "No email"} {detail.applicant.phone ? `· ${detail.applicant.phone}` : ""} {detail.applicant.location ? `· ${detail.applicant.location}` : ""}
+              {detail.applicant.email ?? "No email"} {detail.applicant.phone ? `· ${formatPhone(detail.applicant.phone)}` : ""} {detail.applicant.location ? `· ${detail.applicant.location}` : ""}
             </p>
             <p className="text-xs text-muted-foreground">{detail.applicant.mayBeTexted ? "Agreed to texts." : "Has not agreed to texts; email only."}</p>
             {detail.applicant.doNotContact ? <p className="text-xs font-medium text-destructive-foreground">Asked not to be contacted: {detail.applicant.doNotContact.reason}</p> : null}

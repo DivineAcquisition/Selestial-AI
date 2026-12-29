@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
+import { formatPhone } from "@/components/app/texting/context";
 import { useNow } from "@/components/app/use-now";
 import { FieldInput, type Answer } from "@/components/applicant/form/fields";
 import { Phone, Printer } from "@/components/icons";
@@ -45,7 +46,7 @@ export function GuidedCall({ applicationId, timezone, onClose }: { applicationId
   const { busy, error, run } = useRun();
   const now = useNow();
   return (
-    <Modal open onClose={onClose} title={call?.name ? `Call ${call.name}` : "Guided call"} description={call ? `${call.role ?? "No role"}${call.phone ? ` · ${call.phone}` : " · no phone number on their application"}` : undefined} fade={false}>
+    <Modal open onClose={onClose} title={call?.name ? `Call ${call.name}` : "Guided call"} description={call ? `${call.role ?? "No role"}${call.phone ? ` · ${formatPhone(call.phone)}` : " · no phone number on their application"}` : undefined} fade={false}>
       {!call ? <Skeleton className="h-64 rounded-xl" /> : (
         <div className="grid gap-5 text-sm" data-testid="guided-call">
           {call.draft ? <Notes key={call.draft.screenId} call={call} draft={call.draft} now={now} timezone={timezone} onClose={onClose} /> : call.active && call.guide ? (
