@@ -9,7 +9,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-import { jobberSetupValidator } from "../jobber/schema";
+import { jobberSetupValidator, recordKindValidator } from "../jobber/schema";
 
 export const connectorSystemValidator = v.union(
   v.literal("jobber"),
@@ -64,6 +64,8 @@ export const connectorTables = {
         since: v.number(),
         initialDoneAt: v.optional(v.number()),
         lastSyncAt: v.optional(v.number()),
+        /** Record types a long look back (the first import) left unfinished: the next check reads their whole history again. */
+        unread: v.optional(v.array(recordKindValidator)),
         lastWebhookAt: v.optional(v.number()),
         problem: v.optional(v.string()),
         /** Records kept from Jobber by type, counted when a run finishes. Only real counts are shown. */
