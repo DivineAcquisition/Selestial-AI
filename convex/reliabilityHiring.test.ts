@@ -1,0 +1,122 @@
+/**
+ * @vitest-environment edge-runtime
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, mail, MONDAY_10AM, recruiterTestEnv, setup, submitted, tokenFor, type Setup } from "../tests/recruiterHarness";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { defaultSettings } from "./lib/booking/settings";
+import { mockEmails } from "./lib/messaging/email";
+import { mockModel } from "./lib/recruiter/model";
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const MARIA = "maria.lopez@example.test";
+const SECRET = "test-public-form-secret";
+/** Wednesday at 2:00 PM in Chicago, two days after "now". */
+const WEDNESDAY_2PM = MONDAY_10AM + 2 * DAY + 4 * HOUR;
+
+async function publicPage(s: Setup) {
+  await s.t.run(async (ctx) => {
+    const company = (await ctx.db.get(s.companyId))!;
+    await ctx.db.insert("bookingSettings", { ...defaultSettings(company), handle: "alpha" });
+  });
+  await s.as.mutation(api.hiringNeeds.setPublicApply, { companyId: s.companyId, needId: s.needId, publicApply: true });
+  return (fields: { name: string; email: string }) => s.t.mutation(api.applyPublic.start, { secret: SECRET, handle: "alpha", slug: "house-cleaner", website: "", visitorKey: `v-${fields.email}`, ...fields });
+}
+
+async function ownerId(s: Setup): Promise<Id<"members">> {
+  return (await s.as.query(api.members.list, { companyId: s.companyId }))[0].id as Id<"members">;
+}
+
+describe("Reliability: hiring", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = recruiterTestEnv();
+    process.env.PUBLIC_FORM_SECRET = SECRET;
+  });
+  afterEach(() => {
+    delete process.env.PUBLIC_FORM_SECRET;
+    undo();
+  });
+
+  // ── The same interview time, booked again ─────────────────────────────────────────────────────
+
+  async function booked(s: Setup) {
+    await s.as.mutation(api.interviews.addSlots, { companyId: s.companyId, interviewerId: await ownerId(s), startsAt: WEDNESDAY_2PM, endsAt: WEDNESDAY_2PM + HOUR });
+    const invite = await submitted(s);
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId: invite.applicationId, decision: "interview" });
+    await flush(s.t);
+    const token = tokenFor(MARIA, "interview");
+    const pick = async () => {
+      const page = await s.t.query(api.applicantPages.interview, { token });
+      const slot = page.slots.find((row) => row.startsAt === WEDNESDAY_2PM)!;
+      const answer = await s.t.mutation(api.applicantPages.pickTime, { token, slotId: slot.slotId });
+      await flush(s.t);
+      return answer;
+    };
+    await pick();
+    const interview = async () => (await s.detail(invite.applicationId)).interviews[0];
+    return { ...invite, token, pick, interview };
+  }
+
+  // ── A send that failed, tried again once the cause is fixed ──────────────────────────────────
+
+  // ── One person on file twice ─────────────────────────────────────────────────────────────────
+
+  it("reads a reply from someone on file twice against the application that is open", async () => {
+    const s = await setup();
+    const apply = await publicPage(s);
+    // Maria applied through Indeed and was turned down; later she applies on the public page with the same address.
+    const old = await submitted(s);
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId: old.applicationId, decision: "reject", reason: "Not this time.", rejectReason: "not_selected" });
+    vi.setSystemTime(MONDAY_10AM + 30 * DAY);
+    const started = (await apply({ name: "Maria Lopez", email: MARIA })) as { token: string };
+    expect(started.token).toBeTruthy();
+    const [open] = await s.applications("application_started");
+    expect(open.name).toBe("Maria Lopez");
+    // She writes to the hiring inbox that she has taken another job.
+    await s.receive(mail({ from: `Maria Lopez <${MARIA}>`, subject: "Re: your application", text: "Please withdraw my application. I have accepted another job." }));
+    const after = await s.detail(open.applicationId);
+    expect(after.stage).toBe("withdrawn");
+  });
+
+  it("files a job board's notice about someone on file twice under their open application, and invites them no second time", async () => {
+    const s = await setup();
+    const apply = await publicPage(s);
+    const old = await submitted(s);
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId: old.applicationId, decision: "reject", reason: "Not this time.", rejectReason: "not_selected" });
+    vi.setSystemTime(MONDAY_10AM + 30 * DAY);
+    const started = (await apply({ name: "Maria Lopez", email: MARIA })) as { token: string };
+    await s.t.mutation(api.applicantPages.submit, { token: started.token, answers: ANSWERS, attested: true });
+    await flush(s.t);
+    await s.receive(indeedApplication({ id: "second-notice", text: `Maria Lopez applied to House Cleaner.\nEmail: ${MARIA}\nApplication ID: IND-90210` }));
+    const live = (await s.applications()).filter((row) => row.stage !== "closed" && row.stage !== "withdrawn");
+    expect(live).toHaveLength(1);
+    // Nor when a manager adds her, or sends the application to a list with her address on it.
+    const sent = await s.as.mutation(api.applications.sendApplication, { companyId: s.companyId, needId: s.needId, recipients: [{ email: MARIA, name: "Maria Lopez" }] });
+    expect(sent).toMatchObject([{ outcome: "skipped" }]);
+  });
+
+  it("stops writing to an address whose owner asked for no more contact, on every record that has it", async () => {
+    const s = await setup();
+    const apply = await publicPage(s);
+    const old = await submitted(s);
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId: old.applicationId, decision: "reject", reason: "Not this time.", rejectReason: "not_selected" });
+    vi.setSystemTime(MONDAY_10AM + 30 * DAY);
+    await apply({ name: "Maria Lopez", email: MARIA });
+    const [open] = await s.applications("application_started");
+    await s.receive(mail({ from: `Maria Lopez <${MARIA}>`, subject: "Re: your application", text: "Please stop emailing me." }));
+    await flush(s.t);
+    mockEmails.length = 0;
+    const asked = await s.as.mutation(api.applications.askApplicant, { companyId: s.companyId, applicationId: open.applicationId, question: "Can you work Saturdays?" });
+    await flush(s.t);
+    expect(asked.outcome).toBe("refused");
+    expect(emailsTo(MARIA)).toHaveLength(0);
+  });
+
+  // ── Reminders on a busy platform ─────────────────────────────────────────────────────────────
+
+  // ── Waiting for sending hours is not a lost message ──────────────────────────────────────────
+});
