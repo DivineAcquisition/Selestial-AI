@@ -883,40 +883,66 @@ export const rotateLink = bookingMutation({
   },
 });
 
-/** The customer updates how the team gets in. It goes to the visit's instructions, for the crew. */
+const UPDATED = "\nAccess (updated by the customer):";
+/** The crew's words with the customer's latest way in at the end. What was there before gives way, never the new part. */
+function withAccess(words: string | undefined, notes: string, max: number): string {
+  const latest = notes ? `${UPDATED} ${notes}` : "";
+  return `${(words ?? "").split(UPDATED)[0].slice(0, max - latest.length)}${latest}`;
+}
+
+/**
+ * The customer updates how the team gets in. It goes to the instructions of every visit of theirs still to come: both of two
+ * sold together, and a plan's, with the plan's own note for the visits it books later.
+ */
 export const updateAccess = bookingMutation({
   args: { notes: v.string() },
   afterConfirmation: true,
   handler: async (ctx, args) => {
-    if (ctx.session.status !== "confirmed" && ctx.session.status !== "active") throw userError("This booking can't be changed here. Please contact the company.");
-    const notes = plain(args.notes, "Access notes", 1000);
-    await ctx.db.patch(ctx.session._id, { accessNotes: notes || undefined });
-    if (ctx.session.jobId) {
-      const job = await ctx.db.get(ctx.session.jobId);
-      if (job && job.status === "scheduled") {
-        const base = (job.instructions ?? "").split("\nAccess (updated by the customer):")[0];
-        await ctx.db.patch(job._id, { instructions: `${base}${notes ? `\nAccess (updated by the customer): ${notes}` : ""}`.slice(0, 4000) });
-        await recordEvent(ctx, { companyId: ctx.companyId, type: "booking.access_updated", actor: { kind: "system" }, subject: { table: "bookingSessions", id: ctx.session._id }, data: { jobId: job._id } });
-      }
-    }
+    const { session, companyId } = ctx;
+    if (session.status !== "confirmed" && session.status !== "active") throw userError("This booking can't be changed here. Please contact the company.");
+    const notes = plain(args.notes, "Access notes", 600);
+    await ctx.db.patch(session._id, { accessNotes: notes || undefined });
+    if (session.status === "active") return { ok: true };
+    const plan = session.planId ? await ctx.db.get(session.planId) : null;
+    const running = plan && plan.companyId === companyId && plan.state !== "ended" ? plan : null;
+    const own = [];
+    for (const id of [session.jobId, session.followUpJobId]) if (id) own.push(await ctx.db.get(id));
+    const planned = running
+      ? await ctx.db
+          .query("jobs")
+          .withIndex("by_company_plan", (q) => q.eq("companyId", companyId).eq("planId", running._id).gte("startsAt", Date.now()))
+          .take(200)
+      : [];
+    const visits = [...new Map([...own, ...planned].flatMap((job) => (job?.status === "scheduled" ? [[job._id, job] as const] : []))).values()];
+    if (!visits.length && !running) throw userError("Your visit has started or is no longer on the schedule, so this can't be changed here. Please contact the company.");
+    for (const job of visits) await ctx.db.patch(job._id, { instructions: withAccess(job.instructions, notes, 4000) });
+    // The revision moves, so somebody editing the plan at this moment is asked to look again and doesn't put the old note back.
+    if (running) await ctx.db.patch(running._id, { scopeNote: withAccess(running.scopeNote, notes, 1000), revision: running.revision + 1, updatedAt: Date.now() });
+    // The way in this booking itself wrote on a new property, while nobody has changed it since.
+    const property = session.propertyId ? await ctx.db.get(session.propertyId) : null;
+    if (notes && property?.accessInstructions && property.accessInstructions === session.accessNotes?.slice(0, 2000)) await ctx.db.patch(property._id, { accessInstructions: notes });
+    await recordEvent(ctx, { companyId, type: "booking.access_updated", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { ...(visits[0] ? { jobId: visits[0]._id } : {}), visits: visits.length } });
     return { ok: true };
   },
 });
 
-/** The customer asks to change or cancel. A person handles it: nothing is moved or refunded here. */
+/** The customer asks to change or cancel. A person handles it: nothing is moved or refunded here. Each message is its own task, so a later one is never lost. */
 export const requestChange = bookingMutation({
   args: { kind: v.union(v.literal("reschedule"), v.literal("cancel"), v.literal("other")), message: v.string() },
   afterConfirmation: true,
   handler: async (ctx, args) => {
     if (ctx.session.test) return { ok: true };
-    const message = plain(args.message, "Your message", 1000);
-    const key = `booking-change:${ctx.session._id}`;
+    // As long as a task can say in full.
+    const message = plain(args.message, "Your message", 500);
+    // The same words again are the same request.
+    const key = `booking-change:${ctx.session._id}:${sha256(`${args.kind}:${message}`).slice(0, 16)}`;
     if (!(await liveTaskByKey(ctx, ctx.companyId, key))) {
+      if (!(await allow(ctx, `booking-change:${ctx.session._id}`, 5, HOUR))) throw userError("We have your messages, and somebody will reply. For anything else right now, please contact the company directly.");
       await openTask(ctx, {
         companyId: ctx.companyId,
         agent: "sales",
         title: `Customer asked to ${args.kind === "cancel" ? "cancel" : args.kind === "reschedule" ? "reschedule" : "change"} a booking`,
-        nextAction: (message || "No message.").slice(0, 500),
+        nextAction: message || "No message.",
         dueAt: Date.now() + 4 * HOUR,
         completionCondition: "The customer has an answer and the visit reflects it.",
         about: { table: "bookingSessions", id: ctx.session._id },
