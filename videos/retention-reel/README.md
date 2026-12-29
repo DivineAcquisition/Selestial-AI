@@ -9,3 +9,4 @@ A 57-second vertical reel: the owner tells what the Retention agent did for one 
   say so. Nothing shows a price or a discount: Retention never sets one, and an offer waits for the owner's yes.
 - The app lists a former customer when a person marked them former or their recurring service ended, not only because time passed
   (docs/retention/00-architecture.md). The day count shows what is on record, not a trigger.
+- Her photo came from the owner. It stays out of the repository with the footage: put it at `footage/maurisa.jpg` before rendering.

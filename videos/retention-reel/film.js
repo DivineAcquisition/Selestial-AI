@@ -2,10 +2,10 @@
    The client and the number are his own account, so the picture says whose result it is. Everything else is the live app's and site's own
    screens, or a drawn example that says so. No price or discount appears: Retention never sets one (docs/retention/00-architecture.md). */
 const DURATION = 57.2, O = { parent: over.el }, B = { parent: mid0 }, MIDDLE = { ...box(384, 400, 312, 700, 56), s: .6, x: 203, y: 250, drop: 0 };
-Object.assign(REEL, { room: (t) => t < 8.45 || (t > 10.85 && t < 15.95) || (t > 22.2 && t < 33.3) || t > 41.95, me: (t) => t < 53.7, dark: (t) => t > 22.75 && t < 32.75 });
+Object.assign(REEL, { room: (t) => t < 8.45 || (t > 10.85 && t < 15.95) || (t > 22.2 && t < 33.3) || t > 41.95, me: (t) => t < 53.7, dark: (t) => (t > 3.72 && t < 7.3) || t > 22.75 && t < 32.75 });
 violet($("#hue"), [[0, "phone"], [7, "hero", 1], [15, "phone", 1], [33, "hero", 1], [50, "phone", 1]], 0); dust($("#dust"), (t) => Math.max(clamp((t - 8.2) / .5) * (1 - clamp((t - 10.8) / .3)), clamp((t - 15.8) / .5) * (1 - clamp((t - 22) / .3)), clamp((t - 33.2) / .5) * (1 - clamp((t - 41.8) / .3)), clamp((t - 52.9) / .5)));
 const quiet = block("site-retention", "Reconnects with the quiet ones", 1.98, { ...B, crop: 215 }), plan = piece("rplans", (d) => { let e = T(d, "Dana Whitfield"); while (!/12 Elm St/.test(e.textContent) || e.offsetWidth < 380) e = e.parentElement; return e; }, { w: 440, h: 1900, z: 1.98, r: 28, ...B });
-window.FAST = [[0, .4], [3.5, 4.4], [5, 5.8], [7.3, 9.6], [10.7, 12], [14.1, 16.8], [18.6, 19.8], [22, 24.2], [26.7, 28.2], [28.8, 29.8], [32.5, 34], [35.7, 36.6], [36.7, 37.5], [37.9, 38.8], [40.7, 42.6], [45.4, 46.6], [48, 49.8], [50.6, 51.6], [52.4, 54.4]];
+window.FAST = [[0, .4], [3.5, 5.2], [7.1, 9.6], [10.7, 12], [14.1, 16.8], [18.6, 19.8], [22, 24.2], [26.7, 28.2], [28.8, 29.8], [32.5, 34], [35.7, 36.6], [36.7, 37.5], [37.9, 38.8], [40.7, 42.6], [45.4, 46.6], [48, 49.8], [50.6, 51.6], [52.4, 54.4]];
 window.DURATION = DURATION;
 window.ready = Promise.all([document.fonts.load("600 20px Geist"), document.fonts.load("500 20px Geist"), ...loading]).then(() => { scenes(); return Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); }).then(() => window.seek(0));
 
@@ -16,13 +16,16 @@ const up = (e, a, b, { from = 240, ez = "expo", out = "down" } = {}) => { set(e,
 const whose = (a, b, y = 1478) => { tag(a, b, y, "One client’s result. Yours will depend on your business.", 0); $$(".tag", over.el).at(-1).style.cssText += ";font-size:33px;color:#fff;text-shadow:0 2px 12px rgba(8,2,30,.85)"; };
 
 /* ---------- 0–7.7 s: one client ---------- */
-set(me, { ...FULL, ...at1, drop: 0 }); to(me, .01, 4.4, { s: 1.07, x: -36, y: -52 }, "linear");
-say(-1, 4.35, "How one client added|*$70,000_a_year*", { y: 246, size: 104, step: 0 }); whose(.3, 4.3);
-{ const e = add(`<div class="who" style="top:1096px"><i class="ini">M</i><div style="padding-right:10px"><b>Marissa</b><span>Runs a cleaning business</span></div></div>`, over.el); e.style.left = CX - e.offsetWidth / 2 + "px"; up(e, word("marissa") - .15, 7.35); }
-cutTo(4.5, at2, { s: 1.17, x: -84, y: -122 }, 3.2); say(word("one") - .1, 7.45, "One of our|*best_clients*", { y: 222, size: 122, at: [word("one"), word("of"), word("our"), word("best")] });
+set(me, { ...FULL, ...at1, drop: 0 }); to(me, .01, 3.6, { s: 1.07, x: -36, y: -52 }, "linear");
+say(-1, 3.38, "How one client added|*$70,000_a_year*", { y: 246, size: 104, step: 0 }); whose(.3, 3.4);
+{ const e = add(`<div class="client"><img src="footage/maurisa.jpg" alt=""><div class="who"><div style="padding:0 10px"><b>Maurisa</b><span>Runs a cleaning business</span></div></div></div>`, mid0), t = word("maurisa") - .22, pic = $("img", e), who = $(".who", e);
+  set(e, { persp: 1800, o: 0, y: 1500, rz: 7, s: .9 }); to(e, t, .06, { o: 1 }, "linear"); to(e, t, .75, { y: 0, rz: 0, s: 1 }, "expo"); to(e, 7.2, .34, { y: -1700, rz: -5 }, "in"); to(e, 7.56, .01, { o: 0 }, "linear");
+  set(pic, { s: 1 }); to(pic, t, 3.8, { s: 1.07 }, "linear"); set(who, { o: 0, x: -500 }); to(who, t + .42, .06, { o: 1 }, "linear"); to(who, t + .42, .55, { x: 0 }, "expo");
+  go(t - .1, { ...disc(846, 1186, 164), s: .52, x: 565, y: 800 }, .7, "expo"); const ring = add(`<div class="ring"></div>`, mid0); set(ring, { o: 0, s: .2 }); to(ring, t + .1, .05, { o: 1 }, "linear"); to(ring, t + .1, .5, { s: 1 }, "pop"); to(ring, 7.18, .2, { s: .2, o: 0 }, "in"); go(7.22, { ...FULL, s: 1, x: 0, y: 0 }, .5, "expo"); }
+say(word("one") - .1, 7.15, "One of our *best_clients*", { y: 218, size: 94, dark: 1, parent: over.el, at: [word("one"), word("of"), word("our"), word("best")] });
 
 /* ---------- 7.7–11 s: what it added ---------- */
-set(ink, { ...disc(CX, 1000, 0), o: 1 }); to(me, 7.72, .6, { s: 1, x: 0, y: 0 }, "expo"); to(ink, 7.74, .65, disc(CX, 960, 1240), "soft"); to(me, 8.42, .5, { y: 150 }, "soft"); to(me, 8.93, 1.85, { s: 1.02, x: -11, y: 140 }, "linear");
+set(ink, { ...disc(CX, 1000, 0), o: 1 }); to(ink, 7.74, .65, disc(CX, 960, 1240), "soft"); to(me, 8.42, .5, { y: 150 }, "soft"); to(me, 8.93, 1.85, { s: 1.02, x: -11, y: 140 }, "linear");
 { const t = word("$70000") - .05, v = document.createElement("i"), e = add(`<div class="say" style="left:0;width:${W}px;top:214px;text-align:center"><div style="font-size:252px;line-height:1;font-variant-numeric:tabular-nums"></div><div style="font-size:62px;font-weight:500;letter-spacing:-.04em">added in annual recurring revenue</div></div>`, mid0); set(v, { n: 0 }); to(v, t, 1.25, { n: 70000 }, "soft"); hook((n) => { if (n > 7.5 && n < 11.5) e.firstElementChild.textContent = "$" + (Math.round(val(v, "n", n) / 100) * 100).toLocaleString("en-US"); });
   set(e, { o: 0, y: 220, s: .7 }); to(e, t - .1, .1, { o: 1 }, "linear"); to(e, t - .1, .6, { y: 0, s: 1 }, "pop"); to(e, 10.75, .25, { o: 0, y: -240 }, "in");
   [["Every week", 0], ["Every 2 weeks", 1], ["Every month", 0], ["Every week", 1], ["Every 2 weeks", 0], ["Every week", 1]].forEach(([w, R], i) => { const q = add(`<div class="li" style="${R ? "right" : "left"}:26px;top:${600 + (i >> 1) * 128 + R * 44}px;height:100px;padding:0 26px 0 16px;gap:14px;font-size:38px"><em style="width:64px;height:64px;font-size:34px;background:#5a2fdc;color:#fff">${icon("calendar-blank")}</em>${w}</div>`, mid0); set(q, { o: 0, x: R ? 460 : -460 }); to(q, t + .25 + i * .13, .06, { o: 1 }, "linear"); to(q, t + .25 + i * .13, .6, { x: 0 }, "expo"); to(q, 10.7 + i * .02, .25, { x: R ? 460 : -460 }, "in"); to(q, 11.05, .01, { o: 0 }, "linear"); });

@@ -4,7 +4,7 @@ from band import *; from captions import write; import numpy as np
 W = json.loads(open("words.js").read().split("= ", 1)[1].rstrip(";\n")); at = lambda w, n=0: [x[0] for x in W if x[2].lower().strip(".,") == w][n]
 SONG = dict(zip([.25 + 2 * i for i in range(29)], (C, G, Em, D, C, G, D, Em, C, G, Am, C, G, D, Em, C, C, G, Em, D, C, D, G, D, Em, C, G, D, Dsus)))
 b = Band(57.2, SONG, .25, 2.25, 52.25, soft=[(4.25, 7.25), (22.25, 32.25)], lift=[(8.25, 10.25), (32.25, 42.25)], rest=[7.75, 32.75, 41.75], tune=(), low=())
-b.press(at("marissa") - .1); b.cut(4.5, 10.95, 41.96, 46.42); b.pops([at("best")], 480, g=.24)
+b.fly(3.62); b.press(at("maurisa") - .1); b.cut(10.95, 41.96, 46.42); b.pops([at("best")], 480, g=.24)
 b.fly(7.72); t = at("$70,000"); b.pops([t + .1 * i for i in range(10)], 380, 55, g=.13); put(b.fx, boom(), t + 1.05, .6); b.cheer(t + 1.15); b.pops([t + .2 + .13 * i for i in range(6)], 460, 40, g=.15)
 b.fly(at("retention") - .3); b.chime(at("retention") + .05, 83, 88, g=.22); b.fly(15.36, 18.6); b.pops([at("people") - .05 + .3 * i for i in range(3)], 420, 70, g=.22); b.pops([at("worked", 1) + .28 * i for i in range(3)], 560, 60, g=.2)
 b.fly(22.15); b.chime(at("hand", 1), 79, 86, g=.2); b.pops([at("works"), at("jobs") - .05], 460, 110, g=.26); b.fly(28.95); s = at("how"); b.pops([s + 1.9 * (i / 14) ** 1.0 for i in range(14)], 330, 18, g=.1)
