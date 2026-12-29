@@ -68,8 +68,8 @@ suspended, connections removed, and a note on the request.
         Destructive actions may waive it with a written reason (for example a payment Stripe confirms was
         abandoned).
       - **No unsettled messaging charges**: charges still estimated, reserving, reserved or pending. Waivable
-      - **No contractor pay in progress or owed**: a run over Stripe Connect that isn't finished, or money the company owes because its bank took it back (docs/finance/connect-pay.md). Never waivable
         the same way.
+      - **No contractor pay in progress or owed**: a run over Stripe Connect that isn't finished, or money the company owes because its bank took it back (docs/finance/connect-pay.md). Never waivable
       - **Texting number released or transferred**: no request with status active or interrupted
         (`docs/texting/03-offboarding.md`). Cannot be waived.
       - **Google, inboxes and Jobber disconnected**: not blocking; the run disconnects them and revokes the
