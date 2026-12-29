@@ -164,11 +164,16 @@ export async function visitState(ctx: Ctx, job: Doc<"jobs">, timezone: string): 
   }
   const lateRow = accepted.find((row) => row.late && row.late.etaAt > Date.now() - HOUR);
   const windowEndsAt = job.startsAt + (job.arrivalWindowMinutes ?? 0) * 60_000;
-  const late = lateRow?.late ? (lateRow.late.etaAt > windowEndsAt ? `The cleaner reported running late; their own estimate is ${clock(lateRow.late.etaAt, timezone)}.` : `The cleaner expects to arrive about ${clock(lateRow.late.etaAt, timezone)}.`) : null;
+  // On a crew it is one of them, by name: the others said nothing of the kind.
+  const firstOf = async (row: Doc<"assignments">) => ((await ctx.db.get(row.cleanerId))?.name ?? "A cleaner").trim().split(/\s+/)[0]!;
+  const who = lateRow && accepted.length > 1 ? await firstOf(lateRow) : "The cleaner";
+  const late = lateRow?.late ? (lateRow.late.etaAt > windowEndsAt ? `${who} reported running late; their own estimate is ${clock(lateRow.late.etaAt, timezone)}.` : `${who} expects to arrive about ${clock(lateRow.late.etaAt, timezone)}.`) : null;
   const travelling = travelWords(await Promise.all(accepted.map(async (row) => ({ name: (await ctx.db.get(row.cleanerId))?.name ?? "A cleaner", onTheWay: row.departed !== undefined && !row.checkIn }))), crew);
   if (job.status === "in_progress") {
-    const checkedIn = accepted.find((row) => row.checkIn);
-    return { state: "in_progress", words: checkedIn ? `Your visit is under way: the cleaner checked in.` : "Your visit is marked as under way.", confirmed: true, crewNames: names, arrival, late };
+    const here = accepted.filter((row) => row.checkIn);
+    const arrivedNames = await Promise.all(here.map(firstOf));
+    const under = here.length === 0 ? "Your visit is marked as under way." : crew === 1 ? "Your visit is under way: the cleaner checked in." : `Your visit is under way: ${arrivedNames.join(" and ")} checked in.${here.length < crew ? " We don't have a check-in from the rest of the crew yet." : ""}`;
+    return { state: "in_progress", words: under, confirmed: true, crewNames: names, arrival, late };
   }
   if (accepted.length >= crew) return { state: "accepted", words: `Your visit is booked for ${arrival}, and ${names.length ? names.join(" and ") : "your cleaner"} ${names.length > 1 ? "have" : "has"} accepted it.${travelling ? ` ${travelling}` : ""}`, confirmed: true, crewNames: names, arrival, late };
   if (active.length > 0) return { state: "offered", words: `Your visit is booked for ${arrival}. A cleaner has been asked and hasn't confirmed yet.`, confirmed: false, crewNames: [], arrival, late };

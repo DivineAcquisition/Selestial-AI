@@ -7,9 +7,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
-import { company, dispatchJob, HOUR, JOB_END, JOB_START, refusal } from "../tests/harness";
+import { company, dispatchJob, HOUR, JOB_END, JOB_START, NOW, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { visitState } from "./lib/clientCare/context";
+import { issueLink } from "./lib/dispatch/links";
 import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
 import { mockOutbox, resetMockProvider } from "./lib/messaging/provider";
 
@@ -290,5 +292,87 @@ describe("The Residential playbook", () => {
     const n = heard(PHONES.Rosa).length;
     for (const clock of ["8:00", "9:30", "10:10"]) await watch(s, c.jobId, at(clock));
     expect(heard(PHONES.Rosa)).toHaveLength(n);
+  });
+
+  it("keeps a waiting question from going once it is answered, and never to someone who said STOP", async () => {
+    const s = await setup();
+    const c = await crew(s);
+    // Quiet hours hold work texts until 11 AM, so the day-before question at 10:01 waits.
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, quietHours: { start: "21:00", end: "11:00", appliesToOperational: true } });
+    await watch(s, c.jobId, JOB_START - 24 * HOUR + MINUTE);
+    const asked = await texts(s, "reconfirm");
+    expect(asked.map((m) => m.status)).toEqual(["held", "held"]);
+    await s.t.mutation(api.links.confirmAttendanceJob, { token: c.Lena.token });
+    await s.t.mutation(internal.inbound.sms, { to: s.smsNumber, from: PHONES.Rosa, body: "STOP", receivedAt: Date.now() });
+    vi.setSystemTime(JOB_START - 23 * HOUR + 5 * MINUTE);
+    for (const message of asked) await s.t.action(internal.messaging.deliver, { messageId: message._id });
+    await flush(s.t);
+    expect((await texts(s, "reconfirm")).map((m) => m.status)).toEqual(["not_sent", "not_sent"]);
+    expect(kinds(heard(PHONES.Lena))).toEqual(["offer", "confirmed"]);
+    expect(kinds(heard(PHONES.Rosa)).slice(0, 2)).toEqual(["offer", "confirmed"]);
+    // Nobody reached Rosa, so four hours on nobody is told she didn't answer.
+    await watch(s, c.jobId, JOB_START - 19 * HOUR);
+    expect((await s.tasks("needs_decision")).map((task) => task.title)).not.toContain("Not reconfirmed: Rosa");
+    expect((await row(s, c.Rosa.id)).status).toBe("accepted");
+  });
+
+  it("asks nothing while Dispatch is paused, and what is still worth asking once it is back", async () => {
+    const s = await setup();
+    const c = await crew(s);
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: ["dispatch"] });
+    await watch(s, c.jobId, JOB_START - 24 * HOUR + MINUTE);
+    await watch(s, c.jobId, at("8:00"));
+    expect(await texts(s, "reconfirm")).toHaveLength(0);
+    expect((await s.as.query(api.fieldOps.visit, { companyId: s.companyId, jobId: c.jobId })).hold).toBe("Dispatch is paused, so nothing goes until it's resumed.");
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: [] });
+    await watch(s, c.jobId, at("8:20"));
+    // The reminder that was missed goes; asking about tomorrow would make no sense now.
+    expect(kinds(heard(PHONES.Lena))).toEqual(["offer", "confirmed", "reminder"]);
+  });
+
+  it("keeps each occurrence of a series apart, at its own local time on both sides of the clock change", async () => {
+    const s = await setup(["Lena"]);
+    await s.autonomous();
+    await apply(s);
+    // 10:00 AM in Chicago on Saturday, March 13 and Sunday, March 14, 2027: the clocks go forward between them.
+    const visits = [Date.UTC(2027, 2, 13, 16, 0), Date.UTC(2027, 2, 14, 15, 0)];
+    const made: Id<"jobs">[] = [];
+    for (const startsAt of visits) {
+      made.push(
+        await s.t.run(async (ctx) => {
+          const jobId = await ctx.db.insert("jobs", { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "x", startsAt, endsAt: startsAt + 2 * HOUR, requiredSkills: [], status: "scheduled", createdAt: NOW } as never);
+          const assignmentId = await ctx.db.insert("assignments", { companyId: s.companyId, jobId, cleanerId: s.cleaners.Lena, status: "accepted", scope: "x", payCents: 100, offeredAt: NOW, respondBy: NOW, respondedAt: NOW, jobStartsAt: startsAt, role: "lead" } as never);
+          if (startsAt === visits[0]) await issueLink(ctx, { assignment: (await ctx.db.get(assignmentId))!, purpose: "job", expiresAt: startsAt + 48 * HOUR, actor: { kind: "system" } });
+          return jobId;
+        }),
+      );
+    }
+    for (const [n, startsAt] of visits.entries()) {
+      await watch(s, made[n]!, startsAt - 24 * HOUR + MINUTE);
+      await watch(s, made[n]!, startsAt - 24 * HOUR + 6 * MINUTE);
+    }
+    const asked = await texts(s, "reconfirm");
+    expect(asked.map((m) => m.body)).toEqual([expect.stringContaining("Sat, Mar 13 at 10:00 AM"), expect.stringContaining("Sun, Mar 14 at 10:00 AM")]);
+    expect(new Set(asked.map((m) => m.dedupeKey)).size).toBe(2);
+    // The second has no working link on record, so it can't go. That is recorded once, not on every sweep.
+    expect(asked.map((m) => m.status)).toEqual(["delivered", "not_sent"]);
+  });
+
+  it("tells a customer only what each cleaner said, by name, and nothing for the rest of the crew", async () => {
+    const s = await setup();
+    const c = await crew(s);
+    const said = () => s.t.run(async (ctx) => (await visitState(ctx, (await ctx.db.get(c.jobId))!, "America/Chicago")).words + ` ${(await visitState(ctx, (await ctx.db.get(c.jobId))!, "America/Chicago")).late ?? ""}`);
+    await watch(s, c.jobId, at("9:30"));
+    expect(await said()).not.toContain("on the way");
+    vi.setSystemTime(at("9:40"));
+    await s.t.mutation(api.links.onMyWayJob, { token: c.Lena.token });
+    expect(await said()).toContain("Lena told us they're on the way. We haven't heard from the rest of the crew yet.");
+    await s.t.mutation(api.links.reportDelayJob, { token: c.Rosa.token, etaMinutes: 45, reason: "Flat tire" });
+    expect(await said()).toContain("Rosa reported running late; their own estimate is 10:25 AM.");
+    vi.setSystemTime(at("9:57"));
+    await s.t.mutation(api.links.checkInJob, { token: c.Lena.token });
+    expect(await said()).toContain("Your visit is under way: Lena checked in. We don't have a check-in from the rest of the crew yet.");
+    const draft = (await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision" })).find((task) => task.title.startsWith("Tell "))!;
+    expect(draft.openQuestion).toContain("Rosa, one of your 2 cleaners, is running late. They should arrive around 10:25 AM.");
   });
 });

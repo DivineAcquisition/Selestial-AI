@@ -292,7 +292,9 @@ function fitWords(candidate: Candidate, others: number): string {
   const reasons = candidate.reasons;
   const list = reasons.length > 1 ? `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}` : reasons[0];
   const rest = others === 0 ? "Nobody else is eligible." : `${others} other ${others === 1 ? "cleaner is" : "cleaners are"} also eligible.`;
-  return `${candidate.name} ${list}. ${rest}`;
+  // Ordered by the Owner's weights, the proposal says what they came out on.
+  const weighed = candidate.rank && others > 0 ? ` First by your weights, among cleaners alike in who knows this customer: ${candidate.rank.parts.map((part) => part.words.charAt(0).toLowerCase() + part.words.slice(1)).join("; ")}.` : "";
+  return `${candidate.name} ${list}. ${rest}${weighed}`;
 }
 
 /** What a person might hold against this offer, from the same facts that ranked the cleaner: offered first when they skip it. */

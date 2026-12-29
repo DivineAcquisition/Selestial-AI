@@ -39,6 +39,8 @@ Every text names the company, has one purpose and at most one link (`convex/lib/
 | Cover needed | A backup offer | Offer page, same contents |
 | Confirmed | The cleaner accepted | Job page |
 | Reminder | `reminderLeadMinutes` before the start, if `dispatch.send_reminder` allows | Job page. Says when the job is. It never says the cleaner is on the way |
+| Still coming? | The day before, under the Residential playbook | Job page |
+| On your way? | Shortly before the start, under the Residential playbook, unless they already said | Job page |
 | Before photos | After check-in, if `sendBeforePhotoLink` | Job page, photos |
 | No check-in yet | First step of the no-check-in ladder | Job page, delay |
 | Offer no longer open | Someone else took the last place | none |

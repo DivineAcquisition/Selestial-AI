@@ -104,9 +104,12 @@ export async function askCleaner(ctx: MutationCtx, loaded: Loaded, question: Que
     return { text: null, awaitingReview: true, skipped: false, blocked: null };
   }
 
+  // With no working link there is nothing to send them to. That is said once, not again on every sweep.
+  const link = await liveLink(ctx, assignment, "job");
+  if (text && !link) return { text, awaitingReview: false, skipped: false, blocked: text.problem ?? null };
   const claimed = await claimText(ctx, { company, cleaner }, question.key, DISPATCH);
   if ("planned" in claimed) return { text: claimed.planned, awaitingReview: false, skipped: false, blocked: claimed.planned.problem ?? null };
-  const planned = await queueMessage(ctx, { companyId: company._id, purpose: question.purpose, cleaner, jobId: job._id, assignmentId: assignment._id, link: await liveLink(ctx, assignment, "job"), linkPath: question.linkPath, body: question.body, dedupeKey: claimed.key, actor: DISPATCH });
+  const planned = await queueMessage(ctx, { companyId: company._id, purpose: question.purpose, cleaner, jobId: job._id, assignmentId: assignment._id, link, linkPath: question.linkPath, body: question.body, dedupeKey: claimed.key, actor: DISPATCH });
   return { text: planned, awaitingReview: false, skipped: false, blocked: planned.status === "not_sent" ? (planned.problem ?? null) : null };
 }
 

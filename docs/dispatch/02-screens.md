@@ -39,8 +39,8 @@ time) · `hardDeadlineAt` · `requiredCrew` and `acceptedCrew` (separate) · `op
 
 `timezone` (every time is on the company's clock), `travelBufferMinutes`, the job rows, and per ready
 cleaner: weekly `windows`, `timeOff`, and `commitments` (accepted and offered, with role).
-Not there yet: travel time between properties (no geocoding exists), and expected duration is only the
-job's own start and end.
+Expected duration is only the job's own start and end. The drive between two homes is counted only under the
+Residential playbook (`05-residential-playbook.md`).
 
 ## Live Jobs
 
@@ -48,6 +48,12 @@ Per crew member `arrival` is one of `not_due`, `due`, `checked_in`, `late_with_e
 `cleaner_asked`, `operator_alerted`, `no_show_suspected`. A confirmed no-show is not a state of someone
 on the crew: it is in `noShows`. Also `drops`, `affectedLaterJobs` for a late cleaner, checklist counts,
 photo counts against what is required, open reports, and each text's delivery.
+
+Per crew member also `acceptedAt`, `reconfirmed`, `departed`, `departureFlaggedAt`, `steps` (when each no-check-in step
+comes due, and where asking them stands) and `next` (what Dispatch does about them next, and exactly when). One visit's
+detail (`fieldOps.visit`) adds `said` (every message to the crew and, apart, the customer, with its state and why it
+waited or didn't go; never a link, and pay only for the Owner), `waiting` (tasks a person has to decide), `review` (texts
+waiting for approval) and `hold` (why texts about visits are not going).
 
 ## Action Links and the job record
 
@@ -112,8 +118,8 @@ never an instruction. `DISPATCH_MODEL=claude` with `ANTHROPIC_API_KEY` uses Clau
 low effort, server-side refusal fallback); anything else, or any failure, uses the rules reader, which
 answers only when one visit and the words leave no doubt.
 
-The reading is checked against the record as it is now. A clear "running late" (with a time), "can't
-come" or "no" to an offer is carried out by Dispatch only when the Owner sets "Act on a cleaner's text"
+The reading is checked against the record as it is now. A clear "on my way" (with or without a time), "still coming"
+when they were asked, "running late" (with a time), "can't come" or "no" to an offer is carried out by Dispatch only when the Owner sets "Act on a cleaner's text"
 to Execute and report (it starts on Propose). Taking a job by text always needs a person. Anything
 unclear changes nothing. A person applies or dismisses a reading on the reply task; applying runs the
 same functions as the cleaner's link, so every check runs again. One number gets at most ten readings

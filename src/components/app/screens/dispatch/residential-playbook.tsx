@@ -7,6 +7,7 @@
  */
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
@@ -397,6 +398,15 @@ function Editor({ view }: { view: View }) {
               <div className="grid gap-2 border-t border-border pt-4">
                 <p className="text-sm font-medium text-strong">Who else sends messages</p>
                 {preview.conflicts.length === 0 ? <p className="text-sm text-muted-foreground">None of your published workflows message anyone about these visits. This playbook texts cleaners only: no customer is reminded from here.</p> : null}
+                {preview.conflicts.some((row) => row.kind === "customer_reminder") ? null : (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    To remind customers too, publish “Remind a customer of a visit” in{" "}
+                    <Link href="/app/workflows" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+                      Workflows
+                    </Link>
+                    .
+                  </p>
+                )}
                 {preview.conflicts.map((row) => (
                   <p key={`${row.kind}-${row.name}`} className="text-sm leading-relaxed text-muted-foreground">
                     <span className="font-medium text-strong">{row.name}.</span> {row.words}
