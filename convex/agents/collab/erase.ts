@@ -8,6 +8,8 @@ import { v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../../_generated/server";
+import { cancelConversation } from "./deliver";
+import { OPEN_CONVERSATIONS } from "./schema";
 import { DAY } from "./settings";
 import { continuationsOf, requestsOf } from "./store";
 
@@ -44,7 +46,7 @@ export async function eraseConversation(ctx: MutationCtx, id: Id<"agentConversat
 
 /**
  * Removes the words of every conversation about a person's record: what was asked, answered and concluded. That it happened,
- * between which agents and when, stays; a reader sees it was removed.
+ * between which agents and when, stays; a reader sees it was removed. One still going on ends: there is nobody left to ask about.
  */
 export async function redactAbout(ctx: MutationCtx, companyId: Id<"companies">, key: string): Promise<number> {
   const links = await ctx.db
@@ -55,13 +57,14 @@ export async function redactAbout(ctx: MutationCtx, companyId: Id<"companies">, 
   for (const link of links) {
     const conversation = await ctx.db.get(link.conversationId);
     if (!conversation) continue;
+    if (OPEN_CONVERSATIONS.includes(conversation.status)) await cancelConversation(ctx, conversation, null, "The person's details were erased.");
     const messages = await ctx.db
       .query("agentConversationMessages")
       .withIndex("by_conversation_seq", (q) => q.eq("conversationId", conversation._id))
       .take(1000);
     for (const row of messages) if (!row.redactedAt) await ctx.db.patch(row._id, { text: REMOVED, evidence: undefined, findings: undefined, unknowns: undefined, recommendation: undefined, actions: undefined, check: undefined, redactedAt: now });
     for (const request of await requestsOf(ctx, conversation._id)) await ctx.db.patch(request._id, { question: REMOVED, expected: undefined, constraints: [], closedWhy: undefined, ...(request.missing ? { missing: { ...request.missing, question: REMOVED, reason: "" } } : {}) });
-    await ctx.db.patch(conversation._id, { subject: "Removed", preview: REMOVED, ...(conversation.outcome ? { outcome: REMOVED } : {}) });
+    await ctx.db.patch(conversation._id, { subject: "Removed", preview: REMOVED, ...((await ctx.db.get(conversation._id))?.outcome ? { outcome: REMOVED } : {}) });
   }
   return links.length;
 }

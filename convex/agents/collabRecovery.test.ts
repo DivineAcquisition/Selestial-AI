@@ -120,7 +120,57 @@ describe("when an agent can't answer", () => {
   }, LONG);
 });
 
+describe("when the record is gone", () => {
+  it("ends the work and removes its words when the client is erased, and an answer afterwards starts nothing", async () => {
+    const s = await world();
+    capacityScene(s);
+    await s.chat(OWNER_ASKS);
+    await soon(s.t);
+    const [request] = await s.requests();
+    expect(request.state).toBe("needs_information");
+    await s.as.mutation(api.dataRights.eraseCustomer, { companyId: s.companyId, customerId: s.customerId, confirm: "ERASE" });
+    await soon(s.t);
+    expect((await s.conversations())[0]).toMatchObject({ status: "cancelled", subject: "Removed" });
+    expect((await s.requests())[0].state).toBe("cancelled");
+    const said = await s.messages();
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.every((row) => row.text === "Removed at the person's request.")).toBe(true);
+    const before = (await s.runs()).length;
+    await expect(s.as.mutation(api.agentCollab.answer, { companyId: s.companyId, conversationId: request.conversationId, requestId: request._id, revision: 1, text: "Two" })).rejects.toThrow(/closed/);
+    await soon(s.t, 3 * DAY);
+    expect((await s.runs()).length).toBe(before);
+    const shown = (await s.as.query(api.agentCollab.get, { companyId: s.companyId, conversationId: request.conversationId }))!;
+    expect(shown.messages.every((row) => row.redacted)).toBe(true);
+    expect(JSON.stringify(shown)).not.toContain("Baltimore");
+  }, LONG);
+});
+
 describe("when the way back breaks", () => {
+  it("keeps the answer when the chat is busy and its run's inbox is full", async () => {
+    const s = await world();
+    scene();
+    const { threadId } = await s.chat("Room on Friday?");
+    await until(s.t, async () => (await s.requests())[0]?.state === "answered");
+    // Another run holds the chat, with as many waiting notes as it keeps.
+    const busy = await s.t.run(async (ctx) => {
+      const origin = (await ctx.db.query("agentRuns").collect()).find((run) => run.agent === "sales")!;
+      const { _id, _creationTime, collab, ...rest } = origin;
+      void _id;
+      void _creationTime;
+      void collab;
+      return ctx.db.insert("agentRuns", { ...rest, dedupKey: "busy", status: "running", heartbeatAt: Date.now(), inbox: Array.from({ length: 20 }, (_, i) => `[n${i}] note`) });
+    });
+    await soon(s.t, 10 * MINUTE);
+    expect(await finals(s, threadId)).toEqual([]);
+    expect((await s.t.run((ctx) => ctx.db.get(busy)))!.inbox).toHaveLength(20);
+    expect((await s.continuations())[0].state).toBe("ready");
+    await s.t.run((ctx) => ctx.db.patch(busy, { status: "done", finishedAt: Date.now() }));
+    vi.advanceTimersByTime(5 * MINUTE);
+    await s.sweep();
+    await soon(s.t);
+    expect(await finals(s, threadId)).toEqual(["Final: There is room."]);
+  }, LONG);
+
   it("tries the final answer again after an outage, and says it once", async () => {
     const s = await world();
     let failures = 2;

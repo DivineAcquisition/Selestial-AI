@@ -1,0 +1,255 @@
+# Agents working together
+
+An agent can ask another agent, wait for the answer without a model running, and go on with the person's own request in the
+same chat. Before this, `ask_agent` was one-way: it started the other agent's run and nothing brought the answer back.
+
+Off for every company until Selestial staff switch it on ("Turning it on and off"). While it is off, `ask_agent` works
+exactly as before.
+
+- [What it looks like](#what-it-looks-like)
+- [Records](#records) · [States](#states) · [The way back](#the-way-back) · [Evidence](#evidence) · [Limits](#limits)
+- [Shared context](#shared-context) · [Watching for a change](#watching-for-a-change) ·
+  [Following a workflow](#following-a-workflow) · [One question, several agents](#one-question-several-agents)
+- [Screens](#screens) · [Turning it on and off](#turning-it-on-and-off) · [How it is going](#how-it-is-going)
+- [Try it on this computer](#try-it-on-this-computer) · [Checklist](#checklist)
+
+## What it looks like
+
+> **Owner to Sales** Can we take a three-hour clean every Friday at 9 AM in Baltimore for the next eight weeks? If Friday is
+> unreliable, find a better day. Don't contact the customer or book anything yet.
+
+| | Before | Now |
+|---|---|---|
+| 1 | Sales starts a Dispatch run and answers "I asked Dispatch." | Sales asks Dispatch (`ask_agent`, `needAnswer`) and stops. Its run is `waiting_reply`: nothing is charged and no model waits |
+| 2 | Dispatch's answer stays in Dispatch's own run | Dispatch has no crew size, so it asks for it on the same question (`request_clarification`) |
+| 3 | | Sales looks in the services. No record has it, so the owner is asked once, in the chat |
+| 4 | | The owner answers in the chat or on the card. Dispatch runs `check_recurring_coverage` over the eight real dates |
+| 5 | The owner opens Dispatch, reads it and tells Sales | A fresh Sales run reads the answer with what it rests on, and answers in the chat. "Don't contact, don't book" held all the way |
+
+The figures are counted from the schedule each time (`lib/dispatch/recurring.ts`), with eligibility, travel, time off, other
+visits, holds and the crew. Another schedule gives another recommendation (`collaboration.test.ts`, "recommends the other
+day when the records say so").
+
+## Records
+
+`convex/agents/collab/schema.ts`. Seven tables, all new; nothing existing was reshaped. New optional fields: `agentRuns.collab`,
+`agentRuns.restrictions`, `agentRuns.subjectKey`, `agentThreadMessages.collabId`; new run status `waiting_reply`.
+
+| Table | Holds |
+|---|---|
+| `agentConversations` | One piece of shared work: who may see it, the person's limits, one budget, status, whose turn it is |
+| `agentRequests` | One question, its state and holder. A changed question is a new **revision** of the same row |
+| `agentConversationMessages` | What was said, in order, with what it rests on. A summary for people, never a prompt or a tool's data |
+| `agentContinuations` | The way back: which run or chat waits for which answers, and whether the answer was taken up |
+| `agentSubscriptions` | One agent waiting for one kind of change to one record or area |
+| `agentConversationLinks` | The records it is about, for their own pages |
+| `collaborationSettings` | The company's switches and budget. No row: off |
+
+They follow the existing rules for branches (hidden from someone limited to some branches), export, erasure (`erase.ts`),
+company deletion and age (400 days after they end, daily, in batches).
+
+## States
+
+| Request state | Whose turn | Next |
+|---|---|---|
+| `working` | the agent asked | answers, asks for a detail, or ends blocked |
+| `needs_information` | the asker, then the person, once | the detail goes back on the same question |
+| `awaiting_approval` | Approvals | goes on after that exact decision |
+| `answered` | the asker | its continuation uses it once |
+| `resolved` | nobody | kept, with its evidence |
+| `blocked` `expired` | said in the chat, or one task for a person when no chat is waiting | a person can ask again: a new revision |
+| `cancelled` `superseded` | nobody | nothing starts |
+
+An answer is not an outcome. A shortage closes when the days fit (`intelligence/situations.ts`), a recovery when its case
+closes, and a visit offered is not a visit accepted.
+
+## The way back
+
+`convex/agents/collab/deliver.ts`.
+
+1. The question, its first message, the continuation and the receiver's run are written in **one transaction**. An answer
+   that comes before the asker has stopped finds its continuation there.
+2. When every required answer is in, or the time is up, the continuation is `ready` and one delivery is scheduled.
+3. Delivery reads everything again: the chat, the person (still there, same access, same role), the objective's plan, the
+   stops, the plan, the budget, and the schedule under the answer. An answer whose dates changed goes back to be checked
+   (twice at most, then it is given with that said). If nobody waits any more, the answer is kept and nothing starts.
+4. It starts **one** fresh run on the same chat or record. The run's dedup key is the continuation, its revision and the try, so
+   a repeated schedule, two answers at once or the sweep find it already started. Answers are never dropped into another
+   run that happens to be working: delivery waits until the chat is free.
+5. The run's first step acknowledges the answer. Started but never acknowledged is tried again.
+
+`sweep` runs every five minutes and repairs what a crash left between two steps. External messages are not made exactly-once
+by any of this: they keep the outbox and its own keys.
+
+Time: a question waits four hours unless the asker says otherwise, a person has at least two days, and paused time doesn't count.
+
+## Evidence
+
+`evidence.ts`. A model never decides what counts as checked.
+
+| Kind | When |
+|---|---|
+| Checked record (`verified`) | the run's own log shows the record was read, or Selestial ran the check |
+| Said by your team (`person`) | a person's own words, linked to their message |
+| Reported (`reported`) | a customer, cleaner or applicant said so |
+| Suggestion (`suggestion`) | the agent's own view, matched to nothing |
+
+Figures that contradict the check the agent ran are refused, and it must correct them. An answer that rests on no record says so,
+and the asker is told to leave the decision open. What an agent "did" is read from its run log.
+
+## Limits
+
+| Limit | Value | Where |
+|---|---|---|
+| Questions deep | 3 | `MAX_DEPTH`, the same as asking one way; the two together, never each |
+| Typed handoffs deep | 2 | `intelligence/handoffs.ts`, unchanged |
+| Times one question may come back for a detail | 3 | `MAX_ROUNDS` |
+| Tries at one revision, deliveries of one answer | 3, 4 | then a person is told |
+| Under one first question | 16 runs, 10 questions, $3.00 of model time (the Owner may lower it) | `ROOT_LIMITS`. Retries, follow-ups and one-way asks draw on the same budget |
+| Watches a company keeps | 50, for 60 days at most | `MAX_SUBSCRIPTIONS` |
+
+**What a question may do** (`guard.ts`, in the gate, after a borrowed tool is resolved):
+
+- A question is **read only**. Allowed: look-ups, the reply, one clarification, asking a further view. Refused, whatever wraps it:
+  every tool that writes, sends, schedules, remembers, notifies or proposes, whether or not it has a catalog action.
+- Work to carry out goes under a handoff contract (`mode: "delegate"`): named actions, what counts as done, a deadline.
+- **What the person said not to do** ("don't contact", "don't book") is read from their own words (`restrictions.ts`), never from a
+  model's summary, and holds through every question, retry, follow-up and answer until they lift it in their own words.
+- Everything else is as before and is checked again at each step: the person's role and areas, the plan, stops, the action's
+  level, limits, consent, quiet hours, and Approvals. A question whose answer changes withdraws what was prepared on it.
+- Another agent's words reach a model marked as data (`<said by="Dispatch">`), with any markup taken out.
+- Asking an agent that asked for the same work is refused: it would go round in a circle.
+
+## Shared context
+
+`context.ts`, one reader for agents (`get_shared_context`) and people (Selestial AI's `read_shared_context`): "What has Care
+already promised this customer?", "What changed since yesterday?". It reads the records, not transcripts, and puts promises
+and limits first. Each line has its kind, its source and when it was true. Not in it, for anyone: access codes, applicants'
+documents, pay, someone's private chat. What was left out is said.
+
+Also `get_agent_activity`, `get_agent_status`, and `share_context` for a note that asks nobody for anything.
+
+## Watching for a change
+
+`subscriptions.ts`. Seven changes, each an event the product already records: `cleaner_ready`, `visit_crew_changed`,
+`visit_moved`, `visit_done`, `visit_reviewed`, `case_moved`, `request_resolved`.
+
+The change is read from the record: "ready" means the cleaner can be offered work now (active, requirements met, hours, an
+area), not that they were hired. Changes within a minute are told together. An agent's own act never wakes it, and a run that a
+watch started can't watch for good. Watches end with their question, their record, or the person's access.
+
+## Following a workflow
+
+`journeys.ts`. These follow records an existing workflow owns. They write what happened from the record, call no model, and send
+nothing.
+
+- **A staffing shortage** (Dispatch, Recruiter). The hours short by day, from the forecast. Recruiter reads `assess_staffing`: time ready
+  cleaners still have, apart from people who might be ready later, and no number of hires, because hours per hire aren't
+  recorded. When someone in a short area becomes ready it is counted again. It closes when the days fit, whoever filled them.
+- **A service recovery** (Quality, Care, Retention, and Dispatch once a visit is booked). What the customer reported, what the
+  checklist shows or can't show, what Care promised and by when. Three milestones, each from its own record: visit completed,
+  evidence reviewed, customer confirmed. The customer keeps one thread; promotions stay held by the existing rule
+  (`lib/messaging/policy.ts`). Past the promise, one task for the person responsible.
+
+## One question, several agents
+
+`team.ts`. Selestial AI's `ask_team` gives each agent its part, required or not. The answers are put together from the records,
+with no model: what each said, who didn't answer, and where two give the same figure differently, never averaged. About an
+objective, the questions go with the plan version in force, count against the objectives' daily limit, start none of its
+steps, and go out again if the plan changes meanwhile. A target or an unsigned quote is never counted as revenue
+(`lib/objectives`, unchanged).
+
+## Screens
+
+| Where | What |
+|---|---|
+| **Agents › Agent conversations** (`/app/agents/conversations`), from Home's Recent activity, an agent's Activity, the run log, a chat | The list, with Needs you, Waiting, Active, Resolved, filters and search. One open beside it, or in its place on a phone |
+| An agent's chat | One card under the latest thing said about it, with the one question for you |
+| Selestial AI's chat | The same card under the question to several agents, with the combined answer |
+| A client, a cleaner's Activity, a visit's Activity and panel, an objective | The same conversations, when there are any |
+| **Settings › Agents › Agents working together** | On or off, the budget, notices, and who can't answer now and why |
+
+A person can answer the question shown (on that version only), add a note, ask the same agent further, pause, resume or cancel.
+None of it approves anything: that stays in Approvals.
+
+Who sees it (`who.ts`): work from someone's chat is theirs and the Owner's, as in the run log. Work no chat started is for the Owner,
+and managers whose areas cover every agent in it. A record in it opens only for someone who may open that record; otherwise
+its name isn't shown.
+
+## Turning it on and off
+
+| Switch | Who | Scope |
+|---|---|---|
+| `agentCollab.setAvailability` (staff console › the company › Agents working together) | a Selestial admin, with a reason | one company; the rollout. Off by default |
+| Let agents ask each other (Settings › Agents) | the Owner | their company, once rolled out |
+| `COLLABORATION_STOPPED=1` | the deployment | every company, at once |
+
+**Off**, at the next step:
+
+- Nothing new is asked, answered, resumed or passed on. A question's run stops; the question keeps its place.
+- Open questions, answers and continuations are kept and say why nothing moves. Deadlines don't fire.
+- Approvals already waiting are decided as before: they belong to Approvals.
+- Watches note nothing. What happens meanwhile is **not** told later as if it were new.
+- `ask_agent` works one way, as before. Nothing else about the agents changes.
+
+**On again**: the sweep takes up what was kept, once. A question past its time ends as expired and its asker goes on without it. Nothing that
+was already delivered is delivered again.
+
+**Roll back**: switch the company off. No data has to be undone, and the tables can stay. To take the code out, switch every company off
+first and let running work end (eight minutes at most), so no run is left as `waiting_reply`.
+
+Rolling out needs nothing but the deploy: the tables are new and the added fields optional, so there is no backfill.
+
+## How it is going
+
+`agentCollab.staffStatus` (staff console): questions, open, unanswered, the usual time to an answer, how often a person was asked,
+answers stuck, retries, rechecks, watches, and for an admin the model cost by agent. Log lines `collaboration.blocked`,
+`.duplicate_delivery`, `.undeliverable` and `.sweep` carry ids and counts. Neither ever has what was asked or answered.
+
+Charging is unchanged: a run that finishes its work is one charge; one that stops to wait releases its hold; a failed try is free.
+
+## Try it on this computer
+
+```bash
+npm run sandbox:agents                 # http://127.0.0.1:4310, Sales and Dispatch
+npm run sandbox:agents -- staffing     # or: recovery, objective
+```
+
+The product's screens over the product's own functions in convex-test. Synthetic companies in March 2027; the model, texting, email
+and billing are stand-ins; no keys, no network, nothing deployed. The strip at the foot (not part of the product) changes the
+journey, who is signed in, and what happens next. To get the acceptance scenario, open Chat, choose Sales, and send the
+two messages under "What to try".
+
+```bash
+npx vitest run convex/agents/collaboration.test.ts convex/agents/collabSafety.test.ts \
+  convex/agents/collabRecovery.test.ts convex/agents/collabJourneys.test.ts
+PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium npm run test:agents:browser -- <screenshots>
+```
+
+## Checklist
+
+Done, from commit `2ae636762506a133f911bd8ea7077c6b744087e0`:
+
+- [x] A failing test for the missing way back, then the way back
+- [x] Records, states, delivery, repair, budgets, charging
+- [x] Tools: `ask_agent` extended, `reply_to_agent`, `request_clarification`, `share_context`, `get_shared_context`,
+      `get_agent_activity`, `get_agent_status`, `subscribe_to_event` with list and cancel, `check_recurring_coverage`, `assess_staffing`
+- [x] Selestial AI: `ask_team`, `read_team_answer`, `read_shared_context`
+- [x] The three journeys and the shared objective
+- [x] The page, cards, record sections, settings, staff rollout
+- [x] Tests: flows, safety, recovery and charging, journeys, screens, a real browser on desktop and phone
+
+Still to verify on a deployment, before a customer has it:
+
+- [ ] A real model choosing these tools well. Every test here scripts the model; the prompts have never been read by a real one
+- [ ] Generated types: `convex/_generated/api.d.ts` was extended by hand here, as this checkout can't reach a deployment. `npx convex codegen`
+      or a deploy writes it
+- [ ] The three crons and the indexes on real data volumes
+- [ ] One internal company for a week, watching the staff numbers above, then a few customers
+
+Not done, on purpose or not yet:
+
+- A custom workflow's own "Ask an agent" step still finishes when the agent takes the work, as before. The agent it starts can ask
+  others and go on by itself, but the workflow's next step doesn't wait for that.
+- A conversation started by an event has no chat to answer in, so its question goes to a person's task list and the page.
+- `searchable subject` covers what was asked, not the words of the answers.
