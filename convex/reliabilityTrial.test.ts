@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, start, type T } from "../tests/harness";
+import { company, NOW, start, TERMS, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -227,5 +227,21 @@ describe("coming back from a page outside Selestial", () => {
       expect(await as.query(api.billing.intent, { companyId, intentId })).toMatchObject({ stage: "done", url: expect.stringContaining("https://") });
       expect(await as.query(api.billing.returning, { companyId, purchase: intentId })).toBeNull();
     }
+  });
+
+  it("an Owner of two companies comes back to the one the purchase was for, from every page", async () => {
+    process.env.BILLING_TOP_UP_PACKS = "on";
+    const t = start();
+    const first = await company(t, "owner-a", "Alpha Cleaning");
+    const second = await first.as.mutation(api.companies.create, { name: "Beta Cleaning", timezone: "America/New_York", acceptTerms: TERMS });
+    billing.seed(second, { plan: "essentials", cardOnFile: false });
+    await sync(t, second);
+    const returns = () => billing.state.calls.filter((call) => typeof call.body.success_url === "string").map((call) => new URL(String(call.body.success_url)));
+    await first.as.mutation(api.billing.startPlanChange, { companyId: second, plan: "operate" });
+    await first.as.mutation(api.billing.startTopUp, { companyId: second, origin: "usage", credits: 480 });
+    await settle(t);
+    expect(returns().map((url) => url.pathname + (url.searchParams.get("tab") ?? ""))).toEqual(["/app/settings/billing", "/app/settings/billingusage"]);
+    // The workspace opens on the company a link names (src/components/app/gate.tsx), whichever was open last.
+    expect(returns().map((url) => url.searchParams.get("company"))).toEqual([second, second]);
   });
 });
