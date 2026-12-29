@@ -193,6 +193,29 @@ describe("cash for a booking left at its card form", () => {
     expect(got.jobs[0]!.startsAt).not.toBe(slot.startsAt);
   });
 
+  it("finishes one that was recorded before bookings were told: void it, and record it again", async () => {
+    const shop = await ready(await shopWith(flatSpec()));
+    const { t, c } = shop;
+    const { token } = await atTheCard(shop, { day: 5 });
+    const [invoice] = (await records(t, c.companyId)).invoices;
+    const { paymentId } = await c.as.mutation(api.finance.recordPayment, { companyId: c.companyId, invoiceId: invoice!._id, amountCents: 20000, method: "cash", receivedOn: today(), reference: null, note: null, confirmedReceived: true, clientKey: "cash-key-before-0000" });
+    // As it was: nobody told the booking.
+    await t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) if (job.name.includes("recorded")) await ctx.scheduler.cancel(job._id);
+    });
+    await soon(t);
+    vi.advanceTimersByTime(DAY);
+    await t.mutation(internal.bookingOps.sweep, {});
+    await soon(t);
+    expect((await records(t, c.companyId)).jobs).toEqual([]);
+    await takeBack(t, c, paymentId);
+    await cash(t, c, 20000);
+    expect(await see(t, token)).toMatchObject({ status: "confirmed" });
+    const got = await records(t, c.companyId);
+    expect(got.jobs).toHaveLength(1);
+    expect(got.invoices).toMatchObject([{ status: "paid", totals: { paidCents: 20000 } }]);
+  });
+
   it("leaves a booked visit alone when a record is taken back: the money is owed again", async () => {
     const shop = await ready(await shopWith(flatSpec()));
     const { t, c } = shop;
