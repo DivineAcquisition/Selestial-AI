@@ -170,10 +170,9 @@ export const sweep = internalMutation({
       if ((await enqueueQualityRun(ctx, { companyId: company._id, kind: "upkeep", key: `upkeep:${window}` })).created) queued += 1;
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.qualityWork.sweep, { cursor: page.continueCursor, window });
-    if (args.cursor) return { queued, retried: 0, failed: 0, resumed: 0 };
+    if (args.cursor) return { queued, retried: 0, failed: 0 };
     let retried = 0;
     let failed = 0;
-    let resumed = 0;
     // A run that threw stays queued: its own attempt count rolled back, so the attempt is counted here.
     const waiting = await ctx.db
       .query("qualityRuns")
@@ -209,15 +208,30 @@ export const sweep = internalMutation({
       retried += 1;
     }
     // Blocked work goes again once the reason has cleared.
-    const blocked = await ctx.db.query("qualityRuns").withIndex("by_status_next", (q) => q.eq("status", "blocked")).take(200);
-    for (const row of blocked) {
+    await ctx.scheduler.runAfter(0, internal.qualityWork.resumeBlocked, {});
+    return { queued, retried, failed };
+  },
+});
+
+/** A company that pauses Quality keeps its blocked work for as long as it is paused, so the list is read to the end, a page at a time. */
+export const resumeBlocked = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => {
+    const now = Date.now();
+    const page = await ctx.db
+      .query("qualityRuns")
+      .withIndex("by_status_next", (q) => q.eq("status", "blocked"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.qualityWork.resumeBlocked, { cursor: page.continueCursor });
+    let resumed = 0;
+    for (const row of page.page) {
       const company = await ctx.db.get(row.companyId);
       if (!company || !agentState(company).ok) continue;
       await ctx.db.patch(row._id, { status: "queued", blockedReason: undefined, nextAttemptAt: now });
       await ctx.scheduler.runAfter(0, internal.qualityWork.run, { runId: row._id });
       resumed += 1;
     }
-    return { queued, retried, failed, resumed };
+    return resumed;
   },
 });
 

@@ -496,51 +496,65 @@ export const conversionResult = internalMutation({
  * the visit's id, so Google counts it once however often it is sent.
  */
 export const sweepConversions = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const settingsRows = await ctx.db.query("googleSettings").take(1000);
-    let queued = 0;
-    for (const settings of settingsRows) {
-      if (!settings.conversionConsent) continue;
-      const companyId = settings.companyId;
-      const connection = await activeConnection(ctx, companyId, "conversions");
-      if (!connection || connection.status !== "connected") continue;
-      const leads = await ctx.db.query("googleLeads").withIndex("by_company_received", (q) => q.eq("companyId", companyId).gt("receivedAt", Date.now() - 90 * DAY)).take(500);
-      for (const lead of leads) {
-        if (!lead.customerId || !lead.gclid || lead.test) continue;
-        // An erased or archived customer's visits are never reported (platform review P4-071).
-        const customer = await ctx.db.get(lead.customerId);
-        if (!customer || customer.status === "archived") continue;
-        // One click is one conversion: once reported, or refused by Google, the lead's later visits are not (P4-073).
-        const earlier = await ctx.db.query("googleConversions").withIndex("by_company_lead", (q) => q.eq("companyId", companyId).eq("leadId", lead._id)).take(20);
-        if (earlier.some((row) => row.status === "sent" || row.status === "rejected")) continue;
-        const waiting = earlier.find((row) => row.status === "queued");
-        if (waiting) {
-          // A report stopped before it reached Google (a disconnect, the outbound pause) goes again on today's
-          // connection. One still on its way is left alone, and one that failed at Google isn't sent every sweep (P4-076).
-          const key = `conversion:${waiting.jobId}`;
-          const job = await ctx.db.query("googleJobs").withIndex("by_company_key", (q) => q.eq("companyId", companyId).eq("key", key)).first();
-          if (!job || job.status === "cancelled") {
-            const out = await enqueue(ctx, { companyId, connectionId: connection._id, kind: "conversion", key, payload: { conversionId: waiting._id }, again: true });
-            if (!out.repeated) queued += 1;
-          }
-          continue;
-        }
-        // Visits made since the lead came in, read from then on: a returning client's earlier visits don't hide the one
-        // the ad brought (P4-077: only the customer's first 20 visits were read).
-        const jobs = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", lead.customerId!).gte("_creationTime", lead.receivedAt)).take(200);
-        const first = jobs.filter((j) => !j.migration && j.createdAt >= lead.receivedAt && j.status !== "cancelled" && (j.priceCents ?? 0) > 0).sort((a, b) => a.createdAt - b.createdAt)[0];
-        if (!first) continue;
-        const done = await ctx.db.query("googleConversions").withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", first._id)).first();
-        if (done) continue;
-        const conversionId = await ctx.db.insert("googleConversions", { companyId, jobId: first._id, leadId: lead._id, transactionId: `selestial-${first._id}`, valueCents: first.priceCents ?? 0, status: "queued", createdAt: Date.now() });
-        await enqueue(ctx, { companyId, connectionId: connection._id, kind: "conversion", key: `conversion:${first._id}`, payload: { conversionId } });
-        queued += 1;
-      }
-    }
-    return queued;
+  args: { after: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const after = args.after ?? 0;
+    const page = await ctx.db.query("googleSettings").withIndex("by_creation_time", (q) => q.gt("_creationTime", after)).take(100);
+    if (page.length === 100) await ctx.scheduler.runAfter(0, internal.googleAds.sweepConversions, { after: page[99]._creationTime });
+    const since = Date.now() - 90 * DAY;
+    // One company is looked at here, and each of the others in a step of its own: a few companies with many leads were
+    // more than one step may read, and then no company's booked jobs were reported.
+    const [first, ...others] = page.filter((settings) => settings.conversionConsent);
+    for (const settings of others) await ctx.scheduler.runAfter(0, internal.googleAds.companyConversions, { companyId: settings.companyId, since });
+    return first ? companyConversionsPage(ctx, first.companyId, since, null) : 0;
   },
 });
+
+/** One company's ad leads since a moment, a page at a time: the visit each one led to is reported once. */
+export const companyConversions = internalMutation({
+  args: { companyId: v.id("companies"), since: v.number(), cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => companyConversionsPage(ctx, args.companyId, args.since, args.cursor ?? null),
+});
+
+async function companyConversionsPage(ctx: MutationCtx, companyId: Id<"companies">, since: number, cursor: string | null): Promise<number> {
+  const connection = await activeConnection(ctx, companyId, "conversions");
+  if (!connection || connection.status !== "connected") return 0;
+  const page = await ctx.db.query("googleLeads").withIndex("by_company_received", (q) => q.eq("companyId", companyId).gt("receivedAt", since)).paginate({ cursor, numItems: 100 });
+  if (!page.isDone) await ctx.scheduler.runAfter(0, internal.googleAds.companyConversions, { companyId, since, cursor: page.continueCursor });
+  let queued = 0;
+  for (const lead of page.page) {
+    if (!lead.customerId || !lead.gclid || lead.test) continue;
+    // An erased or archived customer's visits are never reported (platform review P4-071).
+    const customer = await ctx.db.get(lead.customerId);
+    if (!customer || customer.status === "archived") continue;
+    // One click is one conversion: once reported, or refused by Google, the lead's later visits are not (P4-073).
+    const earlier = await ctx.db.query("googleConversions").withIndex("by_company_lead", (q) => q.eq("companyId", companyId).eq("leadId", lead._id)).take(20);
+    if (earlier.some((row) => row.status === "sent" || row.status === "rejected")) continue;
+    const waiting = earlier.find((row) => row.status === "queued");
+    if (waiting) {
+      // A report stopped before it reached Google (a disconnect, the outbound pause) goes again on today's
+      // connection. One still on its way is left alone, and one that failed at Google isn't sent every sweep (P4-076).
+      const key = `conversion:${waiting.jobId}`;
+      const job = await ctx.db.query("googleJobs").withIndex("by_company_key", (q) => q.eq("companyId", companyId).eq("key", key)).first();
+      if (!job || job.status === "cancelled") {
+        const out = await enqueue(ctx, { companyId, connectionId: connection._id, kind: "conversion", key, payload: { conversionId: waiting._id }, again: true });
+        if (!out.repeated) queued += 1;
+      }
+      continue;
+    }
+    // Visits made since the lead came in, read from then on: a returning client's earlier visits don't hide the one
+    // the ad brought (P4-077: only the customer's first 20 visits were read).
+    const jobs = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", lead.customerId!).gte("_creationTime", lead.receivedAt)).take(200);
+    const first = jobs.filter((j) => !j.migration && j.createdAt >= lead.receivedAt && j.status !== "cancelled" && (j.priceCents ?? 0) > 0).sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (!first) continue;
+    const done = await ctx.db.query("googleConversions").withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", first._id)).first();
+    if (done) continue;
+    const conversionId = await ctx.db.insert("googleConversions", { companyId, jobId: first._id, leadId: lead._id, transactionId: `selestial-${first._id}`, valueCents: first.priceCents ?? 0, status: "queued", createdAt: Date.now() });
+    await enqueue(ctx, { companyId, connectionId: connection._id, kind: "conversion", key: `conversion:${first._id}`, payload: { conversionId } });
+    queued += 1;
+  }
+  return queued;
+}
 
 /** Every 15 minutes: Local Services leads for each authorized ad account, a page of connections at a time (P5-011). */
 export const sweepLocalServices = internalMutation({

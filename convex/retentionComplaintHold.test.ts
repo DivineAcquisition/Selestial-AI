@@ -7,12 +7,16 @@
  * Retention closes its recovery case, but Care is still handling the complaint with Dana, so the offer still waits.
  * Once Care resolves the complaint, the same offer is submitted again, approved and sent, once.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup } from "../tests/careHarness";
 import { dispatchTestEnv, flush } from "../tests/dispatchHarness";
+import { addMember } from "../tests/harness";
+import { careLink, textsTo } from "../tests/retentionHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const OFFER = "Hi Dana, we now offer a shorter visit for smaller homes. Would that suit your new place?";
 
@@ -70,4 +74,75 @@ describe("A complaint holds a return offer through resolution", () => {
     expect(await offerAction()).toMatchObject({ status: expect.stringMatching(/done|underway/) });
     // A journey across Care, Retention and Approvals: longer than one agent's step.
   }, 20_000);
+});
+
+describe("A complaint holds a recurring plan offer the same way", () => {
+  let undo: () => void;
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  /** Dana's first service is done and Retention has asked how it went. */
+  async function asked() {
+    const s = await careSetup();
+    await s.trust();
+    await s.completed({ scope: "A full clean of the home." });
+    const five = async () => {
+      await s.t.mutation(api.retentionCare.submitFeedback, { token: careLink(), rating: 5, clientKey: "clean-key-01" });
+      await flush(s.t);
+    };
+    const offer = async () => (await s.actions()).find((row) => row.kind === "recurring_offer");
+    const withSales = () => s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => row.companyId === s.companyId && row.agent === "sales"));
+    return { ...s, five, offer, withSales };
+  }
+
+  it("prepares none while Care is handling a complaint that has no recovery case yet", async () => {
+    const s = await asked();
+    await s.allow("retention.offer_recurring_plan");
+    // The Owner approves each complaint before a case is opened, and hasn't yet.
+    await s.allow("care.complaint_intake", "propose");
+    await s.text("The bathroom still looks dirty from the last visit");
+    expect((await s.requests())[0]).toMatchObject({ category: "complaint" });
+    expect((await s.requests())[0].retentionCaseId).toBeUndefined();
+    await s.five();
+    expect(await s.offer()).toBeUndefined();
+    expect(await s.withSales()).toEqual([]);
+  });
+
+  it("does not hand one to Sales when a complaint arrived while it waited for approval", async () => {
+    const s = await asked();
+    await s.five();
+    expect(await s.offer()).toMatchObject({ status: "awaiting_approval" });
+    await s.text("The bathroom still looks dirty from the last visit");
+    await s.approve((await s.offer())!.approvalId!);
+    expect(await s.offer()).toMatchObject({ status: "proposed", result: expect.stringMatching(/must be resolved first/) });
+    expect(await s.withSales()).toEqual([]);
+  });
+});
+
+describe("A person has the client's text conversation", () => {
+  let undo: () => void;
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it.each(["assigned to someone on the team", "agent replies paused in it", "answered from the company's own phone app"] as const)("so Retention doesn't text into it: %s", async (how) => {
+    const s = await careSetup();
+    await s.trust();
+    await s.text("Thanks for today!");
+    const conversation = await s.t.run(async (ctx) => (await ctx.db.query("smsConversations").collect()).find((row) => row.companyId === s.companyId)!);
+    if (how === "assigned to someone on the team") {
+      await addMember(s.t, s.as, s.companyId, "maria", "manager");
+      const memberId = await s.t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === s.companyId && row.role === "manager")!._id);
+      await s.as.mutation(api.smsConversations.assign, { companyId: s.companyId, conversationId: conversation._id, memberId });
+    } else if (how === "agent replies paused in it") await s.as.mutation(api.smsConversations.pauseAgents, { companyId: s.companyId, conversationId: conversation._id, paused: true });
+    else await s.t.run((ctx) => ctx.db.patch(conversation._id, { owner: { kind: "external" }, lastExternalAt: Date.now() }));
+    const before = textsTo().length;
+    await s.completed({ scope: "A full clean of the home." });
+    expect(textsTo()).toHaveLength(before);
+    const [action] = (await s.actions()).filter((row) => row.kind === "request_feedback");
+    expect(action).toMatchObject({ status: "blocked" });
+  });
 });

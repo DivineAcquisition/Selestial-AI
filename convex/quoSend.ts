@@ -16,6 +16,7 @@ import { recordEvent } from "./lib/events";
 import { recentMessages } from "./lib/quo/api";
 import { salesStepsBack } from "./lib/quo/route";
 import { MESSAGE_CHANGES } from "./lib/statuses";
+import { fateKnown } from "./messaging";
 
 const WINDOW_BEFORE_MS = 30_000;
 const WINDOW_AFTER_MS = 2 * 60_000;
@@ -108,6 +109,7 @@ export const settleReconciled = internalMutation({
     if (!MESSAGE_CHANGES.unconfirmed.includes(status)) return null;
     await ctx.db.patch(message._id, { status, providerMessageId: args.providerMessageId, problem: undefined, ...(args.delivered ? { deliveredAt: Date.now() } : {}) });
     await recordEvent(ctx, { companyId: message.companyId, type: "message.reconciled", actor: { kind: "system" }, subject: { table: "companies", id: message.companyId }, data: { messageId: message._id, status } });
+    await fateKnown(ctx, message._id);
     return null;
   },
 });
@@ -119,6 +121,7 @@ export const notSent = internalMutation({
     if (!message || message.status !== "unconfirmed") return null;
     await ctx.db.patch(message._id, { status: "not_sent", problem: "Checked with Quo: it has no record of this text, so it wasn't sent. It isn't sent again on its own; a person can send it if it's still needed." });
     await recordEvent(ctx, { companyId: message.companyId, type: "message.not_sent", actor: { kind: "system" }, subject: { table: "companies", id: message.companyId }, data: { messageId: message._id, reason: "reconciled_absent" } });
+    await fateKnown(ctx, message._id);
     return null;
   },
 });

@@ -96,7 +96,8 @@ export const plan = internalQuery({
       const location = property ? `${property.address.line1}, ${property.address.city}, ${property.address.region} ${property.address.postalCode}` : undefined;
       desired.push({ id: eventIdFor(args.companyId, target.externalId, job._id), summary: `${job.serviceType} for ${customer?.name ?? "a customer"}`, description: `Visit in Selestial. Change it in Selestial, not here: changes made here are flagged for review and not applied.\n\n${job.scope.slice(0, 1500)}`, location, startsAt: job.startsAt, endsAt: job.endsAt, timeZone: company.timezone, subjectId: job._id, subject: { table: "jobs", id: job._id } });
     }
-    const interviews = await ctx.db.query("interviews").withIndex("by_company_application", (q) => q.eq("companyId", args.companyId)).take(500);
+    // By the time they are at, like visits: a company's first 500 interviews ever used to be read, so later ones never reached the calendar.
+    const interviews = await ctx.db.query("interviews").withIndex("by_company_start", (q) => q.eq("companyId", args.companyId).gte("startsAt", now - 2 * DAY)).take(500);
     for (const interview of interviews) {
       if (interview.status !== "confirmed" || !interview.startsAt || !interview.endsAt || interview.endsAt < now - DAY) continue;
       desired.push({ id: eventIdFor(args.companyId, target.externalId, interview._id), summary: "Interview (Selestial)", description: `Interview scheduled in Selestial${interview.how ? `: ${interview.how}` : ""}. Change it in Selestial.`, startsAt: interview.startsAt, endsAt: interview.endsAt, timeZone: company.timezone, subjectId: interview._id, subject: { table: "interviews", id: interview._id } });
@@ -210,7 +211,7 @@ export const overBusy = companyQuery({
     const out: { what: "visit" | "interview"; id: string; startsAt: number; endsAt: number }[] = [];
     const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", now).lt("startsAt", to)).take(1000);
     for (const job of jobs) if (job.status !== "cancelled" && isBusy(busy, job)) out.push({ what: "visit", id: job._id, startsAt: job.startsAt, endsAt: job.endsAt });
-    const interviews = await ctx.db.query("interviews").withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId)).take(500);
+    const interviews = await ctx.db.query("interviews").withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", now - DAY).lte("startsAt", to)).take(500);
     for (const interview of interviews) {
       if (interview.status !== "confirmed" || !interview.startsAt || !interview.endsAt || interview.endsAt < now || interview.startsAt > to) continue;
       if (isBusy(busy, { startsAt: interview.startsAt, endsAt: interview.endsAt })) out.push({ what: "interview", id: interview._id, startsAt: interview.startsAt, endsAt: interview.endsAt });

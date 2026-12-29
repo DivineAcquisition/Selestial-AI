@@ -1,0 +1,70 @@
+# The browser suites CI does not run, started by hand (Actions › Browser journeys › Run workflow): the first trial and the
+# rest of the Owner's journeys, a customer booking and paying, and crowds on the booking pages. They take too long for every
+# pull request (docs/launch/release-checks.md, "Browser journeys"), and Release readiness lists them as not run.
+#
+# Everything is a stand-in inside the job: no secret is offered to it, nothing is deployed, and no paid service is called.
+# It is not a required check. Run it before a release that touches sign-up, setup, billing, booking or payments.
+name: Browser journeys
+
+on:
+  workflow_dispatch:
+    inputs:
+      stress:
+        description: "How hard to press the booking pages (1 is the usual crowd)"
+        type: choice
+        options: ["1", "2"]
+        default: "1"
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  suite:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Owner journeys
+            config: tests/journey/vitest.config.ts
+          - name: Customer booking
+            config: tests/booking/vitest.config.ts
+          - name: Booking under stress
+            config: tests/stress/vitest.config.ts
+    steps:
+      - name: This job must not be able to deploy
+        run: |
+          if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
+            echo "This workflow must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
+            exit 1
+          fi
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Install the browser
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install --with-deps chromium
+      - name: ${{ matrix.name }}
+        run: npx vitest run --config ${{ matrix.config }}
+        env:
+          STRESS: ${{ inputs.stress }}
+          JOURNEY_SHOTS: shots
+          BOOKING_SHOTS: shots
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ strategy.job-index }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14

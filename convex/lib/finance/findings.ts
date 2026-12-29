@@ -5,7 +5,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import { shortDate } from "./expenses";
-import { amountRequested, invoiceState } from "./invoiceState";
+import { amountRequested, disputeState, invoiceState } from "./invoiceState";
 
 export type FindingRecord =
   | { kind: "invoice"; id: Id<"invoices">; label: string; detail: string; amountCents: number }
@@ -39,6 +39,8 @@ export type FindingInput = {
   customerName: (id: Id<"customers">) => string;
   /** Completed visits with a price and no invoice that is not void. */
   uninvoicedJobs: { job: Doc<"jobs">; customer: string; label: string }[];
+  /** Invoices with a deposit paid whose visit is still ahead, or was cancelled (a task of its own says so, lib/booking/purchase.ts). Any other is ready for its balance. */
+  visitOf: ReadonlyMap<string, "ahead" | "cancelled" | "unread">;
   /** Card payments that failed or need checking, on invoices still open. */
   troubledPayments: Doc<"payments">[];
   stripe: { state: "not_available" | "not_connected" | "onboarding" | "active" | "restricted" | "disconnected"; problem: string | null };
@@ -76,7 +78,7 @@ export function findings(input: FindingInput): Finding[] {
   const out: Finding[] = [];
   const label = (invoice: Doc<"invoices">) => `${invoice.number ?? "Draft"} · ${input.customerName(invoice.customerId)}`;
 
-  const disputed = input.troubledPayments.filter((p) => p.dispute && p.dispute.status !== "won" && p.dispute.status !== "lost");
+  const disputed = input.troubledPayments.filter((p) => disputeState(p) === "open");
   if (disputed.length) {
     out.push({
       id: "disputes",
@@ -218,18 +220,34 @@ export function findings(input: FindingInput): Finding[] {
     });
   }
 
-  const readyForBalance = invoices.filter((invoice) => invoiceState(invoice, now) === "deposit_paid");
+  const depositIn = invoices.filter((invoice) => invoiceState(invoice, now) === "deposit_paid");
+  const readyForBalance = depositIn.filter((invoice) => !input.visitOf.has(invoice._id));
   if (readyForBalance.length) {
     out.push({
       id: "balance",
-      tone: "info",
+      tone: "warning",
       state: "needs_attention",
-      title: `${plural(readyForBalance.length, "deposit")} paid, balance not requested`,
-      noticed: `${money(readyForBalance.reduce((s, invoice) => s + invoice.totals.balanceCents, 0))} remains after the deposits on ${plural(readyForBalance.length, "invoice")}.`,
-      recommend: "Request the balance once the service is complete.",
+      title: `${plural(readyForBalance.length, "finished visit")} with the balance not requested`,
+      noticed: `${money(readyForBalance.reduce((s, invoice) => s + invoice.totals.balanceCents, 0))} is left after the deposits on ${plural(readyForBalance.length, "invoice")}. The customer isn't asked for it until you request it.`,
+      recommend: "Open the invoice and request the balance.",
       records: readyForBalance.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.balanceCents)} left`, amountCents: invoice.totals.balanceCents })),
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: readyForBalance.reduce((s, invoice) => s + invoice.totals.balanceCents, 0),
+    });
+  }
+
+  const ahead = depositIn.filter((invoice) => input.visitOf.get(invoice._id) === "ahead");
+  if (ahead.length) {
+    out.push({
+      id: "balance_ahead",
+      tone: "info",
+      state: "needs_attention",
+      title: ahead.length === 1 ? "1 deposit paid for a visit still ahead" : `${ahead.length} deposits paid for visits still ahead`,
+      noticed: `${money(ahead.reduce((s, invoice) => s + invoice.totals.balanceCents, 0))} will be left to collect.`,
+      recommend: "Nothing to do yet. Request the balance once the visit is finished.",
+      records: ahead.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.balanceCents)} left`, amountCents: invoice.totals.balanceCents })),
+      action: { label: "Open the invoice", kind: "open_invoice" },
+      totalCents: ahead.reduce((s, invoice) => s + invoice.totals.balanceCents, 0),
     });
   }
 

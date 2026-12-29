@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accepted, dispatchTestEnv, flush, PHONES, setup } from "../tests/dispatchHarness";
+import { accepted, dispatchTestEnv, flush, linkFor, PHONES, setup } from "../tests/dispatchHarness";
 import { HOUR, JOB_END, JOB_START, NOW, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { mockOutbox, resetMockProvider, setMockOutage } from "./lib/messaging/provider";
@@ -298,6 +298,44 @@ describe("Dispatch: a new ETA starts over", () => {
     expect(updates[0]!.openQuestion).not.toContain("11:30 AM");
     expect((await d.watch("12:39:59")).status).toBe("accepted");
     expect((await d.watch("12:40")).status).toBe("cancelled");
+  });
+
+  it("counts from when someone took the visit, when its window had already closed", async () => {
+    const d = await day();
+    await d.allow("dispatch.declare_no_show");
+    vi.setSystemTime(at("10:45"));
+    await d.t.mutation(api.links.cannotAttendJob, { token: d.jobToken, reason: "Car broke down" });
+    await flush(d.t);
+    vi.setSystemTime(at("10:50:20"));
+    await d.t.mutation(api.links.acceptOffer, { token: linkFor(PHONES.Rosa, "offer") });
+    await flush(d.t);
+    const rosa = async () => (await d.job(d.jobId)).assignments.find((row) => row.cleanerId === d.cleaners.Rosa)!;
+    const look = async (clock: string) => {
+      await d.watch(clock);
+      return rosa();
+    };
+    // She said yes a minute ago. She was asked where she is at once, and taken off as a no-show half an hour later.
+    expect((await look("10:51")).contact).toBeUndefined();
+    expect((await look("10:59")).contact).toBeUndefined();
+    expect((await look("11:00")).contact?.stage).toBe("contacted");
+    expect((await look("11:10")).contact?.stage).toBe("operator_alerted");
+    // The client has still been waiting since the window they were given.
+    expect((await d.tasks("needs_decision")).find((row) => row.title.startsWith("No check-in: Rosa"))?.openQuestion).toContain("The customer has been waiting since 10:30 AM.");
+    expect((await look("11:29:59")).status).toBe("accepted");
+    expect(await look("11:30")).toMatchObject({ status: "cancelled", endCause: "no_show" });
+  });
+
+  it("says what a wait is counted from, for a person who decides early", async () => {
+    const d = await day();
+    vi.setSystemTime(at("10:45"));
+    await d.t.mutation(api.links.cannotAttendJob, { token: d.jobToken, reason: "Car broke down" });
+    await flush(d.t);
+    vi.setSystemTime(at("10:50"));
+    await d.t.mutation(api.links.acceptOffer, { token: linkFor(PHONES.Rosa, "offer") });
+    await flush(d.t);
+    const id = (await d.job(d.jobId)).assignments.find((row) => row.cleanerId === d.cleaners.Rosa)!._id;
+    vi.setSystemTime(at("11:05"));
+    expect((await d.as.mutation(api.dispatchOps.confirmNoShow, { companyId: d.companyId, assignmentId: id })).notMet).toContain("40 minutes have not passed since they took the visit");
   });
 
   it("changes nothing when the same ETA is sent twice", async () => {

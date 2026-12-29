@@ -647,7 +647,8 @@ export const check = internalAction({
       // A call without a transcription may only be waiting for it, so "none found" stays unknown rather than unavailable.
       let transcripts: "available" | "unknown" = "unknown";
       for (const call of answered) {
-        if ((await api.transcription(found.locationId, call.id)).length) {
+        // One call's transcription answering with an error says nothing about the account: the messages were read just above.
+        if ((await api.transcription(found.locationId, call.id).catch(() => [])).length) {
           transcripts = "available";
           break;
         }

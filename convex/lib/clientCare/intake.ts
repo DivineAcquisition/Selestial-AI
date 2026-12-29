@@ -30,7 +30,7 @@ import { withholdAccess, type Intent, type Reading } from "./read";
 import { addEntry, CARE, cancelOpenSteps, isOpen, moveRequest, openRequest, openRequestsFor, recentRequestsFor, reopenRequest, type Request } from "./requests";
 import type { Authority, CareCategory } from "./schema";
 import { careSettings } from "./settings";
-import { advance, keepAsIs } from "./workflows";
+import { advance, couldAnswer, keepAsIs } from "./workflows";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -208,10 +208,15 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
   // "Please don't cancel my cleaning", with no such change under way: what is booked, from the record.
   const intents = reading.keeps?.declined && !changing.length && reading.intents.length === 0 ? [{ category: "appointment" as const, ask: { question: "when" as const, ...(reading.keeps.target ? { target: reading.keeps.target } : {}) }, words: message.text.slice(0, 300) }] : reading.intents;
 
-  // An answer to the question Care asked on this thread.
-  const asking = open.find((row) => row.pending && !withdrawn.has(row._id));
+  // An answer to a question Care asked on this thread: the one asked last that these words could answer. A message that
+  // raises something else answers only with what it says beside that ("Can you add the oven on Thursday?" takes no time
+  // offered for Thursday).
+  const answerTo = (row: Request) => (intents.length && !intents.some((intent) => intent.category === row.category) ? reading.beside : reading.answer);
+  const questions = open.filter((row) => row.pending && !withdrawn.has(row._id)).sort((a, b) => b.pending!.askedAt - a.pending!.askedAt);
+  const asking = questions.find((row) => { const said = answerTo(row); return said !== null && couldAnswer(row.pending!, said); }) ?? questions.find((row) => answerTo(row) !== null);
+  const said = asking ? answerTo(asking) : null;
   // "Sounds good" answers "does that work?" only: a price is confirmed with a yes.
-  const answers = reading.answer && (!reading.ack || asking?.pending?.kind === "choose_time");
+  const answers = said && (!reading.ack || asking?.pending?.kind === "choose_time");
   if (asking && answers && !touched.has(asking._id)) {
     const request = await received(asking, message.text);
     touched.set(request._id, { request, text: message.text, answer: true });
@@ -290,6 +295,6 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     }
     return `Recorded ${touched.size} ${touched.size === 1 ? "request" : "requests"} for a person: ${options.recordOnly}`;
   }
-  for (const { request, text, answer } of touched.values()) await advance(ctx, company, request._id, { text, answer: answer ? reading.answer : null });
+  for (const { request, text, answer } of touched.values()) await advance(ctx, company, request._id, { text, answer: answer ? said : null });
   return `${touched.size} ${touched.size === 1 ? "request" : "requests"} worked.`;
 }

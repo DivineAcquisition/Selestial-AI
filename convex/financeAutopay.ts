@@ -12,13 +12,19 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
-import { authorizationFor, collect, stop } from "./lib/finance/savedCard";
+import { askForRest, authorizationFor, collect, stop } from "./lib/finance/savedCard";
 
 const { ownerMutation } = areaBuilders("finance");
 
 export const run = internalMutation({
   args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => collect(ctx, args.invoiceId),
+});
+
+/** A visit was closed: what is left after its deposit is asked for, in a step of its own so closing the visit never waits on it. */
+export const afterVisit = internalMutation({
+  args: { jobId: v.id("jobs") },
+  handler: async (ctx, args) => askForRest(ctx, args.jobId),
 });
 
 /** A payment somebody left open for a while is closed at the provider, so the saved card is never charged beside it. */
@@ -29,14 +35,17 @@ export const closeOpen = internalMutation({
 
 /** Hourly: anything whose time came and whose own run was lost. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // One that can't be settled (its customer was merged into another) keeps its place, so the list is read to the end, a page at a time.
+  args: { cursor: v.optional(v.string()), before: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const before = args.before ?? Date.now() - 10 * 60_000;
     const due = await ctx.db
       .query("paymentAuthorizations")
-      .withIndex("by_collect", (q) => q.gt("collectAt", 0).lt("collectAt", Date.now() - 10 * 60_000))
-      .take(100);
-    for (const row of due) if (row.collectInvoiceId) await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId: row.collectInvoiceId });
-    return due.length;
+      .withIndex("by_collect", (q) => q.gt("collectAt", 0).lt("collectAt", before))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    if (!due.isDone) await ctx.scheduler.runAfter(0, internal.financeAutopay.sweep, { cursor: due.continueCursor, before });
+    for (const row of due.page) if (row.collectInvoiceId) await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId: row.collectInvoiceId });
+    return due.page.length;
   },
 });
 

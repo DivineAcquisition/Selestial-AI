@@ -12,8 +12,7 @@
  * A visit's clock time comes from `localInstant`, which keeps 9:00 AM at 9:00 AM across daylight-saving
  * changes.
  */
-import { localParts } from "../availability";
-import { startOfDate } from "../time";
+import { atLocalMinute, startOfDate } from "../time";
 import type { Schedule } from "../services/spec";
 
 export type Cadence =
@@ -225,13 +224,9 @@ export function cadenceFrom(cadence: Cadence, date: string): Cadence {
 export function localInstant(date: string, minuteOfDay: number, timezone: string): number {
   const day = dayNumber(date);
   if (day === null) throw new Error(`Not a date: ${date}`);
-  // The date's own day, east of UTC+12 too (platform review P3-051).
-  const midnight = startOfDate(date, timezone);
-  let at = midnight + minuteOfDay * 60_000;
-  // A clock change between midnight and the visit moves the wall clock; correct it once.
-  const actual = localParts(at, timezone);
-  if (actual.day === date && actual.minute !== minuteOfDay) at += (minuteOfDay - actual.minute) * 60_000;
-  return at;
+  // The date's own day, east of UTC+12 too (platform review P3-051), and the clock's own minute in it: on the night the clocks
+  // go forward, 11 PM is 22 hours after midnight, and a visit then was made for midnight.
+  return atLocalMinute(startOfDate(date, timezone), minuteOfDay, timezone);
 }
 
 export type PreviewVisit = { date: string; first: boolean; conflict: string | null };

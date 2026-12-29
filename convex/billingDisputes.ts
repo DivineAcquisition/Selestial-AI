@@ -34,6 +34,8 @@ export const received = internalAction({
     const state = billingState();
     if (!state.connected) return "ignored";
     const dispute = await getPlatformDispute(args.disputeId);
+    // Stripe not answering fails the delivery, so Stripe sends the event again: a dispute is never lost to a bad minute.
+    if (dispute.kind === "unavailable") throw new Error("Stripe could not be reached to read a dispute.");
     if (dispute.kind !== "ok") return "unreadable";
     const chargeId = idOf(dispute.data.charge);
     if (!chargeId) return "no_charge";

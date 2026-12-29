@@ -79,6 +79,21 @@ Provider behaviour (duplicates, out-of-order events, 429s, timeouts) is covered 
 the convex-test suite. That is not a provider sandbox: sandbox acceptance runs are listed under "Before the
 first pilot company".
 
+## Browser journeys
+
+Three browser suites cover what matters most to a new customer, and CI runs none of them: Release readiness lists them as not
+run. They use the app's own server functions with stand-ins for Stripe, Square, Autumn, texts and email.
+
+| Suite | Command | What it covers |
+|---|---|---|
+| Owner journeys | `npm run test:journeys` | First trial, setup, purchase, going live, two tabs, lost answers, phone sizes |
+| Customer booking | `npm run test:booking` | Booking and paying on the real website, plans, pairs, a finished visit |
+| Booking under stress | `npm run test:stress` | Crowds, random walks, bad connections. `STRESS=2` doubles it; `STRESS_SEED=…` repeats one walk |
+
+`npm run test:critical` runs the first two after the one-company journey on the server (`convex/reliabilityBusinessJourney.test.ts`),
+with none of the shell's own keys. On GitHub: Actions › **Browser journeys** › Run workflow. Run it before a release that touches
+sign-up, setup, billing, booking or payments. It is not a required check, so a green Release readiness says nothing about it.
+
 ## Not in CI yet
 
 - The signed-in browser runs (`tests/e2e/auth.mjs`, `cleaner-pages.mjs`, `applicant-pages.mjs`, `trust.mjs`).

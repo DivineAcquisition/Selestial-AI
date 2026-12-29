@@ -232,7 +232,8 @@ async function journey(seed: number) {
   }
   for (const refund of refunds) must(["succeeded", "failed", "canceled", "recorded"].includes(refund.status), `a refund is still ${refund.status} days later`);
   const live = jobs.filter((j) => j.status !== "cancelled");
-  for (const j of live) must(live.filter((o) => o.startsAt < j.endsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.requiredCrew ?? 1), 0) <= 3, `more visits than cleaners at ${new Date(j.startsAt).toISOString()}`);
+  // The most visits under way at once is always reached as one of them starts. Two that both touch a long visit may never meet.
+  for (const j of live) must(live.filter((o) => o.startsAt <= j.startsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.requiredCrew ?? 1), 0) <= 3, `more visits than cleaners at ${new Date(j.startsAt).toISOString()}`);
   if (wrong.length) throw new Error(`seed ${seed}:\n- ${[...new Set(wrong)].slice(0, 8).join("\n- ")}\nDid: ${did.join(" > ")}`);
   const count = (status: Doc<"bookingSessions">["status"]) => sessions.filter((s) => s.status === status).length;
   return { confirmed: count("confirmed"), attention: count("needs_attention"), plans: plans.length, pairs: sessions.filter((s) => s.status === "confirmed" && s.selection?.pairId).length, taken: intents.filter((pi) => pi.status === "succeeded").length, automatic: payments.filter((p) => p.automatic && p.status === "succeeded").length, credit: uses.filter((u) => u.status !== "released").length, refunds: refunds.length, over, late };

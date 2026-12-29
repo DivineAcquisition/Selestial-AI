@@ -15,6 +15,9 @@ Since December 23, 2026 a held message whose moment has passed closes as **not s
 | The Owner's pause, or a workflow on hold (a person was told these go when it ends) | 7 days |
 | Anything else | 3 days |
 
+The time counts from when the message was written, or, for one a person scheduled for later, from the time they chose. Until
+December 29, 2026 it counted from when it was written, so a follow-up scheduled more than three days ahead never went.
+
 Before this, nothing expired: the audit of December 22, 2026 found four texts held, the oldest for 11 days. On the first
 look after this ships, any that are past their time close unsent. **None of them is released.** A text to someone who
 said STOP is refused for that reason first, whatever its age.

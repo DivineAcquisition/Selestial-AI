@@ -141,24 +141,42 @@ export const sweep = internalMutation({
       .query("creditUses")
       .withIndex("by_status_until", (q) => q.eq("status", "reserved").lt("reservedUntil", now))
       .take(200);
-    for (const sessionId of new Set(kept.map((use) => use.sessionId))) {
-      const session = await ctx.db.get(sessionId);
-      if (session && (session.paymentState === "processing" || session.paymentState === "succeeded")) continue;
-      for (const use of kept) if (use.sessionId === sessionId) await ctx.db.patch(use._id, { status: "released", updatedAt: now });
-      // Left too long: it is taken again only when they come back and ask.
-      if (session?.verified) await ctx.db.patch(sessionId, { verified: { ...session.verified, use: false } });
-      if (session?.status === "active") await recalc(ctx, sessionId);
-    }
     const holds = await ctx.db
       .query("bookingHolds")
       .withIndex("by_status_expires", (q) => q.eq("status", "held").lt("expiresAt", now))
       .take(200);
-    for (const hold of holds) {
-      await ctx.db.patch(hold._id, { status: "expired", updatedAt: now });
-      const session = await ctx.db.get(hold.sessionId);
-      if (session?.status === "active") await recalc(ctx, session._id);
+    // Each booking lets go in a step that can fail by itself: one that can't be worked out again never keeps every other
+    // company's times held.
+    for (const sessionId of new Set([...kept, ...holds].map((row) => row.sessionId))) {
+      const step = { sessionId, useIds: kept.filter((use) => use.sessionId === sessionId).map((use) => use._id), holdIds: holds.filter((hold) => hold.sessionId === sessionId).map((hold) => hold._id), now };
+      try {
+        await ctx.runMutation(internal.bookingOps.letGo, step);
+      } catch {
+        await ctx.scheduler.runAfter(0, internal.bookingOps.letGo, step);
+      }
     }
     await markStale(ctx, now, null);
+  },
+});
+
+/** Lets go of what one booking kept past its time: the customer's credit first, then the times it held. */
+export const letGo = internalMutation({
+  args: { sessionId: v.id("bookingSessions"), useIds: v.array(v.id("creditUses")), holdIds: v.array(v.id("bookingHolds")), now: v.number() },
+  handler: async (ctx, args): Promise<void> => {
+    const { sessionId, now } = args;
+    const session = await ctx.db.get(sessionId);
+    if (args.useIds.length && session?.paymentState !== "processing" && session?.paymentState !== "succeeded") {
+      for (const useId of args.useIds) if ((await ctx.db.get(useId))?.status === "reserved") await ctx.db.patch(useId, { status: "released", updatedAt: now });
+      // Left too long: it is taken again only when they come back and ask.
+      if (session?.verified) await ctx.db.patch(sessionId, { verified: { ...session.verified, use: false } });
+      if (session?.status === "active") await recalc(ctx, sessionId);
+    }
+    for (const holdId of args.holdIds) {
+      const hold = await ctx.db.get(holdId);
+      if (hold?.status !== "held") continue;
+      await ctx.db.patch(holdId, { status: "expired", updatedAt: now });
+      if ((await ctx.db.get(sessionId))?.status === "active") await recalc(ctx, sessionId);
+    }
   },
 });
 

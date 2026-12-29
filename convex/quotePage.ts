@@ -20,7 +20,7 @@ import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { quiet } from "./lib/sales/quiet";
 import { agentStage, bump, load, setNext, setStage, SYSTEM } from "./lib/sales/agentOpportunity";
-import { dateIn, openTimes, pageState, quoteView } from "./lib/sales/agentQuotes";
+import { dateIn, openTimes, pageState, quoteTax, quoteView } from "./lib/sales/agentQuotes";
 import { withFact } from "./lib/sales/facts";
 import { lostReasonFrom } from "./lib/sales/interpret";
 import { enqueueRun } from "./lib/sales/runs";
@@ -62,7 +62,7 @@ export const view = salesLinkQuery({
       state,
       company: { name: profile.messaging.senderName ?? company.name, timezone: company.timezone, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null },
       customerName: customer?.name ?? "",
-      quote: quoteView(quote),
+      quote: { ...quoteView(quote), tax: await quoteTax(ctx, quote) },
       booking: booking ? { status: booking.status, startsAt: booking.slot.startsAt } : null,
       chosen: opportunity?.timing?.slot ?? null,
       needsAddress: !property,

@@ -5,6 +5,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { deleteStored } from "../uploads";
 import { mergeBrief, type BriefChange, type Piece } from "./brief";
 import type { DocumentStatus } from "./briefSchema";
 
@@ -131,7 +132,7 @@ export async function forgetFile(ctx: MutationCtx, doc: Doc<"applicantDocuments"
       .query("applicantDocuments")
       .withIndex("by_storage", (q) => q.eq("storageId", doc.storageId))
       .take(5);
-    if (others.every((row) => row._id === doc._id)) await ctx.storage.delete(doc.storageId);
+    if (others.every((row) => row._id === doc._id)) await deleteStored(ctx, doc.storageId);
   }
   const reading = await readingOf(ctx, doc._id);
   if (reading) await ctx.db.delete(reading._id);

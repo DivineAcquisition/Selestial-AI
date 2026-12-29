@@ -241,7 +241,9 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
       const approval = await doc(subject.id);
       ref = { kind: "approval", id: subject.id };
       const summary = approval ? `"${approval.summary}"` : "a proposal";
-      text = { requested: `proposed ${summary}`, approved: `approved ${summary}`, changed: `changed ${summary}`, skipped: `skipped ${summary}`, expired: `closed ${summary}: nobody decided in time`, carried_out: `carried out ${summary}`, not_carried_out: `could not carry out ${summary} because it was no longer valid` }[what] ?? null;
+      // Closed before its deadline, it was taken back because what it asked no longer applied. Only the deadline means nobody decided.
+      const expired = approval && event.at < approval.decideBy ? `closed ${summary}: it no longer applied` : `closed ${summary}: nobody decided in time`;
+      text = { requested: `proposed ${summary}`, approved: `approved ${summary}`, changed: `changed ${summary}`, skipped: `skipped ${summary}`, expired, carried_out: `carried out ${summary}`, not_carried_out: `could not carry out ${summary} because it was no longer valid` }[what] ?? null;
     } else if (subject.table === "cleaners" && event.type.startsWith("approval_rule.")) {
       const name = await cleanerName(subject.id);
       const customer = typeof data.customerId === "string" ? ((await doc(data.customerId as Id<"customers">))?.name ?? "a customer") : "a customer";

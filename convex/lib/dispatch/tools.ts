@@ -22,7 +22,8 @@ import { DISPATCH_RULES } from "./eligibility";
 import { jobAssignments } from "./facts";
 import { handOff } from "./handoffs";
 import { issueLink, liveLink } from "./links";
-import { exactWindow, offerProblem, placeOffer } from "./offers";
+import { respondByFor } from "./coverRule";
+import { exactWindow, lateCover, offerProblem, placeOffer } from "./offers";
 import { money } from "./pay";
 import { dispatchPolicy } from "./policy";
 import { forVisit } from "./residential";
@@ -161,8 +162,9 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
       const rules = await forVisit(ctx, company, job);
       const windowMinutes = backup ? dispatchPolicy(rules).backupOfferWindowMinutes : dispatchSettings(rules).offerWindowMinutes;
       const now = Date.now();
-      const respondBy = Math.min(now + windowMinutes * MINUTE, job.startsAt);
-      const request = { company, job, cleaner, respondBy, payCents: candidate.pay.payCents, rules: DISPATCH_RULES };
+      const afterStart = backup && lateCover(job, now);
+      const respondBy = respondByFor(now, windowMinutes, job, afterStart);
+      const request = { company, job, cleaner, respondBy, payCents: candidate.pay.payCents, rules: DISPATCH_RULES, afterStart };
       const problem = await offerProblem(ctx, request);
       if (problem) return refused(may.label, problem, { jobId: job._id });
       if (may.level === "propose") {
@@ -176,7 +178,7 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
           authorizes: `Dispatch will offer this visit to ${cleaner.name}: ${briefScope(job.scope)}. Their pay is ${money(candidate.pay.payCents)} (${candidate.pay.basis}). They get ${windowMinutes} minutes to answer.`,
           ifWaiting: "The visit stays without a cleaner.",
           proposal: { kind: "offer_assignment", jobId: job._id, cleanerId: cleaner._id, payCents: candidate.pay.payCents, respondWithinMinutes: windowMinutes },
-          decideBy: Math.min(job.startsAt, now + 24 * 60 * MINUTE),
+          decideBy: afterStart ? respondBy : Math.min(job.startsAt, now + 24 * 60 * MINUTE),
           about: { table: "jobs", id: job._id },
           taskId: task._id,
         });

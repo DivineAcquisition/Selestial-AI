@@ -26,7 +26,7 @@ import { byMember, recordEvent, type Actor } from "./lib/events";
 import { ACTIONS } from "./lib/permissionCatalog";
 import { isOwner } from "./lib/roles";
 import { markChecked } from "./lib/quality/checks";
-import { addEntry, closeCase, entriesOf, markSerious, maySee, maySeeStatements, moveCase, openCase, preserveJobEvidence } from "./lib/quality/cases";
+import { addEntry, closeCase, closeDecision, endUnsent, entriesOf, markSerious, maySee, maySeeStatements, moveCase, openCase, preserveJobEvidence } from "./lib/quality/cases";
 import { communicationSources } from "./lib/quality/comms/capabilities";
 import { correctionsOf, invalidateCorrections, proposeCorrection, syncCorrection, verifyCorrection } from "./lib/quality/corrections";
 import { assembleEvidence, type Viewer } from "./lib/quality/evidence";
@@ -350,6 +350,7 @@ export const withdrawRequest = managerMutation({
     const r = await owned(ctx, args.requestId);
     if (r.status === "answered" || r.status === "cancelled" || r.status === "revoked") return null;
     await ctx.db.patch(r._id, { status: "revoked", revokedAt: Date.now(), revokeReason: args.reason?.slice(0, 200) ?? "Withdrawn by a person.", updatedAt: Date.now() });
+    await closeDecision(ctx, r, "Withdrawn by a person.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_request.withdrawn", actor: member(ctx), subject: { table: "qualityRequests", id: r._id }, data: {} });
     return null;
   },
@@ -488,7 +489,8 @@ export const takeOver = companyMutation({
     if (row.heldBy) return null;
     await moveCase(ctx, row, { heldBy: { memberId: ctx.member._id, since: Date.now() }, ownerId: row.ownerId ?? ctx.member._id, doing: "A person is handling this case. Quality sends nothing until it is handed back." }, member(ctx));
     // The agent's own unsent requests stop: the person decides who is asked what.
-    for (const r of await ctx.db.query("qualityRequests").withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id)).take(40)) if ((r.status === "prepared" || r.status === "awaiting_approval") && r.createdBy.kind === "agent") await ctx.db.patch(r._id, { status: "cancelled", result: TAKEN_OVER, updatedAt: Date.now() });
+    const asked = await ctx.db.query("qualityRequests").withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id)).take(40);
+    await endUnsent(ctx, asked.filter((r) => r.createdBy.kind === "agent"), TAKEN_OVER);
     await addEntry(ctx, row, { kind: "note", text: "Taken over by a person. Quality prepares nothing more for anyone outside until it is handed back.", actor: member(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_case.taken_over", actor: member(ctx), subject: { table: "qualityCases", id: row._id }, data: {} });
     return null;

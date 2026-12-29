@@ -124,7 +124,7 @@ describe("billing allowances and purchase returns", () => {
   describe("coming back from a payment page", () => {
     it("builds the return address on the server, only into Selestial's own pages", () => {
       expect(purchaseReturnUrl("https://app.selestial.io", "recruiter_start", "abc123", "co456")).toBe("https://app.selestial.io/app/recruiter-start?billing=returned&purchase=abc123&checkout=returned&company=co456");
-      expect(purchaseReturnUrl("https://app.selestial.io", "billing", "abc123", "co456")).toBe("https://app.selestial.io/app/settings/billing?billing=returned&purchase=abc123");
+      expect(purchaseReturnUrl("https://app.selestial.io", "billing", "abc123", "co456")).toBe("https://app.selestial.io/app/settings/billing?billing=returned&purchase=abc123&company=co456");
       expect(purchaseReturnUrl("https://app.selestial.io", undefined, "abc123")).toBe("https://app.selestial.io/app/settings/billing?billing=returned&purchase=abc123");
       // A misconfigured origin never becomes a redirect target.
       expect(purchaseReturnUrl("javascript:alert(1)", "billing", "x")).toMatch(/^https:\/\/app\.selestial\.io\//);

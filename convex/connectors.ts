@@ -472,7 +472,7 @@ export const saveJobberConnection = internalMutation({
     if (credential && sealedAccess) await ctx.db.patch(credential._id, { sealedAccess, accessExpiresAt: args.accessExpiresAt });
     // Reconnecting the same account: the records already kept move to the new connection and stay in sync.
     const carried = before?.jobberAccountId === args.accountId && before.sync && !before.recordChoice ? before.sync : undefined;
-    await ctx.db.patch(saved.connectionId, { jobberAccountId: args.accountId, ...(carried ? { sync: { ...carried, state: "connected" as const, problem: undefined }, jobberSetup: before?.jobberSetup } : {}) });
+    await ctx.db.patch(saved.connectionId, { jobberAccountId: args.accountId, ...(carried ? { sync: { ...carried, state: !carried.initialDoneAt ? ("importing" as const) : carried.unread?.length ? ("partial" as const) : ("connected" as const), problem: undefined }, jobberSetup: before?.jobberSetup } : {}) });
     if (carried && before) {
       for (const kind of ["user", "client", "property", "request", "quote", "job", "visit", "invoice"] as const) {
         const rows = await ctx.db
@@ -481,7 +481,9 @@ export const saveJobberConnection = internalMutation({
           .take(4000);
         for (const row of rows) await ctx.db.patch(row._id, { connectionId: saved.connectionId });
       }
-      await ctx.scheduler.runAfter(0, internal.jobberSync.sweep, {});
+      // A first import the ended sign-in cut off starts again; otherwise the usual check picks up from the last one.
+      if (carried.initialDoneAt) await ctx.scheduler.runAfter(0, internal.jobberSync.sweep, {});
+      else await ctx.scheduler.runAfter(0, internal.jobberSync.resume, { connectionId: saved.connectionId });
     }
     return { ok: true };
   },
