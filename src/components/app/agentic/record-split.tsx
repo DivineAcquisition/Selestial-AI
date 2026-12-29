@@ -91,23 +91,53 @@ class RecordGuard extends Component<{ children: ReactNode; onClose: () => void }
 }
 
 /**
+ * For a record that takes the whole page on a phone: opening it starts at its top with focus in it, and closing it goes
+ * back to where the list was, on the row that opened it (`data-conversation`, or whatever the list put focus on).
+ */
+function usePhoneReturn(on: boolean, openId: string | null, aside: React.RefObject<HTMLElement | null>) {
+  const from = useRef<{ top: number; id: string | null }>({ top: 0, id: null });
+  useEffect(() => {
+    if (!on) return;
+    if (!openId) {
+      const note = () => (from.current.top = window.scrollY);
+      const { id, top } = from.current;
+      if (id) {
+        const row = document.querySelector<HTMLElement>(`[data-conversation="${CSS.escape(id)}"]`);
+        window.scrollTo({ top });
+        row?.focus({ preventScroll: true });
+        from.current.id = null;
+      }
+      window.addEventListener("scroll", note, { passive: true });
+      return () => window.removeEventListener("scroll", note);
+    }
+    from.current.id = openId;
+    const node = aside.current;
+    // Beside the list there is nothing to move: the list keeps its place and its focus.
+    if (!node || (node.previousElementSibling as HTMLElement | null)?.offsetParent !== null) return;
+    window.scrollTo({ top: 0 });
+    node.focus({ preventScroll: true });
+  }, [on, openId, aside]);
+}
+
+/**
  * The list, and beside it (or under it) the open record. `label` names the record for assistive
  * technology ("Client", "Visit"). `wide` gives the record more room than the list, for records with
  * their own columns, such as a case's evidence. The record is drawn in its own size container
  * (`@container/record`), so its layout follows the panel's width, not the window's.
  */
-export function RecordSplit({ openId, label, list, record, onClose, wide = false, back }: { openId: string | null; label: string; list: ReactNode; record: ReactNode; onClose: () => void; wide?: boolean; /** The list's name, for a record that takes the whole page and leads back to it, such as "Pipeline". */ back?: string }) {
+export function RecordSplit({ openId, label, list, record, onClose, wide = false, back, phoneBack }: { openId: string | null; label: string; list: ReactNode; record: ReactNode; onClose: () => void; wide?: boolean; /** The list's name, for a record that takes the whole page and leads back to it, such as "Pipeline". */ back?: string; /** The list's name, for a record that takes the whole page only where there is no room beside the list, such as a discussion on a phone. Closing it returns to the same place in the list. */ phoneBack?: string }) {
   const aside = useRef<HTMLElement>(null);
+  usePhoneReturn(Boolean(phoneBack), openId, aside);
   useEffect(() => {
     const node = aside.current;
-    if (!openId || !node || back) return;
+    if (!openId || !node || back || phoneBack) return;
     // Under the list (a narrow screen), bring the record into view; beside it, it already is.
     const { top } = node.getBoundingClientRect();
     if (top > window.innerHeight * 0.8 || top < 0) {
       const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       node.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
     }
-  }, [openId, back]);
+  }, [openId, back, phoneBack]);
   if (openId && back)
     return (
       <section aria-label={label} data-testid="record-panel" className="min-w-0">
@@ -126,12 +156,17 @@ export function RecordSplit({ openId, label, list, record, onClose, wide = false
     );
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId ? (wide ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)]") : "")}>
-      <div className="min-w-0">{list}</div>
+      <div className={cn("min-w-0", openId && phoneBack && "hidden @4xl/main:block")}>{list}</div>
       {openId ? (
-        <aside ref={aside} aria-label={label} data-testid="record-panel" className="min-w-0 scroll-mt-20 overflow-hidden rounded-2xl border border-border bg-background @4xl/main:sticky @4xl/main:top-20 @4xl/main:max-h-[calc(100dvh-6rem)] @4xl/main:overflow-y-auto">
+        <aside ref={aside} tabIndex={phoneBack ? -1 : undefined} aria-label={label} data-testid="record-panel" className={cn("min-w-0 scroll-mt-20 overflow-hidden rounded-2xl border border-border bg-background @4xl/main:sticky @4xl/main:top-20 @4xl/main:max-h-[calc(100dvh-6rem)] @4xl/main:overflow-y-auto", phoneBack && "outline-none")}>
           <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-background/95 px-3 py-1.5 backdrop-blur">
+            {phoneBack ? (
+              <button type="button" onClick={onClose} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-lg pr-2 text-sm font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 @4xl/main:hidden">
+                <ChevronLeft aria-hidden className="size-4" /> {phoneBack}
+              </button>
+            ) : null}
             <CopyRecordLink />
-            <Button size="xs" variant="ghost" onClick={onClose} aria-label={`Close the ${label.toLowerCase()}`}>
+            <Button size="xs" variant="ghost" onClick={onClose} aria-label={`Close the ${label.toLowerCase()}`} className={phoneBack ? "hidden @4xl/main:inline-flex" : undefined}>
               <X aria-hidden /> Close
             </Button>
           </div>

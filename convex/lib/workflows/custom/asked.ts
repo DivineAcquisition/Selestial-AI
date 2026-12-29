@@ -10,7 +10,7 @@ import type { Field } from "../../chat/fields";
 import { cleanDesign, MESSAGE_MODES, type MessageDesign } from "../messageDesign";
 import { actionOf, factOf, RECORD_TYPES, TRIGGERS, triggerOf, type ActionDef, type RecordKind } from "./catalog";
 import { presetInputs, startFrom, type Edit } from "./edit";
-import { CONTROLS, exitsOf, LIMITS, OPS, stepById, WAIT_UNITS, type Condition, type Definition, type Group, type Step, type Wait } from "./types";
+import { CONTROLS, exitsOf, LIMITS, OPS, stepById, WAIT_UNITS, type Condition, type Definition, type Group, type Step, type StepOf, type Wait } from "./types";
 
 export class AskProblem extends Error {}
 const wrong = (words: string): never => {
@@ -398,6 +398,13 @@ function flatCondition(row: Condition, record: RecordKind): FlatCondition {
 const flatGroup = (rows: Group, record: RecordKind) => ({ match: rows.match, conditions: rows.conditions.map((row) => flatCondition(row, record)) });
 const clockOf = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
+/** A step's settings as written. One the step was saved without is written as what it does, so reading it back never changes it. */
+function settingsOf(step: StepOf<"action">): { key: string; value: string }[] {
+  const saved = Object.entries(step.inputs ?? {}).map(([key, value]) => ({ key, value: String(value) }));
+  const silent = (actionOf(step.action)?.inputs ?? []).flatMap((input) => (input.type === "choice" && input.absent !== undefined && step.inputs?.[input.key] === undefined ? [{ key: input.key, value: input.absent }] : []));
+  return [...saved, ...silent];
+}
+
 /** The draft in the shape `steps`, `only` and `settings` take, so AI edits what it read. */
 export function askedFrom(def: Definition): Pick<Asked, "trigger" | "only" | "steps" | "settings"> {
   const record = triggerOf(def.trigger.key)?.record;
@@ -424,7 +431,7 @@ export function askedFrom(def: Definition): Pick<Asked, "trigger" | "only" | "st
         return {
           ...base,
           action: one.action,
-          ...(Object.keys(one.inputs ?? {}).length ? { settings: Object.entries(one.inputs!).map(([key, value]) => ({ key, value: String(value) })) } : {}),
+          ...(settingsOf(one).length ? { settings: settingsOf(one) } : {}),
           ...(one.message ? { message: one.message } : {}),
           control: one.control,
           ...(one.approvalOver ? { askAboveDollars: one.approvalOver.amountCents / 100 } : {}),

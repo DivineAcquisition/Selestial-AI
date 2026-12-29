@@ -69,6 +69,7 @@ import { connectorTables } from "./lib/connectors/schema";
 import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
 import { agentChatTables } from "./agents/chat/schema";
+import { collabTables } from "./agents/collab/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
@@ -1736,6 +1737,7 @@ export default defineSchema({
   ...highlevelTables,
   // The shared agent runtime: runs, steps, settings, daily usage and memory (convex/agents).
   ...agentRuntimeTables,
+  ...collabTables,
   // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
   ...workflowTables,
   ...customWorkflowTables,

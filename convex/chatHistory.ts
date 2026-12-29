@@ -75,7 +75,7 @@ async function agentRow(ctx: Ctx, thread: Doc<"agentThreads">): Promise<HistoryR
     .withIndex("by_company_agent_entity", (q) => q.eq("companyId", ctx.companyId).eq("agent", thread.agent).eq("entityKey", `${THREAD_PREFIX}${thread._id}`))
     .order("desc")
     .first();
-  const state = run?.status === "queued" || run?.status === "running" ? "working" : run?.status === "waiting_approval" ? "waiting" : run?.status === "failed" ? "failed" : run?.status === "stopped" ? "stopped" : null;
+  const state = run?.status === "queued" || run?.status === "running" ? "working" : run?.status === "waiting_approval" || run?.status === "waiting_reply" ? "waiting" : run?.status === "failed" ? "failed" : run?.status === "stopped" ? "stopped" : null;
   return { key: `agent:${thread._id}`, source: "agent", id: thread._id, recipient: thread.agent, name: AGENT_PROFILES[thread.agent].name, title: thread.title, lastAt: thread.lastAt, visibility: "private", actions: ["rename", "pin", "delete", "reply"], unread: await isUnread(ctx, thread), pinned: thread.pinnedAt !== undefined, shelf: "active", state };
 }
 

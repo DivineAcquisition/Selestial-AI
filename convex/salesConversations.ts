@@ -10,8 +10,8 @@ import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { withdrawRunProposals } from "./agents/runtime/approvals";
-import { finish } from "./agents/runtime/loop";
+import { withdrawRunProposals } from "./agents/runtime/withdraw";
+import { finish } from "./agents/runtime/finish";
 import { activeRun } from "./agents/runtime/runs";
 import { recipientsAt } from "./lib/compliance/recipients";
 import { companyMutation, companyQuery } from "./lib/builders";

@@ -28,6 +28,7 @@ const RUN: Run = {
   live: null,
   startedAt: 1_000,
   finishedAt: null,
+  collabId: null,
   steps: [
     step({ kind: "model", text: "I can't text customers directly.", asked: ["Finding quiet customers"] }),
     step({
