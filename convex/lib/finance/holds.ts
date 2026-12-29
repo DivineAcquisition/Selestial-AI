@@ -525,7 +525,7 @@ export async function refused(ctx: MutationCtx, hold: Hold, f: Facts, refusal: R
   const theirs = refusal !== "account" && refusal !== "invalid";
   await tellOffice(ctx, next, {
     title: `Card hold didn't go through: ${await about(ctx, hold, f)}`,
-    nextAction: `${problem}${when} ${theirs ? "The customer was asked to update their card. Send them the private card link again, or ask for the balance another way." : "Check the ${PROVIDER_NAME[hold.provider]} connection in Revenue."} The visit and its crew stay as they are until you decide.`,
+    nextAction: `${problem}${when} ${theirs ? "The customer was asked to update their card. Send them the private card link again, or ask for the balance another way." : `Check the ${PROVIDER_NAME[hold.provider]} connection in Revenue.`} The visit and its crew stay as they are until you decide.`,
     dueAt: hold.visitStartsAt - f.now < 24 * HOUR ? f.now + 30 * MINUTE : Math.min(f.now + 24 * HOUR, hold.visitStartsAt - 6 * HOUR),
     done: "A hold is placed, the balance is paid, or somebody decided the visit goes ahead without one.",
   });
@@ -639,7 +639,7 @@ export async function answered(ctx: MutationCtx, hold: Hold, operation: Doc<"hol
   if (operation) await ctx.db.patch(operation._id, { status: "done", intentId: answer.intentId, problem: wrong ?? undefined, updatedAt: now });
   if (wrong) {
     const next = await move(ctx, hold, "reconciliation_required", { operationId: undefined, problem: wrong, nextActionAt: now + HOUR }, { reason: wrong });
-    await tellOffice(ctx, next, { title: `A card hold needs checking in ${PROVIDER_NAME[hold.provider]}`, nextAction: `${wrong} Nothing is collected or placed for this visit until it is settled. Compare the payment in ${PROVIDER_NAME[hold.provider]} with this invoice before trying anything new.`, dueAt: now + HOUR, done: "The hold's state in Stripe is known and matches this visit." });
+    await tellOffice(ctx, next, { title: `A card hold needs checking in ${PROVIDER_NAME[hold.provider]}`, nextAction: `${wrong} Nothing is collected or placed for this visit until it is settled. Compare the payment in ${PROVIDER_NAME[hold.provider]} with this invoice before trying anything new.`, dueAt: now + HOUR, done: `The hold's state in ${PROVIDER_NAME[hold.provider]} is known and matches this visit.` });
     return;
   }
   const f = await factsOf(ctx, hold);
