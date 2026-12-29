@@ -47,7 +47,8 @@ export async function urgentCandidates(ctx: QueryCtx | MutationCtx, task: Doc<"t
     for (const application of rows) {
       const applicant = await ctx.db.get(application.applicantId);
       const need = application.needId ? await ctx.db.get(application.needId) : null;
-      if (!applicant || !need || applicant.doNotContact) continue;
+      // Someone on hold or the waitlist is waiting on a decision already made about them: an urgent gap doesn't override it.
+      if (!applicant || !need || applicant.doNotContact || application.hold || application.redactedAt) continue;
       const session = await ctx.db
         .query("formSessions")
         .withIndex("by_company_application", (q) => q.eq("companyId", task.companyId).eq("applicationId", application._id))
@@ -79,6 +80,7 @@ export async function urgentCandidates(ctx: QueryCtx | MutationCtx, task: Doc<"t
 /** Proposes contacting one existing applicant about an urgent need. A person approves every one. */
 export async function proposeUrgentOutreach(ctx: MutationCtx, task: Doc<"tasks">, application: Doc<"applications">): Promise<{ ok: boolean; detail: string }> {
   if (application.companyId !== task.companyId || !isActive(application)) return { ok: false, detail: "That application is not open." };
+  if (application.hold) return { ok: false, detail: `They are on ${application.hold.kind === "waitlist" ? "the waitlist" : "hold"}. Take them off it first.` };
   const applicant = await ctx.db.get(application.applicantId);
   const company = await ctx.db.get(task.companyId);
   if (!applicant || !company) return { ok: false, detail: "That application is not open." };
@@ -108,6 +110,7 @@ export async function sendUrgentOutreach(ctx: MutationCtx, applicationId: Id<"ap
   const company = application ? await ctx.db.get(application.companyId) : null;
   const need = application?.needId ? await ctx.db.get(application.needId) : null;
   if (!application || !applicant || !company || !need || !isActive(application)) return { ok: false, detail: "The application has ended." };
+  if (application.hold) return { ok: false, detail: "They were put on hold before this was approved. Nothing was sent." };
   const settings = recruiterSettings(company);
   const email = urgentOutreachEmail(partsFor(company, settings.fromName, applicant, need.title));
   const message = await queueApplicantMessage(ctx, { company, application, applicant, purpose: "urgent_outreach", channel: "email", subject: email.subject, body: email.body, dedupeKey: `urgent:${taskId}:${application._id}`, actor });

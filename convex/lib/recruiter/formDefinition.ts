@@ -25,7 +25,7 @@ export const FORM_VERSION = 1;
 
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
-export const FIELD_KINDS = ["text", "long_text", "email", "phone", "number", "yes_no", "choice", "multi", "date", "address", "file", "consent", "statement"] as const;
+export const FIELD_KINDS = ["text", "long_text", "email", "phone", "number", "yes_no", "choice", "multi", "date", "hours", "address", "file", "consent", "statement"] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 export const fieldKindValidator = literals(FIELD_KINDS);
 
@@ -39,13 +39,14 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   choice: "One choice",
   multi: "Several choices",
   date: "Date",
+  hours: "Days and hours",
   address: "Home address",
   file: "File upload",
   consent: "Agreement checkbox",
   statement: "Text only (no answer)",
 };
 
-/** Kinds a company can add as its own question. Email, phone and address are standard fields only. */
+/** Kinds a company can add as its own question. Email, phone, address and days with hours are standard fields only. */
 export const CUSTOM_KINDS: readonly FieldKind[] = ["text", "long_text", "number", "yes_no", "choice", "multi", "date", "file", "consent", "statement"];
 
 export const DISPLAYS = ["one_at_a_time", "sections"] as const;
@@ -90,7 +91,9 @@ export const BUILTINS: Record<string, Builtin> = {
   experienceYears: { name: "Years of experience", kind: "number", label: "Years of paid cleaning experience" },
   experienceSummary: { name: "Experience in their words", kind: "long_text", label: "Tell us about your relevant experience" },
   availableDays: { name: "Days available", kind: "multi", label: "Days you can usually work", options: WEEKDAYS, locked: ["wording"] },
+  availableHours: { name: "Days and hours", kind: "hours", label: "Which days and hours can you usually work?", help: "Add each day you can work, with the earliest you can start and the latest you must finish.", note: "The only question screening can check hours from. Days alone never say which hours." },
   hoursPerWeek: { name: "Hours per week", kind: "number", label: "Hours you want to work in a week" },
+  jobsPerWeek: { name: "Jobs per week", kind: "number", label: "How many jobs could you take in a usual week?" },
   earliestStart: { name: "Earliest start", kind: "text", label: "When could you start?" },
   serviceAreas: { name: "Areas they can work in", kind: "multi", label: "Areas you can work in", note: "The choices are the role's coverage areas. Shown only for a role that has them.", locked: ["wording"] },
   workAuthorized: { name: "Work authorization", kind: "yes_no", label: WORK_AUTHORIZED_WORDING, locked: ["wording"], note: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
@@ -268,7 +271,7 @@ function field(input: FormField, earlier: Map<string, FormField>): FormField {
     out.showIf = { fieldId: parent.id, equals: plain(input.showIf.equals, "A condition's answer", FORM_LIMITS.option, false) };
   }
   if (input.knockout) {
-    if (kind === "statement" || kind === "file" || kind === "address" || kind === "email" || kind === "phone") throw userError(`"${label}" can't end an application by its answer.`);
+    if (kind === "statement" || kind === "file" || kind === "address" || kind === "hours" || kind === "email" || kind === "phone") throw userError(`"${label}" can't end an application by its answer.`);
     const test = input.knockout.test;
     if (test.kind === "below" && kind !== "number") throw userError(`"${label}" can only use "less than" when it asks for a number.`);
     if (test.kind === "below" && (!Number.isFinite(test.value) || test.value < 0 || test.value > 10_000)) throw userError(`"${label}" needs a minimum from 0 to 10,000.`);

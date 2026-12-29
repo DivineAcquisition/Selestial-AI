@@ -22,6 +22,7 @@ import type { RequirementView } from "../cleaners/readiness";
 import type { Fact } from "./schema";
 import { DAY } from "./settings";
 import { beginOnboarding } from "./onboardingAccess";
+import { isLive, lookAgain, routeOf } from "./match/route";
 import { setPermission } from "../compliance/permissions";
 import { ONBOARDING_EMAIL_CONSENT } from "./consentWords";
 
@@ -74,11 +75,14 @@ export async function createHandoff(ctx: MutationCtx, application: Doc<"applicat
   }
 
   const dueAt = Date.now() + 3 * DAY;
+  // On the role's hiring path a new person's steps are theirs to finish, so nobody is asked to do anything yet. Someone
+  // who has worked here before is always a person's to confirm first, whatever the path.
+  const onPath = !returning && isLive(await routeOf(ctx, application._id));
   // The checklist is the company's onboarding template, the same list the Cleaners profile shows.
   const requirements = await handoffChecklist(ctx, company, offer.terms.engagement, cleanerId);
   const outstanding = requirements.filter((row) => row.status === "outstanding");
   const nextAction = `${restricted ? "This person has a rehire restriction on their record: decide before going on. " : returning ? "Confirm this returning worker's identity before sending their portal link. " : ""}Review onboarding for ${applicant.name ?? "the new hire"} and complete the company's steps: ${outstanding.map((row) => row.label.toLowerCase()).join(", ") || "every requirement is already met"}.`;
-  const taskId = await openTask(ctx, {
+  const taskId = onPath ? undefined : await openTask(ctx, {
     companyId: company._id,
     agent: "recruiter",
     title: `Onboard ${applicant.name ?? "the new hire"} (${offer.terms.role})`,
@@ -89,11 +93,11 @@ export async function createHandoff(ctx: MutationCtx, application: Doc<"applicat
     key: `recruiter.onboarding:${application._id}`,
     actor,
   });
-  await ctx.db.patch(taskId, { trigger: "The applicant accepted an approved offer.", escalation: "Until a person marks the worker ready, Dispatch offers them no work." });
-  await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: `${nextAction} They accepted the offer. They are not ready for work until you say so.`, dueAt, withPersonSince: Date.now() }, actor);
-  const handoffId = await ctx.db.insert("onboardingHandoffs", { companyId: company._id, applicationId: application._id, applicantId: applicant._id, needId: offer.needId, cleanerId, terms: offer.terms, information, requirements, responsibleId: owner._id, nextAction, dueAt, status: "open", taskId, createdAt: Date.now() });
+  if (taskId) await ctx.db.patch(taskId, { trigger: "The applicant accepted an approved offer.", escalation: "Until a person marks the worker ready, Dispatch offers them no work." });
+  if (taskId) await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: `${nextAction} They accepted the offer. They are not ready for work until you say so.`, dueAt, withPersonSince: Date.now() }, actor);
+  const handoffId = await ctx.db.insert("onboardingHandoffs", { companyId: company._id, applicationId: application._id, applicantId: applicant._id, needId: offer.needId, cleanerId, terms: offer.terms, information, requirements, responsibleId: owner._id, nextAction, dueAt, status: "open", ...(taskId ? { taskId } : {}), createdAt: Date.now() });
   await recordEvent(ctx, { companyId: company._id, type: "onboarding.handed_off", actor, subject: { table: "onboardingHandoffs", id: handoffId }, data: { applicationId: application._id, cleanerId } });
-  await setStage(ctx, application, "onboarding_handoff", actor, { nextAction: { what: nextAction, by: "owner", dueAt } });
+  await setStage(ctx, application, "onboarding_handoff", actor, { nextAction: onPath ? { what: "Finish their onboarding steps", by: "applicant", dueAt } : { what: nextAction, by: "owner", dueAt } });
   // A matching returning-worker record needs the office to confirm identity before granting access to
   // its previous history. Applicant-supplied contact details alone never reveal an existing portal.
   if (!returning) {
@@ -119,6 +123,7 @@ export async function recordRequirement(ctx: MutationCtx, handoff: Doc<"onboardi
   await ctx.db.patch(handoff._id, { requirements, nextAction: nextActionOf(requirements) });
   await recordEvent(ctx, { companyId: handoff.companyId, type: "onboarding.requirement_recorded", actor: { kind: "member", memberId: member._id }, subject: { table: "onboardingHandoffs", id: handoff._id }, data: { key, done } });
   await presentForApproval(ctx, { ...handoff, requirements }, { kind: "member", memberId: member._id });
+  await lookAgain(ctx, handoff.applicationId);
 }
 
 /**
@@ -129,21 +134,26 @@ export async function completeHandoff(ctx: MutationCtx, handoff: Doc<"onboarding
   if (handoff.status !== "open") throw userError("This handoff is closed.");
   const left = handoff.requirements.filter((row) => row.status === "outstanding");
   if (left.length > 0) throw userError(`Still outstanding: ${left.map((row) => row.label.toLowerCase()).join(", ")}.`);
-  await finishHandoff(ctx, handoff, member, false);
+  await finishHandoff(ctx, handoff, { kind: "member", member }, false);
 }
 
+/** Who found a worker ready: a person, or the Owner's standing permission for the role (lib/recruiter/match/policy.ts). The record always says which. */
+export type ReadyBy = { kind: "member"; member: Doc<"members"> } | { kind: "policy"; policy: Doc<"hiringPolicies"> };
+const actorOf = (by: ReadyBy): Actor => (by.kind === "member" ? { kind: "member", memberId: by.member._id } : { kind: "agent", agent: "recruiter" });
+const authorityOf = (by: ReadyBy): Record<string, string | number> => (by.kind === "member" ? {} : { authority: "standing", policyId: by.policy._id, policyVersion: by.policy.version });
+
 /** Only called after the caller's completion/readiness checks. Never marks outstanding items approved. */
-async function finishHandoff(ctx: MutationCtx, handoff: Doc<"onboardingHandoffs">, member: Doc<"members">, ready: boolean): Promise<void> {
-  const actor: Actor = { kind: "member", memberId: member._id };
-  const outcome = ready ? "The Owner approved every requirement needed before work. Payment and optional steps keep their own status." : "Every onboarding requirement was recorded as done.";
-  await ctx.db.patch(handoff._id, { status: "complete", nextAction: ready ? "Readiness approved. Review any remaining payment or optional steps on the cleaner's record." : "Mark the worker ready on their record when they can take work." });
+async function finishHandoff(ctx: MutationCtx, handoff: Doc<"onboardingHandoffs">, by: ReadyBy, ready: boolean): Promise<void> {
+  const actor = actorOf(by);
+  const outcome = !ready ? "Every onboarding requirement was recorded as done." : by.kind === "member" ? "The Owner approved every requirement needed before work. Payment and optional steps keep their own status." : "Every requirement needed before work was met, and the role's hiring path the Owner approved made them active. Payment and optional steps keep their own status.";
+  await ctx.db.patch(handoff._id, { status: "complete", ...(ready ? { readyBy: by.kind === "member" ? { kind: "member" as const, memberId: by.member._id } : { kind: "policy" as const, policyId: by.policy._id, version: by.policy.version } } : {}), nextAction: ready ? "Readiness approved. Review any remaining payment or optional steps on the cleaner's record." : "Mark the worker ready on their record when they can take work." });
   if (handoff.taskId) {
     const task = await ctx.db.get(handoff.taskId);
     if (task && task.status !== "done" && task.status !== "cancelled") await setTaskState(ctx, task, "done", { outcome, closedAt: Date.now() }, actor);
   }
-  await recordEvent(ctx, { companyId: handoff.companyId, type: "onboarding.completed", actor, subject: { table: "onboardingHandoffs", id: handoff._id }, data: { cleanerId: handoff.cleanerId } });
+  await recordEvent(ctx, { companyId: handoff.companyId, type: "onboarding.completed", actor, subject: { table: "onboardingHandoffs", id: handoff._id }, data: { cleanerId: handoff.cleanerId, ...authorityOf(by) } });
   const application = await ctx.db.get(handoff.applicationId);
-  if (application && application.stage === "onboarding_handoff") await closeApplication(ctx, application, "hired", actor, { by: member._id });
+  if (application && application.stage === "onboarding_handoff") await closeApplication(ctx, application, "hired", actor, by.kind === "member" ? { by: by.member._id } : {});
 }
 
 // ── Readiness: the checklist Recruiter shows, and the approval that hands the person to Dispatch ─────────
@@ -266,19 +276,31 @@ export async function approveReadiness(ctx: MutationCtx, handoff: Doc<"onboardin
   if (blocking.length > 0) throw userError(blocking[0]);
   if (cleaner.rehireRestriction && !options.acknowledgeRestriction) throw userError("This person has a rehire restriction on their record. Confirm you have decided to go ahead.");
   if (summary.stillNeeded.length > 0) throw userError(`Not ready yet. Still needed: ${summary.stillNeeded.join(", ")}.`);
-  const actor: Actor = { kind: "member", memberId: member._id };
-  if (handoff.status === "open") await finishHandoff(ctx, handoff, member, true);
+  await makeReady(ctx, { company, handoff, cleaner, summary, by: { kind: "member", member } });
+  return { changed: true, detail: `${cleaner.name} is approved as ready for work. Dispatch can now consider them for visits that match their availability, skills and service area. Payment and optional steps keep their own status.` };
+}
+
+/**
+ * The one change that makes a new worker active, whoever's authority it rests on: the handoff closes, the hiring record
+ * ends as hired, the engagement goes from onboarding to active, and the notice goes once. It is called only after the
+ * checks above, or the hiring path's own (lib/recruiter/match/route.ts), have passed in the same transaction, and it
+ * refuses to skip any of them for a permission that is not a person's.
+ */
+export async function makeReady(ctx: MutationCtx, input: { company: Doc<"companies">; handoff: Doc<"onboardingHandoffs">; cleaner: Doc<"cleaners">; summary: Awaited<ReturnType<typeof readinessSummary>>; by: ReadyBy }): Promise<void> {
+  const { company, handoff, cleaner, summary, by } = input;
+  if (by.kind === "policy" && (cleaner.status !== "onboarding" || handoff.status !== "open" || cleaner.rehireRestriction || !summary.canApprove || summary.decisions.length > 0)) throw userError("Not ready: a person has to look at this one.");
+  const actor = actorOf(by);
+  if (handoff.status === "open") await finishHandoff(ctx, handoff, by, true);
   if (cleaner.status === "onboarding") {
     await ctx.db.patch(cleaner._id, { status: "ready", statusChangedAt: Date.now(), updatedAt: Date.now() });
-    await recordEvent(ctx, { companyId: company._id, type: "cleaner.status_changed", actor, subject: { table: "cleaners", id: cleaner._id }, data: { from: "onboarding", to: "ready" } });
+    await recordEvent(ctx, { companyId: company._id, type: "cleaner.status_changed", actor, subject: { table: "cleaners", id: cleaner._id }, data: { from: "onboarding", to: "ready", ...authorityOf(by) } });
   }
   await recordEvent(ctx, {
     companyId: company._id,
     type: "onboarding.ready_approved",
     actor,
     subject: { table: "cleaners", id: cleaner._id },
-    data: { handoffId: handoff._id, applicationId: handoff.applicationId, confirmed: summary.items.filter((item) => item.confirmedBy).length, fromRecord: summary.items.filter((item) => item.fromRecord).length, restrictionAcknowledged: Boolean(cleaner.rehireRestriction) },
+    data: { handoffId: handoff._id, applicationId: handoff.applicationId, confirmed: summary.items.filter((item) => item.confirmedBy).length, fromRecord: summary.items.filter((item) => item.fromRecord).length, restrictionAcknowledged: Boolean(cleaner.rehireRestriction), ...authorityOf(by) },
   });
-  await notifyMembers(ctx, { companyId: company._id, event: "worker_ready", ref: cleaner._id, key: handoff._id, facts: { name: cleaner.name }, except: [member._id] });
-  return { changed: true, detail: `${cleaner.name} is approved as ready for work. Dispatch can now consider them for visits that match their availability, skills and service area. Payment and optional steps keep their own status.` };
+  await notifyMembers(ctx, { companyId: company._id, event: "worker_ready", ref: cleaner._id, key: handoff._id, facts: { name: cleaner.name, ...(by.kind === "policy" ? { automatic: true } : {}) }, ...(by.kind === "member" ? { except: [by.member._id] } : {}) });
 }

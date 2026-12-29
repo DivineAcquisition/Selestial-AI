@@ -2,13 +2,14 @@
 
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ArrowLeft } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +17,10 @@ import { money } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { cn } from "@/lib/utils";
+import { filterHref } from "../../../../../convex/lib/recruiter/match/link";
+import { RolePath } from "./role-path";
+import { RoleScreening } from "./role-screening";
 import { ProgressRing } from "./shared";
 import { NumberField } from "@/components/ui/fields";
 
@@ -33,6 +38,9 @@ export function HiringNeedsScreen({ embedded = false }: { embedded?: boolean } =
   const { companyId, role } = useCompany();
   const needs = useQuery(api.hiringNeeds.list, { companyId });
   const [creating, setCreating] = useState(false);
+  const params = useSearchParams();
+  const chosen = needs?.find((need) => need._id === params.get("role"));
+  if (needs && chosen) return <RoleDetail need={chosen} section={params.get("section") === "path" ? "path" : "screening"} />;
   if (!needs) {
     return (
       <>
@@ -81,6 +89,49 @@ export function HiringNeedsScreen({ embedded = false }: { embedded?: boolean } =
   );
 }
 
+const roleHref = (id: string, section: "screening" | "path") => `/app/agents/recruiter/hiring-setup?role=${id}&section=${section}#roles`;
+const SECTIONS = [
+  { id: "screening", label: "Screening" },
+  { id: "path", label: "Hiring path" },
+] as const;
+
+/** One role's screening and hiring path, in place of the list of roles, at an address of its own. */
+function RoleDetail({ need, section }: { need: Need; section: (typeof SECTIONS)[number]["id"] }) {
+  const id = need._id as Id<"hiringNeeds">;
+  return (
+    <section aria-label={need.title} className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button size="sm" variant="ghost" render={<Link href="/app/agents/recruiter/hiring-setup#roles" />}>
+          <ArrowLeft aria-hidden /> All roles
+        </Button>
+        <h2 className="font-heading text-xl tracking-tight text-strong">{need.title}</h2>
+        <span className="text-sm text-muted-foreground">{need.location} · {need.engagement === "employee" ? "Employee" : "Contractor"} · {need.openings} opening{need.openings === 1 ? "" : "s"}</span>
+      </div>
+      <nav aria-label="Parts of this role" className="flex gap-1 border-b border-border">
+        {SECTIONS.map((entry) => (
+          <Link key={entry.id} href={roleHref(id, entry.id)} scroll={false} aria-current={section === entry.id ? "page" : undefined} className={cn("-mb-px min-h-11 border-b-2 px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-brand-500", section === entry.id ? "border-brand-500 font-medium text-strong" : "border-transparent text-muted-foreground hover:text-strong")}>
+            {entry.label}
+          </Link>
+        ))}
+      </nav>
+      {section === "path" ? <RolePath key={id} needId={id} /> : <RoleScreening key={id} needId={id} />}
+    </section>
+  );
+}
+
+/** Which path the role is on, from the same record its own page, Recruiter's settings and chat read. */
+function PathLine({ need }: { need: Need }) {
+  const { companyId } = useCompany();
+  const view = useQuery(api.hiringPath.company, { companyId });
+  const row = view?.roles.find((entry) => entry.needId === need._id);
+  if (!view?.screening.on || !row) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      <span className="text-strong">{row.pathName}</span>{row.paused ? ", paused" : ""} · {row.screening ? "screened by your rules" : "no screening rules yet"}
+    </p>
+  );
+}
+
 function RoleCard({ need }: { need: Need }) {
   const { companyId, role } = useCompany();
   const setStatus = useMutation(api.hiringNeeds.setStatus);
@@ -125,11 +176,22 @@ function RoleCard({ need }: { need: Need }) {
           </Badge>
         ))}
       </div>
+      <PathLine need={need} />
       {role === "owner" && need.status !== "closed" ? <PayApproval need={need} /> : null}
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <Button size="xs" variant="outline" render={<Link href={`/app/agents/recruiter/applicants`} />}>
+        <Button size="xs" variant="outline" render={<Link href={filterHref({ needId: need._id as Id<"hiringNeeds">, open: true })} />}>
           Applicants
         </Button>
+        {need.status !== "closed" ? (
+          <>
+            <Button size="xs" variant="outline" render={<Link href={roleHref(need._id, "screening")} aria-label={`Screening for ${need.title}`} />}>
+              Screening
+            </Button>
+            <Button size="xs" variant="outline" render={<Link href={roleHref(need._id, "path")} aria-label={`Hiring path for ${need.title}`} />}>
+              Hiring path
+            </Button>
+          </>
+        ) : null}
         {role === "owner" && need.status !== "closed" ? <EditWithRecruiter needId={need._id as Id<"hiringNeeds">} /> : null}
         {role === "owner" ? (
           <Select value={need.status} onValueChange={(next) => void run(() => setStatus({ companyId, needId: need._id as Id<"hiringNeeds">, status: (next ?? "") as Need["status"] }))} options={[...(need.status === "draft" ? [{ value: "draft", label: "Draft" }] : []), { value: "open", label: need.status === "draft" ? "Open to applicants" : "Open" }, { value: "paused", label: "Paused" }, { value: "closed", label: "Closed" }]} className="h-8 w-auto" disabled={busy} aria-label="Status" searchable="auto" />

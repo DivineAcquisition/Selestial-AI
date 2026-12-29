@@ -52,6 +52,7 @@ import { PROSPECTOR_TOOLS } from "./prospectorTools";
 import { SALES_TOOLS } from "./salesTools";
 import { describeOpportunity, opportunityLink, PIPELINE_TOOLS } from "./pipelineTools";
 import { APPLICANT_LIST_TOOLS } from "./applicantListTools";
+import { SCREENING_TOOLS } from "./screeningTools";
 import { view } from "../sales/agentOpportunity";
 import { FINANCE_TOOLS } from "./financeTools";
 import { CLIENT_TOOLS } from "./clientTools";
@@ -1079,7 +1080,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...SCREENING_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 

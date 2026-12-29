@@ -35,3 +35,18 @@ What to look at besides the thresholds: `refused_by_limit` (how often a limit an
 backend's Convex dashboard during the run for function errors and write conflicts ("OCC" retries) on
 `rateLimits`. The `counters` scenario writes only rate-limit counters, which the cleanup job deletes after a
 week.
+
+## Applicants at volume
+
+`screening.load.ts` is separate and needs nothing but this repository: 10,000 applications for one company, then 10, 50 and
+100 people searching, opening, answering, holding and applying at once for ten minutes, while a second company works beside
+them. It runs the real server functions in memory, so it proves what stays right and what fits in one call. Its timings are
+the machine's, not a deployment's.
+
+```sh
+STRESS_OUT=numbers.json npx vitest run --config tests/load/vitest.config.ts
+# Everyone clicking without a pause, to find what breaks rather than how long it takes:
+STRESS_PAUSE=0 npx vitest run --config tests/load/vitest.config.ts
+# A short pass while changing it:
+STRESS_APPLICATIONS=1000 STRESS_MINUTES=0.2 npx vitest run --config tests/load/vitest.config.ts
+```

@@ -26,6 +26,7 @@ import { liveOffer, payWords, prepareOffer } from "./offers";
 import { applicationMessages, sendProblem } from "./outbox";
 import { latestScreening, requestInformation, runScreening } from "./screening";
 import { DAY, recruiterSettings } from "./settings";
+import { explained } from "./match/explain";
 import { partsFor } from "./words";
 
 export const TOOL_NAMES = [
@@ -171,7 +172,7 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
         screening = screeningId ? await ctx.db.get(screeningId) : screening;
       }
       if (!screening) return refused("read", "There is no submitted application to evaluate.", mine._id);
-      if (tool === "evaluate_configured_criteria") return read({ results: screening.results, missing: screening.missing, contradictions: screening.contradictions, recommendation: screening.recommendation }, mine._id);
+      if (tool === "evaluate_configured_criteria") return read({ results: screening.results, missing: screening.missing, contradictions: screening.contradictions, recommendation: screening.recommendation, match: await explained(ctx, (await ctx.db.get(mine._id))!) }, mine._id);
       const interview = (await ctx.db.query("interviews").withIndex("by_company_application", (q) => q.eq("companyId", company._id).eq("applicationId", mine._id)).order("desc").take(5)).find((row) => row.feedback);
       // A summary for a person to decide from. It recommends a next step and decides nothing.
       return read({ ...screening.summary, missing: screening.missing, recommendation: screening.recommendation, interview: interview?.feedback ? { attended: interview.feedback.attended, recommendation: interview.feedback.recommendation } : null, decidedBy: "a person" }, mine._id);

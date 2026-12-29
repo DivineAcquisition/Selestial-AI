@@ -324,7 +324,10 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   ],
   "dispatch.configure": [],
   "care.configure": [],
-  "recruiter.acknowledge_and_collect": [],
+  "recruiter.acknowledge_and_collect": [
+    "convex/hiringPath.test.ts",
+    "convex/screeningTools.test.ts"
+  ],
   "recruiter.decline_fixed_requirement": [
     "convex/controls.test.ts",
     "convex/objectives.test.ts",
@@ -336,7 +339,8 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/recruiterHiring.test.ts"
   ],
   "recruiter.close_applications": [
-    "convex/agents/recruiterRecords.test.ts"
+    "convex/agents/recruiterRecords.test.ts",
+    "convex/screeningTools.test.ts"
   ],
   "recruiter.send_invitation": [
     "convex/agentVoice.test.ts",
@@ -375,6 +379,12 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/objectives.test.ts",
     "convex/presenterRecruiter.test.ts",
     "convex/recruiterHiring.test.ts"
+  ],
+  "recruiter.send_standing_offer": [
+    "convex/hiringPath.test.ts"
+  ],
+  "recruiter.activate_worker": [
+    "convex/hiringPath.test.ts"
   ],
   "recruiter.onboarding_reminder": [
     "convex/cleanersOnboarding.test.ts",

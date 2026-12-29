@@ -1,0 +1,65 @@
+# Screening and hiring path: what came from Novara, and what was proved
+
+Companion to [15-screening-and-hiring-path.md](15-screening-and-hiring-path.md). Built from Selestial
+`dd7e91ff59cab5fd4782010c0859363ccbc697c4`, comparing `DivineAcquisition/novaracleaningui` at
+`311083412126995659e9251b1955683357e34b16` (read only; nothing was changed or copied from it as code). An earlier review of
+the same reference is [01-reference-review.md](01-reference-review.md).
+
+## Compared with Novara
+
+Paths on the left are in the Novara repository at that commit.
+
+| Novara | What it does | Here |
+| --- | --- | --- |
+| `src/lib/contractor-intake/decide.ts:82` `decideApplication` | One function in code decides pass, not a fit, waitlist or needs review from the answers | **Retained**: rules in code, no model. **Adapted**: the rules are each company's, versioned and approved; anything unmet goes to a person |
+| `decide.ts` `not_a_fit`, `countsAsRejection`, `reapplyOn` | Rejects at once and sets a date to apply again | **Excluded**: nobody is turned down on this path, and no reapply lockout |
+| `decide.ts` `REQUIREMENTS`: age, smartphone, vehicle, own kit, 1099 terms, background-check consent | Fixed for one company | **Excluded**. Who supplies equipment is shown, never scored |
+| `decide.ts` `daysAvailable < minDaysAvailable`, `jobsPerWeek < minJobsPerWeek` | Counts days and jobs | **Adapted**: named days with hours, every day or any or at least so many, overnight, and jobs a week. Days never stand in for hours |
+| `decide.ts` `zipInServiceArea` → waitlist | Postal code decides the area | **Adapted**: areas the applicant agrees to cover. Where they live is never read. The waitlist is a person's choice with permission to get back in touch |
+| `src/lib/phone-screening.ts` sections, scripts, `BEFORE_YOU_DIAL` | A full script for each call | **Adapted**: only what is still open is asked, in the Owner's approved wording |
+| `phone-screening.ts:358` `breakage_answer`, `breakage_rating` | "Say you accidentally break something", rated 1 to 5 | **Retained**: the question and what to listen for. **Excluded**: the 1 to 5 rating. The caller ticks actions and says how it went |
+| `phone-screening.ts` `AGE_GATE_KEY`, `TRAVEL_GATE_KEY`, non-solicitation read aloud | Gates and a legal notice on the call | **Excluded** |
+| `src/components/admin/ApplicantsPipeline.tsx:96` `hold_pending`, `hold_follow_up_at` | A hold names what is pending and a day | **Retained**, with a reason, a person, and exclusion from reminders and staffing messages |
+| `ApplicantsPipeline.tsx:321` `.limit(500)`, then filtered in the browser | Anyone past 500 can't be found | **Replaced**: filtered and ordered on the server over everyone, with exact counts |
+| `src/lib/urgent-hire.ts:7` | "Background check is deliberately NOT required on this path" | **Excluded**: the fast path skips the interview and no onboarding check |
+| `src/app/api/talent/actions/route.ts:517` `activate` | Activates once the agreement is signed and payouts are set | **Adapted**: every check the company's own onboarding needs before work, read again in the same change |
+| `src/lib/hiring/application.ts:19` street address, licence, photo ID at application | Collected from every applicant | **Excluded** |
+| Airtable and Supabase storage, fixed areas and pay | | **Excluded** |
+
+## Overlap with open work
+
+Neither was merged, copied or depended on. Checked on December 29, 2026.
+
+- **#569** (draft, `bf76b8bc`, on `dd7e91f`, 273 files) changes many of the same Recruiter files, among them
+  `applications.ts`, `applicantPages.ts`, `lib/recruiter/{offers,invitations,findings,outbox,retention,schema,tools}.ts`
+  and both Recruiter tool files. Whichever lands second needs a careful merge there and a rerun of every suite below.
+- **#571** (draft, `66303349`, 160 files) touches `lib/chat/tools.ts`, the agent runtime's approvals, `crons.ts`,
+  `schema.ts` and `lib/recruiter/retention.ts`. Smaller, mostly additive on both sides.
+
+## Proof
+
+Synthetic companies and applicants, in-memory email and texts, no model, no payment, no deployment. The commands had no
+backend keys and no route off the machine.
+
+| Question | Where |
+| --- | --- |
+| Every worked example, 79.6 against 80, day and hour edges, overnight, the end of the week, clock changes, wording that is refused | `convex/lib/recruiter/match/evaluate.test.ts` |
+| Drafting, stale approval, copies of shared forms, clarification, conflict, override, earlier applications, 50 submits, 20 approvals, two windows, late saves, another company | `convex/screeningRules.test.ts` |
+| 201, 501 and 2,501 applicants against answers worked out by hand, steady pages while people apply, bulk actions, rebuild and repair, removed details | `convex/applicantSearch.test.ts` |
+| Calls, holds, waitlist, looking again, the daily note, who sees a caller's words | `convex/phoneScreens.test.ts` |
+| Both no-interview paths end to end, 100 qualified for one opening with a person's offer at the same moment, 20 acceptances, freed openings, every way to turn it off, lost checks, unknown delivery, no email | `convex/hiringPath.test.ts` |
+| Each sentence in the brief, through the tools the chats are given | `convex/screeningTools.test.ts` |
+| Set up on a computer, applied to on a phone, found, asked, called and held; phone to active cleaner with no click at the company; hundreds on a phone | `tests/journey/screening.journey.ts` |
+| 10,000 applications, then 10, 50 and 100 people working for ten minutes | `tests/load/screening.load.ts` |
+
+### What this doesn't prove
+
+- **A real Convex deployment.** The functions run in `convex-test`, one process, with Convex's read and write limits
+  enforced. It runs one change at a time, so conflicts between changes on several servers, the scheduler surviving a crash,
+  index speed and real latency are not exercised. Timings from the load run are this machine's. The backend image CI uses
+  was not reachable where this was built.
+- **Real delivery**: Resend, Gmail and texting. A "sent" here is the stand-in's.
+- **Clerk sign-in and the Next.js server.** The browser journeys run the real pages and components without them.
+- **A model.** Each chat test makes the call the tool's description asks for. Whether a model picks it from an owner's
+  sentence needs a live evaluation.
+- **That any set of rules is valid, fair or lawful as a hiring test.** Passing tests say the code does what it says.

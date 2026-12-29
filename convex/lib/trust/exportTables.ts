@@ -176,6 +176,16 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "applicantBriefs", index: "by_company_application" },
   { table: "applicantBriefChanges", index: "by_company_application_at" },
   { table: "screenings", index: "by_company_application" },
+  // Screening by approved rules and the hiring path (convex/lib/recruiter/match/schema.ts).
+  { table: "screeningRubrics", index: "by_company_need" },
+  { table: "screeningRubricVersions", index: "by_company_need_version" },
+  { table: "matchEvaluations", index: "by_company_application" },
+  { table: "matchEvidence", index: "by_company_application" },
+  { table: "matchBackfills", index: "by_company_need" },
+  { table: "applicantViews", index: "by_company" },
+  { table: "hiringPolicies", index: "by_company_need_version" },
+  { table: "hiringRoutes", index: "by_company_state" },
+  { table: "phoneScreens", index: "by_company_application" },
   { table: "hiringDecisions", index: "by_company_application" },
   { table: "interviewSlots", index: "by_company_start" },
   { table: "interviews", index: "by_company_application" },
@@ -568,6 +578,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  applicationSearch: "A copy of applications kept only to search them, rebuilt from the records that are exported.",
+  applicationSearchState: "How far that search copy has been built.",
   customWorkflowWatches: "An internal index of which records a workflow run is listening to. The runs and their steps are in the file.",
   inboxPresence: "Who has an Inbox conversation open this minute. It lapses on its own within a minute and says nothing once it has.",
   partnerReferrals: "Selestial Partners: which partner referred the company. Selestial's commission record about a third party (the partner), not the company's own data.",
