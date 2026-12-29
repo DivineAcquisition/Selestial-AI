@@ -1277,7 +1277,7 @@ export const settleWaiting = internalMutation({
     await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "lost" } });
     if (late > LONG_AGO) return "not_sent";
     await afterNotSent(ctx, message, NEVER_WENT);
-    if (message.purpose === "hiring_offer") await lookAgain(ctx, message.applicationId);
+    if (message.purpose === "hiring_offer" && message.applicationId) await lookAgain(ctx, message.applicationId);
     await onNotice(ctx, message._id);
     return "not_sent";
   },
