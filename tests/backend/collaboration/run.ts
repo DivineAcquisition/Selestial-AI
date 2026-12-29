@@ -120,13 +120,13 @@ async function company(index: number, options: { agents?: string[]; workflows?: 
 }
 type Company = Awaited<ReturnType<typeof company>>;
 
-/** Times someone had to answer again, on the card. */
+/** Times someone saw a failure and tried again, as the screen offers. */
 let again = 0;
 
 // ── One person's request, from asking to the answer ──────────────────────────────────────────────
 
 type Thread = { messages: { role: string; text?: string; collabId?: string | null; run?: { status: string; result?: string | null; collabId?: string | null } | null }[] };
-type Asked = { company: Company; threadId: string; customerId: string; plan: "wait" | "cancel" | "pause" | "twice"; startedAt: number; answeredAt?: number; saw?: string };
+type Asked = { company: Company; threadId: string; customerId: string; plan: "wait" | "cancel" | "pause" | "twice"; startedAt: number; answeredAt?: number; saw?: string; text: string };
 
 async function customer(c: Company, n: number) {
   const customerId = await c.owner.mutation<string>("customers:create", { companyId: c.companyId, name: `Client ${c.index}-${n}`, kind: "home" });
@@ -147,7 +147,7 @@ async function ask(c: Company, n: number, plan: Asked["plan"]): Promise<Asked> {
   const { companyId } = c;
   const text = `${OWNER_ASKS}\n\nIt is for customers:${customerId}, at properties:${propertyId}.`;
   const sent = await c.owner.mutation<{ threadId: string }>("agentChat:send", { companyId, agent: "sales", text, clientKey: `ask-${run}-${c.index}-${n}` });
-  return { company: c, threadId: sent.threadId, customerId, plan, startedAt: Date.now() };
+  return { company: c, threadId: sent.threadId, customerId, plan, startedAt: Date.now(), text };
 }
 
 /** Answers the one question, does what this person does on the way, and waits for the end. */
@@ -155,6 +155,7 @@ async function follow(one: Asked, within: number): Promise<Asked> {
   const { owner, companyId } = one.company;
   let answered = false;
   let acted = false;
+  let resent = 0;
   while (Date.now() - one.startedAt < within) {
     const conversation = await conversationOf(one);
     if (!answered && conversation?.status === "needs_you") {
@@ -179,8 +180,16 @@ async function follow(one: Asked, within: number): Promise<Asked> {
       await owner.mutation("agentCollabWork:pause", { companyId, conversationId: conversation.id, paused: false }).catch(() => undefined);
     }
     const shown = await thread(one);
+    const latest = shown.messages.filter((row) => row.role === "user").at(-1)?.run?.status ?? "";
+    // Their request failed before anyone was asked, and the chat says so: they send it again.
+    if (!conversation && latest === "failed" && resent < 6) {
+      resent++;
+      again++;
+      await sleep(10_000);
+      await owner.mutation("agentChat:send", { companyId, agent: "sales", threadId: one.threadId, text: one.text, clientKey: `resend-${resent}-${one.threadId}` }).catch(() => undefined);
+    }
     // Their answer was lost with the run that carried it (the model was down): they see that, and answer on the question's own card.
-    if (answered && conversation?.status === "needs_you" && ["failed", "stopped"].includes(shown.messages.filter((row) => row.role === "user").at(-1)?.run?.status ?? "")) {
+    if (answered && conversation?.status === "needs_you" && ["failed", "stopped"].includes(latest)) {
       const open = await sharedOf(one);
       const [question] = open?.waiting ?? [];
       if (open && question) {
@@ -280,7 +289,7 @@ async function settled(companies: Company[], asked: Asked[], within: number): Pr
 const percentile = (rows: number[], p: number) => rows.toSorted((a, b) => a - b)[Math.min(rows.length - 1, Math.floor((rows.length * p) / 100))] ?? 0;
 function speed(asked: Asked[]) {
   const took = asked.filter((one) => one.saw).map((one) => one.answeredAt! - one.startedAt);
-  if (took.length) console.log(`     answers: half within ${(percentile(took, 50) / 1000).toFixed(1)} s, 95 in 100 within ${(percentile(took, 95) / 1000).toFixed(1)} s, slowest ${(Math.max(...took) / 1000).toFixed(1)} s; model calls ${outside.model.calls}, failed ${outside.model.failed}, at once ${outside.model.most}${again ? `; ${again} answered again on the card` : ""}`);
+  if (took.length) console.log(`     answers: half within ${(percentile(took, 50) / 1000).toFixed(1)} s, 95 in 100 within ${(percentile(took, 95) / 1000).toFixed(1)} s, slowest ${(Math.max(...took) / 1000).toFixed(1)} s; model calls ${outside.model.calls}, failed ${outside.model.failed}, at once ${outside.model.most}${again ? `; ${again} times someone saw a failure and tried again` : ""}`);
 }
 
 // ── The phases ───────────────────────────────────────────────────────────────────────────────────
@@ -431,7 +440,7 @@ async function live() {
     const { customerId, propertyId } = await customer(c, n);
     const text = way === "direct" ? OWNER_ASKS : `Ask Dispatch about this and tell me what they find. ${OWNER_ASKS}`;
     const sent = await c.owner.mutation<{ threadId: string }>("agentChat:send", { companyId: c.companyId, agent: "sales", text, records: [{ table: "customers", id: customerId }, { table: "properties", id: propertyId }], clientKey: `live-${run}-${c.index}-${n}` });
-    return { company: c, threadId: sent.threadId, customerId, plan: "wait" as const, startedAt: Date.now(), way };
+    return { company: c, threadId: sent.threadId, customerId, plan: "wait" as const, startedAt: Date.now(), way, text };
   })));
   const told: Record<string, unknown>[] = [];
   await Promise.all(asked.map(async (one) => {

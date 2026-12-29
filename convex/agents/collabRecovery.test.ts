@@ -440,6 +440,52 @@ describe("work handed over", () => {
   }, LONG);
 });
 
+describe("a model that writes nothing", () => {
+  const silent = { text: "" };
+  // Seen on a real backend: an empty reply ended the work as done, and the person's answer was the word "Finished."
+  it("is asked once more, and its words are the answer", async () => {
+    const s = await world();
+    await team(s);
+    let empty = 1;
+    capacityScene(s, { sales: (shown) => (goalOf(shown).includes("was waiting for") && empty-- > 0 ? silent : undefined) });
+    const { threadId } = await s.chat(OWNER_ASKS);
+    await soon(s.t);
+    await s.chat(OWNER_ANSWERS, "sales", threadId);
+    await soon(s.t);
+    const answers = await s.answers(threadId);
+    expect(answers).not.toContain("Finished.");
+    expect(answers.filter((text) => text.includes("stronger option"))).toHaveLength(1);
+    expect((await s.conversations()).map((row) => row.status)).toEqual(["resolved"]);
+  }, LONG);
+
+  it("has failed when it stays silent, so the answer is delivered again and nothing is charged for the silence", async () => {
+    const s = await world();
+    await team(s);
+    let empty = 2;
+    capacityScene(s, { sales: (shown) => (goalOf(shown).includes("was waiting for") && empty-- > 0 ? silent : undefined) });
+    const { threadId } = await s.chat(OWNER_ASKS);
+    await soon(s.t);
+    await s.chat(OWNER_ANSWERS, "sales", threadId);
+    await soon(s.t, 10 * MINUTE);
+    const replies = (await s.runs()).filter((run) => run.trigger.name === "agent.reply");
+    expect(replies.map((run) => [run.status, run.error ?? null])).toEqual([["failed", "The model gave no answer."], ["done", null]]);
+    expect((await s.answers(threadId)).filter((text) => text.includes("stronger option"))).toHaveLength(1);
+    expect((await s.conversations())[0].outcome).toContain("stronger option");
+  }, LONG);
+
+  it("may say nothing after it asked: that run is waiting, and says so", async () => {
+    const s = await world();
+    await team(s);
+    capacityScene(s, { sales: (shown) => (!goalOf(shown).includes("was waiting for") && !goalOf(shown).includes("can't answer") && calledBefore(shown, "ask_agent") ? silent : undefined) });
+    const { threadId } = await s.chat(OWNER_ASKS);
+    await until(s.t, async () => (await s.runs()).some((run) => run.agent === "sales" && run.status === "waiting_reply"));
+    const first = (await s.runs()).find((run) => run.agent === "sales")!;
+    expect(first.result).toBe("Asked. This goes on here when the answer comes.");
+    expect(first.turns).toBe(2);
+    expect(threadId).toBeTruthy();
+  }, LONG);
+});
+
 describe("a delivery the backend turned away", () => {
   // Seen on a real backend with forty requests at once: the step ran out of time, and people waited for the five-minute sweep.
   it("is brought again within half a minute, without the sweep, and said once", async () => {
