@@ -156,7 +156,7 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
     .query("teamPayments")
     .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", range.from - 62 * DAY))
     .take(1000);
-  const paidInPeriod = paid.filter((p) => (p.paidAt ?? p.createdAt) >= range.from && (p.paidAt ?? p.createdAt) <= range.to);
+  const paidInPeriod = paid.filter((p) => p.provider?.state !== "returned" && (p.paidAt ?? p.createdAt) >= range.from && (p.paidAt ?? p.createdAt) <= range.to);
   const cleaners = new Map<string, Doc<"cleaners"> | null>();
   const cleanerRow = async (id: Id<"cleaners">) => {
     if (!cleaners.has(id)) cleaners.set(id, await ctx.db.get(id));
@@ -476,6 +476,13 @@ const EVENT_WORDS: Record<string, string> = {
   "team_payment.started": "Team payment started",
   "team_payment.paid": "Team payment recorded as paid",
   "team_payment.canceled": "Team payment canceled",
+  "team_payment.failed": "Team payment not sent",
+  "team_payment.returned": "Team payment came back",
+  "team_payment.ach_requested": "Bank transfer requested from Stripe",
+  "team_payment.ach_checked": "Bank transfer status updated",
+  "team_payment.ach_link_requested": "Asked Selestial to match a Stripe payout",
+  "team_payment.ach_stop_requested": "Asked Stripe to stop a failed transfer",
+  "team_payment.ach_released": "Transfer with no answer released after Stripe confirmed it",
   "tip.received": "Tip received on the pay page",
   "tip.recorded": "Tip recorded",
   "expense.recorded": "Expense recorded",

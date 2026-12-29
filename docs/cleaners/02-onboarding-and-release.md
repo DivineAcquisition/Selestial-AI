@@ -71,6 +71,10 @@ Writes and when they take effect:
 
 ### The processor (Stripe), and why live sending is off
 
+> Since December 28, 2026 a company can also fund ACH from its **own** Stripe Global Payouts account, off by default:
+> [docs/finance/company-ach.md](../finance/company-ach.md). What follows is why the Connect account that takes customer
+> payments still can't pay anyone.
+
 Traced in `convex/lib/finance/stripe.ts`: customer payments are **direct charges on the company's own connected
 account** (`Stripe-Account` header; the company is merchant of record and holds the funds). In Stripe Connect,
 transfers move money from the **platform's** balance to a connected account; one connected account cannot
