@@ -149,7 +149,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -172,7 +173,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -195,7 +197,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -218,7 +221,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -241,7 +245,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -565,7 +570,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -654,7 +660,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -690,7 +697,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -726,7 +734,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -815,7 +824,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -1709,7 +1719,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -1798,7 +1809,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -1834,7 +1846,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -1870,7 +1883,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -1959,7 +1973,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -2857,7 +2872,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -2946,7 +2962,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -2982,7 +2999,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -3018,7 +3036,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -3107,7 +3126,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -4012,7 +4032,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -4101,7 +4122,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -4137,7 +4159,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -4173,7 +4196,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -4262,7 +4286,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -5623,7 +5648,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -5892,7 +5918,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -5952,7 +5979,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -6012,7 +6040,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -6307,7 +6336,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -9021,7 +9051,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 118000
+     "startedCents": 118000,
+     "startedPeople": 4
     }
    },
    "approved": {
@@ -9110,7 +9141,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 118000
+     "startedCents": 118000,
+     "startedPeople": 4
     }
    },
    "started": {
@@ -9303,7 +9335,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 118000
+     "startedCents": 118000,
+     "startedPeople": 4
     }
    },
    "paid": {
@@ -9339,7 +9372,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 118000
+     "startedCents": 118000,
+     "startedPeople": 4
     }
    },
    "all": {
@@ -9610,7 +9644,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 9000,
      "reviewMissing": 0,
-     "startedCents": 118000
+     "startedCents": 118000,
+     "startedPeople": 4
     }
    }
   },
@@ -10381,6 +10416,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "sent",
       "startedAt": 1804605600010,
       "status": "started"
      }
@@ -10456,6 +10492,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "processing",
       "startedAt": 1804605600010,
       "status": "started"
      }
@@ -10531,6 +10568,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "needs_attention",
       "startedAt": 1804605600010,
       "status": "started"
      }
@@ -10658,6 +10696,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "processing",
       "startedAt": 1804605600010,
       "status": "started"
      }
@@ -11534,7 +11573,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -11623,7 +11663,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -11659,7 +11700,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -11695,7 +11737,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -11784,7 +11827,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -13546,7 +13590,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -14019,7 +14064,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -14127,7 +14173,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -14235,7 +14282,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -14708,7 +14756,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -19231,11 +19280,12 @@
     "totals": {
      "approvedUnpaidCents": 0,
      "needsReview": 0,
-     "paidThisMonthCents": 81000,
+     "paidThisMonthCents": 58000,
      "paidThisMonthPeople": 2,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 290000
+     "startedCents": 290000,
+     "startedPeople": 2
     }
    },
    "approved": {
@@ -19254,11 +19304,12 @@
     "totals": {
      "approvedUnpaidCents": 0,
      "needsReview": 0,
-     "paidThisMonthCents": 81000,
+     "paidThisMonthCents": 58000,
      "paidThisMonthPeople": 2,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 290000
+     "startedCents": 290000,
+     "startedPeople": 2
     }
    },
    "started": {
@@ -19538,11 +19589,12 @@
     "totals": {
      "approvedUnpaidCents": 0,
      "needsReview": 0,
-     "paidThisMonthCents": 81000,
+     "paidThisMonthCents": 58000,
      "paidThisMonthPeople": 2,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 290000
+     "startedCents": 290000,
+     "startedPeople": 2
     }
    },
    "paid": {
@@ -19614,11 +19666,12 @@
     "totals": {
      "approvedUnpaidCents": 0,
      "needsReview": 0,
-     "paidThisMonthCents": 81000,
+     "paidThisMonthCents": 58000,
      "paidThisMonthPeople": 2,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 290000
+     "startedCents": 290000,
+     "startedPeople": 2
     }
    },
    "all": {
@@ -19950,11 +20003,12 @@
     "totals": {
      "approvedUnpaidCents": 0,
      "needsReview": 0,
-     "paidThisMonthCents": 81000,
+     "paidThisMonthCents": 58000,
      "paidThisMonthPeople": 2,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 290000
+     "startedCents": 290000,
+     "startedPeople": 2
     }
    }
   },
@@ -21014,6 +21068,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "scheduled",
       "startedAt": 1804609740067,
       "status": "started"
      },
@@ -21027,6 +21082,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "canceled",
       "startedAt": 1804608840063,
       "status": "canceled"
      },
@@ -21040,6 +21096,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "unknown",
       "startedAt": 1804608480056,
       "status": "started"
      },
@@ -21053,6 +21110,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "processing",
       "startedAt": 1804608120048,
       "status": "started"
      },
@@ -21066,6 +21124,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "sent",
       "startedAt": 1804607520041,
       "status": "started"
      },
@@ -21079,6 +21138,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "sent",
       "startedAt": 1804606560030,
       "status": "started"
      },
@@ -21092,6 +21152,7 @@
       "paidOn": "2027-03-09",
       "reference": null,
       "sent": true,
+      "stage": "receipt_confirmed",
       "startedAt": 1804605960022,
       "status": "paid"
      }
@@ -21297,6 +21358,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "scheduled",
       "startedAt": 1804609740067,
       "status": "started"
      },
@@ -21310,6 +21372,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "canceled",
       "startedAt": 1804608840063,
       "status": "canceled"
      },
@@ -21323,6 +21386,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "needs_attention",
       "startedAt": 1804608120048,
       "status": "started"
      },
@@ -21336,6 +21400,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "canceled",
       "startedAt": 1804607520041,
       "status": "canceled"
      },
@@ -21349,6 +21414,7 @@
       "paidOn": "2027-03-09",
       "reference": null,
       "sent": true,
+      "stage": "returned",
       "startedAt": 1804606560030,
       "status": "paid"
      },
@@ -21362,6 +21428,7 @@
       "paidOn": "2027-03-09",
       "reference": null,
       "sent": true,
+      "stage": "receipt_confirmed",
       "startedAt": 1804605960022,
       "status": "paid"
      }
@@ -22122,7 +22189,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "approved": {
@@ -22211,7 +22279,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "started": {
@@ -22247,7 +22316,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "paid": {
@@ -22283,7 +22353,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    },
    "all": {
@@ -22372,7 +22443,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 0
+     "startedCents": 0,
+     "startedPeople": 0
     }
    }
   },
@@ -23579,7 +23651,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 58000
+     "startedCents": 58000,
+     "startedPeople": 2
     }
    },
    "approved": {
@@ -23636,7 +23709,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 58000
+     "startedCents": 58000,
+     "startedPeople": 2
     }
    },
    "started": {
@@ -23719,7 +23793,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 58000
+     "startedCents": 58000,
+     "startedPeople": 2
     }
    },
    "paid": {
@@ -23749,7 +23824,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 58000
+     "startedCents": 58000,
+     "startedPeople": 2
     }
    },
    "all": {
@@ -23858,7 +23934,8 @@
      "paidThisMonthPeople": 0,
      "reviewCents": 0,
      "reviewMissing": 0,
-     "startedCents": 58000
+     "startedCents": 58000,
+     "startedPeople": 2
     }
    }
   },
@@ -24145,6 +24222,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "processing",
       "startedAt": 1805205660001,
       "status": "started"
      }
@@ -24246,6 +24324,7 @@
       "paidOn": null,
       "reference": null,
       "sent": true,
+      "stage": "processing",
       "startedAt": 1805205660001,
       "status": "started"
      }

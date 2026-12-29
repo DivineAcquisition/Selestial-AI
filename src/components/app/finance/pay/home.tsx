@@ -25,7 +25,7 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import { PayNote, Sandbox } from "../ach-parts";
 import { jobs, PayFace } from "../pay-shared";
 import type { RibbonLook } from "../pay-ribbons";
-import { goTo, needsBank, stagesOf, stillOwed, usePay, whyWaiting, type PayNav } from "./data";
+import { goTo, needsBank, stagesOf, stillOwed, USUAL_DAYS, usePay, whyWaiting, type PayNav } from "./data";
 import { PaymentDialog } from "./dialogs";
 import { FlowCard, RibbonFlow } from "./flow";
 import { brief, Faces, first, people } from "./look";
@@ -50,9 +50,9 @@ export function PayHome({ nav }: { nav: PayNav }) {
   const one = held.length === 1 ? held[0] : null;
   const parts: Part[] = [
     ...(seen.counts.review ? [{ id: "check", title: "To check", icon: Search, cents: seen.totals.reviewCents, line: jobs(seen.counts.review), note: look ? `${first(look.cleaner)}: ${look.flags[0]}` : missing ? `${missing} can't be worked out yet` : "nothing unusual", act: seen.counts.review === 1 ? "Check it" : "Check them", go: () => goTo(nav, { view: "check" }), look: "solid" as const }] : []),
-    ...(readyCents ? [{ id: "ready", title: "Ready", icon: HandCoinsIcon, cents: readyCents, line: people(able.length), note: `approved, through ${calendarDate(data.period.to, false)}`, act: able.length === 1 ? `Pay ${first(able[0].name)}` : "Pay them", go: () => goTo(nav, { view: "run" }), look: "solid" as const }] : []),
-    ...(seen.totals.startedCents ? [{ id: "going", title: "On its way", icon: Clock, cents: seen.totals.startedCents, line: moving && moving.totalCents === seen.totals.startedCents ? people(moving.recipients.length) : jobs(seen.counts.started), note: moving ? runAnswer(stagesOf(moving), moving.status === "scheduled" ? moving.scheduledWords : null) : "confirm each one when it arrives", act: "See where it is", go: () => (moving ? goTo(nav, { view: "runs", run: moving.batchId }) : goTo(nav, { view: "check", filter: "started" })), look: "solid" as const }] : []),
-    ...(heldCents ? [{ id: "held", title: "Held up", icon: Hourglass, cents: heldCents, line: one ? one.name : people(held.length), note: whyWaiting(held[0], pay.byBank ? banks.get(held[0].cleanerId) : undefined), act: one && needsBank(connect, one, banks.get(one.cleanerId)) ? "Send the link" : "See why", go: () => (one && needsBank(connect, one, banks.get(one.cleanerId)) ? goTo(nav, { view: "bank" }) : one ? goTo(nav, { view: "person", cleaner: one.cleanerId }) : goTo(nav, { view: "people" })), look: "waiting" as const, bad: true }] : []),
+    ...(readyCents ? [{ id: "ready", title: "Ready", icon: HandCoinsIcon, cents: readyCents, line: people(able.length), note: `approved, through ${calendarDate(data.period.to, false)}`, act: able.length === 1 ? `Pay ${first(able[0].name)}` : "Pay them", go: () => goTo(nav, { view: "run", ...USUAL_DAYS }), look: "solid" as const }] : []),
+    ...(seen.totals.startedCents ? [{ id: "going", title: "On its way", icon: Clock, cents: seen.totals.startedCents, line: people(seen.totals.startedPeople), note: moving ? runAnswer(stagesOf(moving), moving.status === "scheduled" ? moving.scheduledWords : null) : "confirm each one when it arrives", act: "See where it is", go: () => (moving ? goTo(nav, { view: "runs", run: moving.batchId }) : goTo(nav, { view: "check", filter: "started" })), look: "solid" as const }] : []),
+    ...(heldCents ? [{ id: "held", title: "Held up", icon: Hourglass, cents: heldCents, line: one ? one.name : people(held.length), note: whyWaiting(held[0], pay.byBank ? banks.get(held[0].cleanerId) : undefined), act: one && needsBank(connect, one) ? "Send the link" : "See why", go: () => (one && needsBank(connect, one) ? goTo(nav, { view: "bank" }) : one ? goTo(nav, { view: "person", cleaner: one.cleanerId }) : goTo(nav, { view: "people" })), look: "waiting" as const, bad: true }] : []),
     ...(seen.totals.paidThisMonthCents ? [{ id: "paid", title: "Paid", icon: CheckCircle2, cents: seen.totals.paidThisMonthCents, line: people(seen.totals.paidThisMonthPeople), note: `in ${month} so far, confirmed by you`, act: "See the runs", go: () => goTo(nav, { view: "runs" }), look: "solid" as const }] : []),
   ];
   const total = parts.reduce((s, p) => s + p.cents, 0);
@@ -63,7 +63,7 @@ export function PayHome({ nav }: { nav: PayNav }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Answer
         over={<span className="flex items-center gap-2">Team pay {connect?.sandbox || (data.routes.live.ok && data.routes.sandbox) ? <Sandbox /> : null}</span>}
-        title={parts.length ? `Where ${month}’s pay is.` : "Nobody is owed anything."}
+        title={parts.length ? `Where ${month}’s pay is.` : others.length ? "No contractor is owed anything." : "Nobody is owed anything."}
         actions={
           <>
             <RoundPress icon={Search} label="Find someone" onPress={() => goTo(nav, { view: "people" })} />
@@ -99,7 +99,7 @@ export function PayHome({ nav }: { nav: PayNav }) {
         </RibbonFlow>
       ) : (
         <div className={cn(PAPER, "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-6")}>
-          <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground"><span className="block text-base font-semibold text-strong">All settled.</span>When a job is finished, each cleaner&apos;s pay for it comes here for you to check.</p>
+          <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground"><span className="block text-base font-semibold text-strong">{others.length ? "Contractor pay is settled." : "All settled."}</span>When a job is finished, each cleaner&apos;s pay for it comes here for you to check.</p>
           {pay.runs.length ? <Button variant="outline" onClick={() => goTo(nav, { view: "runs" })}>See past runs</Button> : null}
         </div>
       )}

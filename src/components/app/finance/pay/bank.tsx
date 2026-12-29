@@ -34,7 +34,7 @@ export function PayBank({ nav }: { nav: PayNav }) {
   const back = { label: "Back to Team pay", go: () => goTo(nav, {}) };
   if (!pay) return <div aria-busy className="grid gap-5"><Skeleton className="h-12 w-72 rounded-xl" /><Skeleton className="h-32 rounded-3xl" /><Skeleton className="h-52 rounded-3xl" /></div>;
   if (pay.connect) return <Connect data={pay.connect} nav={nav} back={back} />;
-  if (pay.setup.configured) return <div className="grid gap-5"><Answer over={<span className="flex items-center gap-2">Bank transfers {pay.setup.sandbox ? <Sandbox /> : null}</span>} title="From your own Stripe account." back={back} /><AchSetup data={pay.setup} /></div>;
+  if (pay.setup?.configured) return <div className="grid gap-5"><Answer over={<span className="flex items-center gap-2">Bank transfers {pay.setup.sandbox ? <Sandbox /> : null}</span>} title="From your own Stripe account." back={back} /><AchSetup data={pay.setup} /></div>;
   return <div className="grid gap-5"><Answer over="Bank transfers" title="You pay your team yourself." back={back} /><p className={cn("rounded-3xl px-5 py-6 text-sm leading-relaxed text-muted-foreground", WHITE)}>Paying straight to a contractor&apos;s bank isn&apos;t open to your company yet. Pay the way you usually do and record it, and Selestial keeps the books.</p></div>;
 }
 
@@ -78,12 +78,12 @@ function Connect({ data, nav, back }: { data: ConnectView; nav: PayNav; back: { 
         )}
       >
         {(card, wide) => data.contractors.map((c) => {
-          const next = bank.ok && todo[0]?.cleanerId === c.cleanerId;
+          const next = bank.ok && todo.find((x) => x.canFinish)?.cleanerId === c.cleanerId;
           return (
             <FlowCard key={c.cleanerId} ref={card(c.cleanerId)} trace={next} className={cn(wide ? "flex flex-col p-5" : "px-4 py-3.5")}>
               <div className={cn("flex items-center gap-3", wide && "mb-4 justify-between")}><PayFace name={c.name} size="md" className={c.ready ? undefined : "opacity-70"} />{wide ? null : <Who c={c} />}{c.ready ? <CheckCircle2 aria-hidden className="size-6 shrink-0 text-brand-300" /> : <CircleDashed aria-hidden className="size-6 shrink-0 text-[#b3a9cf]" />}</div>
               {wide ? <Who c={c} /> : null}
-              {c.ready ? (wide ? <Button variant="outline" size="lg" className="mt-auto w-full" onClick={() => goTo(nav, { view: "person", cleaner: c.cleanerId })}>Open</Button> : null) : <Button variant={next ? "primary" : "outline"} size="lg" className={cn("w-full", wide ? "mt-auto" : "mt-3")} onClick={() => setWrite({ cleanerId: c.cleanerId, name: c.name })}>Send {first(c.name)} the link</Button>}
+              {!c.canFinish ? (wide ? <Button variant="outline" size="lg" className="mt-auto w-full" onClick={() => goTo(nav, { view: "person", cleaner: c.cleanerId })}>Open</Button> : null) : <Button variant={next ? "primary" : "outline"} size="lg" className={cn("w-full", wide ? "mt-auto" : "mt-3")} onClick={() => setWrite({ cleanerId: c.cleanerId, name: c.name })}>Send {first(c.name)} the link</Button>}
             </FlowCard>
           );
         })}

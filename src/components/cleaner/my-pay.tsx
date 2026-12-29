@@ -67,7 +67,7 @@ function Coming({ pay, company, last4 }: { pay: Own; company: string; last4: str
       <p className={cn(FIGURE, "mt-2 text-[2.9rem]")}>{usd(going ? pay.onTheWayCents : waiting ? pay.approvedCents : 0)}</p>
       <p className="mt-3.5 flex items-start gap-2.5 text-base leading-snug text-strong">
         {going && when ? <BankIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-brand-300" /> : null}
-        {going ? (when ? `${last4 ? `bank ending ${last4}, ` : ""}${when}` : `${company} sent it. It shows as paid once they confirm it reached you.`) : waiting ? `${company} approved it and hasn’t sent it yet.` : "Nothing is waiting to be sent right now."}
+        {going ? (when ? `${last4 ? `bank ending ${last4}, ` : ""}${when}` : `${company} ${pay.sent ? "sent it" : "has started it"}. It shows as paid once they confirm it reached you.`) : waiting ? `${company} approved it and hasn’t sent it yet.` : "Nothing is waiting to be sent right now."}
       </p>
       {going && when ? <p className="mt-1.5 text-[13px] text-muted-foreground">The day is an estimate.{pay.approvedCents ? ` Another ${usd(pay.approvedCents)} is approved and not sent yet.` : ""}</p> : null}
     </section>

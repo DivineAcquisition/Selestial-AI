@@ -31,11 +31,11 @@ export function MoreLinks({ pay, nav }: { pay: Pay; nav: PayNav }) {
   const [part, setPart] = useState<"autopay" | "numbers" | "reminder" | null>(null);
   const now = runs.flatMap((b) => b.recipients.map((r) => ({ stage: stageOf(r), action: r.transfer?.action ?? (r.status === "started" ? "confirm_receipt" : null) })));
   const fix = now.filter((s) => s.stage === "needs_attention" || s.stage === "unknown").length, confirm = now.filter((s) => s.action === "confirm_receipt").length;
-  const next = autopay.plan?.next[0];
+  const next = autopay?.plan?.next[0];
   const links: More[] = [
     { icon: HistoryIcon, label: "Past runs", note: fix ? `${fix} to look at` : confirm ? `${confirm} to confirm` : runs.length ? null : "none yet", flag: fix + confirm > 0, go: () => goTo(nav, { view: "runs" }) },
-    ...(connect ? [{ icon: BankIcon, label: "Bank transfers", ...connectNote(connect), go: () => goTo(nav, { view: "bank" }) }] : setup.configured ? [{ icon: BankIcon, label: "Bank transfers", note: setup.ready && !stepsLeft(setup) ? "ready" : `${stepsLeft(setup)} to do`, flag: stepsLeft(setup) > 0, go: () => goTo(nav, { view: "bank" }) }] : []),
-    ...(autopay.connected || autopay.plan ? [{ icon: RefreshCw, label: "Autopay", note: autopay.plan?.status === "active" ? (next ? `next ${next.words.split(",").slice(0, 2).join(",")}` : "on") : autopay.plan?.status === "paused" ? "paused" : "off", flag: autopay.plan?.status === "paused" || Boolean(autopay.plan?.warning), go: () => setPart("autopay") }] : []),
+    ...(connect ? [{ icon: BankIcon, label: "Bank transfers", ...connectNote(connect), go: () => goTo(nav, { view: "bank" }) }] : setup?.configured ? [{ icon: BankIcon, label: "Bank transfers", note: setup.ready && !stepsLeft(setup) ? "ready" : `${stepsLeft(setup)} to do`, flag: stepsLeft(setup) > 0, go: () => goTo(nav, { view: "bank" }) }] : []),
+    ...(autopay && (autopay.connected || autopay.plan) ? [{ icon: RefreshCw, label: "Autopay", note: autopay.plan?.status === "active" ? (next ? `next ${next.words.split(",").slice(0, 2).join(",")}` : "on") : autopay.plan?.status === "paused" ? "paused" : "off", flag: autopay.plan?.status === "paused" || Boolean(autopay.plan?.warning), go: () => setPart("autopay") }] : []),
     { icon: BarChart3, label: "The numbers", go: () => setPart("numbers") },
     { icon: Bell, label: "Reminder", note: data.schedule.next ? data.schedule.next.words : "off", go: () => setPart("reminder") },
   ];

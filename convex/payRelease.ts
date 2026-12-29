@@ -247,7 +247,7 @@ export const view = ownerQuery({
       contractors,
       /** Some kind of pay has more records than one look holds, so the figures here leave some out. */
       partial: f.partial,
-      others: f.workers.filter((w) => w.route !== "contractor").map((w) => ({ cleanerId: w.cleanerId, name: w.name, route: w.route, reasons: w.reasons, outstandingCents: w.outstandingCents })),
+      others: f.workers.filter((w) => w.route !== "contractor").map((w) => ({ cleanerId: w.cleanerId, name: w.name, route: w.route, reasons: w.reasons, outstandingCents: w.outstandingCents, inFlightCents: w.inFlightCents })),
       schedule: {
         cadence: f.settings?.cadence ?? "manual",
         startOn: f.settings?.startOn ?? null,
@@ -1315,10 +1315,12 @@ export const remindSweep = internalMutation({
 
 /** The runs released recently, with where each one and each transfer stands, worked out from the payments themselves. */
 export const batches = ownerQuery({
-  args: {},
-  handler: async (ctx) => {
+  /** One run by its ID, however old. Without it, the newest. */
+  args: { batchId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
     requireFinance(ctx, "read");
-    const rows = await ctx.db.query("payReleaseBatches").withIndex("by_company_approved", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(20);
+    const id = args.batchId === undefined ? null : ctx.db.normalizeId("payReleaseBatches", args.batchId), one = id ? await ctx.db.get(id) : null;
+    const rows = args.batchId !== undefined ? (one && one.companyId === ctx.companyId ? [one] : []) : await ctx.db.query("payReleaseBatches").withIndex("by_company_approved", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(20);
     const lane = await laneRow(ctx, ctx.companyId);
     const out = [];
     for (const b of rows) {

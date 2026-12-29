@@ -44,30 +44,32 @@ export function PayRun({ nav, period, onPeriod, out, setOut }: { nav: PayNav; pe
   if (released) {
     const run = pay.runs.find((b) => b.batchId === released.batchId);
     const said = <PayNote title={`${usd(released.totalCents)} to ${released.recipients} contractor${released.recipients === 1 ? "" : "s"} ${released.how}`}>{released.words}</PayNote>;
-    return run ? <RunPage batch={run} banner={said} back={home} again={() => setReleased(null)} /> : (
+    return run ? <RunPage batch={run} banner={said} back={home} again={() => { setReleased(null); goTo(nav, { view: "run" }); }} /> : (
       <div className="grid gap-5"><Answer over="Pay run" title="Approved." back={home} />{said}<div><Button variant="primary" size="lg" onClick={home.go}>Done</Button></div></div>
     );
   }
   // One person, from their own page: with the rest where the bank can pay them, or by the Owner's own hand where it can't.
+  // A run for one person is only ever theirs: with nothing ready it says so, and never turns into everyone's.
   const who = nav.params.get("who"), one = who ? pay.readyNow.find((w) => w.cleanerId === who) ?? null : null;
-  const able = one ? [one] : pay.able, chosen = able.filter((w) => !out.has(w.cleanerId));
+  const alone = who ? { ready: one, name: pay.data.contractors.find((w) => w.cleanerId === who)?.name ?? "They" } : null;
+  const able = alone ? (one ? [one] : []) : pay.able, chosen = alone ? able : able.filter((w) => !out.has(w.cleanerId));
   const byHand = one !== null && !pay.able.includes(one);
   if (nav.params.get("step") === "yes" && chosen.length)
     return <SayYes pay={pay} chosen={chosen} start={byHand ? "outside" : undefined} onBack={() => goTo(nav, { view: "run", ...(who ? { who } : {}) })} onSetup={pay.canSetUp ? () => goTo(nav, { view: "bank" }) : undefined} onDone={(sent) => { setOut(new Set()); setReleased(sent); }} />;
-  if (!pay.able.length && !one && pay.moving) return <div className="grid gap-5"><RunPage batch={pay.moving} back={home} again={() => goTo(nav, { view: "run" })} />{pay.waiting.length ? <Others waiting={pay.waiting} pay={pay} nav={nav} /> : null}<MoreLinks pay={pay} nav={nav} /></div>;
-  return <Who pay={pay} able={able} byHand={byHand} chosen={chosen} out={out} setOut={setOut} nav={nav} home={home} onPeriod={onPeriod} alone={one !== null} />;
+  if (!pay.able.length && !alone && pay.moving) return <div className="grid gap-5"><RunPage batch={pay.moving} back={home} again={() => goTo(nav, { view: "run" })} />{pay.waiting.length ? <Others waiting={pay.waiting} pay={pay} nav={nav} /> : null}<MoreLinks pay={pay} nav={nav} /></div>;
+  return <Who pay={pay} able={able} byHand={byHand} chosen={chosen} out={out} setOut={setOut} nav={nav} home={home} onPeriod={onPeriod} alone={alone} />;
 }
 
 // ── Who gets paid ────────────────────────────────────────────────────────────────────────────────
 
-function Who({ pay, able, byHand, chosen, out, setOut, nav, home, onPeriod, alone }: { pay: Pay; able: Worker[]; byHand: boolean; chosen: Worker[]; out: ReadonlySet<string>; setOut: (next: ReadonlySet<string>) => void; nav: PayNav; home: { label: string; go: () => void }; onPeriod: (period: Period) => void; alone: boolean }) {
+function Who({ pay, able, byHand, chosen, out, setOut, nav, home, onPeriod, alone }: { pay: Pay; able: Worker[]; byHand: boolean; chosen: Worker[]; out: ReadonlySet<string>; setOut: (next: ReadonlySet<string>) => void; nav: PayNav; home: { label: string; go: () => void }; onPeriod: (period: Period) => void; /** A run for one person, and whether anything of theirs is ready. */ alone: { ready: Worker | null; name: string } | null }) {
   const [days, setDays] = useState(false);
   const { data, banks, connect } = pay;
   const byBank = pay.byBank && !byHand;
   const f = funding({ ...pay, byBank }, chosen);
-  const waiting = alone ? [] : pay.waiting;
+  const waiting = alone ? pay.waiting.filter((w) => !alone.ready && w.cleanerId === nav.params.get("who")) : pay.waiting;
   const all = chosen.length === able.length && !waiting.length ? "everyone" : people(chosen.length);
-  const title = !able.length ? (waiting.length ? "Nobody is ready to pay yet." : "Nobody is owed anything new.") : alone ? `Pay ${first(able[0].name)}?` : f.kind === "unknown" ? "Stripe hasn't confirmed your balance." : f.kind === "short" ? `${brief(-f.left)} short to pay ${all}.` : "Who gets paid?";
+  const title = alone && !able.length ? `${first(alone.name)} has nothing ready to pay.` : !able.length ? (waiting.length ? "Nobody is ready to pay yet." : "Nobody is owed anything new.") : alone ? `Pay ${first(able[0].name)}?` : f.kind === "unknown" ? "Stripe hasn't confirmed your balance." : f.kind === "short" ? `${brief(-f.left)} short to pay ${all}.` : "Who gets paid?";
   const flip = (id: string) => { const next = new Set(out); if (!next.delete(id)) next.add(id); setOut(next); };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -156,7 +158,7 @@ function Sums({ f, chosen, pay, nav, go }: { f: Funding; chosen: Worker[]; pay: 
   const again = useAchRefresh();
   const count = chosen.reduce((s, w) => s + w.items.filter((i) => i.state === "ready").length, 0);
   const who = <Fact icon={Users} label={`${people(chosen.length)}, ${jobs(count)}`} strong>{usd(f.payCents)}</Fact>;
-  const funds = pay.setup.steps.find((s) => s.id === "funds")?.link;
+  const funds = pay.setup?.steps.find((s) => s.id === "funds")?.link;
   const words = chosen.length === 1 ? `Pay ${first(chosen[0].name)}` : `Pay ${people(chosen.length)}`;
   const press = (label: ReactNode, quietly = false) => <Button variant={quietly ? "outline" : "primary"} size="xl" className="w-full" disabled={!chosen.length} onClick={go}>{label}</Button>;
   return (

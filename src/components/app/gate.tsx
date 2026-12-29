@@ -386,7 +386,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
   );
   if (inSetup) {
     return (
-      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
+      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, support: support ? true : undefined }}>
         <UnhandledFailures />
         {/* Setup is part of the operator app: the same type, edges and Violet Glass, full screen without the sidebar. */}
         <div data-app-text data-operator className="contents">
@@ -397,7 +397,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
     );
   }
   return (
-    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
+    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, support: support ? true : undefined }}>
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>

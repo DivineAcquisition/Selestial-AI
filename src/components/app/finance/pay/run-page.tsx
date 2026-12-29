@@ -36,7 +36,9 @@ const DOTS: Record<string, number> = { scheduled: 0, checking_funds: 0, collecti
 export function runTitle(b: Batch): string {
   const stages = stagesOf(b);
   if (b.run?.collection?.steps.some((s) => s.id === "bounced")) return stages.some((s) => s === "sent" || s === "receipt_confirmed") ? "Your bank took this money back." : "Your bank said no.";
-  if (b.status === "canceled") return "This run was canceled.";
+  // Stopped by itself: nobody canceled it, and the Owner has to know payday didn't happen.
+  if (b.run?.stage === "failed") return "Nobody was paid.";
+  if (b.status === "canceled" || stages.every((s) => s === "canceled")) return "This run was canceled.";
   if (stages.every((s) => s === "receipt_confirmed")) return stages.length === 1 ? "They got it." : "Everyone got it.";
   return runAnswer(stages, b.status === "scheduled" ? b.scheduledWords : null);
 }

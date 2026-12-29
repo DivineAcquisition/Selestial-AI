@@ -24,6 +24,7 @@ import { requireFinance } from "./lib/finance/authority";
 import { canSendTo, queueCleanerStatement } from "./lib/finance/cleanerOutbox";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { payeeRow } from "./lib/finance/connectRuns";
+import { payeeCanFinish, payeeWords } from "./lib/finance/connectWords";
 import { localDateKey } from "./lib/finance/settings";
 import { issueStatementLink, liveStatementLink, statementLinksConfigured } from "./lib/finance/statementLinks";
 import { connectOpenTo } from "./lib/finance/stripeConnectPay";
@@ -45,7 +46,7 @@ async function plan(ctx: Ctx, to: About): Promise<{ cleaner: Doc<"cleaners">; pa
     const cleaner = await owned(ctx, to.cleanerId);
     const first = cleaner.name.trim().split(/\s+/)[0];
     const row = await payeeRow(ctx, ctx.companyId, cleaner._id);
-    const problem = cleaner.status === "ended" ? "This engagement has ended." : cleaner.engagement !== "contractor" ? "Only a contractor sets up a bank for bank transfers." : !connectOpenTo(ctx.companyId) ? "Bank transfers aren't open to your company yet." : row?.status === "ready" ? `${first} has already set up their bank.` : !portalLinksConfigured() ? "Private links aren't switched on for this deployment yet." : null;
+    const problem = cleaner.status === "ended" ? "This engagement has ended." : cleaner.engagement !== "contractor" ? "Only a contractor sets up a bank for bank transfers." : !connectOpenTo(ctx.companyId) ? "Bank transfers aren't open to your company yet." : row?.status === "ready" ? `${first} has already set up their bank.` : !payeeCanFinish(row?.code) ? `${payeeWords(row!.code!).words} ${payeeWords(row!.code!).next ?? ""}`.trim() : !portalLinksConfigured() ? "Private links aren't switched on for this deployment yet." : null;
     return {
       cleaner, payment: null, problem,
       sms: `${company}: Hi ${first}, we can pay you straight to your bank. Add it here, under Pay: {link} Stripe keeps the number private. We never see it. Reply STOP to stop texts.`,
@@ -55,7 +56,8 @@ async function plan(ctx: Ctx, to: About): Promise<{ cleaner: Doc<"cleaners">; pa
   const payment = await owned(ctx, to.paymentId);
   const cleaner = await owned(ctx, payment.cleanerId);
   const first = cleaner.name.trim().split(/\s+/)[0];
-  const words = `${money(payment.amountCents)} on ${dayWords(localDateKey(payment.startedAt, ctx.company.timezone))}`;
+  // The day the money went to them. A run is approved a week or more before that.
+  const words = `${money(payment.amountCents)} on ${dayWords(localDateKey(payment.provider?.submittedAt ?? payment.startedAt, ctx.company.timezone))}`;
   const problem = payment.status === "paid" ? "You've already confirmed this one arrived." : payment.status === "canceled" ? "This payment was canceled, so there is nothing to ask about." : payment.provider && !["submitted", "arrived"].includes(payment.provider.state) ? "It hasn't been sent yet, so there is nothing to ask about." : !statementLinksConfigured() ? "Private links aren't switched on for this deployment yet." : null;
   return {
     cleaner, payment, problem,
@@ -95,8 +97,8 @@ export const send = ownerMutation({
       return { status: message.status, problem: message.problem ?? null };
     }
     const now = Date.now();
-    // The link they already have keeps working: a new one would close it.
-    const live = (await cleanerLinks(ctx, ctx.companyId, note.cleaner._id)).find((link) => link.purpose === "portal" && portalLinkState(link, now) === "active");
+    // The link they already have keeps working: a new one would close it. One about to run out would be no use by the time they read it.
+    const live = (await cleanerLinks(ctx, ctx.companyId, note.cleaner._id)).find((link) => link.purpose === "portal" && portalLinkState(link, now) === "active" && link.expiresAt > now + 7 * DAY);
     const link = live ?? (await issuePortalLink(ctx, { companyId: ctx.companyId, holder: { cleanerId: note.cleaner._id }, purpose: "portal", expiresAt: now + cleanersSettings(ctx.company).portalLinkDays * DAY, issuedBy: { kind: "member", memberId: ctx.member._id }, actor }));
     const message = await queueCleanerMessage(ctx, { company: ctx.company, cleaner: note.cleaner, channel: args.channel, purpose: "portal_invitation", subject, body, dedupeKey: `pay.bank:${note.cleaner._id}:${args.channel}:${key}`, link, actor });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.portal_invited", actor, subject: { table: "cleaners", id: note.cleaner._id }, data: { channel: args.channel, messageStatus: message.status } });

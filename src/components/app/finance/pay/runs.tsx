@@ -32,7 +32,8 @@ export function howItWent(b: Batch, timezone: string): { words: string; note: st
   if (b.status === "scheduled") return { words: "Scheduled", note: b.scheduledWords, bad: false };
   const bounced = b.run?.collection?.steps.find((s) => s.id === "bounced");
   if (bounced) return { words: got.got || got.asking ? "Your bank took it back" : "Your bank said no", note: bounced.words ?? "", bad: true };
-  if (b.status === "canceled") return { words: "Canceled", note: "Nobody was paid from it", bad: false };
+  if (b.run?.stage === "failed") return { words: "Nobody was paid", note: b.run.next ?? b.run.words, bad: true };
+  if (b.status === "canceled" || got.all === 0) return { words: "Canceled", note: b.status === "canceled" ? "Nobody was paid from it" : b.run?.words ?? "Nobody was paid from it", bad: false };
   if (got.back) return { words: got.words, note: b.run?.next ?? "Open it to see why", bad: true };
   const open = b.recipients.filter((r) => ["sent", "started"].includes(stageOf(r)));
   if (open.length === 1 && got.got) return { words: got.words, note: `${first(open[0].name)} hasn't said yet`, bad: false };
@@ -45,11 +46,14 @@ export function PayRunsPage({ nav }: { nav: PayNav }) {
   const { companyId, timezone } = useCompany();
   const runs = useQuery(api.payRelease.batches, { companyId });
   const seen = useQuery(api.teamPay.overview, { companyId, filter: "started" });
+  // The newest runs are listed. A link to an older one still opens it.
+  const open = nav.params.get("run"), listed = open ? runs?.find((b) => b.batchId === open) : undefined;
+  const older = useQuery(api.payRelease.batches, open && runs && !listed ? { companyId, batchId: open } : "skip"), one = listed ?? older?.[0];
   const [ask, setAsk] = useState<{ paymentId: Id<"teamPayments">; name: string } | null>(null);
   const [all, setAll] = useState(false);
   const home = { label: "Back to Team pay", go: () => goTo(nav, {}) };
   if (!runs || !seen) return <div aria-busy className="grid gap-5"><Skeleton className="h-12 w-72 rounded-xl" /><Skeleton className="h-96 rounded-3xl" /></div>;
-  const open = nav.params.get("run"), one = open ? runs.find((b) => b.batchId === open) : null;
+  if (open && !one && older === undefined) return <div aria-busy className="grid gap-5"><Skeleton className="h-12 w-72 rounded-xl" /><Skeleton className="h-96 rounded-3xl" /></div>;
   if (one) return <RunPage batch={one} back={{ label: "Back to past runs", go: () => goTo(nav, { view: "runs" }) }} again={() => goTo(nav, { view: "run" })} />;
   const month = monthName(todayKey(timezone)), paid = seen.totals.paidThisMonthCents;
   const top = runs.slice(0, 4), rest = all ? runs.slice(4) : runs.slice(4, 6);

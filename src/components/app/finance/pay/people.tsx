@@ -32,7 +32,7 @@ export function PayPeople({ nav }: { nav: PayNav }) {
     const line = ready ? (w.pendingReviewCents ? "Ready, and some to check" : "Ready to pay") : owed > 0 ? whyWaiting(w, byBank ? banks.get(w.cleanerId) : undefined) : w.inFlightCents ? "On its way" : "Nothing owed";
     return { id: w.cleanerId, name: w.name, cents: owed, line, ready, bad: !ready && owed > 0 && !w.pendingReviewCents };
   });
-  for (const o of data.others) rows.push({ id: o.cleanerId, name: o.name, cents: o.outstandingCents, line: o.route === "payroll" ? "Employee, through your payroll" : "Paid through their company", ready: false, bad: false });
+  for (const o of data.others) rows.push({ id: o.cleanerId, name: o.name, cents: o.outstandingCents - o.inFlightCents, line: o.route === "payroll" ? "Employee, through your payroll" : "Paid through their company", ready: false, bad: false });
   for (const c of seen.noPay) if (!rows.some((r) => r.id === c.id)) rows.push({ id: c.id, name: c.name, cents: 0, line: "No pay set", ready: false, bad: true });
   for (const r of seen.rows) if (!rows.some((x) => x.id === r.cleanerId)) rows.push({ id: r.cleanerId, name: r.cleaner, cents: 0, line: "Nothing owed", ready: false, bad: false });
   rows.sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));

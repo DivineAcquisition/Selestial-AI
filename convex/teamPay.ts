@@ -23,6 +23,7 @@ import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { localDateKey, settingsOf, settingsRow, startOfLocalDate } from "./lib/finance/settings";
 import { TEAM_PAY_METHODS, teamPayMethodValidator, type TeamPayMethod } from "./lib/finance/schema";
 import { issueStatementLink, liveStatementLink, statementLinksConfigured, statementToken, statementUrl } from "./lib/finance/statementLinks";
+import { paymentStage } from "./lib/finance/paymentStage";
 import { jobCrew, liveAdjustments, owedOn, payMethodWords, payUsedFor, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
 import { canSendTo, queueCleanerStatement } from "./lib/finance/cleanerOutbox";
 import { allow } from "./lib/rateLimit";
@@ -144,13 +145,17 @@ export const overview = ownerQuery({
     const review = [...(byStatus.get("calculated") ?? []), ...(byStatus.get("needs_review") ?? [])];
     const approved = byStatus.get("approved") ?? [];
     const started = byStatus.get("payment_started") ?? [];
+    // Payments, not jobs: a tip paid on its own leaves its job paid, and is still on its way.
+    const going = await ctx.db.query("teamPayments").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "started")).take(500);
     const lateTips = [...started, ...(byStatus.get("paid") ?? [])].reduce((s, e) => s + owedOn(e).lateTipCents, 0);
     // A day is not always 24 hours: the month starts at its first local midnight (platform review P4-016).
     const monthStart = startOfLocalDate(`${localDateKey(Date.now(), tz).slice(0, 8)}01`, tz);
-    const paidThisMonth = await ctx.db
+    const confirmed = await ctx.db
       .query("teamPayments")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", monthStart - 31 * DAY))
       .take(500);
+    // One that came back after it was confirmed is owed again, so it isn't paid.
+    const paidThisMonth = confirmed.filter((p) => p.provider?.state !== "returned" && (p.paidAt ?? p.createdAt) >= monthStart);
     // Who is owed what, approved and not yet paid.
     const owedBy = new Map<string, { cleanerId: Id<"cleaners">; cleaner: string; cents: number; count: number }>();
     for (const e of [...approved, ...started, ...(byStatus.get("paid") ?? [])]) {
@@ -175,10 +180,11 @@ export const overview = ownerQuery({
         reviewMissing: review.filter((e) => e.totalCents === null).length,
         needsReview: (byStatus.get("needs_review") ?? []).length,
         approvedUnpaidCents: sum(approved, (e) => e.totalCents ?? 0) + lateTips,
-        startedCents: started.reduce((s, e) => s + (e.approved?.totalCents ?? e.totalCents ?? 0), 0),
-        paidThisMonthCents: paidThisMonth.filter((p) => (p.paidAt ?? p.createdAt) >= monthStart).reduce((s, p) => s + p.amountCents, 0),
+        startedCents: going.reduce((s, p) => s + p.amountCents, 0),
+        startedPeople: new Set(going.map((p) => p.cleanerId)).size,
+        paidThisMonthCents: paidThisMonth.reduce((s, p) => s + p.amountCents, 0),
         /** How many people those payments went to. */
-        paidThisMonthPeople: new Set(paidThisMonth.filter((p) => (p.paidAt ?? p.createdAt) >= monthStart).map((p) => p.cleanerId)).size,
+        paidThisMonthPeople: new Set(paidThisMonth.map((p) => p.cleanerId)).size,
       },
       owed: [...owedBy.values()].sort((a, b) => b.cents - a.cents),
       // Workers supplied by a subcontractor company carry no pay terms of their own, so they aren't "missing" pay.
@@ -237,16 +243,19 @@ export const earning = ownerQuery({
 
 /**
  * Where a job's own money goes: its price and any tip, each cleaner's pay, and what is left for the company before its other
- * costs. Null when the job has no price or someone's pay isn't worked out yet: nothing here is guessed.
+ * costs. Null when the job has no price, was cancelled (the customer doesn't pay its price), or someone's pay isn't worked out yet:
+ * nothing here is guessed.
  */
 async function splitOf(ctx: QueryCtx, job: Doc<"jobs">, crew: Doc<"earnings">[]) {
-  if (job.priceCents === undefined || crew.length === 0 || crew.some((e) => e.totalCents === null)) return null;
+  if (job.priceCents === undefined || job.status === "cancelled" || crew.length === 0 || crew.some((e) => e.totalCents === null)) return null;
   const tipCents = crew.reduce((s, e) => s + e.tipCents, 0);
-  const paid = crew.reduce((s, e) => s + e.totalCents!, 0);
+  // Once a job is being paid its total stays as approved, and a tip that comes later is still that cleaner's, never the company's.
+  const theirs = (e: Doc<"earnings">) => ((e.status === "payment_started" || e.status === "paid") && e.baseCents !== null ? Math.max(e.totalCents!, e.baseCents + liveAdjustments(e) + e.tipCents) : e.totalCents!);
+  const paid = crew.reduce((s, e) => s + theirs(e), 0);
   return {
     priceCents: job.priceCents,
     tipCents,
-    crew: await Promise.all(crew.map(async (e) => ({ earningId: e._id, name: (await ctx.db.get(e.cleanerId))?.name ?? "Cleaner", cents: e.totalCents! }))),
+    crew: await Promise.all(crew.map(async (e) => ({ earningId: e._id, name: (await ctx.db.get(e.cleanerId))?.name ?? "Cleaner", cents: theirs(e) }))),
     keepCents: job.priceCents + tipCents - paid,
   };
 }
@@ -275,6 +284,8 @@ export const cleaner = ownerQuery({
     const cache = new Map<string, Doc<"cleaners"> | null>([[cleaner._id, cleaner]]);
     const rows = [];
     for (const e of earnings) if (e.status !== "void") rows.push(await earningRow(ctx, e, tz, cache));
+    const runs = new Map<Id<"payReleaseBatches">, Doc<"payReleaseBatches"> | null>();
+    for (const p of payments) if (p.batchId && !runs.has(p.batchId)) runs.set(p.batchId, await ctx.db.get(p.batchId));
     const link = await liveStatementLink(ctx, ctx.companyId, cleaner._id);
     const token = link ? await statementToken(link) : null;
     const today = localDateKey(Date.now(), tz);
@@ -292,7 +303,7 @@ export const cleaner = ownerQuery({
       tiers: (ctx.company.payTiers ?? []).filter((t) => !t.archived),
       owedCents: rows.reduce((s, r) => s + r.owedCents, 0),
       rows,
-      payments: payments.map((p) => ({ id: p._id, status: p.status, method: METHOD_WORDS[p.method], amountCents: p.amountCents, paidOn: p.paidOn ?? null, startedAt: p.startedAt, reference: p.reference ?? null, jobs: p.parts.length, canceled: p.canceled ? p.canceled.reason : null, /** The run it was paid in, and whether it was sent from here instead of by hand. */ batchId: p.batchId ?? null, sent: p.provider !== undefined })),
+      payments: payments.map((p) => ({ /** Where it stands, as its own run says it. */ stage: paymentStage(p, p.batchId ? runs.get(p.batchId) ?? null : null), id: p._id, status: p.status, method: METHOD_WORDS[p.method], amountCents: p.amountCents, paidOn: p.paidOn ?? null, startedAt: p.startedAt, reference: p.reference ?? null, jobs: p.parts.length, canceled: p.canceled ? p.canceled.reason : null, /** The run it was paid in, and whether it was sent from here instead of by hand. */ batchId: p.batchId ?? null, sent: p.provider !== undefined })),
       statement: { configured: statementLinksConfigured(), url: token ? statementUrl(token) : null, expiresAt: link?.expiresAt ?? null, issuedAt: link?.issuedAt ?? null },
       channels: { sms: await canSendTo(ctx, ctx.companyId, cleaner, "sms"), email: await canSendTo(ctx, ctx.companyId, cleaner, "email") },
     };

@@ -92,6 +92,14 @@ it("gives every state of paying over Stripe Connect from real records", { timeou
   await approveAll(owed.as, owed.companyId);
   out.connectOwed = await answers(owed);
 
+  // Canceled after the bank was charged: nobody is paid, and the money comes back once it clears. Stripe has also refused Ben.
+  const undone = await connectCompany();
+  const pulled = await undone.approve();
+  await runDue(undone.t);
+  await undone.cancel(pulled.batchId);
+  await undone.enroll(undone.ben, { payouts_enabled: false, reason: "rejected.fraud" });
+  out.connectCanceled = await answers(undone);
+
   // A whole month: a run everyone was paid from, one of them not confirmed yet; a second on its way; two people ready; one
   // with no bank; and a job to look at first. And what Ana sees of it on her own page.
   const month = await connectCompany({ name: "Harbor Clean Co." });

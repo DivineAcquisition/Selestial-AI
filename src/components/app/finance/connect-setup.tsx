@@ -5,7 +5,7 @@
  * Stripe's own page, and each contractor's payout account, which only they can set up. Nothing here moves money, and nobody
  * types a bank number into Selestial.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useRef, useState } from "react";
 
@@ -16,6 +16,7 @@ import { useNow } from "@/components/app/use-now";
 import { ExternalLink } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useQuietly } from "@/lib/app/report-failure";
+import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -24,10 +25,10 @@ export type ConnectView = Extract<Answer, { open: true }>;
 
 /** What a company's bank and contractors look like to Stripe now. Null where bank transfers aren't open to it. Coming back from Stripe asks again. */
 export function useConnectSetup(): ConnectView | null | undefined {
-  const { companyId } = useCompany();
+  const { companyId, support } = useCompany();
   const quietly = useQuietly();
   const now = useNow();
-  const data = useQuery(api.connectPay.setup, now ? { companyId, asOf: now } : "skip");
+  const data = useStableQuery(api.connectPay.setup, now && !support ? { companyId, asOf: now } : "skip");
   const check = useMutation(api.connectPay.checkBank);
   const asked = useRef(false);
   const open = data?.open === true;

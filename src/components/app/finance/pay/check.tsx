@@ -6,7 +6,7 @@
  * job's pay is under "Change it", and each change keeps its reason.
  */
 import { useMutation, useQuery } from "convex/react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -50,6 +50,7 @@ export function PayCheck({ nav }: { nav: PayNav }) {
   // A job opened from somewhere else may be in any state: every job is listed beside it.
   const filter: Filter = asked ?? (open && nav.params.get("view") !== "check" ? "all" : "review");
   const data = useQuery(api.teamPay.overview, { companyId, filter });
+  const paper = useRef<HTMLDivElement>(null);
   const [many, setMany] = useState(false);
   const [more, setMore] = useState(1);
   const ready = useMemo(() => (data?.rows ?? []).filter((r) => r.status === "calculated" && r.bindsTo), [data]);
@@ -58,7 +59,14 @@ export function PayCheck({ nav }: { nav: PayNav }) {
   const sorted = filter === "review" ? [...data.rows].sort((a, b) => Number(b.flags.length > 0) - Number(a.flags.length > 0)) : data.rows;
   const rows = sorted.slice(0, FIRST * more), selected = open ?? rows[0]?.id ?? null;
   const count = data.counts.review;
-  const pick = (id: Id<"earnings">) => goTo(nav, { view: "check", earning: id, ...(filter === "review" ? {} : { filter }) }, false);
+  const pick = (id: Id<"earnings">) => {
+    goTo(nav, { view: "check", earning: id, ...(filter === "review" ? {} : { filter }) }, false);
+    // On a phone the open job is above the list: pressing one further down has to bring it into view, or nothing seems to happen.
+    const el = paper.current;
+    if (!el || el.getBoundingClientRect().top >= 0) return;
+    el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    el.focus({ preventScroll: true });
+  };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Answer
@@ -80,7 +88,7 @@ export function PayCheck({ nav }: { nav: PayNav }) {
           {data.rows.length > rows.length ? <Button variant="outline" onClick={() => setMore(more + 1)}>Show more jobs</Button> : null}
           {data.rows.length >= 500 && data.rows.length < data.counts[filter] ? <p className="text-xs text-muted-foreground">The newest {data.rows.length} of {data.counts[filter]} are listed. The totals count them all.</p> : null}
         </div>
-        {selected ? <JobPaper key={selected} earningId={selected} nav={nav} className="order-1 @4xl/main:order-2" onDone={() => goTo(nav, { view: "check", ...(filter === "review" ? {} : { filter }) }, false)} /> : null}
+        <div ref={paper} tabIndex={-1} className="order-1 min-w-0 scroll-mt-24 outline-none empty:hidden @4xl/main:order-2">{selected ? <JobPaper key={selected} earningId={selected} nav={nav} onDone={() => goTo(nav, { view: "check", ...(filter === "review" ? {} : { filter }) }, false)} /> : null}</div>
       </div>
       <ApproveAllDialog rows={ready} open={many} onClose={() => setMany(false)} />
     </div>
@@ -110,7 +118,7 @@ const TIMELINE: Record<string, string> = {
   "earning.adjustment_reversed": "Adjustment reversed", "earning.hours_corrected": "Hours corrected", "earning.recalculated": "Worked out with current pay", "earning.voided": "Set aside",
 };
 
-function JobPaper({ earningId, nav, onDone, className }: { earningId: Id<"earnings">; nav: PayNav; onDone: () => void; className?: string }) {
+function JobPaper({ earningId, nav, onDone }: { earningId: Id<"earnings">; nav: PayNav; onDone: () => void }) {
   const { companyId, timezone } = useCompany();
   const e = useQuery(api.teamPay.earning, { companyId, earningId });
   const approve = useMutation(api.teamPay.approve);
@@ -120,7 +128,7 @@ function JobPaper({ earningId, nav, onDone, className }: { earningId: Id<"earnin
   const { busy, error, run, setError } = useRun();
   const [dialog, setDialog] = useState<null | "change" | "hours" | "adjust" | "pay" | "tip">(null);
   const [reversing, setReversing] = useState<{ id: string; cents: number; reason: string } | null>(null);
-  if (!e) return <Skeleton className={cn("h-[34rem] rounded-2xl", className)} />;
+  if (!e) return <Skeleton className="h-[34rem] rounded-2xl" />;
   const frozen = e.status === "payment_started" || e.status === "paid", canEdit = !frozen && e.status !== "void", waits = canEdit && e.status !== "approved";
   const adjustments = e.adjustments.filter((a) => !a.reversed);
   const change: { icon: LucideIcon; label: string; note: string; go: () => void }[] = [
@@ -135,7 +143,7 @@ function JobPaper({ earningId, nav, onDone, className }: { earningId: Id<"earnin
     if (result.ok) onDone(); else setError(result.words);
   });
   return (
-    <section aria-label={`${e.cleaner}, ${e.service}`} className={cn(PAPER, TRACE, "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 p-4.5 @2xl/main:p-6", className)}>
+    <section aria-label={`${e.cleaner}, ${e.service}`} className={cn(PAPER, TRACE, "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 p-4.5 @2xl/main:p-6")}>
       <header className="flex items-center gap-3">
         <PayFace name={e.cleaner} size="md" />
         <div className="min-w-0 flex-1">

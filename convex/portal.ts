@@ -552,7 +552,8 @@ export const earnings = portalQuery({
       locked: false as const,
       arrangement: sub ? `Paid through ${sub.name}` : cleaner.pay ? payMethodWords(cleaner.pay, ctx.company.payTiers) : "Not set yet. Ask the office.",
       jobs,
-      pay: sub ? null : await ownPay(ctx, ctx.company, cleaner, args.asOf),
+      /** For contractors. An employee's pay goes through payroll, so what is approved here isn't what reaches them. */
+      pay: sub || cleaner.engagement !== "contractor" ? null : await ownPay(ctx, ctx.company, cleaner, args.asOf),
       note: "These are the amounts each job's offer stated. The office reviews, approves and pays each job; ask them for your earnings statement link to see what was approved and paid.",
     };
   },

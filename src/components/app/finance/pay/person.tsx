@@ -13,7 +13,7 @@ import { InputNotice } from "@/lib/app/request-error";
 import { Modal } from "@/components/app/modal";
 import { OpenButton } from "@/components/app/open-button";
 import { Answer, FIGURE, FOCUS, PRESS, WHITE } from "@/components/app/white-glass";
-import { CheckCircle2, ChevronRight, Clock, Copy, FileText, HandCoinsIcon, Mail, MessageSquareText, Pause, PercentIcon, Search, Wallet, type LucideIcon } from "@/components/icons";
+import { CheckCircle2, ChevronRight, Clock, Copy, FileText, HandCoinsIcon, HistoryIcon, Mail, MessageSquareText, Pause, PercentIcon, Search, Wallet, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,7 +28,7 @@ import { PayNote, STAGE_LOOK } from "../ach-parts";
 import { jobs, PayFace } from "../pay-shared";
 import type { RibbonLook } from "../pay-ribbons";
 import { BookTable } from "./books";
-import { goTo, needsBank, stageOf, usePay, type PayNav } from "./data";
+import { goTo, needsBank, USUAL_DAYS, usePay, type PayNav } from "./data";
 import { ConfirmPaidDialog, NoteDialog, PaymentDialog, PayMethod, ReasonDialog, SendStatementDialog, type Person } from "./dialogs";
 import { FlowCard, RibbonFlow } from "./flow";
 import { brief, first } from "./look";
@@ -56,19 +56,21 @@ export function PayPersonPage({ nav }: { nav: PayNav }) {
   const w = pay.data.contractors.find((x) => x.cleanerId === cleanerId) ?? null, bank = pay.showsBanks ? pay.banks.get(cleanerId) ?? null : null;
   const payable = !w ? "hand" : pay.able.includes(w) ? "run" : pay.readyNow.includes(w) ? "yourself" : "no";
   const review = c.rows.filter((r) => r.status === "calculated" || r.status === "needs_review");
-  // A run's payment is "sent" only once Stripe has it for them. Before that it is still with the company's bank.
-  const stages = new Map(pay.runs.flatMap((b) => b.recipients.map((r) => [r.paymentId as string, stageOf(r)] as const)));
-  const payments = c.payments.map((p) => { const stage = p.status === "started" ? stages.get(p.id) ?? "started" : p.status; return { ...p, stage, waiting: p.status === "started" && stage !== "started" && stage !== "sent", date: p.paidOn ?? todayKey(timezone, p.startedAt) }; });
-  const books = booksOf({ jobs: c.rows, payments: payments.map((p) => ({ id: p.id, status: p.status, amountCents: p.amountCents, date: p.date, method: p.method, waiting: p.waiting })), from: monthStart(today), to: today });
-  const shown = payments.filter((p) => p.status === "started" || (p.status === "paid" && p.date >= monthStart(today))).slice(0, 3);
+  // What the server says of each: money still with the company's bank isn't "sent", and one that came back isn't paid.
+  const payments = c.payments.map((p) => ({ ...p, waiting: p.status === "started" && p.stage !== "started" && p.stage !== "sent", back: p.status === "paid" && p.stage === "returned", date: p.paidOn ?? todayKey(timezone, p.startedAt) }));
+  const books = booksOf({ jobs: c.rows, payments: payments.map((p) => ({ id: p.id, status: p.back ? ("canceled" as const) : p.status, amountCents: p.amountCents, date: p.date, method: p.method, waiting: p.waiting })), from: monthStart(today), to: today });
+  const mine = payments.filter((p) => p.status === "started" || (p.status === "paid" && !p.back && p.date >= monthStart(today)));
+  // A few cards, and the panel still counts them all: past three, the last card is the rest.
+  const shown = mine.length > 3 ? mine.slice(0, 2) : mine, rest = mine.slice(shown.length);
   const openJob = (id: Id<"earnings">) => goTo(nav, { view: "check", earning: id, filter: "all" });
   const openPayment = (p: Payment) => (p.batchId ? goTo(nav, { view: "runs", run: p.batchId }) : p.status === "started" ? setConfirming(p) : undefined);
   const spots: Spot[] = [
-    ...(c.owedCents ? [{ id: "owed", title: "Owed now", icon: HandCoinsIcon, cents: c.owedCents, note: w && payable === "run" && w.readyCents < c.owedCents ? `${usd(w.readyCents)} is ready` : `${jobs(c.rows.filter((r) => r.owedCents > 0).length)}, approved`, look: payable === "no" ? ("waiting" as const) : ("solid" as const), act: payable === "run" ? { words: `Pay ${name} ${brief(w!.readyCents)}`, go: () => goTo(nav, { view: "run", who: cleanerId }) } : payable === "yourself" ? { words: `Pay ${name} yourself`, go: () => goTo(nav, { view: "run", who: cleanerId }) } : { words: "Record a payment", go: () => setOpen("pay") } }] : []),
+    ...(c.owedCents ? [{ id: "owed", title: "Owed now", icon: HandCoinsIcon, cents: c.owedCents, note: w && payable === "run" && w.readyCents < c.owedCents ? `${usd(w.readyCents)} is ready` : `${jobs(c.rows.filter((r) => r.owedCents > 0).length)}, approved`, look: payable === "no" ? ("waiting" as const) : ("solid" as const), act: payable === "run" ? { words: `Pay ${name} ${brief(w!.readyCents)}`, go: () => goTo(nav, { view: "run", who: cleanerId, ...USUAL_DAYS }) } : payable === "yourself" ? { words: `Pay ${name} yourself`, go: () => goTo(nav, { view: "run", who: cleanerId, ...USUAL_DAYS }) } : { words: "Record a payment", go: () => setOpen("pay") } }] : []),
     ...(review.length ? [{ id: "check", title: "To check", icon: Search, cents: review.reduce((s, r) => s + (r.totalCents ?? 0), 0), note: review[0].flags[0] ?? jobs(review.length), look: "waiting" as const, act: { words: review.length === 1 ? "Check it" : "Check them", go: () => openJob(review[0].id) } }] : []),
     ...shown.map((p): Spot => p.status === "started"
       ? { id: p.id, title: calendarDate(p.date, false), icon: Clock, cents: p.amountCents, note: p.waiting ? STAGE_LOOK[p.stage]?.label ?? "On its way" : "Sent, not confirmed yet", look: "solid", act: p.batchId ? { words: "See that run", go: () => openPayment(p) } : { words: "It arrived", go: () => setConfirming(p) }, second: p.waiting ? undefined : { words: `Ask ${name}`, go: () => setAsking(p) } }
       : { id: p.id, title: calendarDate(p.date, false), icon: CheckCircle2, cents: p.amountCents, note: `${name} got it`, look: "solid", act: p.batchId ? { words: "See that run", go: () => openPayment(p) } : undefined }),
+    ...(rest.length ? [{ id: "rest", title: `${rest.length} more`, icon: HistoryIcon, cents: rest.reduce((s, p) => s + p.amountCents, 0), note: `payments this ${month}, in the list below`, look: "solid" as const }] : []),
   ];
   const total = spots.reduce((s, x) => s + x.cents, 0);
   const facts = [{ label: "How they're paid", value: c.payWords }, ...(bank?.ready && bank.bank ? [{ label: "Bank", value: bank.bank.replace(/^Bank /, "") }] : w?.method ? [{ label: "Paid to", value: `${w.method.label}${w.method.verified ? "" : ", not verified"}` }] : []), ...(c.yearCents === null ? [] : [{ label: `Earned in ${today.slice(0, 4)}`, value: usd(c.yearCents) }])];
@@ -83,7 +85,7 @@ export function PayPersonPage({ nav }: { nav: PayNav }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Answer over={c.engagement === "employee" ? "Employee" : c.engagement === "subcontractor" ? "Through a subcontractor company" : "Contractor"} title={<span className="flex items-center gap-3"><PayFace name={c.name} size="md" />{c.name}</span>} back={back} />
       {!c.pay && c.engagement !== "subcontractor" ? <PayNote alert title={`${name} has no pay set`} action={<Button size="sm" variant="secondary" onClick={() => setOpen("how")}>Set it</Button>}>Their jobs can&apos;t be worked out until you set how they&apos;re paid.</PayNote> : null}
-      {reasons.map((r) => <PayNote key={r.key} title={r.title} action={r.key === "bank" && w && bank && needsBank(pay.connect, w, bank) ? <Button size="sm" variant="secondary" onClick={() => setOpen("link")}>Send {name} the link</Button> : undefined}>{r.words}</PayNote>)}
+      {reasons.map((r) => <PayNote key={r.key} title={r.title} action={r.key === "bank" && w && needsBank(pay.connect, w) ? <Button size="sm" variant="secondary" onClick={() => setOpen("link")}>Send {name} the link</Button> : undefined}>{r.words}</PayNote>)}
       {w?.holds.map((h) => <PayNote key={h.holdId} title={`Paused (${h.scope.toLowerCase()}): ${h.reason}`} action={<Button size="sm" variant="secondary" onClick={() => setResuming(h.holdId)}>Resume</Button>}>{h.reviewer} reviews by {calendarDate(h.reviewOn, false)}{h.overdue ? ", which has passed" : ""}. What&apos;s owed stays owed.</PayNote>)}
       {w?.warnings.map((line) => <p key={line} className="text-[13px] text-muted-foreground">{line}</p>)}
       {spots.length ? (
@@ -130,7 +132,7 @@ export function PayPersonPage({ nav }: { nav: PayNav }) {
             <h3 className="text-sm font-semibold text-strong">Payments</h3>
             {payments.length ? <ul>{payments.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[#ece9f5] px-1.5 py-2.5 text-sm first:border-t-0 dark:border-white/10">
-                <span className="min-w-0 flex-1 basis-40"><span className="block font-medium text-strong tabular-nums">{usd(p.amountCents)} by {byMethod(p.method)}, {jobs(p.jobs)}</span><span className="block text-[13px] text-muted-foreground">{p.status === "paid" ? `Paid ${calendarDate(p.paidOn)}` : p.status === "started" ? `Started ${moment(p.startedAt, timezone)}, ${p.waiting ? "not sent yet" : "not confirmed"}` : `Canceled: ${p.canceled}`}{p.reference ? `, ${p.reference}` : ""}</span></span>
+                <span className="min-w-0 flex-1 basis-40"><span className="block font-medium text-strong tabular-nums">{usd(p.amountCents)} by {byMethod(p.method)}, {jobs(p.jobs)}</span><span className="block text-[13px] text-muted-foreground">{p.back ? `Came back after you confirmed it ${calendarDate(p.paidOn)}. It is owed again` : p.status === "paid" ? `Paid ${calendarDate(p.paidOn)}` : p.status === "started" ? `Started ${moment(p.startedAt, timezone)}, ${p.waiting ? "not sent yet" : "not confirmed"}` : `Canceled: ${p.canceled}`}{p.reference ? `, ${p.reference}` : ""}</span></span>
                 {p.status === "started" && !p.waiting ? <><Button size="sm" variant="secondary" onClick={() => setConfirming(p)}>It arrived</Button>{p.sent ? null : <Button size="sm" variant="ghost" onClick={() => setCanceling(p)}>Cancel</Button>}</> : null}
                 {p.batchId ? <Button size="sm" variant="ghost" onClick={() => openPayment(p)}>Its run</Button> : null}
               </li>))}</ul> : <p className="text-sm text-muted-foreground">No payments yet.</p>}
