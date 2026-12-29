@@ -17,8 +17,9 @@ the machine.
 | | Revision |
 |---|---|
 | Where the work began | `311c134` |
-| `main`, merged in three times | `4ecc44a7`, `431196b2`, then `ff64e6b1` |
-| **Tested**: this branch with all of it, and the fixes of section 3 | `5c5757ee`. Only documents change after it |
+| `main`, merged in four times | `4ecc44a7`, `431196b2`, `ff64e6b1`, then `a556237c` |
+| **Tested**: this branch with all of it, and the fixes of section 3 | `5c5757ee` |
+| **On the pull request**: that, and Payment Protection from `main` | `90970011`. GitHub's checks passed on it, with 25 browser journeys and 402 tests of both features run here. The load runs were not repeated. Only this report changes after it |
 
 ## 2. Commands and results
 
