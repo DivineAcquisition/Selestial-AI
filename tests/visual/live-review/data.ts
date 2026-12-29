@@ -42,7 +42,8 @@ function member(key: string, name: string, over: Partial<Member> = {}): Member {
   const accepted = at(14, 31, 11);
   return {
     assignmentId: id(`as-${key}`), cleanerId: id(`cl-${key}`), name, role: null, payCents: 9_600, checkedInAt: null, checkInHasPosition: null, late: null, contactStage: null, completion: null,
-    arrival: "not_due", affectedLaterJobs: [], messages: [texted("offer", accepted - 16 * MINUTE), texted("assignment_confirmed", accepted)], phone: "+1 555 0100", hasPhone: true, noShowNotYet: null, ...over,
+    arrival: "not_due", affectedLaterJobs: [], messages: [texted("offer", accepted - 16 * MINUTE), texted("assignment_confirmed", accepted)], phone: "+1 555 0100", hasPhone: true, noShowNotYet: null,
+    acceptedAt: accepted, reconfirmed: null, departed: null, departureFlaggedAt: null, next: null, steps: null, ...over,
   } as Member;
 }
 
@@ -79,11 +80,11 @@ const done = (inAt: number, outAt: number): Partial<Member> => ({ ...here(inAt),
 
 /** The day, as api.fieldOps.day would answer it at the scenario's time. */
 export function visits(scenario: Scenario): Visit[] {
-  const jordan = scenario.updated ? member("jordan", "Jordan Pike", { ...here(UPDATE_AT), late: { reportedAt: at(9, 49), etaAt: at(10, 25), reason: "Flat tire, back on the road" } as Member["late"] }) : member("jordan", "Jordan Pike", { arrival: "late_with_eta", late: { reportedAt: at(9, 49), etaAt: at(10, 25), reason: "Flat tire, back on the road" } as Member["late"], noShowNotYet: ["the arrival window ends at 10:30 AM"], messages: [...member("jordan", "").messages, texted("reminder", at(8))] });
+  const jordan = scenario.updated ? member("jordan", "Jordan Pike", { ...here(UPDATE_AT), late: { reportedAt: at(9, 49), etaAt: at(10, 25), reason: "Flat tire, back on the road" } as Member["late"] }) : member("jordan", "Jordan Pike", { arrival: "late_with_eta", late: { reportedAt: at(9, 49), etaAt: at(10, 25), reason: "Flat tire, back on the road" } as Member["late"], noShowNotYet: ["the arrival window ends at 10:30 AM"], next: { at: at(10, 40), key: "missing_check_in", words: "Dispatch asks where they are if there's no check-in" }, messages: [...member("jordan", "").messages, texted("reminder", at(8))] });
   return [
     visit({
       key: HERO, customer: "Maren Okafor", service: "Deep clean", from: at(10), to: at(13), street: "418 Juniper Ave", lat: 30.0068, lng: -97.0132, place: ["4 beds, 2 baths, 1 half bath", "2,380 sq ft", "2 floors", "Pets: one cat, stays upstairs"],
-      crew: [member("tessa", "Tessa Lindqvist", { role: "lead", ...here(at(9, 58)), payCents: 11_400, messages: [...member("tessa", "").messages, texted("reminder", at(8))] }), jordan], execution: "in_progress", checklist: [3, 12], photos: [2, 0],
+      crew: [member("tessa", "Tessa Lindqvist", { role: "lead", ...here(at(9, 58)), departed: { at: at(9, 34), via: "link" }, payCents: 11_400, messages: [...member("tessa", "").messages, texted("reminder", at(8))] }), jordan], execution: "in_progress", checklist: [3, 12], photos: [2, 0],
       next: { words: "Crew finishes and submits the visit.", owner: "cleaner" },
     }),
     visit({
@@ -160,6 +161,15 @@ function activityOf(row: Visit, scenario: Scenario): Activity[] {
   return out.sort((a, b) => b.at - a.at);
 }
 
+const SAID: Record<string, [string, string]> = {
+  offer: ["Job offer", `${COMPANY}: job offer. Answer by 10:40 AM: [their link]`],
+  assignment_confirmed: ["Assignment confirmed", `${COMPANY}: you're confirmed. Address, instructions, checklist and check-in are here: [their link]`],
+  reminder: ["Job reminder", `${COMPANY} reminder: your job is today. Open it to check in when you arrive, or to tell us if you're running late: [their link]`],
+};
+/** What each cleaner was texted about the visit, in order. */
+const saidOf = (row: Visit): VisitDetail["said"] =>
+  row.crew.flatMap((m) => m.messages.map((text) => ({ id: text.messageId, to: "cleaner" as const, assignmentId: m.assignmentId, name: m.name, channel: "sms" as const, what: SAID[text.purpose]?.[0] ?? "Message", body: SAID[text.purpose]?.[1] ?? "", state: "delivered" as const, why: null, at: text.sentAt ?? text.queuedAt }))).sort((a, b) => a.at - b.at) as VisitDetail["said"];
+
 /** One visit, as api.fieldOps.visit would answer it for this role. The same facts the server keeps from a role are kept here. */
 export function detail(jobId: string, scenario: Scenario, role: Role): VisitDetail {
   const now = scenario.updated ? UPDATE_AT : NOW;
@@ -191,6 +201,10 @@ export function detail(jobId: string, scenario: Scenario, role: Role): VisitDeta
       requests: [], cases: [], paused: false,
     },
     activity: activityOf(row, scenario),
+    said: saidOf(row),
+    waiting: [],
+    review: [],
+    hold: null,
   } as unknown as VisitDetail;
 }
 

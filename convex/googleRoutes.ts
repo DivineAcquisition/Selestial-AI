@@ -129,7 +129,7 @@ export const planInput = internalQuery({
         without.push(job._id);
         continue;
       }
-      const found = await candidatesFor(ctx, company, job);
+      const found = await candidatesFor(ctx, company, job, { ordered: false });
       for (const c of found.candidates) names.set(c.cleanerId, c.name);
       visits.push({ id: job._id, place: { lat: address.lat, lng: address.lng }, windowStart: job.startsAt, windowEnd: job.startsAt + (job.arrivalWindowMinutes ?? 0) * 60_000, durationSeconds: Math.max(1800, Math.round((job.endsAt - job.startsAt) / 1000)), allowed: found.candidates.map((c) => c.cleanerId) });
     }

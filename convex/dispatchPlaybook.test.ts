@@ -375,4 +375,20 @@ describe("The Residential playbook", () => {
     const draft = (await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision" })).find((task) => task.title.startsWith("Tell "))!;
     expect(draft.openQuestion).toContain("Rosa, one of your 2 cleaners, is running late. They should arrive around 10:25 AM.");
   });
+
+  it("runs from the schedule itself, for a question as early as an Owner may set it", async () => {
+    const s = await setup();
+    await crew(s, { reconfirmLeadMinutes: 26 * 60 });
+    const sweep = async (when: number) => {
+      vi.setSystemTime(when);
+      await s.t.mutation(internal.dispatchOps.monitor, {});
+      await flush(s.t);
+      await flush(s.t);
+    };
+    await sweep(JOB_START - 26 * HOUR - MINUTE);
+    expect(await texts(s, "reconfirm")).toHaveLength(0);
+    await sweep(JOB_START - 26 * HOUR + MINUTE);
+    await sweep(JOB_START - 26 * HOUR + 6 * MINUTE);
+    expect((await texts(s, "reconfirm")).map((m) => m.status)).toEqual(["delivered", "delivered"]);
+  });
 });

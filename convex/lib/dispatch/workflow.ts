@@ -102,15 +102,19 @@ function skippedCleaners(approvals: Doc<"approvals">[]): Id<"cleaners">[] {
   return out;
 }
 
-/** Who Dispatch could ask for this job right now, best first, and who it cannot ask with the reason. */
-export async function candidatesFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, job: Doc<"jobs">) {
+/**
+ * Who Dispatch could ask for this job right now, best first, and who it cannot ask with the reason. `ordered: false`
+ * for a caller that needs only who qualifies: the weighted order reads each candidate's records, which a whole day of
+ * visits in one query has no room for.
+ */
+export async function candidatesFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, { ordered = true }: { ordered?: boolean } = {}) {
   const assignments = await jobAssignments(ctx, job);
   // A cleaner a person agreed not to send to this visit (job.avoidCleanerIds) is passed over like one a person skipped.
   const history = await jobHistory(ctx, job, assignments, [...skippedCleaners(await jobApprovals(ctx, job)), ...(job.avoidCleanerIds ?? [])]);
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
   const jobView = await jobFacts(ctx, company, job);
   const ranked = rankCleaners(facts, jobView, DISPATCH_RULES);
-  return { ...ranked, candidates: await inOrder(ctx, company, job, ranked.candidates, jobView), cleaners, assignments, history };
+  return { ...ranked, candidates: ordered ? await inOrder(ctx, company, job, ranked.candidates, jobView) : ranked.candidates, cleaners, assignments, history };
 }
 
 /**

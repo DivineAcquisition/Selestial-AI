@@ -102,8 +102,11 @@ export const candidates = companyQuery({
         reasons: candidate.reasons,
         priorVisitsForCustomer: candidate.priorVisitsForCustomer,
         otherVisitsThatDay: candidate.otherVisitsThatDay,
-        /** How the weighted order came out for them, part by part, when this visit uses it (lib/dispatch/ranking.ts). */
-        weighed: candidate.rank ?? null,
+        /**
+         * How the weighted order came out for them, part by part, when this visit uses it (lib/dispatch/ranking.ts). It is
+         * worked out from performance records, which only Owners and Managers see (convex/cleanerPerformance.ts).
+         */
+        weighed: isManager(ctx.role) ? (candidate.rank ?? null) : null,
         pay: showPay && candidate.pay.ok ? { payCents: candidate.pay.payCents, basis: candidate.pay.basis } : null,
       })),
       excluded: askable.excluded.map((entry) => ({

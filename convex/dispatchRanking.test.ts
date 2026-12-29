@@ -69,6 +69,15 @@ describe("Dispatch: the weighted order", () => {
     expect(weighed[2].weighed!.parts.find((part) => part.key === "proximity")!.words).toContain("isn't known");
     expect(JSON.stringify(weighed.map((row) => row.weighed))).not.toMatch(/"0 mi|About 0/);
 
+    // The parts come from performance records, which the office role doesn't see. The order is the same for everyone.
+    const role = (to: "owner" | "office") => s.t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").collect()).find((row) => row.companyId === s.companyId)!;
+      await ctx.db.patch(member._id, { role: to });
+    });
+    await role("office");
+    expect((await order(s, jobId)).map((row) => [row.name, row.weighed])).toEqual([["Rosa", null], ["Lena", null], ["Mia", null]]);
+    await role("owner");
+
     // A preferred cleaner still comes first, whatever the weights say.
     await s.t.run(async (ctx) => ctx.db.patch(jobId, { preferredCleanerIds: [s.cleaners.Mia] }));
     expect((await order(s, jobId)).map((row) => row.name)).toEqual(["Mia", "Rosa", "Lena"]);

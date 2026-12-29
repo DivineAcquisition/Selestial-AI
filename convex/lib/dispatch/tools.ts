@@ -84,7 +84,7 @@ async function ranked(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"job
   const found = await candidatesFor(ctx, company, job);
   return {
     found,
-    candidates: found.candidates.map((row, index) => ({ cleanerId: row.cleanerId, name: row.name, rank: index + 1, reasons: row.reasons, ...(row.rank ? { weighed: { points: row.rank.points, parts: row.rank.parts.map((part) => part.words) } } : {}), pay: row.pay.ok ? money(row.pay.payCents) : null })),
+    candidates: found.candidates.map((row, index) => ({ cleanerId: row.cleanerId, name: row.name, rank: index + 1, reasons: row.reasons, ...(row.rank ? { pointsByWeights: row.rank.points } : {}), pay: row.pay.ok ? money(row.pay.payCents) : null })),
     // Hard requirements. None of these can be set aside by a tool.
     excluded: found.excluded.map((row) => ({ cleanerId: row.cleanerId, name: row.name, rule: row.code, reason: row.reason })),
   };
