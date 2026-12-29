@@ -291,6 +291,20 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
     expect(await asked(t, "setup:runContinue")).toContainEqual({ companyId: paid.companyId, intentId });
   });
 
+  it("renews every Gmail notice that is about to end, past 5,000 mailboxes", async () => {
+    vi.stubEnv("GOOGLE_PUBSUB_TOPIC", "projects/test/topics/gmail");
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const by = (await t.run((ctx) => ctx.db.query("members").first()))!._id;
+    const mailbox = { companyId, provider: "gmail" as const, address: "jobs@example.com", sources: [], processFrom: NOW, createdBy: by, createdAt: NOW, failures: 0 };
+    await rows(t, "mailboxConnections", 5000, () => ({ ...mailbox, status: "disconnected" }) as never);
+    const [connectionId] = await rows(t, "mailboxConnections", 1, () => ({ ...mailbox, status: "connected", watchExpiresAt: NOW + HOUR }) as never);
+    await t.mutation(internal.recruiterGmailWatch.sweep, {});
+    await runSteps(t, { "recruiterGmailWatch:sweep": internal.recruiterGmailWatch.sweep });
+    vi.unstubAllEnvs();
+    expect(await asked(t, "recruiterGmailWatch:ensure")).toEqual([{ connectionId }]);
+  });
+
   it("reads every custom email domain, past ones the email service never answers for", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
