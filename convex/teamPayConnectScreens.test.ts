@@ -9,33 +9,15 @@ import { writeFileSync } from "node:fs";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { AFTER, approveAll, DAY, directDeposit, HOUR, later, MIN, PERIOD, runDue, worked } from "../tests/achHarness";
+import { AFTER, approveAll, DAY, directDeposit, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
 import { connectCompany, type ConnectCompany } from "../tests/connectPayHarness";
 import { dispatchCleaner, readyMessaging } from "../tests/harness";
-import { payPages, withoutLinks } from "../tests/payPagesHarness";
+import { payAnswers as answers, withoutLinks } from "../tests/payPagesHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
 beforeEach(() => { vi.useFakeTimers({ now: AFTER }); vi.stubEnv("CONNECT_PAY_COMPANIES", ""); vi.stubEnv("ACTION_LINK_SECRET", "test-link-secret-that-is-long-enough-to-use"); vi.stubEnv("LINK_ORIGIN", "https://link.selestial.test"); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-
-async function answers(s: ConnectCompany, who?: Id<"cleaners">[], period = PERIOD) {
-  const args = { ...s.ask({ who }), ...period };
-  return {
-    now: Date.now(), period,
-    "payRelease:view": await s.as.query(api.payRelease.view, { companyId: s.companyId, ...period, asOf: Date.now() }),
-    "payAch:setup": await s.as.query(api.payAch.setup, { companyId: s.companyId, asOf: Date.now() }),
-    "connectPay:setup": await s.setup(),
-    "payRelease:batches": await s.runs(),
-    "payAutopay:panel": await s.as.query(api.payAutopay.panel, { companyId: s.companyId, asOf: Date.now() }),
-    ...(await payPages(s.t, s.as, s.companyId)),
-    previews: {
-      now: await s.as.query(api.payRelease.preview, args),
-      later: await s.as.query(api.payRelease.preview, { ...args, scheduledLocal: { on: "2027-03-12", time: "09:00" } }),
-      outside: await s.as.query(api.payRelease.preview, { ...args, route: "outside" }),
-    },
-  };
-}
 
 it("gives every state of paying over Stripe Connect from real records", { timeout: 120_000 }, async () => {
   const out: Record<string, unknown> = {};

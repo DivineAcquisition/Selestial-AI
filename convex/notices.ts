@@ -84,6 +84,7 @@ export const overview = managerQuery({
     const identity = await publicIdentity(ctx, ctx.company);
     const members = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(500)).filter((row) => row.status === "active");
     const templates = await ctx.db.query("noticeTemplates").withIndex("by_company_rule", (q) => q.eq("companyId", ctx.companyId)).take(500);
+    const connected = await payoutsConnected(ctx, ctx.companyId);
     const rules = await Promise.all(
       RULE_KEYS.map(async (key) => {
         const info = RULES[key];
@@ -94,7 +95,7 @@ export const overview = managerQuery({
         const chosen = info.channels.filter((channel) => rule[channel]);
         const blocked = info.audience === "office" || !rule.enabled ? [] : chosen.map((channel) => gaps[channel]).filter((gap): gap is string => gap !== null);
         // Selestial never learns that a payment to a cleaner failed until a payout provider carries this company's payments.
-        const unsupported = key === "pay_problem" && !payoutsConnected(ctx.companyId) ? NO_PAYOUTS : null;
+        const unsupported = key === "pay_problem" && !connected ? NO_PAYOUTS : null;
         const state = unsupported ? "unsupported" : !rule.enabled ? "off" : !chosen.length ? "no_channel" : blocked.length === chosen.length && chosen.length ? "blocked" : "ready";
         return {
           key,
@@ -208,7 +209,7 @@ export const saveRule = managerMutation({
       const member = await owned(ctx, choice.backupId);
       if (member.status !== "active") throw userError("Choose someone who is on the team.");
     }
-    if (choice.enabled && args.rule === "pay_problem" && !payoutsConnected(ctx.companyId)) throw userError(NO_PAYOUTS);
+    if (choice.enabled && args.rule === "pay_problem" && !(await payoutsConnected(ctx, ctx.companyId))) throw userError(NO_PAYOUTS);
     const clean = Object.fromEntries(Object.entries(choice).filter(([, value]) => value !== undefined)) as RuleChoice;
     const result = await saved(ctx, args.expectedRevision, (now) => ({ rules: { ...now?.rules, [args.rule]: clean } }));
     await recordEvent(ctx, { companyId: ctx.companyId, type: "notices.rule_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { rule: args.rule, enabled: clean.enabled ?? null, minutes: clean.minutes ?? null } });

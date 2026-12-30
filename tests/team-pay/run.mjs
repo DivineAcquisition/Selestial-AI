@@ -5,6 +5,7 @@
  * sending it. Fictional people and amounts.
  *
  *   node tests/team-pay/run.mjs [screenshot-directory]
+ *   TEAM_PAY_SHOTS=own node tests/team-pay/run.mjs shots    only the pictures whose answers start with "own"
  *
  * What it covers: what is shown in each state, ribbons as thick as the money, that the confirmation starts unchecked
  * and unchecks itself, exactly what an approval sends, the keyboard, the colours, and no sideways scrolling on a phone. What it cannot cover: anything the real backend
@@ -51,7 +52,7 @@ writeFileSync(path.join(out, "InterVariable.woff2"), readFileSync(path.join(root
 const css = path.join(root, "src/app/globals.css");
 writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
 const read = (name) => JSON.parse(readFileSync(path.join(root, "tests/fixtures", name), "utf8"));
-const fixture = { ...read("teamPayScreens.json"), ...read("teamPayConnectScreens.json") };
+const fixture = { ...read("teamPayScreens.json"), ...read("teamPayConnectScreens.json"), ...read("teamPayOwnScreens.json") };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -611,6 +612,66 @@ check("Own Stripe account, setting up: every step to do says what to do next, co
   await card.getByText(/Stripe is still reviewing them/).first().waitFor();
 }, { at: "&view=bank" });
 
+// ── From the company's own Stripe ────────────────────────────────────────────────────────────────
+
+check("Own key, new: three steps, the four permissions, and the key goes once and leaves the page", "ownNew", async (page) => {
+  const text = (await page.locator("#root").innerText()).replace(/\s+/g, " ");
+  has(text, ["Connect your company’s Stripe.", "Turn on Connect in your company’s Stripe", "Accounts Write", "Account Links Write", "Transfers Write", "Balance Read", /Use an account your company opened itself/, "No fee from Selestial"], "the page");
+  same(await page.getByRole("link", { name: /Open Connect|Open API keys/ }).evaluateAll((all) => all.map((a) => [a.href, a.target, a.rel])), [["https://dashboard.stripe.com/connect", "_blank", "noreferrer"], ["https://dashboard.stripe.com/apikeys", "_blank", "noreferrer"]], "where the links go");
+  const box = page.getByLabel("Restricted key"), button = page.getByRole("button", { name: "Connect Stripe" });
+  same([await box.getAttribute("type"), await box.getAttribute("autocomplete"), await button.isDisabled()], ["password", "off", true], "the box");
+  await box.fill("  rk_test_example_key  ");
+  await button.evaluate((node) => { node.click(); node.click(); });
+  await page.waitForFunction(() => window.__calls.some((c) => c.name === "ownStripe:saveKey"));
+  const sent = (await calls(page)).filter((c) => c.name === "ownStripe:saveKey");
+  same(sent.map((c) => c.args.key), ["rk_test_example_key"], "what was sent");
+  await page.waitForFunction(() => document.querySelector("input[name=stripe-restricted-key]").value === "");
+}, { at: "&view=bank" });
+check("Own key, Connect is off: what to do in Stripe, and it can be checked again", "ownConnectOff", async (page) => {
+  has(await page.locator("#root").innerText(), ["Your Stripe account needs you.", "Connect isn't turned on in your Stripe account.", /Get started/], "the page");
+  same(await page.getByRole("link", { name: /Open Connect/ }).getAttribute("href"), "https://dashboard.stripe.com/connect", "the way there");
+  same(await page.getByRole("button", { name: /the link/ }).count(), 0, "links offered to contractors before the account works");
+  await page.getByRole("button", { name: "Check again" }).click();
+  truthy((await page.evaluate(() => window.__calls)).filter((c) => c.name === "connectPay:checkBank").length >= 2, "Stripe wasn't asked again");
+}, { at: "&view=bank" });
+check("Own key, ready: the balance, who can be paid, and disconnecting asks first", "ownReady", async (page) => {
+  has(await page.locator("#root").innerText(), ["Only Jo’s bank is left.", "Your Stripe balance", "$1,500.00", "Key ending Zz9Q", "Selestial never holds it", "Keep enough in Stripe for payday."], "the page");
+  same((await drawn(page)).map((r) => r.look).sort(), ["solid", "solid", "solid", "solid", "waiting"], "the ribbons");
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog").getByText(/that pay stays owed/).waitFor();
+  same(await calls(page), [], "what pressing Disconnect sends before it is confirmed");
+  await page.getByRole("dialog").getByRole("button", { name: "Disconnect it" }).click();
+  await page.waitForFunction(() => window.__calls.some((c) => c.name === "ownStripe:removeKey"));
+}, { at: "&view=bank" });
+check("From their own balance: exactly the pay, what is left, the authorization in full, and no bank charge anywhere", "ownReady", async (page) => {
+  has(await page.getByRole("region", { name: "What it comes to" }).innerText(), ["$1,180.00", "Cleared in Stripe", "$1,500.00", "Stays with you", "$320.00"], "the paper");
+  same(await page.getByText(/Set aside for fees|Transfer fee|Charged to/).count(), 0, "fees or charges that don't exist");
+  await page.getByRole("button", { name: "Pay 4 people" }).click();
+  has(await page.locator("#root").innerText(), ["Your Stripe balance", "$1,500.00 is in your Stripe balance", "As soon as you approve", /Stripe charges your Stripe account for paying them/, "I authorize $1,180.00 to be paid to these contractors from Alpha Cleaning's own Stripe balance on Mar 9."], "the review");
+  same(await page.getByText(/bank is charged|after it clears/i).count(), 0, "words about charging a bank");
+  await page.getByRole("checkbox").click();
+  await page.getByRole("button", { name: "Approve and pay $1,180.00", exact: true }).click();
+  await page.getByText(/Selestial checks your balance and then pays each one/).waitFor();
+  const [sent] = await calls(page);
+  same([sent.name, sent.args.route, sent.args.confirmed], ["payRelease:release", "connect", true], "the approval");
+}, { at: RUN + from("ownReady") });
+check("From their own balance, short: by how much, where to add money, and nothing can be approved now", "ownShort", async (page) => {
+  has(await page.locator("#root").innerText(), ["$280 short to pay", "Short by", "$280.00"], "the page");
+  same(await page.getByRole("link", { name: /Add money in Stripe/ }).getAttribute("href"), "https://dashboard.stripe.com/balance", "the way there");
+  await page.getByRole("button", { name: "Review anyway" }).click();
+  await page.getByText(/Your Stripe balance is \$280\.00 short of this run/).waitFor();
+  truthy(await page.getByRole("checkbox").isDisabled(), "it can be agreed to while short");
+}, { at: RUN + from("ownShort") });
+check("From their own balance, sent: from where, no fees line, and each waits for the Owner's word", "ownSent", async (page) => {
+  has(await page.locator("#root").innerText(), ["From your Stripe balance", "$1,180.00", "Sent to your contractors", "It arrived"], "the run");
+  same(await page.getByText(/in fees|back to your bank/i).count(), 0, "words about fees or money coming back");
+}, { at: RUN + from("ownSent") });
+check("From their own balance, it ran out: who was paid, who wasn't and why, and they stay owed", "ownRanOut", async (page) => {
+  has(await page.locator("#root").innerText(), [/Your Stripe balance ran out before them/, /Their pay is owed again/], "the run");
+}, { at: `&view=runs&run=${fixture.ownRanOut["payRelease:batches"][0].batchId}` });
+for (const [set, at, what] of [["ownNew", "&view=bank", "setting up"], ["ownReady", "&view=bank", "the balance"], ["ownReady", YES + from("ownReady"), "the review"], ["ownShort", RUN + from("ownShort"), "a short balance"]])
+  check(`Own Stripe on a phone: ${what} fits`, set, (page) => noSidewaysScroll(page, what), { at, viewport: PHONE });
+
 // ── Autopay ──────────────────────────────────────────────────────────────────────────────────────
 
 const autopay = async (page) => {
@@ -749,9 +810,9 @@ console.log(results.join("\n"));
 
 if (shots) {
   const wanted = [["desktop", { width: 1440, height: 1000 }], ["phone", PHONE]].flatMap(([width, viewport]) => [
-    ...["connectMonth", "crew", "connectNew", "history", "outside", "sent", "connectOwed"].flatMap((set) => pagesOf(set).map(([name, at]) => [set, name, at, width, viewport, false])),
-    ...pagesOf("connectMonth").map(([name, at]) => ["connectMonth", name, at, width, viewport, true]),
-  ]).filter(([, name, , width]) => name !== "contractor" || width === "phone");
+    ...["connectMonth", "crew", "connectNew", "history", "outside", "sent", "connectOwed", "ownNew", "ownConnectOff", "ownReady", "ownShort", "ownSent"].flatMap((set) => pagesOf(set).map(([name, at]) => [set, name, at, width, viewport, false])),
+    ...["connectMonth", "ownNew", "ownReady"].flatMap((set) => pagesOf(set).map(([name, at]) => [set, name, at, width, viewport, true])),
+  ]).filter(([set, name, , width]) => (name !== "contractor" || width === "phone") && set.startsWith(process.env.TEAM_PAY_SHOTS ?? ""));
   await Promise.all([0, 1, 2, 3].map(async () => {
     for (let next = wanted.shift(); next; next = wanted.shift()) {
       const [set, name, at, width, viewport, dark] = next;

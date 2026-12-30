@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Finance › Team Pay › Bank transfers, over Stripe Connect: what is set up, and the press that opens Stripe's page. The page itself is pay/bank.tsx. Two things to set up: the company's bank, chosen on
+ * Finance › Team Pay › Bank transfers, over Stripe Connect: what is set up, and the press that opens Stripe's page. Where the
+ * company pays from its own Stripe account, own-stripe.tsx has its part. The page itself is pay/bank.tsx. Two things to set up: the company's bank, chosen on
  * Stripe's own page, and each contractor's payout account, which only they can set up. Nothing here moves money, and nobody
  * types a bank number into Selestial.
  */
@@ -40,9 +41,11 @@ export function useConnectSetup(): ConnectView | null | undefined {
   return data === undefined ? undefined : data.open ? data : null;
 }
 
+/** Nothing has been connected to pay from yet. */
+export const notYet = (data: ConnectView): boolean => !data.bank.ok && (data.bank.code === "bank_none" || data.bank.code === "own_none");
 const readyOf = (data: ConnectView) => data.contractors.filter((c) => c.ready).length;
 export const connectNote = (data: ConnectView): { note: string; flag: boolean } =>
-  !data.bank.ok ? { note: data.bank.code === "bank_none" ? "not set up" : "needs you", flag: data.bank.code !== "bank_none" } : { note: data.contractors.length ? `${readyOf(data)} of ${data.contractors.length} ready` : "ready", flag: false };
+  !data.bank.ok ? { note: notYet(data) ? "not set up" : data.own?.checking ? "checking" : "needs you", flag: !notYet(data) && !data.own?.checking } : { note: data.contractors.length ? `${readyOf(data)} of ${data.contractors.length} ready` : "ready", flag: false };
 
 /** Opens Stripe's page. It takes a moment to make, so the button waits and then leads there. */
 export function BankPage({ data }: { data: ConnectView }) {

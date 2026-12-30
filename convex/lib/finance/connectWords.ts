@@ -11,6 +11,17 @@ export const PLATFORM_WORDS: Record<PlatformProblem, Words> = {
   sending_off: { words: "Bank transfers are turned off right now.", next: "Nothing can be charged or sent. Pay your team the way you do now and record it here." },
 };
 
+/** A company's own Stripe account, that its contractors are paid from. */
+export const OWN_WORDS: Record<string, Words> = {
+  own_none: { words: "Your company's Stripe account isn't connected.", next: "Connect it in Bank transfers." },
+  own_checking: { words: "Stripe is being asked about your account.", next: "This takes a few seconds." },
+  own_mode: { words: "Your Stripe account was connected in test mode.", next: "Connect it again with your live key." },
+  key_refused: { words: "Stripe doesn't accept your key any more.", next: "Make a new restricted key in Stripe and paste it in Bank transfers." },
+  key_permissions: { words: "Your key can't do everything this needs.", next: "In Stripe, edit the key: Accounts, Account Links and Transfers set to Write, and Balance set to Read. Then check again." },
+  connect_off: { words: "Connect isn't turned on in your Stripe account.", next: "In Stripe, open Connect and finish Get started. Stripe can take up to 2 days. Then check again." },
+  connect_profile: { words: "Stripe wants you to finish your Connect setup.", next: "In Stripe, open Settings, Connect, Platform profile and accept the responsibilities shown. Then check again." },
+  own_unreachable: { words: "Stripe couldn't be reached.", next: "Check again in a few minutes. Nothing was sent." },
+};
 export const BANK_WORDS: Record<string, Words> = {
   bank_none: { words: "No company bank is connected.", next: "Connect the bank your team is paid from." },
   bank_not_finished: { words: "Connecting your bank wasn't finished.", next: "Connect it again when you're ready." },
@@ -30,6 +41,7 @@ export const PAYEE_WORDS: Record<string, Words> = {
   payee_rejected: { words: "Stripe can't pay this person.", next: "Pay them another way." },
   payee_mismatch: { words: "Their payout account doesn't match them.", next: "Contact Selestial Support. Nothing is sent to it." },
   payee_mode: { words: "Their payout account was set up in test mode.", next: "They set it up again for real pay." },
+  payee_moved: { words: "Their payout account belongs to a Stripe account you no longer use.", next: "They set it up again from Pay on their own Selestial link." },
   payee_changed: { words: "Their payout account changed after you approved.", next: "Review the run again." },
 };
 /** Whether the contractor can put it right themselves on Stripe's page. Someone Stripe refused can't, so they're never sent the link again. */

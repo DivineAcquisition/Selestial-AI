@@ -32,6 +32,8 @@ export function fakeStripeConnect() {
     /** When this account's balance leaves for the bank. Null: Stripe doesn't say. */
     payouts: "manual" as "manual" | "daily" | null,
     settle: "manual" as "manual" | "cleared",
+    /** Something this whole account can't do yet: Stripe answers these requests ("POST accounts", or "*") with it. */
+    unready: null as null | { on: string; status: number; message: string },
     customers: new Map<string, Row>(), sessions: new Map<string, Row>(), accounts: new Map<string, Row>(),
     charges: new Map<string, FakeCharge>(), transfers: new Map<string, Row & { cents: number }>(), refunds: new Map<string, Row & { cents: number }>(),
     keys: new Map<string, Row>(),
@@ -75,6 +77,7 @@ export function fakeStripeConnect() {
       const account = world.accounts.get(destination) as { capabilities?: { transfers?: string } } | undefined;
       if (!account || account.capabilities?.transfers !== "active") return no(400, "insufficient_capabilities_for_transfer");
       const c = [...world.charges.values()].find((x) => x.chargeId === source);
+      if (!source && cents > world.balance) return no(400, "balance_insufficient");
       if (source && (!c || c.status !== "succeeded" || c.transferred + cents > c.cents - c.refunded)) return no(400, "balance_insufficient");
       const row = { id: id("tr").replace("_", "_x"), object: "transfer", livemode: false, amount: cents, cents, currency: "usd", destination, source_transaction: source ?? null, transfer_group, metadata, amount_reversed: 0 };
       if (c) c.transferred += cents;
@@ -106,6 +109,7 @@ export function fakeStripeConnect() {
     const key = headers.get("idempotency-key");
     world.calls.push({ method, path, key, auth: headers.get("authorization"), version: headers.get("stripe-version"), body });
     if (world.down) throw new TypeError("fetch failed");
+    if (world.unready && (world.unready.on === "*" || world.unready.on === `${method} ${path}`)) return Response.json({ error: { type: "invalid_request_error", message: world.unready.message } }, { status: world.unready.status });
     if (method === "POST") {
       // Stripe stopped taking the older name in this API version (seen in its test mode on December 29, 2026).
       if ("payment_method_types" in body) return no(400, "parameter_unknown");
@@ -132,6 +136,8 @@ export function fakeStripeConnect() {
       const row = kind === "payment_intents" ? world.charges.get(one) : kind === "accounts" ? world.accounts.get(one) : world.sessions.get(one);
       return row ? Response.json(kind === "payment_intents" ? chargeView(row as FakeCharge) : row) : no(404, "resource_missing");
     }
+    if (path === "balance") return Response.json({ object: "balance", available: [{ amount: world.balance, currency: "usd" }, { amount: 999_999, currency: "cad" }], pending: [{ amount: 5000, currency: "usd" }] });
+    if (path === "accounts") return page([...world.accounts.values()].slice(0, 1));
     if (path === "balance_settings") return world.payouts === null ? Response.json({ error: { type: "api_error" } }, { status: 500 }) : Response.json({ object: "balance_settings", payments: { payouts: { schedule: { interval: world.payouts }, status: "enabled" } } });
     if (kind === "payment_intents") return page([...world.charges.values()].filter((c) => c.customer === body.customer).map(chargeView));
     if (kind === "transfers") return page([...world.transfers.values()].filter((t) => t.transfer_group === body.transfer_group));

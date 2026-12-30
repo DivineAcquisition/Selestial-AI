@@ -1,5 +1,7 @@
 # Contractor pay over Stripe Connect
 
+> Superseded as the way forward on December 30, 2026: a company pays from its own Stripe account ([own-stripe-pay.md](own-stripe-pay.md)). This stays off.
+
 An Owner pays independent contractors by bank transfer from **Finance → Team Pay → Pay run**. The company's own bank is charged once for exactly that run, and each contractor is paid from that charge. This is the operator's runbook. The Owner's guide is [connect-pay-owner.md](connect-pay-owner.md), and how the page looks is in [pay-run-page.md](pay-run-page.md).
 
 **It is off everywhere** until the four settings below are set on a deployment. With none of them set, nothing on the page mentions bank transfers.

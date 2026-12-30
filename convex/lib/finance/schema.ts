@@ -195,8 +195,10 @@ export const payoutStateValidator = v.union(...PAYOUT_STATES.map((s) => v.litera
 export const COLLECTION_STATES = ["ready", "asked", "processing", "held", "paying", "returning", "done", "failed"] as const;
 export const connectCollectionValidator = v.object({
   /** Where this run was approved, and the Stripe account its money is in. With any other set up, it waits. */
-  mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), stripeAccount: v.string(), customer: v.string(), bank: v.string(), mandate: v.string(), last4: v.string(), bankName: v.string(),
-  /** What the bank is charged: the contractors' pay and `fee`. */
+  mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), stripeAccount: v.string(), customer: v.optional(v.string()), bank: v.optional(v.string()), mandate: v.optional(v.string()), last4: v.string(), bankName: v.string(),
+  /** Paid from the balance of the company's own Stripe account, with its own key: no bank is charged, nothing is held and nothing goes back. */
+  own: v.optional(v.literal(true)),
+  /** What the bank is charged: the contractors' pay and `fee`. For an own account, exactly the pay. */
   cents: v.number(),
   /** On top of the pay (connectFees.ts): the transfer fee, what Stripe charges to pay these contractors, and what earlier runs left. Selestial's, once the charge clears. */
   fee: v.object({ cents: v.number(), payoutCents: v.number(), dueCents: v.number() }),
@@ -1182,11 +1184,40 @@ export const financeTables = {
     .index("by_company", ["companyId"])
     .index("by_owed", ["owedCents"]),
 
+  /**
+   * A company's own Stripe account, that its contractors are paid from (convex/ownStripe.ts). One row per company. The
+   * restricted key is sealed the moment it arrives and bound to this company and account; only a server action opens it.
+   */
+  companyStripes: defineTable({
+    companyId: v.id("companies"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    /** Which Stripe account the key belongs to, without "acct_". */
+    account: v.string(),
+    sealedKey: v.string(),
+    /** The key's last four characters, to tell it apart in Stripe. */
+    hint: v.string(),
+    /** checking: Stripe is being asked. ready: it can be used. stopped: it can't, and `problem` says why. */
+    status: v.union(v.literal("checking"), v.literal("ready"), v.literal("stopped")),
+    problem: v.optional(v.string()),
+    /** What could be paid out when Stripe was last asked. */
+    availableCents: v.optional(v.number()),
+    checkedAt: v.optional(v.number()),
+    /** A later key or check makes an earlier check's answer worthless. */
+    attempt: v.number(),
+    connectedBy: v.id("members"),
+    connectedAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_account", ["account"]),
+
   /** A contractor's own Stripe payout account for one company. Stripe holds who they are, their bank and their tax details. */
   connectPayees: defineTable({
     companyId: v.id("companies"),
     cleanerId: v.id("cleaners"),
     mode: v.union(v.literal("test"), v.literal("live")),
+    /** The company's own Stripe account it was made in. Absent: Selestial's. It can be paid only from there. */
+    home: v.optional(v.string()),
     account: v.optional(v.string()),
     status: v.union(v.literal("started"), v.literal("ready"), v.literal("blocked")),
     code: v.optional(v.string()),
