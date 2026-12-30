@@ -10,7 +10,7 @@ Built November 27, 2026. Code: `convex/cancellation.ts` (flow, offers, Stripe ex
 | Concern | Owner | Notes |
 |---|---|---|
 | Which plan a company has, its period end, cancel at period end, reactivation | **Autumn** (`billing.update`: `cancel_end_of_cycle`, `uncancel`) | Unchanged. Selestial's copy is `billingAccounts`, refreshed by webhooks and syncs. |
-| The early-user price | **Autumn** plan `operate_early` ($199), moved to `operate` at month 12 by `convex/earlyOffer.ts` | It is a separate plan, not a coupon, so a retention coupon cannot replace it. |
+| The early-user price | **Autumn** plan `operate_early_249` ($249; `operate_early` at $199 before December 30, 2026), moved to `operate` at month 12 by `convex/earlyOffer.ts` | It is a separate plan, not a coupon, so a retention coupon cannot replace it. |
 | Retention discounts | **Stripe**, on the subscription Autumn created | Autumn's API applies discounts only when a plan is attached (`billing.attach` `discounts`), and its customer record doesn't report them, so it can't apply and confirm a discount on an existing subscription. Owner's decision (Nov 27): use Autumn where it can, otherwise Stripe directly, confirmed by reading Stripe back. |
 | Offer eligibility, terms, acceptance, the 12-month rule | **Selestial** (`retentionOffers`, `cancelFlows`) | One accepted offer per company in any rolling 12 months. |
 | Agent and outbound entitlement after access ends | **Selestial**, at execution time | AI work: `billing.planCheck` at reservation. Outbound: `planOutbound` (metered) and `checkSend` (every agent message, including the company's own Gmail and Quo). |

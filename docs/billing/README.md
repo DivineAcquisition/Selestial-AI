@@ -14,7 +14,8 @@ recorded at $49 and must match before this is what customers pay ([09-catalog-pr
 | Recruiter, first month | $39, then $69 | 500 | `recruiter_intro` |
 | Launch | $149 (was $129), no discount | 1,500 | `essentials` |
 | Operate | $349 (was $299) | 5,000 | `operate` |
-| Operate, early-user (25 places) | $199 for 12 months, then $349 | 5,000 | `operate_early` |
+| Operate, early-user (25 places) | $249 for 12 months, then $349 (was $199) | 5,000 | `operate_early_249` |
+| Operate, early-user, bought before December 30, 2026 | $199 for 12 months, then $349; not sold any more | 5,000 | `operate_early` |
 | Expand (internal, not on sale) | $699 (was $499) | 7,500 (was 10,000) | `expand` |
 
 The rest of this page was written earlier and quotes the prices of its day.
@@ -373,6 +374,10 @@ After the end date the trial is 14 days again and the early-user price goes back
 change needed. `HOLIDAY_OFFER=off` ends it sooner.
 
 ## Early-user offer
+
+From December 30, 2026 the price is **$249** for new companies, on its own Autumn plan `operate_early_249`. A company that
+bought it at $199 keeps $199 on `operate_early`, and the app reads each company's price from its own plan
+(`earlyCentsOf`, `convex/lib/billing/catalog.ts`). The rest of this section was written at $199 and otherwise still holds.
 
 The Owner's terms of November 22, 2026: **$199 a month for the first 12 months, for the first 25 companies
 whose first plan payment succeeds, then $299.** No trial (the holiday offer below, the only exception, ended December 18, 2026). Code: `convex/lib/billing/earlyOffer.ts` (the rule),

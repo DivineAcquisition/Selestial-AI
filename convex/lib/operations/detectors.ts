@@ -11,6 +11,7 @@ import { reconcilable } from "./reconcile";
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { maskAddress } from "../cleaners/portal";
+import { isEarlyAutumnPlan } from "../billing/catalog";
 import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { setupHealth } from "./setupHealth";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
@@ -675,8 +676,8 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     .query("billingAccounts")
     .withIndex("by_company_env", (q) => q.eq("companyId", row.companyId).eq("env", row.env))
     .unique();
-  // Ending anyway (cancelled), or no longer on the $199 plan: nothing to move.
-  if (!account || account.autumnPlanId !== "operate_early" || account.subscription.endsAt !== null) return null;
+  // Ending anyway (cancelled), or no longer on an early-user plan: nothing to move.
+  if (!account || !isEarlyAutumnPlan(account.autumnPlanId) || account.subscription.endsAt !== null) return null;
   const late = now > row.offerEndsAt + DAY;
   const due = now > row.offerEndsAt - EARLY_SWITCH_DUE && !row.switchConfirmedAt;
   if (!row.switchProblem && !due && !late) return null;

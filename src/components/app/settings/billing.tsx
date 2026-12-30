@@ -592,7 +592,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
   const change = useMutation(api.billing.startPlanChange);
   const { busy, error, run } = useRun();
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
-  // Asked only where a purchase can be made; the server answers "none" unless $199 would be honored.
+  // Asked only where a purchase can be made; the server answers "none" unless the early-user price would be honored.
   const offer = useQuery(api.earlyOffer.mine, canBuy ? { companyId } : "skip");
   // Chosen on the pricing page before signing up (?plan=operate or ?plan=essentials for Launch): its price is shown
   // once, to confirm or close, if anyone can buy it now. Previewing charges nothing; only the Owner's "Confirm and pay" does.

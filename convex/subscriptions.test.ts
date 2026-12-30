@@ -283,16 +283,17 @@ describe("the staff overview", () => {
     };
     await seed("op", { plan: "operate" });
     await seed("early", { plan: "operate_early" });
+    await seed("early at 249", { plan: "operate_early_249" });
     await seed("ess", { plan: "essentials" });
     await seed("trial", { plan: "operate", trialEndsAt: NOW + 5 * 86_400_000 });
     await seed("free", { plan: "recruiter_free" });
     await seed("staff-test", { plan: "expand" }, true);
     const admin = await staff(t);
     const view = await admin.query(api.subscriptionsOverview.overview, {});
-    expect(view.byPlan).toEqual({ recruiter_free: 1, recruiter: 0, essentials: 1, operate: 2, operate_early: 1, operate_founding_partner: 0, expand: 0 });
-    expect(view.active).toBe(5);
-    // $349 + $199 + $149: the trial and the free plan add nothing yet; the test company is left out.
-    expect(view.mrrCents).toBe(349_00 + 199_00 + 149_00);
-    expect(view.paying).toBe(3);
+    expect(view.byPlan).toEqual({ recruiter_free: 1, recruiter: 0, essentials: 1, operate: 2, operate_early_249: 1, operate_early: 1, operate_founding_partner: 0, expand: 0 });
+    expect(view.active).toBe(6);
+    // $349 + $249 + $199 (bought before the price rose) + $149: the trial and the free plan add nothing yet; the test company is left out.
+    expect(view.mrrCents).toBe(349_00 + 249_00 + 199_00 + 149_00);
+    expect(view.paying).toBe(4);
   });
 });

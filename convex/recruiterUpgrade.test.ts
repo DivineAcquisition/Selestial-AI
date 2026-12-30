@@ -96,25 +96,25 @@ describe("a Recruiter-only company moving to Operate", () => {
     expect(attaches()).toHaveLength(1);
   });
 
-  it("offers a Recruiter subscriber the $199 early-user price on the upgrade while places remain, and claims the place on payment", async () => {
+  it("offers a Recruiter subscriber the $249 early-user price on the upgrade while places remain, and claims the place on payment", async () => {
     const s = await recruiterCompany({ periodEnd: NOW + 10 * DAY });
-    expect(await s.as.query(api.earlyOffer.mine, { companyId: s.companyId })).toMatchObject({ kind: "available", monthlyCents: 199_00 });
+    expect(await s.as.query(api.earlyOffer.mine, { companyId: s.companyId })).toMatchObject({ kind: "available", monthlyCents: 249_00 });
     const { intentId, shown } = await upgrade(s);
-    expect(shown).toMatchObject({ offer: "early", preview: { nextCycleCents: 199_00 } });
-    // Prorated by the provider against $199, not $349: about $43.33 for ten days left.
-    expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(42_34);
-    expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(43_34);
+    expect(shown).toMatchObject({ offer: "early", preview: { nextCycleCents: 249_00 } });
+    // Prorated by the provider against $249, not $349: about $60.00 for ten days left.
+    expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(59_00);
+    expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(60_00);
     expect(attaches()).toHaveLength(1);
-    expect(attaches()[0]).toMatchObject({ key: `intent:${intentId}`, body: { plan_id: "operate_early" } });
-    expect(billing.customerFor(`company_${s.companyId}`).plan).toBe("operate_early");
+    expect(attaches()[0]).toMatchObject({ key: `intent:${intentId}`, body: { plan_id: "operate_early_249" } });
+    expect(billing.customerFor(`company_${s.companyId}`).plan).toBe("operate_early_249");
     const company = (await s.t.run((ctx) => ctx.db.get(s.companyId)))!;
     expect(company.plan).toBe("operate");
     const place = await s.t.run(async (ctx) => (await ctx.db.query("earlyOffers").collect()).find((row) => row.companyId === s.companyId));
     expect(place).toMatchObject({ state: "claimed" });
-    expect(await s.as.query(api.earlyOffer.mine, { companyId: s.companyId })).toMatchObject({ kind: "active", monthlyCents: 199_00 });
+    expect(await s.as.query(api.earlyOffer.mine, { companyId: s.companyId })).toMatchObject({ kind: "active", monthlyCents: 249_00 });
   });
 
-  it("does not offer $199 to a company that paid for Operate before it went down to Recruiter", async () => {
+  it("does not offer the early-user price to a company that paid for Operate before it went down to Recruiter", async () => {
     const s = await recruiterCompany({ invoices: [{ id: "inv_old", plan_ids: ["operate"], status: "paid", total: 299, currency: "usd", created_at: NOW - 90 * DAY, hosted_invoice_url: null }, { id: "inv_1", plan_ids: ["recruiter"], status: "paid", total: 39, currency: "usd", created_at: NOW - 20 * DAY, hosted_invoice_url: null }] });
     expect(await s.as.query(api.earlyOffer.mine, { companyId: s.companyId })).toEqual({ kind: "none" });
     const { shown } = await upgrade(s);
