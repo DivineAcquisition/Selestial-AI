@@ -10,7 +10,7 @@ what was changed for speed without weakening any of them (December 14, 2026).
 ```
 merge to main ──┬── GitHub Actions: CI (.github/workflows/ci.yml), every job in parallel
                 │     Change scope · Lint · Type-check the app · Type-check the Convex backend ·
-                │     Tests (1/4)…(4/4) → Every test file ran · Build (deploys nothing) and smoke ·
+                │     Tests (1/8)…(8/8) → Every test file ran · Build (deploys nothing) and smoke ·
                 │     Interactions in a browser · Backend journeys (once their key exists)
                 │     └─► Release readiness  (the one aggregate check)
                 │
@@ -53,10 +53,11 @@ Causes, in order of size:
 
 | Change | Where | Effect |
 |---|---|---|
-| CI split into parallel jobs; tests in 4 shards balanced by measured time | `.github/workflows/ci.yml`, `scripts/test-shards.mjs`, `vitest.config.ts` | The run takes as long as its slowest job instead of the sum. Measured shard split: 215s ± 1s of test time each. |
-| One aggregate check, **Release readiness** | `ci.yml` job `readiness`, `scripts/release-readiness.mjs` | Fails on any failed, cancelled, skipped or unreported job, or a check that skipped itself without a planned reason, as well as on the journeys rules it already had. The gate needs only this one name. "Every test file ran" checks all four shards' reports together. |
+| CI split into parallel jobs; tests in 8 shards balanced by measured time | `.github/workflows/ci.yml`, `scripts/test-shards.mjs`, `vitest.config.ts` | The run takes as long as its slowest job instead of the sum. Times recorded again on December 30, 2026 for all 1,023 test files: about 262s of test time each. |
+| One aggregate check, **Release readiness** | `ci.yml` job `readiness`, `scripts/release-readiness.mjs` | Fails on any failed, cancelled, skipped or unreported job, or a check that skipped itself without a planned reason, as well as on the journeys rules it already had. The gate needs only this one name. "Every test file ran" checks all eight shards' reports together. |
 | Pull requests skip what a change cannot affect | `scripts/change-scope.mjs`, `.github/actions/scope` | Docs only: every check skipped. Site only: the backend's type check skipped. Backend journeys follow their own configuration job, not the scope. Anything else, and anything unrecognised: everything runs. `main` always runs everything. |
 | Production builds skip documentation-only changes | `vercel.json` `ignoreCommand`, `scripts/vercel-ignore-build.mjs` | Compared with the last successful production deployment, not the previous commit. Any doubt builds. |
+| Both type checks use TypeScript 7, the native compiler | `ci.yml`, `tools/typescript` | The app took 476 to 645s and was what every release waited for; it takes about 80s. The backend took 216s; it takes about 45s. No saved state is needed. Pinned with its own lockfile, apart from the site's dependencies: Next.js, ESLint, Convex and a build under `RELEASE_GATE_BYPASS` keep TypeScript 5. Checked on December 30, 2026: no errors on `main` with either, and it reported the two errors TypeScript 5 had found on a pull request and seven planted ones. |
 | Site build and release gate run at the same time | `scripts/next-build.mjs` | A failed gate stops the build at once. |
 | Production skips the type checks CI proved on the same commit | `scripts/build-plan.mjs`, `next.config.ts`, `scripts/build.mjs` | Only when the gate requires the aggregate (which includes both type checks), never under `RELEASE_GATE_BYPASS`. Previews skip the site type check (CI checks every pull request); `SELESTIAL_PREVIEW_TYPECHECK=on` turns it back on. |
 | Release gate: 5-second polling with a token, conditional requests, rate limits, outages, missing checks, superseded commits | `scripts/release-gate.mjs` | See `docs/launch/release-checks.md`. |
@@ -68,14 +69,12 @@ Causes, in order of size:
 | Cache | Key | Restored from an older commit? |
 |---|---|---|
 | `node_modules` (`.github/actions/setup`) | OS, CPU, exact Node version, hash of `package.json` and `package-lock.json` | Never: exact key only. A changed lockfile or Node version installs fresh. |
-| App type-check state (`tsconfig.tsbuildinfo`) | OS, lockfile, `tsconfig.json`, commit | Yes, the newest from `main`. It holds file content hashes, so tsc re-checks every changed file and its dependents. |
-| Convex type-check state (`.cache/convex.tsbuildinfo`) | OS, lockfile, `convex/tsconfig.json`, commit | Same. |
 | Next.js compiler cache (`.next/cache`, CI build job only) | OS, lockfile, `next.config.ts`, `tsconfig.json`, commit | Yes, the newest from `main`. Keyed by content inside, as on Vercel. |
 | Playwright's browser download | OS, CPU, lockfile | Exact key only. |
 
 CI holds no provider secret, no customer data and no production credential, so none can be cached: caches
-are only saved by jobs that run with no keys, and the build job refuses to run if it sees a deploy key. Type
-checks and the compiler cache only save from `main`, so a pull request cannot seed what `main` restores. ESLint
+are only saved by jobs that run with no keys, and the build job refuses to run if it sees a deploy key. The
+compiler cache only saves from `main`, so a pull request cannot seed what `main` restores. ESLint
 and Vitest caches were not added: lint is not on the critical path, and ESLint's cache does not track the
 type information its rules read; the shard balancing replaces Vitest's run-order cache.
 

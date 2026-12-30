@@ -81,7 +81,7 @@ describe("release gate: deciding from a commit's check runs", () => {
     expect(decide([...rest, run(AGGREGATE_CHECK, "completed", "failure", "2026-12-06T14:00:00Z", 1), run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("pass");
     expect(decide([...rest, run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:00:00Z", 1), run(AGGREGATE_CHECK, "completed", "failure", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("fail");
     // A failed shard that was re-run and passed no longer stops anything.
-    const shard = "Tests (1/4)";
+    const shard = `Tests (1/${TEST_SHARDS})`;
     expect(decide([run(shard, "completed", "failure", "2026-12-06T14:00:00Z", 1), run(shard, "completed", "success", "2026-12-06T14:05:00Z", 2), run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:06:00Z", 3)]).verdict).toBe("pass");
   });
 
@@ -169,10 +169,10 @@ describe("release gate: waiting on GitHub", () => {
   });
 
   it("stops at once when a required check fails (a failed security or unit test job)", async () => {
-    const { fetchImpl } = github([[run("Tests (3/4)", "completed", "failure"), run("Lint", "in_progress", null)]]);
+    const { fetchImpl } = github([[run(`Tests (3/${TEST_SHARDS})`, "completed", "failure"), run("Lint", "in_progress", null)]]);
     const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
     expect(result).toMatchObject({ ok: false, outcome: "failed", polls: 1, waitedMs: 0 });
-    expect(result.reason).toMatch(/Tests \(3\/4\) \(failure\)/);
+    expect(result.reason).toMatch(new RegExp(`Tests \\(3/${TEST_SHARDS}\\) \\(failure\\)`));
   });
 
   it("stops when the CI run was cancelled", async () => {
