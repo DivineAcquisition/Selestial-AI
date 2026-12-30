@@ -21,7 +21,7 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed += 1;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
 };
-const PAGES = { hub: "/resources", calculator: "/resources/house-cleaning-price-calculator", checklists: "/resources/cleaning-checklists", plan: "/resources/cleaner-call-out-plan", bid: "/resources/commercial-cleaning-bid-calculator", interview: "/resources/cleaner-interview-questions", followup: "/resources/cleaning-quote-follow-up" };
+const PAGES = { hub: "/resources", calculator: "/resources/house-cleaning-price-calculator", checklists: "/resources/cleaning-checklists", plan: "/resources/cleaner-call-out-plan", bid: "/resources/commercial-cleaning-bid-calculator", interview: "/resources/cleaner-interview-questions", followup: "/resources/cleaning-quote-follow-up", agreement: "/resources/cleaning-service-agreement" };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const phone = { width: 390, height: 844 };
@@ -184,7 +184,32 @@ async function followUp() {
   await context.close();
 }
 
-await Promise.all([...Object.entries(PAGES).flatMap((entry) => ["phone", "desktop"].map((size) => everyPage(entry, size))), calculator(), checklists(), plan(), bid(), interview(), followUp()]);
+async function agreement() {
+  const { page, context } = await open(PAGES.agreement, desktop);
+  const sent = [];
+  page.on("request", (request) => sent.push(`${request.url()} ${request.postData() ?? ""}`));
+  const sheet = page.locator("[data-agreement=regular]");
+  await sheet.getByLabel("Your company’s legal name").first().fill("Fernhollow LLC");
+  await sheet.getByLabel("Price a visit").fill("$187.31");
+  check("agreement: a blank fills in everywhere it appears", (await sheet.getByLabel("Your company’s legal name").last().inputValue()) === "Fernhollow LLC");
+  await page.getByRole("button", { name: "Copy it" }).click();
+  const copied = await clipboard(page);
+  check("agreement: copies the filled wording, marked as a draft", copied.startsWith("Draft. No lawyer has reviewed") && copied.includes("The price is $187.31 per visit.") && copied.includes("[customer’s name]"));
+  await page.getByText("One-time clean", { exact: true }).click();
+  check("agreement: switches to one-time and keeps what was typed", (await page.locator("[data-agreement=once]").getByLabel("Price a visit").inputValue()) === "$187.31");
+  await page.waitForTimeout(500);
+  check("agreement: nothing typed is sent", !sent.some((line) => /Fernhollow|187\.31/.test(line)), `${sent.length} requests looked at`);
+  check("agreement: search engines are told to stay away", ((await page.locator('meta[name="robots"]').getAttribute("content")) ?? "").includes("noindex"));
+  await page.emulateMedia({ media: "print" });
+  const seen = await page.evaluate(() => [...document.querySelectorAll("header, footer, nav, button, input, aside, [data-resource-hero]")].filter((el) => el.getClientRects().length && getComputedStyle(el).position !== "absolute").map((el) => el.tagName));
+  check("agreement: prints as a clean page", seen.length === 0, seen.join(", "));
+  if (out) await page.pdf({ path: join(out, "agreement.pdf"), format: "Letter" });
+  await context.close();
+}
+
+await Promise.all([...Object.entries(PAGES).flatMap((entry) => ["phone", "desktop"].map((size) => everyPage(entry, size)))]);
+// One at a time: every page in the browser shares one clipboard.
+for (const run of [calculator, checklists, plan, bid, interview, followUp, agreement]) await run();
 await browser.close();
 console.log(failed ? `${failed} failed` : "All passed");
 process.exit(failed ? 1 : 0);

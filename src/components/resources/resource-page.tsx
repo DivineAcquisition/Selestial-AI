@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { AgentBust, agentSoft, agentWash } from "@/components/app/agent-panel";
 import { EarlyAccessLink } from "@/components/marketing/chrome";
+import { AgreementTool } from "@/components/resources/agreement-tool";
 import { CopyButton } from "@/components/resources/actions";
 import { solidTool } from "@/components/resources/styles";
 import { BidCalculator } from "@/components/resources/bid-calculator";
@@ -16,6 +17,7 @@ import { RelatedCard } from "@/components/resources/related-card";
 import { AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
 import { PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingSectionTitle, marketingShell } from "@/lib/marketing/ui";
+import { AGREEMENTS, LEGAL_REVIEW } from "@/lib/resources/agreement-text";
 import { BID_EXAMPLE, bidFor, bidWorking, SITE_VISIT, siteVisitText } from "@/lib/resources/bid";
 import { TIME_LEFT } from "@/lib/resources/call-out";
 import { CHECKLISTS, LAST_LOOK } from "@/lib/resources/checklists";
@@ -41,7 +43,7 @@ function Section({ title, children, className }: { title: string; children: Reac
 
 /** The question, and its answer, before anything else. */
 function Hero({ resource }: { resource: Resource }) {
-  const start = { Calculator: "Put in your numbers", Checklists: "Pick a checklist", Plan: "Open the plan", Questions: "See the questions", Schedule: "Get the texts" }[resource.kind];
+  const start = { Calculator: "Put in your numbers", Checklists: "Pick a checklist", Plan: "Open the plan", Questions: "See the questions", Schedule: "Get the texts", Agreement: "Fill it in" }[resource.kind];
   return (
     <div className={cn(marketingPageGutter, "pt-4 pb-6 sm:pt-8 sm:pb-8 print:hidden")}>
       <div className={cn(marketingShell, "relative isolate overflow-hidden rounded-[1.75rem] sm:rounded-[2.25rem]")} style={agentWash(resource.agent)} data-resource-hero>
@@ -270,7 +272,31 @@ function FollowUpHow() {
   );
 }
 
-const HOW: Record<ResourceId, () => ReactNode> = { "house-cleaning-price-calculator": PriceHow, "cleaning-checklists": ChecklistHow, "cleaner-call-out-plan": CallOutHow, "commercial-cleaning-bid-calculator": BidHow, "cleaner-interview-questions": InterviewHow, "cleaning-quote-follow-up": FollowUpHow };
+const UNREVIEWED = "Draft. No lawyer has reviewed this wording yet. Don’t use it with a customer.";
+
+function AgreementHow() {
+  const rows = [
+    { word: "Fill it in together", body: "Read it out loud with the customer once. Anything they frown at, change." },
+    { word: "Have it checked", body: "Once a lawyer near you has read it, you can use it again and again." },
+    { word: "Both keep a copy", body: "Send it the same day. A copy nobody can find is no help." },
+    { word: "Look at it every year", body: "New price, new hours, new rooms: sign a fresh one." },
+  ];
+  return (
+    <Section title="From blank to signed">
+      <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+        {rows.map((row) => (
+          <li key={row.word} className="rounded-3xl bg-[#ffe6f4] p-5 text-[#370f35] sm:p-6">
+            <h3 className="font-heading text-2xl font-semibold tracking-tight">{row.word}</h3>
+            <p className="mt-1.5 text-base leading-relaxed">{row.body}</p>
+          </li>
+        ))}
+      </ul>
+      <p className={cn(prose, "mt-6")}>For example: you agree on every other Tuesday, kitchen, two bathrooms and floors, with the oven left out. In March they ask why the oven’s never done. You both open the agreement, and it takes a minute instead of a customer.</p>
+    </Section>
+  );
+}
+
+const HOW: Record<ResourceId, () => ReactNode> = { "house-cleaning-price-calculator": PriceHow, "cleaning-checklists": ChecklistHow, "cleaner-call-out-plan": CallOutHow, "commercial-cleaning-bid-calculator": BidHow, "cleaner-interview-questions": InterviewHow, "cleaning-quote-follow-up": FollowUpHow, "cleaning-service-agreement": AgreementHow };
 
 function Tool({ id }: { id: ResourceId }) {
   if (id === "house-cleaning-price-calculator") return <PriceCalculator />;
@@ -278,10 +304,11 @@ function Tool({ id }: { id: ResourceId }) {
   if (id === "commercial-cleaning-bid-calculator") return <BidCalculator />;
   if (id === "cleaner-interview-questions") return <InterviewTool />;
   if (id === "cleaning-quote-follow-up") return <FollowUpTool />;
+  if (id === "cleaning-service-agreement") return <AgreementTool texts={AGREEMENTS} draft={LEGAL_REVIEW ? null : UNREVIEWED} />;
   return <CallOutTool />;
 }
 
-const TOOL_TITLE: Record<ResourceId, string | null> = { "house-cleaning-price-calculator": "Work out your price", "cleaning-checklists": null, "cleaner-call-out-plan": "The plan, step by step", "commercial-cleaning-bid-calculator": "Work out your monthly price", "cleaner-interview-questions": "Eight questions to ask everyone", "cleaning-quote-follow-up": "Four texts, twelve days" };
+const TOOL_TITLE: Record<ResourceId, string | null> = { "house-cleaning-price-calculator": "Work out your price", "cleaning-checklists": null, "cleaner-call-out-plan": "The plan, step by step", "commercial-cleaning-bid-calculator": "Work out your monthly price", "cleaner-interview-questions": "Eight questions to ask everyone", "cleaning-quote-follow-up": "Four texts, twelve days", "cleaning-service-agreement": null };
 
 export function ResourcePageView({ resource }: { resource: Resource }) {
   const agent = AGENT_PAGES[resource.agent];
