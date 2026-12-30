@@ -13,6 +13,7 @@ import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, install, sign
 import { addMember } from "../tests/harness";
 import { CUSTOMER_PHONE, flush, qualitySetup } from "../tests/qualityHarness";
 import { api, internal } from "./_generated/api";
+import { setPermission } from "./lib/compliance/permissions";
 import { checkSend } from "./lib/messaging/policy";
 import { queueMissedCallReply } from "./lib/messaging/outbox";
 import { smsRouteFor } from "./lib/quo/route";
@@ -386,6 +387,54 @@ describe("The Inbox shows what happens in HighLevel", () => {
     expect((await ask("agent")).ok).toBe(false);
     // And not out of the blue: with no conversation, a person can't either.
     expect((await ask("manual")).ok).toBe(false);
+  });
+});
+
+describe("Answering a client with no permission on record", () => {
+  /** An imported client: on record, with nobody's word that they agreed to texts. */
+  async function imported() {
+    const s = await qualitySetup();
+    const hl = fakeHighLevel();
+    await connectAndActivate(s);
+    await s.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("contactPermissions").collect()) if (row.recipient.kind === "customer") await ctx.db.delete(row._id);
+    });
+    return { s, hl };
+  }
+  const texts = async (s: Setup, body: string, id: string) => {
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, hlEvent({ messageId: id, body, from: CUSTOMER_PHONE, to: LOCATION_NUMBER })));
+    await flush(s.t);
+  };
+  type Ask = { origin?: "agent" | "manual" | "follow_up"; agent?: "customer-care" | "sales" | "retention"; category?: "operational" | "marketing"; now?: number };
+  const ask = (s: Setup, { origin = "agent", agent = "customer-care", category = "operational", now = Date.now() }: Ask = {}) =>
+    s.t.run((ctx) => checkSend(ctx, { companyId: s.companyId, channel: "sms", to: CUSTOMER_PHONE, category, origin, ...(origin === "manual" ? {} : { agent }), recipient: { kind: "customer", id: s.place.customerId }, now }));
+
+  it("Care answers once they text, and nothing is recorded as permission", async () => {
+    const { s, hl } = await imported();
+    expect(await ask(s)).toMatchObject({ ok: false, code: "no_permission" });
+    await texts(s, "Can we move Thursday's clean to Friday?", "P1");
+    expect(hl.sent).toHaveLength(1);
+    expect((await ask(s, { origin: "manual" })).ok).toBe(true);
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("contactPermissions").collect()).filter((r) => r.recipient.kind === "customer"))).toEqual([]);
+  });
+
+  it("covers only the answer: not marketing, follow-ups, another agent's message, or two weeks later", async () => {
+    const { s } = await imported();
+    await texts(s, "Can we move Thursday's clean to Friday?", "P2");
+    expect(await ask(s, { category: "marketing" })).toMatchObject({ ok: false, code: "no_permission" });
+    expect(await ask(s, { origin: "follow_up", agent: "sales" })).toMatchObject({ ok: false, code: "no_permission" });
+    expect(await ask(s, { agent: "retention" })).toMatchObject({ ok: false, code: "no_permission" });
+    expect(await ask(s, { now: Date.now() + 15 * 86_400_000 })).toMatchObject({ ok: false, code: "no_permission" });
+  });
+
+  it("never overrides a choice they made: a withdrawal or a STOP", async () => {
+    const { s, hl } = await imported();
+    await s.t.run((ctx) => setPermission(ctx, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "withdrawn", source: "verbal", evidence: "Asked for calls only.", recordedBy: { kind: "system" }, at: Date.now(), actor: { kind: "system" } }));
+    await texts(s, "Can we move Thursday's clean to Friday?", "P3");
+    expect(hl.sent).toEqual([]);
+    expect(await ask(s)).toMatchObject({ ok: false, code: "no_permission" });
+    await texts(s, "STOP", "P4");
+    expect(await ask(s)).toMatchObject({ ok: false, code: "suppressed" });
   });
 });
 

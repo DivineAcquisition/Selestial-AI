@@ -332,15 +332,36 @@ async function personsOwnReply(ctx: Ctx, input: PolicyInput, address: string, vi
   return (await recipientsAt(ctx, input.companyId, "sms", address)).length === 0;
 }
 
+/** How long after a client's last text an answer to it needs no permission on record. */
+export const ANSWER_CLIENT_MS = 14 * DAY;
+/** The agents that answer clients' texts. Retention's and the others' messages are their own idea, not an answer. */
+const ANSWERS_CLIENTS: readonly Agent[] = ["customer-care", "sales"];
+
+/**
+ * An answer to a client who texted the company in the last two weeks, by the agent or the person whose conversation it is
+ * (the Owner's choice, December 30, 2026). Writing first asks for an answer; it isn't agreement to anything else, so
+ * nothing is recorded, other work texts and all marketing still need permission, and a choice they made (a withdrawal, a
+ * STOP) always stands.
+ */
+async function answersTheirText(ctx: Ctx, input: PolicyInput, address: string, recipients: Recipient[]): Promise<boolean> {
+  if (input.channel !== "sms" || input.category !== "operational" || !recipients.every((row) => row.kind === "customer")) return false;
+  if (input.origin !== "manual" && !(input.origin === "agent" && input.agent && ANSWERS_CLIENTS.includes(input.agent))) return false;
+  const wrote = (await conversationAt(ctx, input.companyId, address))?.lastInboundAt;
+  return wrote !== undefined && input.now - wrote < ANSWER_CLIENT_MS;
+}
+
 async function permissionAnswer(ctx: Ctx, input: PolicyInput, address: string): Promise<PolicyAnswer | null> {
   const what = `${CATEGORY_WORDS[input.category]} ${CHANNEL_WORDS[input.channel]}`;
   let recipients: Recipient[];
   if (input.recipient) recipients = [input.recipient];
   else recipients = (await recipientsAt(ctx, input.companyId, input.channel, address)).map((row) => ({ kind: row.kind, id: row.id }));
   if (recipients.length === 0) return no("no_permission", `Nobody in the record has this ${input.channel === "sms" ? "number" : "address"}, so there is no permission to send ${what}.`);
+  const answering = await answersTheirText(ctx, input, address, recipients);
   // When several people share an address, every one of them must have agreed: one person's withdrawal stands.
   for (const recipient of recipients) {
     const row = await currentPermission(ctx, input.companyId, recipient, input.channel, input.category);
+    // Nobody has recorded a choice of theirs, and they wrote first.
+    if (answering && (!row || row.source === "import")) continue;
     if (row?.status === "withdrawn" && row.numberChanged) return no("no_permission", "This person's phone number changed, and they haven't agreed to texts on the new one yet.");
     if (!row || row.status !== "granted") return no("no_permission", `There is no recorded permission to send ${what} to this person.`);
     if (row.source === "import") return no("no_permission", `There is no recorded permission to send ${what} to this person. An imported contact is not permission.`);

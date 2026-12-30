@@ -230,7 +230,8 @@ connected, and sees everything said there in Selestial's Inbox.
   named as `fromNumber`. Without that list, HighLevel's own default number is used.
 - **Someone HighLevel doesn't have**: found by number (`/contacts/search/duplicate`), otherwise added (`/contacts/upsert`,
   scope `contacts.write`), only as a text is about to go to them. An existing contact's name is never changed.
-- **Permission is unchanged for agents**: consent on record, STOP, quiet hours, the Owner's agent choices and approval
+- **Permission for agents**: consent on record (or, for Care and Sales, the client having texted in the last 14 days:
+  `answersTheirText` in `lib/messaging/policy.ts`, which covers the answer only and records nothing), STOP, quiet hours, the Owner's agent choices and approval
   levels. A person on the team may also answer someone on no record, only in a conversation that already exists in Quo or
   HighLevel (`personsOwnReply` in `lib/messaging/policy.ts`), and never after STOP.
 - **The Inbox** shows the conversation as HighLevel has it: texts the team or a workflow sent there, calls, voicemails, the
