@@ -16,6 +16,7 @@ import type { SignedIn } from "../builders";
 import { isVerifiedAsOf, portalLinkForToken, portalLinkState } from "../cleaners/portal";
 import { userError } from "../errors";
 import { recordEvent } from "../events";
+import { MOST_PHONES } from "../mobile/schema";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -94,6 +95,12 @@ export async function revokeAccount(ctx: MutationCtx, account: Doc<"cleanerAccou
   if (account.revokedAt !== undefined) return;
   const now = Date.now();
   await ctx.db.patch(account._id, { revokedAt: now, revokedBy: memberId, revokeReason: reason?.trim().slice(0, 300) || undefined });
+  // Their phones stop hearing about this cleaner's work in the mobile app (convex/lib/mobile/schema.ts).
+  const phones = await ctx.db
+    .query("mobileInstallations")
+    .withIndex("by_audience", (q) => q.eq("companyId", account.companyId).eq("audienceId", account.cleanerId))
+    .take(MOST_PHONES);
+  for (const phone of phones) if (phone.userId === account.userId && phone.issuer === account.issuer) await ctx.db.delete(phone._id);
   await recordEvent(ctx, { companyId: account.companyId, type: "cleaner.my_work_disconnected", actor: { kind: "member", memberId }, subject: { table: "cleanerAccounts", id: account._id }, data: { cleanerId: account.cleanerId } });
 }
 
