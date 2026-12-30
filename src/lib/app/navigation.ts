@@ -475,7 +475,9 @@ export const CLEANER_PAGES: readonly { path: string; label: string; purpose: str
 
 /** Pages inside Clients. The directory links to them. */
 export const CLIENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: Overview, Properties (and each property at its own address), Services, Conversations, Documents and Billing." },
+  { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: their year and what's next, then Visits, Plan, Messages, Papers, Money, Home (each place at its own address) and Details. Someone who isn't a client yet opens on their offer and whose move it is." },
+  { path: `${APP_ROOT}/clients/all`, label: "Everyone", purpose: "Every client the person may see as one list, searchable and filterable. Owners and Managers can give several to someone at once." },
+  { path: `${APP_ROOT}/clients/new`, label: "New client", purpose: "Add a client: who they are, how to reach them and where they're cleaned, with anyone who looks like them shown before saving." },
   { path: `${APP_ROOT}/clients/contracts`, label: "Contracts", purpose: "Service contracts with commercial clients, the ones ending soonest first: their sites, how they are billed (for the Owner) and what was decided about renewing." },
   { path: `${APP_ROOT}/clients/supplies`, label: "Supplies and work orders", purpose: "Expand, once released: what is kept at each commercial site and in the storeroom, what is low, and what has been asked for." },
   { path: `${APP_ROOT}/clients/portfolio`, label: "Portfolio", purpose: "Expand, once released, for the Owner: commercial sites beside each other by client, site or city for a month." },

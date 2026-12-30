@@ -187,7 +187,7 @@ export function Doors({ profile, at, waiting = 0, narrow, className }: { profile
     { id: "details", label: "Details", icon: IdCardIcon, href: to("details") },
     ...(chat ? [{ id: "ask" as const, label: "Ask", icon: Sparkles }] : []),
   ];
-  const look = (on: boolean) => cn("relative flex min-h-15 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center text-[0.8rem] leading-tight font-semibold tracking-[-0.01em] text-strong", PRESS, on && "bg-[#ebe3ff] text-[#4a20c8] hover:bg-[#ebe3ff] dark:bg-brand-500/30 dark:text-brand-200");
+  const look = (on: boolean) => cn("relative flex min-h-15 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center text-[0.8rem] leading-tight font-semibold tracking-[-0.01em] text-strong", PRESS, on && "bg-[#ebe3ff] text-[#4a20c8] hover:bg-[#ebe3ff] dark:bg-brand-500/30 dark:text-brand-200 dark:hover:bg-brand-500/30");
   return (
     <nav aria-label="Client sections" style={{ "--doors": doors.length } as React.CSSProperties} className={cn("grid grid-cols-4 gap-2", !narrow && "@2xl/main:[grid-template-columns:repeat(var(--doors),minmax(0,1fr))]", className)}>
       {doors.map(({ id, label, icon: Icon, href }) => {
