@@ -26,6 +26,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { FundingLine, JobLines, PayNote, Sandbox } from "../ach-parts";
 import { useAchRefresh } from "../ach-setup";
+import { IN_STRIPE } from "../own-stripe";
 import { addDays, jobs, PayFace, periodWords, type PayView, type Period, type Worker } from "../pay-shared";
 import { funding, goTo, stillOwed, usePay, whyWaiting, type Funding, type Pay, type PayNav } from "./data";
 import { brief, Fact, Faces, first, people, StepLine } from "./look";
@@ -152,13 +153,21 @@ const Others = ({ waiting, pay, nav }: { waiting: Worker[]; pay: Pay; nav: PayNa
   </section>
 );
 
+/** Asks Stripe again about the account this company pays from. */
+function useCheckAgain(pay: Pick<Pay, "connect">) {
+  const { companyId } = useCompany();
+  const ach = useAchRefresh(), check = useMutation(api.connectPay.checkBank);
+  const { busy, error, run } = useRun();
+  return pay.connect?.own ? { busy, error, check: () => run(() => check({ companyId })) } : ach;
+}
+
 /** What this comes to, and where the money is. The review and the server work it out again. */
 function Sums({ f, chosen, pay, nav, go }: { f: Funding; chosen: Worker[]; pay: Pay; nav: PayNav; go: () => void }) {
   const { timezone } = useCompany();
-  const again = useAchRefresh();
+  const again = useCheckAgain(pay);
   const count = chosen.reduce((s, w) => s + w.items.filter((i) => i.state === "ready").length, 0);
   const who = <Fact icon={Users} label={`${people(chosen.length)}, ${jobs(count)}`} strong>{usd(f.payCents)}</Fact>;
-  const funds = pay.setup?.steps.find((s) => s.id === "funds")?.link;
+  const funds = pay.connect?.own ? { label: "Add money in Stripe", href: IN_STRIPE.balance } : pay.setup?.steps.find((s) => s.id === "funds")?.link;
   const words = chosen.length === 1 ? `Pay ${first(chosen[0].name)}` : `Pay ${people(chosen.length)}`;
   const press = (label: ReactNode, quietly = false) => <Button variant={quietly ? "outline" : "primary"} size="xl" className="w-full" disabled={!chosen.length} onClick={go}>{label}</Button>;
   return (
@@ -177,7 +186,7 @@ function Sums({ f, chosen, pay, nav, go }: { f: Funding; chosen: Worker[]; pay: 
           </>
         ) : f.kind === "covered" || f.kind === "short" ? (
           <>
-            <Fact icon={ReceiptIcon} label="Set aside for fees">{usd(f.buffer)}</Fact>
+            {f.buffer ? <Fact icon={ReceiptIcon} label="Set aside for fees">{usd(f.buffer)}</Fact> : null}
             <Fact icon={BankIcon} label="Cleared in Stripe" note={[f.balance.committedCents ? `${usd(f.balance.committedCents)} set aside for other runs` : null, f.balance.inboundPendingCents ? `${usd(f.balance.inboundPendingCents)} more is still clearing` : null, f.balance.checkedAt ? `Checked ${moment(f.balance.checkedAt, timezone, true)}` : null].filter(Boolean).join(". ")}>{usd(f.balance.availableCents)}</Fact>
             <Fact icon={Wallet} label={f.kind === "short" ? "Short by" : "Stays with you"} strong><span className={f.kind === "short" ? "text-destructive-foreground" : undefined}>{usd(Math.abs(f.left))}</span></Fact>
           </>
@@ -249,7 +258,8 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
   const confirmed = yes !== null && consent === yes;
   const release = useMutation(api.payRelease.release);
   const { busy, error, run } = useRun();
-  const again = useAchRefresh();
+  const own = pay.connect?.own != null && route === "connect";
+  const again = useCheckAgain(pay);
   const ways: { id: Route; label: string }[] = [
     ...(routes.connect.ok ? [{ id: "connect" as const, label: "Bank transfer" }] : []),
     ...(routes.live.ok ? [{ id: "live_provider" as const, label: "Bank transfer (ACH)" }] : []),
@@ -263,13 +273,14 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
     const when = p.when.scheduled ? p.when.words : null;
     onDone({
       batchId: sent.batchId, recipients: sent.recipients, totalCents: sent.totalCents, how: live ? (when ? "scheduled" : "approved") : "started",
-      words: connect ? `${when ? `Your bank is charged ${when}, and you can cancel until then.` : "Your bank is being charged now."} Contractors are paid after it clears. You can follow it here.${sandbox ? " This is Stripe's test mode: no real money moves." : ""}`
+      words: own ? `${when ? `Sends ${when}. Your balance is checked again then, and you can cancel until it goes.` : "Selestial checks your balance and then pays each one."} Follow it here, and confirm each one when they say it arrived.${sandbox ? " This is Stripe's test mode: no real money moves." : ""}`
+        : connect ? `${when ? `Your bank is charged ${when}, and you can cancel until then.` : "Your bank is being charged now."} Contractors are paid after it clears. You can follow it here.${sandbox ? " This is Stripe's test mode: no real money moves." : ""}`
         : live ? `${when ? `Sends ${when}. Your balance is checked again then, and you can cancel until it goes.` : "Selestial is checking your balance and then asks Stripe to send each one."} Follow each transfer here, and confirm it when the contractor says it arrived.${routes.sandbox ? " Sandbox: no real money moves." : ""}`
           : route === "test_provider" ? "Sent to the test provider at the time shown. No real money moves." : "Pay them now. Each payment counts as paid only once you confirm it arrived.",
     });
   });
   const p = preview, charge = p?.charge ?? null;
-  const go = `${connect ? (later ? "Approve and schedule" : "Approve and charge") : live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}${p ? ` ${usd(charge?.cents ?? p.totalCents)}` : ""}`;
+  const go = `${own ? (later ? "Approve and schedule" : "Approve and pay") : connect ? (later ? "Approve and schedule" : "Approve and charge") : live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}${p ? ` ${usd(charge?.cents ?? p.totalCents)}` : ""}`;
   const unsaid = route === "outside" && method === null;
   const blocked = !p || !p.gate.ok || !p.recipients.length || unsaid;
   return (
@@ -286,7 +297,7 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
             <Step icon={Users} label="Who" action={<button type="button" className={cn(quiet, "text-sm")} onClick={onBack}>Change</button>}>{p ? people(p.recipients.length) : people(chosen.length)}{p ? `, ${jobs(p.recipients.reduce((s, r) => s + r.lines.length, 0))}` : ""}</Step>
             <Step icon={connect ? BankIcon : Wallet} label={live ? "From" : "How"} action={connect && onSetup ? <button type="button" className={cn(quiet, "text-sm")} onClick={onSetup}>Change</button> : undefined}>
               {charge ? `${charge.bank} ending ${charge.last4}` : live ? "Your Stripe balance" : route === "test_provider" ? "Test provider" : "You pay them yourself"}
-              <span className="block text-[13px] font-normal text-muted-foreground">{live && sandbox ? "Practice with Stripe's test money. No real money moves." : HOW[route]}</span>
+              <span className="block text-[13px] font-normal text-muted-foreground">{live && sandbox ? "Practice with Stripe's test money. No real money moves." : own ? HOW.live_provider : HOW[route]}</span>
               {ways.length > 1 ? <span className="mt-2.5 block"><SegmentedControl label="How they're paid" hideLabel density="compact" value={route} options={ways} onChange={(next) => change(() => setRoute(next))} /></span> : null}
               {route === "outside" ? <span className="mt-2.5 block max-w-60"><Field label="How you pay them"><Select value={method} placeholder="Choose one" options={methods.filter((m) => m !== "payroll").map((m) => ({ value: m, label: BY_HAND[m] }))} onValueChange={(next) => next && change(() => setPicked(next))} /></Field></span> : null}
               {!routes.live.ok && !routes.connect.ok && onSetup ? <button type="button" className={cn(quiet, "mt-2 block text-sm")} onClick={onSetup}>Set up bank transfers</button> : null}
@@ -304,6 +315,7 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
             <Step icon={ReceiptIcon} label="Fees">{charge ? `${usd(charge.cents - charge.payCents)} on top` : p?.plan ? `${usd(p.plan.feeBufferCents)} set aside` : "None from Selestial"}<span className="block text-[13px] font-normal text-muted-foreground">{p?.feesWords}</span></Step>
           </div>
           {charge ? <p className={cn("flex items-start gap-3 rounded-2xl px-4 py-3.5 text-[13px] leading-snug text-muted-foreground", WHITE)}><ShieldCheck aria-hidden className="size-5 shrink-0 text-brand-300" /> Nobody is paid until the money clears and your bank&apos;s 2 business days to take it back have passed. The dates are estimates.</p> : null}
+          {p?.own?.availableCents != null ? <p className={cn("flex items-start gap-3 rounded-2xl px-4 py-3.5 text-[13px] leading-snug text-muted-foreground", WHITE)}><Wallet aria-hidden className="size-5 shrink-0 text-brand-300" /><span><span className="font-medium text-strong tabular-nums">{usd(p.own.availableCents)} is in your Stripe balance</span>{p.own.checkedAt ? `, checked ${moment(p.own.checkedAt, timezone, true)}` : ""}. It is checked again just before anything goes, and nobody is paid unless it covers everyone.</span></p> : null}
           {p?.plan ? <FundingLine plan={p.plan} transfers={p.recipients.length} checked={p.plan.checkedAt ? moment(p.plan.checkedAt, timezone, true) : null} fees={p.feesWords} /> : null}
         </div>
         <section aria-label="What you're approving" className={cn(PAPER, TRACE, "order-1 grid grid-cols-[minmax(0,1fr)] gap-4 p-5 @2xl/main:p-7 @4xl/main:order-2")}>
@@ -322,7 +334,7 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
                 </dl>
               ) : null}
               {!p.gate.ok ? (
-                <PayNote alert title="This run can't be approved yet" action={connect ? (onSetup ? <Button size="sm" variant="outline" onClick={onSetup}>Open bank transfers</Button> : undefined) : live && routes.live.ok ? <Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RotateCcw aria-hidden /> Check with Stripe</Button> : undefined}>
+                <PayNote alert title="This run can't be approved yet" action={connect && p.own?.shortCents ? <Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RotateCcw aria-hidden /> Check with Stripe</Button> : connect ? (onSetup ? <Button size="sm" variant="outline" onClick={onSetup}>Open bank transfers</Button> : undefined) : live && routes.live.ok ? <Button size="sm" variant="outline" loading={again.busy} onClick={() => void again.check()}><RotateCcw aria-hidden /> Check with Stripe</Button> : undefined}>
                   {p.gate.words}
                   <FormError message={again.error} />
                 </PayNote>

@@ -140,6 +140,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("achLanes", "Which bank transfer step was running. Working state only."),
   del("achBalances", "The last cleared balance Stripe reported for the company's own account."),
   del("connectBanks", "The company bank contractor pay was charged to: Stripe's references, its name and last four digits. What was charged is kept with each run."),
+  del("companyStripes", "The company's own Stripe account contractors were paid from: which account it is, and its sealed key. What was paid is kept with each run."),
   del("connectPayees", "Each contractor's own Stripe payout account reference and their bank's last four digits. What was paid is kept in teamPayments."),
   del("achEnrollments", "Whether Stripe could pay each cleaner by bank transfer, and their bank's last four digits. What was paid is kept in teamPayments."),
   del("payHolds", "Pauses on paying a cleaner, with their reasons. What was paid is kept in teamPayments."),

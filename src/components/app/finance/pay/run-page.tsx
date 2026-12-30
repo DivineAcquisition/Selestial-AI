@@ -66,7 +66,7 @@ export function RunPage({ batch: b, banner, back, again }: { batch: Batch; banne
           <div>
             <p className="text-sm text-muted-foreground">{b.run?.collection ? `From ${b.run.collection.bank}` : b.run ? "From your Stripe balance" : "Paid by you"}</p>
             <p className={cn(FIGURE, "mt-2 text-[2.2rem] @2xl/main:text-[2.7rem]")}>{usd(b.run?.collection?.cents ?? b.totalCents)}</p>
-            {b.run?.collection ? <p className="mt-2 text-sm text-muted-foreground tabular-nums">{usd(b.totalCents)} for contractors, {usd(b.run.collection.feeCents)} in fees</p> : null}
+            {b.run?.collection && !b.run.collection.own ? <p className="mt-2 text-sm text-muted-foreground tabular-nums">{usd(b.totalCents)} for contractors, {usd(b.run.collection.feeCents)} in fees</p> : null}
           </div>
           {b.run?.collection ? <MoneyLine collection={b.run.collection} /> : null}
           <div className="grid gap-1 text-sm leading-snug">
