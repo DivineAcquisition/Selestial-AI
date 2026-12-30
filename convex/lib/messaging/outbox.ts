@@ -7,10 +7,11 @@
 import { textingProvider } from "../quo/route";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Category, Origin, Recipient, ReplyKind } from "../compliance/schema";
 import { recordEvent, type Actor } from "../events";
 import type { Agent } from "../statuses";
+import { isCustomerNotification } from "./identity";
 import { checkSend, type PolicyCode } from "./policy";
 import { sendablePhone } from "./provider";
 import { startingState } from "./planning";
@@ -255,4 +256,48 @@ export async function assignmentMessages(ctx: { db: MutationCtx["db"] } | { db: 
     .query("messages")
     .withIndex("by_company_assignment", (q) => q.eq("companyId", assignment.companyId).eq("assignmentId", assignment._id))
     .take(100);
+}
+
+// ── How to stop, once for each customer ──────────────────────────────────────────────────────────
+
+/** The owner's decision, December 30, 2026: the first text a company sends a customer ends with this. */
+export const STOP_LINE = "Reply STOP to opt out.";
+const SAYS_STOP = /\b(?:[Rr]eply|[Tt]ext|[Ss]end)\s+["“']?STOP\b/;
+/** On its way or gone. One that was refused or failed told nobody. */
+const WENT: ReadonlySet<Doc<"messages">["status"]> = new Set(["sending", "sent", "delivered", "unconfirmed"]);
+
+/** Whether a text from this company has told this number how to stop. */
+export async function toldHowToStop(ctx: MutationCtx | QueryCtx, companyId: Id<"companies">, to: string | null | undefined): Promise<boolean> {
+  if (!to) return false;
+  const told = await ctx.db
+    .query("messages")
+    .withIndex("by_company_to_stop_line", (q) => q.eq("companyId", companyId).eq("to", to).eq("stopLine", true))
+    .order("desc")
+    .take(20);
+  return told.some((row) => WENT.has(row.status));
+}
+
+/** The words with the line after them, unless they say it already. A link stays whole: nothing is written against it. */
+export function withStopLine(body: string): string {
+  if (SAYS_STOP.test(body)) return body;
+  const words = body.trimEnd();
+  return `${words}${/(?:[.!?…)\]]|https?:\/\/\S+|\{link\})$/.test(words) ? "" : "."} ${STOP_LINE}`;
+}
+
+/**
+ * The final words of a customer's text, as it goes. The first one the company sends a number by itself (a notice, a
+ * reminder, a receipt) ends with how to stop, and is kept that way, so a second try reads the same. A person's own message
+ * and an answer in a conversation are left as written: the next one that goes by itself says it. Whatever says it in its
+ * own words counts.
+ */
+export async function sayHowToStop(ctx: MutationCtx, message: Doc<"messages">, conversation: boolean | undefined, body: string): Promise<string> {
+  if (message.stopLine) return withStopLine(body);
+  if (message.authorId || !isCustomerNotification(message, conversation)) return body;
+  if (!SAYS_STOP.test(body)) {
+    if (await toldHowToStop(ctx, message.companyId, message.to)) return body;
+    await ctx.db.patch(message._id, { stopLine: true, body: withStopLine(message.body ?? "") });
+    return withStopLine(body);
+  }
+  await ctx.db.patch(message._id, { stopLine: true });
+  return body;
 }

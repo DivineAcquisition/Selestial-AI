@@ -33,7 +33,7 @@ import { statementClaim } from "./lib/finance/cleanerOutbox";
 import { linkOrigin, linkPath, linkState, NO_LINK_ADDRESS, tokenFor } from "./lib/dispatch/links";
 import { recordEvent } from "./lib/events";
 import { afterSigningEmail } from "./lib/agreements/signingStore";
-import type { SendIntent } from "./lib/messaging/outbox";
+import { sayHowToStop, type SendIntent } from "./lib/messaging/outbox";
 import { checkSend } from "./lib/messaging/policy";
 import { emailProvider, noticeEmailProvider } from "./lib/messaging/email";
 import { continuesManaged, countSend, resolveManagedFrom, type ManagedFrom } from "./lib/email/managed";
@@ -508,6 +508,8 @@ export const claim = internalMutation({
     // Messaging billing, once the route is known: free (included, or the company's own Gmail), refused (no rate
     // for the route), held (funds, limits, billing unreachable; the message and its words are kept) or reserved.
     const sendIntent = await intentOf(ctx, message);
+    // The first text to a customer says how to stop, decided before its cost is.
+    if (channel === "sms" && !isCode(message)) body = await sayHowToStop(ctx, message, sendIntent.conversation, body);
     // A standardized text (a reminder, a confirmation) goes whoever has the conversation. An agent's own words don't.
     const standardized = sendIntent.category === "operational" && !sendIntent.conversation;
     // Managed business email (lib/email/managed.ts): the company's own identity and the conversation's reply

@@ -44,7 +44,7 @@ function Bubble({ body }: { body: string }) {
 }
 
 /** The message as each reader gets it: a desktop or phone mail program, plain text, or a text message. */
-export function NoticePreview({ shown }: { shown: Shown }) {
+export function NoticePreview({ shown, customer = false }: { shown: Shown; /** Whether it goes to customers, whose first text says how to stop. */ customer?: boolean }) {
   const views: { id: View; label: React.ReactNode }[] = [
     ...(shown.sms ? [{ id: "sms" as const, label: <span className="inline-flex items-center gap-1.5"><MessageSquareText aria-hidden className="size-3.5" />Text</span> }] : []),
     ...(shown.email
@@ -65,6 +65,7 @@ export function NoticePreview({ shown }: { shown: Shown }) {
         <>
           <Bubble body={shown.sms.body} />
           <p className="text-xs text-muted-foreground">{smsWords(shown.sms)}</p>
+          {customer ? <p className="text-xs text-muted-foreground">The first text each customer gets from you also ends with “Reply STOP to opt out.” That one can cost a segment more.</p> : null}
         </>
       ) : shown.email ? (
         <>
@@ -81,16 +82,16 @@ export function NoticePreview({ shown }: { shown: Shown }) {
 
 const PART: Record<keyof Words, string> = { sms: "Text message", subject: "Email subject", preheader: "Line after the subject", email: "Email", action: "Button" };
 
-function WordsEditor({ rule }: { rule: NoticeRow["key"] }) {
+function WordsEditor({ rule, customer }: { rule: NoticeRow["key"]; customer: boolean }) {
   const { companyId } = useCompany();
   const found = useQuery(api.notices.template, { companyId, rule });
   if (found === undefined) return <Skeleton className="h-64 rounded-xl" />;
   if (found === null) return null;
   // A save, a publish or a revert elsewhere starts the editor again from what is kept now.
-  return <WordsForm key={`${found.current.version}:${found.draft?.version ?? 0}`} rule={rule} found={found} />;
+  return <WordsForm key={`${found.current.version}:${found.draft?.version ?? 0}`} rule={rule} customer={customer} found={found} />;
 }
 
-function WordsForm({ rule, found }: { rule: NoticeRow["key"]; found: NonNullable<(typeof api.notices.template)["_returnType"]> }) {
+function WordsForm({ rule, customer, found }: { rule: NoticeRow["key"]; customer: boolean; found: NonNullable<(typeof api.notices.template)["_returnType"]> }) {
   const { companyId, role, timezone } = useCompany();
   const saveWords = useMutation(api.notices.saveWords);
   const publish = useMutation(api.notices.publishWords);
@@ -152,7 +153,7 @@ function WordsForm({ rule, found }: { rule: NoticeRow["key"]; found: NonNullable
           </dl>
         </Disclosure>
       </div>
-      <NoticePreview shown={shown} />
+      <NoticePreview shown={shown} customer={customer} />
       <FormError message={error} />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="primary" loading={busy} disabled={!dirty || shown.problems.length > 0} onClick={() => void run(() => saveWords({ companyId, rule, words, expectedVersion: found.current.version }))}>
@@ -352,7 +353,7 @@ export function NoticeDrawer({ row, data, onClose }: { row: NoticeRow | null; da
                 {row.words ? (
                   <section className="grid gap-3">
                     <h3 className="text-sm font-medium text-strong">Words</h3>
-                    <WordsEditor rule={row.key} />
+                    <WordsEditor rule={row.key} customer={row.audience === "customer"} />
                   </section>
                 ) : null}
               </div>

@@ -1442,6 +1442,8 @@ export default defineSchema({
     frame: v.optional(v.object({ action: v.optional(v.string()), preheader: v.optional(v.string()), facts: v.optional(v.array(v.object({ label: v.string(), value: v.string() }))) })),
     /** Names this one message, so a retry or a repeated event never queues it twice. */
     dedupeKey: v.string(),
+    /** This text tells a customer how to stop: the one that did it first, for their number (lib/messaging/outbox.ts sayHowToStop). */
+    stopLine: v.optional(v.literal(true)),
     status: messageStatusValidator,
     attempts: v.number(),
     provider: v.optional(v.string()),
@@ -1503,6 +1505,7 @@ export default defineSchema({
     .index("by_company_member", ["companyId", "memberId", "queuedAt"])
     .index("by_provider_message", ["provider", "providerMessageId"])
     .index("by_company_to", ["companyId", "to", "queuedAt"])
+    .index("by_company_to_stop_line", ["companyId", "to", "stopLine"])
     .index("by_status_attempted", ["status", "attemptedAt"])
     /** What is on hold, by when a job is to look at it again (messaging.ts sweepWaiting). */
     .index("by_status_next_try", ["status", "nextTryAt"])
