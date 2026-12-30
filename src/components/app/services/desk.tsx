@@ -66,7 +66,7 @@ export type Desk = {
 const DeskValue = createContext<Desk | null>(null);
 export function useDesk(): Desk {
   const desk = useContext(DeskValue);
-  if (!desk) throw new Error("A service's pages are drawn inside its desk.");
+  if (!desk) throw new Error("useDesk must be used inside DeskProvider");
   return desk;
 }
 
