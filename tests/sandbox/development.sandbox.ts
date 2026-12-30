@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,7 +7,7 @@ import type { Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
-import { anyone, book, busy, connectSquare, each, hire, host, intent, owner, publish, read, ready, rules, RUN, saveCard, shop, siteSecret, spread, square, stripe, tool, until, URL_, words, work, type Booking, type Shop } from "./development";
+import { anyone, append, book, busy, connectSquare, each, hire, host, intent, owner, publish, read, ready, rules, RUN, saveCard, shop, siteSecret, spread, square, stripe, until, URL_, words, work, type Booking, type Shop } from "./development";
 import { details, enterZip, forward, range } from "../booking/journey";
 import { signForTests } from "../../convex/lib/finance/stripe";
 import { HOLD, ON_FILE, QUARTER } from "../protectionHarness";
@@ -16,12 +16,6 @@ import { takesCards, type TestAccount } from "./provider";
 const STATE = process.env.HOLDS_STATE ?? path.join(tmpdir(), `holds-${RUN}.json`);
 export const save = (more: object) => writeFileSync(STATE, JSON.stringify({ ...load(), ...more }, null, 1));
 export const load = (): Record<string, never> & { stripe?: Shop; account?: string } => { try { return JSON.parse(readFileSync(STATE, "utf8")); } catch { return {}; } };
-export async function append(table: string, rows: object[]) {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "holds-")), `${table}.jsonl`);
-  writeFileSync(file, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
-  await tool(["import", "--table", table, "--append", file, "--yes"]);
-}
-
 describe.runIf(ready)("the development deployment", () => {
   it("setup: a company that takes cards through Stripe's test mode and holds what is left", async () => {
     const cleaners = Number(process.env.HOLDS_CLEANERS ?? 5);
@@ -335,6 +329,14 @@ describe.runIf(ready)("the development deployment", () => {
     await new Promise((r) => setTimeout(r, 6000));
     // Nothing is charged by itself: what is left is still owed.
     expect(await books(c, account, b)).toMatchObject({ paid: 7500, owed: 22500, reserved: 0, taken: 0 });
+  });
+
+  it("on: holds switched on for these companies, with a start time every hour", async () => {
+    for (const file of process.env.HOLDS_SHOPS!.split(",")) {
+      const { companyId } = (JSON.parse(readFileSync(file, "utf8")) as { stripe: Shop }).stripe;
+      const now = await owner().query(api.bookingExperiences.rules, { companyId });
+      await rules({ companyId }, { capabilities: { holds: true }, scheduling: { ...now.scheduling, slotMinutes: 60 } }).catch((e) => { throw new Error(words(e)); });
+    }
   });
 
   it("full: everybody at the company is away for most of the month", async () => {
