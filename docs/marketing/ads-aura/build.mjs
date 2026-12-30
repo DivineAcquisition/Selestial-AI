@@ -1,7 +1,9 @@
-// Light "aura" ad set. Run from this folder: node build.js
-const fs = require('fs'), path = require('path');
-const { chromium } = require('playwright');
-const root = path.join(__dirname, '../../..');
+// Light "aura" ad set. Run from this folder: node build.mjs
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = import.meta.dirname, root = path.join(here, '../../..');
 const b64 = (f, type) => `data:${type};base64,` + fs.readFileSync(path.join(root, f)).toString('base64');
 const font = b64('src/fonts/InterVariable.woff2', 'font/woff2');
 const logo = b64('public/brand/selestial-logo-white.svg', 'image/svg+xml');
@@ -70,21 +72,21 @@ p{margin-top:${sq?18:30}px;font-size:${sq?32:36}px;color:#57565c;letter-spacing:
 }
 
 (async () => {
-  const browser = await chromium.launch(), page = await browser.newPage();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }), page = await browser.newPage();
   for (const [name, [w,h]] of Object.entries(sizes)) {
-    fs.mkdirSync(path.join(__dirname, name), { recursive: true });
+    fs.mkdirSync(path.join(here, name), { recursive: true });
     await page.setViewportSize({ width:w, height:h });
     for (const ad of ads) {
       await page.setContent(html(ad,w,h)); await page.evaluate(() => document.fonts.ready);
       const fit = await page.evaluate(() => [Math.max(...[...document.querySelector('.copy').children].map(e=>e.getBoundingClientRect().bottom)), document.querySelector('h1').scrollWidth]);
       console.log(name, ad.id, fit.join(' '));
-      await page.screenshot({ path: path.join(__dirname, name, `${ad.id}.png`) });
+      await page.screenshot({ path: path.join(here, name, `${ad.id}.png`) });
     }
   }
-  // Optional review sheet: SHEET=/path/sheet.png node build.js
+  // Optional review sheet: SHEET=/path/sheet.png node build.mjs
   if (process.env.SHEET) {
   await page.setViewportSize({ width:2000, height:520 });
-  await page.setContent('<body style="margin:0;background:#222;display:flex;gap:10px;padding:10px">' + ads.map(a => `<img width="388" height="485" src="data:image/png;base64,${fs.readFileSync(path.join(__dirname,'1080x1350',a.id+'.png')).toString('base64')}">`).join(''));
+  await page.setContent('<body style="margin:0;background:#222;display:flex;gap:10px;padding:10px">' + ads.map(a => `<img width="388" height="485" src="data:image/png;base64,${fs.readFileSync(path.join(here,'1080x1350',a.id+'.png')).toString('base64')}">`).join(''));
   await page.screenshot({ path: process.env.SHEET });
   }
   await browser.close();
