@@ -146,6 +146,7 @@ crons.interval("release notes: check what is approved, draft digests, settle sen
 crons.daily("release notes: delete old delivery addresses", { hourUTC: 8, minuteUTC: 53 }, internal.releaseWorker.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghlTracking.sweep, {});
+crons.interval("gohighlevel demo video watch progress", { minutes: 5 }, internal.demoVideo.sweep, {});
 // Prospector's watches (docs/prospector/07-watches.md): the ones an Owner turned on, when their next look is due.
 crons.interval("prospector watches take their next look", { hours: 1 }, internal.prospectorWatches.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.

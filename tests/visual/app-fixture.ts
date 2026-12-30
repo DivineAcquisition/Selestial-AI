@@ -309,7 +309,7 @@ const dispatchSchedule = {
   timezone: "America/Chicago", travelBufferMinutes: 30, jobs: scheduleJobs, truncated: false, cleanersTruncated: false, total: { total: scheduleJobs.length, atLeast: false },
   cleaners: [
     laneOf("cleaner_ana", "Ana Silva", everyDay(8 * 60, 18 * 60)),
-    laneOf("cleaner_grace", "Grace Kim", everyDay(10 * 60, 17 * 60)),
+    laneOf("cleaner_grace", "Grace Kim", everyDay(10 * 60, 15 * 60)),
     laneOf("cleaner_jo", "Jo Park", everyDay(8 * 60, 16 * 60)),
     laneOf("cleaner_maria", "Maria Lopez", everyDay(8 * 60, 18 * 60), [{ startsAt: NOW + 5 * HOUR, endsAt: NOW + 9 * HOUR }]),
     laneOf("cleaner_theo", "Theodora Papadimitriou-Castellanos", []),

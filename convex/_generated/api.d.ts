@@ -156,6 +156,7 @@ import type * as demoFollowUp from "../demoFollowUp.js";
 import type * as demoResearch from "../demoResearch.js";
 import type * as demoSequence from "../demoSequence.js";
 import type * as demoTexts from "../demoTexts.js";
+import type * as demoVideo from "../demoVideo.js";
 import type * as details from "../details.js";
 import type * as developer from "../developer.js";
 import type * as developerApi from "../developerApi.js";
@@ -1766,6 +1767,7 @@ declare const fullApi: ApiFromModules<{
   demoResearch: typeof demoResearch;
   demoSequence: typeof demoSequence;
   demoTexts: typeof demoTexts;
+  demoVideo: typeof demoVideo;
   details: typeof details;
   developer: typeof developer;
   developerApi: typeof developerApi;

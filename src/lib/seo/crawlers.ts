@@ -80,6 +80,8 @@ export const PRIVATE_PATHS: readonly string[] = [
   "/oauth/",
   "/webhooks/",
   "/api/",
+  "/demo$",
+  "/demo?",
   "/demo/",
   "/quickbooks/",
   // The Markdown copies' internal address. The public address is the page's own plus ".md".
