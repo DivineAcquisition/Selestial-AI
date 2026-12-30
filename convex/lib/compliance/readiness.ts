@@ -8,6 +8,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { AGENT_PROFILES } from "../departments";
 import { emailGapsOf, senderGaps } from "../messaging/policy";
+import { newConversationGaps } from "../quo/route";
 import { currentVersion } from "../trust/documents";
 import { latestAcceptance } from "./agreements";
 import { currentPermission } from "./permissions";
@@ -33,6 +34,8 @@ function op(key: OperationKey, ready: string, notReady: string, blockers: Blocke
 }
 
 const SMS_NEXT: Record<string, Blocker> = {
+  quo: { key: "quo", words: "", next: "Open your Quo connection and fix what it shows.", href: "/app/settings/integrations/quo" },
+  highlevel: { key: "highlevel", words: "", next: "Open your HighLevel connection and fix what it shows.", href: "/app/settings/integrations/highlevel" },
   sender_name: { key: "sender_name", words: "", next: "Set up business texting: it sets the name texts are sent as.", href: "/app/texting" },
   sms_number: { key: "sms_number", words: "", next: "Set up business texting to get your own number.", href: "/app/texting" },
   registration: { key: "registration", words: "", next: "Set up business texting: Selestial prepares and files your carrier registration.", href: "/app/texting" },
@@ -46,7 +49,7 @@ export async function readiness(ctx: Ctx, company: Doc<"companies">): Promise<Re
 
   // Texting.
   const rejected = profile.messaging.registration.status === "rejected";
-  const smsGaps = senderGaps(profile.messaging, "sms").map((gap) => ({
+  const smsGaps = (await newConversationGaps(ctx, companyId, senderGaps(profile.messaging, "sms"))).map((gap) => ({
     ...SMS_NEXT[gap.key],
     words: gap.words,
     ...(gap.key === "registration" && rejected ? { next: "Read the provider's reasons, correct the registration and submit it again." } : {}),

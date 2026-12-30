@@ -10,9 +10,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
 import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, install, signed, toBase64 } from "../tests/highlevelHarness";
+import { addMember } from "../tests/harness";
 import { CUSTOMER_PHONE, flush, qualitySetup } from "../tests/qualityHarness";
 import { api, internal } from "./_generated/api";
-import { highLevelClient, type HighLevelApi, highLevelKeyOverride, HL_WEBHOOK_PUBLIC_KEY, mockHighLevel, parseHighLevelMessage, verifyHighLevel } from "./lib/highlevel/client";
+import { checkSend } from "./lib/messaging/policy";
+import { queueMissedCallReply } from "./lib/messaging/outbox";
+import { smsRouteFor } from "./lib/quo/route";
+import { highLevelClient, HL_SCOPES, type HighLevelApi, highLevelKeyOverride, HL_WEBHOOK_PUBLIC_KEY, mockHighLevel, parseHighLevelMessage, verifyHighLevel } from "./lib/highlevel/client";
 
 const LOCATION_NUMBER = "+15125550199";
 /** Production's grant, less what doesn't matter here: no `locations.readonly`. */
@@ -246,6 +250,142 @@ describe("A text from a number on no record", () => {
     await send(s, text("HL-U1", "STOP"));
     expect((await deals(s)).length).toBe(before);
     expect(await s.t.run(async (ctx) => (await ctx.db.query("suppressions").collect()).filter((r) => r.address === STRANGER))).toHaveLength(1);
+  });
+});
+
+describe("Texting people through the sub-account's own number", () => {
+  const MAIN = "+15125550150";
+  const SECOND = "+15125550151";
+  const NEW_CLIENT = "+15125550166";
+  /** A client with permission for work texts, whom HighLevel and Selestial have never texted. */
+  const newClient = (s: Setup) => s.t.run((ctx) => ctx.db.patch(s.place.customerId, { phone: NEW_CLIENT }));
+  const ownNumber = (s: Setup, status: "approved" | "not_started" | "suspended") =>
+    s.t.run(async (ctx) => {
+      const row = (await ctx.db.query("complianceProfiles").collect()).find((p) => p.companyId === s.companyId)!;
+      await ctx.db.patch(row._id, { messaging: { ...row.messaging, registration: { ...row.messaging.registration, status }, ...(status === "not_started" ? { smsNumber: undefined } : {}) } } as never);
+    });
+  const route = (s: Setup, to = NEW_CLIENT) => s.t.run((ctx) => smsRouteFor(ctx, s.companyId, to));
+  async function ready(setup: Parameters<typeof connectAndActivate>[1] = {}) {
+    // Mid-morning where the client is: outside the hours no text may go.
+    vi.setSystemTime(Date.now() + 8 * 3_600_000);
+    const s = await qualitySetup();
+    const hl = fakeHighLevel({ scopes: [...HL_SCOPES, "phonenumbers.read"] });
+    hl.numbers = [{ number: MAIN, name: "Main line", main: true }, { number: SECOND, main: false }];
+    await connectAndActivate(s, setup);
+    await newClient(s);
+    return { s, hl };
+  }
+  const agentText = async (s: Setup) => {
+    const message = await s.t.run((ctx) => queueMissedCallReply(ctx, { companyId: s.companyId, to: NEW_CLIENT, body: "Sorry we missed your call.", agent: "customer-care", recipient: { kind: "customer", id: s.place.customerId }, dedupeKey: "t-1" }));
+    await flush(s.t);
+    return s.t.run((ctx) => ctx.db.get(message._id));
+  };
+
+  it("with no Selestial number, an agent's first text goes from HighLevel's main number, adding the client once", async () => {
+    const { s, hl } = await ready();
+    await ownNumber(s, "not_started");
+    expect(await route(s)).toMatchObject({ kind: "highlevel", contactId: null, sender: MAIN });
+    const sent = await agentText(s);
+    expect(sent?.problem).toBeUndefined();
+    expect(sent).toMatchObject({ status: "sent", provider: "highlevel" });
+    expect(hl.added).toEqual([{ phone: NEW_CLIENT, name: expect.any(String) }]);
+    expect(hl.sent).toMatchObject([{ contactId: "NEW-1" }]);
+    expect(hl.sentNumbers).toEqual([{ to: NEW_CLIENT, from: MAIN }]);
+    const conversation = await s.t.run(async (ctx) => (await ctx.db.query("smsConversations").collect()).find((c) => c.address === NEW_CLIENT));
+    expect(conversation).toMatchObject({ provider: "highlevel", sender: MAIN, highlevelContactId: "NEW-1" });
+  });
+
+  it("someone HighLevel already has isn't added again", async () => {
+    const { s, hl } = await ready();
+    await ownNumber(s, "not_started");
+    hl.known.set(NEW_CLIENT, "CT-OLD");
+    await agentText(s);
+    expect(hl.added).toEqual([]);
+    expect(hl.sent).toMatchObject([{ contactId: "CT-OLD" }]);
+  });
+
+  it("the company's own approved number stays first until the Owner chooses HighLevel, and picks the number", async () => {
+    const { s } = await ready();
+    await ownNumber(s, "approved");
+    expect((await route(s)).kind).toBe("native");
+    await s.as.mutation(api.highlevel.setTexting, { companyId: s.companyId, newTexts: true, textFrom: SECOND });
+    expect(await route(s)).toMatchObject({ kind: "highlevel", sender: SECOND });
+    await expect(s.as.mutation(api.highlevel.setTexting, { companyId: s.companyId, newTexts: true, textFrom: "+15125559999" })).rejects.toThrow(/Choose a number/);
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-1", "manager");
+    await expect(manager.mutation(api.highlevel.setTexting, { companyId: s.companyId, newTexts: false })).rejects.toThrow();
+  });
+
+  it("isn't a way around a registration the carriers suspended", async () => {
+    const { s } = await ready();
+    await ownNumber(s, "suspended");
+    expect((await route(s)).kind).toBe("native");
+  });
+
+  it("an agent the Owner didn't allow, or someone with no permission on record, still gets no text", async () => {
+    const { s, hl } = await ready({ agents: ["quality"] });
+    await ownNumber(s, "not_started");
+    expect(await agentText(s)).toMatchObject({ status: "not_sent" });
+    expect(hl.sent).toEqual([]);
+    expect(hl.added).toEqual([]);
+  });
+});
+
+describe("The Inbox shows what happens in HighLevel", () => {
+  const STRANGER = "+15125550144";
+  const send = async (s: Setup, fields: Record<string, unknown>) => {
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, hlEvent({ contactId: "CT9", conversationId: "CV9", ...fields })));
+    await flush(s.t);
+  };
+  const inbox = async (s: Setup) => {
+    const { rows } = await s.as.query(api.inbox.overview, { companyId: s.companyId });
+    const row = rows.find((r) => r.address === STRANGER)!;
+    return { row, thread: (await s.as.query(api.inbox.thread, { companyId: s.companyId, conversationId: row.conversationId }))! };
+  };
+
+  it("shows the team's texts, calls, and a text waiting for a person; and a person's reply goes to someone on no record", async () => {
+    const s = await qualitySetup();
+    const hl = fakeHighLevel();
+    await connectAndActivate(s, { agents: ["customer-care"] });
+    await send(s, { type: "OutboundMessage", direction: "outbound", messageId: "R1", body: "Hi, it's Sam from Sparkle.", from: LOCATION_NUMBER, to: STRANGER, userId: "U1", source: "app" });
+    await send(s, { messageType: "CALL", messageTypeString: "TYPE_CALL", messageId: "R2", body: "", from: STRANGER, to: LOCATION_NUMBER, status: "no-answer", callStatus: "no-answer" });
+    await send(s, { messageId: "R3", body: "Sorry, just called you back", from: STRANGER, to: LOCATION_NUMBER });
+    const { row, thread } = await inbox(s);
+    expect(thread.items.map((i) => (i.kind === "text" ? [i.direction, i.body, i.by] : []))).toEqual([
+      ["out", "Hi, it's Sam from Sparkle.", "Your team, in HighLevel"],
+      ["in", "Missed call", null],
+      ["in", "Sorry, just called you back", null],
+    ]);
+    expect(row.preview).toMatchObject({ direction: "in", text: "Sorry, just called you back" });
+    const { status } = await s.as.mutation(api.inbox.send, { companyId: s.companyId, conversationId: row.conversationId, body: "No problem, are you free at 3?", clientKey: "client-key-1" });
+    expect(["queued", "sent"]).toContain(status);
+    await flush(s.t);
+    expect(hl.sent).toMatchObject([{ contactId: "CT9", body: "No problem, are you free at 3?" }]);
+    // Shown once, as the person's own, whoever else reports it.
+    expect((await inbox(s)).thread.items.filter((i) => i.body === "No problem, are you free at 3?")).toHaveLength(1);
+  });
+
+  it("a stranger's first text waits in Needs review; after STOP nobody can text them", async () => {
+    const s = await qualitySetup();
+    const hl = fakeHighLevel();
+    await connectAndActivate(s, { agents: ["customer-care"] });
+    await send(s, { messageId: "R4", body: "Is this the cleaning company?", from: STRANGER, to: LOCATION_NUMBER });
+    const { row } = await inbox(s);
+    expect(row.owner).toBe("review");
+    expect(row.views).toContain("needs_you");
+    await send(s, { messageId: "R5", body: "STOP", from: STRANGER, to: LOCATION_NUMBER });
+    expect(await s.as.mutation(api.inbox.send, { companyId: s.companyId, conversationId: row.conversationId, body: "Hello?", clientKey: "client-key-2" })).toMatchObject({ status: "not_sent" });
+    expect(hl.sent).toEqual([]);
+  });
+
+  it("an agent never texts someone on no record, though a person may", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s);
+    await send(s, { type: "OutboundMessage", direction: "outbound", messageId: "R6", body: "Hi!", from: LOCATION_NUMBER, to: STRANGER, source: "workflow" });
+    const ask = (origin: "agent" | "manual") => s.t.run((ctx) => checkSend(ctx, { companyId: s.companyId, channel: "sms", to: STRANGER, category: "operational", origin, ...(origin === "agent" ? { agent: "sales" as const } : {}), now: Date.now() }));
+    expect((await ask("agent")).ok).toBe(false);
+    // And not out of the blue: with no conversation, a person can't either.
+    expect((await ask("manual")).ok).toBe(false);
   });
 });
 

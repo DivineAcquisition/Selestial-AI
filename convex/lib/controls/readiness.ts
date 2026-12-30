@@ -23,7 +23,7 @@ import { readProfile } from "../compliance/profile";
 import { linksConfigured } from "../dispatch/links";
 import { emailProvider } from "../messaging/email";
 import { emailGapsOf, senderGaps } from "../messaging/policy";
-import { messagingProvider } from "../messaging/provider";
+import { newConversationGaps, textingProvider } from "../quo/route";
 import { emailOn, preferencesOf } from "../notify/preferences";
 import { actionDef, rank, type ActionDef } from "../permissionCatalog";
 import { roleOf } from "../roles";
@@ -65,9 +65,9 @@ export type Facts = {
 /** Everything the checks need, read once per request. */
 export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: number): Promise<Facts> {
   const profile = await readProfile(ctx, company._id);
-  const smsGaps = senderGaps(profile.messaging, "sms");
+  const smsGaps = await newConversationGaps(ctx, company._id, senderGaps(profile.messaging, "sms"));
   const emailGaps = await emailGapsOf(ctx, company._id, profile.messaging);
-  const textProvider = messagingProvider() !== null;
+  const textProvider = (await textingProvider(ctx, company._id)) !== null;
   const mailProvider = emailProvider() !== null;
   const service = await ctx.db
     .query("services")

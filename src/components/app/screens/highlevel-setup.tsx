@@ -8,6 +8,7 @@ import { useState } from "react";
 import { canManage, useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { formatPhone } from "@/components/app/texting/context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -374,6 +375,8 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
         </div>
       </Panel>
 
+      {checked ? <TextingPanel can={can} texting={connection.texting} active={active} canSend={caps.send === "available"} /> : null}
+
       {checked ? <WritesPanel can={can} opportunities={setup.opportunities} appointments={setup.appointments} /> : null}
 
       <Panel title="History">
@@ -467,7 +470,7 @@ function WritesPanel({ can, opportunities, appointments }: { can: boolean; oppor
   return (
     <Panel title="What Selestial writes into HighLevel">
       <div className="grid gap-3 text-sm">
-        <p className="text-muted-foreground">Only for contacts already matched to someone in Selestial. Selestial never creates HighLevel contacts, never deletes anything there, and sends no message by writing these.</p>
+        <p className="text-muted-foreground">Only for contacts already matched to someone in Selestial. Writing these never adds a contact, deletes anything there or sends a message.</p>
         {missing.length ? <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-strong">This install doesn&apos;t allow writing {missing.join(", ")}. Install the app again to allow it.</p> : null}
         <label className="flex items-start gap-2">
           <Checkbox checked={current.notes} disabled={!can || busy} onCheckedChange={(checked) => edit({ notes: checked })} />
@@ -524,6 +527,55 @@ function WritesPanel({ can, opportunities, appointments }: { can: boolean; oppor
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">Only the Owner can change what Selestial writes.</p>
+        )}
+        <FormError message={error} />
+      </div>
+    </Panel>
+  );
+}
+
+/** Which of the sub-account's numbers Selestial texts new people from, and when it does. */
+function TextingPanel({ can, texting, active, canSend }: { can: boolean; texting: Connection["texting"]; active: boolean; canSend: boolean }) {
+  const { companyId } = useCompany();
+  const save = useMutation(api.highlevel.setTexting);
+  const { busy, error, run } = useRun();
+  const change = (patch: { newTexts?: boolean; textFrom?: string }) =>
+    void run(() => {
+      const textFrom = patch.textFrom ?? texting.textFrom ?? undefined;
+      return save({ companyId, newTexts: patch.newTexts ?? texting.always, ...(textFrom ? { textFrom } : {}) });
+    });
+  const numbers = texting.numbers ?? [];
+  return (
+    <Panel title="Texting people from HighLevel">
+      <div className="grid gap-3 text-sm">
+        {!canSend ? (
+          <p className="text-muted-foreground">This install doesn&apos;t allow sending. Reconnect HighLevel and allow it to text from here.</p>
+        ) : texting.numbers?.length === 0 ? (
+          <p className="text-muted-foreground">HighLevel lists no number on this sub-account that can text. Add one in HighLevel, then press Check again.</p>
+        ) : (
+          <>
+            <p className="text-strong">
+              {!active
+                ? "Once HighLevel is on, your agents and your team can text new people from it."
+                : texting.carries === "highlevel"
+                  ? `New conversations go through HighLevel${texting.from ? `, from ${formatPhone(texting.from)}` : ""}.`
+                  : `New conversations go through ${texting.carries === "quo" ? "Quo" : "your Selestial number"}.`}
+            </p>
+            {numbers.length > 1 ? (
+              <label className="grid max-w-sm gap-1">
+                <span className="font-medium text-strong">Text new people from</span>
+                <Select aria-label="Number to text new people from" value={texting.from} onValueChange={(number) => (number ? change({ textFrom: number }) : undefined)} options={numbers.map((n) => ({ value: n.number, label: `${formatPhone(n.number)}${n.name ? ` · ${n.name}` : ""}` }))} disabled={!can || busy} />
+              </label>
+            ) : null}
+            <label className="flex items-start gap-2">
+              <Checkbox checked={texting.always} disabled={!can || busy} onCheckedChange={(checked) => change({ newTexts: checked })} />
+              <span>
+                <span className="font-medium text-strong">Always use HighLevel for new conversations</span>
+                <span className="block text-xs text-muted-foreground">Off, HighLevel is used while your company has no Selestial number that can text. Conversations that already exist keep the number they started on.</span>
+              </span>
+            </label>
+            <p className="text-xs text-muted-foreground">Someone HighLevel doesn&apos;t have yet is added there as a contact when they&apos;re first texted, which can start a HighLevel workflow that runs on new contacts. HighLevel bills these texts, and its own number registration applies. Every text and call shows in Selestial&apos;s Inbox.</p>
+          </>
         )}
         <FormError message={error} />
       </div>

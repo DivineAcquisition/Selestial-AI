@@ -29,7 +29,7 @@ import { seal, unseal } from "./lib/recruiter/secrets";
 import { createWebhook, deleteWebhook, listNumbers, registration as readRegistration, sendMessage, updateWebhook, type QuoFailure, type QuoNumber, QUO_EVENTS } from "./lib/quo/api";
 import { QUO_CALL_EVENTS } from "./lib/quality/comms/quoBridge";
 import { readinessOf } from "./lib/quo/readiness";
-import { ensureConversation, quoConnectionOf } from "./lib/quo/route";
+import { pinToOwnNumber, quoConnectionOf } from "./lib/quo/route";
 import { QUO_AGENTS, QUO_STATUSES, type QuoProblem, type QuoStatus } from "./lib/quo/schema";
 import { applyQuoEvent } from "./lib/quo/events";
 
@@ -242,30 +242,11 @@ export const setUseForNew = ownerMutation({
     const c = await quoConnectionOf(ctx, ctx.companyId);
     if (!c || c.status === "disconnected") throw userError("Connect Quo first.");
     if (args.use && c.selected.length === 0) throw userError("Choose at least one Quo number first.");
-    let pinned = 0;
+    const pinned = args.use ? await pinToOwnNumber(ctx, ctx.companyId) : 0;
+    // One connection carries new conversations at a time.
     if (args.use) {
-      const profile = await ctx.db
-        .query("complianceProfiles")
-        .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
-        .first();
-      const own = profile?.messaging.smsNumber;
-      if (own) {
-        const sent = await ctx.db
-          .query("messages")
-          .withIndex("by_company_queued", (q) => q.eq("companyId", ctx.companyId))
-          .order("desc")
-          .take(5000);
-        for (const message of sent) {
-          if ((message.channel ?? "sms") !== "sms" || !message.to || message.provider === "quo" || message.provider === "highlevel") continue;
-          const before = await ctx.db
-            .query("smsConversations")
-            .withIndex("by_company_address", (q) => q.eq("companyId", ctx.companyId).eq("address", message.to!))
-            .first();
-          if (before) continue;
-          await ensureConversation(ctx, ctx.companyId, message.to, { provider: "native", sender: own });
-          pinned += 1;
-        }
-      }
+      const highlevel = (await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(10)).find((row) => row.setup.newTexts);
+      if (highlevel) await ctx.db.patch(highlevel._id, { setup: { ...highlevel.setup, newTexts: undefined } });
     }
     await save(ctx, c, { useForNew: args.use });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quo.default_changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { use: args.use, pinned } });
