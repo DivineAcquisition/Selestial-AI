@@ -11,7 +11,7 @@ import { internalBuild } from "@/lib/app/internal-build";
 
 export const GHL_CHAT_SRC = "https://widgets.leadconnectorhq.com/loader.js";
 export const GHL_CHAT_RESOURCES_URL = "https://widgets.leadconnectorhq.com/chat-widget/loader.js";
-export const GHL_CHAT_WIDGET_ID = "6b354fe2455e0a90c9e8d7cd";
+export const GHL_CHAT_WIDGET_ID = "6b3569784dc41ad87274deeb";
 
 const EXACT = new Set([
   "/",
