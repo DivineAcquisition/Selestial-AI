@@ -414,6 +414,10 @@ describe("navigation behavior", () => {
     expect(activeFor("/app/approvals")).toMatchObject({ item: "approvals" });
     expect(activeFor("/app/clients")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/clients/abc123def456/properties")).toMatchObject({ item: "customers" });
+    for (const path of ["/app/clients/all", "/app/clients/new", "/app/clients/abc123def456/details"]) {
+      expect(activeFor(path), path).toMatchObject({ item: "customers" });
+      expect(breadcrumbsFor(path), path).toEqual([{ label: "Clients", href: "/app/clients" }]);
+    }
     expect(activeFor("/app/buildings")).toMatchObject({ item: "buildings" });
     expect(activeFor("/app/cleaners")).toMatchObject({ item: "cleaners" });
     // Performance (the reports destination) is reached from Home, and its trail starts there.

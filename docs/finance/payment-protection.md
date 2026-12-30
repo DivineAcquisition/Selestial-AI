@@ -165,6 +165,11 @@ in Square, a person gets a task, nothing is asked of the customer for money stil
 
 Square's form opens only on HTTPS or `localhost`.
 
+## Paying today with Stripe
+
+Once the box is ticked, today's payment can only be made by card (Apple Pay and Google Pay are cards too). Stripe's form otherwise offers
+whatever the company takes, such as Klarna or Cash App Pay, and none of those can be held before a visit.
+
 ## Watching it
 
 Look at these in the company's Revenue screen or the Convex dashboard. None of them prints a card, a client secret or a customer's message.
@@ -227,6 +232,12 @@ back: stored records hold fields its schema doesn't know, and nothing would coll
 | `tests/sandbox/squareBooking.sandbox.ts` | the website in Chromium with Square's own form and Sandbox |
 | `tests/sandbox/squareHolds.sandbox.ts` | Square's Sandbox, asked directly |
 
-**Not checked anywhere yet:** Convex's own service (its conflict retries, limits and speed), Stripe's own card form in a browser, a company's
-real sign-in to Square, webhooks delivered over the internet, and any live card. The in-memory backend runs one mutation at a time, so the race checks show the order doesn't
-matter; they don't show how a deployment behaves under contention.
+| `tests/sandbox/development.sandbox.ts` | the deployed code on Convex's own service (the development deployment), with Stripe's test mode and Square's Sandbox |
+
+The in-memory backend runs one mutation at a time. How a deployment behaves when changes collide is checked by the last one only. It needs
+`CONVEX_DEV_DEPLOY_KEY`, refuses any deployment but development, makes made-up companies of its own and is run by hand, one part at a time.
+Development needs `PAYMENT_HOLDS=test`, `api.stripe.com,connect.squareupsandbox.com` in `SANDBOX_ALLOWED_HOSTS`, and the made-up owner on
+its access list. A person can make five companies a day.
+
+**Not checked anywhere yet:** a company's real sign-in to Square, webhooks delivered over the internet (development passes its own on to
+production, `MOVED_TO`), Stripe's own approval window for a bank that asks the customer, and any live card.

@@ -20,7 +20,7 @@ import { inArea, load, recalc, agreementFor } from "./lib/booking/session";
 import { newToken, OPEN_SESSION_LIFE, sessionForToken, tokenHash } from "./lib/booking/tokens";
 import { bookingPostalCode } from "./lib/booking/area";
 import { businessSettingsOf } from "./lib/settings/business";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { bookingSettingsOf } from "./lib/booking/settings";
 import { messageForUnsubscribe } from "./lib/booking/unsubscribe";
 import { activeSuppressions, addSuppression, blockingSuppression, currentPermission, setPermission } from "./lib/compliance/permissions";
@@ -142,7 +142,9 @@ export const start = serverMutation({
     if (!found) throw userError("This booking page isn't available.", "not_found");
     const { experience, version, company, settings } = found;
     if (!(await allow(ctx, `booking-start:${args.visitorKey.slice(0, 80)}`, 12, 60 * 60_000))) return { refused: "Too many bookings started from here. Please try again later." };
-    if (!(await allow(ctx, `booking-start-page:${experience._id}`, 600, 60 * 60_000))) return { refused: "This page is busy. Please try again in a few minutes." };
+    // Everyone who starts on this page shares this ceiling, so it is kept in several rows: in one, the people of a busy moment
+    // would each undo the other's start, and some would be shown an error.
+    if (!(await allowShared(ctx, `booking-start-page:${experience._id}`, 600, 60 * 60_000))) return { refused: "This page is busy. Please try again in a few minutes." };
     const postal = bookingPostalCode(args.postalCode);
     if (!postal) throw userError("Enter a valid ZIP code.");
     const token = newToken();

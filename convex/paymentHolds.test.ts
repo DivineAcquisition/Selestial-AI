@@ -148,6 +148,21 @@ function fresh() {
 }
 
 describe("T04: only with the customer's own permission", () => {
+  it("lets them pay only by card once they agree to a hold, and by anything the company takes when they don't", async () => {
+    const made: URLSearchParams[] = [];
+    setStripeTransportForTests(async (input, init) => {
+      if (init?.method === "POST" && new URL(String(input)).pathname === "/v1/payment_intents") made.push(new URLSearchParams(String(init.body)));
+      return stripe.fetch(input, init);
+    });
+    const { t, c } = await shop300(stripe, { ...QUARTER, hold: HOLD }, { holds: true });
+    const token = await toCheckout(t, c, 8);
+    await startDeposit(t, token);
+    await agreeHold(t, token);
+    await startDeposit(t, token);
+    // A wallet or a loan can't be held 48 hours before a visit: agreed to, today's payment has to leave a card behind.
+    expect(made.map((form) => [form.get("automatic_payment_methods[enabled]"), form.get("payment_method_types[0]"), form.get("setup_future_usage")])).toEqual([["true", null, null], [null, "card", "off_session"]]);
+  });
+
   it("asks nothing of a card when the box is left empty, and never when it can't be read again word for word", async () => {
     const { t, c } = await shop300(stripe, { ...QUARTER, hold: HOLD }, { holds: true });
     const token = await toCheckout(t, c, 8);

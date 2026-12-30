@@ -15,7 +15,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { publicQuery, serverMutation } from "./lib/builders";
 import { activeSuppressions, setPermission } from "./lib/compliance/permissions";
 import { normalAddress, phoneKeyOf, recipientsAt } from "./lib/compliance/recipients";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { usPhone } from "./lib/texting/checks";
 import { currentPage, hostedLinks } from "./lib/texting/pages";
 import { fileUrl } from "./lib/files/intake";
@@ -82,7 +82,8 @@ export const signup = serverMutation({
     if (!found || !page || !page.smsDisclosureId) return { refused: "This sign-up page isn't available." };
     if (page.version !== args.version) return { refused: "This page was just updated. Reload it to see the latest wording, then try again." };
     if (!(await allow(ctx, `texting-signup:${args.visitorKey.slice(0, 80)}`, 10, 60 * 60_000))) return { refused: "Too many sign-ups from here. Please try again later." };
-    if (!(await allow(ctx, `texting-signup-page:${found.company._id}`, 500, 60 * 60_000))) return { refused: "This page is busy. Please try again in a few minutes." };
+    // Shared by everyone signing up here, so it is kept in several rows (lib/rateLimit.ts): people signing up together don't undo each other.
+    if (!(await allowShared(ctx, `texting-signup-page:${found.company._id}`, 500, 60 * 60_000))) return { refused: "This page is busy. Please try again in a few minutes." };
     const name = args.name.trim().replace(/\s+/g, " ").slice(0, 120);
     if (!name) return { refused: "Enter your name." };
     const phone = usPhone(args.phone);

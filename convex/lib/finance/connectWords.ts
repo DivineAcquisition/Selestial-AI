@@ -32,6 +32,8 @@ export const PAYEE_WORDS: Record<string, Words> = {
   payee_mode: { words: "Their payout account was set up in test mode.", next: "They set it up again for real pay." },
   payee_changed: { words: "Their payout account changed after you approved.", next: "Review the run again." },
 };
+/** Whether the contractor can put it right themselves on Stripe's page. Someone Stripe refused can't, so they're never sent the link again. */
+export const payeeCanFinish = (code: string | undefined) => code !== "payee_rejected" && code !== "payee_mismatch";
 export const payeeWords = (code: string): Words => PAYEE_WORDS[code] ?? { words: "Stripe can't confirm their payout account.", next: "Check again in a few minutes." };
 
 /** Why a company's bank didn't pay a run, from Stripe's code. Never Stripe's own text. */

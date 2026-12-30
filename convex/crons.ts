@@ -41,6 +41,8 @@ crons.interval("finance works out team earnings", { minutes: 15 }, internal.team
 
 // A text whose send started and never finished is marked unconfirmed, never quietly sent again.
 crons.interval("find sends that never finished", { minutes: 5 }, internal.messaging.sweepStuck, {});
+// Work whose job died (convex/stuckWork.ts): cancellations, ad pauses, posts, top-ups and purchases are asked again or handed to a person.
+crons.interval("find work whose job stopped part way", { minutes: 10 }, internal.stuckWork.sweep, {});
 // A message still waiting long past its time lost the job that was to send it: tried again within the hour, never later.
 crons.interval("find messages whose send was lost", { minutes: 5 }, internal.messaging.sweepWaiting, {});
 // Possibly hiring-related mail nobody decided on keeps its sender and subject for 14 days, then only its id.

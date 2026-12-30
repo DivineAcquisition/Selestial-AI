@@ -33,7 +33,7 @@ export const SETUP_TUTORIALS: Tutorial[] = [
     role: "The Owner or a Manager.",
     plan: null,
     steps: [
-      "Only a few clients? In Clients, choose Add, then Add a client by hand. Enter their name, an email or a phone, and the address you clean.",
+      "Only a few clients? In Clients, press New client. Enter their name, an email or a phone, and the address you clean.",
       "For everyone else, open Settings, then Import & Migration, and choose where your records are today.",
       "Add your CSV files. Excel files must be saved as CSV first. Check what Selestial thinks each file contains.",
       "In Organize your information, check the values beside each field, then Confirm columns. If your file has a customer ID, keep it. Say how your dates are written and confirm your time zone.",
@@ -45,6 +45,7 @@ export const SETUP_TUTORIALS: Tutorial[] = [
     format: "Clients, properties and visits in Clients and on the schedule.",
     limitations: [
       "The company in the video, Juniper Cleaning Co., is fictional, and so are its customers.",
+      "The video shows the Clients page as it was: what it calls Add, then Add a client by hand, is now New client.",
       "Keep the customer ID column if your file has one. It recognizes the same customer when you import a newer file.",
       "Only the Owner can turn on imported visits.",
       "Column recognition for other platforms' exports has not yet been tested with real exports.",
