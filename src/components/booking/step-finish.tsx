@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { CustomQuestion } from "../../../convex/lib/booking/definition";
+import { nextStepsFor } from "../../../convex/lib/booking/nextSteps";
 import { buyerOf, copyOf, sectionOn, useBooking } from "./context";
 import { AgreementText, CalendarLinks, CreditBox, MoneyBox, ReferralBox, ShareBox, SignedAgreement } from "./extras";
 import { BottomBar, Editable, Field, focusField, Notice, Pill, StepHeading } from "./parts";
@@ -321,14 +322,15 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
 }
 
 function NextSteps({ title = "What happens next" }: { title?: string }) {
-  const { def } = useBooking();
+  const { def, view } = useBooking();
+  const steps = nextStepsFor(def.content.nextSteps, { agreed: view?.hold?.accepted, state: view?.confirmation.hold?.state });
   return (
     <Editable id="section:next_steps" label="next steps" className="bk-card p-5 text-left @2xl:p-6">
       <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--bk-brand-text)]">{title}</p>
       <ol className="mt-5">
-        {def.content.nextSteps.map((s, i) => (
+        {steps.map((s, i) => (
           <li key={s.id} className="relative flex gap-3 pb-5 last:pb-0">
-            {i < def.content.nextSteps.length - 1 ? <span aria-hidden className="absolute left-[17px] top-9 h-[calc(100%-2.25rem)] w-px bg-[rgb(var(--bk-brand-rgb)/0.25)]" /> : null}
+            {i < steps.length - 1 ? <span aria-hidden className="absolute left-[17px] top-9 h-[calc(100%-2.25rem)] w-px bg-[rgb(var(--bk-brand-rgb)/0.25)]" /> : null}
             <span className="relative z-[1] grid h-9 w-9 shrink-0 place-items-center rounded-xl bk-solid">
               <CheckCircle className="h-4 w-4" aria-hidden weight="bold" />
             </span>
