@@ -127,6 +127,108 @@ describe("An install without permission to read the sub-account's own details", 
   });
 });
 
+describe("A contact seen before its client was in Selestial", () => {
+  it("is matched on its next message, which reaches Care", async () => {
+    const s = await qualitySetup();
+    const hl = server();
+    await connectAndActivate(s, { agents: ["customer-care"] });
+    const phone = "+15125550177";
+    const text = (id: string) => hlEvent({ messageId: id, contactId: "CT7", body: "Can we move Thursday's clean to Friday?", from: phone, to: LOCATION_NUMBER });
+    const contact = () => s.t.run(async (ctx) => (await ctx.db.query("highlevelContacts").collect()).find((c) => c.contactId === "CT7"));
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, text("HL-N1")));
+    await flush(s.t);
+    expect((await contact())?.state).toBe("review");
+    expect(hl.sent).toHaveLength(0);
+    // The client is added (or imported) with the number the contact already has.
+    await s.t.run((ctx) => ctx.db.patch(s.place.customerId, { phone }));
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, text("HL-N2")));
+    await flush(s.t);
+    expect(await contact()).toMatchObject({ state: "matched", customerId: s.place.customerId });
+    expect(hl.sent).toHaveLength(1);
+  });
+});
+
+describe("A text from a number on no record", () => {
+  const STRANGER = "+15125550188";
+  const text = (id: string, body = "Hi, how much for a deep clean of a 3 bed house?", fields: Record<string, unknown> = {}) => hlEvent({ messageId: id, contactId: "CT8", conversationId: "CV8", body, from: STRANGER, to: LOCATION_NUMBER, ...fields });
+  const send = async (s: Setup, body: string) => {
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, body));
+    await flush(s.t);
+  };
+  const deals = (s: Setup) => s.t.run(async (ctx) => (await ctx.db.query("salesOpportunities").collect()).filter((o) => o.companyId === s.companyId));
+  const kept = (s: Setup, id: string) => s.t.run(async (ctx) => (await ctx.db.query("highlevelMessages").collect()).find((m) => m.messageId === id));
+  const contact = (s: Setup) => s.t.run(async (ctx) => (await ctx.db.query("highlevelContacts").collect()).find((c) => c.contactId === "CT8"));
+
+  it("is a new inquiry for Sales, in one conversation, and the contact is theirs from then on", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s);
+    const before = (await deals(s)).length;
+    await send(s, text("HL-U1"));
+    expect((await deals(s)).length).toBe(before + 1);
+    expect(await kept(s, "HL-U1")).toMatchObject({ processing: "routed" });
+    const linked = await contact(s);
+    expect(linked?.state).toBe("matched");
+    expect(linked?.customerId).toBeDefined();
+    await send(s, text("HL-U2", "It's about 1,800 square feet"));
+    expect((await deals(s)).length).toBe(before + 1);
+    expect(await kept(s, "HL-U2")).toMatchObject({ processing: "routed", customerId: linked?.customerId });
+  });
+
+  it("is a client's when HighLevel knows them by a number Selestial has", async () => {
+    const s = await qualitySetup();
+    const hl = fakeHighLevel();
+    hl.contacts.set("CT8", { phones: [STRANGER, CUSTOMER_PHONE], emails: [] });
+    await connectAndActivate(s);
+    const before = (await deals(s)).length;
+    await send(s, text("HL-U1", "Can we move Thursday's clean to Friday?"));
+    expect((await deals(s)).length).toBe(before);
+    expect(await contact(s)).toMatchObject({ state: "matched", customerId: s.place.customerId });
+    // Their record doesn't have this number, so a person reads it, told who it is.
+    const task = await s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).find((t) => t.key === `inbound.reply:${STRANGER}`));
+    expect(task?.status).toBe("needs_decision");
+  });
+
+  it("waits for a person when someone at the company already has the conversation in HighLevel", async () => {
+    const s = await qualitySetup();
+    const hl = fakeHighLevel();
+    // Texted by the team ten days before HighLevel was turned on: known only from the history.
+    hl.messages.push({ id: "HL-OLD", kind: "sms", direction: "outgoing", body: "Hi, it's Sam.", contactId: "CT8", conversationId: "CV8", occurredAt: Date.now() - 10 * 86_400_000, from: LOCATION_NUMBER, to: STRANGER, userId: "U1", source: "app" });
+    await connectAndActivate(s, { history: "30_days" });
+    expect(await kept(s, "HL-OLD")).toMatchObject({ processing: "context_only" });
+    const before = (await deals(s)).length;
+    await send(s, text("HL-U1", "Sounds good Sam"));
+    expect((await deals(s)).length).toBe(before);
+    expect(await kept(s, "HL-U1")).toMatchObject({ processing: "held_for_review" });
+  });
+
+  it("waits for a person when Sales may not use HighLevel, or the Owner turned inquiries by text off", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s, { agents: ["customer-care"] });
+    const before = (await deals(s)).length;
+    await send(s, text("HL-U1"));
+    await s.as.mutation(api.highlevel.saveSetup, { companyId: s.companyId, opportunities: false, appointments: false, history: "none", agents: ["sales"] });
+    await s.t.run(async (ctx) => {
+      const company = (await ctx.db.get(s.companyId))!;
+      await ctx.db.patch(s.companyId, { sales: { ...company.sales, eligibility: { kinds: ["residential"], textInquiries: false, commercialNeedsWalkthrough: true } } } as never);
+    });
+    await send(s, text("HL-U2"));
+    expect((await deals(s)).length).toBe(before);
+    expect(await kept(s, "HL-U2")).toMatchObject({ processing: "held_for_review" });
+  });
+
+  it("STOP is honoured and starts nothing", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s);
+    const before = (await deals(s)).length;
+    await send(s, text("HL-U1", "STOP"));
+    expect((await deals(s)).length).toBe(before);
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("suppressions").collect()).filter((r) => r.address === STRANGER))).toHaveLength(1);
+  });
+});
+
 describe("Check again on a connection that asks for a reconnect", () => {
   it("connects one whose authorization still works, and refuses one whose tokens are gone", async () => {
     const s = await qualitySetup();

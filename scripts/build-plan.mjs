@@ -10,6 +10,8 @@
  *                cover them (scripts/release-gate.mjs `covers`), and never under RELEASE_GATE_BYPASS.
  *   preview      Deploys no backend and serves no customer; CI checks every pull request. Skipped unless
  *                SELESTIAL_PREVIEW_TYPECHECK=on.
+ *   sandbox      The same: its own test backend (scripts/presenter-demo-build.mjs refuses the live one), no customer, and
+ *                CI checks what is put there. On December 30, 2026 the check ran its build machine out of memory.
  *   CI / local   Left as the caller set it: CI's build job sets SELESTIAL_BUILD_TYPECHECK=skip because its own
  *                type-check job runs beside it; a plain local build checks types.
  *   demo, production without the key
@@ -20,9 +22,11 @@ import { covers, gateSettings } from "./release-gate.mjs";
 /** @returns {{ kind: string, typecheck: "skip" | "run" | "inherit", convexTypecheck?: "disable" | "enable", why: string }} */
 export function buildPlan(env) {
   const demo = (env.NEXT_PUBLIC_PRESENTER_DEMO ?? "").trim().toLowerCase() === "on";
+  const sandbox = (env.NEXT_PUBLIC_SANDBOX ?? "").trim().toLowerCase() === "on";
   const production = env.VERCEL_ENV === "production";
   const key = env.CONVEX_DEPLOY_KEY?.trim();
   if (demo) return { kind: "demo", typecheck: "run", why: "a presenter demo build has no release gate" };
+  if (sandbox && !key) return { kind: "sandbox", typecheck: "skip", why: "the sandbox runs on its own test backend and serves no customer; CI type-checks every pull request" };
   if (production && key) {
     const settings = gateSettings(env);
     if (settings.error) return { kind: "production", typecheck: "run", convexTypecheck: "enable", why: settings.error };

@@ -37,6 +37,7 @@ no fictional company, and presenter functions are "Not found." there.
 3. **Vercel.** The `selestial-sandbox` project, `NEXT_PUBLIC_SANDBOX=on`, the sandbox's Convex and Clerk values, and
    the Convex deployment's own `PUBLIC_FORM_SECRET`.
    No `CONVEX_DEPLOY_KEY`. Add `sandbox.selestial.io` (a new subdomain: a CNAME to Vercel).
+   Its build leaves the type-check to CI (`scripts/build-plan.mjs`), so put there only what CI has checked.
 4. Sign in with a `SANDBOX_FOUNDERS` address, open the **Sandbox** panel (bottom right) › Health.
 
 ## Integration controls
