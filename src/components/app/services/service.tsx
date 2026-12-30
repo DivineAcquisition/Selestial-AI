@@ -321,7 +321,7 @@ function Sent({ waiting }: { waiting: Waiting }) {
       label={`Hold to ${verb}`}
       holdingLabel="Keep holding"
       busy={busy}
-      className="flex-1"
+      className="min-w-40 flex-1"
       onConfirm={() => void run(async () => (waiting.state === "approved" ? publish({ companyId, changeId: waiting.id, hash: waiting.hash }) : approve({ companyId, changeId: waiting.id, hash: waiting.hash, publish: true })))}
     />
   );
@@ -363,7 +363,7 @@ function Sent({ waiting }: { waiting: Waiting }) {
       ) : (
         <>
           {hold}
-          <Link href={href(null, "back")} scroll={false} className={buttonClasses({ variant: "outline" })}>
+          <Link href={href(null, "back")} scroll={false} className={cn(buttonClasses({ variant: "outline" }), "grow")}>
             Send it back
           </Link>
         </>

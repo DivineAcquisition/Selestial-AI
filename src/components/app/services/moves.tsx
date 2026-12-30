@@ -304,13 +304,16 @@ export function MovesBody() {
                 <li key={id} className={cn("flex items-center gap-3 py-2", HAIR)}>
                   <OpenButton onClick={() => setAt(id)} className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl py-1 text-left leading-tight", FOCUS)}>
                     <IconTile icon={change.icon} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold tracking-[-0.02em] text-strong">{change.title}</span>
-                      <span className="block text-sm text-muted-foreground @2xl/main:truncate">{change.detail?.(m)}</span>
+                    {/* What it adds sits beside its name, or under it where a phone is too narrow for both. */}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+                      <span className="min-w-32 flex-1">
+                        <span className="block font-semibold tracking-[-0.02em] text-strong">{change.title}</span>
+                        <span className="block text-sm text-muted-foreground @2xl/main:truncate">{change.detail?.(m)}</span>
+                      </span>
+                      <span className={cn("font-semibold tracking-[-0.03em] tabular-nums", FIG)}>{change.says(m)}</span>
                     </span>
-                    <span className={cn("max-w-28 shrink-0 text-right font-semibold tracking-[-0.03em] tabular-nums @2xl/main:max-w-none", FIG)}>{change.says(m)}</span>
                   </OpenButton>
-                  {change.flip || id === "minimum" ? <Switch checked disabled={off} onChange={() => flip(id, false)} aria-label={change.title} /> : <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-300" />}
+                  {change.flip || id === "minimum" ? <Switch checked disabled={off} onChange={() => flip(id, false)} label={change.title} /> : <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-300" />}
                 </li>
               );
             })}
@@ -332,7 +335,7 @@ export function MovesBody() {
                       <span className="block text-sm text-muted-foreground">{change.what}</span>
                     </span>
                   </OpenButton>
-                  {change.flip ? <Switch checked={false} disabled={off} onChange={() => flip(id, true)} aria-label={change.title} /> : <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-300" />}
+                  {change.flip ? <Switch checked={false} disabled={off} onChange={() => flip(id, true)} label={change.title} /> : <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-300" />}
                 </li>
               );
             })}

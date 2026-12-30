@@ -1249,6 +1249,7 @@ import type * as lib_security_record from "../lib/security/record.js";
 import type * as lib_security_staffAudit from "../lib/security/staffAudit.js";
 import type * as lib_services_arrange from "../lib/services/arrange.js";
 import type * as lib_services_arranger from "../lib/services/arranger.js";
+import type * as lib_services_card from "../lib/services/card.js";
 import type * as lib_services_edits from "../lib/services/edits.js";
 import type * as lib_services_engine from "../lib/services/engine.js";
 import type * as lib_services_imports from "../lib/services/imports.js";
@@ -2864,6 +2865,7 @@ declare const fullApi: ApiFromModules<{
   "lib/security/staffAudit": typeof lib_security_staffAudit;
   "lib/services/arrange": typeof lib_services_arrange;
   "lib/services/arranger": typeof lib_services_arranger;
+  "lib/services/card": typeof lib_services_card;
   "lib/services/edits": typeof lib_services_edits;
   "lib/services/engine": typeof lib_services_engine;
   "lib/services/imports": typeof lib_services_imports;

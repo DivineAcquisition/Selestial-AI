@@ -429,7 +429,7 @@ export const SERVICES_PAGES: readonly { path: string; label: string; purpose: st
   { path: `${APP_ROOT}/services/review`, label: "Review services", purpose: "Several drafts reviewed together, each published or submitted on its own for the version shown." },
   { path: `${APP_ROOT}/services/setup`, label: "Pricing setup", purpose: "What the company told setup: areas, team, costs, margin and strategy." },
   { path: `${APP_ROOT}/services/imports/[id]`, label: "Import review", purpose: "Rows read from a spreadsheet or pasted text, each reviewed before it becomes a draft." },
-  { path: `${APP_ROOT}/services/[id]`, label: "Service", purpose: "One service: its workspace (editor, customer preview, Selestial, Review & publish), its live version and its history." },
+  { path: `${APP_ROOT}/services/[id]`, label: "Service", purpose: "One service: how it runs, a page for each part of it (price, included, extras, team, booking, own prices, costs, history), and the change that waits for a yes." },
 ];
 
 /** Pages inside Finance, reached from it. They have no sidebar entry of their own. */

@@ -11,7 +11,8 @@ What was checked, how, and what is and is not end to end. Date: November 17, 202
 | `convex/lib/services/imports.test.ts` (6) | CSV quoting; price reading to the tenth of a cent; hourly never assigned to cleaner or crew; source references; duplicate and existing-name flags; pasted text; unclear values held as illustrative |
 | `convex/propertyPrices.test.ts` (9) | A property price prices visits only once the Owner approves it, replaces only the base, and the visit form reads the same price; Office cannot propose, Managers cannot approve or end; bad amounts, dates and reasons refused; it keeps its price through a catalog change, whose impact and review list it; a newer proposal replaces an older one for the same property only; approval refused when the property's price changed since; an archive request leaves proposals alone; a visit on the end date uses it and the day after does not; one reminder task two weeks before, never twice, and the price marked ended after its end date; a draft service or another company's property refused; Customers & Properties lists it under its customer; the property's tasks added to each visit's scope and checklist (also with a typed price), its extras priced its own way, unknown or unpriced extras refused, the same terms refused; a long scope kept within its limit with the property's tasks whole |
 | `convex/services.test.ts` (27) | Company isolation; Office cannot draft; Managers cannot approve; costs and profitability only for the Owner; autosave revisions and stale-save conflict naming who saved; recovery at the saved step; malformed amounts refused; blockers stop submission; editing after approval returns the change; approval refused when the live version moved; scheduled publish at the start date, and cancelled by a later edit; rollback writes a new version; specialists' notes and applying a suggestion; visits priced from the live version, keeping their version, quote and price after a new version is published; stale screen price refused; missing facts and walkthroughs refused unless a price is typed; archived services refused for new visits; Settings migration once, keys kept, visits still resolve; Chat edits the same draft and a stale tab is refused; Chat submits only after approval in chat and never publishes; Office is not offered drafting tools; failed imports create nothing; drafted rows carry their source into review; free research brief with a range only from three comparable prices; web research blocked without a model says why and charges nothing; web research (with a stand-in for the search call) drops a claim citing a page it did not retrieve and charges exactly one brief; setup research starts on its own; every Chat reply carries the business, the person and the conversation's first question, still there after 44 more messages push it out of the history; a Manager's prompt leaves out the Owner's margins; research started from Chat waits for approval, links to the conversation, posts "Research ready" when it finishes, and is read with `read_research_brief`; Office can read research but not start it; Chat proposes a property price only after the person approves, never approves it, and quotes at the property with its approved price while a price the model makes up is refused as input |
-| `src/components/app/services/services.test.tsx` (39) | The four ways to start shown to Owners and Managers only; current tab and waiting count; the three first-time choices; Office's empty state; template amounts labeled illustrative; units beside every typed amount; breakdown lines and calculation order; walkthroughs never shown as firm or as $0 ("From", "Set after a walkthrough"); the total first, the price at a glance, and the lines folded; customer, team and costs views; "net profit" never used as a label, with margin, markup and contribution explained behind named tips; the price split's accessible name and the margin meter; margin standing in words against the floor and target; tips named "About …", closed until asked, and outside the label; pricing method cards with examples, the rest one tap away, and the selected one always shown; "A usual job" worked out from the typed rate; each adjustment as a labeled switch with what it does; switches with `role="switch"` and state in words; named stepper buttons; the builder reopening at its saved step; a Manager sees that only the Owner approves; a change shown as old and new values, with unchanged prices folded and what approving does listed; change lines parsed into label, old and new; extras folded into rows showing price or "Included"; the setup checklist's steps and ring; the research price strip's accessible name and the starting-price marker; template prices grouped on Review with a way to change them; steps marked as having nothing to fix, and phone progress; research opening on Chat's own composer, centered, telling Chat the page, with starter ideas; research chats listed and briefs saying where they started; Office seeing briefs without the box; a property price review with the property, the price now struck through, one approve button, and no approval while the property's price moved; a catalog review listing properties that keep their own price; the Property prices panel for each role, and its empty state; tasks and extras on a panel row and in a review |
+| `src/components/app/services/services.test.tsx` (55) | Each page as a test backend really answered it (`tests/fixtures/serviceScreens.json`, recorded by `convex/serviceScreens.test.ts`), for each role: see "The pages" below |
+| `src/lib/app/service-words.test.ts` (17) | The sentences: a card's price and unit, what an agent's doubt says, the steps of a change, how a service runs, before and after |
 | `src/lib/app/navigation.test.ts`, `settings.test.ts` | The new Company entry and its pages; every page accounted for; the old Settings page is a written-down redirect; the Settings catalog without services |
 
 Full suite: `npx vitest run`, 77 files, 889 passed, 19 skipped (the same 19 as before this change: live-provider evaluation tests that need API keys).
@@ -120,7 +121,7 @@ Before the first commit, screenshots found and fixed three problems:
 - Property prices: proposing (workspace and Chat), the Owner's approval, visits and Chat quotes using
   them, keeping them through catalog changes, ending them, and the review and end reminders.
 
-## The workspace redesign (November 24, 2026)
+## The workspace redesign (November 24, 2026, since replaced)
 
 **Automated:**
 
@@ -161,11 +162,33 @@ Before the first commit, screenshots found and fixed three problems:
 **Not verified:** a live Convex run of the Selestial panel against a real model, and Set up with Selestial
 against a real onboarding. Both reuse paths that are already tested.
 
+## The pages (December 30, 2026)
+
+The workspace above was replaced by the pages in `00-architecture.md`. What was checked:
+
+- `convex/serviceScreens.test.ts` (4) runs one made-up company through every moment (first visit, waiting, several, an
+  agent not sure, clear, changing, a Manager, office staff) and records what the server answers. The page tests and the
+  browser checks read those answers, so they can't drift from the server.
+- `src/components/app/services/services.test.tsx` (55): no price is never $0; only the Owner is offered a yes; a doubt is
+  looked at first; the first visit with its facts and two answers that don't match; every page read by office staff with
+  nothing to change; what a new one is missing; costs only for the Owner; one change, and one that can't be said yes to
+  any more; own prices for each role; a price list with its rows; market prices beside yours only when they compare.
+- `node tests/visual/services.mjs` in a real browser:
+  - **55 presses**, each checked for exactly what it would send. Among them: a tap never publishes and a held press does,
+    for the exact change shown; a slow save is never taken for someone else's; two people changing one service; a half-typed
+    amount is never saved; what was typed is kept when the page is left at once; starting on a date; stopping one and
+    bringing it back; the questions about costs; older links.
+  - **102 accessibility scans** (axe, WCAG 2.2 AA): every page and window, light on a computer and dark on a phone.
+  - No page was wider than its screen, and none reported an error.
+
+**Not checked:** a live company with these pages, and Selestial's answers on them against a real model. The paths they use
+(`chat.send`, `edit_service_draft`) are unchanged and tested.
+
 ## Price lists organized by Selestial (December 30, 2026)
 
 - `convex/lib/services/arrange.test.ts`, `convex/services.test.ts` (imports) and `services.test.tsx` cover the tagging, every
   check on the answer, exact prices at each size's edges, drafting, replacing untouched one-row drafts, late answers,
-  roles and other companies, and the review screen.
+  roles and other companies, and the page that shows what it found.
 - **Against the real model**, through OpenRouter, on a made-up grid shaped like the first live file and on a messy pasted
   list: every price landed on the right service and size, all extras were found, and an instruction hidden in the list was
   not followed. The first pasted run read ".12 a sq ft" as $12 and bedrooms as square feet; both are fixed and tested. The

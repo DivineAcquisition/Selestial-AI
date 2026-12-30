@@ -111,6 +111,8 @@ export function serviceAnswers(role: string, params: URLSearchParams): Answers {
     const checks = view.waiting.checks.map((check: Any) => (check.agent === "dispatch" ? { ...check, status: "concern", title: "Dispatch: timing or staffing may not hold", detail: "A usual visit runs about 7 h on site with 1 cleaner, past the 6 h limit.", suggestion: { label: "Set the default crew to 2", field: "team.crewSize", value: 2 } } : check));
     now.set(serviceIds.std!, { ...view, draft: { ...view.draft, spec }, waiting: { ...view.waiting, checks } });
   }
+  // A moment recorded for the Owner, read by a Manager: the same draft, with no costs and nobody's yes but the Owner's.
+  if (role === "manager" && params.get("at") === "changing") now.set(serviceIds.std!, { ...viewOf(serviceIds.std!), canPublish: false, owner: "Rae" });
   if (params.get("turnover") === "calm") now.set(serviceIds.turnover!, { ...viewOf(serviceIds.turnover!), waiting: null, draft: null });
   const seen = kept(() => catalog(role));
   return {

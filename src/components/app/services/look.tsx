@@ -79,10 +79,11 @@ export const Tick = ({ on = true, className }: { on?: boolean; className?: strin
 // ── Rows ─────────────────────────────────────────────────────────────────────────────────────────
 
 const row = cn("flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 py-2", HAIR);
+/** What a line is, and a few words under it. With an `id` the two can be pointed at apart: a field is named by the first and described by the second. */
 const Named = ({ label, detail, id }: { label: ReactNode; detail?: ReactNode; id?: string }) => (
   <>
-    <span className="block font-semibold tracking-[-0.02em] text-strong [overflow-wrap:anywhere]">{label}</span>
-    {detail ? <span id={id} className="block text-sm leading-snug text-muted-foreground">{detail}</span> : null}
+    <span id={id} className="block font-semibold tracking-[-0.02em] text-strong [overflow-wrap:anywhere]">{label}</span>
+    {detail ? <span id={id ? `${id}-d` : undefined} className="block text-sm leading-snug text-muted-foreground">{detail}</span> : null}
   </>
 );
 /** One line in a box: what it is, and whatever sits at its end. */
@@ -109,11 +110,11 @@ export function MoneyRow({ label, detail, cents, onCents, disabled, none = "None
     <As className={row}>
       {onOpen ? (
         <OpenButton onClick={onOpen} className={cn("min-w-0 flex-1 cursor-pointer rounded-lg text-left leading-tight", FOCUS)}>
-          <Named id={`${id}-d`} label={label} detail={detail} />
+          <Named id={`${id}-n`} label={label} detail={detail} />
         </OpenButton>
       ) : (
         <label htmlFor={id} className="min-w-0 flex-1 leading-tight">
-          <Named id={`${id}-d`} label={label} detail={detail} />
+          <Named id={`${id}-n`} label={label} detail={detail} />
         </label>
       )}
       <span className={cn(box(bad, lit), "px-3", disabled && "bg-transparent shadow-none dark:bg-transparent dark:shadow-none")}>
@@ -121,12 +122,13 @@ export function MoneyRow({ label, detail, cents, onCents, disabled, none = "None
         <input
           id={id}
           aria-label={onOpen ? `Price for ${label}` : undefined}
+          aria-labelledby={onOpen ? undefined : `${id}-n`}
           inputMode="decimal"
           disabled={disabled}
           value={disabled && !shown ? none : shown}
           placeholder={none}
           aria-invalid={bad || undefined}
-          aria-describedby={detail ? `${id}-d` : undefined}
+          aria-describedby={detail ? `${id}-n-d` : undefined}
           style={width(disabled && !shown ? none : shown || none)}
           onChange={(event) => {
             setText(event.target.value);
@@ -154,10 +156,10 @@ export function NumberRow({ label, detail, value, onValue, unit, min = 0, max, s
   return (
     <As className={row}>
       <label htmlFor={id} className="min-w-0 flex-1 leading-tight">
-        <Named id={`${id}-d`} label={label} detail={detail} />
+        <Named id={`${id}-n`} label={label} detail={detail} />
       </label>
       <span className={cn(box(false), "gap-1 px-3", disabled && "bg-transparent shadow-none dark:bg-transparent dark:shadow-none")}>
-        <input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} disabled={disabled} value={shown} placeholder={none} aria-describedby={detail ? `${id}-d` : undefined} style={width(shown || none)} onChange={(event) => onValue(event.target.value === "" ? null : Number(event.target.value))} className="h-full [appearance:textfield] bg-transparent text-right outline-none placeholder:font-normal placeholder:text-muted-foreground disabled:opacity-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+        <input id={id} aria-labelledby={`${id}-n`} type="number" inputMode="decimal" min={min} max={max} step={step} disabled={disabled} value={shown} placeholder={none} aria-describedby={detail ? `${id}-n-d` : undefined} style={width(shown || none)} onChange={(event) => onValue(event.target.value === "" ? null : Number(event.target.value))} className="h-full [appearance:textfield] bg-transparent text-right outline-none placeholder:font-normal placeholder:text-muted-foreground disabled:opacity-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
         {unit && (shown || !disabled) ? <span className="text-sm font-medium tracking-normal text-muted-foreground">{unit}</span> : null}
       </span>
     </As>
@@ -188,10 +190,10 @@ export function SwitchLine({ label, detail, on, onChange, disabled, children }: 
   const id = useId();
   return (
     <li className={row}>
-      <span id={id} className="min-w-0 flex-1 leading-tight">
-        <Named label={label} detail={detail} />
+      <span className="min-w-0 flex-1 leading-tight">
+        <Named id={id} label={label} detail={detail} />
       </span>
-      <Switch checked={on} onChange={onChange} disabled={disabled} aria-labelledby={id} />
+      <Switch checked={on} onChange={onChange} disabled={disabled} labelledBy={id} describedBy={detail ? `${id}-d` : undefined} />
       {children ? <div className="basis-full pb-2">{children}</div> : null}
     </li>
   );

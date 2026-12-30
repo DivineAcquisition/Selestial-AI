@@ -81,7 +81,7 @@ export function FinishBody() {
             );
           if (gap.id === "illustrative")
             return (
-              <Card key={gap.id} {...shared} title={done ? "Your prices" : "Are these your prices?"} detail={done ? "You said yes" : "They came from an example or your list"} right={<Switch checked={done} disabled={off || done} aria-label="These are my prices" onChange={(on) => on && edit((s) => ({ ...s, illustrative: false }))} />}>
+              <Card key={gap.id} {...shared} title={done ? "Your prices" : "Are these your prices?"} detail={done ? "You said yes" : "They came from an example or your list"} right={<Switch checked={done} disabled={off || done} label="These are my prices" onChange={(on) => on && edit((s) => ({ ...s, illustrative: false }))} />}>
                 {!done && kept.length ? (
                   <ul aria-label="Still the example’s" className="flex flex-wrap gap-1.5">
                     {kept.map((row) => (
@@ -103,7 +103,7 @@ export function FinishBody() {
             );
           if (gap.kind === "confirm") {
             const id = gap.id.replace(/^req-/, "");
-            return <Card key={gap.id} {...shared} title={gap.label} detail={done ? "You have it" : "Do you have it? Say yes only if it’s true today"} right={<Switch checked={done} disabled={off || done} aria-label={`We have it: ${gap.label}`} onChange={(on) => on && edit((s) => ({ ...s, requirements: s.requirements.map((row) => (row.id === id ? { ...row, confirmed: true } : row)) }))} />} />;
+            return <Card key={gap.id} {...shared} title={gap.label} detail={done ? "You have it" : "Do you have it? Say yes only if it’s true today"} right={<Switch checked={done} disabled={off || done} label={`We have it: ${gap.label}`} onChange={(on) => on && edit((s) => ({ ...s, requirements: s.requirements.map((row) => (row.id === id ? { ...row, confirmed: true } : row)) }))} />} />;
           }
           return (
             <Card
