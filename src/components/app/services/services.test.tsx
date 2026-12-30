@@ -24,6 +24,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () =
 const { ServicesLayout } = await import("./layout");
 const { ServicesHome } = await import("./home");
 const { NewService } = await import("./new");
+const { ImportReview } = await import("./imports");
 const { ServiceBuilder } = await import("./builder");
 const { ChangeReview, beforeAfter } = await import("./changes");
 const { QuoteLines, ProfitPanel, CustomerView, TeamView } = await import("./preview");
@@ -785,5 +786,48 @@ describe("finishing a draft with Selestial", () => {
     );
     expect(manager).not.toContain("Work it out from your costs");
     expect(manager).toContain("I&#x27;ve replaced or confirmed every amount for my market");
+  });
+});
+
+describe("a price list organized by Selestial", () => {
+  const found = (over: Record<string, unknown> = {}) => ({ id: "s1", name: "Weekly cleaning", category: "residential", summary: "", method: "size_bands", price: null, needsPrice: false, bands: [{ from: 0, to: 1001, amountCents: 9750, ref: "Row 2, column B" }, { from: 1001, to: 1401, amountCents: 11594, ref: "Row 9, column B" }], schedule: "every_7_days", discounts: [], included: [], excluded: [], unclear: [], decision: "pending", ...over });
+  const arrangement = (over: Record<string, unknown> = {}) => ({ state: "ready", run: 1, startedAt: 1, services: [found()], extras: [{ id: "x1", label: "Inside the oven", priceCents: 3000, per: "visit", ref: "Row 12, column C", serviceIds: ["s1"] }], left: [{ text: "Membership box", why: "A benefit, not a service" }], questions: [], missed: [{ text: "$12", ref: "Row 6, column C" }], ...over });
+  const file = (over: Record<string, unknown> = {}) => ({ id: "i1", name: "prices.csv", kind: "csv", state: "review", error: null, source: "WEEKLY,$97.50", rows: [{ id: "r1", sourceRef: "Row 1", raw: "WEEKLY, $97.50", name: "WEEKLY", priceCents: 9750, unitRaw: "", method: null, scope: "", flags: [], flagWords: [], decision: "pending" }], arrangement: arrangement(), canArrange: true, replaceable: 0, canEdit: true, ...over });
+  const show = (over: Record<string, unknown> = {}) => {
+    data["servicesImports:get"] = file(over);
+    return render("owner", <ImportReview importId="i1" />);
+  };
+
+  it("shows each service with every price and the row it came from, the extras, and what wasn't used", () => {
+    const html = show();
+    expect(html).toContain("1 service found");
+    expect(html).toContain("Up to 1,000 sq ft");
+    expect(html).toContain("1,001–1,400 sq ft");
+    expect(html).toContain("$115.94");
+    expect(html).toContain("Row 9, column B");
+    expect(html).toContain("Inside the oven · $30.00 per visit");
+    expect(html).toContain("1 amount in your file isn&#x27;t used above");
+    expect(html).toContain("Make 1 draft");
+    expect(html).not.toContain("made earlier from single rows");
+  });
+
+  it("offers to swap earlier one-row drafts only when there are some, and says which are safe to remove", () => {
+    expect(show({ replaceable: 14 })).toContain("Remove the 14 drafts made earlier from single rows of this file");
+  });
+
+  it("won't draft an hourly price until someone says whose hour it is", () => {
+    const html = show({ arrangement: arrangement({ services: [found({ name: "Help", method: "hourly_unclear", bands: [], schedule: null, minimumHours: 3, price: { amount: 6000, ref: "Line 2" } })] }) });
+    expect(html).toContain("$60.00 per hour, 3 hours minimum");
+    expect(html).toContain("Say who the hourly price is for: Help.");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Make 1 draft/);
+  });
+
+  it("offers to organize an import read before, says when it is working, and keeps the rows when it can't", () => {
+    expect(show({ arrangement: null })).toContain("Organize with Selestial");
+    expect(show({ arrangement: null, canArrange: false })).not.toContain("Organize with Selestial");
+    expect(show({ arrangement: arrangement({ state: "working", services: [] }) })).toContain("Selestial is organizing your price list");
+    const failed = show({ arrangement: arrangement({ state: "failed", services: [], problem: "Selestial is busy right now." }) });
+    expect(failed).toContain("Selestial is busy right now.");
+    expect(failed).toContain("Row by row");
   });
 });

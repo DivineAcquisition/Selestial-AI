@@ -6,9 +6,9 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
-import { Select } from "@/components/ui/selection";
+import { SegmentedControl, Select } from "@/components/ui/selection";
 import { Disclosure, FileDetails, MoneyField, NumberField } from "@/components/ui/fields";
-import { ArrowLeft } from "@/components/icons";
+import { ArrowLeft, Sparkles } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +17,7 @@ import { centsFrom, dollarsText, SERVICES_ROOT, servicePath } from "@/lib/app/se
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "../../../../convex/lib/services/spec";
+import { Arranged } from "./arranged";
 import { formatCents, Notice, SectionTitle } from "./shared";
 import { useConfirm } from "@/components/ui/fields/confirm";
 
@@ -30,18 +31,23 @@ const UNITS: { id: Method; label: string }[] = [
   { id: "recurring_package", label: "Per calendar month" },
 ];
 
-/** Every row read from the file, with where it came from and what is unclear. Each becomes a draft only when a person says so. */
+/** What was read from the file: organized into services by Selestial, or every row as it was. Nothing becomes a draft until a person says so. */
 export function ImportReview({ importId }: { importId: string }) {
   const { companyId } = useCompany();
   const data = useQuery(api.servicesImports.get, { companyId, importId: importId as Id<"serviceImports"> });
   const decide = useMutation(api.servicesImports.decide);
   const discard = useMutation(api.servicesImports.discard);
+  const organize = useMutation(api.servicesImports.arrange);
   const { busy, error, run } = useRun();
   const { ask, element: confirmDialog } = useConfirm();
   const [category, setCategory] = useState<Category>("residential");
+  const [chosen, setChosen] = useState<"organized" | "rows" | null>(null);
   const [edits, setEdits] = useState<Record<string, { name?: string; price?: string; method?: Method }>>({});
   if (!data) return <Skeleton className="h-96 rounded-2xl" />;
   const pending = data.rows.filter((r) => r.decision === "pending").length;
+  const arrangement = data.arrangement;
+  const view = !arrangement ? "rows" : !data.rows.length ? "organized" : (chosen ?? "organized");
+  const services = arrangement?.services.length ?? 0;
   return (
     <div className="grid grid-cols-1 gap-5">
       {confirmDialog}
@@ -50,7 +56,13 @@ export function ImportReview({ importId }: { importId: string }) {
           <ArrowLeft aria-hidden className="size-4" /> All services
         </Link>
         <SectionTitle title={`Review: ${data.name}`}>
-          {data.rows.length} row{data.rows.length === 1 ? "" : "s"} read, {pending} waiting for you. Correct anything unclear, then make each a draft or skip it. Drafts are reviewed before anything goes live.
+          {view === "organized" ? (
+            "Check what Selestial put together, correct anything that's off, then make the drafts. Nothing goes live until you publish it."
+          ) : (
+            <>
+              {data.rows.length} row{data.rows.length === 1 ? "" : "s"} read, {pending} waiting for you. Correct anything unclear, then make each a draft or skip it. Drafts are reviewed before anything goes live.
+            </>
+          )}
         </SectionTitle>
       </div>
       <FileDetails
@@ -63,21 +75,54 @@ export function ImportReview({ importId }: { importId: string }) {
           data.state === "failed"
             ? []
             : [
+                ...(arrangement?.state === "ready"
+                  ? [
+                      { label: "Services found", value: services },
+                      { label: "Extras found", value: arrangement.extras.length },
+                    ]
+                  : []),
                 { label: "Rows read", value: data.rows.length },
-                { label: "Waiting for you", value: pending },
-                { label: "Drafted", value: data.rows.filter((r) => r.decision === "drafted").length },
-                { label: "Skipped", value: data.rows.filter((r) => r.decision === "skipped").length },
+                ...(view === "rows"
+                  ? [
+                      { label: "Waiting for you", value: pending },
+                      { label: "Drafted", value: data.rows.filter((r) => r.decision === "drafted").length },
+                      { label: "Skipped", value: data.rows.filter((r) => r.decision === "skipped").length },
+                    ]
+                  : []),
               ]
         }
       />
       {data.state === "discarded" ? <Notice>This import was set aside.</Notice> : null}
-      {data.state === "review" ? (
+      {!arrangement && data.canArrange && data.canEdit ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/40 bg-card p-4">
+          <div className="min-w-0 max-w-2xl">
+            <p className="text-sm font-medium text-strong">Is this list more than one service per row?</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Selestial can work out which rows belong together, such as weekly prices for each home size, and pick out the extras. It copies prices from your file and costs no credits.</p>
+          </div>
+          <Button variant="primary" size="sm" loading={busy} onClick={() => void run(async () => organize({ companyId, importId: data.id }))}>
+            <Sparkles aria-hidden /> Organize with Selestial
+          </Button>
+        </div>
+      ) : null}
+      {arrangement && data.rows.length ? (
+        <SegmentedControl
+          label="How to review it"
+          value={view}
+          onChange={setChosen}
+          options={[
+            { id: "organized", label: "Organized by Selestial" },
+            { id: "rows", label: "Row by row" },
+          ]}
+        />
+      ) : null}
+      {view === "organized" ? <Arranged data={data} /> : null}
+      {view === "rows" && data.state === "review" ? (
         <label className="grid max-w-xs gap-1.5 text-sm">
           <span className="font-medium text-strong">Kind of cleaning for new drafts</span>
           <Select value={category} onValueChange={(next) => setCategory((next ?? "") as Category)} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
         </label>
       ) : null}
-      <ul className="grid grid-cols-1 gap-3">
+      {view === "rows" ? <ul className="grid grid-cols-1 gap-3">
         {data.rows.map((row) => {
           const edit = edits[row.id] ?? {};
           const price = edit.price ?? (row.priceCents === null ? "" : row.method === "per_area" ? (row.priceCents / 100_000).toString() : dollarsText(row.priceCents));
@@ -159,7 +204,7 @@ export function ImportReview({ importId }: { importId: string }) {
             </li>
           );
         })}
-      </ul>
+      </ul> : null}
       <FormError message={error} />
       {data.state === "review" && data.canEdit ? (
         <div>
