@@ -54,6 +54,14 @@ export const watch = internalMutation({
 });
 
 /**
+ * How many visits are looked at in the same moment, and the wait before the next few. A hundred at once took five times as long
+ * each as ten did on a small test machine, and twice, when it was overloaded, some ran out of time and waited for the next
+ * round. Twenty a second is 6,000 a round.
+ */
+const TOGETHER = 10;
+const APART = 500;
+
+/**
  * Run on a schedule: every job from twelve hours ago to two days ahead is looked at, each in its own
  * step, for a reminder that is due, an arrival that is overdue, or a visit running over.
  */
@@ -67,10 +75,11 @@ export const monitor = internalMutation({
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", status).gt("startsAt", now - 12 * HOUR).lt("startsAt", now + 49 * HOUR))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
-    for (const job of page.page) await ctx.scheduler.runAfter(0, internal.dispatchOps.watch, { jobId: job._id });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status, cursor: page.continueCursor, now });
+    for (const [i, job] of page.page.entries()) await ctx.scheduler.runAfter(Math.floor(i / TOGETHER) * APART, internal.dispatchOps.watch, { jobId: job._id });
+    const after = Math.ceil(page.page.length / TOGETHER) * APART;
+    if (!page.isDone) await ctx.scheduler.runAfter(after, internal.dispatchOps.monitor, { status, cursor: page.continueCursor, now });
     else if (status === "scheduled") {
-      await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status: "in_progress" });
+      await ctx.scheduler.runAfter(after, internal.dispatchOps.monitor, { status: "in_progress" });
       // Clients reminded several days ahead are further out than Dispatch looks (convex/notices.ts).
       if (noticesReleased()) await ctx.scheduler.runAfter(0, internal.notices.early, { now });
     }
