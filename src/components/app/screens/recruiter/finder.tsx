@@ -9,16 +9,16 @@ import { useMutation, useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useMemo, useState } from "react";
 
+import { PRESS, TRACE } from "@/components/app/agreements/look";
 import { ClientMark } from "@/components/app/clients/bits";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
-import { Clock, FunnelIcon, X } from "@/components/icons";
+import { Clock, FunnelIcon, Plus, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
 import { Checkbox, ChoiceChips, SegmentedControl, Select } from "@/components/ui/selection";
-import { focusRing } from "@/components/ui/selection/tokens";
 import { Skeleton } from "@/components/ui/skeleton";
 import { until } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,6 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { WEEKDAYS } from "../../../../../convex/lib/recruiter/formDefinition";
 import { matchWords, STANDING_WORDS } from "../../../../../convex/lib/recruiter/match/evaluate";
-import { filterWords } from "../../../../../convex/lib/recruiter/match/link";
 import type { ApplicantFilter, Pending, Sort } from "../../../../../convex/lib/recruiter/match/schema";
 import type { Standing } from "../../../../../convex/lib/recruiter/match/shapes";
 import { MatchBar, ROUTE_WORDS, StandingBadge } from "./match";
@@ -116,10 +115,9 @@ const n = (value: number) => value.toLocaleString("en-US");
 // ── Ready-made and kept lists ────────────────────────────────────────────────────────────────────
 
 type Views = FunctionReturnType<typeof api.applicantSearch.views>;
-/** The ready-made lists shown whatever their count; the hiring path's appear once someone is on one. */
-const ALWAYS = ["all", "ready", "needs_information", "mismatch", "hold_due", "waitlist", "stale"];
+const YOURS: ApplicantFilter = { open: true, next: ["you"] };
 
-export function ListPicker({ views, filter, sort, onPick }: { views: Views; filter: ApplicantFilter; sort: Sort; onPick: (filter: ApplicantFilter, sort: Sort) => void }) {
+export function ListPicker({ views, filter, sort, onPick, yours }: { views: Views; filter: ApplicantFilter; sort: Sort; onPick: (filter: ApplicantFilter, sort: Sort) => void; /** How many wait for the person looking. Null while counting. */ yours: number | null }) {
   const { companyId } = useCompany();
   const change = useMutation(api.applicantSearch.changeView);
   const save = useMutation(api.applicantSearch.saveView);
@@ -130,17 +128,26 @@ export function ListPicker({ views, filter, sort, onPick }: { views: Views; filt
   const role = filter.needId;
   const now = JSON.stringify([strip(filter), sort]);
   const within = (preset: ApplicantFilter): ApplicantFilter => ({ ...preset, ...(role ? { needId: role } : {}) });
-  const presets = views.presets.filter((row) => (ALWAYS.includes(row.key) ? views.screening || !["ready", "needs_information", "mismatch"].includes(row.key) : (row.count ?? 0) > 0));
-  const chip = (on: boolean) => cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm whitespace-nowrap transition-colors", on ? "border-brand-500 bg-brand-soft font-medium text-strong" : "border-border bg-card text-fg-secondary hover:bg-state-hover", focusRing);
   const isOn = (target: ApplicantFilter, order: Sort) => JSON.stringify([strip(target), order]) === now;
+  const presets = views.presets.filter((row) => row.key === "all" || (row.count ?? 0) > 0 || isOn(within(row.filter), row.sort));
+  const chip = (on: boolean) =>
+    cn(
+      "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-left text-sm font-semibold tracking-[-0.015em] whitespace-nowrap text-strong @4xl/main:w-full @4xl/main:rounded-2xl @4xl/main:py-2.5 @4xl/main:whitespace-normal",
+      PRESS,
+      on && TRACE,
+    );
+  const tally = (count: number | null) => (count === null ? null : <span className="ml-auto text-sm font-medium tabular-nums text-muted-foreground">{n(count)}{views.done ? "" : "+"}</span>);
   const kept = views.saved.find((row) => isOn(row.filter as ApplicantFilter, row.sort));
   const known = kept || presets.some((row) => isOn(within(row.filter), row.sort)) || (views.ready && isOn(views.ready.filter, views.ready.sort));
   return (
-    <div className="mb-3 grid gap-2">
-      <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Lists" data-testid="list-picker">
+    <div className="grid gap-2">
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 @4xl/main:mx-0 @4xl/main:flex-col @4xl/main:overflow-visible @4xl/main:p-0" role="group" aria-label="Lists" data-testid="list-picker">
+        <button type="button" aria-pressed={isOn(within(YOURS), "due")} onClick={() => onPick(within(YOURS), "due")} className={chip(isOn(within(YOURS), "due"))}>
+          Needs you {role ? null : tally(yours)}
+        </button>
         {presets.map((row) => (
           <button key={row.key} type="button" title={row.words} aria-pressed={isOn(within(row.filter), row.sort)} onClick={() => onPick(within(row.filter), row.sort)} className={chip(isOn(within(row.filter), row.sort))}>
-            {row.name} {row.count !== null ? <span className="text-xs tabular-nums text-muted-foreground">{n(row.count)}{views.done ? "" : "+"}</span> : null}
+            {row.name} {tally(row.count)}
           </button>
         ))}
         {views.ready ? (
@@ -150,7 +157,7 @@ export function ListPicker({ views, filter, sort, onPick }: { views: Views; filt
         ) : null}
         {views.saved.map((row) => (
           <button key={row.viewId} type="button" title={row.shared ? "Shared with your team" : "Only you see this list"} aria-pressed={isOn(row.filter as ApplicantFilter, row.sort)} onClick={() => onPick(row.filter as ApplicantFilter, row.sort)} className={chip(isOn(row.filter as ApplicantFilter, row.sort))}>
-            {row.name}{row.shared ? <span className="text-xs text-muted-foreground">Team</span> : null}
+            {row.name}{row.shared ? <span className="ml-auto text-xs font-medium text-muted-foreground">Team</span> : null}
           </button>
         ))}
       </div>
@@ -161,7 +168,7 @@ export function ListPicker({ views, filter, sort, onPick }: { views: Views; filt
             <Button size="xs" variant="ghost" loading={busy} onClick={() => void run(async () => { await change({ companyId, viewId: kept.viewId, remove: true }); onPick({ open: true }, "newest"); })}>Remove this list</Button>
           </>
         ) : !known && !saving ? (
-          <Button size="xs" variant="outline" onClick={() => setSaving(true)}>Save this list</Button>
+          <Button variant="secondary" size="lg" className="w-full" onClick={() => setSaving(true)}><Plus aria-hidden /> Save this list</Button>
         ) : null}
         {saving ? (
           <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void run(async () => { await save({ companyId, name, filter: strip(filter), sort, shared: share }); setSaving(false); setName(""); setShare(false); }); }}>
@@ -223,24 +230,6 @@ export function FilterForm({ filter, onChange, roles, screening }: { filter: App
         <Field label="Next step"><Select value={filter.next?.length === 1 ? filter.next[0] : ""} onValueChange={(next) => set({ next: next ? [next as "you"] : undefined })} options={[{ value: "you", label: "Needs you" }, { value: "recruiter", label: "Recruiter is on it" }, { value: "applicant", label: "Waiting on applicant" }]} emptyLabel="Any next step" placeholder="Any next step" /></Field>
         <Field label="Source"><Select value={filter.sources?.length === 1 ? filter.sources[0] : ""} onValueChange={(next) => set({ sources: next ? [next as "indeed"] : undefined })} options={Object.entries(SOURCE_WORDS).map(([value, label]) => ({ value, label }))} emptyLabel="Any source" placeholder="Any source" /></Field>
       </div>
-    </div>
-  );
-}
-
-/** What the list is narrowed to, one removable piece at a time, and how many match. */
-export function FilterSummary({ filter, role, count, onChange, onUnresolved, unread }: { filter: ApplicantFilter; role: string | null; count: ReturnType<typeof useCount>; onChange: (filter: ApplicantFilter) => void; onUnresolved: () => void; unread: string[] }) {
-  const parts = filterWords(filter, { role, stage: (value) => STAGE_WORDS[value as keyof typeof STAGE_WORDS], standing: (value) => STANDING_WORDS[value as Standing] });
-  return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm" aria-live="polite">
-      <span className="font-medium text-strong tabular-nums" data-testid="match-count">{count.ready ? `${n(count.matched)}${count.exact ? "" : " so far"} ${count.matched === 1 && count.exact ? "applicant" : "applicants"}` : "Counting…"}</span>
-      {count.unresolved ? (
-        <button type="button" onClick={onUnresolved} className="font-medium text-warning-foreground underline underline-offset-4" data-testid="unresolved-count">
-          {n(count.unresolved)} more can&apos;t be told: an answer is missing
-        </button>
-      ) : null}
-      {parts.length ? <span className="text-muted-foreground">{parts.join(" · ")}</span> : null}
-      {parts.length ? <Button size="xs" variant="ghost" onClick={() => onChange({ open: true })}>Clear</Button> : null}
-      {unread.length ? <span role="alert" className="text-warning-foreground">Part of this link couldn&apos;t be read ({unread.join(", ")}), so that part isn&apos;t applied.</span> : null}
     </div>
   );
 }

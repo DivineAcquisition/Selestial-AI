@@ -108,11 +108,22 @@ It needs `CONVEX_DEV_URL` and `CONVEX_DEV_DEPLOY_KEY`, and the backend must have
 `RECRUITER_AUTO_HIRING` on, `EMAIL_PROVIDER` and `MESSAGING_PROVIDER` at `mock`, and no live AI, test recipient or allowed host.
 `convex/hiringLoad.ts` refuses otherwise, and doesn't exist off the sandbox. It takes its companies away when it ends.
 
+**On this machine instead** (`--local`): a throwaway Convex backend with no account and no cloud key, for the flow and the
+races. The transactions, conflicts and scheduler are the real ones; the times are one machine's.
+
+```bash
+env -u CONVEX_DEPLOY_KEY CONVEX_AGENT_MODE=anonymous npx convex dev --once   # then set the settings above, with SANDBOX=on
+node tests/backend/hiring.mjs flow,races --local
+```
+
+Don't commit what `convex dev` writes to `convex/_generated/api.d.ts`.
+
 What only a real backend showed, all fixed with tests:
 
 | Found | Was | Now |
 | --- | --- | --- |
 | A message whose sending job lost a write race each time it asked | It read "queued" for good and nothing looked for it: an offer email never went while the offer read "sent". Every message in Selestial, not only hiring | The job asks again (`steady`, then a minute later). `sweepWaiting` finds one that still has no job: it goes within the hour, never later, and what waited on it is told. After a restore it leaves every earlier message to a person (`docs/operations/05-recovery-runbook.md`) |
 | The same loss, elsewhere: a message on hold, an agreement on its way to be signed, a reply being drafted (found by looking for the same shape, not by the run) | Each had one job and nothing that looked for it: a held message waited for good, an agreement read "sent" with nobody asked, a question read "Drafting…" | A hold keeps the time of its next look and the same sweep finds it. An agreement is handed over again, or a day later said to have failed. A draft that never came goes back to a person, who sees why |
+| A person who presses Sign twice, or whose first press is answered late | The second answer said the agreement wasn't finished when it was. The record was right: one agreement, one signature each | It says what the record says |
 | Fifty people pressing Start on one role in the same moment | 89 of 100 were shown an error: one shared rate-limit row, the agent's run started inside the click, and a name search over the role's applications | The ceiling is kept in several rows, the run and the name search happen right after the click, and the site's server asks again when it was turned away |
 | A missing answer while Recruiter works in its own runs, which is the default | The path sent the person to the office instead of asking | The path asks, within Recruiter's daily limit, and the runs leave someone on a path alone |

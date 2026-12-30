@@ -220,7 +220,7 @@ function Override({ applicationId }: { applicationId: Id<"applications"> }) {
 const CLEARABLE: Record<string, string> = { contradiction: "I checked their answers: carry on", duplicate: "They're a different person: carry on", other_role: "They can have both roles: carry on" };
 
 /** Where one person is on the role's automatic path, what holds them and who acts, with the controls for this person only. */
-export function RouteCard({ applicationId, route, now, timezone }: { applicationId: Id<"applications">; route: NonNullable<ApplicationDetail["route"]>; now: number; timezone: string }) {
+export function RouteCard({ applicationId, route, now, timezone, inside }: { /** In a box that already says what is happening: only what holds it, when it is looked at next, and the controls. */ inside?: boolean; applicationId: Id<"applications">; route: NonNullable<ApplicationDetail["route"]>; now: number; timezone: string }) {
   const { companyId, role } = useCompany();
   const pause = useMutation(api.hiringPath.pauseApplicant);
   const resume = useMutation(api.hiringPath.resumeApplicant);
@@ -229,12 +229,12 @@ export function RouteCard({ applicationId, route, now, timezone }: { application
   const live = !["activated", "manual", "ended"].includes(route.state);
   const clear = route.state === "exception" && route.code && CLEARABLE[route.code] && (route.code !== "other_role" || role === "owner") ? (route.code as "contradiction" | "duplicate" | "other_role") : null;
   return (
-    <section aria-label="Hiring path" className="grid gap-2 rounded-2xl border border-border bg-background p-4 text-sm" data-testid="route-card">
-      <div className="flex flex-wrap items-center gap-2">
+    <section aria-label="Hiring path" className={cn("grid gap-2 text-sm", !inside && "rounded-2xl border border-border bg-background p-4")} data-testid="route-card" data-state={route.state}>
+      <div className={inside ? "hidden" : "flex flex-wrap items-center gap-2"}>
         <h3 className="font-semibold text-strong">Automatic hiring path</h3>
         <Badge size="sm" variant={route.state === "activated" ? "success" : route.state === "exception" || route.state === "waiting_owner" || route.state === "needs_verification" ? "warning" : "info"}>{ROUTE_WORDS[route.state]}</Badge>
       </div>
-      <p className="text-strong">{route.what}</p>
+      {inside ? null : <p className="text-strong">{route.what}</p>}
       {route.blocker ? <p className="flex items-start gap-1.5 text-muted-foreground"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />{route.blocker}</p> : null}
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock aria-hidden className="size-3.5" />Checked {whenLabel(route.checkedAt, now, timezone)}{live ? `. Looked at again by ${whenLabel(route.nextCheckAt, now, timezone)}, or as soon as something changes` : ""}.</p>
       {live && role !== "office" ? (
