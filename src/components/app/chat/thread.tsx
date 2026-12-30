@@ -4,10 +4,10 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useChat } from "@/components/app/chat/chat-context";
-import { Markdown } from "@/components/app/chat/markdown";
+import { WrittenMarkdown } from "@/components/app/chat/markdown";
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
@@ -35,6 +35,7 @@ import {
   X,
   type LucideIcon,
 } from "@/components/icons";
+import { Arrivals, Arrive, Fold } from "@/components/motion/arrive";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { chatLink } from "@/lib/app/chat/links";
@@ -55,15 +56,15 @@ type Artifact = { artifactId: string; title: string; kind: string; state: string
 
 // ── Small pieces ─────────────────────────────────────────────────────────────────────────────────
 
-function Avatar({ hub }: { hub?: boolean }) {
-  return <SelestialOrb size={hub ? "md" : "sm"} className={hub ? "max-sm:size-7" : "mt-0.5"} />;
+function Avatar({ hub, working }: { hub?: boolean; working: boolean }) {
+  return <SelestialOrb activity={working ? "working" : "idle"} size={hub ? "md" : "sm"} className={hub ? "max-sm:size-7" : "mt-0.5"} />;
 }
 
-/** Before the first words arrive. It says so, and stays still. */
+/** Before the first words arrive. It says so, with light passing over the words while it is true. */
 export function Thinking() {
   return (
     <p role="status" className="text-base text-muted-foreground">
-      Working on a reply…
+      <span className="live-shimmer-text">Working on a reply…</span>
     </p>
   );
 }
@@ -85,10 +86,10 @@ function StepMark({ status }: { status: StepStatus }) {
   const look = STEP_LOOK[status];
   const Icon = look.icon;
   return (
-    <span className={cn("relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border", look.ring)} aria-hidden>
+    <Arrive as="span" className={cn("chat-mark relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border", look.ring)} aria-hidden>
       {Icon ? <Icon className="size-3.5" /> : <Spinner className="size-3.5" />}
       {status === "running" || status === "awaiting_approval" ? <span className={cn("live-pulse absolute -inset-1 -z-10 rounded-full", status === "running" ? "bg-brand-500/20" : "bg-warning/25")} /> : null}
-    </span>
+    </Arrive>
   );
 }
 
@@ -223,12 +224,12 @@ function WorkLog({ steps }: { steps: Step[] }) {
         {specialists.length ? <span className="min-w-0 flex-1 truncate text-muted-foreground">· with {specialists.map((agent) => SPECIALIST_NAMES[agent] ?? agent).join(", ")}</span> : <span className="flex-1" />}
         <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", shown && "rotate-180")} aria-hidden />
       </button>
-      {shown ? (
+      <Fold open={shown}>
       <ol className="grid px-3.5 py-2.5">
         {steps.map((step, index) => (
-          <li key={step.stepId} className="relative flex gap-3 pb-3 last:pb-0">
-            {index < steps.length - 1 ? <span className={cn("absolute top-6 left-[11px] h-[calc(100%-1.5rem)] w-0.5", step.status === "done" ? "bg-success/40" : "bg-border")} aria-hidden /> : null}
-            <StepMark status={step.status} />
+          <Arrive as="li" key={step.stepId} className="relative flex gap-3 pb-3 last:pb-0">
+            {index < steps.length - 1 ? <span className={cn("absolute top-6 left-[11px] h-[calc(100%-1.5rem)] w-0.5 transition-colors duration-(--duration-slow)", step.status === "done" ? "bg-success/40" : "bg-border")} aria-hidden /> : null}
+            <StepMark key={step.status} status={step.status} />
             <div className="min-w-0 flex-1 pt-0.5">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
                 <span className={cn("font-medium text-strong", step.status === "running" && "live-shimmer-text")}>{toolWords(step.tool, step.status)}</span>
@@ -256,13 +257,13 @@ function WorkLog({ steps }: { steps: Step[] }) {
                 </div>
               ) : null}
             </div>
-          </li>
+          </Arrive>
         ))}
       </ol>
-      ) : null}
+      </Fold>
     </section>
-    {handoffs.map((step) => <HandoffCard key={step.stepId} handoff={handoffOf(step)!} />)}
-    {shared.map((id) => <ConversationCard key={id} conversationId={id} showOutcome />)}
+    {handoffs.map((step) => <Arrive key={step.stepId}><HandoffCard handoff={handoffOf(step)!} /></Arrive>)}
+    {shared.map((id) => <Arrive key={id}><ConversationCard conversationId={id} showOutcome /></Arrive>)}
     </div>
   );
 }
@@ -389,7 +390,7 @@ function NoticeLine({ tone, text }: { tone: "info" | "warning" | "error"; text: 
 
 function UserTurn({ message }: { message: Message }) {
   return (
-    <li className="flex flex-col items-end gap-1.5">
+    <Arrive as="li" className="chat-from-me flex flex-col items-end gap-1.5">
       <p className="flex items-baseline gap-2 text-xs">
         <span className="font-semibold text-strong">You</span>
         <Time at={message.createdAt} />
@@ -410,7 +411,7 @@ function UserTurn({ message }: { message: Message }) {
         </div>
       ) : null}
       <p className="chat-said max-w-[min(36rem,88%)] px-4 py-2.5 text-base leading-relaxed whitespace-pre-wrap wrap-anywhere">{message.text}</p>
-    </li>
+    </Arrive>
   );
 }
 
@@ -423,7 +424,7 @@ function verbFor(message: Message, steps: Step[]): string {
   return steps.length ? "worked on this" : "answered";
 }
 
-function AgentTurn({ message, thread, last, hub, onChoice, onRetry }: { hub?: boolean; message: Message; thread: Thread; last: boolean; onChoice: (text: string) => void; onRetry: () => void }) {
+function AgentTurn({ message, thread, last, hub, onChoice, onRetry, onGrow }: { hub?: boolean; onGrow: () => void; message: Message; thread: Thread; last: boolean; onChoice: (text: string) => void; onRetry: () => void }) {
   const { state: copyState, copied, copy } = useCopy(1600);
   const [correcting, setCorrecting] = useState(false);
   const stepOf = (id: string) => thread.steps[id] as Step | undefined;
@@ -442,11 +443,10 @@ function AgentTurn({ message, thread, last, hub, onChoice, onRetry }: { hub?: bo
       else groups.push({ kind: "steps", steps: [step] });
     } else groups.push({ kind: "part", part, index });
   });
-  const lastText = [...message.parts.keys()].filter((index) => message.parts[index].kind === "text").at(-1);
 
   return (
-    <li className="flex gap-3">
-      <Avatar hub={hub} />
+    <Arrive as="li" className="flex gap-3">
+      <Avatar hub={hub} working={streaming} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
           <span className="font-semibold text-strong">Selestial AI</span>
@@ -457,17 +457,17 @@ function AgentTurn({ message, thread, last, hub, onChoice, onRetry }: { hub?: bo
         <div className="mt-2 grid gap-3">
           {groups.length === 0 && streaming ? <Thinking /> : null}
           {groups.map((group, index) => {
-            if (group.kind === "steps") return <WorkLog key={`steps-${index}`} steps={group.steps} />;
+            if (group.kind === "steps") return <Arrive key={`steps-${index}`}><WorkLog steps={group.steps} /></Arrive>;
             const { part } = group;
-            if (part.kind === "text") return part.text.trim() ? <Markdown key={group.index} source={part.text} streaming={streaming && group.index === lastText} /> : null;
-            if (part.kind === "agreement") return <AgreementCard key={group.index} agreement={(thread as { agreements?: Record<string, unknown> }).agreements?.[part.agreementId] as AgreementCardData | undefined} version={part.version} />;
-            if (part.kind === "artifact") return <ArtifactCard key={group.index} artifact={thread.artifacts[part.artifactId] as Artifact | undefined} version={part.version} />;
-            if (part.kind === "plan") return <ThreadPlanCard key={group.index} planId={part.planId} />;
-            if (part.kind === "objective") return <ObjectivePlanCard key={group.index} objectiveId={part.objectiveId} compact />;
-            if (part.kind === "notice") return <NoticeLine key={group.index} tone={part.tone} text={part.text} />;
+            if (part.kind === "text") return part.text.trim() ? <WrittenMarkdown key={group.index} source={part.text} writing={streaming && group.index === message.parts.length - 1} onGrow={onGrow} /> : null;
+            if (part.kind === "agreement") return <Arrive key={group.index} className="empty:hidden"><AgreementCard agreement={(thread as { agreements?: Record<string, unknown> }).agreements?.[part.agreementId] as AgreementCardData | undefined} version={part.version} /></Arrive>;
+            if (part.kind === "artifact") return <Arrive key={group.index} className="empty:hidden"><ArtifactCard artifact={thread.artifacts[part.artifactId] as Artifact | undefined} version={part.version} /></Arrive>;
+            if (part.kind === "plan") return <Arrive key={group.index} className="empty:hidden"><ThreadPlanCard planId={part.planId} /></Arrive>;
+            if (part.kind === "objective") return <Arrive key={group.index} className="empty:hidden"><ObjectivePlanCard objectiveId={part.objectiveId} compact /></Arrive>;
+            if (part.kind === "notice") return <Arrive key={group.index}><NoticeLine tone={part.tone} text={part.text} /></Arrive>;
             if (part.kind === "choices")
               return (
-                <div key={group.index} className="grid gap-2">
+                <Arrive key={group.index} className="grid gap-2">
                   <p className="text-sm font-medium text-strong">{part.question}</p>
                   {last && thread.conversation.state === "needs_input" ? (
                     <div className="flex flex-wrap gap-2">
@@ -480,7 +480,7 @@ function AgentTurn({ message, thread, last, hub, onChoice, onRetry }: { hub?: bo
                   ) : (
                     <p className="text-xs text-muted-foreground">Choices: {part.options.join(" · ")}</p>
                   )}
-                </div>
+                </Arrive>
               );
             return null;
           })}
@@ -511,7 +511,7 @@ function AgentTurn({ message, thread, last, hub, onChoice, onRetry }: { hub?: bo
         ) : null}
         {correcting ? <CorrectionForm messageId={message.messageId} onDone={() => setCorrecting(false)} /> : null}
       </div>
-    </li>
+    </Arrive>
   );
 }
 
@@ -578,6 +578,14 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
   );
 }
 
+/** Whether the box this sits at the foot of is scrolled to about its end. */
+function nearEnd(foot: HTMLElement): boolean {
+  let box = foot.parentElement;
+  while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  const page = box ?? document.documentElement;
+  return page.scrollHeight - page.clientHeight - page.scrollTop < 160;
+}
+
 // ── The thread ───────────────────────────────────────────────────────────────────────────────────
 
 /** `hub`: in Chat itself, which keeps its own place on the page (hub/reading.tsx). In an editor's panel it follows the end. */
@@ -591,6 +599,11 @@ export function ConversationBody({ conversationId, compact, hub, onChoice }: { c
   useEffect(() => {
     if (!hub) end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [hub, lastSignature]);
+  // The words follow the record by a moment, so in a panel the end is kept in view as they come out too: for someone who is
+  // there, not someone reading further up.
+  const onGrow = useCallback(() => {
+    if (!hub && end.current && nearEnd(end.current)) end.current.scrollIntoView({ block: "end" });
+  }, [hub]);
   if (thread === undefined) {
     return (
       <div className="grid gap-4 py-6" aria-busy="true" aria-label="Loading the conversation">
@@ -601,7 +614,8 @@ export function ConversationBody({ conversationId, compact, hub, onChoice }: { c
   const live = thread.run?.status === "running" || thread.run?.status === "queued";
   const lastAssistant = thread.messages.map((message, index) => (message.role === "assistant" ? index : -1)).filter((index) => index >= 0).at(-1);
   return (
-    <>
+    // A conversation that was only just started arrives whole: its first message is the one that was sent a moment ago.
+    <Arrivals key={conversationId} fresh={live && thread.messages.length <= 2}>
       <ol className={cn("grid", compact ? "gap-5 py-3" : "gap-7 py-6")}>
         {thread.messages.map((message, index) =>
           message.role === "user" ? (
@@ -612,6 +626,7 @@ export function ConversationBody({ conversationId, compact, hub, onChoice }: { c
               message={message}
               thread={thread}
               hub={hub}
+              onGrow={onGrow}
               last={index === lastAssistant}
               onChoice={onChoice}
               onRetry={() => {
@@ -627,6 +642,6 @@ export function ConversationBody({ conversationId, compact, hub, onChoice }: { c
         {live ? "Selestial AI is working on a response." : thread.conversation.state === "awaiting_approval" ? "A step needs your approval." : thread.run?.status === "failed" ? "The response failed." : thread.run?.status === "completed" ? "The response is complete." : ""}
       </p>
       <div ref={end} />
-    </>
+    </Arrivals>
   );
 }

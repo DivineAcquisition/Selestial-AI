@@ -368,9 +368,11 @@ export function ChatComposer({
             disabled={stops ? stopping : !sendable}
             aria-label={stops ? (stopping ? "Stopping" : `Stop ${name}`) : `Send to ${name}`}
             title={stops ? `Stop ${name}` : `Send to ${name}`}
-            className="ui-btn-primary ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:size-11"
+            className="chat-send ui-btn-primary ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:size-11"
           >
-            {draft.sending ? <Spinner className="size-4" /> : stops ? <Square className="size-3.5 fill-current" aria-hidden /> : <ArrowUp className="size-[18px]" aria-hidden />}
+            <span key={draft.sending ? "sending" : stops ? "stop" : "send"} className="chat-pop inline-flex">
+              {draft.sending ? <Spinner className="size-4" /> : stops ? <Square className="size-3.5 fill-current" aria-hidden /> : <ArrowUp className="size-[18px]" aria-hidden />}
+            </span>
           </button>
         </div>
       </form>
