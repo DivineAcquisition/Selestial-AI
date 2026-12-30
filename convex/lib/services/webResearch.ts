@@ -8,6 +8,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { budgetDenial, noSpend } from "../aiBudget/paid";
 import { resolve } from "../ai/registry";
 import type { FoundPage } from "./research";
 import { RESEARCH_RULES } from "./research";
@@ -21,7 +22,7 @@ export async function searchAndWrite(input: { question: string; geography: strin
   if (!resolved.ready) throw new ResearchError("Web research isn't available right now: no AI model is connected.");
   const apiKey = claudeKey();
   if (!apiKey) throw new ResearchError("Web research isn't available right now.");
-  const client = claudeClient({ apiKey, timeout: 180_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 180_000, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   const user = [`Question: ${input.question}`, `Where: ${input.geography || "not given"}`, input.service ? `The company's service in question:\n${input.service}` : null].filter(Boolean).join("\n\n");
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: user }];
   const pages = new Map<string, FoundPage>();
@@ -41,6 +42,8 @@ export async function searchAndWrite(input: { question: string; geography: strin
         messages,
       });
     } catch (error) {
+      const denied = budgetDenial(error);
+      if (denied) throw new ResearchError(denied.words);
       if (error instanceof Anthropic.RateLimitError) throw new ResearchError("The model is busy right now. Try again in a few minutes.");
       if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ResearchError("Web research isn't available right now.");
       throw new ResearchError("The research could not be finished. Nothing was charged.");

@@ -7,6 +7,7 @@
  * budget and the timeout. A run that proposes an action stops there and waits; a decision resumes it
  * (runs.ts noteDecision).
  */
+import { paidAi } from "../../lib/aiBudget/paid";
 import { cleanText, docxText, WORD_TYPE } from "../../lib/recruiter/documentFiles";
 import { inflateRaw } from "../../lib/recruiter/inflate";
 import { v } from "convex/values";
@@ -232,6 +233,8 @@ export const begin = internalMutation({
       // Someone is watching this run in a chat: the model's words are shown as they are written.
       live: run.requestedBy !== undefined,
       model: run.route?.model ?? null,
+      // A daily look nobody asked for waits when the month's room should be kept for what people ask (lib/aiBudget/policy.ts).
+      discretionary: run.trigger.kind === "schedule" && run.trigger.name.startsWith("daily:"),
       agent: run.agent,
       companyId: run.companyId,
       entityKey: about,
@@ -442,7 +445,8 @@ export const run = internalAction({
     if (!started) return;
     const messages: LLMMessage[] = started.messages;
     // The model the router chose for this run's level, unless the deployment pins its own (router.ts).
-    const choice = agentProvider(started.model ? envWith(process.env, { AGENT_LLM_MODEL: started.model }) : process.env);
+    const spend = paidAi(ctx, { payer: { companyId: started.companyId }, agent: started.agent, what: "agent.run_turn", work: started.discretionary ? "discretionary" : "customer" });
+    const choice = agentProvider(started.model ? envWith(process.env, { AGENT_LLM_MODEL: started.model }) : process.env, spend);
     if (!choice.ok) {
       await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words: choice.why, reason: "provider" } });
       return;

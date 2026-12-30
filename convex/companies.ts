@@ -80,7 +80,15 @@ export const create = signedInMutation({
       ).filter((row) => row.createdAt > now - DAY);
       if (recent.length >= COMPANIES_PER_DAY) throw userError(TOO_MANY_WORDS, "limit");
     }
+    // Someone's next workspace shares the monthly AI room of their first (lib/aiBudget/ledger.ts budgetRoot).
+    const first = await ctx.db
+      .query("companies")
+      .withIndex("by_creator_setupKey", (q) => q.eq("createdBy", ctx.userId))
+      .order("asc")
+      .take(200);
+    const root = first.reduce<(typeof first)[number] | null>((earliest, row) => (!earliest || row.createdAt < earliest.createdAt ? row : earliest), null);
     const companyId = await ctx.db.insert("companies", {
+      ...(root ? { budgetRootId: root.budgetRootId ?? root._id } : {}),
       name: text(args.name, "Company name", 160),
       timezone: timezone(args.timezone),
       pausedAgents: [],

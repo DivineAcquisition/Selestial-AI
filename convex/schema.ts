@@ -12,6 +12,7 @@ import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { waitingText } from "./lib/messaging/telnyx";
+import { aiBudgetTables } from "./lib/aiBudget/schema";
 import { aiTables } from "./lib/ai/schema";
 import { creativeTables } from "./lib/creative/schema";
 import { governorTables } from "./lib/economics/schema";
@@ -446,6 +447,7 @@ export default defineSchema({
   ...textingTables,
   // ── The cost governor (convex/lib/economics/governor.ts): internal margin control, never an entitlement ──
   ...governorTables,
+  ...aiBudgetTables,
   /** Key health runs (convex/keyHealth.ts): whether each provider key works. Verdicts and short words only, never a key. */
   keyChecks: defineTable({
     startedAt: v.number(),
@@ -711,8 +713,15 @@ export default defineSchema({
      * themselves; until then nothing changes. Expires after OWNERSHIP_OFFER_HOURS.
      */
     ownershipOffer: v.optional(v.object({ to: v.id("members"), by: v.id("members"), at: v.number(), expiresAt: v.number() })),
+    /**
+     * The company whose monthly AI room this workspace uses, when it isn't its own: the first workspace its creator made
+     * (convex/lib/aiBudget/ledger.ts). Written once, when it is made or by staff, so a new workspace never brings new room.
+     */
+    budgetRootId: v.optional(v.id("companies")),
     createdAt: v.number(),
-  }).index("by_creator_setupKey", ["createdBy", "setupKey"]),
+  })
+    .index("by_creator_setupKey", ["createdBy", "setupKey"])
+    .index("by_budget_root", ["budgetRootId"]),
 
   /**
    * The company's operating branches (docs/commercial/06-branches.md). A company with none works as one, as before. The first

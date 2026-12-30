@@ -11,6 +11,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import { collaborationOn } from "./agents/collab/settings";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -452,7 +453,7 @@ export const execute = internalAction({
     const loaded: Loaded | null = await ctx.runQuery(internal.chatRuns.load, { runId: args.runId });
     if (!loaded) return finish("failed", "This chat or your membership is no longer available, so nothing was answered.");
     if (loaded.modelUnavailable) return finish("failed", loaded.modelUnavailable);
-    const choice = chatModel(loaded.chatSetting, loaded.modelKey);
+    const choice = chatModel(loaded.chatSetting, loaded.modelKey, paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "chat", what: "chat.answer", leaseMs: 6 * 60_000 }));
     if (!choice.model) return finish("failed", choice.why);
     // Credits are held before the model is called. Without a verified hold, nothing is answered.
     if (!started.executionId) return finish("failed", "This answer has no credit hold, so it was not started. Nothing was charged.");

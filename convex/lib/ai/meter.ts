@@ -4,6 +4,7 @@
  * included, is seen once. Only the response's `model` and `usage` numbers and its request id are kept: never a
  * prompt, a message, an answer or a header. A run records its meter afterwards (convex/agentUsage.ts).
  */
+import type { PaidAi } from "../aiBudget/paid";
 import { nativeClaudeId } from "./claudeRoute";
 
 export type MeteredCall = {
@@ -19,7 +20,12 @@ export type MeteredCall = {
   requestId?: string;
 };
 
-export type UsageMeter = { calls: MeteredCall[]; fetch: typeof fetch };
+export type UsageMeter = {
+  calls: MeteredCall[];
+  fetch: typeof fetch;
+  /** Who pays for the calls it counts, and whether they may (lib/aiBudget/paid.ts). */
+  spend: PaidAi;
+};
 
 const MAX_CALLS = 50;
 
@@ -46,8 +52,8 @@ export function usageOf(body: unknown): Pick<MeteredCall, "model" | "inputTokens
   };
 }
 
-/** A fresh meter for one run. `base` is the fetch the reader would otherwise use (tests pass their own). */
-export function usageMeter(base?: typeof fetch): UsageMeter {
+/** A fresh meter for one run, paid for by `spend`. `base` is the fetch the reader would otherwise use (tests pass their own). */
+export function usageMeter(spend: PaidAi, base?: typeof fetch): UsageMeter {
   const calls: MeteredCall[] = [];
   const inner = base ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const metered: typeof fetch = async (input, init) => {
@@ -73,7 +79,7 @@ export function usageMeter(base?: typeof fetch): UsageMeter {
     }
     return response;
   };
-  return { calls, fetch: metered };
+  return { calls, fetch: metered, spend };
 }
 
 /** The meter's fetch, or the reader's own when no meter was given. */

@@ -11,6 +11,7 @@
  * 4. Carrying it out uses the same functions as the cleaner's own link, so every check they make (the
  *    offer still open, places left, no clash, not checked in) runs again at that moment.
  */
+import { paidAi } from "./lib/aiBudget/paid";
 import { reportAction } from "./lib/controls/report";
 import { v } from "convex/values";
 
@@ -123,7 +124,7 @@ export const read = internalAction({
   handler: async (ctx, args) => {
     const input = await ctx.runQuery(internal.dispatchReplies.context, args);
     if (!input) return null;
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: input.companyId }, agent: "dispatch", what: "dispatch.reply_read" }));
     const answer = await replyModel(meter).read({ text: input.text, options: input.options });
     await recordMeter(ctx, meter, { companyId: input.companyId, agent: "dispatch", task: "dispatch.reply_read" });
     await ctx.runMutation(internal.dispatchReplies.decide, { readingId: args.readingId, answer, options: input.options.map((option) => option.ref), shown: input.shown });

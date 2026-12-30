@@ -16,6 +16,7 @@ import { fromOpenAi, toOpenAi } from "./lib/ai/openrouter";
 import { REGISTRY, resolve } from "./lib/ai/registry";
 import { mockChat, ModelError } from "./lib/chat/model";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
+import { allowed } from "../tests/paid";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const MP4 = btoa("not really an mp4, but bytes");
@@ -343,7 +344,7 @@ describe("the AI layer", () => {
       const model = REGISTRY.image_generate.primary;
       const busy = (seconds: string) => new Response(JSON.stringify({ error: { type: "rate_limit_error", code: "slow_down" } }), { status: 429, headers: { "retry-after": seconds } });
       respond = () => (calls.length === 1 ? busy("12") : json(200, { data: [{ b64_json: PNG }] }));
-      const made = generateImage(model, { prompt: "A clean porch", size: "1024x1024" });
+      const made = generateImage(allowed(), model, { prompt: "A clean porch", size: "1024x1024" });
       await vi.advanceTimersByTimeAsync(11_000);
       expect(calls).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(2_000);
@@ -352,7 +353,7 @@ describe("the AI layer", () => {
 
       calls = [];
       respond = () => busy("600");
-      await expect(generateImage(model, { prompt: "A clean porch", size: "1024x1024" })).rejects.toMatchObject({ kind: "rate_limited" });
+      await expect(generateImage(allowed(), model, { prompt: "A clean porch", size: "1024x1024" })).rejects.toMatchObject({ kind: "rate_limited" });
       expect(calls).toHaveLength(1);
       logged.mockRestore();
     });

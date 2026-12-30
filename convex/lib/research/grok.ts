@@ -21,6 +21,8 @@
  * and its source is one of the request's citations. Model recollection never becomes a live-search claim.
  */
 
+import { unitTariff } from "../aiBudget/tariffs";
+
 export const GROK_DOCS_CHECKED = "2026-12-19";
 export const DEFAULT_BASE_URL = "https://api.grok.com/v1";
 export const DEFAULT_MODEL = "grok-4.7";
@@ -36,7 +38,10 @@ export const CACHE_MS = 24 * 60 * 60_000;
 /** Provider prices in micro-dollars, from the docs above. Staff reporting only; the company pays the rate card. */
 export const PRICES = { inputPerM: 2_000_000, cachedPerM: 500_000, outputPerM: 6_000_000, webCall: 5_000, xPost: 5_000, xUser: 10_000 } as const;
 
-export type GrokConfig = { ok: true; key: string; baseUrl: string; model: string } | { ok: false; why: string; code: "missing_key" | "rolled_out_off" | "presenter" };
+/** The most one whole research request can cost. Grok limits its turns but not its searches or what they read, so there is no such price yet (lib/aiBudget/tariffs.ts). */
+export const researchPrice = (model: string) => `xai:${model}:request`;
+
+export type GrokConfig = { ok: true; key: string; baseUrl: string; model: string } | { ok: false; why: string; code: "missing_key" | "rolled_out_off" | "presenter" | "not_priced" };
 
 /**
  * Whether Grok research may run on this deployment. Rollout is its own switch (GROK_RESEARCH=on), so setting a key alone
@@ -47,7 +52,9 @@ export function grokConfig(env: Record<string, string | undefined>, presenter = 
   if (env.GROK_RESEARCH?.trim().toLowerCase() !== "on") return { ok: false, code: "rolled_out_off", why: "Public research with Grok isn't switched on for Selestial yet." };
   const key = env.XAI_API_KEY?.trim();
   if (!key) return { ok: false, code: "missing_key", why: "Public research isn't connected: Selestial has no Grok developer key set." };
-  return { ok: true, key, baseUrl: (env.GROK_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, ""), model: env.GROK_MODEL?.trim() || DEFAULT_MODEL };
+  const model = env.GROK_MODEL?.trim() || DEFAULT_MODEL;
+  if (!unitTariff(researchPrice(model))) return { ok: false, code: "not_priced", why: "Public research isn't available right now." };
+  return { ok: true, key, baseUrl: (env.GROK_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, ""), model };
 }
 
 /** What a company can have watched for it, week after week (lib/prospector/watches.ts). */

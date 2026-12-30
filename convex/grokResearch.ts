@@ -17,7 +17,10 @@ import { managerQuery } from "./lib/builders";
 import { settleCharge } from "./lib/prospector/credits";
 import { fileFindings, lookFailed } from "./lib/prospector/watches";
 import { presenterEnvironment } from "./lib/presenter/identity";
-import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, plainLink, providerCostMicros, SEARCHES_PER_UNIT, TIMEOUT_MS, withoutPoster, type Finding } from "./lib/research/grok";
+import { boundUnits } from "./lib/aiBudget/bounds";
+import { budgetDenial, markAuthorized, paidAi, type Ticket } from "./lib/aiBudget/paid";
+import { turnedAway } from "./lib/aiBudget/settle";
+import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, plainLink, providerCostMicros, researchPrice, SEARCHES_PER_UNIT, TIMEOUT_MS, withoutPoster, type Finding } from "./lib/research/grok";
 import { findingValidator } from "./lib/research/schema";
 
 export const context = internalQuery({
@@ -99,19 +102,29 @@ export const run = internalAction({
     const reserved = await reserveExecution(ctx, read.run.executionId);
     if (!reserved.ok) return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "held", why: `Research didn't run: ${reserved.message}` }));
     await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "running" });
+    let pass: Ticket;
+    try {
+      pass = await paidAi(ctx, { payer: { companyId: read.run.companyId }, agent: read.run.agent, what: "research.public_brief", task: `research:${args.researchId}`, once: true, leaseMs: TIMEOUT_MS + 60_000 }).attempt(boundUnits(researchPrice(config.model), 1, Date.now()));
+    } catch (error) {
+      const denied = budgetDenial(error);
+      if (!denied) throw error;
+      return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "held", why: denied.words }));
+    }
     const body = buildRequest({ question: read.run.question, location: read.run.location, ...read.run.options, ...(read.run.watch ? { watch: read.run.watch } : {}) }, config.model);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetch(`${config.baseUrl}/responses`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${config.key}` }, body: JSON.stringify(body), signal: controller.signal });
+      response = await fetch(`${config.baseUrl}/responses`, markAuthorized({ method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${config.key}` }, body: JSON.stringify(body), signal: controller.signal }, pass.attemptId));
     } catch (error) {
       clearTimeout(timer);
+      await pass.leave("no_answer");
       const timedOut = error instanceof Error && error.name === "AbortError";
       return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "failed", why: timedOut ? "The research took too long and was stopped. Nothing was charged." : "Grok couldn't be reached. Nothing was charged." }));
     }
     clearTimeout(timer);
     if (!response.ok) {
+      await (turnedAway(response.status) ? pass.release(`http_${response.status}`) : pass.leave(`http_${response.status}`));
       const why =
         response.status === 429
           ? "Grok is limiting requests right now. Nothing was charged; try again later."
@@ -120,7 +133,11 @@ export const run = internalAction({
             : `Grok answered ${response.status}. Nothing was charged.`;
       return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "failed", why }));
     }
-    const parsed = parseResponse(await response.json().catch(() => null));
+    const answer: unknown = await response.json().catch(() => null);
+    const parsed = parseResponse(answer);
+    // An answer with no usage says nothing about its cost, so everything it could have cost stays set aside.
+    if ((answer as { usage?: unknown } | null)?.usage) await pass.settle(providerCostMicros(parsed), "usage_reported", { used: { inputTokens: parsed.inputTokens, outputTokens: parsed.outputTokens } });
+    else await pass.leave("no_usage_reported");
     const now = Date.now();
     const extracted = extractFindings(parsed, now);
     const known = { domains: new Set(read.knownDomains), names: new Set(read.knownNames) };

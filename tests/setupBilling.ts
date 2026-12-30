@@ -5,13 +5,28 @@
  */
 import { afterEach, beforeEach } from "vitest";
 
+import { setUnitTariffForTests } from "../convex/lib/aiBudget/tariffs";
 import { setAutumnTransportForTests } from "../convex/lib/billing/autumn";
 import { fakeAutumn } from "./fakeAutumn";
 
 export let billing = fakeAutumn();
 
+/**
+ * Work that is off in the product because its most possible cost isn't known (convex/lib/aiBudget/tariffs.ts). Tests of it
+ * run with a made-up price; convex/aiBudget.test.ts takes these away and checks that each is then refused.
+ */
+export const TEST_PRICES: Record<string, number> = {
+  "openai:gpt-image-2.6-sunburst:image": 200_000,
+  "openai:gpt-image-2.6-flare:image": 100_000,
+  "google:gemini-omni-1.2-flash:second": 100_000,
+  "google:gemini-3.8-flash:request": 100_000,
+  "xai:grok-4.7:request": 500_000,
+  "anthropic:web_search_20260209:request": 500_000,
+};
+
 beforeEach(() => {
   billing = fakeAutumn();
+  for (const [id, micros] of Object.entries(TEST_PRICES)) setUnitTariffForTests(id, micros);
   process.env.AUTUMN_SECRET_KEY = "am_sk_test_fake_key_for_tests";
   process.env.BILLING_RATE_CARD = "fixture-2026-11";
   // The early-user offer's switch (convex/lib/billing/earlyOffer.ts): on in tests, so the offer is exercised.

@@ -7,6 +7,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
@@ -250,7 +251,7 @@ export const run = internalAction({
       await ctx.runMutation(internal.servicesResearch.endWithout, { briefId: args.briefId, reason: `Web research did not run: ${reserved.message}`, failed: false });
       return;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "services", what: "services.research" }));
     try {
       const result = await searchAndWrite({ question: work.question, geography: work.geography, service: work.service }, meter);
       await recordMeter(ctx, meter, { agent: "services", task: "services.research", executionId: work.executionId });

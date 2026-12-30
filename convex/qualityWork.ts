@@ -10,6 +10,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
@@ -305,7 +306,7 @@ export const interpret = internalAction({
   handler: async (ctx, args) => {
     const started = await ctx.runMutation(internal.qualityWork.interpretBegin, { runId: args.runId });
     if (!started) return null;
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: started.executionId }, agent: "quality", what: "quality.review" }));
     const reader = qualityReader(meter);
     const held = reader ? await reserveExecution(ctx, started.executionId) : null;
     if (!reader || !held?.ok) {

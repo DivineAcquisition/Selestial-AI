@@ -10,6 +10,7 @@
  * Rates are USD per million tokens from the provider's published list on the verification date, used
  * only for estimates. A null rate is unknown and shown as unknown, never as zero.
  */
+import { unitTariff } from "../aiBudget/tariffs";
 import { claudeRoute } from "./claudeRoute";
 import { higgsfieldConfigured, higgsfieldSwitch } from "./premium";
 import { renderWorker } from "./renderWorker";
@@ -412,7 +413,19 @@ export type Override = { enabled: boolean; evaluation: "not_evaluated" | "evalua
 
 export type Resolved =
   | { ready: true; entry: CapabilityEntry; model: ModelEntry; fallbacks: ModelEntry[] }
-  | { ready: false; entry: CapabilityEntry; reason: "not_implemented" | "disabled" | "not_configured"; words: string };
+  | { ready: false; entry: CapabilityEntry; reason: "not_implemented" | "disabled" | "not_configured" | "not_priced"; words: string };
+
+/**
+ * Work whose most possible cost isn't known, so the monthly ceiling can't allow it (lib/aiBudget/tariffs.ts). It is shown as
+ * not available, before anyone asks for it or a credit is held, until its price is on record there.
+ */
+const NEEDS_UNIT_PRICE: Partial<Record<Capability, (model: string) => string>> = {
+  image_generate: (model) => `openai:${model}:image`,
+  image_edit: (model) => `openai:${model}:image`,
+  image_fast: (model) => `openai:${model}:image`,
+  video_generate: (model) => `google:${model}:second`,
+  video_understanding: (model) => `google:${model}:request`,
+};
 
 /**
  * Who serves a capability right now. An optional capability is on only when an administrator turned it
@@ -428,6 +441,8 @@ export function resolve(capability: Capability, override?: Override | null): Res
   if (!providerConfigured(entry.primary.provider)) {
     return { ready: false, entry, reason: "not_configured", words: `${entry.label} isn’t available yet.` };
   }
+  const price = NEEDS_UNIT_PRICE[capability];
+  if (price && !unitTariff(price(entry.primary.model))) return { ready: false, entry, reason: "not_priced", words: `${entry.label} isn’t available right now.` };
   const extra = capability === "chat" ? [openRouterChatModel()].filter((row): row is ModelEntry => row !== null) : [];
   const fallbacks = [...entry.fallbacks, ...extra].filter((row) => providerConfigured(row.provider));
   return { ready: true, entry, model: entry.primary, fallbacks };

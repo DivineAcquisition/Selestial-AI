@@ -11,6 +11,7 @@ import { modelChoice } from "./lib/presenter/identity";
 import { transcribe } from "./lib/ai/elevenlabs";
 import { SANDBOX_AI_OFF, sandboxModelFetch, sandboxRefusal, UNMEASURED_CALL_CENTS } from "./lib/presenter/sandboxAi";
 import { person, refusal, start, type T } from "../tests/harness";
+import { allowed } from "../tests/paid";
 
 const founder = person("founder");
 const developer = person("developer");
@@ -190,7 +191,7 @@ describe("the network door", () => {
     }) as typeof fetch;
     process.env.ELEVENLABS_API_KEY = "test-key";
     try {
-      expect(await transcribe({ url: "https://files.example/a.webm", mimeType: "audio/webm" })).toEqual({ ok: false, kind: "business_refusal", note: "The sandbox's live-AI limits refused this. Today's live-AI budget ($5.00) is spent. Nothing was charged." });
+      expect(await transcribe(allowed(), { url: "https://files.example/a.webm", mimeType: "audio/webm" }, async () => 60)).toEqual({ ok: false, kind: "business_refusal", note: "The sandbox's live-AI limits refused this. Today's live-AI budget ($5.00) is spent. Nothing was charged." });
     } finally {
       globalThis.fetch = real;
       delete process.env.ELEVENLABS_API_KEY;

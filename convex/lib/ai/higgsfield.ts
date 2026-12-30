@@ -8,6 +8,7 @@
  * saved first, so a lost answer is asked about again and never paid for twice.
  */
 import { sandboxRefusal } from "../presenter/sandboxAi";
+import { markAuthorized } from "../aiBudget/paid";
 import type { AiErrorKind } from "./errors";
 import type { Capability } from "./registry";
 
@@ -105,14 +106,15 @@ type Sent = { ok: true; answer: Answer } | { ok: false; why: "not_configured" | 
 
 const safeId = (value: string | null) => (value && /^[\w.:-]{1,128}$/.test(value) ? value : null);
 
-async function call(path: string, init: { method: "GET" | "POST"; body?: string; headers?: Record<string, string>; timeoutMs: number }): Promise<Sent> {
+async function call(path: string, init: { method: "GET" | "POST"; body?: string; headers?: Record<string, string>; timeoutMs: number; /** Set only where the ceiling has allowed this send (convex/higgsfieldJobs.ts sending). */ allowed?: string }): Promise<Sent> {
   const id = process.env.HF_API_KEY_ID?.trim();
   const secret = process.env.HF_API_KEY_SECRET?.trim();
   if (!id || !secret) return { ok: false, why: "not_configured" };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), init.timeoutMs);
   try {
-    const response = await fetch(`${BASE}${path}`, { method: init.method, body: init.body, signal: controller.signal, redirect: "error", headers: { Authorization: `Key ${id}:${secret}`, ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}), ...init.headers } });
+    const request: RequestInit = { method: init.method, body: init.body, signal: controller.signal, redirect: "error", headers: { Authorization: `Key ${id}:${secret}`, ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}), ...init.headers } };
+    const response = await fetch(`${BASE}${path}`, init.allowed ? markAuthorized(request, init.allowed) : request);
     const text = (await response.text()).slice(0, 256_000);
     let body: unknown = null;
     try {
@@ -170,7 +172,7 @@ export async function submit(input: { endpointId: string; body: string; idempote
   const endpoint = endpointOf(input.endpointId);
   if (!endpoint) return { kind: "refused", error: "business_refusal" };
   const query = input.webhookUrl ? `?hf_webhook=${encodeURIComponent(input.webhookUrl)}` : "";
-  const sent = await call(`/${endpoint.id}${query}`, { method: "POST", body: input.body, headers: { "Idempotency-Key": input.idempotencyKey }, timeoutMs: 45_000 });
+  const sent = await call(`/${endpoint.id}${query}`, { method: "POST", body: input.body, headers: { "Idempotency-Key": input.idempotencyKey }, timeoutMs: 45_000, allowed: input.idempotencyKey });
   if (!sent.ok) return sent.why === "lost" ? { kind: "unknown" } : { kind: "refused", error: sent.why === "sandbox" ? "business_refusal" : "not_configured" };
   const { status, body, correlationId, retryAfterMs } = sent.answer;
   if (status >= 200 && status < 300) {

@@ -7,6 +7,7 @@
 import "./lib/presenter/identity";
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { REGISTRY } from "./lib/ai/registry";
@@ -60,7 +61,7 @@ export const generate = internalAction({
     await ctx.runMutation(internal.prospectBrief.save, { briefId: args.briefId, state: "working", facts: m.facts });
     const model = REGISTRY.chat.primary;
     try {
-      const inference = await inferBrief(model, m.facts);
+      const inference = await inferBrief(paidAi(ctx, { payer: { platform: "prospect_brief" }, agent: "platform", what: "platform.prospect_brief" }), model, m.facts);
       await ctx.runMutation(internal.prospectBrief.save, { briefId: args.briefId, state: "completed", inference, model: model.model });
       return "completed";
     } catch (error) {

@@ -228,6 +228,8 @@ export const aiTables = {
     /** The most this request may cost at the provider for the quote it was approved in, in millionths of a dollar. */
     ceilingMicros: v.optional(v.number()),
     cost: v.optional(jobCostValidator),
+    /** What the monthly AI ceiling set aside for this request (lib/aiBudget/ledger.ts). A repeat under the same key uses it again. */
+    spendId: v.optional(v.id("aiSpendAttempts")),
     usageId: v.optional(v.id("aiUsage")),
     heartbeatAt: v.number(),
     createdAt: v.number(),

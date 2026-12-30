@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelEntry } from "../ai/registry";
 import type { PolicyId } from "../ai/routing";
 import { COMPLEX_TEXT_CHARS, readingSignals, routedDocumentReader, type RawFact, type RawReading, type ReaderInput, type ReaderOutcome } from "./documentReading";
+import type { UsageMeter } from "../ai/meter";
 
 const RESUME = `Jordan Sample
 jordan.sample@example.com
@@ -26,7 +27,7 @@ const ROUTED = new Set<PolicyId>(["applicant_document_text", "applicant_document
 
 function stub(answers: Record<string, ReaderOutcome>) {
   const seen: string[] = [];
-  const call = async (_input: ReaderInput, _context: { role: string | null }, _fetcher: typeof fetch | undefined, entry: ModelEntry) => {
+  const call = async (_input: ReaderInput, _context: { role: string | null }, _meter: UsageMeter | undefined, entry: ModelEntry) => {
     seen.push(entry.model);
     return answers[entry.model] ?? { ok: false as const, state: "failed" as const, why: "The reading service didn't answer. Try again." };
   };

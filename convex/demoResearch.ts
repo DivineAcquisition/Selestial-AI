@@ -5,9 +5,11 @@
  */
 import { v } from "convex/values";
 
+import { usageMeter } from "./lib/ai/meter";
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { staffMutation } from "./lib/builders";
 import { cleanAnswer, displayCompany } from "./lib/demo/answers";
 import { observationFor } from "./lib/demo/research/observe";
@@ -106,8 +108,9 @@ export const claim = internalMutation({
 });
 
 /** The company's name and a place it gave, and nothing else, go to the search. */
-const search: Search = async ({ company, location }) => {
-  const { pages } = await searchAndWrite({ question: `What is the official website of the cleaning company named "${company}"? Name the site and one other page about the same business.`, geography: location, service: null, maxSearches: 1 });
+const search = (ctx: ActionCtx): Search => async ({ company, location }) => {
+  const meter = usageMeter(paidAi(ctx, { payer: { platform: "demo_research" }, agent: "platform", what: "platform.demo_research" }));
+  const { pages } = await searchAndWrite({ question: `What is the official website of the cleaning company named "${company}"? Name the site and one other page about the same business.`, geography: location, service: null, maxSearches: 1 }, meter);
   return pages.map((page) => ({ url: page.url, title: page.title ?? "" }));
 };
 const searchReady = () => process.env.DEMO_RESEARCH_SEARCH?.trim().toLowerCase() === "on";
@@ -118,7 +121,7 @@ export const run = internalAction({
     const input = await ctx.runMutation(internal.demoResearch.claim, args);
     if (!input) return "not_now";
     const { maySearch, ...about } = input;
-    const outcome = await researchCompany(about, { go: (url, init) => fetch(url, init), search: maySearch && searchReady() ? search : null, now: () => Date.now() });
+    const outcome = await researchCompany(about, { go: (url, init) => fetch(url, init), search: maySearch && searchReady() ? search(ctx) : null, now: () => Date.now() });
     await ctx.runMutation(internal.demoResearch.finish, { researchId: args.researchId, outcome });
     return outcome.state;
   },

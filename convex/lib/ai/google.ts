@@ -11,8 +11,11 @@
  * NOT VERIFIED against the live API in this build: no key was available. Response parsing is
  * deliberately tolerant and fails closed (invalid_output) when no video or text is found.
  */
+import { boundUnits } from "../aiBudget/bounds";
+import type { PaidAi } from "../aiBudget/paid";
+import { unitTariff } from "../aiBudget/tariffs";
 import { aiError } from "./errors";
-import { base64ToBytes, bytesToBase64, providerFetch, readJson } from "./http";
+import { base64ToBytes, bytesToBase64, providerFetch, readJson, type Charge } from "./http";
 import type { ModelEntry } from "./registry";
 
 const BASE = "https://generativelanguage.googleapis.com";
@@ -44,6 +47,12 @@ export function interactionVideo(interaction: Interaction): { bytes: Uint8Array;
   return part ? { bytes: base64ToBytes(part.data!), mimeType: part.mime_type ?? "video/mp4" } : null;
 }
 
+/**
+ * Google's prices for these two models couldn't be read, and a video review has no limit on its answer, so neither has a
+ * price here (lib/aiBudget/tariffs.ts) and neither is sent: "google:<model>:request" and "google:<model>:second".
+ */
+const googleCharge = (spend: PaidAi, id: string, amount: number): Charge => ({ spend, bound: boundUnits(id, amount, Date.now()), cost: () => ({ micros: Math.ceil(amount) * (unitTariff(id)?.microsPerUnit ?? 0) }) });
+
 async function uploadFile(model: ModelEntry, bytes: Uint8Array, mimeType: string): Promise<string> {
   const start = await providerFetch("google", `${BASE}/upload/v1beta/files`, {
     method: "POST",
@@ -67,11 +76,15 @@ async function uploadFile(model: ModelEntry, bytes: Uint8Array, mimeType: string
 }
 
 /** What is visible in an uploaded video, with MM:SS timestamps for each point. */
-export async function analyzeVideo(model: ModelEntry, input: { prompt: string; bytes: Uint8Array; mimeType: string }): Promise<{ text: string; usage: Record<string, unknown> | null }> {
+export async function analyzeVideo(spend: PaidAi, model: ModelEntry, input: { prompt: string; bytes: Uint8Array; mimeType: string }): Promise<{ text: string; usage: Record<string, unknown> | null }> {
+  const charge = googleCharge(spend, `google:${model.model}:request`, 1);
+  // Asked before the file is uploaded, so nothing a customer recorded goes out for work that can't be done.
+  if (!charge.bound.ok) await spend.attempt(charge.bound).catch((error: Error) => Promise.reject(aiError("budget", error.message)));
   const video = input.bytes.length <= INLINE_VIDEO_LIMIT ? { type: "video", data: bytesToBase64(input.bytes), mime_type: input.mimeType } : { type: "video", uri: await uploadFile(model, input.bytes, input.mimeType), mime_type: input.mimeType };
   const response = await providerFetch("google", `${BASE}/v1beta/interactions`, {
     method: "POST",
     timeoutMs: model.timeoutMs,
+    charge,
     headers: headers(),
     body: JSON.stringify({ model: model.model, input: [video, { type: "text", text: input.prompt }] }),
   });
@@ -84,12 +97,13 @@ export async function analyzeVideo(model: ModelEntry, input: { prompt: string; b
 export type VideoRequest = { prompt: string; aspectRatio: "16:9" | "9:16"; durationSeconds: number; resolution?: "720p" | "1080p"; image?: { bytes: Uint8Array; mimeType: string } };
 
 /** Starts a generated video. The interaction id is the job's provider reference from here on. */
-export async function startVideo(model: ModelEntry, input: VideoRequest): Promise<Interaction> {
+export async function startVideo(spend: PaidAi, model: ModelEntry, input: VideoRequest): Promise<Interaction> {
   const parts: Part[] = [{ type: "text", text: input.prompt }];
   if (input.image) parts.unshift({ type: "image", data: bytesToBase64(input.image.bytes), mime_type: input.image.mimeType });
   const response = await providerFetch("google", `${BASE}/v1beta/interactions`, {
     method: "POST",
     timeoutMs: model.timeoutMs,
+    charge: googleCharge(spend, `google:${model.model}:second`, input.durationSeconds),
     headers: headers(),
     body: JSON.stringify({ model: model.model, input: parts, response_format: { type: "video", aspect_ratio: input.aspectRatio, resolution: input.resolution ?? "720p", duration: `${input.durationSeconds}s` } }),
   });
