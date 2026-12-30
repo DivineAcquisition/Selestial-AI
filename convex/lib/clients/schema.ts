@@ -110,6 +110,8 @@ export const clientsTables = {
     .index("by_company_view_created", ["companyId", "view", "createdAt"])
     .index("by_company_view_updated", ["companyId", "view", "updatedAt"])
     .index("by_company_customer", ["companyId", "customerId"])
+    // The few that are not set up yet, without reading every client to find them.
+    .index("by_company_view_setup", ["companyId", "view", "needsSetup"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["companyId", "view"] }),
 
   /**

@@ -17,7 +17,6 @@ import { AGENT_PROFILES } from "../departments";
 import { staffing } from "../dispatch/crew";
 import { coverKey } from "../dispatch/workflow";
 import { liveTaskByKey } from "../taskState";
-import { propertiesOf } from "./directory";
 import type { ClientView } from "./schema";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -30,7 +29,9 @@ export type NeedKind = "crew" | "approval" | "decision" | "person" | "deal" | "s
 export type Need = { kind: NeedKind; text: string; at: number; ref: { kind: "job" | "task" | "approval"; id: string } | null };
 
 const ORDER: Record<NeedKind, number> = { crew: 0, approval: 1, decision: 2, person: 3, deal: 4, setup: 5 };
-const before = (a: Need, b: Need) => ORDER[a.kind] - ORDER[b.kind] || a.at - b.at;
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Two that are just as pressing always come in the same order, however the lookups finish, so a list never shuffles. */
+const before = (a: Need, b: Need) => ORDER[a.kind] - ORDER[b.kind] || a.at - b.at || byText(a.ref?.id ?? "", b.ref?.id ?? "");
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 /** "One cleaner short", or "No cleaner yet" when nobody has said yes. */
@@ -47,7 +48,10 @@ export function waitsOnPerson(task: Doc<"tasks">, company: Doc<"companies">, now
   return task.dueAt < now ? "person" : null;
 }
 
-/** The most pressing need of each client, by client. Read from visits, tasks, approvals, deals and the directory, capped. */
+/**
+ * The most pressing need of each client, by client. Read from visits, tasks, approvals, deals and the directory, capped.
+ * What does not depend on something else is asked for together: one lookup after another took seconds for a big company.
+ */
 export async function companyNeeds(ctx: QueryCtx, company: Doc<"companies">, manager: boolean): Promise<Map<Id<"customers">, Need>> {
   const companyId = company._id;
   const now = Date.now();
@@ -57,95 +61,109 @@ export async function companyNeeds(ctx: QueryCtx, company: Doc<"companies">, man
     const has = found.get(id);
     if (!has || before(need, has) < 0) found.set(id, need);
   };
-  const known = new Map<string, Id<"customers"> | null>();
-  const clientOf = async (about: Doc<"tasks">["about"] | Doc<"approvals">["about"]): Promise<Id<"customers"> | null> => {
-    if (!about) return null;
+  const known = new Map<string, Promise<Id<"customers"> | null>>();
+  const clientOf = (about: Doc<"tasks">["about"] | Doc<"approvals">["about"]): Promise<Id<"customers"> | null> => {
+    if (!about) return Promise.resolve(null);
     const kept = known.get(about.id);
-    if (kept !== undefined) return kept;
-    let id: Id<"customers"> | null = null;
-    if (about.table === "customers") id = about.id as Id<"customers">;
-    else if (about.table === "properties" || about.table === "jobs" || about.table === "salesOpportunities") {
+    if (kept) return kept;
+    const read = async () => {
+      if (about.table === "customers") return about.id as Id<"customers">;
+      if (about.table !== "properties" && about.table !== "jobs" && about.table !== "salesOpportunities") return null;
       const row = await ctx.db.get(about.id as Id<"properties"> | Id<"jobs"> | Id<"salesOpportunities">);
-      id = row && row.companyId === companyId ? (row.customerId ?? null) : null;
-    }
+      return row && row.companyId === companyId ? (row.customerId ?? null) : null;
+    };
+    const id = read();
     known.set(about.id, id);
     return id;
   };
 
-  const upcoming = await ctx.db
-    .query("jobs")
-    .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + AHEAD))
-    .take(MOST);
-  for (const job of upcoming) {
-    if (found.get(job.customerId)?.kind === "crew") continue;
-    const crew = staffing(
-      job,
-      await ctx.db
-        .query("assignments")
-        .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
-        .take(30),
+  const crews = async () => {
+    const upcoming = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + AHEAD))
+      .take(MOST);
+    await Promise.all(
+      upcoming.map(async (job) => {
+        const crew = staffing(
+          job,
+          await ctx.db
+            .query("assignments")
+            .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
+            .take(30),
+        );
+        if (crew.open === 0) return;
+        if (job.startsAt - now > SOON) {
+          const cover = await liveTaskByKey(ctx, companyId, coverKey(job._id));
+          if (cover && !waitsOnPerson(cover, company, now)) return;
+        }
+        add(job.customerId, { kind: "crew", text: shortWords(crew), at: job.startsAt, ref: { kind: "job", id: job._id } });
+      }),
     );
-    if (crew.open === 0) continue;
-    if (job.startsAt - now > SOON) {
-      const cover = await liveTaskByKey(ctx, companyId, coverKey(job._id));
-      if (cover && !waitsOnPerson(cover, company, now)) continue;
-    }
-    add(job.customerId, { kind: "crew", text: shortWords(crew), at: job.startsAt, ref: { kind: "job", id: job._id } });
-  }
+  };
 
-  if (manager) {
-    const approvals = await ctx.db
+  const approvals = async () => {
+    if (!manager) return;
+    const rows = await ctx.db
       .query("approvals")
       .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", companyId).eq("status", "pending"))
       .take(MOST);
-    for (const row of approvals) {
-      const about = row.about ?? (row.taskId ? (await ctx.db.get(row.taskId))?.about : undefined);
-      add(await clientOf(about), { kind: "approval", text: "Waiting for your yes", at: row.decideBy, ref: { kind: "approval", id: row._id } });
-    }
-  }
+    await Promise.all(
+      rows.map(async (row) => {
+        const about = row.about ?? (row.taskId ? (await ctx.db.get(row.taskId))?.about : undefined);
+        add(await clientOf(about), { kind: "approval", text: "Waiting for your yes", at: row.decideBy, ref: { kind: "approval", id: row._id } });
+      }),
+    );
+  };
 
-  for (const status of ["needs_decision", "open", "waiting"] as const) {
+  const work = async (status: "needs_decision" | "open" | "waiting") => {
     const tasks = await ctx.db
       .query("tasks")
       .withIndex("by_company_status_due", (q) => q.eq("companyId", companyId).eq("status", status))
       .take(MOST);
-    for (const task of tasks) {
-      // Finding a crew is counted by its visit, above.
-      if (task.key?.startsWith("dispatch.cover:")) continue;
-      const waits = waitsOnPerson(task, company, now);
-      if (waits) add(await clientOf(task.about), { kind: waits, text: task.title, at: task.dueAt, ref: { kind: "task", id: task._id } });
-    }
-  }
+    await Promise.all(
+      tasks.map(async (task) => {
+        // Finding a crew is counted by its visit, above.
+        if (task.key?.startsWith("dispatch.cover:")) return;
+        const waits = waitsOnPerson(task, company, now);
+        if (waits) add(await clientOf(task.about), { kind: waits, text: task.title, at: task.dueAt, ref: { kind: "task", id: task._id } });
+      }),
+    );
+  };
 
-  for (const stage of ["new", "qualifying", "quoting"] as const) {
+  const sales = async (stage: "new" | "qualifying" | "quoting") => {
     const deals = await ctx.db
       .query("salesOpportunities")
       .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", stage))
       .take(MOST);
     for (const deal of deals) if (deal.customerId && deal.nextActionAt !== undefined && deal.nextActionAt < now) add(deal.customerId, { kind: "deal", text: deal.nextAction?.trim() || "Waiting on a follow-up", at: deal.nextActionAt, ref: null });
-  }
+  };
 
-  const setup = await ctx.db
-    .query("clientViews")
-    .withIndex("by_company_view_name", (q) => q.eq("companyId", companyId).eq("view", "all"))
-    .filter((q) => q.eq(q.field("needsSetup"), true))
-    .take(MOST);
-  for (const row of setup) if (!found.has(row.customerId)) add(row.customerId, { kind: "setup", text: (await propertiesOf(ctx, companyId, row.customerId)).length ? "Nothing set up yet" : "No address yet", at: row.createdAt, ref: null });
+  const setup = async () => {
+    const rows = await ctx.db
+      .query("clientViews")
+      .withIndex("by_company_view_setup", (q) => q.eq("companyId", companyId).eq("view", "all").eq("needsSetup", true))
+      .take(MOST);
+    // Whether it is the address that is missing is said once the client's own row is read (clients.needYou).
+    for (const row of rows) add(row.customerId, { kind: "setup", text: "Nothing set up yet", at: row.createdAt, ref: null });
+  };
+
+  await Promise.all([crews(), approvals(), work("needs_decision"), work("open"), work("waiting"), sales("new"), sales("qualifying"), sales("quoting"), setup()]);
   return found;
 }
 
 /** The clients who need someone, most pressing first, in one view of the directory. "all" here takes in people who aren't clients yet. */
 export async function needRows(ctx: QueryCtx, company: Doc<"companies">, manager: boolean, view: ClientView) {
-  const needs = [...(await companyNeeds(ctx, company, manager)).entries()].sort((a, b) => before(a[1], b[1]));
-  const rows: { row: Doc<"clientViews">; need: Need }[] = [];
-  for (const [customerId, need] of needs) {
-    const views = await ctx.db
-      .query("clientViews")
-      .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", customerId))
-      .take(12);
-    const row = view === "all" ? views.find((v) => v.view === "all" || v.view === "prospects") : views.find((v) => v.view === view);
-    // A client put away or no longer served needs nobody here; their own page still shows what is open.
-    if (row && row.relationship !== "former") rows.push({ row, need });
-  }
-  return rows;
+  const needs = [...(await companyNeeds(ctx, company, manager)).entries()].sort((a, b) => before(a[1], b[1]) || byText(a[0], b[0]));
+  const rows = await Promise.all(
+    needs.map(async ([customerId, need]) => {
+      const views = await ctx.db
+        .query("clientViews")
+        .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", customerId))
+        .take(12);
+      const row = view === "all" ? views.find((v) => v.view === "all" || v.view === "prospects") : views.find((v) => v.view === view);
+      // A client put away or no longer served needs nobody here; their own page still shows what is open.
+      return row && row.relationship !== "former" ? [{ row, need }] : [];
+    }),
+  );
+  return rows.flat();
 }
