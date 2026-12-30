@@ -8,6 +8,7 @@
  */
 import { v } from "convex/values";
 
+import { packsHeld, roomFor } from "./lib/aiBudget/ledger";
 import { recordCheckoutOpened, recordPlanEnded, recordTrialActivated } from "./acquisition";
 
 import { internal } from "./_generated/api";
@@ -792,6 +793,8 @@ export const startTopUp = ownerMutation({
     if (!account?.plan) throw userError("Top-ups add credits to an active plan. Choose a plan first.");
     // Recruiter Free has its monthly allowance only: more credits come with a paid plan.
     if (isFreeAutumnPlan(account.autumnPlanId)) throw userError(FREE_CAP_WORDS);
+    const held = await packsHeld(ctx, ctx.companyId, Date.now());
+    if (held) throw userError(held, "limit");
     return startIntent(ctx, { kind: "top_up", planId: pack.planId, quantity: pack.credits, stage: "previewing", ...(args.origin ? { origin: args.origin } : {}) });
   },
 });
@@ -893,6 +896,8 @@ export const confirmIntent = ownerMutation({
       if (!topUpPacks().some((pack) => pack.planId === intent.planId)) throw userError("This credit pack isn't on sale any more. Nothing was charged.");
       if (!payingAccount?.plan) throw userError("Credit packs add to an active plan, and this company has none now. Nothing was charged.");
       if (isFreeAutumnPlan(payingAccount.autumnPlanId)) throw userError(FREE_CAP_WORDS);
+      const held = await packsHeld(ctx, ctx.companyId, Date.now());
+      if (held) throw userError(held, "limit");
     }
     // A move down is checked again too: anything that changed since (a cancellation, another change, a payment that failed) stops it.
     if (intent.atRenewal) {
@@ -1576,6 +1581,8 @@ async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">,
   if (!company || company.billingLockedAt !== undefined) return;
   const pack = topUpPacks().find((row) => row.credits === policy.credits);
   if (!pack) return;
+  // Credits the month's AI ceiling leaves nothing to spend on are never bought by themselves. It goes on once there is room.
+  if (await packsHeld(ctx, account.companyId, now)) return;
   // The Owner agreed to these words, price included. If they read differently now (the pack's price changed), nothing
   // is bought on the old agreement: automatic top-up turns off and the Owner is asked to agree to the new terms.
   if (creditAutoTopUpWording({ pack, belowCredits: policy.belowCredits, maxPerMonth: policy.maxPerMonth }) !== policy.wording) {
@@ -1724,6 +1731,9 @@ export const creditIndicator = companyQuery({
     const account = await accountFor(ctx, ctx.companyId, state.env);
     const reserved = await reservedCredits(ctx, ctx.companyId, Date.now() - 24 * 60 * MINUTE);
     if (!account) return { state: "unknown" as const, message: "Credits are checked when AI work starts.", available: null, reserved, low: false };
+    // The month's AI ceiling comes first: with it used, credits say nothing about whether work can start.
+    const room = await roomFor(ctx, ctx.companyId, Date.now());
+    if (room.state === "used" || room.state === "paused") return { state: "ai_limit" as const, message: room.words ?? "", available: account.credits?.remaining ?? 0, reserved, low: false };
     if (!account.plan) return { state: "no_plan" as const, message: "AI work needs an active plan.", available: account.credits?.remaining ?? 0, reserved, low: true };
     const available = account.credits?.remaining ?? 0;
     const included = account.credits?.included.granted ?? 0;

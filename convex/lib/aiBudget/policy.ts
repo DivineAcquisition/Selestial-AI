@@ -108,6 +108,18 @@ export function forecastExhaustion(settled: number, exposure: number, limit: num
   return at < to ? Math.round(at) : null;
 }
 
+/** Less room than this starts nothing worth starting, so the month counts as used. Half a cent. */
+export const LEAST_USEFUL_MICROS = 5_000;
+
+/**
+ * How the month stands, for a person: it never carries an amount.
+ *   open    work starts as usual
+ *   low     past 85%. Extra credits bought now may have nothing to be spent on until next month, so none are sold
+ *   used    nothing more starts until next month
+ *   paused  Selestial stopped it, or is checking something
+ */
+export type RoomState = "open" | "low" | "used" | "paused";
+
 // ── The decision ────────────────────────────────────────────────────────────────────────────────
 
 export type DenyReason =

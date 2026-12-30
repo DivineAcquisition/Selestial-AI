@@ -9,7 +9,7 @@ copy=$(mktemp -d)
 trap 'rm -rf "$copy"' EXIT
 cp -r "$root/convex" "$root/billing" "$root/package.json" "$root/convex.json" "$root/tsconfig.json" "$copy/"
 ln -s "$root/node_modules" "$copy/node_modules"
-cp "$root/tests/ceiling/ceilingSandbox.ts" "$copy/convex/"
+sed 's#"../../convex/#"./#' "$root/tests/ceiling/ceilingSandbox.ts" > "$copy/convex/ceilingSandbox.ts"
 if [ -n "${CEILING_LIMIT_MICROS:-}" ]; then
   sed -i "s/^export const OPERATING_LIMIT_MICROS = .*/export const OPERATING_LIMIT_MICROS = ${CEILING_LIMIT_MICROS};/" "$copy/convex/lib/aiBudget/policy.ts"
 fi

@@ -149,6 +149,8 @@ export const daily = internalMutation({
     const now = Date.now();
     const month = monthOf(now);
     if (!args.cursor) {
+      const old = await ctx.db.query("aiBudgetDenials").withIndex("by_month", (q) => q.lt("month", monthOf(now - KEEP_DENIALS_MS))).take(1_000);
+      for (const row of old) await ctx.db.delete(row._id);
       for (const row of expiringTariffs(now)) {
         const late = row.staleAt <= now;
         await raise(ctx, { kind: "stale_rate", owner: "everyone", month, condition: row.id, severity: late ? "urgent" : "warning", title: late ? `The price on record for ${row.id} is out of date` : `The price on record for ${row.id} runs out on ${new Date(row.staleAt).toISOString().slice(0, 10)}`, detail: late ? "Work that needs it is refused until the price is read again." : "Work that needs it is refused after that day.", next: "Read the provider's price again and write a new version of lib/aiBudget/tariffs.ts." }, now);
@@ -522,4 +524,4 @@ export const company = staffQuery({
 /** Whether a company has room, for other backend code that must decide before anything is held. */
 export const room = internalQuery({ args: { companyId: v.id("companies") }, handler: (ctx, args) => hasRoom(ctx, args.companyId, Date.now()) });
 
-export const KEEP_DENIALS_MS = 400 * DAY;
+const KEEP_DENIALS_MS = 400 * DAY;

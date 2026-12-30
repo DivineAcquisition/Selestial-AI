@@ -13,7 +13,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Used } from "./settle";
 import type { AttemptState, IncidentKind } from "./schema";
-import { admit, dayOf, effectiveLimit, exposureOf, forecastExhaustion, liableMonths, monthBounds, monthOf, PLATFORM_LIMITS_MICROS, rollingSettled, stageOf, type DenyReason, type PlatformWork, type WorkClass } from "./policy";
+import { admit, dayOf, deniedWords, effectiveLimit, exposureOf, forecastExhaustion, LEAST_USEFUL_MICROS, liableMonths, monthBounds, monthOf, discretionaryAllowance, PLATFORM_LIMITS_MICROS, resumesOn, rollingSettled, stageOf, type DenyReason, type PlatformWork, type RoomState, type WorkClass } from "./policy";
 
 type Period = Doc<"aiBudgetPeriods">;
 type Attempt = Doc<"aiSpendAttempts">;
@@ -396,5 +396,32 @@ export async function hasRoom(ctx: QueryCtx | MutationCtx, companyId: Id<"compan
   if (!period) return { ok: true };
   if (period.state === "held") return { ok: false, reason: "reconciling" };
   const { micros } = await limitFor(ctx, owner);
-  return exposureOf(period) - period.openMicros >= micros ? { ok: false, reason: "exhausted" } : { ok: true };
+  return exposureOf(period) - period.openMicros + LEAST_USEFUL_MICROS > micros ? { ok: false, reason: "exhausted" } : { ok: true };
+}
+
+/** Whether work nobody asked for may start: only while it keeps to its own share of the month (policy.ts discretionaryAllowance). */
+export async function hasDiscretionaryRoom(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number): Promise<boolean> {
+  if (!(await hasRoom(ctx, companyId, now)).ok) return false;
+  const owner = await ownerOf(ctx, { companyId });
+  const period = owner ? await periodOf(ctx, owner.owner, monthOf(now)) : null;
+  if (!owner || !period) return true;
+  return exposureOf(period) + LEAST_USEFUL_MICROS <= discretionaryAllowance((await limitFor(ctx, owner)).micros, now);
+}
+
+/** The company's month in words a person can use. No amounts leave here. */
+export async function roomFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number): Promise<{ state: RoomState; words: string | null; resumesOn: string }> {
+  const answer = await hasRoom(ctx, companyId, now);
+  const day = resumesOn(now);
+  if (!answer.ok) return { state: answer.reason === "exhausted" ? "used" : "paused", words: deniedWords(answer.reason, now), resumesOn: day };
+  const owner = await ownerOf(ctx, { companyId });
+  const period = owner ? await periodOf(ctx, owner.owner, monthOf(now)) : null;
+  if (!owner || !period || stageOf(exposureOf(period), (await limitFor(ctx, owner)).micros) < 8_500) return { state: "open", words: null, resumesOn: day };
+  return { state: "low", words: `This company has used most of its AI work for the month. When it runs out, new AI work waits until ${day}. More credits don't change this limit.`, resumesOn: day };
+}
+
+/** Why a credit pack isn't sold now, or null when it may be. Credits that can't be spent this month aren't sold, by hand or by themselves. */
+export async function packsHeld(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number): Promise<string | null> {
+  const room = await roomFor(ctx, companyId, now);
+  if (room.state === "open") return null;
+  return `Extra credits couldn't be used right now, so they aren't for sale until ${room.resumesOn}. ${room.state === "low" ? "This company has used most of its AI work for the month." : room.state === "used" ? "This company has used its AI work for the month." : "AI work is paused while Selestial checks something."} Nothing was charged, and credits you already have are kept.`;
 }

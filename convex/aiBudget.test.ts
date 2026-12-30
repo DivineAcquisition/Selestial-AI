@@ -69,7 +69,7 @@ const settle = (t: T, attemptId: Id<"aiSpendAttempts">, micros: number) => t.mut
 const spent = async (t: T, companyId: Id<"companies">, micros: number) => settle(t, await must(t, companyId, micros), micros);
 
 /** An action's context, as far as paying needs one. */
-const actionCtx = (t: T) => ({ runMutation: (ref: never, args: never) => t.mutation(ref, args) }) as unknown as ActionCtx;
+const actionCtx = (t: T) => ({ runMutation: (ref: Parameters<T["mutation"]>[0], args: Record<string, unknown>) => t.mutation(ref, args) }) as unknown as ActionCtx;
 const handle = (t: T, companyId: Id<"companies">, over: Partial<PaidWork> = {}) => paidAi(actionCtx(t), { payer: { companyId }, agent: "chat", what: "test.work", waitMs: 0, ...over });
 
 const usage = (input: number, output: number) => ({ input_tokens: input, output_tokens: output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
@@ -115,7 +115,7 @@ describe("setting room aside", () => {
 
   test("a lower limit for a plan or a company holds, and none raises the ceiling", async () => {
     await t.run(async (ctx) => {
-      const staffId = await ctx.db.insert("staff", { email: "a@selestial.io", name: "A", role: "admin", status: "active", addedAt: 0 } as never);
+      const staffId = await ctx.db.insert("staff", { email: "a@selestial.io", name: "A", role: "admin", status: "active", addedAt: 0, addedBy: "test" } as never);
       await ctx.db.insert("aiBudgetLimits", { scope: `company:${one.companyId}`, limitMicros: 8_000_000, note: "test", setBy: staffId, at: 0 });
       await ctx.db.insert("aiBudgetLimits", { scope: "plan:operate", limitMicros: 900_000_000, note: "test", setBy: staffId, at: 0 });
       await ctx.db.patch(one.companyId, { plan: "operate" } as never);
@@ -270,7 +270,7 @@ describe("one company, one month", () => {
 
   test("the optional 30-day limit counts last month's end too", async () => {
     await t.run(async (ctx) => {
-      const staffId = await ctx.db.insert("staff", { email: "a@selestial.io", name: "A", role: "admin", status: "active", addedAt: 0 } as never);
+      const staffId = await ctx.db.insert("staff", { email: "a@selestial.io", name: "A", role: "admin", status: "active", addedAt: 0, addedBy: "test" } as never);
       await ctx.db.insert("aiBudgetLimits", { scope: `company:${one.companyId}`, limitMicros: 45_000_000, rolling: true, note: "test", setBy: staffId, at: 0 });
     });
     vi.setSystemTime(Date.UTC(2026, 11, 30, 12));
@@ -395,7 +395,7 @@ describe("a Claude client", () => {
   });
 
   test("keeps the answer when its cost can't be written down, and the whole amount stays set aside", async () => {
-    const failing = { runMutation: (ref: never, args: never) => ("micros" in (args as object) ? Promise.reject(new Error("down")) : t.mutation(ref, args)) } as unknown as ActionCtx;
+    const failing = { runMutation: (ref: Parameters<T["mutation"]>[0], args: Record<string, unknown>) => ("micros" in args ? Promise.reject(new Error("down")) : t.mutation(ref, args)) } as unknown as ActionCtx;
     const claude = claudeClient({ apiKey: "sk-ant-test", maxRetries: 0, spend: paidAi(failing, { payer: { companyId: one.companyId }, agent: "chat", what: "x" }), fetch: (async () => json(message())) as typeof fetch }, { ANTHROPIC_API_KEY: "sk-ant-test" });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect((await claude.messages.create(ask)).content).toHaveLength(1);

@@ -81,7 +81,7 @@ function Overview({ data }: { data: Usage }) {
           Selestial Credits
         </h2>
         <div className="flex flex-wrap gap-2">
-          <BuyCreditsButton origin="usage" />
+          {overview.aiWork.state === "open" ? <BuyCreditsButton origin="usage" /> : null}
           <Button size="sm" variant="outline" render={<a href="#spending" />}>
             Manage spending
           </Button>
@@ -95,7 +95,14 @@ function Overview({ data }: { data: Usage }) {
           Updating usage: the latest balance from billing has not arrived yet{overview.syncedAt ? ` (last confirmed ${date(overview.syncedAt, true)})` : ""}. Numbers appear once billing confirms them.
         </p>
       ) : null}
-      {overview.zero ? (
+      {overview.aiWork.words ? (
+        <div role={overview.aiWork.state === "low" ? "status" : "alert"} className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
+          <p className="font-semibold">{overview.aiWork.state === "low" ? "Most of this month's AI work is used" : overview.aiWork.state === "used" ? "This month's AI work is used" : "AI work is paused"}</p>
+          <p className="mt-1 text-muted-foreground">{overview.aiWork.words}</p>
+          <p className="mt-1 text-muted-foreground">Credits you already have are kept.</p>
+        </div>
+      ) : null}
+      {overview.zero && overview.aiWork.state === "open" ? (
         <div role="alert" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
           <p className="font-semibold">No credits left. New AI work is paused.</p>
           <p className="mt-1 text-muted-foreground">

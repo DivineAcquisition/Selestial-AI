@@ -8,11 +8,12 @@
  * stops for lack of a runtime tool and nothing is done twice.
  *
  * And only while the runtime can actually work: the agent isn't switched off, its plan includes it, billing can meter
- * it and the company has credits, today's model spend is under the company's cap, and its model answers. When any of that fails, the
+ * it and the company has credits, today's model spend is under the company's cap, the month's AI ceiling has room (lib/aiBudget), and its model answers. When any of that fails, the
  * workflow does the work as before. The kill switches stop both: nothing acts then.
  *
  * Selestial can return to "only once switched on" without a deploy: AGENT_EVENTS_DEFAULT=off.
  */
+import { hasRoom } from "../../lib/aiBudget/ledger";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { mayRun } from "../../intelligence/router";
@@ -79,6 +80,8 @@ export async function whoWorks(ctx: QueryCtx | MutationCtx, company: Doc<"compan
   if (!(await runtimeEnabled(ctx, company._id, agent))) return "workflow";
   if (!(await modelReady(ctx))) return "workflow";
   if ((await companySpentToday(ctx, company._id)) >= COMPANY_DAILY_CAP_MICROS) return "workflow";
+  // With no AI work left this month the older workflows carry on by their rules: visits are still covered, reminders still go.
+  if (!(await hasRoom(ctx, company._id, Date.now())).ok) return "workflow";
   return (await mayRun(ctx, company._id, agent)).ok ? "runtime" : "workflow";
 }
 

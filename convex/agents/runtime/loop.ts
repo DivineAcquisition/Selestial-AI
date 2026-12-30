@@ -478,6 +478,12 @@ export const run = internalAction({
       } catch (error) {
         await live?.settled();
         const words = error instanceof ProviderError ? error.message : "The model could not be reached.";
+        // The month's ceiling, not the model: the run stops at a limit, nothing marks the model as down for everyone, and the
+        // older checks pick the record up by their rules (unfinished.ts). What it finished stays, and nothing is charged.
+        if (spend.denied) {
+          await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: spend.denied.words, reason: "limit" } });
+          return;
+        }
         await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words, reason: "provider" } });
         return;
       }

@@ -4,8 +4,8 @@
  */
 import { v } from "convex/values";
 
-import { internalMutation, internalQuery } from "./_generated/server";
-import { monthOf } from "./lib/aiBudget/policy";
+import { internalMutation, internalQuery } from "../../convex/_generated/server";
+import { monthOf } from "../../convex/lib/aiBudget/policy";
 
 export const company = internalMutation({
   args: { name: v.string() },
