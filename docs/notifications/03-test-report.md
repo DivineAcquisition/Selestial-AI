@@ -1,7 +1,8 @@
 # Test report
 
-**Result: every check passes, on this machine and on the hosted sandbox. Section 4b is the front-to-end run on a real Convex
-backend; the rest is the earlier in-memory work it adds to.**
+**Result: the code passes on the hosted sandbox and in every check on this machine that has finished. One is still running: the
+two-day run, repeated on the final code (section 4b). Section 4b is the front-to-end run on a real Convex backend; the rest is the
+earlier in-memory work it adds to.**
 
 Run on December 29 and 30, 2026. The earlier work ran on December 29 on one Linux machine with 4 cores and 15 GB: Node 22, Convex's in-memory test backend with the app's
 own functions, mocked providers and Chromium 159. People, companies and numbers are made up. No message, charge or deployment left
@@ -80,7 +81,8 @@ wording. Here all 14 pass.
 | Fixing that | Resuming a plan showed one first day and sent another |
 | Real backend, real pages | A message from "Cedar Lane Cleaning" opened a page headed "Cedar Lane Holdings LLC", the account's legal name |
 | Real backend, real pages | "On the way" could be turned on and never happen: the cleaner's page had its button only while a separate Dispatch question was on, which it isn't to begin with |
-| Load on the hosted sandbox | A message could stop between being picked up and being sent, when two of a company's messages met on its one balance. A text was looked at again after five minutes; an email ended as "nobody knows whether it went". Any message a company sends, not only notices |
+| Load on the hosted sandbox | A message could stop between being picked up and being sent, when two of a company's messages met on its one balance: 3 of 268 in one busy burst. A text was looked at again after five minutes; an email ended as "nobody knows whether it went". Any message a company is charged for, not only notices |
+| The same load, with messages made to meet there | A message that had gone could stay "being sent", because writing that down was given up on after under a minute. An email stayed unknown for good. The provider's answer is now left with the scheduler until it is written |
 | Random plan changes | In the fix itself, before it was kept: a day listed twice, and a skipped visit said to be back when a pause ended |
 
 ## 4. Load
@@ -145,18 +147,29 @@ message once, from the right company, and only by a way they had agreed to.
 
 **`days`: two days for four companies** that share customers and cleaners, compared with the separate ledger (section 4).
 
-*The final run is under way; its figures go here.* Earlier runs broke none of the rules: nobody told twice, nothing under another
-company's name, after a STOP, about an old time, after a cancellation, or at night, and nothing left stuck. They are not counted as
-passes, because the test's own timing was wrong in ways that made some messages rightly late.
+| Seed 7919, before the last fix | |
+|---|---|
+| Visits, and buttons pressed | 64, and 719, of which 323 were repeats |
+| Things owed, and messages planned | 242, and 374 |
+| Taken by the stand-ins for Telnyx and Resend | 265 |
+| Compared with the ledger | 261, all agree |
+| Signed delivery reports | 1,331 |
+| Connections dropped, and the backend killed while sending | 129, and once |
+| Broken rules | 0 |
+
+Seed 1 agreed with the ledger on all 276, and left three to-dos the model didn't expect. The provider's answer to three texts was lost,
+and the test's clock went past the product's own ten-minute look at lost answers before it was due. The product then did what it
+should: it asked a person. The clock now waits for that look. *Both seeds are being repeated on the final code, and this table is to be
+replaced with theirs.*
 
 **`moments` on the hosted sandbox.** Four made-up companies, 96 visits, 228 presses in the same instant: reminders, moves,
-cancellations, a race of all three, STOP then a cancellation, on the way, late.
+cancellations, a race of all three, STOP then a cancellation, on the way, late. The closing run, on `cc7d84d3`:
 
 | | |
 |---|---|
 | Things owed to a customer | 96, each planned once |
-| Texts taken by the product's mock | 139 |
-| Emails | 54, all refused: the backend's guard lets no address through |
+| Texts taken by the product's mock | 138 |
+| Emails | 58. 56 refused by the backend's guard, which lets no address through; 2 held |
 | Said again by the backend's own round five minutes later | 0 |
 | Broken rules | 0 |
 | Models asked | 0 |
@@ -167,12 +180,25 @@ office's own screens were not checked on the sandbox**; `screens` checks them he
 address, which passes on what it doesn't know to production, was never asked anything. `noticesSmoke:run` therefore still refuses
 there, as it is meant to.
 
-**The same load, twice the size, again and again.** Eight more runs of 192 visits, without the five-minute wait. Six passed. In two,
-one to three messages stayed "being sent": the third defect below. The sandbox's own log has the trail for 2,235 sends: 3 were
-picked up and then stopped before anything went, each where its cost is written on the company's one balance. *The same runs with
-the fix in place are under way.*
+**The same load, twice the size, again and again:** 192 visits and 456 presses each time, without the five-minute wait.
 
-**What it found** is in section 3: three defects, all fixed. It also met one `main` had just fixed (#589): four texts of 181 were lost
+| Code | Runs | Result |
+|---|---|---|
+| Before either fix | 8 | 2 failed: one to three messages stayed "being sent" |
+| With the first fix | 10 | 7 passed. 2 failed on the second defect. 1 broke the rule that no model is asked |
+| With both, `cc7d84d3` | 5, three of them crowded | All passed |
+
+- **Why so few failed at first.** Messages meet only on a company's balance, and most of these companies had none: only a real one
+  has it from the start. They now do. "Crowded" writes that balance over and over while the messages go, so that they must meet.
+- **The fixes at work**, in the sandbox's own log of the last five. It caught 2,242 sends. The database gave up on the cost of 35 of
+  them, and all 35 went. Four used up every try at writing down that they had gone, and the scheduler finished all four. None stopped
+  part way.
+- **The model that was asked.** Dispatch looked into this test's cancelled visits by itself and made 91 requests. The sandbox's daily
+  AI budget was already spent, so all were refused and nothing was charged. The test's companies now have every agent switched off.
+- A run in which nobody could be reached used to pass. One, in Guam, whose numbers Selestial doesn't text yet, obeyed every rule and
+  showed little. The test now fails unless more than half were reached.
+
+**What it found** is in section 3: four defects, all fixed. It also met one `main` had just fixed (#589): four texts of 181 were lost
 when their send job gave up on a write conflict.
 
 ## 5. Previews and what was sent
@@ -204,7 +230,9 @@ change on a desk and a phone, and Live Jobs with an approval, a partly told crew
 
 ## 8. Left over
 
-- Nothing that waited was left at the end of any run. The in-memory backends end with their tests. Nothing was written to a hosted
-  deployment, so there is nothing to clean up.
+- Nothing that waited was left at the end of any run that passed. The in-memory backends end with their tests. On the hosted sandbox
+  every company the test made was removed, `main` was put back without the test's own code, and its settings are as they were.
+- Many messages at once make a company's messages wait for each other, on its balance and on its sending limits. Every one still
+  goes, later. Spreading them out would be a change of its own.
 - What a provider already took can't be called back. If the news changes in that moment, the next message corrects it.
 - A failed payment that Stripe reverses only in part is not noticed (`docs/finance/connect-pay.md`), so nobody is told.

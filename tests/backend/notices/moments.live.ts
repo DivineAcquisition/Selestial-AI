@@ -67,17 +67,17 @@ function office(companyId: Id<"companies">, role: "owner" | "manager", as: Await
 
 /**
  * Where it is the middle of the day now, so that what is checked isn't the night: a client's texts wait for eight in the
- * morning where they live. Between about eight and three in the afternoon, UTC, that is nowhere in the United States.
+ * morning where they live. Between about six in the morning and two in the afternoon, UTC, that is nowhere Selestial can text
+ * (Guam is awake then, but its numbers aren't on the texting rates, so nobody would be reached and little would be checked).
  */
 const PLACES = [
   { timezone: "America/New_York", region: "MA", postal: "02108", area: "617" },
   { timezone: "America/Los_Angeles", region: "CA", postal: "90012", area: "213" },
   { timezone: "Pacific/Honolulu", region: "HI", postal: "96813", area: "808" },
-  { timezone: "Pacific/Guam", region: "GU", postal: "96910", area: "671" },
 ] as const;
 function awake(): (typeof PLACES)[number] {
   const hour = (timezone: string) => Number(new Intl.DateTimeFormat("en-US", { timeZone: timezone, hour: "numeric", hourCycle: "h23" }).format(new Date(w.now())));
-  const found = PLACES.find((place) => hour(place.timezone) >= 9 && hour(place.timezone) < 19);
+  const found = PLACES.find((place) => hour(place.timezone) >= 9 && hour(place.timezone) < 20);
   if (!found) throw new Error("It is night everywhere this can pretend to be. Run it after 14:00 UTC.");
   return found;
 }
@@ -331,6 +331,9 @@ describe("every moment of a visit at once", () => {
     if (process.env.NOTICE_REPORT) writeFileSync(path.join(process.env.NOTICE_REPORT, `moments-${hosted ? "sandbox" : "local"}.json`), JSON.stringify({ measured: JSON.parse(measured), bad }, null, 1));
     expect(bad).toEqual([]);
     expect(after, "a later round says nothing new").toBe(before);
+    // A run in which nobody could be reached obeys every rule above and shows very little.
+    const reached = everything.filter((row) => row.purpose === "visit_notice" && (row.status === "sent" || row.status === "delivered")).length;
+    expect(reached, "customers who were reached").toBeGreaterThan(owed / 2);
   });
 
   it(`${hosted ? "" : "the office, "}a cleaner and a customer see it on their own screens, and what a person does there counts`, async () => {
