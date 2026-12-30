@@ -235,8 +235,8 @@ function Closed({ site, onAdd }: { site: Site; onAdd: () => void }) {
 }
 
 function HowDispatchWorks({ site }: { site: Site }) {
-  const { companyId, role } = useCompany();
-  const manage = canManage(role);
+  const { companyId, role, supervisor } = useCompany();
+  const manage = canManage(role) && !supervisor;
   const data = useQuery(api.permissions.list, manage ? { companyId } : "skip");
   const [open, setOpen] = useState(false);
   const { view } = site;
@@ -261,7 +261,7 @@ function HowDispatchWorks({ site }: { site: Site }) {
           </li>
         ))}
       </ul>
-      {role === "owner" && actions.length ? (
+      {role === "owner" && !supervisor && actions.length ? (
         <Button variant="ghost" size="sm" className="-ml-3 justify-self-start pointer-coarse:h-11" onClick={() => setOpen(true)}>
           Change what it may do
         </Button>
