@@ -128,7 +128,7 @@ export const chatTables = {
         v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }),
         /** Recruiter beside the hiring setup workspace: it works on that setup's role and form only. */
         v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }),
-        /** Marketing's own chat, on its Overview or beside one campaign: it uses Marketing's tools only. */
+        /** Marketing's own chat, on its Overview or beside one campaign. Without Company Chat in the plan, Marketing's tools only. */
         v.object({ kind: v.literal("marketing"), campaignId: v.optional(v.id("marketingCampaigns")) }),
         /** Selestial in the Workflows workspace: beside one workflow, or asked for a new one, which it then belongs to. */
         v.object({ kind: v.literal("workflow"), workflowId: v.optional(v.id("customWorkflows")) }),
@@ -191,6 +191,10 @@ export const chatTables = {
     error: v.optional(v.string()),
     /** The run this one retries. Tool calls it already carried out are not carried out again. */
     retryOf: v.optional(v.id("chatRuns")),
+    /** The run this one goes on from, once its approvals were decided or it reached its limit (start.ts). Not charged again. */
+    continues: v.optional(v.id("chatRuns")),
+    /** How many runs in a row went on only because the one before reached its limit. */
+    carried: v.optional(v.number()),
     /** The credits held for this answer (convex/lib/billing). */
     executionId: v.optional(v.id("aiExecutions")),
     startedAt: v.number(),

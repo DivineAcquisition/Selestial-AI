@@ -11,13 +11,13 @@ import { CompanyProvider } from "@/components/app/company";
 vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => undefined }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/retention", useRouter: () => ({ push: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
-const { RunBlock, nowDoing, toolWords, wordsOf } = await import("./run");
+const { RunBlock, nowDoing, wordsOf } = await import("./run");
 const { Shown } = await import("./display");
 const { agentForPath } = await import("../agent-dock");
 
 type Run = Parameters<typeof RunBlock>[0]["run"];
 
-const step = (over: Partial<Run["steps"][number]>): Run["steps"][number] => ({ id: `s${Math.random()}` as never, kind: "tool", text: null, tool: null, decision: null, why: null, input: null, output: null, display: [], approval: null, at: 0, words: null, asked: [], ...over });
+const step = (over: Partial<Run["steps"][number]>): Run["steps"][number] => ({ id: `s${Math.random()}` as never, kind: "tool", text: null, tool: null, decision: null, display: [], approval: null, at: 0, words: null, asked: [], ...over });
 
 const RUN: Run = {
   id: "r1" as never,
@@ -34,16 +34,14 @@ const RUN: Run = {
     step({
       tool: "find_quiet_customers",
       decision: "read",
-      input: '{"days":30}',
-      output: '{"ok":true,"summary":"Found 2 quiet customers."}',
-      words: { title: "Found quiet customers", detail: "Found 2 quiet customers.", inputFacts: [{ label: "Days", value: "30" }], resultFacts: [] },
+      words: { title: "Found quiet customers", detail: "Found 2 quiet customers.", inputFacts: [], resultFacts: [] },
       display: [
         { kind: "records", title: "Quiet customers", items: [{ title: "Dana Ortiz", subtitle: "41 days since the last visit · usually every 14", badge: "9 visits", href: "/app/clients/c1" }, { title: "Lee Park", subtitle: "30 days since the last visit · usually every 14", badge: "6 visits" }] },
         { kind: "chart", title: "Days since last visit", unit: "days", points: [{ label: "Dana", value: 41 }, { label: "Lee", value: 30 }] },
       ],
     }),
     step({ kind: "model", text: "", asked: ["Sending a check-in"] }),
-    step({ tool: "send_check_in", decision: "proposed", why: "Ask me first", words: { title: "Sending a check-in", detail: "Waiting for your approval", inputFacts: [], resultFacts: [] }, approval: { id: "a1" as never, status: "pending", carriedOut: null, whole: null, summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
+    step({ tool: "send_check_in", decision: "proposed", words: { title: "Sending a check-in", detail: "Waiting for your approval", inputFacts: [], resultFacts: [] }, approval: { id: "a1" as never, status: "pending", carriedOut: null, whole: null, summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
   ],
 };
 
@@ -82,8 +80,13 @@ describe("agent chat", () => {
     // The model's "I can't" before it acts is never shown as the answer or in the work.
     expect(html).not.toContain("I can&#x27;t text customers");
     expect(html).not.toContain("I can't text customers");
-    // No JSON until asked for.
-    expect(html).not.toContain("&quot;days&quot;");
+  });
+
+  it("never offers what a tool was given or returned, and leaves out a slip the agent put right", () => {
+    const html = render(<RunBlock run={{ ...RUN, steps: [step({ tool: "send_check_in", decision: "invalid", words: { title: "Sending a check-in", detail: "That needed another detail, so nothing was done yet.", inputFacts: [], resultFacts: [] } }), ...RUN.steps] }} />);
+    expect(html).toContain("Worked for 2 steps");
+    expect(html).not.toContain("another detail");
+    expect(html).not.toMatch(/technical details|send_check_in|find_quiet_customers|<pre/);
   });
 
   it("names the action in flight, or thinking between actions", () => {
@@ -119,8 +122,7 @@ describe("agent chat", () => {
     expect(html).toContain("Open picture 1 of 2");
   });
 
-  it("names tools in words and finds the agent a page belongs to", () => {
-    expect(toolWords("list_waiting_opportunities")).toBe("List waiting opportunities");
+  it("finds the agent a page belongs to", () => {
     expect(agentForPath("/app/agents/customer-care/requests")).toBe("customer-care");
     expect(agentForPath("/app/agents/chat")).toBeNull();
     expect(agentForPath("/app/clients")).toBeNull();

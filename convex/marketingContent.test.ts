@@ -16,6 +16,7 @@ import type { Id } from "./_generated/dataModel";
 import { mockChat } from "./lib/chat/model";
 import { mockMarketingDrafter } from "./lib/marketing/drafter";
 import { fileInquiry } from "./lib/sales/intake";
+import { scopeOf } from "./lib/chat/steps";
 
 async function setup(t: T, subject = "owner-c", name = "Cedar Cleaning") {
   const owner = await company(t, subject, name);
@@ -220,7 +221,7 @@ describe("the Marketing chat", () => {
     delete process.env.CHAT_MODEL;
   });
 
-  it("is billed as Marketing, offers only Marketing's tools, and refuses anything outside Marketing", async () => {
+  it("is billed as Marketing, and does anything else they ask too where the plan has Company Chat", async () => {
     const s = await setup(t);
     const campaignId = await s.as.mutation(api.marketing.createCampaign, { companyId: s.companyId, goal: "more_bookings", channel: "google_search" });
     vi.useFakeTimers();
@@ -229,19 +230,20 @@ describe("the Marketing chat", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const conversation = await t.run(async (ctx) => ctx.db.get(sent.conversationId as Id<"conversations">));
     expect(conversation!.origin).toEqual({ kind: "marketing", campaignId });
-    // Only Marketing's tools (and the follow-up question) are offered.
+    // Marketing's tools and everything else this person may use are offered: nobody is sent to another chat.
     const offered = mockChat.seen[0].tools.filter((name) => name !== "ask_followup");
     expect(offered.length).toBeGreaterThan(3);
     expect(offered).toEqual(expect.arrayContaining(["marketing_overview", "marketing_campaign"]));
-    expect(offered).not.toContain("list_sales_opportunities");
+    expect(offered).toContain("list_sales_opportunities");
+    expect(mockChat.seen[0].system).toMatch(/isn't limited to marketing/);
+    // Without Company Chat in the plan it stays with Marketing's own.
+    const company = (await t.run((ctx) => ctx.db.get(s.companyId)))!;
+    expect(scopeOf(company, conversation)).toBeUndefined();
+    expect(scopeOf({ ...company, plan: undefined }, conversation)).toBe("marketing");
     expect(mockChat.seen[0].system).toMatch(/Marketing/);
-    // A tool from outside Marketing is refused if called anyway.
     const steps = await t.run(async (ctx) => (await ctx.db.query("chatActionSteps").collect()).map((row) => ({ tool: row.tool, status: row.status })));
     expect(steps.find((row) => row.tool === "marketing_campaign")?.status).toBe("done");
-    expect(steps.map((row) => row.tool)).not.toContain("list_sales_opportunities");
-    const answered = mockChat.seen[2].messages.at(-1)!.content as { type: string; content: string; is_error?: boolean }[];
-    expect(answered[0]).toMatchObject({ type: "tool_result", is_error: true });
-    expect(JSON.parse(answered[0].content)).toMatchObject({ status: "refused", why: expect.stringContaining("Marketing") });
+    expect(steps.find((row) => row.tool === "list_sales_opportunities")?.status).toBe("done");
     // The conversation is billed to Marketing, not Company Chat.
     const executions = await t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).filter((row) => row.companyId === s.companyId));
     expect(executions.map((row) => row.agent)).toContain("marketing");

@@ -154,7 +154,7 @@ export const AGENT_TEAM_TOOLS: ChatTool[] = [
       return {
         status: "done",
         summary: words,
-        data: { agent: thread.agent, status: run.status, answer: run.result ?? null, stoppedBecause: run.error ?? null, actions, waitingForApproval: waitingFor },
+        data: { agent: thread.agent, status: run.status, answer: run.result?.slice(0, 8000) ?? null, stoppedBecause: run.error ?? null, actions, waitingForApproval: waitingFor },
         link: { href: chatHref(thread._id), label: `Open chat with ${name}` },
       };
     },

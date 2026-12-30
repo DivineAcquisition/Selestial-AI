@@ -9,7 +9,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
 import { WrittenMarkdown } from "@/components/app/chat/markdown";
-import { AlertTriangle, Check, ChevronDown, CodeIcon as Code, ExternalLink, Hand, Hourglass, Loader2, Search, WrenchIcon as Wrench, X } from "@/components/icons";
+import { AlertTriangle, Check, ChevronDown, ExternalLink, Hand, Hourglass, Loader2, Search, WrenchIcon as Wrench, X } from "@/components/icons";
 import { Arrive, Fold } from "@/components/motion/arrive";
 import { cn } from "@/lib/utils";
 
@@ -19,12 +19,6 @@ import { Shown, type ShownItem } from "./display";
 export type ThreadView = NonNullable<FunctionReturnType<typeof api.agentChat.thread>>;
 export type RunView = NonNullable<ThreadView["messages"][number]["run"]>;
 type Step = RunView["steps"][number];
-
-/** "list_waiting_opportunities" → "List waiting opportunities". */
-export function toolWords(name: string): string {
-  const words = name.replace(/^t_/, "").replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 /** How each gate decision reads next to a step, and its tone. */
 const DECISION: Record<string, { words: string; tone: "good" | "info" | "warn" | "bad" | "quiet" }> = {
@@ -66,88 +60,32 @@ function markerIcon(decision: string | null, tone: Tone): typeof Check {
   return Wrench;
 }
 
-function pretty(json: string | null): string | null {
-  if (!json) return null;
-  try {
-    return JSON.stringify(JSON.parse(json), null, 2);
-  } catch {
-    return json;
-  }
-}
-
-/** A few facts as a two-column list: "Customer · Dana Ortiz". */
-function Facts({ heading, items }: { heading: string; items: { label: string; value: string }[] }) {
-  if (!items.length) return null;
-  return (
-    <div>
-      <p className="text-xs font-semibold text-muted-foreground">{heading}</p>
-      <dl className="mt-1 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-        {items.map((item, index) => (
-          <div key={`${item.label}${index}`} className="contents">
-            <dt className="truncate text-muted-foreground">{item.label}</dt>
-            <dd className="min-w-0 break-words text-strong">{item.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
 /**
- * One action on the timeline, in words: what it did ("Created a task"), the result's own summary under it, and,
- * opened, what it used and what came back as plain facts. The exact JSON stays one more click away.
+ * One action on the timeline, in words: what it did ("Created a task") and the result's own summary under it. What a tool
+ * was given and what it returned stay in the log: they are fields and ids, and nobody in a chat is shown them.
  */
 function StepRow({ step, last }: { step: Step; last: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [raw, setRaw] = useState(false);
-  const decision = DECISION[step.decision ?? ""] ?? { words: step.decision ?? "", tone: "quiet" as const };
-  const words = step.words ?? { title: toolWords(step.tool ?? "tool"), detail: step.why, inputFacts: [], resultFacts: [] };
-  const input = pretty(step.input);
-  const output = pretty(step.output);
-  const hasMore = words.inputFacts.length > 0 || words.resultFacts.length > 0 || !!input || !!output;
+  const decision = DECISION[step.decision ?? ""] ?? { words: "", tone: "quiet" as const };
   const flagged = decision.tone === "bad" || decision.tone === "warn";
   return (
     <Arrive as="li" className="relative flex gap-2.5 pb-2.5">
       {!last ? <span className="absolute top-6 bottom-0 left-3 w-px bg-border" aria-hidden /> : null}
       <Marker tone={decision.tone} icon={markerIcon(step.decision, decision.tone)} />
-      <div className="min-w-0 flex-1">
-        <button
-          type="button"
-          onClick={() => hasMore && setOpen((v) => !v)}
-          aria-expanded={hasMore ? open : undefined}
-          className={cn("flex w-full items-start gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-brand-500", hasMore ? "cursor-pointer" : "cursor-default")}
-        >
-          <span className="min-w-0 flex-1 pt-0.5">
-            <span className="block text-xs leading-snug font-medium text-strong">{words.title}</span>
-            {words.detail ? <span className={cn("mt-0.5 block text-xs leading-snug", flagged ? TONE[decision.tone].split(" ")[0] : "text-muted-foreground")}>{words.detail}</span> : null}
-          </span>
-          {flagged ? <span className={cn("mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium", TONE[decision.tone])}>{decision.words}</span> : null}
-          {hasMore ? <ChevronDown className={cn("mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden /> : null}
-        </button>
-        {open ? (
-          <div className="mt-2 grid gap-2.5 rounded-xl border border-border bg-card/60 p-2.5">
-            <Facts heading="Used" items={words.inputFacts} />
-            <Facts heading="Result" items={words.resultFacts} />
-            {input || output ? (
-              <div>
-                <button type="button" onClick={() => setRaw((v) => !v)} aria-expanded={raw} className="inline-flex items-center gap-1 text-2xs font-medium text-muted-foreground hover:text-strong">
-                  <Code className="size-3" aria-hidden /> {raw ? "Hide technical details" : "Show technical details"}
-                </button>
-                {raw ? (
-                  <div className="mt-1.5 grid gap-1.5">
-                    {input ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-2xs leading-relaxed text-silver">{input}</pre> : null}
-                    {output ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-2xs leading-relaxed text-silver">{output}</pre> : null}
-                    <p className="text-2xs text-muted-foreground">Names, emails and phone numbers are shortened in this log.</p>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+      <div className="flex min-w-0 flex-1 items-start gap-2">
+        <span className="min-w-0 flex-1 pt-0.5">
+          <span className="block text-xs leading-snug font-medium text-strong">{titleOf(step)}</span>
+          {step.words?.detail ? <span className={cn("mt-0.5 block text-xs leading-snug", flagged ? TONE[decision.tone].split(" ")[0] : "text-muted-foreground")}>{step.words.detail}</span> : null}
+        </span>
+        {flagged && decision.words ? <span className={cn("mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium", TONE[decision.tone])}>{decision.words}</span> : null}
       </div>
     </Arrive>
   );
 }
+
+const titleOf = (step: Step) => step.words?.title ?? "Working";
+
+/** A try the agent put right by itself (it left out a detail, or a step broke) is not news once the work moved on. */
+const SLIPS = new Set(["invalid", "error"]);
 
 /** What a decision came to. Approved is not done: it is still to happen until the record says it was carried out, or that it wasn't. */
 export function outcomeOf(approval: NonNullable<Step["approval"]>): { words: string; tone: Tone; icon: typeof Check } {
@@ -242,7 +180,7 @@ export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hide
   const active = run.status === "queued" || run.status === "running";
   // Open while it waits on you, so you see what it did before you decide.
   const [expanded, setExpanded] = useState(run.status === "waiting_approval");
-  const tools = run.steps.filter((step) => step.kind === "tool");
+  const tools = run.steps.filter((step) => step.kind === "tool" && !SLIPS.has(step.decision ?? ""));
   const shown = run.steps.flatMap((step) => step.display as ShownItem[]).filter((item) => item.kind !== "collab");
   const approvals = run.steps.flatMap((step) => (step.approval ? [step.approval] : []));
   const answer = run.result;
@@ -255,7 +193,7 @@ export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hide
   const doing = active ? nowDoing(run) : null;
   const preview = tools
     .slice(-3)
-    .map((step) => step.words?.title ?? toolWords(step.tool ?? "tool"))
+    .map((step) => titleOf(step))
     .join(" · ");
   return (
     <div className="grid gap-2.5">

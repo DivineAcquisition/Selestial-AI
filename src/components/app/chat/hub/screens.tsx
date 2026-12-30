@@ -281,7 +281,7 @@ function General({ id }: { id: string }) {
           blocked={assistant && !assistant.available ? assistant.why : null}
           model={thread?.modelKey ?? null}
           onModel={(key) => setModel({ companyId, conversationId: id, model: key }).then(() => undefined)}
-          placeholder={thread?.conversation.state === "needs_input" ? "Answer, or choose one above…" : live ? "You can write your next message while this finishes…" : "Reply, or ask for something new…"}
+          placeholder={thread?.conversation.state === "needs_input" ? "Answer, or choose one above…" : live ? "Add something, or ask for the next thing…" : "Reply, or ask for something new…"}
           autoFocus
         />
       </Foot>

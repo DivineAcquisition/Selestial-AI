@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { plainReply } from "../../../../convex/lib/chat/plain";
 import { AUDIENCE_INFO } from "../../../../convex/lib/docs/model";
 import { PRODUCT_PAGES } from "../../../../convex/lib/docs/product";
 import type { Card } from "../../../../convex/lib/support/assistantSchema";
@@ -411,7 +412,7 @@ function AnswerView({ companyId, conversationId, message, compact, onTeam, onHea
         Support assistant
         <span className="font-normal">· AI answer, not a confirmed fix</span>
       </p>
-      {message.body ? <WrittenMarkdown source={message.body} writing={writing} className="text-sm" /> : writing ? <p className="text-sm text-muted-foreground">Checking…</p> : null}
+      {message.body ? <WrittenMarkdown source={plainReply(message.body, writing)} writing={writing} className="text-sm" /> : writing ? <p className="text-sm text-muted-foreground">Checking…</p> : null}
       {message.cards.length ? (
         <div className="grid gap-2">
           {message.cards.map((card, index) => (
