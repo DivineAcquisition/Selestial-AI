@@ -9,6 +9,7 @@
  */
 import { useMutation } from "convex/react";
 import { failureKind, messageOf } from "@/lib/app/request-error";
+import { askedAgain } from "@/lib/app/turned-away";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -172,7 +173,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
       openHoldCard: async (key) => opened(await attempt(() => openHoldCard({ token: t, clientKey: key }), failed)),
       cardReturned: async (formId) => void (await attempt(() => cardReturned({ token: t, formId: formId as Id<"cardForms"> }))),
       confirm: async () => {
-        const r = await attempt(() => confirm({ token: t }), failed);
+        const r = await attempt(() => askedAgain(() => confirm({ token: t })), failed);
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; blockers?: string[] };
         return v.ok === false ? { ok: false, why: (v.blockers ?? []).join(" ") || "The booking can't be confirmed yet." } : { ok: true };
@@ -206,7 +207,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const v = r.value as { blockers?: string[] };
         return v.blockers?.length ? { ok: false, why: v.blockers.join(" ") } : { ok: true };
       },
-      updateAccess: async (notes) => ok(await attempt(() => updateAccess({ token: t, notes }))),
+      updateAccess: async (notes) => ok(await attempt(() => askedAgain(() => updateAccess({ token: t, notes })))),
       askCreditCode: async () => {
         const r = await attempt(() => askCreditCode({ token: t }));
         return r.ok ? answered(r.value) : r;
@@ -225,7 +226,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return r.ok ? { ok: true, code: (r.value as { code?: string | null }).code ?? null } : r;
       },
       stopCard: async () => ok(await attempt(() => stopCard({ token: t }))),
-      requestChange: async (kind, message) => ok(await attempt(() => requestChange({ token: t, kind, message }))),
+      requestChange: async (kind, message) => ok(await attempt(() => askedAgain(() => requestChange({ token: t, kind, message })))),
     };
   }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, agreeHold, arrangePayment, startCardForm, openHoldCard, cardReturned, cardEntered, confirm, startPayment, checkPayment, paySquareCard, paymentReturned, simulatePayment, updateAccess, requestChange, askCreditCode, enterCreditCode, applyCredit, enterReferral, shareCode, stopCard]);
 }
