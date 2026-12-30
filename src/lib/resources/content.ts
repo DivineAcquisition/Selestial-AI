@@ -11,18 +11,18 @@ import { RESOURCES_PATH } from "./paths";
 
 export { RESOURCES_PATH };
 
-export const RESOURCE_IDS = ["house-cleaning-price-calculator", "commercial-cleaning-bid-calculator", "cleaning-quote-follow-up", "cleaner-interview-questions", "cleaning-checklists", "cleaner-call-out-plan"] as const;
+export const RESOURCE_IDS = ["house-cleaning-price-calculator", "commercial-cleaning-bid-calculator", "cleaning-quote-follow-up", "cleaning-service-agreement", "cleaner-interview-questions", "cleaning-checklists", "cleaner-call-out-plan"] as const;
 export type ResourceId = (typeof RESOURCE_IDS)[number];
 
 export type Source = { label: string; publisher: string; url: string; /** What we use it for, in our words. */ says: string; checkedOn: string };
 
 export type Resource = {
   id: ResourceId;
-  /** A draft has no link, no sitemap entry and is marked noindex; its address opens only for whoever has it. */
+  /** A draft has no link and no sitemap entry, is marked noindex, and doesn't open on the live site (canOpen). */
   status: "published" | "draft";
   job: JobId;
-  kind: "Calculator" | "Checklists" | "Plan" | "Questions" | "Schedule";
-  agent: Extract<AgentPageId, "sales" | "quality" | "dispatch" | "recruiter">;
+  kind: "Calculator" | "Checklists" | "Plan" | "Questions" | "Schedule" | "Agreement";
+  agent: Extract<AgentPageId, "sales" | "quality" | "dispatch" | "recruiter" | "retention">;
   /** The short name used in links, breadcrumbs and the footer of other pages. */
   name: string;
   /** The page's one H1: the question an owner types. */
@@ -177,7 +177,7 @@ export const RESOURCES: Record<ResourceId, Resource> = {
       { q: "How do I know how long a visit takes?", a: "Time one. Clean a similar space, or do a trial visit, and write down the hours for everyone. The calculator shows the square feet each person cleans in an hour, so you can see if your guess is realistic." },
       { q: "Do I include sales tax?", a: "That depends on where the site is. Ask your accountant or check your state’s tax department, and show any tax on its own line." },
     ],
-    related: ["cleaning-quote-follow-up", "house-cleaning-price-calculator"],
+    related: ["cleaning-quote-follow-up", "cleaning-service-agreement"],
     selestial: { title: "Sales can book the walkthrough", body: "Sales answers new inquiries by text and email, books the site visit, and brings a commercial price to you to decide." },
     sources: [
       { publisher: "Internal Revenue Service", label: "Topic no. 751, Social Security and Medicare withholding rates", url: "https://www.irs.gov/taxtopics/tc751", says: "An employer pays 6.2% of wages for Social Security, up to a yearly limit, and 1.45% for Medicare. Both belong in payroll costs.", checkedOn: CHECKED },
@@ -242,10 +242,42 @@ export const RESOURCES: Record<ResourceId, Resource> = {
       { q: "What if they ask me to stop?", a: "Stop, straight away, on every channel. For marketing emails, US law gives you no more than 10 business days. Texts have rules of their own, so don’t test the limit." },
       { q: "Why these days?", a: "They’re a starting point, not a rule. Two days gives people time to look, and two weeks is long enough for most to decide. Change them if your customers move faster." },
     ],
-    related: ["house-cleaning-price-calculator", "commercial-cleaning-bid-calculator"],
+    related: ["cleaning-service-agreement", "commercial-cleaning-bid-calculator"],
     selestial: { title: "Sales can do the follow-up", body: "Sales sends reminders on the schedule you set, and stops the moment the customer answers or says no." },
     sources: [
       { publisher: "US Government Publishing Office", label: "15 U.S.C. 7704, rules for commercial email", url: "https://www.govinfo.gov/content/pkg/USCODE-2023-title15/html/USCODE-2023-title15-chap103-sec7704.htm", says: "Once someone opts out of your marketing email, you have at most 10 business days to stop.", checkedOn: CHECKED },
+    ],
+    checkedOn: CHECKED,
+  },
+  "cleaning-service-agreement": {
+    id: "cleaning-service-agreement",
+    status: "published",
+    job: "win",
+    kind: "Agreement",
+    agent: "retention",
+    name: "Cleaning service agreement",
+    title: "What goes in a cleaning service agreement?",
+    metaTitle: "Cleaning service agreement: a plain-English one to fill in",
+    description: "A plain-English cleaning service agreement for regular or one-time cleans. Fill in the blanks, see why each part matters, then copy or print it.",
+    answer: "Who, what, when, how much, how you get in, and what happens when it goes wrong. Write down what’s not included too, and sign it before the first clean.",
+    gives: "An agreement you can fill in on your phone, with a plain reason beside each part.",
+    mistakes: [
+      { title: "Leaving out what’s not included", body: "Nobody argues about the kitchen floor. They argue about the oven, the windows and the garage." },
+      { title: "Writing the door code in it", body: "The agreement gets emailed, printed and left on counters. Say there’s a lockbox and send the code another way." },
+      { title: "Copying one from another state", body: "Rules on renewals, deposits and late fees change from state to state, so this one leaves them out. Look up your state’s before you add your own." },
+      { title: "Signing at the kitchen table without the notice", body: "In the US, a customer who signs at home often has three business days to cancel, and you have to tell them so in writing. The rule is linked below, with who it covers." },
+      { title: "Changing the job and not the paper", body: "They add the basement, you add an hour. Put it in writing the same day, even as a text you both keep." },
+    ],
+    questions: [
+      { q: "Do I need one for every customer?", a: "It helps most with regular customers and big one-time jobs, where there’s more to forget. For a small first clean, a clear quote they’ve said yes to in writing may be enough." },
+      { q: "Can they sign it on a phone?", a: "In the US, a contract generally can’t be thrown out only because it was signed electronically. Send them a copy they can keep." },
+      { q: "Is this legal advice?", a: "No. It’s a general template in plain words, not checked against the rules of your state. Change anything that doesn’t fit how you work." },
+    ],
+    related: ["cleaning-quote-follow-up", "house-cleaning-price-calculator"],
+    selestial: { title: "Selestial can draft and send it", body: "It drafts the agreement from your services, sends it to be signed online and files it with the client. Retention watches the renewal date." },
+    sources: [
+      { publisher: "US Government Publishing Office", label: "16 CFR Part 429, cooling-off period for sales made at homes", url: "https://www.govinfo.gov/content/pkg/CFR-2024-title16-vol1/xml/CFR-2024-title16-vol1-part429.xml", says: "For many sales of $25 or more made at the buyer’s home, the seller must tell the buyer in writing that they can cancel until midnight of the third business day.", checkedOn: CHECKED },
+      { publisher: "US Government Publishing Office", label: "15 U.S.C. 7001, electronic signatures", url: "https://www.govinfo.gov/content/pkg/USCODE-2023-title15/html/USCODE-2023-title15-chap96-subchapI-sec7001.htm", says: "A contract can’t be denied legal effect solely because an electronic signature was used.", checkedOn: CHECKED },
     ],
     checkedOn: CHECKED,
   },
@@ -261,6 +293,9 @@ export const RESOURCES_HUB = {
 export const resourcePath = (id: ResourceId) => `${RESOURCES_PATH}/${id}`;
 
 export const resourceBy = (slug: string): Resource | null => ((RESOURCE_IDS as readonly string[]).includes(slug) ? RESOURCES[slug as ResourceId] : null);
+
+/** A draft can be read on a preview or a developer's machine. On the live site its address is a page that doesn't exist. */
+export const canOpen = (resource: Resource, env: Record<string, string | undefined> = process.env): boolean => resource.status === "published" || env.VERCEL_ENV !== "production";
 
 /** What search engines, the hub and other pages may link to. */
 export const publishedResources = (all: readonly Resource[] = RESOURCE_IDS.map((id) => RESOURCES[id])): Resource[] => all.filter((resource) => resource.status === "published");

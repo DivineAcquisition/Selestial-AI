@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { AgentBust, agentSoft, agentWash } from "@/components/app/agent-panel";
 import { ArrowRight } from "@/components/icons";
-import { Caddy, CoveredDay, PriceHouse, PriceTower, RoomHouse, TwoWeeks } from "@/components/resources/art";
+import { Caddy, CoveredDay, PriceHouse, PriceTower, RoomHouse, SignedPaper, TwoWeeks } from "@/components/resources/art";
 import { marketingPageGutter, marketingShell } from "@/lib/marketing/ui";
 import { BID_EXAMPLE, bidFor, bidWorking } from "@/lib/resources/bid";
 import { resourcePath, RESOURCES_HUB, resourcesByJob, type Resource, type ResourceId } from "@/lib/resources/content";
@@ -22,6 +22,7 @@ function Art({ id }: { id: ResourceId }) {
   }
   if (id === "cleaner-interview-questions") return <Caddy scores={[2, 1, 2, 2, 1, 2, null, null]} className="mx-auto max-w-[23rem]" />;
   if (id === "cleaning-quote-follow-up") return <TwoWeeks days={FOLLOW_UPS.map((step) => step.day)} className="mx-auto max-w-[23rem]" />;
+  if (id === "cleaning-service-agreement") return <SignedPaper progress={1} className="mx-auto max-w-[19rem]" />;
   return <CoveredDay className="mx-auto max-w-[23rem]" />;
 }
 

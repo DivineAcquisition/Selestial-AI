@@ -458,6 +458,12 @@ within half an hour; one that fails every time is tried three times more, then g
 also ran the test; how fast it is in production wasn't measured. Texts through Quo and HighLevel use their own way in and were not
 run this way. Neither were Meta leads, which were already written down first.
 
+**One job did run out of time.** At two moments, 19 of the checks Dispatch makes on the day's visits stopped at Convex's one-second limit.
+Both were seconds after the test backend had been started and given a new version. It couldn't be made to happen again: none in 5,400
+further checks, through restarts, new versions and both together. One check takes 75 ms; a hundred at once took five times as long each as
+ten. So `dispatchOps.monitor` now starts ten at a time, half a second apart, instead of every visit in the same moment. A visit that is
+missed is looked at again five minutes later, as before.
+
 ## 9. Carrying on
 
 1. Malik answers question 3 in section 6. It has one place to change: `convex/lib/clientCare/` reading replies.

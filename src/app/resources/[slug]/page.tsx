@@ -6,7 +6,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { PublicPage } from "@/components/trust/public-page";
 import { APP_NAME, SITE_ORIGIN } from "@/lib/constants";
 import { hostMap } from "@/lib/hosts";
-import { RESOURCE_IDS, resourceBy, resourcePath } from "@/lib/resources/content";
+import { canOpen, RESOURCE_IDS, resourceBy, resourcePath } from "@/lib/resources/content";
 import { resourceGraph } from "@/lib/seo/structured-data";
 import { loadPublicTrust } from "@/lib/trust/public";
 
@@ -21,7 +21,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const resource = resourceBy((await params).slug);
-  if (!resource) return {};
+  if (!resource || !canOpen(resource)) return {};
   const share = { title: resource.metaTitle, description: resource.description };
   return {
     // The whole title is the question people type, so it isn't followed by the product's name.
@@ -30,14 +30,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical: resourcePath(resource.id) },
     openGraph: { ...share, siteName: APP_NAME, locale: "en_US", type: "article", url: resourcePath(resource.id) },
     twitter: { ...share, card: "summary_large_image" },
-    // A draft can be opened by whoever has its address, and is offered to nobody else.
+    // A draft opens on previews only (canOpen), and is offered to nobody.
     ...(resource.status === "draft" ? { robots: { index: false, follow: false } } : {}),
   };
 }
 
 export default async function ResourcePage({ params }: Props) {
   const resource = resourceBy((await params).slug);
-  if (!resource) notFound();
+  if (!resource || !canOpen(resource)) notFound();
   const trust = await loadPublicTrust();
   return (
     <PublicPage trust={trust}>
