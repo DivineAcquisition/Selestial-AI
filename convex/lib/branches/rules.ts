@@ -279,7 +279,7 @@ export const HIDDEN = [
   "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorSpotted", "prospectorTouches", "prospectorWatches", "providerChecks", "publicResearchRuns",
   "qualityCredentials", "qualityImprovements", "quickbooksCredentials", "quickbooksStates", "recruiterFindings", "recruiterFreePlaces",
   "recruiterIntros", "recruiterOnboardings", "recruiterSetupChanges", "researchBriefs", "researchSources", "retentionOffers", "revenueEvents",
-  "salesBatches", "screenings", "securityEvents", "serviceImports", "setupWork", "situations", "sourceMessages", "squareOAuthStates",
+  "salesBatches", "screenings", "securityEvents", "serviceImports", "setupWork", "situations", "sourceMessages", "squareOAuthStates", "stripeSignIns",
   "standingGrantUses", "supportAssistantStats", "supportAudit", "supportChecks", "supportEvents", "supportFixes", "supportNotes", "supportSessions",
   "textingEvidence", "textingExceptions", "textingNotes", "textingRecommendations", "textingRequests", "textingSubmissions", "trustRequests",
   "tutorialEvents", "tutorialReports", "webhookDeliveries", "webhookEvents", "websitePages", "websiteReads", "workflowTestRuns", "workflowTests",

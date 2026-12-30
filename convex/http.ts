@@ -18,6 +18,7 @@
  * POST /webhooks/crm             the Selestial HighLevel app's signed events (/webhooks/highlevel too).
  * POST /webhooks/jobber          Jobber's signed webhooks: a record changed, or an account removed Selestial.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
+ * GET  /oauth/stripe/callback   where Stripe sends an Owner back after signing in with the account their company already has (Finance).
  * GET  /oauth/square/callback   where Square sends an Owner back after they authorized their Square account (Finance).
  * POST /webhooks/square         payment, refund and authorization events from connected Square accounts, signed
  *                               with SQUARE_WEBHOOK_SIGNATURE_KEY over the exact notification URL and body.
@@ -66,6 +67,7 @@ import { siteOrigin } from "./lib/dispatch/links";
 import { exchangeCode, googleApp } from "./lib/recruiter/gmail";
 import { parseSquareEvent, squareConfig, verifySquareSignature } from "./lib/finance/square";
 import { squareCallback } from "./financeSquare";
+import { stripeCallback } from "./stripeSignIn";
 import { hashToken, randomToken, seal, unseal } from "./lib/recruiter/secrets";
 import { afterConnect, googleRedirectUri, pendingBinding } from "./recruiterMailbox";
 import { afterGoogle, pendingBinding as googlePendingBinding } from "./google";
@@ -85,7 +87,7 @@ import { sendPlatformText } from "./platformSms";
 import { parseEvent, signingProvider, verifyBody } from "./lib/agreements/signing";
 import { photoRequestValid } from "./lib/dispatch/photoLinks";
 import { telnyxEvent, verifyTelnyx } from "./lib/messaging/telnyx";
-import { invoiceOfCharge, parseEvent as parseStripeEvent, verifyStripeSignature } from "./lib/finance/stripe";
+import { invoiceOfCharge, parseEvent as parseStripeEvent, STRIPE_CALLBACK_PATH, verifyStripeSignature } from "./lib/finance/stripe";
 import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
@@ -448,6 +450,16 @@ http.route({
       await ctx.runMutation(internal.financeStripe.webhookReceived, { event });
     },
   }),
+});
+
+/**
+ * Stripe: the Owner's browser back from signing in with the account their company already has. Nothing is connected here; the
+ * signed-in Owner confirms the business in Finance (convex/stripeSignIn.ts).
+ */
+http.route({
+  path: STRIPE_CALLBACK_PATH,
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => stripeCallback(ctx, params) }),
 });
 
 /**

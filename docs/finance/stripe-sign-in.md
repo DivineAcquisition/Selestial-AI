@@ -1,0 +1,62 @@
+# Signing in with the Stripe account a company already has
+
+Until now Selestial opened a new Stripe account for every company, and Stripe doesn't let an account a platform opened pay other
+people. With this, an Owner signs in with the account their company already has. Customers pay into it, and contractors can be paid
+from it (docs/finance/own-stripe-pay.md).
+
+It is off until `STRIPE_CONNECT_CLIENT_ID` is set. Without it nothing changes for anyone.
+
+## What happens
+
+1. Finance › Payments setup, **Use my Stripe account** (`stripeSignIn.start`). Only the Owner, never Selestial Support.
+2. They sign in at Stripe and agree (OAuth, `scope=read_write`).
+3. Stripe sends the browser to `/oauth/stripe/callback` with a one-time code. The backend exchanges it **once**: Stripe ends the
+   connection if a code is used twice. Nothing is connected here, because the browser that came back proves nothing.
+4. The Owner who started sees the business name, the end of the account ID and what changes, and says yes (`stripeSignIn.confirm`).
+
+Stripe's answer also holds an access token and a refresh token. They are dropped unread. Every call uses Selestial's own key and
+names the account, as before, so payments, refunds, holds and notifications work the same way.
+
+## What is refused
+
+| | Why |
+| --- | --- |
+| An account another company here takes payments with or pays its team from | One account, one company |
+| An account a contractor or partner is paid into here | It is that person's |
+| Selestial's own accounts | |
+| An account outside the US | The rest of Finance is in US dollars |
+| An account that can't take payments yet, when the company takes them now | Their customers could no longer pay |
+| Any change while money is on hold on a customer's card | It has to be collected or released where it is |
+
+A sign-in that is refused, cancelled or left for 15 minutes ends Selestial's access to that account, unless something here uses it.
+
+## Moving from the account Selestial opened
+
+- New payments go to the new account from the moment the Owner says yes. The old row gets `replacedAt` in the same transaction.
+- Every payment keeps the ID of the account it was made in. Old payments, refunds and disputes are still followed there.
+- **Cards saved at the old account don't move.** They aren't charged any more, at either account. Those customers get a pay link, and
+  the Owner is told how many before saying yes. Stripe's support can copy cards between accounts; Selestial doesn't use copied ones.
+- A hold agreed for a later visit isn't placed at the new account. The customer has to agree again.
+- The old account never comes back by itself, even if the new one is disconnected. When the Owner asks, an operator runs
+  `stripeSignIn:goBack` with who asked, when and why.
+
+## Switching it on
+
+Selestial's Owner does the first three in Stripe, once in test mode and once in live mode:
+
+1. Connect › Settings › Onboarding options › OAuth: turn it on.
+2. Register the address `https://<the deployment's .convex.site>/oauth/stripe/callback`.
+3. Copy the client ID (`ca_…`) into Convex as `STRIPE_CONNECT_CLIENT_ID`. Test and live have different ones.
+4. If `STRIPE_SECRET_KEY` is a restricted key, it needs "Connect OAuth: Write".
+
+## Not proven yet
+
+Tests use a stand-in for Stripe. These need a real sign-in in test mode before a company is moved:
+
+- That an account which already uses Connect (as one set up for BookingKoala may) can sign in. Stripe says a platform can't connect to
+  an account another platform controls, and sends the person to open a new one instead.
+- That the account can still turn on Connect, or keep it, afterwards. Selestial's own Stripe has one older account connected this way,
+  and Stripe reports that it still controls itself. That is a good sign and not proof.
+
+If Stripe reports a platform in control of the account, the page says before the Owner agrees that it can't pay contractors, and the
+key for contractor pay is refused.

@@ -140,6 +140,7 @@ Every credential a company gives Selestial is stored in the database, never in a
 | `taxDocuments` | Cleaners' taxpayer numbers (sealed with `TAX_ID_KEY`, bound to the worker) | `companyId` |
 | `careMessages` | Sealed client-care intake text | `companyId` |
 | `googleOAuthStates`, `squareOAuthStates`, `oauthStates` (recruiter) | Tokens between Google/Square/Gmail's return and the connection being saved, bound to the state | hashed one-time state; minutes |
+| `stripeSignIns` | No token: only the hash of the state, and which Stripe account answered | hashed one-time state; deleted within the hour |
 | `highlevelPendingInstalls` | Tokens of an install no company has claimed yet | hashed one-time claim; expires |
 
 **Fixed:** deleting a company removed `quoConnections` but not `quoSecrets`, which has no `companyId`. A
@@ -293,6 +294,7 @@ the code has a safe default.
 | `CONNECT_PAY_KEY` | Contractor pay's own Stripe account (docs/finance/connect-pay.md). Never the key above itself | Secret | Unset: off |
 | `CONNECT_PAY_COMPANIES`, `CONNECT_PAY_SEND`, `CONNECT_PAY_LIVE_URL`, `CONNECT_PAY_MAX_RUN_CENTS` | Who contractor pay is open to, its on switch, the one deployment for real money, and the most one run can charge | Setting | Unset: off |
 | `COMPANY_STRIPE_PAY`, `COMPANY_STRIPE_PAY_SEND`, `COMPANY_STRIPE_PAY_MAX_RUN_CENTS` | Contractor pay from a company's own Stripe account (docs/finance/own-stripe-pay.md): who it is open to (IDs, or `all`), its on switch (`live` on production, `test` elsewhere), and the most one run can pay | Setting | Unset: off |
+| `STRIPE_CONNECT_CLIENT_ID` | Lets companies sign in with the Stripe account they already have (docs/finance/stripe-sign-in.md). It starts with `ca_`, is in the same mode as `STRIPE_SECRET_KEY`, and is public | Setting | Unset: off, and Selestial opens each account as before |
 | `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` | Verify Stripe webhooks | Secret | Per backend |
 | `BOOKING_AUTOMATIC_CHARGES` | `live` lets companies' live Stripe accounts save and charge a customer's card with their permission (docs/booking/00-architecture.md, section 13). Anything else: test accounts only | Setting | Optional; unset until it was checked against Stripe |
 | `PAYMENT_HOLDS` | Card holds before a visit (docs/finance/payment-protection.md). `test`: companies on Stripe test accounts. `live`: live accounts too, and only with `BOOKING_AUTOMATIC_CHARGES=live`. Unset: off everywhere | Setting | Optional; unset until the sandbox step in that document is done |

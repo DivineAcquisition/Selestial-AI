@@ -474,6 +474,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleConnections", "Google connections, disconnected and revoked first."),
   del("googleCredentials", "Sealed Google authorizations (deleted on disconnect; any left are deleted here)."),
   del("googleOAuthStates", "Ten-minute Google sign-in records."),
+  del("stripeSignIns", "Stripe sign-ins in progress, as hashes. Each is deleted within the hour anyway."),
   del("squareOAuthStates", "Ten-minute Square authorization records, with any sealed tokens waiting for confirmation."),
   del("googleResources", "Google calendars, sheets and accounts chosen."),
   del("googleJobs", "Google work, cancelled on disconnect."),

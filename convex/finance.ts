@@ -466,6 +466,7 @@ const EVENT_WORDS: Record<string, string> = {
   "stripe.connect_started": "Stripe setup started",
   "stripe.connected": "Stripe connected",
   "stripe.updated": "Stripe account updated",
+  "stripe.connect_refused": "Stripe account refused: connected to another business",
   "payment.recheck_requested": "Asked the provider about payments in flight",
   "square.connect_started": "Square authorization started",
   "square.connected": "Square connected",
