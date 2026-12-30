@@ -14,19 +14,22 @@ import { signingsOf } from "@/components/app/agreements/overview";
 import { SmallPaper } from "@/components/app/agreements/paper";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { CalendarEndIcon, Download, FileText, Paperclip, PenIcon, Plus, Upload } from "@/components/icons";
+import { CalendarEndIcon, ChevronDown, Download, FileText, Paperclip, PenIcon, Plus, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { buttonClasses } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
-import { howOften, priceOf, sayStanding, shortDay } from "@/lib/app/agreement-words";
+import { howOften, priceOf, sayStanding, shortDay, usd } from "@/lib/app/agreement-words";
 import { agreementPath, CATEGORY, PROVENANCE } from "@/lib/app/agreements";
+import { callClient, countWord } from "@/lib/app/client-words";
 import { openInNewTab } from "@/lib/app/new-tab";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { SUPPORTING_KINDS } from "../../../../convex/lib/agreements/catalog";
-import type { Profile } from "./profile";
+import { when } from "./bits";
+import { PartPage, type Profile } from "./profile";
+import { SalesWork, useClientSales } from "./sales";
 
 type Docs = NonNullable<ReturnType<typeof useQuery<typeof api.clientDocuments.documents>>>;
 type Agreement = Docs["agreements"][number];
@@ -35,6 +38,66 @@ const SOON_DAYS = 60;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 /** Signed is the record's word only: a signed one with a record of how. */
 const isSigned = (a: Agreement) => a.workflow === "signed" && a.provenance !== "unsigned";
+
+/** Their papers as a page: what is waiting said first, then the agreements, quotes, files and the prices visits were booked at. */
+export function PapersTab({ profile }: { profile: Profile }) {
+  const { companyId } = useCompany();
+  const docs = useQuery(api.clientDocuments.documents, { companyId, customerId: profile.id });
+  const sales = useClientSales(profile);
+  const live = docs?.agreements.filter((a) => !a.archived && a.lifecycle !== "superseded") ?? [];
+  const yours = live.filter((a) => a.standing.yours).length;
+  const theirs = live.filter((a) => a.standing.kind === "with_signer").length;
+  const who = callClient(profile);
+  const title = docs === undefined ? "Papers" : yours ? `${countWord(yours)} need${yours === 1 ? "s" : ""} you.` : theirs ? `${countWord(theirs)} ${theirs === 1 ? "is" : "are"} waiting on ${who}.` : live.some(isSigned) ? "All signed." : live.length || docs.files.length ? "Their papers." : "No papers yet.";
+  return (
+    <PartPage profile={profile} at="papers" title={title}>
+      <DocumentsTab profile={profile} />
+      {sales === undefined ? <Skeleton className="h-32 rounded-3xl" /> : <SalesWork sales={sales} />}
+      <BookedPrices profile={profile} />
+    </PartPage>
+  );
+}
+
+const PRICED: Record<string, string> = { quote: "From your services", plan: "The plan’s price", manual: "Typed by a person", none: "No price" };
+/** What each visit was booked at, and where the price came from. Behind one press: it is only looked up now and then. */
+function BookedPrices({ profile }: { profile: Profile }) {
+  const { companyId, timezone } = useCompany();
+  const [open, setOpen] = useState(false);
+  const data = useQuery(api.clientDocuments.proposals, open ? { companyId, customerId: profile.id } : "skip");
+  return (
+    <section aria-label="Prices visits were booked at" className={cn("rounded-3xl p-4 @2xl/main:px-6", WHITE)}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn("flex min-h-10 w-full items-center justify-between gap-3 text-left text-base font-semibold tracking-[-0.02em] text-strong", FOCUS)}>
+        What each visit was booked at
+        <ChevronDown aria-hidden className={cn("size-4 text-brand-300 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+      </button>
+      {!open ? null : data === undefined ? (
+        <Skeleton className="mt-3 h-24 rounded-2xl" />
+      ) : data.quotes.length ? (
+        <ul className="mt-2 divide-y divide-[rgb(33_26_53/.08)] text-sm dark:divide-white/10">
+          {data.quotes.map((q) => (
+            <li key={q.jobId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
+              <span className="min-w-0 text-strong">
+                {when(q.startsAt, timezone)}
+                <span className="block text-muted-foreground">
+                  {q.service}, {q.property}
+                </span>
+              </span>
+              <span className="text-right">
+                <span className="block font-semibold text-strong tabular-nums">{q.totalCents !== null ? usd(q.totalCents) : "No price"}</span>
+                <span className="block text-muted-foreground">
+                  {q.source ? PRICED[q.source] : ""}
+                  {q.version ? `, version ${q.version}` : ""}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={cn(plainText, "mt-1")}>No visit has a price yet.</p>
+      )}
+    </section>
+  );
+}
 
 export function DocumentsTab({ profile }: { profile: Profile }) {
   const { companyId } = useCompany();

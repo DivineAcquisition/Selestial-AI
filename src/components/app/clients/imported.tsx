@@ -12,7 +12,7 @@ import { HistoryIcon, Lock } from "@/components/icons";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Card } from "./bits";
+import { DIVIDE, Named, Small } from "./look";
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -23,12 +23,12 @@ export function ImportedHistory({ customerId }: { customerId: string }) {
   const rows = useQuery(api.migration.clientHistory, { companyId, customerId: customerId as Id<"customers"> });
   if (!rows?.length) return null;
   return (
-    <Card title={`From ${SOURCES[rows[0].source] ?? "your old system"}`}>
-      <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <HistoryIcon className="size-3.5" aria-hidden />
-        Past visits brought over in your migration. Read-only: they aren&apos;t jobs, so they&apos;re never paid, invoiced or followed up.
-      </p>
-      <ul className="divide-y divide-border text-sm">
+    <Named title={`From ${SOURCES[rows[0].source] ?? "your old system"}`}>
+      <Small className="flex items-start gap-2">
+        <HistoryIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+        Past visits you brought over, to look at only. They&apos;re never paid, billed or followed up.
+      </Small>
+      <ul className={`${DIVIDE} text-sm`}>
         {rows.map((h) => (
           <li key={h.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
             <span className="text-strong">
@@ -39,7 +39,7 @@ export function ImportedHistory({ customerId }: { customerId: string }) {
           </li>
         ))}
       </ul>
-    </Card>
+    </Named>
   );
 }
 
@@ -48,12 +48,12 @@ export function OpeningBalances({ customerId }: { customerId: string }) {
   const data = useQuery(api.migration.clientBalances, { companyId, customerId: customerId as Id<"customers"> });
   if (!data?.rows.length) return null;
   return (
-    <Card title="Opening balance from your old system">
-      <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Lock className="size-3.5" aria-hidden />
-        For reference only. It isn&apos;t a Selestial invoice: it&apos;s never charged, reminded or added to what this client owes here. Collect it the way you did before, or create an invoice in Revenue.
-      </p>
-      <ul className="divide-y divide-border text-sm">
+    <Named title="Owed in your old system">
+      <Small className="flex items-start gap-2">
+        <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+        To look at only. It&apos;s never charged, reminded or added to what they owe here. Collect it as you did before, or make a bill in Revenue.
+      </Small>
+      <ul className={`${DIVIDE} text-sm`}>
         {data.rows.map((b) => (
           <li key={b.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
             <span className="text-strong">Invoice {b.reference}</span>
@@ -63,6 +63,6 @@ export function OpeningBalances({ customerId }: { customerId: string }) {
         ))}
       </ul>
       <p className="mt-2 text-right text-xs text-muted-foreground">Total in the old system: <span className="font-semibold text-strong">{money(data.totalCents)}</span></p>
-    </Card>
+    </Named>
   );
 }

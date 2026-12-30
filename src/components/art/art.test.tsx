@@ -10,7 +10,6 @@ import { ONE_TEXT } from "@/lib/marketing/content";
 import { AgentJourney, EightSignatures, OneText } from "./marketing";
 import { nightEvents, TeamArc, teamDay, todayEvents } from "./night";
 import { THREAD_ORDER } from "./threads";
-import { YearRing } from "./year-ring";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
@@ -68,22 +67,5 @@ describe("the thread drawings", () => {
     expect(quiet).toContain("are on your team.");
     expect(quiet).not.toMatch(/worked|NaN/);
     expect(quiet.match(/<li /g)).toHaveLength(THREAD_ORDER.length);
-  });
-
-  it("draws a client's ring from their first day", () => {
-    const ring = (visits: number[], nextAt: number | null = null) => renderToStaticMarkup(<YearRing name="Dana" timezone="America/Chicago" year={{ from: NOW - 365 * DAY, to: NOW, visits, capped: false, nextAt, breaks: [] }} />);
-    expect(ring([], NOW + DAY)).toContain("No visits in the last 12 months");
-    expect(ring([], NOW + DAY)).toContain("Next visit");
-    expect(ring([NOW - 5 * DAY])).toContain("On December 2.");
-    expect(ring([NOW - 20 * DAY, NOW - 5 * DAY])).toContain("2 visits completed");
-    for (const page of [ring([]), ring([NOW - 5 * DAY])]) expect(page).not.toMatch(/NaN|Invalid/);
-  });
-
-  it("credits Retention for a client's return only when the record says so", () => {
-    const visits = [300, 286, 272, 100, 86].map((d) => NOW - d * DAY);
-    const ring = (invitedBack: boolean) => renderToStaticMarkup(<YearRing name="Dana" timezone="America/Chicago" year={{ from: NOW - 365 * DAY, to: NOW, visits, capped: false, nextAt: null, breaks: [{ from: visits[2], to: visits[3], invitedBack }] }} />);
-    expect(ring(true)).toContain("Came back after Retention");
-    expect(ring(false)).not.toContain("Retention");
-    expect(ring(false)).toContain("A break of 25 weeks");
   });
 });

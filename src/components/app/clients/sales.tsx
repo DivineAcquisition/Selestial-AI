@@ -8,263 +8,125 @@
 import { useQuery } from "convex/react";
 import Link from "next/link";
 
+import { Choice, FOCUS, IconTile } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
-import { ArrowUpRight } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/components/app/use-now";
+import { BriefcaseBusiness, CalendarIcon, FilesIcon, FileText, RepeatIcon, type LucideIcon } from "@/components/icons";
+import { shortDay, usd } from "@/lib/app/agreement-words";
+import { dayKey, plural, visitWhen } from "@/lib/app/client-words";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { Card, day, money, when } from "./bits";
+import { day } from "./bits";
+import { DIVIDE, H2, linkText, Named, Small } from "./look";
 import { OpenDetail } from "./parts";
 import type { Profile } from "./profile";
 
-type Sales = NonNullable<ReturnType<typeof useQuery<typeof api.clientSales.forClient>>>;
+export type Sales = NonNullable<ReturnType<typeof useQuery<typeof api.clientSales.forClient>>>;
 
-const TONE: Record<string, "success" | "warning" | "error" | "outline" | "info"> = {
-  won: "success",
-  lost: "outline",
-  accepted: "success",
-  confirmed: "success",
-  active: "success",
-  sent: "info",
-  requested: "warning",
-  awaiting: "warning",
-  changes_requested: "warning",
-  paused: "warning",
-  pending: "info",
-  declined: "error",
-  expired: "outline",
-  cancelled: "outline",
-  ended: "outline",
-};
-
-export function useClientSales(profile: Profile) {
+export function useClientSales(profile: Profile, wanted = true) {
   const { companyId } = useCompany();
-  return useQuery(api.clientSales.forClient, { companyId, customerId: profile.id });
+  return useQuery(api.clientSales.forClient, wanted ? { companyId, customerId: profile.id } : "skip");
 }
 
-function Open({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
-  return (
-    <Link href={href} className={cn("inline-flex items-center gap-1 font-medium text-strong underline-offset-4 hover:underline", className)}>
-      {children}
-    </Link>
-  );
-}
-
-/** Sales recurring plans, beside the Clients plans. Changed in Sales. */
+/** Plans Sales made, beside the ones made here. Paused, skipped and changed in Sales. */
 export function SalesPlans({ sales }: { sales: Sales }) {
+  const { timezone } = useCompany();
+  const now = useNow();
   if (!sales.plans.length) return null;
+  const today = now ? dayKey(now, timezone) : "";
+  const on = (value: string) => shortDay(value, today);
   return (
-    <section aria-label="Plans from Sales" className="grid gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-strong">From Sales</h3>
-        <p className="text-xs text-muted-foreground">Made by a Sales booking or proposal. Paused, skipped and changed in Sales.</p>
-      </div>
+    <section aria-label="Plans from Sales" className="grid gap-2.5">
+      <H2>Made in Sales</H2>
       {sales.plans.map((plan) => (
-        <article key={plan.id} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2">
-                <Open href={plan.href}>
-                  {plan.service} <ArrowUpRight className="size-3.5" aria-hidden />
-                </Open>
-                <Badge variant={TONE[plan.status] ?? "outline"} size="sm">
-                  {plan.statusWords}
-                </Badge>
-                {plan.pendingChange ? (
-                  <Badge variant="warning" size="sm">
-                    Change waiting for the Owner
-                  </Badge>
-                ) : null}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {plan.property}
-                {plan.cadence ? ` · ${plan.cadence}` : ""}
-              </p>
-            </div>
-            <p className="text-sm text-strong">{plan.visitCents !== null ? `${money(plan.visitCents)} a visit` : "No price yet"}</p>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Starts {plan.startDate}
-            {plan.bookedThrough ? ` · visits made through ${plan.bookedThrough}` : ""}
-            {plan.pause ? ` · paused from ${plan.pause.from}${plan.pause.until ? ` until ${plan.pause.until}` : ""}` : ""}
-            {plan.endDate ? ` · last date ${plan.endDate}` : ""} · {plan.billing}
-          </p>
-        </article>
+        <Choice
+          key={plan.id}
+          icon={RepeatIcon}
+          href={plan.href}
+          title={`${[plan.service, plan.cadence?.toLowerCase()].filter(Boolean).join(", ")}${plan.visitCents !== null ? `, ${usd(plan.visitCents)} a visit` : ""}`}
+          detail={
+            <>
+              <span className="block">
+                {plan.property}. {plan.statusWords}
+                {plan.pendingChange ? ". A change is waiting for the Owner" : ""}
+              </span>
+              <span className="block">
+                {[`Starts ${on(plan.startDate)}`, plan.bookedThrough ? `booked through ${on(plan.bookedThrough)}` : null, plan.pause ? `paused from ${on(plan.pause.from)}${plan.pause.until ? ` until ${on(plan.pause.until)}` : ""}` : null, plan.endDate ? `last day ${on(plan.endDate)}` : null].filter(Boolean).join(", ")}. {plan.billing}.
+              </span>
+            </>
+          }
+        />
       ))}
-      <p className="text-xs text-muted-foreground">Their visits are in Upcoming and History like any other, staffed by Dispatch.</p>
+      <Small>Pause, skip or change these in Sales.</Small>
     </section>
   );
 }
 
-/** Deals, quotes, proposals and bookings from Sales, for Quotes &amp; Proposals. */
+const LOST = new Set(["declined"]);
+type Tidy = { key: string; icon: LucideIcon; title: string; says: string; detail: string; note?: string | null; href: string; bad?: boolean; jobId?: string | null };
+/** Everything Sales has for this client, newest kind first, each opening its own page there. */
+export function salesRows(sales: Sales, now: number, timezone: string): Tidy[] {
+  const when = (at: number) => (now ? visitWhen(at, now, timezone) : "");
+  return [
+    ...sales.quotes.map((q): Tidy => ({ key: q.id, icon: FileText, title: `Quote, ${usd(q.visitCents)}${q.kind === "recurring" ? ` a visit${q.cadence ? `, ${q.cadence.toLowerCase()}` : ""}` : ""}`, says: q.statusWords, detail: `${q.property}${q.firstCents !== null ? `. First visit ${usd(q.firstCents)}` : ""}. Saved ${day(q.createdAt, timezone)}`, href: q.href, bad: LOST.has(q.status) })),
+    ...sales.proposals.map((p): Tidy => ({ key: p.id, icon: FilesIcon, title: p.title, says: p.statusWords, detail: [`Version ${p.latestVersion}`, p.sentVersion ? `version ${p.sentVersion} sent` : "not sent", p.viewCount ? `opened ${plural(p.viewCount, "time")}` : null, p.expiresAt ? `ends ${day(p.expiresAt, timezone)}` : null].filter(Boolean).join(", "), note: p.next, href: p.href, bad: LOST.has(p.status) })),
+    ...sales.bookings.map((b): Tidy => ({ key: b.id, icon: CalendarIcon, title: `${b.kind === "recurring" ? "Repeating booking" : "Booking"}, ${when(b.startsAt)}`, says: b.statusWords, detail: `${b.property}, ${usd(b.priceCents)}. ${b.payment}. ${b.agreement}. ${b.schedule}`, note: b.problem, href: b.href, jobId: b.jobId })),
+    ...sales.deals.map((d): Tidy => ({
+      key: d.id,
+      icon: BriefcaseBusiness,
+      title: d.title,
+      says: d.milestoneWords ?? d.stageWords,
+      detail: [d.owner ?? "Nobody has it yet", d.estimateCents !== null ? `about ${usd(d.estimateCents)}` : null, d.followUps === "paused" ? "follow-ups paused" : null].filter(Boolean).join(", "),
+      note: d.open && d.nextAction ? `${d.nextAction}${d.nextActionAt ? `. ${d.overdue ? "Was due" : "Due"} ${when(d.nextActionAt)}` : ""}` : d.open ? null : d.closedReason,
+      href: d.href,
+    })),
+  ];
+}
+
+/** Quotes, proposals, bookings and deals from Sales, in with the client's papers. */
 export function SalesWork({ sales }: { sales: Sales }) {
   const { timezone } = useCompany();
-  const empty = !sales.deals.length && !sales.quotes.length && !sales.proposals.length && !sales.bookings.length;
+  const now = useNow();
+  const rows = salesRows(sales, now, timezone);
   return (
-    <Card
-      title="In Sales"
+    <Named
+      title="Quotes and Sales"
       action={
-        <span className="flex flex-wrap gap-3">
-          <Link href={sales.newBooking} className="text-sm font-medium text-brand-300 underline-offset-4 hover:underline">
+        <span className="flex flex-wrap gap-x-4">
+          <Link href={sales.newBooking} className={cn(linkText, "inline-flex items-center")}>
             New booking
           </Link>
-          <Link href={sales.newProposal} className="text-sm font-medium text-brand-300 underline-offset-4 hover:underline">
+          <Link href={sales.newProposal} className={cn(linkText, "inline-flex items-center")}>
             New proposal
           </Link>
         </span>
       }
     >
-      {empty ? <p className="text-sm text-muted-foreground">No deals, quotes, proposals or bookings in Sales for this client yet.</p> : null}
-      <div className="grid gap-5">
-        {sales.deals.length ? (
-          <Group title="Deals in the pipeline">
-            {sales.deals.map((d) => (
-              <Row key={d.id}>
-                <div className="min-w-0">
-                  <Open href={d.href}>{d.title}</Open>
-                  <p className="text-xs text-muted-foreground">
-                    {d.milestoneWords ?? d.stageWords}
-                    {d.owner ? ` · ${d.owner}` : " · nobody responsible yet"}
-                    {d.estimateCents !== null ? ` · about ${money(d.estimateCents)}` : ""}
-                  </p>
-                  {d.open && d.nextAction ? (
-                    <p className={cn("text-xs", d.overdue ? "font-medium text-warning-foreground" : "text-muted-foreground")}>
-                      Next: {d.nextAction}
-                      {d.nextActionAt ? ` · ${d.overdue ? "was due" : "due"} ${when(d.nextActionAt, timezone)}` : ""}
-                      {d.followUps === "paused" ? " · follow-ups paused" : ""}
-                    </p>
-                  ) : null}
-                  {!d.open && d.closedReason ? <p className="text-xs text-muted-foreground">{d.closedReason}</p> : null}
-                </div>
-                <Badge variant={TONE[d.stage] ?? "outline"} size="sm">
-                  {d.stageWords}
-                </Badge>
-              </Row>
-            ))}
-          </Group>
-        ) : null}
-        {sales.proposals.length ? (
-          <Group title="Proposals">
-            {sales.proposals.map((p) => (
-              <Row key={p.id}>
-                <div className="min-w-0">
-                  <Open href={p.href}>{p.title}</Open>
-                  <p className="text-xs text-muted-foreground">
-                    Version {p.latestVersion}
-                    {p.sentVersion ? ` · version ${p.sentVersion} sent` : " · not sent"}
-                    {p.viewCount ? ` · opened ${p.viewCount} ${p.viewCount === 1 ? "time" : "times"}` : ""}
-                    {p.expiresAt ? ` · expires ${day(p.expiresAt, timezone)}` : ""}
-                  </p>
-                  {p.next ? <p className="text-xs text-strong">{p.next}</p> : null}
-                </div>
-                <Badge variant={TONE[p.status] ?? "outline"} size="sm">
-                  {p.statusWords}
-                </Badge>
-              </Row>
-            ))}
-          </Group>
-        ) : null}
-        {sales.bookings.length ? (
-          <Group title="Bookings">
-            {sales.bookings.map((b) => (
-              <Row key={b.id}>
-                <div className="min-w-0">
-                  <Open href={b.href}>
-                    {b.kind === "recurring" ? "Recurring booking" : "One-time booking"} · {when(b.startsAt, timezone)}
-                  </Open>
-                  <p className="text-xs text-muted-foreground">
-                    {b.property} · {money(b.priceCents)} · {b.payment} · {b.agreement} · {b.schedule}
-                  </p>
-                  {b.problem ? <p className="text-xs text-warning-foreground">{b.problem}</p> : null}
-                  {b.jobId ? (
-                    <OpenDetail kind="job" id={b.jobId} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
-                      Open the visit
-                    </OpenDetail>
-                  ) : null}
-                </div>
-                <Badge variant={TONE[b.status] ?? "outline"} size="sm">
-                  {b.statusWords}
-                </Badge>
-              </Row>
-            ))}
-          </Group>
-        ) : null}
-        {sales.quotes.length ? (
-          <Group title="Quotes">
-            {sales.quotes.map((q) => (
-              <Row key={q.id}>
-                <div className="min-w-0">
-                  <Open href={q.href}>
-                    {money(q.visitCents)} {q.kind === "recurring" ? `a visit${q.cadence ? `, ${q.cadence.toLowerCase()}` : ""}` : "one time"}
-                  </Open>
-                  <p className="text-xs text-muted-foreground">
-                    {q.property}
-                    {q.firstCents !== null ? ` · first visit ${money(q.firstCents)}` : ""} · saved {day(q.createdAt, timezone)}
-                  </p>
-                </div>
-                <Badge variant={TONE[q.status] ?? "outline"} size="sm">
-                  {q.statusWords}
-                </Badge>
-              </Row>
-            ))}
-          </Group>
-        ) : null}
-      </div>
-    </Card>
-  );
-}
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{title}</h3>
-      <ul className="grid gap-2">{children}</ul>
-    </section>
-  );
-}
-
-function Row({ children }: { children: React.ReactNode }) {
-  return <li className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-sm">{children}</li>;
-}
-
-/** The open deal, if any, on the Overview. */
-export function SalesCard({ profile }: { profile: Profile }) {
-  const sales = useClientSales(profile);
-  const { timezone } = useCompany();
-  if (sales === undefined) return <Skeleton className="h-24 rounded-2xl" />;
-  const open = sales.deals.filter((d) => d.open);
-  const waiting = sales.proposals.filter((p) => p.status === "sent" || p.status === "changes_requested");
-  const pending = sales.bookings.filter((b) => b.status === "requested" || b.status === "awaiting");
-  if (!open.length && !waiting.length && !pending.length) return null;
-  return (
-    <Card title="Sales">
-      <ul className="grid gap-2 text-sm">
-        {open.slice(0, 3).map((d) => (
-          <li key={d.id}>
-            <Open href={d.href}>{d.title}</Open>
-            <p className="text-xs text-muted-foreground">
-              {d.milestoneWords ?? d.stageWords}
-              {d.nextActionAt ? ` · next ${d.overdue ? "was due" : "due"} ${when(d.nextActionAt, timezone)}` : ""}
-            </p>
-          </li>
-        ))}
-        {waiting.slice(0, 2).map((p) => (
-          <li key={p.id}>
-            <Open href={p.href}>{p.title}</Open>
-            <p className="text-xs text-muted-foreground">Proposal {p.statusWords.toLowerCase()}</p>
-          </li>
-        ))}
-        {pending.slice(0, 2).map((b) => (
-          <li key={b.id}>
-            <Open href={b.href}>Booking for {day(b.startsAt, timezone)}</Open>
-            <p className="text-xs text-muted-foreground">
-              {b.statusWords} · {b.payment} · {b.agreement}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </Card>
+      {rows.length ? (
+        <ul className={DIVIDE}>
+          {rows.map((row) => (
+            <li key={row.key} className="flex flex-wrap items-center gap-3.5 py-3 first:pt-0 last:pb-0">
+              <IconTile icon={row.icon} />
+              <div className="min-w-0 flex-1 basis-48">
+                <Link href={row.href} className={cn("text-[0.95rem] font-semibold tracking-[-0.015em] text-strong underline-offset-4 hover:underline", FOCUS)}>
+                  {row.title}
+                </Link>
+                <Small className="leading-snug">{row.detail}</Small>
+                {row.note ? <p className="mt-0.5 text-sm font-medium text-strong">{row.note}</p> : null}
+                {row.jobId ? (
+                  <OpenDetail kind="job" id={row.jobId} className={linkText}>
+                    Open the visit
+                  </OpenDetail>
+                ) : null}
+              </div>
+              <span className={cn("text-sm font-medium", row.bad ? "text-destructive-foreground" : "text-muted-foreground")}>{row.says}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Small>Nothing in Sales for them yet.</Small>
+      )}
+    </Named>
   );
 }

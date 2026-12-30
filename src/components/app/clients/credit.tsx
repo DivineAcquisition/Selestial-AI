@@ -8,17 +8,28 @@ import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { useNow } from "@/components/app/use-now";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { CentsField, StoredNumberField } from "@/components/ui/fields";
 
+import { shortDay, usd } from "@/lib/app/agreement-words";
+import { dayKey } from "@/lib/app/client-words";
+
 import { api } from "../../../../convex/_generated/api";
-import { Card, money } from "./bits";
+import { DIVIDE, Named, Small } from "./look";
 import type { Profile } from "./profile";
 
-export function CreditCard({ profile }: { profile: Profile }) {
+export function useCredit(profile: Profile) {
   const { companyId } = useCompany();
-  const credit = useQuery(api.clientBilling.credit, { companyId, customerId: profile.id });
+  return useQuery(api.clientBilling.credit, { companyId, customerId: profile.id });
+}
+
+export function CreditCard({ profile }: { profile: Profile }) {
+  const { companyId, timezone } = useCompany();
+  const now = useNow();
+  const on = (value: string) => shortDay(value, now ? dayKey(now, timezone) : "");
+  const credit = useCredit(profile);
   const give = useMutation(api.clientBilling.addCredit);
   const withdraw = useMutation(api.clientBilling.withdrawCredit);
   const { busy, error, run } = useRun();
@@ -26,20 +37,18 @@ export function CreditCard({ profile }: { profile: Profile }) {
   const [form, setForm] = useState({ cents: 0, reason: "", days: 0 });
   if (!credit) return null;
   return (
-    <Card
+    <Named
       title="Credit"
       action={
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={buttonVariants({ variant: "outline", size: "xs" })}>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={buttonVariants({ variant: "secondary", size: "sm" })}>
           {open ? "Close" : "Give credit"}
         </button>
       }
     >
-      <p className="text-sm text-strong">
-        <span className="font-heading text-lg tabular-nums">{money(credit.availableCents)}</span> to use on an online booking
-      </p>
+      <Small>{credit.availableCents ? `${usd(credit.availableCents)} to use on an online booking.` : "None to use. What you give comes off their next online booking."}</Small>
       {open ? (
         <form
-          className="mt-3 grid gap-3 rounded-xl border border-border bg-muted/20 p-3"
+          className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
@@ -60,23 +69,23 @@ export function CreditCard({ profile }: { profile: Profile }) {
           </Field>
           <FormError message={error} />
           <button type="submit" disabled={busy || form.cents <= 0 || !form.reason.trim()} className={buttonVariants({ variant: "primary", size: "sm" })}>
-            {busy ? "Saving…" : `Give ${money(form.cents)}`}
+            {busy ? "Saving…" : `Give ${usd(form.cents)}`}
           </button>
         </form>
       ) : null}
       {credit.rows.length ? (
-        <ul className="mt-3 divide-y divide-border text-sm">
+        <ul className={`${DIVIDE} text-sm`}>
           {credit.rows.map((row) => (
             <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
               <span className="min-w-0 text-strong [overflow-wrap:anywhere]">
-                {money(row.cents)} · {row.reason}
+                {usd(row.cents)}, {row.reason}
                 <span className="block text-xs text-muted-foreground">
-                  {[`given ${row.givenOn}`, row.usedCents ? `${money(row.usedCents)} used` : null, row.heldCents ? `${money(row.heldCents)} held for a booking` : null, row.state === "withdrawn" ? "withdrawn" : row.expiresOn ? `${row.state === "expired" ? "ended" : "ends"} ${row.expiresOn}` : null].filter(Boolean).join(" · ")}
+                  {[`given ${on(row.givenOn)}`, row.usedCents ? `${usd(row.usedCents)} used` : null, row.heldCents ? `${usd(row.heldCents)} held for a booking` : null, row.state === "withdrawn" ? "taken back" : row.expiresOn ? `${row.state === "expired" ? "ended" : "ends"} ${on(row.expiresOn)}` : null].filter(Boolean).join(", ")}
                 </span>
               </span>
               {row.state === "open" && row.leftCents > 0 ? (
                 <button type="button" disabled={busy} onClick={() => void run(() => withdraw({ companyId, creditId: row.id }))} className={buttonVariants({ variant: "ghost", size: "xs" })}>
-                  Withdraw {money(row.leftCents)}
+                  Take back {usd(row.leftCents)}
                 </button>
               ) : null}
             </li>
@@ -84,7 +93,7 @@ export function CreditCard({ profile }: { profile: Profile }) {
         </ul>
       ) : null}
       {!open ? <FormError message={error} /> : null}
-      <p className="mt-2 text-xs text-muted-foreground">Clients see it only after typing back a code sent to the email on their record.</p>
-    </Card>
+      <Small>They see it only after typing back a code sent to their email.</Small>
+    </Named>
   );
 }
