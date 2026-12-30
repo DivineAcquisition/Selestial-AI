@@ -541,8 +541,8 @@ export function createPaymentIntent(input: {
     {
       amount: input.amountCents,
       currency: "usd",
-      automatic_payment_methods: { enabled: true },
-      ...(input.saveTo ? { customer: input.saveTo, setup_future_usage: "off_session" } : {}),
+      // What is saved is held or charged later as a card, so only a card is taken then. A bank's loan or a wallet's balance can't be.
+      ...(input.saveTo ? { payment_method_types: ["card"], customer: input.saveTo, setup_future_usage: "off_session" } : { automatic_payment_methods: { enabled: true } }),
       description: input.description,
       receipt_email: input.receiptEmail,
       metadata: { selestial_payment: input.paymentId, selestial_invoice: input.invoiceId, selestial_company: input.companyId },
