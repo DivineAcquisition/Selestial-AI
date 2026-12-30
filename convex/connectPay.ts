@@ -643,13 +643,18 @@ export const step = internalAction({
     // Its key was taken away or can't be opened. Nothing is asked of any other account.
     if (!at) return say(UNKNOWN);
     const { via } = at;
+    // Stripe refusing the company's own key is an answer, not a missing one: its Owner is told what to do, and the run waits for that.
+    const keyless = async (error: unknown): Promise<null> => {
+      if (work.own) await ctx.runMutation(internal.ownStripe.keyFailed, { companyId: t.company as Id<"companies">, account: at.account!, code: codeOf(error) });
+      return null;
+    };
     if (work.do === "start" && work.own) {
       const askedAt = Date.now();
-      const [payees, availableCents] = await Promise.all([askPayees(t.company as Id<"companies">, work.payees, via), stripe.ownAvailable(via!).catch(() => null)]);
+      const [payees, availableCents] = await Promise.all([askPayees(t.company as Id<"companies">, work.payees, via), stripe.ownAvailable(via!).catch(keyless)]);
       return void (await ctx.runMutation(internal.connectPay.authorizeOwn, { batchId, token, payees, availableCents, askedAt }));
     }
     if (work.do === "watch") {
-      const there = await stripe.findPaid(t.run, work.paid, via).catch(() => null);
+      const there = await stripe.findPaid(t.run, work.paid, via).catch(keyless);
       return say(there ? { kind: "watched", reversed: work.paid.filter((p) => (there.get(p.key)?.reversedCents ?? 0) >= p.cents).map((p) => p.paymentId) } : UNKNOWN);
     }
     if (work.do === "start") {
@@ -683,13 +688,18 @@ export const step = internalAction({
     const { pay } = work;
     if (!work.again) {
       if (charge.state !== "cleared") return say({ kind: "charge", charge, reversed: [] });
-      const payee = await stripe.readPayee({ company: pay.company, cleaner: pay.cleanerId, account: pay.account }, via).catch(() => null);
+      const payee = await stripe.readPayee({ company: pay.company, cleaner: pay.cleanerId, account: pay.account }, via).catch(keyless);
       if (!payee) return say(UNKNOWN);
       if (!payee.ok) return say({ kind: "not_paid", paymentId: pay.paymentId, code: payee.code });
       if (!(await ctx.runMutation(internal.connectPay.authorizePay, { batchId, token, paymentId: pay.paymentId }))) return say(UNKNOWN);
     }
     const answer = await once({ find: async () => (await stripe.findPaid(t.run, [pay], via)).get(pay.key) ?? null, ask: () => stripe.payFrom(pay, via), first: !work.again, may: work.ask && charge.state === "cleared", giveUp: work.giveUp || charge.state === "bounced" });
-    return say(!answer ? UNKNOWN : "made" in answer ? { kind: "paid", paymentId: pay.paymentId, ref: answer.made.ref } : { kind: "not_paid", paymentId: pay.paymentId, code: work.own && answer.refused === "balance_insufficient" ? "own_ran_out" : work.own && answer.refused.startsWith("key_") ? answer.refused : "payout_refused" });
+    // The key may not pay, and that isn't about this one person: the run waits for the Owner, and leaves nobody out.
+    if (work.own && answer && "refused" in answer && answer.refused.startsWith("key_")) {
+      await keyless(new AchError("refused", "The key was refused", answer.refused));
+      return say(UNKNOWN);
+    }
+    return say(!answer ? UNKNOWN : "made" in answer ? { kind: "paid", paymentId: pay.paymentId, ref: answer.made.ref } : { kind: "not_paid", paymentId: pay.paymentId, code: work.own && answer.refused === "balance_insufficient" ? "own_ran_out" : "payout_refused" });
   },
 });
 

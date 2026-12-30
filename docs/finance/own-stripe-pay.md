@@ -39,6 +39,7 @@ The owner chose this on December 30, 2026: "build it the way BookingKoala does".
 | What | What to do |
 | --- | --- |
 | The Owner sees what to do in Stripe | Their key, or Connect, needs them. Selestial can't fix it. They press **Check again** when it's done |
+| Their key stopped working around a run | A run about to begin stops and says so. One part way waits, and goes on by itself once they paste a new key of the same account. If that takes more than 20 hours, a payment that was already asked for and never made is owed again instead |
 | "A contractor pay run isn't moving" | See that `COMPANY_STRIPE_PAY_SEND` is still set. Otherwise the company's key was removed or changed: the Owner connects the same account again, and the run carries on |
 | Stop everything | Unset `COMPANY_STRIPE_PAY_SEND`. A payment already asked for is followed to its end |
 

@@ -34,6 +34,13 @@ async function payingFrom(ctx: MutationCtx, companyId: Id<"companies">): Promise
   const rows = await ctx.db.query("payReleaseBatches").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "submitted").gte("scheduledFor", Date.now() - 40 * 24 * HOUR)).collect();
   return rows.filter((b) => b.collection?.own && b.collection.state === "paying").map((b) => b._id);
 }
+/** Whether a run over Selestial's account (the older way) still has this company's money or waits to ask for it. */
+async function collecting(ctx: MutationCtx, companyId: Id<"companies">): Promise<boolean> {
+  for (const status of ["scheduled", "submitted"] as const)
+    for (const b of await ctx.db.query("payReleaseBatches").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status).gte("scheduledFor", Date.now() - 60 * 24 * HOUR)).collect())
+      if (b.collection && !b.collection.own && b.collection.state !== "done" && b.collection.state !== "failed") return true;
+  return false;
+}
 /** Whether a run is approved or going out: its contractors' payout accounts are in the account it was approved with. */
 async function running(ctx: MutationCtx, companyId: Id<"companies">): Promise<boolean> {
   const next = await ctx.db.query("payReleaseBatches").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "scheduled")).collect();
@@ -61,6 +68,8 @@ export const saveKey = ownerMutation({
     if (others.some((r) => r.companyId !== ctx.companyId)) throw userError("That Stripe account is already used by another company here. Each company needs its own.");
     const row = await ownRow(ctx, ctx.companyId);
     if (row && row.account !== account && (await running(ctx, ctx.companyId))) throw userError("A pay run from your current Stripe account isn't finished. Change accounts once it is.");
+    // Its contractors' payout accounts are still needed where that money is.
+    if (await collecting(ctx, ctx.companyId)) throw userError("A pay run that charged your bank isn't finished. Connect your Stripe account once it is.");
     const sealedKey = await seal(key, sealedTo(ctx.companyId, account));
     if (!sealedKey) throw userError("Selestial can't store keys safely on this backend yet, so nothing was saved.");
     const now = Date.now();

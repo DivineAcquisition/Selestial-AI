@@ -290,6 +290,47 @@ describe("when something goes wrong on the way", () => {
   });
 });
 
+describe("a key that stops working around a run", () => {
+  const rolled = { on: "*", status: 401, message: "Expired API Key provided" };
+
+  it("stops a run about to begin with the reason, tells the Owner it's their key, and pays nobody", async () => {
+    const s = await ownCompany();
+    const at = Date.now() + DAY;
+    await s.approve({ at });
+    s.stripe.world.unready = rolled;
+    await s.at(at + 10 * MIN);
+    expect((await s.runs())[0].run).toMatchObject({ stage: "failed", words: expect.stringContaining("Stripe doesn't accept your key"), next: expect.stringContaining("Make a new restricted key") });
+    expect([paidOut(s), await owed(s)]).toEqual([[], [35000, 23000]]);
+    expect((await s.notices()).map((n) => n.headline)).toEqual(["Your Stripe account needs you", "A pay run didn't send"]);
+  });
+
+  it.each([["rolled", rolled], ["no longer allowed", { on: "*", status: 403, message: "The provided key does not have the required permissions" }]])("pauses a run part way when the key is %s, tells the Owner once, and pays the rest after a new key", async (_, unready) => {
+    const s = await ownCompany();
+    s.stripe.world.before = ({ method, path }) => { if (method === "POST" && path === "transfers") s.stripe.world.before = ({ method: m }) => { if (m === "GET" && s.stripe.world.transfers.size === 1) s.stripe.world.unready = unready; }; };
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await later(s.t, 6 * HOUR, HOUR);
+    expect([paidOut(s).length, await state(s, batchId)]).toEqual([1, "paying"]);
+    expect((await s.notices()).map((n) => n.headline)).toEqual(["Your Stripe account needs you"]);
+    s.stripe.world.before = null; s.stripe.world.unready = null;
+    await s.connect(OWN_KEY.replace("Zz9Q", "Nw7K"));
+    await later(s.t, 5 * MIN, MIN);
+    expect([paidOut(s).map((p) => p.cents), await state(s, batchId)]).toEqual([[35000, 23000], "done"]);
+  });
+
+  it("leaves nobody out when the key may read but not pay: everyone is paid once it may", async () => {
+    const s = await ownCompany();
+    s.stripe.world.unready = { on: "POST transfers", status: 403, message: "The provided key does not have the required permissions" };
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    expect([paidOut(s), await state(s, batchId), (await s.setup()).bank]).toMatchObject([[], "paying", { ok: false, code: "key_permissions" }]);
+    s.stripe.world.unready = null;
+    await s.check();
+    await later(s.t, 5 * MIN, MIN);
+    expect([paidOut(s).map((p) => p.cents), await owed(s), await state(s, batchId)]).toEqual([[35000, 23000], [0, 0], "done"]);
+  });
+});
+
 describe("a key saved while Stripe is down", () => {
   it("puts itself right for a run already going, without the Owner", async () => {
     const s = await ownCompany();
@@ -332,14 +373,18 @@ describe("beside the way over Selestial's account", () => {
     const s = await connectCompany();
     const { batchId } = await s.approve();
     await runDue(s.t);
-    vi.stubEnv("COMPANY_STRIPE_PAY", s.companyId); vi.stubEnv("COMPANY_STRIPE_PAY_SEND", "test");
+    vi.stubEnv("COMPANY_STRIPE_PAY", s.companyId); vi.stubEnv("COMPANY_STRIPE_PAY_SEND", "test"); vi.stubEnv("MAILBOX_TOKEN_KEY", btoa("0123456789abcdef0123456789abcdef"));
     await s.clearAndWait(batchId);
+    // Their payout accounts are still needed where the money is, so its own account waits.
+    expect(await refused(s.as.mutation(api.ownStripe.saveKey, { companyId: s.companyId, key: OWN_KEY }))).toContain("isn't finished");
     await s.finish(batchId);
     expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
     expect(paidOut(s).every((p) => p.from !== null)).toBe(true);
+    expect(await refused(s.as.mutation(api.ownStripe.saveKey, { companyId: s.companyId, key: OWN_KEY }))).toBeNull();
+    s.stripe.world.unready = { on: "*", status: 500, message: "" };
     // A new one doesn't go that way any more.
     await worked(s.t, s.as, s.companyId, s.ana, 10000); await approveAll(s.as, s.companyId);
-    expect((await s.preview({ who: [s.ana] })).gate).toMatchObject({ ok: false, words: expect.stringContaining("isn't connected") });
+    expect((await s.preview({ who: [s.ana] })).gate).toMatchObject({ ok: false, words: expect.stringContaining("Stripe is being asked") });
   });
 
   it("is never counted as contractors' money in Selestial's balance", async () => {
