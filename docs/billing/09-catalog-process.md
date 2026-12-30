@@ -11,7 +11,7 @@ the app's own plan-to-agent mapping (`convex/lib/billing/catalog.ts`). `autumn.c
 `atmn`.
 
 Every commercial value is approved and in code: plan prices, included credits (Essentials 1,500, Operate 5,000,
-Expand 10,000, Recruiter 650) and the four credit packs. The sandbox may override included credits through the environment
+Expand 7,500, Recruiter 500) and the four credit packs. The sandbox may override included credits through the environment
 (`billing/sandbox.env.example`). A pack's price is never edited in place: a new price is a new plan id.
 
 Retired items that still exist live stay listed: `agent_team_coordinator`, and the `agent_quality` bonus on
@@ -39,14 +39,35 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 To retire a live plan or feature, archive it in Autumn's dashboard after checking that no subscription or invoice
 names it. Then remove it from `catalog.plan.ts`.
 
-## Next run (approved December 13, 2026)
+## Next run (Recruiter $69, decided December 30, 2026)
 
-Catalog `2026-12-13.1` adds the `essentials` plan ($129 a month, 1,500 `selestial_credits`, Sales, Recruiter and Dispatch) and
-the `feature_client_triage` flag on Essentials, Operate and Expand. Nothing is changed or removed. The Owner approved the
-**sandbox** push on December 13; production follows only after a sandbox test checkout of Essentials passes. After production,
-staff move Essentials to `public` in Staff › Subscriptions › Releases (it needs "checkout verified").
+Catalog `2026-12-30.1` changes one live price: `recruiter` from $49 to $69 a month. Its 500 credits, and the $39
+introductory month (`recruiter_intro`), stay as they are. Checkout charges what Autumn holds, so change it once this code
+is live, not before: until both are done, the site and the charge disagree.
+
+1. Merge the code and wait for the production release.
+2. Count the customers on `recruiter` and `recruiter_intro` again. On December 30, 2026 there were none on either, so the
+   plan can be updated in place. If someone is on `recruiter`, Autumn keeps them on their version at $49, and HQ would
+   count them at the list price. Someone on `recruiter_intro` was told "$39, then $49": decide what they pay first.
+3. `plans.update` for `recruiter` only: price 69, its items unchanged. Never a push: the drift check refuses an in-place
+   price edit.
+4. Check: the drift check reports no changes. Then move this section to "Last run".
+
+To undo: set `recruiter` back to $49 the same way, and revert the code.
 
 ## Last run
+
+December 30, 2026, against live Autumn, at the Owner's request: `operate_early_249` created with `plans.create`, the
+early-user price of Operate at $249 a month for new companies. Same group, features and 5,000 credits as `operate_early`,
+which stays at $199 for the three companies in their free trial on it. Every other plan and every customer's plan read the
+same before and after. It had to exist before the code that sells it was released.
+
+The same day, in live Stripe, the seven products Autumn made (Launch, Operate, Operate (early-user), 185 credits, Selestial
+Credits, Messaging funds, Messaging balance) were given descriptions. Autumn doesn't send its own plan descriptions to
+Stripe, so a product it makes later (Recruiter, the $249 plan, other credit packs) needs one added after its first checkout.
+They name no price, but Launch's and Operate's name agents and credits: change them when those change.
+
+### December 28
 
 December 28, 2026, against live Autumn (catalog `2026-12-28.1`), at the Owner's request: `feature_advanced_workflows` added
 to `operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), matching the app, which already gave

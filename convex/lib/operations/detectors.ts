@@ -11,6 +11,7 @@ import { reconcilable } from "./reconcile";
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { maskAddress } from "../cleaners/portal";
+import { earlyCentsOf, isEarlyAutumnPlan, PLANS } from "../billing/catalog";
 import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { setupHealth } from "./setupHealth";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
@@ -664,8 +665,8 @@ const UNMATCHED_PLAN_FAILURE = "stripe.invoice.payment_failed.unmatched";
 const EARLY_SWITCH_DUE = 7 * DAY;
 
 /**
- * An early-user company whose move from $199 to $349 is failing, not yet on Autumn's record a week before
- * month 12 ends, or past month 12 and still on $199. Never silent: the company would otherwise keep paying
+ * An early-user company whose move to the full price is failing, not yet on Autumn's record a week before
+ * month 12 ends, or past month 12 and still on the early-user price. Never silent: the company would otherwise keep paying
  * a price the offer does not give.
  */
 async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Promise<Finding | null> {
@@ -675,12 +676,15 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     .query("billingAccounts")
     .withIndex("by_company_env", (q) => q.eq("companyId", row.companyId).eq("env", row.env))
     .unique();
-  // Ending anyway (cancelled), or no longer on the $199 plan: nothing to move.
-  if (!account || account.autumnPlanId !== "operate_early" || account.subscription.endsAt !== null) return null;
+  // Ending anyway (cancelled), or no longer on an early-user plan: nothing to move.
+  if (!account || !isEarlyAutumnPlan(account.autumnPlanId) || account.subscription.endsAt !== null) return null;
   const late = now > row.offerEndsAt + DAY;
   const due = now > row.offerEndsAt - EARLY_SWITCH_DUE && !row.switchConfirmedAt;
   if (!row.switchProblem && !due && !late) return null;
   const endsOn = new Date(row.offerEndsAt).toISOString().slice(0, 10);
+  // Companies are on two early-user prices: the one this company bought at is the one named.
+  const early = `$${earlyCentsOf(account.autumnPlanId) / 100}`;
+  const full = `$${PLANS.operate.monthlyCents / 100}`;
   return {
     key: `early_offer_switch:${row.companyId}`,
     kind: "early_offer_switch",
@@ -689,8 +693,8 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     provider: "autumn",
     severity: late ? "critical" : "high",
     state: row.switchProblem || late ? "needs_staff" : "recovering",
-    title: late ? "Early-user company is still on $199 after month 12" : "Early-user price is not yet set to move to $349",
-    impact: late ? `The 12 months at $199 ended on ${endsOn}, and Autumn still bills $199. The Owner was told the price would be $349 from that date.` : `The 12 months at $199 end on ${endsOn}. The move to $349 at the end of that billing period is not on Autumn's record yet.`,
+    title: late ? `Early-user company is still on ${early} after month 12` : `Early-user price is not yet set to move to ${full}`,
+    impact: late ? `The 12 months at ${early} ended on ${endsOn}, and Autumn still bills ${early}. The Owner was told the price would be ${full} from that date.` : `The 12 months at ${early} end on ${endsOn}. The move to ${full} at the end of that billing period is not on Autumn's record yet.`,
     nextAction: row.switchProblem ? "Read the problem, then check the customer in Autumn: the plan should show Operate scheduled for the end of the 12th period. The hourly sweep asks again." : "Check that the “early-user offer” job is running, and the customer in Autumn.",
     diagnostics: [row.switchProblem, `attempts ${row.switchAttempts ?? 0}`, row.switchRequestedAt ? `asked ${new Date(row.switchRequestedAt).toISOString()}` : "not asked yet"].filter(Boolean).join(" · "),
     source,

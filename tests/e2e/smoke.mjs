@@ -54,7 +54,7 @@ for (const [where, page] of [["home", home], ["pricing", pricing]]) {
   // The Owner's decision of December 25, 2026: 7 days, on Launch and Operate, and no other length anywhere.
   check(`${where}: no trial but the 7-day one is promised`, !/\b(?!7\b)\d+[- ]days? (free|trial)|fourteen-day trial/i.test(page));
   // The early-user offer, if shown, is stated in full: who, how much, for how long, and the price after.
-  check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$349/.test(page) && /first 25 companies/i.test(page)));
+  check(`${where}: the early-user offer is stated in full`, !page.includes("$249") || (/\$249\s*\/month for your first 12 months, then \$349/.test(page) && /first 25 companies/i.test(page)));
   check(`${where}: the four working agents are named`, ["Sales", "Recruiter", "Dispatch", "Retention"].every((name) => page.includes(name)));
   check(`${where}: Team Coordinator is not sold`, !/Team Coordinator/.test(page));
 }

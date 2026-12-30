@@ -5,12 +5,12 @@
  * changed). The provider request is built from the confirmed intent, so it carries exactly these terms.
  *
  * Before December 12, 2026 the plan card read the trial on its own: a company that could have the early-user price
- * outside the holiday offer was shown "Start your 14-day free trial" while its purchase was the $199 price with no
+ * outside the holiday offer was shown "Start your 14-day free trial" while its purchase was the early-user price with no
  * trial (convex/billing.ts startPlanChange never combined the two). General eligibility (could this company have a
  * trial? the early price?) is kept apart from the offer actually selected.
  *
  * The rules:
- *   - the early-user price ($199 for 12 paid months, then $349) for a first Operate payment while a place is open
+ *   - the early-user price ($249 for 12 paid months, then $349) for a first Operate payment while a place is open
  *     (lib/billing/earlyOffer.ts);
  *   - the card-required 7-day trial for a company that never paid for a full plan and never had one
  *     (lib/billing/trial.ts), the same trial Launch has;
@@ -20,7 +20,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AutumnEnv } from "./autumn";
-import { AUTUMN, EARLY_OFFER, PLANS } from "./catalog";
+import { AUTUMN, EARLY_OFFER, earlyPlanOf, PLANS } from "./catalog";
 import { eligibility, type Eligibility } from "./earlyOffer";
 import { freeTrial, type TrialVerdict } from "./trial";
 
@@ -29,6 +29,8 @@ export type OperateOffer = {
   autumnPlanId: string;
   /** The offer selected for this purchase: "early" for the early-user price, otherwise none. */
   offer: "early" | null;
+  /** The Autumn plan the early-user price is bought on, kept with the purchase. Null without the offer. */
+  offerPlanId: string | null;
   /** Free days before the first charge, or null when the first charge is today. */
   trialDays: number | null;
   /** The promotion it is bought under. Always null since the holiday offer was retired; older purchases carry one. */
@@ -46,14 +48,14 @@ export type OperateOffer = {
 };
 
 /** The terms that decide what is charged and when. Two purchases with the same key charge the same way. */
-export type OfferKey = { offer: "early" | null; trialDays: number | null; promo: string | null };
+export type OfferKey = { offer: "early" | null; offerPlanId: string | null; trialDays: number | null; promo: string | null };
 
-export function offerKey(row: { offer?: string | null; trialDays?: number | null; promo?: string | null }): OfferKey {
-  return { offer: row.offer === "early" ? "early" : null, trialDays: row.trialDays ?? null, promo: row.promo ?? null };
+export function offerKey(row: { offer?: string | null; offerPlanId?: string | null; trialDays?: number | null; promo?: string | null }): OfferKey {
+  return { offer: row.offer === "early" ? "early" : null, offerPlanId: row.offer === "early" ? earlyPlanOf(row) : null, trialDays: row.trialDays ?? null, promo: row.promo ?? null };
 }
 
 export function sameOffer(a: OfferKey, b: OfferKey): boolean {
-  return a.offer === b.offer && a.trialDays === b.trialDays && a.promo === b.promo;
+  return a.offer === b.offer && a.offerPlanId === b.offerPlanId && a.trialDays === b.trialDays && a.promo === b.promo;
 }
 
 /** The Operate purchase this company would make now. */
@@ -68,6 +70,7 @@ export async function operateOffer(ctx: QueryCtx | MutationCtx, input: { company
   return {
     autumnPlanId: takesEarly ? AUTUMN.earlyPlan : AUTUMN.plans.operate,
     offer: takesEarly ? "early" : null,
+    offerPlanId: takesEarly ? AUTUMN.earlyPlan : null,
     trialDays: trial.eligible ? trial.days : null,
     promo: null,
     firstMonthlyCents: takesEarly ? EARLY_OFFER.monthlyCents : regular,
@@ -83,6 +86,7 @@ export function changedOfferWords(before: OfferKey, after: OperateOffer): string
   const parts: string[] = [];
   if (before.offer === "early" && after.offer !== "early") parts.push(`${after.eligibility.early?.reason === "full" ? "the last early-user place was just taken" : "the early-user price is no longer available"}, so the price is ${PLANS.operate.name}'s full $${after.regularMonthlyCents / 100} a month`);
   if (before.offer !== "early" && after.offer === "early") parts.push(`the early-user price is now available: $${after.firstMonthlyCents / 100} a month for ${after.discountMonths} paid months, then $${after.regularMonthlyCents / 100}`);
+  if (before.offer === "early" && after.offer === "early" && before.offerPlanId !== after.offerPlanId) parts.push(`the early-user price is now $${after.firstMonthlyCents / 100} a month for ${after.discountMonths} paid months, then $${after.regularMonthlyCents / 100}`);
   if (before.trialDays !== after.trialDays) parts.push(after.trialDays ? `the free trial is now ${after.trialDays} days` : before.trialDays ? "the free trial is no longer included, so the first payment is today" : "a free trial is now included");
   if (before.promo !== after.promo && !(before.trialDays !== after.trialDays)) parts.push(after.promo ? "the holiday offer now applies" : "the holiday offer has ended");
   const what = parts.length ? parts.join("; ") : "the terms changed";

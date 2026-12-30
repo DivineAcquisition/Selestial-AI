@@ -21,7 +21,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import type { AutumnEnv } from "./lib/billing/autumn";
-import { AUTUMN } from "./lib/billing/catalog";
+import { AUTUMN, isEarlyAutumnPlan } from "./lib/billing/catalog";
 import { planName } from "./lib/subscriptions/names";
 import { offerFor } from "./lib/billing/earlyOffer";
 import { customerHintOfCustomer } from "./lib/billing/lock";
@@ -401,7 +401,7 @@ export const flow = ownerQuery({
         endsAt: account?.subscription.endsAt ?? null,
         pastDue: account?.subscription.pastDue ?? false,
         active: !!account?.plan,
-        earlyEndsAt: early?.state === "claimed" && account?.autumnPlanId === AUTUMN.earlyPlan ? (early.offerEndsAt ?? null) : null,
+        earlyEndsAt: early?.state === "claimed" && isEarlyAutumnPlan(account?.autumnPlanId) ? (early.offerEndsAt ?? null) : null,
       },
       offers: { save10_once: offerView("save10_once"), save15_three: offerView("save15_three") },
       accepted: accepted
@@ -432,7 +432,7 @@ export const status = ownerQuery({
     const left = current ? remaining(current.renewals, now) : [];
     const plan = account?.autumnPlanId ? OFFER_PLANS[account.autumnPlanId] : null;
     const early = await offerFor(ctx, ctx.companyId, state.env);
-    const earlyEndsAt = early?.state === "claimed" && account?.autumnPlanId === AUTUMN.earlyPlan ? (early.offerEndsAt ?? null) : null;
+    const earlyEndsAt = early?.state === "claimed" && isEarlyAutumnPlan(account?.autumnPlanId) ? (early.offerEndsAt ?? null) : null;
     const nextAt = account?.subscription.periodEnd ?? null;
     const discounted = current?.state === "applied" ? left.find((row) => nextAt !== null && Math.abs(row.at - nextAt) <= DAY) : undefined;
     const nextBase = plan && nextAt !== null ? (earlyEndsAt !== null && nextAt >= earlyEndsAt - DAY ? OFFER_PLANS[AUTUMN.plans.operate].cents : plan.cents) : null;

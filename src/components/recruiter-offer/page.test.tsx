@@ -99,16 +99,18 @@ describe("recruiter offer while Recruiter Free is on", () => {
     expect(fullHtml).not.toContain(RECRUITER_FREE_CTA);
     expect(fullHtml).not.toContain("offer%3Dfree");
     expect(fullHtml).toContain("Get My AI Recruiter");
-    expect(fullHtml).toContain("$49");
+    expect(fullHtml).toContain("$69");
   });
 
-  it("leads with free access and does not show the monthly price", () => {
+  it("leads with free access, and states the paid price only in the cost answer", () => {
     const hero = freeHtml.slice(freeHtml.indexOf('id="recruiter-hero"'), freeHtml.indexOf('id="problem"'));
     expect(hero).toContain("Start free.");
-    expect(hero).not.toContain("$49");
+    expect(hero).not.toContain("$69");
     expect(hero).not.toContain("/month");
     expect(freeHtml).toContain(">Free<");
-    expect(freeHtml).not.toContain("$49");
+    // The Owner's answer of December 30, 2026: the paid price is stated here too, after the offer and never as its headline.
+    expect(freeHtml.slice(0, freeHtml.indexOf("What does Recruiter cost"))).not.toContain(RECRUITER_PRICE);
+    expect(freeHtml).toContain(`When you need more credits, paid Recruiter is ${RECRUITER_PRICE} a month.`);
     expect(freeHtml).not.toContain("$39");
     expect(freeHtml).toContain("150 Selestial Credits a month.");
     // A free start needs a card that takes a $1 hold (convex/billingCardCheck.ts): never promised otherwise.

@@ -51,7 +51,7 @@ describe("public pricing", () => {
     const [operate] = PRICING.plans;
     expect(operate.price).toBe("$349");
     // Who, how much, for how long and the price after, all on the card (shown only while the offer is switched on).
-    expect(operate.offer).toEqual({ price: "$199", period: "/month", terms: "for your first 12 months, then $349", note: "For the first 25 companies. While places last." });
+    expect(operate.offer).toEqual({ price: "$249", period: "/month", terms: "for your first 12 months, then $349", note: "For the first 25 companies. While places last." });
     expect(JSON.stringify(PRICING)).not.toMatch(TRIAL);
   });
 });

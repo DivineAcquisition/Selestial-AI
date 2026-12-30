@@ -176,7 +176,7 @@ crons.interval("plan payments: check processing and unconfirmed payments with St
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $349 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});
-crons.interval("Recruiter introductory month: abandoned checkouts and the move to $49", { hours: 1 }, internal.recruiterOffer.sweep, {});
+crons.interval("Recruiter introductory month: abandoned checkouts and the move to $69", { hours: 1 }, internal.recruiterOffer.sweep, {});
 // A partner payout whose answer never came, or whose send was cut off: looked up at Stripe, and sent once if it never was.
 crons.interval("partner payouts: finish the ones left part way", { hours: 1 }, internal.partners.sweepPayouts, {});
 // Founding Partner grants: the one reminder 30 days before the complimentary months end, and ending the plan at the end (no charge).

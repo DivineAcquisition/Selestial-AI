@@ -236,7 +236,7 @@ describe("one set of plan facts", () => {
     for (const [slug, agent] of [["dispatch-agent", "dispatch"], ["recruiter-agent", "recruiter"], ["sales-agent", "sales"], ["cleaner-links", "dispatch"], ["quality-agent", "quality"]] as const) expect(guides.find((guide) => guide.slug === slug)?.plans, slug).toBe(plansWith(agent));
     expect(plansWith("dispatch")).toBe("Launch, Operate and Expand");
     expect(agentsOn("essentials")).toBe("Sales, Recruiter and Dispatch");
-    expect(PLAN_PRICES).toBe("Launch is $149 a month. Operate is $349 a month. Recruiter is $49 a month.");
+    expect(PLAN_PRICES).toBe("Launch is $149 a month. Operate is $349 a month. Recruiter is $69 a month.");
     expect(JSON.stringify(guides)).toContain(PLAN_PRICES);
   });
 });

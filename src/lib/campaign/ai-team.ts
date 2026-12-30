@@ -12,6 +12,8 @@ import type { VideoSource } from "@/lib/demo/video";
 import { agentDisplayName, BONUS_AGENTS, INCLUDED_AGENTS, listNames } from "@/lib/marketing/catalog";
 import type { PlanAgentId } from "@/lib/marketing/content";
 
+import { EARLY_OFFER, PUBLIC_MONTHLY_CENTS } from "../../../convex/lib/billing/publicCatalog";
+
 /** The agents Operate includes, from the billing catalog (convex/lib/billing/catalog.ts), never a hand-kept list. */
 const INCLUDED = listNames(INCLUDED_AGENTS.map(agentDisplayName));
 const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
@@ -346,7 +348,7 @@ export const FAQ = {
     },
     {
       q: "What is included, and what usage costs extra?",
-      a: `The Operate plan is $349 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED}${BONUS ? ` (early users also get ${BONUS})` : ""}, the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
+      a: `The Operate plan is $${PUBLIC_MONTHLY_CENTS.operate / 100} a month ($${EARLY_OFFER.monthlyCents / 100} a month for your first ${EARLY_OFFER.months} months for the first ${EARLY_OFFER.places} companies, while places last). It includes ${INCLUDED}${BONUS ? ` (early users also get ${BONUS})` : ""}, the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
     },
   ],
 } as const;
