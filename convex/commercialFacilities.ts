@@ -17,6 +17,8 @@ import { companyFacts, readinessOf } from "./lib/cleaners/records";
 import { contactsOf } from "./lib/clients/directory";
 import { commercialVerdict } from "./lib/commercial/access";
 import { closureDuring, DEFAULT_ALERT_HOURS, facilityOf, hoursWarning, outsideHours, placeStage, planOfJob, shiftCover, siteTimezone, teamFor, teamPeople, weekMinutes, weekOf, type Facility } from "./lib/commercial/facilities";
+import { buildingHistory } from "./lib/commercial/history";
+import { shiftBrief, shiftStory, waitingOnYes } from "./lib/commercial/shiftStory";
 import { withoutCodes } from "./lib/commercial/walkthrough";
 import { jobAssignments, jobHistory } from "./lib/dispatch/facts";
 import { offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
@@ -74,6 +76,16 @@ async function reviewedAt(ctx: Ctx, job: Doc<"jobs">): Promise<number | null> {
   return review?.decision?.outcome === "approved" ? review.decision.at : null;
 }
 
+/** Cleaners' names, each read once. */
+const cleanerNames = (ctx: Ctx) => {
+  const known = new Map<string, Promise<string>>();
+  return (id: Id<"cleaners">): Promise<string> => {
+    const kept = known.get(id) ?? ctx.db.get(id).then((row) => row?.name ?? "A cleaner");
+    known.set(id, kept);
+    return kept;
+  };
+};
+
 /** Buildings to show: those with a record here, and those under a commercial contract or recurring plan. */
 async function facilityProperties(ctx: Ctx, company: Doc<"companies">) {
   const rows = await ctx.db
@@ -98,16 +110,12 @@ export const board = companyQuery({
     // another time zone is on the evening the crew works it.
     const first = todayIn(ctx.company.timezone, args.asOf);
     const days = Array.from({ length: 7 }, (_, index) => dayString(dayNumber(first)! + index));
-    const names = new Map<string, string>();
-    const nameOfCleaner = async (id: Id<"cleaners">) => {
-      const known = names.get(id) ?? (await ctx.db.get(id))?.name ?? "A cleaner";
-      names.set(id, known);
-      return known;
-    };
-    const rows = [];
-    for (const id of shown) {
+    const nameOfCleaner = cleanerNames(ctx);
+    const yes = await waitingOnYes(ctx, ctx.companyId);
+    // Asked for together: one building after another took seconds for a company with many.
+    const read = async (id: Id<"properties">) => {
       const property = await ctx.db.get(id);
-      if (!property || property.companyId !== ctx.companyId || property.status !== "active") continue;
+      if (!property || property.companyId !== ctx.companyId || property.status !== "active") return null;
       const facility = found.records.get(id) ?? null;
       const timezone = siteTimezone(property, ctx.company);
       const customer = await ctx.db.get(property.customerId);
@@ -118,17 +126,18 @@ export const board = companyQuery({
       let firstShort: number | null = null;
       let alerted = false;
       const week = [];
-      for (const job of shifts) {
-        const assignments = await jobAssignments(ctx, job);
-        const cover = shiftCover(job, assignments);
-        const people = [];
-        for (const row of assignments) {
-          const stage = placeStage(row);
-          if (stage) people.push({ cleanerId: row.cleanerId, name: await nameOfCleaner(row.cleanerId), stage });
-        }
+      const seen = await Promise.all(
+        shifts.map(async (job) => {
+          const assignments = await jobAssignments(ctx, job);
+          const placed = assignments.flatMap((row) => ((stage) => (stage ? [{ row, stage }] : []))(placeStage(row)));
+          const people = await Promise.all(placed.map(async ({ row, stage }) => ({ cleanerId: row.cleanerId, name: await nameOfCleaner(row.cleanerId), stage })));
+          return { job, cover: shiftCover(job, assignments), people, brief: await shiftBrief(ctx, ctx.company, job, assignments, yes, nameOfCleaner, args.asOf) };
+        }),
+      );
+      for (const { job, cover, people, brief } of seen) {
         const date = todayIn(timezone, job.startsAt);
         // A shift that began last night and is still running is shown today.
-        week.push({ jobId: job._id, date: date < first ? first : date, startsAt: job.startsAt, endsAt: job.endsAt, required: cover.required, open: cover.open, offersOut: cover.offersOut, people });
+        week.push({ jobId: job._id, date: date < first ? first : date, startsAt: job.startsAt, endsAt: job.endsAt, required: cover.required, open: cover.open, offersOut: cover.offersOut, people, ...brief });
         if (cover.open === 0) covered += 1;
         else {
           if (cover.offersOut >= cover.open) waiting += 1;
@@ -139,10 +148,11 @@ export const board = companyQuery({
       }
       const team = facility ? await teamPeople(ctx, ctx.companyId, teamFor(facility, null)) : null;
       const supervisor = facility?.supervisorId ? await ctx.db.get(facility.supervisorId) : null;
-      rows.push({
+      return {
         propertyId: property._id,
         customerId: property.customerId,
         name: nameOf(property),
+        address: property.address.line1,
         client: customer?.name ?? "A client",
         city: property.address.city,
         timezone,
@@ -158,8 +168,9 @@ export const board = companyQuery({
         hasTeam: Boolean(facility?.teams.length),
         supervisor: supervisor?.status === "active" ? supervisor.name : null,
         week,
-      });
-    }
+      };
+    };
+    const rows = (await Promise.all(shown.map(read))).filter((row) => row !== null);
     rows.sort((a, b) => (a.firstShort ?? Infinity) - (b.firstShort ?? Infinity) || (a.next?.startsAt ?? Infinity) - (b.next?.startsAt ?? Infinity) || a.name.localeCompare(b.name));
     return { allowed: true as const, rows, more: found.ids.length - shown.length, companyTimezone: ctx.company.timezone, days, canManage: runsBuildings(ctx.role) };
   },
@@ -212,6 +223,8 @@ export const view = companyQuery({
       teams.push({ planId: team.planId ?? null, crewId: team.crewId ?? null, regularIds: team.regularIds, backupIds: team.backupIds, regular: await people(now.regular), backup: await people(now.backup) });
     }
 
+    const yes = await waitingOnYes(ctx, ctx.companyId);
+    const nameOfCleaner = async (id: Id<"cleaners">) => (await cleaner(id))?.name ?? "A cleaner";
     const shifts = [];
     for (const job of await jobsBetween(ctx, property, args.asOf - DAY, args.asOf + AHEAD, 60)) {
       if (job.status === "cancelled") continue;
@@ -235,6 +248,7 @@ export const view = companyQuery({
         endsAt: job.endsAt,
         status: job.status,
         ...shiftCover(job, assignments),
+        ...(await shiftBrief(ctx, ctx.company, job, assignments, yes, nameOfCleaner, args.asOf)),
         crew,
         reviewedAt: await reviewedAt(ctx, job),
         closed: closure?.reason ?? null,
@@ -329,7 +343,38 @@ export const replacements = companyQuery({
       const minutes = mark > 0 ? (await weekMinutes(ctx, ctx.company, row.cleanerId as Id<"cleaners">, job.startsAt, job._id)) + (job.endsAt - job.startsAt) / 60_000 : 0;
       candidates.push({ cleanerId: row.cleanerId as Id<"cleaners">, name: row.name, site: row.siteRole ?? null, reasons: row.reasons.slice(0, 4), /** Pay is the Owner's to see, as everywhere in Dispatch. */ payCents: ctx.role === "owner" && row.pay.ok ? row.pay.payCents : null, hours: hoursWarning(minutes, mark) });
     }
-    return { candidates, unavailable: found.excluded.filter((row) => own.has(row.cleanerId) && row.code !== "on_this_job" && row.code !== "offer_out").map((row) => ({ name: row.name, reason: row.reason })) };
+    /** Everyone Dispatch looked at for this shift, whether they can take it or not. */
+    const checked = found.candidates.length + found.excluded.length;
+    return { checked, candidates, unavailable: found.excluded.filter((row) => own.has(row.cleanerId) && row.code !== "on_this_job" && row.code !== "offer_out").map((row) => ({ name: row.name, reason: row.reason })) };
+  },
+});
+
+/** One shift, step by step: who dropped out, who was asked, what waits on a person, and what the crew has done. */
+export const work = companyQuery({
+  supervisor: true,
+  args: { jobId: v.id("jobs"), asOf: v.number() },
+  handler: async (ctx, args) => {
+    const job = await owned(ctx, args.jobId);
+    if (!(await commercialVerdict(ctx, ctx.company, "commercial_facilities")).ok) return null;
+    const property = await ctx.db.get(job.propertyId);
+    return {
+      jobId: job._id,
+      startsAt: job.startsAt,
+      endsAt: job.endsAt,
+      timezone: property ? siteTimezone(property, ctx.company) : ctx.company.timezone,
+      ...(await shiftStory(ctx, ctx.company, job, await jobAssignments(ctx, job), cleanerNames(ctx), args.asOf, isManager(ctx.role))),
+    };
+  },
+});
+
+/** What happened at one building lately, by agents and by people, newest first (docs/commercial/04-pages.md). */
+export const happened = companyQuery({
+  supervisor: true,
+  args: { propertyId: v.id("properties"), asOf: v.number() },
+  handler: async (ctx, args) => {
+    const property = await owned(ctx, args.propertyId);
+    if (!isFacility(property) || !(await commercialVerdict(ctx, ctx.company, "commercial_facilities")).ok) return null;
+    return { timezone: siteTimezone(property, ctx.company), rows: await buildingHistory(ctx, ctx.company, property, await jobsBetween(ctx, property, args.asOf - AHEAD, args.asOf + AHEAD, 60), cleanerNames(ctx), args.asOf) };
   },
 });
 
