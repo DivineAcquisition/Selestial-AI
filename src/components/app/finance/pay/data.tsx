@@ -86,6 +86,12 @@ export type Pay = NonNullable<ReturnType<typeof usePay>>;
 export function funding({ setup, connect, byBank }: Pick<Pay, "setup" | "connect" | "byBank">, chosen: readonly Worker[]) {
   const payCents = chosen.reduce((s, w) => s + w.readyCents, 0);
   if (!byBank) return { kind: "outside" as const, payCents };
+  if (connect?.bank.ok && connect.own) {
+    const { availableCents, checkedAt } = connect.own;
+    if (availableCents === null) return { kind: "unknown" as const, payCents, buffer: 0, words: null };
+    const left = availableCents - payCents;
+    return { kind: left < 0 ? ("short" as const) : ("covered" as const), payCents, buffer: 0, balance: { ok: true as const, availableCents, committedCents: 0, inboundPendingCents: null, checkedAt }, left };
+  }
   if (connect?.bank.ok) {
     const firsts = new Set(connect.contractors.filter((c) => c.firstThisMonth).map((c) => c.cleanerId));
     const fee = runFee(chosen.map((w) => ({ cents: w.readyCents, first: firsts.has(w.cleanerId) })), connect.feesDueCents);

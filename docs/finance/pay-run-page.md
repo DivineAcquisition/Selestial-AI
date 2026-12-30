@@ -2,7 +2,7 @@
 
 Finance → Team Pay (`/app/finance?tab=team-pay`). Built December 29, 2026 from the designs the owner picked: a front page and the pages it
 leads to, in plain white glass, with ribbons that show money moving. How money moves is in [company-ach.md](company-ach.md) and
-[connect-pay.md](connect-pay.md); what an Owner does is in [connect-pay-owner.md](connect-pay-owner.md) and
+[connect-pay.md](connect-pay.md) and, from a company's own Stripe, [own-stripe-pay.md](own-stripe-pay.md); what an Owner does is in [connect-pay-owner.md](connect-pay-owner.md) and
 [company-ach-owner.md](company-ach-owner.md).
 
 ## The pages

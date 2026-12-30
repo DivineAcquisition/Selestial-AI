@@ -15,6 +15,6 @@ and run `node scripts/agents/build.mjs`, which writes the cut-outs, the round on
 
 | Screen | Says | Under it |
 |---|---|---|
-| Dispatch Board | Places still to fill, and what each is waiting for (`dayInWords`) | The day by cleaner, open visits first. Board and List keep the filters. A narrow page lists the gaps with a button each. |
+| Dispatch Board | No panel. The headline says how many need the reader (`boardTitle` in `src/lib/app/dispatch-day.ts`) | Four columns by whose move it is: Your move, Nobody asked, Asking, Covered. |
 | Applicants | Who needs the owner most, with what they said about themselves | Everyone, with how far along they are. |
 | Inbox, a conversation | Who answers: the agents or you, one press either way | The agent's draft, with Send it, Change it, Skip. |

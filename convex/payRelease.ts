@@ -32,6 +32,7 @@ import { autopayProblem } from "./lib/finance/autopay";
 import * as ach from "./lib/finance/stripeAch";
 import { accountWords, contractorWords, stopWords, stripeReason } from "./lib/finance/achWords";
 import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, JOBS_EACH, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, sendable, takeLane, unanswered, UNDO_JOBS, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
+import { PAYOUT_RATE_WORDS } from "./lib/finance/connectFees";
 import { addFeesDue, bankRow, chargeMonth, chargeOf, connectApproved, connectBinding, connectConsent, connectGate, connectIsTest, connectPlan, connectRecipientStage, connectRunStage, connectSource, connectTimeline, feesOf, payeeRow, type ConnectPlan } from "./lib/finance/connectRuns";
 import { payeeWords } from "./lib/finance/connectWords";
 import { memberMayUse } from "./lib/areas";
@@ -256,7 +257,7 @@ export const view = ownerQuery({
         next: f.nextOn ? { on: f.nextOn, at: localMoment(f.nextOn, time, f.tz), words: momentWords(localMoment(f.nextOn, time, f.tz), f.tz), period: f.settings && f.settings.cadence !== "once" ? periodFor(f.nextOn, f.settings.cadence) : null, cutoffWords: `Jobs through the end of ${addDaysKey(f.nextOn, -1)}, ${f.tz} time` } : null,
       },
       reminder: reminder ? { reminderId: reminder._id, reviewOn: reminder.reviewOn, period: reminder.period } : null,
-      routes: { outside: routeAllowed("outside"), test: routeAllowed("test_provider"), live: achGate(ctx), sandbox: ach.sender(ctx.companyId)?.mode === "test", connect: connectGate(ctx), connectSandbox: connectIsTest() },
+      routes: { outside: routeAllowed("outside"), test: routeAllowed("test_provider"), live: achGate(ctx), sandbox: ach.sender(ctx.companyId)?.mode === "test", connect: await connectGate(ctx), connectSandbox: await connectIsTest(ctx, ctx.companyId) },
       methods: TEAM_PAY_METHODS,
     };
   },
@@ -427,7 +428,7 @@ export const preview = ownerQuery({
     const people = `${sel.recipients.length} contractor${sel.recipients.length === 1 ? "" : "s"}`;
     return {
       route: args.route,
-      testMode: args.route === "test_provider" || s?.mode === "test" || (args.route === "connect" && connectIsTest()),
+      testMode: args.route === "test_provider" || s?.mode === "test" || (args.route === "connect" && (await connectIsTest(ctx, ctx.companyId))),
       gate,
       recipients: sel.recipients.map((r, i) => {
         const target = targets[i];
@@ -437,7 +438,7 @@ export const preview = ownerQuery({
       excluded: sel.excluded,
       totalCents: total,
       feesCents: s ? null : 0,
-      feesWords: connect ? "Nothing is taken from contractor pay." : s ? "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial." : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+      feesWords: connect?.own ? `Stripe charges your Stripe account for paying them: ${PAYOUT_RATE_WORDS}. Nothing comes off their pay.` : connect ? "Nothing is taken from contractor pay." : s ? "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial." : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
       currency: "USD",
       funding: connect ? connectSource(connect) : s ? `${s.mode === "test" ? "Sandbox" : "Your company's"} Stripe balance, account ${ach.suffix(s.account)}` : args.route === "test_provider" ? "Test balance. No real money." : "Paid by you, outside Selestial, the way you usually pay.",
       /** The money this run needs from the company's own account. Null for a run that isn't sent by ACH. */
@@ -450,7 +451,9 @@ export const preview = ownerQuery({
       } : null,
       /** The one charge to the company's bank, and when contractors can expect it. Null for any other way of paying. */
       charge: connect?.bank ? { cents: chargeOf(connect), payCents: total, feeCents: connect.fee.cents, payoutCents: connect.fee.payoutCents, dueCents: connect.fee.dueCents, bank: connect.bank.name, last4: connect.bank.last4, onWords: momentWords(connect.dates.charge, f.tz), clearsOn: localDateKey(connect.dates.clears, f.tz), paysOn: localDateKey(connect.dates.pays, f.tz) } : null,
-      when: { scheduledFor, scheduled: chosen !== undefined, words: momentWords(scheduledFor, f.tz), timezone: f.tz, arrival: connect ? "This is when your bank is charged. Contractors are paid after it clears." : s ? "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
+      /** What Stripe last said is in the company's own balance, where that is what pays. */
+      own: connect?.own ?? null,
+      when: { scheduledFor, scheduled: chosen !== undefined, words: momentWords(scheduledFor, f.tz), timezone: f.tz, arrival: connect?.own ? "This is when it leaves your Stripe balance. It usually reaches their bank within 2 business days." : connect ? "This is when your bank is charged. Contractors are paid after it clears." : s ? "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
       lines: [
         `${money(total)} to ${people} for ${dayWords(args.from)} to ${dayWords(args.to)}.`,
         connect ? connectConsent(connect, ctx.company.name, f.tz) :

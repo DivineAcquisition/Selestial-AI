@@ -22,7 +22,8 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import { FEE_RATE_WORDS, PAYOUT_RATE_WORDS } from "../../../../../convex/lib/finance/connectFees";
 import { Chip, PayNote, Sandbox } from "../ach-parts";
 import { AchSetup } from "../ach-setup";
-import { BankPage, type ConnectView } from "../connect-setup";
+import { BankPage, notYet, type ConnectView } from "../connect-setup";
+import { KeepItThere, OwnStripePanel, OwnStripeSteps } from "../own-stripe";
 import { PayFace } from "../pay-shared";
 import { goTo, usePay, type PayNav } from "./data";
 import { NoteDialog } from "./dialogs";
@@ -43,29 +44,33 @@ function Connect({ data, nav, back }: { data: ConnectView; nav: PayNav; back: { 
   const check = useMutation(api.connectPay.checkBank);
   const { busy, error, run } = useRun();
   const [write, setWrite] = useState<{ cleanerId: Id<"cleaners">; name: string } | null>(null);
-  const { bank } = data;
+  const { bank, own } = data;
   const todo = data.contractors.filter((c) => !c.ready), ready = data.contractors.length - todo.length;
   const on = bank.ok && data.sending;
-  const title = !bank.ok ? (bank.code === "bank_none" ? "Connect the bank you pay from." : bank.code === "bank_owed" ? "New runs are paused." : "Your bank needs you.") : !data.contractors.length ? "Your bank is ready." : !todo.length ? (ready === 1 ? "Everything is ready." : `All ${ready} can be paid.`) : todo.length === 1 ? `Only ${first(todo[0].name)}’s bank is left.` : `${ready} of ${data.contractors.length} can be paid.`;
-  const facts: { icon: LucideIcon; title: string; detail: string }[] = [
+  const title = own && !bank.ok ? (notYet(data) ? "Connect your company’s Stripe." : own.checking ? "Checking with Stripe." : "Your Stripe account needs you.") : !bank.ok ? (bank.code === "bank_none" ? "Connect the bank you pay from." : bank.code === "bank_owed" ? "New runs are paused." : "Your bank needs you.") : !data.contractors.length ? `Your ${own ? "Stripe account" : "bank"} is ready.` : !todo.length ? (ready === 1 ? "Everything is ready." : `All ${ready} can be paid.`) : todo.length === 1 ? `Only ${first(todo[0].name)}’s bank is left.` : `${ready} of ${data.contractors.length} can be paid.`;
+  const facts: { icon: LucideIcon; title: string; detail: string }[] = own ? [
+    { icon: ReceiptIcon, title: "No fee from Selestial", detail: `Stripe charges your account ${PAYOUT_RATE_WORDS}.` },
+    { icon: HandCoinsIcon, title: "Your money stays yours", detail: `It goes from your Stripe to theirs. Selestial never holds it.${data.runLimitCents ? ` One run can be up to ${usd(data.runLimitCents)}.` : ""}` },
+    { icon: ShieldCheck, title: "Only you can approve", detail: "Every run, every time. Nobody is paid until you say yes." },
+  ] : [
     { icon: ReceiptIcon, title: `Transfer fee: ${FEE_RATE_WORDS}`, detail: `and what Stripe charges to pay them, as it is: ${PAYOUT_RATE_WORDS}` },
     { icon: HandCoinsIcon, title: "They keep it all", detail: `No fee comes off their pay. One run can be up to ${usd(data.runLimitCents)}.` },
     { icon: ShieldCheck, title: "Only you can approve", detail: "Every run, every time. Your bank is charged only for a run you approve." },
   ];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <Answer over={<span className="flex items-center gap-2">Bank transfers {data.sandbox ? <Sandbox /> : null}</span>} title={title} back={back} actions={<><Chip tone={on ? "success" : "muted"}>{on ? "Transfers are on" : bank.ok ? "Transfers are off" : "Not on yet"}</Chip><Button variant="outline" size="lg" loading={busy} onClick={() => void run(() => check({ companyId }))}><RefreshCw aria-hidden /> Check with Stripe</Button></>} />
+      <Answer over={<span className="flex items-center gap-2">Bank transfers {data.sandbox ? <Sandbox /> : null}</span>} title={title} back={back} actions={<><Chip tone={on ? "success" : "muted"}>{on ? "Transfers are on" : bank.ok ? "Transfers are off" : "Not on yet"}</Chip>{own && !bank.ok ? null : <Button variant="outline" size="lg" loading={busy} onClick={() => void run(() => check({ companyId }))}><RefreshCw aria-hidden /> Check with Stripe</Button>}</>} />
       <FormError message={error} />
       {!bank.ok && bank.code === "bank_owed" ? <PayNote alert title={`${bank.owedCents ? `${usd(bank.owedCents)} is` : "Money is"} owed for an earlier run`}>{bank.words} {bank.next}</PayNote> : null}
       {data.feesDueCents ? <PayNote title={`Your next run also has ${usd(data.feesDueCents)}`}>That is what Stripe charged for an earlier one.</PayNote> : null}
-      {bank.ok && !data.sending ? <PayNote title="Bank transfers are turned off right now">Nothing can be charged until Selestial turns them on.</PayNote> : null}
-      <RibbonFlow
+      {bank.ok && !data.sending ? <PayNote title="Bank transfers are turned off right now">{own ? "Nobody can be paid this way until Selestial turns them on. You can finish setting up." : "Nothing can be charged until Selestial turns them on."}</PayNote> : null}
+      {own && notYet(data) ? <OwnStripeSteps /> : <RibbonFlow
         label="Your contractors"
         flows={data.contractors.map((c) => ({ id: c.cleanerId, cents: 14_000, look: bank.ok && c.ready ? "solid" : "waiting" }))}
         most={5}
         least={200}
         traced={!bank.ok}
-        panel={(wide) => (
+        panel={(wide) => own ? <OwnStripePanel data={data} wide={wide} /> : (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
             {wide ? <IconTile icon={BankIcon} className="size-14 rounded-2xl [&_svg]:size-7" /> : null}
             <div className="min-w-0 flex-1 basis-56">
@@ -83,11 +88,12 @@ function Connect({ data, nav, back }: { data: ConnectView; nav: PayNav; back: { 
             <FlowCard key={c.cleanerId} ref={card(c.cleanerId)} trace={next} className={cn(wide ? "flex flex-col p-5" : "px-4 py-3.5")}>
               <div className={cn("flex items-center gap-3", wide && "mb-4 justify-between")}><PayFace name={c.name} size="md" className={c.ready ? undefined : "opacity-70"} />{wide ? null : <Who c={c} />}{c.ready ? <CheckCircle2 aria-hidden className="size-6 shrink-0 text-brand-300" /> : <CircleDashed aria-hidden className="size-6 shrink-0 text-[#b3a9cf]" />}</div>
               {wide ? <Who c={c} /> : null}
-              {!c.canFinish ? (wide ? <Button variant="outline" size="lg" className="mt-auto w-full" onClick={() => goTo(nav, { view: "person", cleaner: c.cleanerId })}>Open</Button> : null) : <Button variant={next ? "primary" : "outline"} size="lg" className={cn("w-full", wide ? "mt-auto" : "mt-3")} onClick={() => setWrite({ cleanerId: c.cleanerId, name: c.name })}>Send {first(c.name)} the link</Button>}
+              {!c.canFinish || (own && !bank.ok) ? (wide ? <Button variant="outline" size="lg" className="mt-auto w-full" onClick={() => goTo(nav, { view: "person", cleaner: c.cleanerId })}>Open</Button> : null) : <Button variant={next ? "primary" : "outline"} size="lg" className={cn("w-full", wide ? "mt-auto" : "mt-3")} onClick={() => setWrite({ cleanerId: c.cleanerId, name: c.name })}>Send {first(c.name)} the link</Button>}
             </FlowCard>
           );
         })}
-      </RibbonFlow>
+      </RibbonFlow>}
+      {own && bank.ok ? <KeepItThere /> : null}
       {data.contractors.length ? null : <p className={cn("rounded-3xl px-5 py-6 text-sm text-muted-foreground", WHITE)}><span className="block text-base font-semibold text-strong">No independent contractors yet.</span>Employees are paid through payroll.</p>}
       <ul aria-label="How it works" className="grid gap-3 @3xl/main:grid-cols-3">
         {facts.map((f) => <li key={f.title} className={cn("flex items-start gap-3 rounded-2xl px-4 py-3.5", WHITE)}><IconTile icon={f.icon} /><span className="min-w-0"><span className="block text-[0.95rem] leading-snug font-semibold text-strong">{f.title}</span><span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{f.detail}</span></span></li>)}

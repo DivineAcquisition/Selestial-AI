@@ -272,6 +272,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": false,
    "runLimitCents": 1000000,
@@ -939,6 +940,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Connect your company bank first."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -1017,6 +1019,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Connect your company bank first."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -1094,6 +1097,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -1676,6 +1680,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": true,
    "runLimitCents": 1000000,
@@ -3404,6 +3409,7 @@
      "$1,180.00 to 4 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,197.95 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $1,180.00 for these contractors, paid after it clears, and $17.95 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -3550,6 +3556,7 @@
      "$1,180.00 to 4 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $1,197.95 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $1,180.00 for these contractors, paid after it clears, and $17.95 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -3685,6 +3692,7 @@
      "$1,180.00 to 4 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -4331,6 +4339,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": true,
    "runLimitCents": 1000000,
@@ -4475,6 +4484,7 @@
       "bank": "CHASE ending 6789",
       "cents": 119795,
       "feeCents": 1795,
+      "own": false,
       "payFrom": null,
       "steps": [
        {
@@ -6269,6 +6279,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "connect",
@@ -6333,6 +6344,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "connect",
@@ -6386,6 +6398,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "outside",
@@ -6925,6 +6938,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": true,
    "runLimitCents": 1000000,
@@ -7069,6 +7083,7 @@
       "bank": "CHASE ending 6789",
       "cents": 119795,
       "feeCents": 1795,
+      "own": false,
       "payFrom": 1804773600000,
       "steps": [
        {
@@ -8863,6 +8878,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 9: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "connect",
@@ -8927,6 +8943,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "connect",
@@ -8980,6 +8997,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "outside",
@@ -9535,6 +9553,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": true,
    "runLimitCents": 1000000,
@@ -9714,6 +9733,7 @@
       "bank": "CHASE ending 6789",
       "cents": 119795,
       "feeCents": 1795,
+      "own": false,
       "payFrom": 1804773600000,
       "steps": [
        {
@@ -11532,6 +11552,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "connect",
@@ -11596,6 +11617,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $0.00 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $0.00 for these contractors, paid after it clears, and $0.00 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "connect",
@@ -11649,6 +11671,7 @@
      "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [],
     "route": "outside",
@@ -11936,6 +11959,7 @@
    "feesDueCents": 400,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": true,
    "runLimitCents": 1000000,
@@ -12034,6 +12058,7 @@
       "bank": "CHASE ending 6789",
       "cents": 59175,
       "feeCents": 1175,
+      "own": false,
       "payFrom": null,
       "steps": [
        {
@@ -12766,6 +12791,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $595.75 once to Alpha Cleaning's CHASE account ending 6789 on Mar 11: $580.00 for these contractors, paid after it clears, and $15.75 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -12848,6 +12874,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $595.75 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $580.00 for these contractors, paid after it clears, and $15.75 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -12919,6 +12946,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -13271,6 +13299,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": false,
    "runLimitCents": 1000000,
@@ -13379,6 +13408,7 @@
       "bank": "CHASE ending 6789",
       "cents": 59175,
       "feeCents": 1175,
+      "own": false,
       "payFrom": 1805115600000,
       "steps": [
        {
@@ -14278,6 +14308,7 @@
      "$210.00 to 1 contractor for Mar 1, 2027 to Mar 7, 2027.",
      "Connect your company bank first."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -14336,6 +14367,7 @@
      "$210.00 to 1 contractor for Mar 1, 2027 to Mar 7, 2027.",
      "Connect your company bank first."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -14393,6 +14425,7 @@
      "$210.00 to 1 contractor for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -14702,6 +14735,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": true,
    "runLimitCents": 1000000,
@@ -14800,6 +14834,7 @@
       "bank": "CHASE ending 6789",
       "cents": 59175,
       "feeCents": 1175,
+      "own": false,
       "payFrom": null,
       "steps": [
        {
@@ -15540,6 +15575,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $587.75 once to Alpha Cleaning's CHASE account ending 6789 on Mar 17: $580.00 for these contractors, paid after it clears, and $7.75 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -15626,6 +15662,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $587.75 once to Alpha Cleaning's CHASE account ending 6789 on Mar 12: $580.00 for these contractors, paid after it clears, and $7.75 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -15700,6 +15737,7 @@
      "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -16345,6 +16383,7 @@
    "feesDueCents": 0,
    "open": true,
    "opening": false,
+   "own": null,
    "page": null,
    "ready": true,
    "runLimitCents": 1000000,
@@ -16433,6 +16472,7 @@
       "bank": "CHASE ending 6789",
       "cents": 49663,
       "feeCents": 663,
+      "own": false,
       "payFrom": null,
       "steps": [
        {
@@ -16648,6 +16688,7 @@
       "bank": "CHASE ending 6789",
       "cents": 119795,
       "feeCents": 1795,
+      "own": false,
       "payFrom": 1805461200000,
       "steps": [
        {
@@ -16678,7 +16719,7 @@
      "shortfallCents": null,
      "stage": "sent",
      "startedAt": 1805288402018,
-     "words": "Everyone is paid. Confirm each one when it arrives."
+     "words": "Sent to everyone. Confirm each one when it arrives."
     },
     "scheduledFor": 1805288402016,
     "scheduledWords": "Wed, Mar 17, 2027, 8:00 AM CDT",
@@ -19778,6 +19819,7 @@
      "$465.00 to 2 contractors for Mar 5, 2027 to Mar 19, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $471.32 once to Harbor Clean Co.'s CHASE account ending 6789 on Mar 19: $465.00 for these contractors, paid after it clears, and $6.32 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -19885,6 +19927,7 @@
      "$465.00 to 2 contractors for Mar 5, 2027 to Mar 19, 2027.",
      "Test money only: nothing real is charged or paid. I authorize Selestial to charge $471.32 once to Harbor Clean Co.'s CHASE account ending 6789 on Mar 12: $465.00 for these contractors, paid after it clears, and $6.32 in fees, which aren't returned. Pay that isn't sent goes back to that account. Our company covers a charge our bank takes back, and what that costs."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {
@@ -19980,6 +20023,7 @@
      "$465.00 to 2 contractors for Mar 5, 2027 to Mar 19, 2027.",
      "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
     ],
+    "own": null,
     "plan": null,
     "recipients": [
      {

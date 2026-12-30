@@ -601,10 +601,11 @@ export const answers: Record<string, unknown> = {
   "applications:get": { ...applicantRows[0], conversation: [], attachments: [], interviews: [], offers: [], decisions: [], form: null, handoff: null, remindersSent: 0, contactEvidence: "Applied on the company's form", screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
   "notifications:mine": myNotifications,
   "settings:activity": activityRows,
-  "dispatchViews:boardPage": boardJobs,
+  // Ids as long as a real one: a shorter one is not a link to a record (src/lib/app/record-link.ts).
+  "dispatchViews:boardPage": scheduleJobs.map((row, n) => ({ ...row, jobId: `visit${String(n + 1).padStart(27, "0")}` })),
   "dispatchViews:board": { groups: [], jobs: boardJobs, truncated: false, total: { total: boardJobs.length, atLeast: false } },
   "dispatchViews:schedule": dispatchSchedule,
-  "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
+  "dispatchViews:rangeTotal": { total: scheduleJobs.length, atLeast: false },
   "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
   "chat:resolveContext": [],

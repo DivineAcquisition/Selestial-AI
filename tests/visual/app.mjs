@@ -45,9 +45,10 @@ const SCREENS = [
   ["pipeline", "/app/agents/sales/pipeline", "pipeline"],
   ["pipeline-commercial", "/app/agents/sales/pipeline", "pipeline", "pipeline=commercial"],
   ["dispatch-board", "/app/agents/dispatch/dispatch-board", "dispatch-board"],
-  // Dispatch › Schedule: the day as lanes, and the same week as a grid.
-  ["schedule-lanes", "/app/agents/dispatch/schedule", "schedule-lanes", "dock=1"],
-  ["schedule-week", "/app/agents/dispatch/schedule", "schedule-lanes", "act=week"],
+  // Dispatch › Schedule: the week, one cleaner's day from it, and a single day as lanes.
+  ["schedule-week", "/app/agents/dispatch/schedule", "schedule-lanes", "dock=1"],
+  ["schedule-person", "/app/agents/dispatch/schedule", "schedule-lanes", "act=person"],
+  ["schedule-lanes", "/app/agents/dispatch/schedule", "schedule-lanes", "act=today"],
   ["recruiter-applicants", "/app/agents/recruiter/applicants", "recruiter-applicants"],
   ["sales-quotes", "/app/agents/sales/quotes-proposals", "sales-quotes"],
   ["cleaners", "/app/cleaners", "cleaners"],
@@ -546,9 +547,14 @@ const ACTS = {
     if (await bid.getByRole("radiogroup", { name: "Price to use" }).count()) throw new Error("A bid with an unknown speed showed a price.");
     if (await bid.getByRole("button", { name: "Put it on the proposal" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
   },
-  week: async (page) => {
-    await page.getByRole("tab", { name: "7 days" }).click();
+  today: async (page) => {
+    await page.getByRole("tab", { name: "Today" }).click();
     await page.waitForTimeout(150);
+  },
+  person: async (page) => {
+    await page.getByRole("button", { name: /^Jo Park/ }).locator("visible=true").first().click();
+    await page.getByRole("dialog", { name: "Jo Park" }).getByText("Overlaps another visit").first().waitFor();
+    await page.waitForTimeout(350);
   },
   palette: async (page) => {
     await page.click("[data-palette-button]");

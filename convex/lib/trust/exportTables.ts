@@ -524,6 +524,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "achBalances", index: "by_company" },
   { table: "achEnrollments", index: "by_company_cleaner" },
   { table: "connectBanks", index: "by_company", omit: ["page"], why: "A Stripe page that opens once and has expired." },
+  { table: "companyStripes", index: "by_company", omit: ["sealedKey"], why: "The sealed key to the company's Stripe account; a copy must never leave." },
   { table: "connectPayees", index: "by_company_cleaner", omit: ["page"], why: "A Stripe page that opens once and has expired." },
   { table: "payHolds", index: "by_company_status" },
   { table: "payReleaseBatches", index: "by_company_approved" },

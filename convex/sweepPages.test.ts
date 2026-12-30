@@ -36,6 +36,27 @@ it.each([
   for (const later of await next()) expect(later.now).toBe(second.now);
 });
 
+// On a real backend, checking every visit in the same moment ran some of them out of time (docs/reliability/44-stress-pass.md).
+it("looks at the day's visits a few at a time, and at every one of them", async () => {
+  const s = await setup(["Lena"]);
+  await s.t.run(async (ctx) => {
+    for (let i = 0; i < 130; i += 1) await ctx.db.insert("jobs", { companyId: s.companyId, ...s.place, serviceType: "standard", scope: "As booked", requiredSkills: [], startsAt: NOW + HOUR + i * 60_000, endsAt: NOW + 3 * HOUR + i * 60_000, status: "scheduled", createdAt: NOW } as never);
+  });
+  const started = async (name: string) => (await s.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((row) => row.name.replace(/\.js/, "") === name);
+  await s.t.mutation(internal.dispatchOps.monitor, {});
+  const first = await started("dispatchOps:watch");
+  const moments = new Map<number, number>();
+  for (const row of first) moments.set(row.scheduledTime, (moments.get(row.scheduledTime) ?? 0) + 1);
+  expect(first).toHaveLength(100);
+  expect([...moments.values()].every((together) => together <= 10)).toBe(true);
+  // The next page begins once this one has been started, and finishes the list well inside the five minutes between rounds.
+  const [next] = await started("dispatchOps:monitor");
+  expect(next.scheduledTime).toBeGreaterThan(Math.max(...first.map((row) => row.scheduledTime)));
+  expect(next.scheduledTime - first[0].scheduledTime).toBeLessThanOrEqual(5_000);
+  await s.t.mutation(internal.dispatchOps.monitor, next.args[0] as never);
+  expect(new Set((await started("dispatchOps:watch")).map((row) => (row.args[0] as { jobId: string }).jobId)).size).toBe(130);
+});
+
 // The same promise for every paged read, whoever writes the next one: a range measured from the clock takes its time from what
 // the page before handed on.
 const sources = import.meta.glob(["./**/*.ts", "!./**/*.test.ts", "!./_generated/**"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;

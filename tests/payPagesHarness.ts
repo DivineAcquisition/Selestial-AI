@@ -4,6 +4,8 @@
  */
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { PERIOD } from "./achHarness";
+import type { ConnectCompany } from "./connectPayHarness";
 import type { company, T } from "./harness";
 
 type As = Awaited<ReturnType<typeof company>>["as"];
@@ -25,6 +27,25 @@ export async function payPages(t: T, as: As, companyId: Id<"companies">) {
     for (const paymentId of ids.started) texts[`receipt:${paymentId}:${channel}`] = await as.query(api.payTexts.preview, { companyId, about: { kind: "receipt", paymentId }, channel });
   }
   return { overviews, earnings: await each(ids.earnings, (earningId) => as.query(api.teamPay.earning, { companyId, earningId })), people: await each(ids.cleaners, (cleanerId) => as.query(api.teamPay.cleaner, { companyId, cleanerId })), payments, texts };
+}
+
+/** Everything the pay pages ask at this moment, for one company that pays by bank transfer. */
+export async function payAnswers(s: ConnectCompany, who?: Id<"cleaners">[], period = PERIOD) {
+  const args = { ...s.ask({ who }), ...period };
+  return {
+    now: Date.now(), period,
+    "payRelease:view": await s.as.query(api.payRelease.view, { companyId: s.companyId, ...period, asOf: Date.now() }),
+    "payAch:setup": await s.as.query(api.payAch.setup, { companyId: s.companyId, asOf: Date.now() }),
+    "connectPay:setup": await s.setup(),
+    "payRelease:batches": await s.runs(),
+    "payAutopay:panel": await s.as.query(api.payAutopay.panel, { companyId: s.companyId, asOf: Date.now() }),
+    ...(await payPages(s.t, s.as, s.companyId)),
+    previews: {
+      now: await s.as.query(api.payRelease.preview, args),
+      later: await s.as.query(api.payRelease.preview, { ...args, scheduledLocal: { on: "2027-03-12", time: "09:00" } }),
+      outside: await s.as.query(api.payRelease.preview, { ...args, route: "outside" }),
+    },
+  };
 }
 
 /** A private link is a way in, even a made-up one: the screens only need to know there is one. */
