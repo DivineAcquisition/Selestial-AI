@@ -5,7 +5,7 @@
 import type { FunctionReturnType } from "convex/server";
 
 import type { api } from "../../../convex/_generated/api";
-import { addLocalDays, clock, until } from "./format";
+import { addLocalDays, clock, localDate, until, whenLabel } from "./format";
 
 export type Visit = FunctionReturnType<typeof api.dispatchViews.board>["jobs"][number];
 type Schedule = FunctionReturnType<typeof api.dispatchViews.schedule>;
@@ -37,6 +37,12 @@ export type Move = "yours" | "nobody" | "asking" | "covered" | "finished";
 export type Standing = { move: Move; say: string; /** Something went wrong, or can't happen as it stands. */ bad?: boolean; /** What the press on it is called. */ press?: string };
 
 const isOver = (row: Visit) => row.status === "cancelled" || row.group === "closed";
+/** Short a cleaner someone can still be found for: before it starts, or under way with a place empty. */
+export const isShort = (row: Visit) => row.openPlaces > 0 && !isOver(row) && row.group !== "awaiting_completion_review";
+/** The time alone when it is today, and the day with it when it isn't. */
+const byWhen = (at: number, now: number, timezone: string) => (!now || localDate(at, timezone) === localDate(now, timezone) ? clock(at, timezone) : whenLabel(at, now, timezone));
+/** Dispatch told a person they aren't there: it asked them and heard nothing, or had no way to ask. */
+const NOT_THERE = ["operator_alerted", "no_show_suspected"];
 
 /** Who said yes to two visits that run at the same time, on the later of the two. An offer nobody answered is not a clash. */
 export function clashesIn(rows: readonly Visit[], timezone: string): Map<string, string> {
@@ -58,17 +64,21 @@ export function clashesIn(rows: readonly Visit[], timezone: string): Map<string,
 const DIDNT_ARRIVE = ["failed", "not_sent", "unconfirmed"];
 
 /** Whose move a visit is, and why, in as few words as say it. */
-export function standingOf(row: Visit, clash: string | undefined, timezone: string): Standing {
+export function standingOf(row: Visit, clash: string | undefined, timezone: string, now = 0): Standing {
   if (isOver(row)) return { move: "finished", say: row.status === "cancelled" ? "Cancelled" : "Finished" };
   if (row.group === "awaiting_completion_review") return { move: "yours", say: "Done. Look it over", press: "Review" };
   if (row.group === "awaiting_approval") return { move: "yours", say: "Needs your yes", press: "Decide" };
+  const missing = row.crew.filter((member) => member.checkedInAt === null && NOT_THERE.includes(member.contactStage ?? ""));
+  if (missing.length) return { move: "yours", say: `${namesOf(missing.map((member) => member.name))} ${missing.length === 1 ? "hasn’t" : "haven’t"} checked in`, bad: true, press: "See it" };
   if (clash) return { move: "yours", say: clash, bad: true, press: "Move one" };
-  if (row.openPlaces > 0 && row.status === "scheduled") {
+  if (isShort(row)) {
+    // Under way, the row's group says only that, so a suggestion waiting for a yes is read from the row itself.
+    if (row.pendingApprovalIds.length) return { move: "yours", say: "Needs your yes", press: "Decide" };
     if (row.task?.withPerson) return { move: "yours", say: "Someone here has this one", press: "See it" };
-    if (row.offers.length === 0) return { move: "nobody", say: "Nobody asked yet", press: "Find someone" };
+    if (row.offers.length === 0) return { move: "nobody", say: row.status === "in_progress" ? `Under way, ${count(row.openPlaces, "cleaner")} short` : "Nobody asked yet", ...(row.status === "in_progress" ? { bad: true } : {}), press: "Find someone" };
     const lost = row.offers.filter((offer) => !offer.text || DIDNT_ARRIVE.includes(offer.text.status));
     if (lost.length) return { move: "asking", say: `${namesOf(lost.map((offer) => offer.name))} may not have the text`, bad: true, press: "See it" };
-    return { move: "asking", say: `${namesOf(row.offers.map((offer) => offer.name))}, until ${clock(Math.min(...row.offers.map((offer) => offer.respondBy)), timezone)}` };
+    return { move: "asking", say: `${namesOf(row.offers.map((offer) => offer.name))}, until ${byWhen(Math.min(...row.offers.map((offer) => offer.respondBy)), now, timezone)}` };
   }
   const late = row.crew.filter((member) => member.late && member.checkedInAt === null);
   if (late.length) return { move: "covered", say: `${namesOf(late.map((member) => member.name))} ${late.length === 1 ? "is" : "are"} running late`, bad: true };
@@ -81,7 +91,7 @@ export function standingOf(row: Visit, clash: string | undefined, timezone: stri
 export function flagsOf(row: Visit, now: number, timezone: string): { say: string; bad: boolean }[] {
   if (isOver(row)) return [];
   const out: { say: string; bad: boolean }[] = [];
-  if (row.hardDeadlineAt !== null && row.hardDeadlineAt < row.endsAt) out.push({ say: `Must be done by ${clock(row.hardDeadlineAt, timezone)}`, bad: true });
+  if (row.hardDeadlineAt !== null && row.hardDeadlineAt < row.endsAt) out.push({ say: `Must be done by ${byWhen(row.hardDeadlineAt, now, timezone)}`, bad: true });
   if (row.status === "scheduled" && row.openPlaces > 0 && now) {
     const left = until(row.startsAt, now);
     if (left.late) out.push({ say: "Should have started", bad: true });
@@ -101,7 +111,7 @@ export function yourMoveOrder(a: Visit, b: Visit): number {
 export function boardTitle(rows: readonly Visit[], yours: number, when: string): string {
   if (yours) return `${yours.toLocaleString("en-US")} ${yours === 1 ? "needs" : "need"} you.`;
   const live = rows.filter((row) => !isOver(row));
-  const places = live.reduce((sum, row) => sum + (row.status === "scheduled" ? row.openPlaces : 0), 0);
+  const places = live.reduce((sum, row) => sum + (isShort(row) ? row.openPlaces : 0), 0);
   if (places) return `${count(places, "place")} to fill ${when}.`;
   return live.length ? `Everyone’s covered ${when}.` : rows.length ? `Nothing left to do ${when}.` : `Nothing booked ${when}.`;
 }
@@ -143,17 +153,16 @@ export function problemsFor(cleaner: Cleaner, day: Day, buffer: number, timezone
   const mine = commitmentsOn(cleaner, day);
   const windows = cleaner.windows.filter((row) => row.weekday === day.weekday);
   for (const [index, row] of mine.entries()) {
-    const next = mine[index + 1];
-    if (next) {
-      if (next.startsAt < row.endsAt) {
-        // An offer nobody answered is not a yes, so two visits clash only once both were accepted.
-        const problem: Problem = row.kind === "accepted" && next.kind === "accepted" ? { kind: "clash", words: "Overlaps another visit" } : { kind: "asked", words: "Asked for two at once" };
-        add(row.assignmentId, problem);
-        add(next.assignmentId, problem);
-      } else if (next.startsAt - row.endsAt < buffer * MINUTE) {
-        add(next.assignmentId, { kind: "tight", words: `${Math.round((next.startsAt - row.endsAt) / MINUTE)} minutes after the one before. You keep ${buffer}.` });
-      }
+    // Every later visit that starts before this one ends, not only the next: an offer in between hid two accepted at once.
+    for (const next of mine.slice(index + 1)) {
+      if (next.startsAt >= row.endsAt) break;
+      // An offer nobody answered is not a yes, so two visits clash only once both were accepted.
+      const problem: Problem = row.kind === "accepted" && next.kind === "accepted" ? { kind: "clash", words: "Overlaps another visit" } : { kind: "asked", words: "Asked for two at once" };
+      for (const id of [row.assignmentId, next.assignmentId]) if (!out.get(id)?.some((had) => had.kind === problem.kind)) add(id, problem);
     }
+    // The one that keeps them longest of those before it decides how long they have to get here.
+    const free = Math.max(...mine.slice(0, index).map((before) => before.endsAt));
+    if (index > 0 && row.startsAt >= free && row.startsAt - free < buffer * MINUTE) add(row.assignmentId, { kind: "tight", words: `${Math.round((row.startsAt - free) / MINUTE)} minutes after the one before. You keep ${buffer}.` });
     const [start, end] = [minuteOf(row.startsAt, timezone), minuteOf(row.endsAt, timezone)];
     if (cleaner.windows.length > 0 && !windows.some((window) => window.startMinute <= start && end <= window.endMinute)) add(row.assignmentId, { kind: "outside", words: windows.length === 0 ? "They don’t work this day" : "Outside the hours they gave" });
     if (cleaner.timeOff.some((off) => off.startsAt < row.endsAt && off.endsAt > row.startsAt)) add(row.assignmentId, { kind: "off", words: "During their time off" });
@@ -182,6 +191,8 @@ export type Load = {
   asked: number;
   /** Minutes nobody has taken, from now on when it is today. */
   free: number;
+  /** The same with what is only held left in: until they answer, that time can still go to the work they were asked for. */
+  open: number;
   /** The free stretches, in minutes from midnight. */
   gaps: Part[];
   off: "all" | "part" | null;
@@ -196,9 +207,10 @@ export function loadOf(cleaner: Cleaner, day: Day, buffer: number, timezone: str
   const mine = commitmentsOn(cleaner, day);
   const able = without(windows, away);
   const past: Part[] = now >= day.to ? [[0, DAY_MINUTES]] : now > day.from ? [[0, minuteOf(now, timezone)]] : [];
-  const gaps = without(able, [...mine.map(part), ...past]);
+  const open = without(able, [...mine.filter((row) => row.kind === "accepted").map(part), ...past]);
+  const gaps = without(open, mine.map(part));
   const minutes = (kind: Commitment["kind"]) => total(mine.filter((row) => row.kind === kind).map(part));
-  return { known: cleaner.windows.length > 0, hours: total(able), booked: minutes("accepted"), held: minutes("offered"), asked: mine.filter((row) => row.kind === "offered").length, free: total(gaps), gaps, off: away.length === 0 ? null : total(able) === 0 ? "all" : "part", problems: [...problemsFor(cleaner, day, buffer, timezone).values()].flat() };
+  return { known: cleaner.windows.length > 0, hours: total(able), booked: minutes("accepted"), held: minutes("offered"), asked: mine.filter((row) => row.kind === "offered").length, free: total(gaps), open: total(open), gaps, off: away.length === 0 ? null : total(able) === 0 ? "all" : "part", problems: [...problemsFor(cleaner, day, buffer, timezone).values()].flat() };
 }
 
 /** Hours to the nearest half: "6", "6.5". */
@@ -239,7 +251,7 @@ export function dayWords(load: Load): { say: string; tone: "bad" | "free" | "non
   return { say: `Free ${hourWords(longest[0])} to ${hourWords(longest[1])}`, tone: "free" };
 }
 
-export type DayPlan = Day & { /** Visits still short a cleaner. */ short: Visit[]; /** Minutes of work those places need. */ need: number; /** Minutes the team has left. Null when nobody has given their hours. */ free: number | null; clashes: number };
+export type DayPlan = Day & { /** Visits still short a cleaner. */ short: Visit[]; /** Minutes of work those places need. */ need: number; /** Minutes the team has not said yes to anything in. Null when nobody has given their hours. */ free: number | null; clashes: number };
 
 /** The range worked out once: each day's gaps and the time left for them, and each cleaner's load on each day. */
 export function planOf(data: Pick<Schedule, "jobs" | "cleaners" | "travelBufferMinutes">, days: readonly Day[], timezone: string, now: number): { days: DayPlan[]; loads: Load[][] } {
@@ -248,14 +260,18 @@ export function planOf(data: Pick<Schedule, "jobs" | "cleaners" | "travelBufferM
   return {
     loads,
     days: days.map((day, index) => {
-      const short = data.jobs.filter((row) => row.status === "scheduled" && row.openPlaces > 0 && row.startsAt >= day.from && row.startsAt < day.to).sort((a, b) => a.startsAt - b.startsAt);
+      const short = data.jobs.filter((row) => isShort(row) && row.startsAt >= day.from && row.startsAt < day.to).sort((a, b) => a.startsAt - b.startsAt);
       const mine = loads.map((row) => row[index]);
-      return { ...day, short, need: short.reduce((sum, row) => sum + (row.openPlaces * (row.endsAt - row.startsAt)) / MINUTE, 0), free: known ? mine.reduce((sum, load) => sum + load.free, 0) : null, clashes: mine.filter((load) => load.problems.some((row) => row.kind === "clash")).length };
+      return { ...day, short, need: short.reduce((sum, row) => sum + (row.openPlaces * (row.endsAt - row.startsAt)) / MINUTE, 0), free: known ? mine.reduce((sum, load) => sum + load.open, 0) : null, clashes: mine.filter((load) => load.problems.some((row) => row.kind === "clash")).length };
     }),
   };
 }
 
-/** The day to see to first: the one whose work is furthest past the time left for it, or else the one with the most to fill. */
+/**
+ * The day to see to first: the one whose work is furthest past the time left for it, or else the one with the most to fill.
+ * A place someone was asked for is still to fill, so the time held for it still counts as time for it. Without that, asking a
+ * cleaner who was free made the day look short.
+ */
 export function shortestDay(days: readonly DayPlan[]): { day: DayPlan; thin: boolean } | null {
   const open = days.filter((day) => day.short.length > 0);
   if (!open.length) return null;

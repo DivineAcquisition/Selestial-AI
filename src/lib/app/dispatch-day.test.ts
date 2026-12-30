@@ -5,7 +5,7 @@ import { zonedInstant } from "./format";
 
 const TZ = "America/Chicago";
 const at = (time: string, date = "2026-12-14") => zonedInstant(date, time, TZ)!;
-const visit = (over: Record<string, unknown> = {}) => ({ jobId: "j", customer: "Lakeview", status: "scheduled", group: "fully_staffed", openPlaces: 0, requiredCrew: 1, acceptedCrew: 1, hasLead: true, hardDeadlineAt: null, crew: [], offers: [], task: null, startsAt: at("09:00"), endsAt: at("12:00"), ...over }) as unknown as Visit;
+const visit = (over: Record<string, unknown> = {}) => ({ jobId: "j", customer: "Lakeview", status: "scheduled", group: "fully_staffed", openPlaces: 0, requiredCrew: 1, acceptedCrew: 1, hasLead: true, hardDeadlineAt: null, crew: [], offers: [], pendingApprovalIds: [], task: null, startsAt: at("09:00"), endsAt: at("12:00"), ...over }) as unknown as Visit;
 const member = (name: string, over: object = {}) => ({ cleanerId: name.toLowerCase(), name, checkedInAt: null, completion: null, late: null, ...over });
 const offer = (name: string, status: string | null = "delivered", by = at("10:30")) => ({ cleanerId: name.toLowerCase(), name, respondBy: by, text: status ? { status } : null });
 const says = (over: Record<string, unknown>, clash?: string) => standingOf(visit(over), clash, TZ);
@@ -29,6 +29,25 @@ describe("whose move a visit is", () => {
     expect(says({ crew: [member("Jo Park", { late: { minutes: 10 } })] })).toMatchObject({ move: "covered", bad: true, say: "Jo is running late" });
     expect(says({ status: "cancelled", openPlaces: 1 })).toEqual({ move: "finished", say: "Cancelled" });
     expect(says({ status: "completed", group: "closed" })).toEqual({ move: "finished", say: "Finished" });
+  });
+  it("is the reader's once Dispatch has told a person someone isn't there, never covered", () => {
+    for (const contactStage of ["operator_alerted", "no_show_suspected"]) expect(says({ crew: [member("Jo Park", { contactStage }), member("Ana Silva")] })).toEqual({ move: "yours", say: "Jo hasn’t checked in", bad: true, press: "See it" });
+    // Asked and given time to answer, or there after all, it is still the crew's.
+    expect(says({ crew: [member("Jo Park", { contactStage: "contacted" })] })).toMatchObject({ move: "covered" });
+    expect(says({ status: "in_progress", group: "in_progress", crew: [member("Jo Park", { contactStage: "operator_alerted", checkedInAt: 1 })] })).toMatchObject({ move: "covered" });
+  });
+  it("is not covered while a visit under way has a place empty", () => {
+    const under = { status: "in_progress", group: "in_progress", requiredCrew: 2, openPlaces: 1, crew: [member("Ana Silva", { checkedInAt: 1 })] };
+    expect(says(under)).toEqual({ move: "nobody", say: "Under way, 1 cleaner short", bad: true, press: "Find someone" });
+    expect(says({ ...under, offers: [offer("Grace Kim")] })).toMatchObject({ move: "asking" });
+    expect(says({ ...under, pendingApprovalIds: ["a"] })).toMatchObject({ move: "yours", say: "Needs your yes" });
+    expect(boardTitle([visit(under)], 0, "today")).toBe("1 place to fill today.");
+  });
+  it("names the day an answer or a finish is due when it isn't today", () => {
+    const asked = visit({ group: "offers_out", openPlaces: 1, offers: [offer("Grace Kim", "delivered", at("09:00", "2026-12-15"))] });
+    expect(standingOf(asked, undefined, TZ, at("08:00")).say).toBe("Grace, until tomorrow at 9:00 AM");
+    expect(standingOf(asked, undefined, TZ, at("08:00", "2026-12-15")).say).toBe("Grace, until 9:00 AM");
+    expect(flagsOf(visit({ hardDeadlineAt: at("11:00") }), at("08:00", "2026-12-13"), TZ)).toEqual([{ say: "Must be done by tomorrow at 11:00 AM", bad: true }]);
   });
   it("finds a cleaner in two places at once, on the later visit, even past a short one in between", () => {
     const jo = [member("Jo Park")];
@@ -103,6 +122,14 @@ describe("how much of a cleaner's day is taken", () => {
     expect(loadWords(load({ commitments: [booked("09:00", "10:00")], timeOff: [{ startsAt: at("08:00"), endsAt: at("12:00") }] }))).toEqual({ say: "Time off", tone: "bad" });
     expect(problemsFor(cleaner({ commitments: [booked("09:00", "12:00"), booked("12:10", "13:00")] }), monday, 30, TZ).get("12:10")).toEqual([{ kind: "tight", words: "10 minutes after the one before. You keep 30." }]);
   });
+  it("finds two accepted visits at once even with an unanswered offer between them", () => {
+    const commitments = [booked("08:00", "15:00"), booked("09:00", "10:00", "offered"), booked("11:00", "13:00")];
+    const found = problemsFor(cleaner({ commitments }), monday, 30, TZ);
+    expect(["08:00", "09:00", "11:00"].map((id) => found.get(id)!.map((row) => row.kind))).toEqual([["asked", "clash"], ["asked"], ["clash"]]);
+    expect(loadWords(load({ commitments }))).toEqual({ say: "Clash", tone: "bad" });
+    // The one that ends last is the one they come from.
+    expect(problemsFor(cleaner({ commitments: [booked("08:00", "15:00"), booked("09:00", "10:00"), booked("15:10", "15:50")] }), monday, 30, TZ).get("15:10")).toEqual([{ kind: "tight", words: "10 minutes after the one before. You keep 30." }]);
+  });
   it("keeps a day right across a clock change", () => {
     const days = daysOf(at("00:00", "2026-03-07"), 3, TZ);
     expect(days.map((day) => (day.to - day.from) / 3_600_000)).toEqual([24, 23, 24]);
@@ -118,6 +145,18 @@ describe("which day to see to first", () => {
     const days = plan([open("2026-12-14", 2), open("2026-12-14", 1), open("2026-12-14", 1), open("2026-12-17", 5, 2)]);
     expect(scheduleTitle(days, 4, "this week", TZ)).toBe("Thursday is thin.");
     expect(fillWords(shortestDay(days)!.day, TZ)).toEqual({ title: "1 visit is short a cleaner on Thursday.", detail: "8 hours free across the team, and 10 to fill." });
+  });
+  it("never makes a day short by asking a cleaner who is free for the work", () => {
+    const work = open("2026-12-14", 5);
+    const before = plan([work]);
+    const after = plan([{ ...work, group: "offers_out" } as Visit], [cleaner({ commitments: [booked("08:00", "13:00", "offered")] })]);
+    for (const days of [before, after]) {
+      expect(scheduleTitle(days, 1, "this week", TZ)).toBe("1 visit to fill this week.");
+      expect(fillWords(shortestDay(days)!.day, TZ).detail).toBe("8 hours free across the team, and 5 to fill.");
+    }
+    // Two visits held for the one cleaner at the same time are still one cleaner's time.
+    const twice = plan([open("2026-12-14", 5), open("2026-12-14", 5)], [cleaner({ commitments: [booked("08:00", "13:00", "offered", "a"), booked("08:00", "13:00", "offered", "b")] })]);
+    expect(scheduleTitle(twice, 2, "this week", TZ)).toBe("Monday is thin.");
   });
   it("is the one with the most to fill when there is time enough, or when nobody gave their hours", () => {
     expect(scheduleTitle(plan([open("2026-12-14", 1), open("2026-12-15", 1)]), 2, "this week", TZ)).toBe("2 visits to fill this week.");
