@@ -69,7 +69,7 @@ const E164 = /^\+[1-9]\d{7,14}$/;
 /** A phone number in international form, for example +15125550100. */
 export function e164(value: string, label: string): string {
   const cleaned = value.trim().replace(/[\s().-]/g, "");
-  if (!E164.test(cleaned)) throw userError(`${label} must be in international form, for example +15125550100.`);
+  if (!E164.test(cleaned)) throw userError(`${label} needs its area code and full number, for example (512) 555-0100.`);
   return cleaned;
 }
 
