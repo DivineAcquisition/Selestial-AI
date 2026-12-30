@@ -107,7 +107,8 @@ export function providers(keys: Saved, now: () => number) {
     request.on("end", () => void answer(String(request.headers.host ?? ""), request.url ?? "/", request.headers as Record<string, string>, Buffer.concat(chunks).toString("utf8")).then(
       (out) => {
         if (!out) return void request.socket.destroy();
-        response.writeHead(out.status, { "content-type": "application/json", ...out.headers });
+        // One connection for each request: one kept open and closed here at the wrong moment would look like a lost answer.
+        response.writeHead(out.status, { "content-type": "application/json", connection: "close", ...out.headers });
         response.end(JSON.stringify(out.body));
       },
       (error: Error) => {

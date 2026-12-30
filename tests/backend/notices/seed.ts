@@ -13,6 +13,7 @@ import { DELETION_PLAN } from "../../../convex/lib/trust/companyDeletion";
 import { issueLink, tokenFor } from "../../../convex/lib/dispatch/links";
 import { deploymentName, environment } from "../../../convex/lib/environment";
 import { linkToken } from "../../../convex/lib/sales/links";
+import { publishPage } from "../../../convex/lib/texting/pages";
 
 /** Whoever this run signs in as. Nobody else's company is ever read or written. */
 const MADE_BY = /^nstress-/;
@@ -23,7 +24,7 @@ function throwaway() {
 async function mine(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Doc<"companies">> {
   throwaway();
   const company = await ctx.db.get(companyId);
-  if (!company || !MADE_BY.test(company.createdBy)) throw new Error("That company isn't one this run made.");
+  if (!company || !MADE_BY.test(company.createdBy ?? "")) throw new Error("That company isn't one this run made.");
   return company;
 }
 
@@ -59,7 +60,7 @@ export const visits = internalMutation({
   args: {
     companyId: v.id("companies"),
     place: v.object({ region: v.string(), postal: v.string() }),
-    rows: v.array(v.object({ n: v.number(), name: v.string(), phone: v.union(v.string(), v.null()), email: v.union(v.string(), v.null()), crewPhone: v.string(), startsAt: v.number() })),
+    rows: v.array(v.object({ n: v.number(), name: v.string(), phone: v.union(v.string(), v.null()), email: v.union(v.string(), v.null()), crewPhone: v.string(), startsAt: v.number(), /** When it was booked. Somebody who books today isn't reminded of it an hour later. */ bookedAt: v.optional(v.number()) })),
   },
   handler: async (ctx, args) => {
     const { _id: companyId } = await mine(ctx, args.companyId);
@@ -75,7 +76,7 @@ export const visits = internalMutation({
       const propertyId = await ctx.db.insert("properties", { companyId, customerId, kind: "home", status: "active", ...(branchId ? { branchId } : {}), address: { line1: `${100 + row.n} Juniper Ave`, city: "Fernhollow", region: args.place.region, postalCode: args.place.postal }, accessInstructions: `Gate code ${7000 + row.n}`, createdAt: now } as never) as Id<"properties">;
       const cleanerId = await ctx.db.insert("cleaners", { companyId, name: `Alex ${row.n}`, engagement: "contractor", status: "ready", phone: row.crewPhone, skills: [], serviceAreas: [args.place.postal], createdAt: now } as never) as Id<"cleaners">;
       await ctx.db.insert("contactPermissions", { companyId, recipient: { kind: "cleaner", id: cleanerId }, channel: "sms", category: "operational", status: "granted", source: "onboarding", evidence: "Signed onboarding form.", recordedBy: by, at: now } as never);
-      const jobId = await ctx.db.insert("jobs", { companyId, customerId, propertyId, serviceType: "Standard clean", scope: "As booked", requiredSkills: [], startsAt: row.startsAt, endsAt: row.startsAt + 2 * 3_600_000, arrivalWindowMinutes: 30, priceCents: 18_000, status: "scheduled", createdAt: now });
+      const jobId = await ctx.db.insert("jobs", { companyId, customerId, propertyId, serviceType: "Standard clean", scope: "As booked", requiredSkills: [], startsAt: row.startsAt, endsAt: row.startsAt + 2 * 3_600_000, arrivalWindowMinutes: 30, priceCents: 18_000, status: "scheduled", createdAt: row.bookedAt ?? now });
       const assignmentId = await ctx.db.insert("assignments", { companyId, jobId, cleanerId, status: "accepted", scope: "As booked", payCents: 9100, offeredAt: now, respondBy: now, respondedAt: now, role: "lead", jobStartsAt: row.startsAt });
       const link = await issueLink(ctx, { assignment: (await ctx.db.get(assignmentId))!, purpose: "job", expiresAt: row.startsAt + 48 * 3_600_000, actor: by });
       out.push({ jobId, assignmentId, customerId, token: (link && (await tokenFor(link))) ?? "" });
@@ -89,6 +90,17 @@ export const branches = internalMutation({
     await mine(ctx, args.companyId);
     const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", args.companyId)).first())!;
     for (const [i, name] of args.names.entries()) await ctx.db.insert("branches", { companyId: args.companyId, name, nameKey: name.toLowerCase(), main: i === 0, status: "active", createdBy: member._id, createdAt: Date.now(), updatedAt: Date.now() });
+    return null;
+  },
+});
+
+/** The sign-up wording a company publishes while its number is being registered: without it no form offers texts. */
+export const textingWords = internalMutation({
+  args: { companyId: v.id("companies"), name: v.string() },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", args.companyId)).first())!;
+    await publishPage(ctx, { companyId: args.companyId, kind: "signup", body: `Text me about my bookings from ${args.name} at the number I provided. Message frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.`, by: member._id });
     return null;
   },
 });
@@ -112,7 +124,7 @@ export const rows = internalQuery({
     await mine(ctx, args.companyId);
     const index = companyIndex(args.table);
     if (!index) throw new Error(`${args.table} can't be read by company.`);
-    const out = await ctx.db.query(args.table as "tasks").withIndex(index as "by_company", (q) => q.eq("companyId", args.companyId)).paginate({ cursor: args.cursor, numItems: 400 });
+    const out = await ctx.db.query(args.table as "tasks").withIndex(index as "by_company_key", (q) => q.eq("companyId", args.companyId)).paginate({ cursor: args.cursor, numItems: 400 });
     return { rows: out.page, cursor: out.isDone ? null : out.continueCursor };
   },
 });
@@ -125,7 +137,7 @@ export const pending = internalQuery({
   args: { since: v.number(), known: v.array(v.id("_scheduled_functions")) },
   handler: async (ctx, args) => {
     throwaway();
-    const made = await (ctx.db.system.query("_scheduled_functions") as unknown as { withIndex: (name: string, range: (q: { gt: (field: string, value: number) => unknown }) => unknown) => { take: (n: number) => Promise<Doc<"_scheduled_functions">[]> } }).withIndex("by_creation_time", (q) => q.gt("_creationTime", args.since)).take(3000);
+    const made = await ctx.db.system.query("_scheduled_functions").withIndex("by_creation_time", (q) => q.gt("_creationTime", args.since)).take(3000);
     const rows = [...made, ...(await Promise.all(args.known.map((id) => ctx.db.system.get(id)))).filter((row) => row !== null)];
     return {
       now: Date.now(),
@@ -144,7 +156,7 @@ export const clear = internalMutation({
     await mine(ctx, args.companyId);
     const index = companyIndex(args.table);
     if (!index) return { gone: 0, more: false };
-    const found = await ctx.db.query(args.table as "tasks").withIndex(index as "by_company", (q) => q.eq("companyId", args.companyId)).take(200);
+    const found = await ctx.db.query(args.table as "tasks").withIndex(index as "by_company_key", (q) => q.eq("companyId", args.companyId)).take(200);
     for (const row of found) await ctx.db.delete(row._id);
     return { gone: found.length, more: found.length === 200 };
   },
@@ -166,7 +178,7 @@ export const leftBehind = internalQuery({
     throwaway();
     const out: { id: Id<"companies">; name: string }[] = [];
     for await (const row of ctx.db.query("companies").order("desc")) {
-      if (MADE_BY.test(row.createdBy)) out.push({ id: row._id, name: row.name });
+      if (MADE_BY.test(row.createdBy ?? "")) out.push({ id: row._id, name: row.name });
       if (out.length >= 100) break;
     }
     return out;

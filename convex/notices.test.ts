@@ -232,7 +232,7 @@ describe("On the way and arrived", () => {
 
   it("a cleaner's page offers the button the notice waits for, whatever Dispatch itself asks", async () => {
     // Found on a real backend: Dispatch's own question is off to begin with, and without it nobody could ever say they had left.
-    const offered = async (rules: Parameters<typeof visit>[0]["rules"], state?: "off" | "preview" | "on") => {
+    const offered = async (rules: NonNullable<Parameters<typeof visit>[0]>["rules"], state?: "off" | "preview" | "on") => {
       const s = await visit({ rules, state });
       vi.setSystemTime(JOB_START - 30 * MINUTE);
       return (await s.t.query(api.links.job, { token: s.jobToken })).detail!.before.canSayOnTheWay;

@@ -95,7 +95,7 @@ beforeAll(async () => {
   w = await live();
   if (hosted) {
     // The product's own check, which counts what could let something out and never says what it is.
-    const before = (await w.t.query(internal.noticesSmoke.preflight as never, {})) as { backend: string; refusals: string[] };
+    const before = (await w.t.query(internal.noticesSmoke.preflight, {}));
     const letOut = before.refusals.filter((why) => !why.startsWith("MOVED_TO"));
     if (letOut.length) throw new Error(`Nothing was made on ${before.backend}: ${letOut.join(" ")}`);
   }
@@ -121,7 +121,7 @@ beforeAll(async () => {
       return { kind, n, phone: unreachable ? `+1617556${"0001"}` : `+1617555${2000 + n}`, email: !unreachable && n % 2 ? `m${n}@moments.test` : null, startsAt: Math.round((w.now() + kind.startsIn) / MINUTE) * MINUTE };
     }));
     const made: { jobId: Id<"jobs">; assignmentId: Id<"assignments">; token: string }[] = [];
-    for (let i = 0; i < rows.length; i += 12) made.push(...(await w.inside<typeof made>("mutation", "visits", { companyId: company.id, place: { region: "MA", postal: "02108" }, rows: rows.slice(i, i + 12).map(({ n, phone, email, startsAt }) => ({ n, name: `Maya ${n}`, phone, email, crewPhone: `+1555202${1000 + n}`, startsAt })) })));
+    for (let i = 0; i < rows.length; i += 12) made.push(...(await w.inside<typeof made>("mutation", "visits", { companyId: company.id, place: { region: "MA", postal: "02108" }, rows: rows.slice(i, i + 12).map(({ n, phone, email, startsAt }) => ({ n, name: `Maya ${n}`, phone, email, crewPhone: `+1555202${1000 + n}`, startsAt, bookedAt: w.now() - 72 * HOUR })) })));
     rows.forEach((row, i) => visits.push({ company, ...row, ...made[i]! }));
   }));
   if (!hosted) await w.allow([...new Set(visits.flatMap((visit) => [visit.phone, ...(visit.email ? [visit.email] : []), `+1555202${1000 + visit.n}`]))]);
@@ -208,7 +208,7 @@ describe("every moment of a visit at once", () => {
             continue;
           }
           if (rows.length !== 1) bad.push(`${where}: ${rule} planned ${rows.length} times (${mine.map((row) => `${row.rule} ${row.state}`).join(", ")})`);
-          const tried = messages.filter((row) => row.obligationId === rows[0]?._id);
+          const tried = messages.filter((row) => rows[0] && row.obligationId === rows[0]._id);
           if (new Set(tried.map((row) => row.channel)).size !== tried.length) bad.push(`${where}: ${rule} tried twice the same way`);
           if (visit.kind.name === "stopped" && tried.some((row) => row.channel === "sms" && row.status !== "not_sent")) bad.push(`${where}: a text after STOP`);
           const reached = rows.some((row) => row.state === "delivered" || row.state === "sent");
@@ -284,7 +284,7 @@ describe("every moment of a visit at once", () => {
     const c = companies[1]!;
     await w.release(false);
     try {
-      const rows = [0, 1].map((n) => ({ n: 900 + n, name: `Noor ${n}`, phone: `+1617555${2900 + n}`, email: null, crewPhone: `+1555202${1900 + n}`, startsAt: Math.round((w.now() + 23.8 * HOUR) / MINUTE) * MINUTE }));
+      const rows = [0, 1].map((n) => ({ n: 900 + n, name: `Noor ${n}`, phone: `+1617555${2900 + n}`, email: null, crewPhone: `+1555202${1900 + n}`, bookedAt: w.now() - 72 * HOUR, startsAt: Math.round((w.now() + 23.8 * HOUR) / MINUTE) * MINUTE }));
       const made = await w.inside<{ jobId: Id<"jobs"> }[]>("mutation", "visits", { companyId: c.id, place: { region: "MA", postal: "02108" }, rows });
       if (!hosted) await w.allow(rows.map((row) => row.phone));
       for (const { jobId } of made) await Promise.all([1, 2].map(() => w.t.mutation(internal.notices.remind, { jobId })));

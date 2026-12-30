@@ -76,6 +76,8 @@ wording. Here all 14 pass.
 | Review by another session | A plan paused, then resumed, ended or given another time before the first message went, sent both, contradicting each other |
 | Fixing that | A visit moved, then cancelled, before the client heard of the move: the wrong day was called off, and they would have waited on the right one |
 | Fixing that | Resuming a plan showed one first day and sent another |
+| Real backend, real pages | A message from "Cedar Lane Cleaning" opened a page headed "Cedar Lane Holdings LLC", the account's legal name |
+| Real backend, real pages | "On the way" could be turned on and never happen: the cleaner's page had its button only while a separate Dispatch question was on, which it isn't to begin with |
 | Random plan changes | In the fix itself, before it was kept: a day listed twice, and a skipped visit said to be back when a pause ended |
 
 ## 4. Load

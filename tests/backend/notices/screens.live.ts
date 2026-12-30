@@ -24,13 +24,13 @@ const RUN = Date.now().toString(36);
 const OWNER = `nstress-${RUN}-owner`;
 const MANAGER = `nstress-${RUN}-manager`;
 const CREW = ["Lena", "Rosa", "Mia", "Noor", "Ivy", "June", "Kit"].map((name, i) => ({ name, phone: `+1555201${5000 + i}` }));
-/** Who books, all at once, on what. */
+/** Who books, all at once, on what. Three tick "Text messages (optional)"; two leave it, and are never texted. */
 const PEOPLE = [
-  { first: "Dana", last: "Whitfield", phone: "+16175550141", size: PHONE },
-  { first: "Eli", last: "Stone", phone: "+16175550142", size: DESK },
-  { first: "Rue", last: "Tate", phone: "+16175550143", size: PHONE },
-  { first: "Sam", last: "Ortiz", phone: "+16175550144", size: DESK },
-  { first: "Vera", last: "Quill", phone: "+16175550145", size: PHONE },
+  { first: "Dana", last: "Whitfield", phone: "+16175550141", size: PHONE, texts: true },
+  { first: "Eli", last: "Stone", phone: "+16175550142", size: DESK, texts: false },
+  { first: "Rue", last: "Tate", phone: "+16175550143", size: PHONE, texts: true },
+  { first: "Sam", last: "Ortiz", phone: "+16175550144", size: DESK, texts: false },
+  { first: "Vera", last: "Quill", phone: "+16175550145", size: PHONE, texts: true },
 ] as const;
 const emailOf = (who: { first: string }) => `${who.first.toLowerCase()}@front.test`;
 
@@ -76,6 +76,7 @@ beforeAll(async () => {
   });
   await saveCoverage({ as, companyId }, { serviceAreas: ["02108", "02109"] });
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name: "Home cleaning" });
+  await w.inside("mutation", "textingWords", { companyId, name: BRAND });
   await w.inside("mutation", "payAfter", { companyId, experienceId, policyId: PAY_LATER.id });
   await publishForm({ as, companyId, experienceId });
   form = `/b/cedar-${RUN}/${(await as.query(api.bookingExperiences.get, { companyId, experienceId })).experience.slug}`;
@@ -139,6 +140,7 @@ describe("one company's notices, front to end", () => {
       await page.getByLabel("Last name").fill(who.last);
       await page.getByLabel("Email").fill(emailOf(who));
       await page.getByLabel("Phone number").fill(who.phone);
+      if (who.texts) await page.getByText("Text messages (optional)").click();
       await page.getByRole("button", { name: "See my price" }).click();
       await size(page);
       await service(page);
@@ -150,8 +152,6 @@ describe("one company's notices, front to end", () => {
       await forward(page);
       await details(page);
       await page.getByRole("button", { name: /^(Continue|Save|Review)/ }).first().click();
-      const consent = page.getByRole("checkbox", { name: /text/i });
-      if (await consent.count()) await consent.first().click();
       // Pressed twice, as people do.
       await (await pressable(page, /^(Book|Confirm|Finish)/)).dblclick();
       await page.getByText("Booking confirmed").waitFor();
@@ -222,20 +222,6 @@ describe("one company's notices, front to end", () => {
     expect(moved.length, words(moved)).toBe(1);
     expect(words(moved)).toContain(BRAND);
 
-    // Her own page, from the link in what she was sent, opened on her phone.
-    const linked = got(dana).filter((row) => /\/c\/care\//.test(`${row.body} ${row.html}`)).at(-1);
-    if (linked) {
-      const hers = await f.page(PHONE);
-      await hers.goto(f.path(`${linked.body} ${linked.html}`, /^\/c\/care\//));
-      await hers.getByText(/private to you/).waitFor();
-      const hour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(before + HOUR));
-      await eventually(async () => (await hers.locator("main").innerText()).replace(/\s/g, " ").includes(hour), `her page says ${hour}`);
-      // The page is from whoever the message was from, not from the account's own legal name.
-      expect((await hers.locator("body").innerText()).toLowerCase()).toContain(BRAND.toLowerCase());
-      expect((await hers.locator("body").innerText()).toLowerCase()).not.toContain(LEGAL.toLowerCase());
-      await f.shot(hers, "live-customer-page");
-    }
-
     // The cleaner is asked about the new time, and says yes from the text.
     const asked = await eventually(async () => CREW.map((one) => w.out.to(one.phone, since).filter((row) => /\/c\/offer\//.test(row.body)).at(-1)).find(Boolean), "the cleaner is asked about the new time");
     const again = await f.page(PHONE);
@@ -288,6 +274,27 @@ describe("one company's notices, front to end", () => {
       expect(obligations.filter((row) => row.rule === "reminder_day_before" && row.jobId === visit.get(who.first)!.job._id).map((row) => row.state)).toEqual(["delivered"]);
     }
     for (const who of [PEOPLE[1], PEOPLE[2]]) expect(got(who, since), `${who.first} has no visit any more`).toEqual([]);
+    expect(PEOPLE.filter((who) => !who.texts).flatMap((who) => w.out.to(who.phone)), "nobody who left the box alone is texted").toEqual([]);
+
+    // Sam's own page, from the button in his email, on his phone: the right time, and the name his message came from.
+    const sam = PEOPLE[3];
+    const letter = got(sam, since)[0]!;
+    const his = await f.page(PHONE);
+    await his.goto(f.path(`${letter.body} ${letter.html}`, /^\/c\/care\//));
+    await his.getByText(/private to you/).waitFor();
+    const hour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date((await jobOf(sam)).startsAt));
+    const page = (await his.locator("body").innerText()).replace(/\s+/g, " ");
+    expect(page).toContain(hour);
+    expect(page.toLowerCase()).toContain(BRAND.toLowerCase());
+    expect(page.toLowerCase()).not.toContain(LEGAL.toLowerCase());
+    await f.shot(his, "live-customer-page");
+    // The office moves it while he is looking: his page follows by itself.
+    const at = await jobOf(sam);
+    const to = { startsAt: at.startsAt + 2 * HOUR, endsAt: at.endsAt + 2 * HOUR };
+    const plan = await c.as.query(api.jobs.reschedulePreview, { companyId: c.companyId, jobId: at._id, ...to });
+    await c.as.mutation(api.jobs.reschedule, { companyId: c.companyId, jobId: at._id, ...to, version: plan.version, client: "told" });
+    const later = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(to.startsAt));
+    await eventually(async () => (await his.locator("body").innerText()).replace(/\s+/g, " ").includes(later), `his open page says ${later}`);
   });
 
   it("the day itself: on the way, late, approved on two devices at once, arrived, finished, summed up", async () => {
@@ -348,15 +355,24 @@ describe("one company's notices, front to end", () => {
     const done = w.now();
     await w.until(w.now() + HOUR);
     await page.reload();
-    for (const box of await page.locator('[data-testid^="done-"]').all()) await box.click().catch(() => undefined);
-    if (await page.getByTestId("submit").isDisabled()) {
-      await page.getByTestId("toggle-incomplete").click();
-      await page.getByTestId("incomplete-note").fill("Everything asked for is done.");
+    // Every task ticked and every photo asked for added, as the page wants before it lets anyone submit.
+    const file = { name: "room.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") };
+    for (const kind of ["before", "after"]) {
+      const input = page.getByTestId(`${kind}-input`);
+      if (!(await input.count())) continue;
+      await input.setInputFiles([file, { ...file, name: "room-2.png" }, { ...file, name: "room-3.png" }]);
+      await eventually(async () => /[1-9]\d* added/.test(await page.getByTestId(`${kind}-count`).innerText()), `the ${kind} photos are in`);
     }
+    for (let left = await page.locator('button[data-testid^="done-"]:enabled').count(); left > 0; left = await page.locator('button[data-testid^="done-"]:enabled').count()) {
+      await page.locator('button[data-testid^="done-"]:enabled').first().click();
+      await eventually(async () => (await page.locator('button[data-testid^="done-"]:enabled').count()) < left, "a task is ticked");
+    }
+    await eventually(async () => page.getByTestId("submit").isEnabled(), "the job can be submitted");
     await page.getByTestId("submit").click();
     await page.getByTestId("state-submitted").first().waitFor();
     await w.settled();
-    await Promise.allSettled([c.as, manager].map((as) => as.mutation(api.jobs.reviewCompletion, { companyId: c.companyId, jobId: job._id, decision: "close" })));
+    const closed = await Promise.allSettled([c.as, manager].map((as) => as.mutation(api.jobs.reviewCompletion, { companyId: c.companyId, jobId: job._id, decision: "close" })));
+    expect(closed.some((one) => one.status === "fulfilled"), JSON.stringify(closed.map((one) => (one.status === "rejected" ? String(one.reason).slice(0, 200) : "closed")))).toBe(true);
     await w.settled();
     const summary = got(dana, done);
     expect(summary.map((row) => row.channel), words(summary)).toEqual(["email"]);
