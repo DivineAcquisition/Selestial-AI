@@ -30,7 +30,9 @@ async function setup() {
     const jobId = await as.mutation(api.jobs.create, { companyId, ...place, serviceType: "standard", scope: "standard", startsAt: JOB_START, endsAt: JOB_END, priceCents: 16000 });
     return { jobId, rosa, allow: () => as.mutation(api.permissions.set, { companyId, action: "dispatch.request_acceptance", level: "propose" }) };
   };
-  return { t, as, companyId, send, view, stepsOf, words, visit };
+  /** What each answer was charged, oldest first. */
+  const charged = () => t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).filter((row) => row.state === "completed").map((row) => row.charged));
+  return { t, as, companyId, send, view, stepsOf, words, visit, charged };
 }
 
 const TASK = { name: "create_task", input: { agent: "retention", title: "Call the Parks", nextAction: "Call", due: "2027-03-04", completionCondition: "Called" } };
@@ -50,7 +52,7 @@ describe("Company Chat carries on", () => {
     delete process.env.CHAT_MODEL;
   });
 
-  it("goes on with the rest once they approve, knowing what was done, for the credit already used", async () => {
+  it("goes on with the rest once they approve, knowing what was done, as an answer with its own credit", async () => {
     const s = await setup();
     const { jobId, rosa, allow } = await s.visit();
     await allow();
@@ -66,7 +68,47 @@ describe("Company Chat carries on", () => {
     expect(told).toContain("go on with what they asked for");
     expect(told).toContain("waiting in Approvals");
     expect(told).not.toMatch(/\[Action/);
-    expect(await s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).length)).toBe(1);
+    expect(await s.charged()).toEqual([1, 1]);
+  });
+
+  it("does nothing more without the credits for it, says so, keeps what was approved, and goes on from there when tried again", async () => {
+    const s = await setup();
+    const { jobId, rosa, allow } = await s.visit();
+    await allow();
+    mockChat.script = [{ toolCalls: [{ name: "request_dispatch_offer", input: { jobId, cleanerId: rosa } }] }, { toolCalls: [TASK] }, { text: "All done." }];
+    const id = await s.send("Offer the visit to Rosa, then remind me to call the Parks.");
+    await settle(s.t);
+    const budget = (chat: number | null) => s.as.mutation(api.billing.setSpendingControls, { companyId: s.companyId, maxPerExecution: null, approvalThreshold: null, autonomousMonthly: null, agentBudgets: chat === null ? {} : { chat }, lowBalance: null, alertPercents: [], autoTopUp: { enabled: false } });
+    // The Owner's budget for Chat is used up by the first answer.
+    await budget(1);
+    await s.as.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: (await s.stepsOf(id))[0].stepId, approve: true });
+    await settle(s.t);
+    expect((await s.stepsOf(id)).map((step) => step.status)).toEqual(["proposed"]);
+    expect((await s.words(id)).at(-1)).toMatch(/What was done so far is kept/);
+    expect(mockChat.seen).toHaveLength(1);
+    expect(await s.charged()).toEqual([1]);
+    await budget(null);
+    await s.send("continue", id);
+    await settle(s.t);
+    expect((await s.stepsOf(id)).map((step) => step.status)).toEqual(["proposed", "done"]);
+    expect(await s.charged()).toEqual([1, 1]);
+  });
+
+  it("charges nothing for a follow-on that failed, and trying again goes on from the same place", async () => {
+    const s = await setup();
+    const { jobId, rosa, allow } = await s.visit();
+    await allow();
+    mockChat.script = [{ toolCalls: [{ name: "request_dispatch_offer", input: { jobId, cleanerId: rosa } }] }, { error: "The provider is down." }, { text: "Offered to Rosa." }];
+    const id = await s.send("Offer the visit to Rosa.");
+    await settle(s.t);
+    await s.as.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: (await s.stepsOf(id))[0].stepId, approve: true });
+    await settle(s.t);
+    expect((await s.view(id)).run).toMatchObject({ status: "failed", canRetry: true });
+    expect(await s.charged()).toEqual([1]);
+    await s.as.mutation(api.chat.retry, { companyId: s.companyId, conversationId: id });
+    await settle(s.t);
+    expect(JSON.stringify(mockChat.seen.at(-1)!.messages)).toContain("go on with what they asked for");
+    expect(await s.charged()).toEqual([1, 1]);
   });
 
   it("stays as it is when they decline", async () => {
@@ -118,7 +160,7 @@ describe("Company Chat carries on", () => {
     await settle(s.t);
     expect(mockChat.seen).toHaveLength(LIMITS.maxSteps * (MAX_CARRIED + 1));
     expect((await s.words(id)).at(-1)).toContain("Send “continue” and I'll go on from here.");
-    expect(await s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).length)).toBe(1);
+    expect(await s.charged()).toEqual(Array.from({ length: MAX_CARRIED + 1 }, () => 1));
   });
 
   it("finishes an answer that was cut off at its length limit, and never carries out half an action", async () => {
