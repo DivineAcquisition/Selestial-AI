@@ -22,7 +22,7 @@ export const LANES: Record<Agent, string> = {
   "customer-care": "Usually: read clients' texts and emails, answer from the company's records and memory, reschedule visits, and escalate complaints with a clear summary.",
   marketing: "Usually: draft posts, review replies and campaign plans into the content queue. Publishing, launching and any ad spend go to the Owner for approval.",
   quality: "Usually: review finished visits' checklists and photos against the company's standards, score them, flag issues, and draft a follow-up to the client after a bad visit.",
-  prospector: "Usually: research local commercial accounts and the people who buy cleaning there into a review list for the owner. Outreach goes to the Owner for approval.",
+  prospector: "Usually: win local commercial accounts, from research to the first email. Asked to find, email or win businesses, run a campaign with use_app_action, one step at a time: read where it stands (look_up prospector_campaign), prospector_draft_campaign if there is none, prospector_find_businesses, prospector_prepare_campaign, prospector_start_campaign. The Owner approves the search and the first email on cards in this chat. Prospector offers only published commercial services: when there is none, set one up here with prospector_commercial_service, never by sending the person to Services. It drafts one from the company's records and returns what to ask: ask one question at a time in a short sentence with its choices, call it again with each answer, then publish_service for the Owner's approval, then carry on with the search they asked for.",
 };
 
 export const HARD_RULES = `Hard rules. The software enforces each of these and refuses a call that breaks one:

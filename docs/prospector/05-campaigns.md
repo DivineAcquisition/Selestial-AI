@@ -140,8 +140,17 @@ Chat takes a campaign from an idea to its first email (decision 19), through the
 | `prospector_prepare_campaign` | manager | Chooses the ready businesses in the campaign's places and writes the first emails. Sends and approves nothing |
 | `prospector_start_campaign` | Owner, approved preview | `launchAs`. The preview is the whole first email, its sender, the businesses and the limits, bound to `reviewOf`'s fingerprint |
 
-`prospector_start_campaign` is refused to an agent's run: its approval card is cut to 900 characters, which would cut the
-email. `prospector_find_more` still refuses in campaign mode, because a search belongs to its campaign.
+The same tools work in Prospector's own chat (`use_app_action`). An agent's approval summary is short, so a tool marked
+`wholePreview` puts its whole preview in the approval's `authorizes` (up to 6,000 characters; longer is refused, never
+cut), shown on the card before the press.
+
+`prospector_commercial_service` (manager; `lib/prospector/service.ts`) sets up the service Prospector offers when none is
+published. It drafts one service from the campaign's targets, the buildings and hours confirmed in setup, and the templates' task
+lists, and returns the next question to ask (buildings, price, tasks, hours, and any equipment or insurance the work
+needs). A template's example amounts are never used: without an amount from the person it is quoted after a walkthrough.
+The Owner publishes it with `publish_service`. `servicesToOffer` then offers it to a campaign drafted before it existed.
+
+`prospector_find_more` still refuses in campaign mode, because a search belongs to its campaign.
 
 A search looks in the towns the campaign names (`placesFor`); ZIP codes and counties aren't towns a source can search, so
 a campaign that names only those looks everywhere the company works.

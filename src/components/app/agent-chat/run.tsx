@@ -176,6 +176,8 @@ function InlineApproval({ approval }: { approval: NonNullable<Step["approval"]> 
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-muted-foreground">{outcome.words}</p>
           <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-wrap text-strong">{approval.summary}</p>
+          {/* Approving is of all of this, so it is read here before the press, never behind "details". */}
+          {pending && approval.whole ? <p className="mt-2 max-h-96 overflow-y-auto rounded-xl bg-muted/60 p-3 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground">{approval.whole}</p> : null}
           {!pending && approval.carriedOut && !approval.carriedOut.ok ? <p className="mt-1 text-sm text-destructive-foreground">{approval.carriedOut.detail}</p> : null}
         </div>
       </div>

@@ -728,5 +728,6 @@ export const SERVICE_TOOLS: ChatTool[] = [
     },
   },
   // Publishing and approving are shared actions (lib/actions/services.ts): the Owner approves the exact preview first.
-  ...SERVICE_ACTIONS.map((action) => chatToolFromAction(action)),
+  // The first version of a service is its whole scope and price: read whole wherever it is approved.
+  ...SERVICE_ACTIONS.map((action) => (action.tool === "publish_service" ? { ...chatToolFromAction(action), wholePreview: true as const } : chatToolFromAction(action))),
 ];
