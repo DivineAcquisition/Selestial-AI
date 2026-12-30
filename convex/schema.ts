@@ -1448,7 +1448,7 @@ export default defineSchema({
     /** Set when the sending policy refused this text: the policy's code (convex/lib/messaging/policy.ts). */
     refusal: v.optional(v.string()),
     queuedAt: v.number(),
-    /** While it waits to go: when its next try is due (a retry, or its turn in a busy queue). `scheduledFor` when it was planned for later. */
+    /** While it waits to go: when its next try is due (a retry, its turn in a busy queue, the end of a hold). `scheduledFor` when it was planned for later. */
     nextTryAt: v.optional(v.number()),
     /** Its try never came, so the sweep gave it another (messaging.ts sweepWaiting). Counted from here, it is given up after an hour. */
     pickedUpAt: v.optional(v.number()),
@@ -1501,6 +1501,8 @@ export default defineSchema({
     .index("by_provider_message", ["provider", "providerMessageId"])
     .index("by_company_to", ["companyId", "to", "queuedAt"])
     .index("by_status_attempted", ["status", "attemptedAt"])
+    /** What is on hold, by when a job is to look at it again (messaging.ts sweepWaiting). */
+    .index("by_status_next_try", ["status", "nextTryAt"])
     .index("by_company_hold", ["companyId", "holdReason", "heldAt"])
     .index("by_email_thread", ["emailThreadId", "queuedAt"]),
 

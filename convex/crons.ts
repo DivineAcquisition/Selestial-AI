@@ -66,6 +66,7 @@ crons.interval("recruiter follows up on unfinished applications", { minutes: 30 
 // Applicant Brief: a file whose reading stopped is marked to try again; one left waiting is scheduled again; an import
 // nobody finished for 30 days is dropped with its files.
 crons.interval("recruiter recovers applicant file readings", { minutes: 5 }, internal.applicantBriefs.sweep, {});
+crons.interval("recruiter gives up on a reply whose drafting was lost", { minutes: 10 }, internal.recruiterDrafts.sweep, {});
 crons.interval("recruiter sends interview reminders", { minutes: 15 }, internal.recruiter.interviewReminders, {});
 crons.interval("recruiter removes applicant details past retention", { hours: 24 }, internal.recruiter.retention, {});
 
@@ -105,6 +106,7 @@ crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.cha
 crons.interval("configuration plans pick up stalled steps", { minutes: 2 }, internal.configurationPlans.sweep, {});
 
 // Agreements: signing requests past their expiry are closed, renewal dates open a task for a person (never a renewal), and abandoned uploads are removed.
+crons.interval("find agreements whose send was lost", { minutes: 10 }, internal.agreementSigning.sweepWaiting, {});
 crons.interval("expire agreement signing requests", { minutes: 30 }, internal.agreementSigning.sweep, {});
 crons.daily("remind about agreement renewals and expiries", { hourUTC: 13, minuteUTC: 11 }, internal.agreementRenewals.sweep, {});
 // Service plans keep their visits booked about four weeks ahead.

@@ -15,12 +15,13 @@ import { companyMutation, companyQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { can, mayRead } from "./lib/agreements/access";
-import { signingProvider, signingStatus } from "./lib/agreements/signing";
+import { HOSTED, signingProvider, signingStatus } from "./lib/agreements/signing";
 import { sha256Bytes } from "./lib/agreements/hash";
 import { load, versionRow } from "./lib/agreements/store";
 import { applyEvent, expireDue, markDispatchFailed, markDispatched, openRequest, remind, sendBlockers, startRequest, withdraw } from "./lib/agreements/signingStore";
 import { eventSchema } from "./lib/agreements/eventSchema";
 import { isEmailAddress } from "./lib/agreements/validators";
+import { restoredAt } from "./lib/operations/restored";
 import { copyToDrive } from "./googleDrive";
 import { fileUrl } from "./lib/files/intake";
 
@@ -93,6 +94,33 @@ export const dispatch = internalAction({
     const result = await provider.createRequest({ agreementId: data.agreementId, version: data.version, hash: data.hash, title: data.title, markdown: data.markdown, signers: data.signers, expiresAt: data.expiresAt, idempotencyKey: `agreement-request-${args.requestId}` });
     await ctx.runMutation(internal.agreementSigning.dispatchResult, result.ok ? { requestId: args.requestId, providerRequestId: result.providerRequestId } : { requestId: args.requestId, problem: result.problem });
     return null;
+  },
+});
+
+/** This long after it was made, no job is coming for a request that hasn't gone to the signing service. */
+const LOST_AFTER = 10 * 60 * 1000;
+/** And this long after it, it is said to have failed instead: the agreement can be sent again from its page. */
+const TOO_LATE = 24 * 60 * 60 * 1000;
+
+/**
+ * Run on a schedule: a request still waiting to be handed over well after it was made. Its one job can be lost, and until this
+ * looked for it the agreement read "sent" while nobody had been emailed, and a new cleaner waited for a link that never came.
+ * Selestial's own signing is asked again: it sends nothing itself, and only a request still waiting becomes "sent", once. An
+ * outside service may already have taken it, so there it is said to have failed and a person decides.
+ */
+export const sweepWaiting = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const since = await restoredAt(ctx);
+    if (since === null) return 0;
+    const now = Date.now();
+    const waiting = (await ctx.db.query("agreementSignatureRequests").withIndex("by_status_expires", (q) => q.eq("status", "queued").gt("expiresAt", now)).take(500)).filter((row) => row.createdAt < now - LOST_AFTER && row.createdAt >= since).slice(0, 50);
+    for (const request of waiting) {
+      const ours = request.provider === HOSTED;
+      if (ours && now - request.createdAt < TOO_LATE) await ctx.scheduler.runAfter(0, internal.agreementSigning.dispatch, { requestId: request._id });
+      else await markDispatchFailed(ctx, request._id, ours ? "The job that was to send it was lost, so nobody was asked to sign. Send it again." : "The job that was to send it was lost. Check with the signing service whether it took the request before sending it again.");
+    }
+    return waiting.length;
   },
 });
 
