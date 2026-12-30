@@ -174,6 +174,9 @@ beforeAll(async () => {
       await w.inside("mutation", "prepare", { companyId, smsNumber, senderName: name, timezone });
       await w.inside("mutation", "join", { companyId, name: "Morgan Manager", email: `${who}-manager@example.com`, role: "manager" });
       await w.inside("mutation", "officeLevel", { companyId, action: "dispatch.notify_running_late", level });
+      // The balance every real company has, from the sandbox's own stand-in for billing. Without it the messages never meet anywhere.
+      await w.t.action(internal.billing.syncCompany, { companyId });
+      expect(await w.inside<number | null>("query", "balance", { companyId }), "a balance to send from").toBeGreaterThan(0);
     } else {
       const c = await w.company(who, name, { timezone });
       companyId = c.companyId;
@@ -263,8 +266,8 @@ describe("every moment of a visit at once", () => {
         });
     }
     const began = Date.now();
-    // NOTICE_CROWD=on: each company's one balance is written over and over while its messages go (seed.ts), so they collide there.
-    const crowd = process.env.NOTICE_CROWD === "on" ? Promise.all(companies.map((c) => w.inside<number>("action", "crowdBalance", { companyId: c.id, forMs: 75_000 }))) : null;
+    // NOTICE_CROWD=on, on the sandbox, where messages are paid for: each company's one balance is written over and over while its messages go (seed.ts), so they collide there.
+    const crowd = hosted && process.env.NOTICE_CROWD === "on" ? Promise.all(companies.map((c) => w.inside<number>("action", "crowdBalance", { companyId: c.id, forMs: 75_000 }))) : null;
     await Promise.all(all.map((one) => one()));
     const pressedFor = Date.now() - began;
     const crowded = (await crowd)?.reduce((sum, one) => sum + one, 0) ?? 0;

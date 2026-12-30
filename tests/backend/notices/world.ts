@@ -110,19 +110,24 @@ export async function live() {
    */
   async function until(at: number, options: { kill?: boolean } = {}) {
     if (hosted) throw new Error("The sandbox's clock is everybody's.");
-    // Whatever was just done has its next few minutes first, as it would: the backend's own rounds come by every five, and pick
-    // up a lost answer or a lost send while it is fresh.
-    let fresh = 2;
+    // Whatever was just done has its next quarter of an hour first, as it would: the backend's own round looks for lost answers
+    // every ten minutes and only while they are fresh. It is waited for, not hoped for, and one that never comes is a fault.
+    const began = now();
+    const looked = async () => (await inside<number>("query", "lastRound")) >= began;
+    let round = false;
     for (;;) {
       const { next } = await settled();
       if (now() >= at) return;
+      round ||= await looked();
+      if (!round && now() - began > 25 * MINUTE) throw new Error("The backend's own round never came.");
       // A few minutes after the next thing, so that what falls due together runs together.
-      const stop = Math.min(at, now() + (fresh-- > 0 ? 6 * MINUTE : 3 * HOUR), Math.max(now() + MINUTE, (next ?? Infinity) + (at - now() > HOUR ? 12 : 2) * MINUTE));
+      const stop = Math.min(at, now() + (round ? 3 * HOUR : 6 * MINUTE), Math.max(now() + MINUTE, (next ?? Infinity) + (at - now() > HOUR ? 12 : 2) * MINUTE));
       jumps.n += 1;
       if (options.kill) jumps.killed += 1;
       await restartAt(stop, options.kill ? "kill" : "stop");
       // Its clocked jobs start with it.
       await sleep(600);
+      for (let i = 0; !round && i < 8 && !(round = await looked()); i += 1) await sleep(200);
     }
   }
   async function rows<N extends TableNames>(companyId: Id<"companies">, table: N): Promise<Doc<N>[]> {

@@ -64,15 +64,25 @@ export const prepare = internalMutation({
 
 // ── Everybody at the one balance ────────────────────────────────────────────
 //
-// Every message a company sends is written against its one balance. Two landing there at the same instant is rare enough that a
-// whole run can pass without it, so here the same row is written, unchanged, again and again while the messages go: a few seconds
-// on, a few off. A message has to be tried again, and none may stop part way.
+// Every message a company sends is written against its one balance. Most that meet there are sorted out by the database itself, so
+// here the same row is written again and again while the messages go: a few seconds on, a few off. Some messages have to be
+// tried again, and none may stop part way. A company without a balance has nothing to meet at, and would prove nothing.
 
+export const balance = internalQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    return (await ctx.db.query("billingAccounts").withIndex("by_company_env", (q) => q.eq("companyId", args.companyId)).first())?.messaging?.remaining ?? null;
+  },
+});
 export const touchBalance = internalMutation({
   args: { companyId: v.id("companies") },
   handler: async (ctx, args) => {
     await mine(ctx, args.companyId);
-    for (const row of await ctx.db.query("billingAccounts").withIndex("by_company_env", (q) => q.eq("companyId", args.companyId)).collect()) await ctx.db.patch(row._id, { syncedAt: row.syncedAt });
+    const row = await ctx.db.query("billingAccounts").withIndex("by_company_env", (q) => q.eq("companyId", args.companyId)).first();
+    if (!row) throw new Error("This company has no balance to crowd.");
+    // A millisecond later each time: writing what is already there changes nothing, and nobody meets it.
+    await ctx.db.patch(row._id, { syncedAt: row.syncedAt + 1 });
     return null;
   },
 });
@@ -359,4 +369,9 @@ export const openings = internalQuery({
   },
 });
 
+/** When the product's own round last looked at messages whose answer was lost (convex/operations.ts). */
+export const lastRound = internalQuery({
+  args: {},
+  handler: async (ctx) => (throwaway(), (await ctx.db.query("monitorChecks").withIndex("by_check", (q) => q.eq("check", "uncertain_messages")).first())?.lastFinishedAt ?? 0),
+});
 export const clock = internalQuery({ args: {}, handler: async () => Date.now() });

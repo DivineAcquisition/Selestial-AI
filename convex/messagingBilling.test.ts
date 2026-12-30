@@ -21,17 +21,25 @@ import { HOLD_MS, OVERDRAFT_FLOOR, refundCharge } from "./lib/messagingBilling/l
  * What Convex says when many messages of one company meet on its one balance: the write is undone, and has to be asked again.
  * The in-memory database has no such conflicts, so they are made here. Seen on the hosted sandbox: three of 450 sends.
  */
-const busy = vi.hoisted(() => ({ times: 0 }));
+const busy = vi.hoisted(() => {
+  const left = { times: 0, answer: 0, going: 0 };
+  const meet = (what: keyof typeof left) => {
+    if (left[what] <= 0) return;
+    left[what] -= 1;
+    throw new Error('Documents read from or written to the "billingAccounts" table changed while this mutation was being run and on every subsequent retry. See https://docs.convex.dev/error#1');
+  };
+  return Object.assign(left, { meet });
+});
 vi.mock("./lib/messagingBilling/ledger", async (original) => {
   const real = await original<typeof import("./lib/messagingBilling/ledger")>();
-  const reserveAnswered: typeof real.reserveAnswered = async (...args) => {
-    if (busy.times > 0) {
-      busy.times -= 1;
-      throw new Error('Documents read from or written to the "billingAccounts" table changed while this mutation was being run and on every subsequent retry. See https://docs.convex.dev/error#1');
-    }
-    return real.reserveAnswered(...args);
-  };
-  return { ...real, reserveAnswered };
+  const reserveAnswered: typeof real.reserveAnswered = async (...args) => (busy.meet("times"), real.reserveAnswered(...args));
+  const captureCharge: typeof real.captureCharge = async (...args) => (busy.meet("answer"), real.captureCharge(...args));
+  return { ...real, reserveAnswered, captureCharge };
+});
+vi.mock("./lib/providerBreaker", async (original) => {
+  const real = await original<typeof import("./lib/providerBreaker")>();
+  const admit: typeof real.admit = async (...args) => (busy.meet("going"), real.admit(...args));
+  return { ...real, admit };
 });
 
 const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
@@ -71,6 +79,16 @@ const left = (s: S) => {
   lastS = s;
   return autumnLeft(s);
 };
+/** This machine's own clock, kept before the tests' made-up one takes its place. */
+const reallyWait = globalThis.setTimeout;
+/** Time passes a second at a time until then. The code a send needs loads in real time, so a busy machine is given some. */
+async function until(done: () => boolean) {
+  for (let i = 0; i < 900 && !done(); i += 1) {
+    await vi.advanceTimersByTimeAsync(1_000);
+    await new Promise((resolve) => reallyWait(resolve, 20));
+  }
+  expect(done()).toBe(true);
+}
 const setPhone = (s: S, cleaner: keyof typeof PHONES, phone: string) => s.t.run(async (ctx) => ctx.db.patch(s.cleaners[cleaner], { phone }));
 
 describe("Messaging billing", () => {
@@ -84,7 +102,7 @@ describe("Messaging billing", () => {
     // Whatever the test did, the balance Selestial shows the Owner agrees with Autumn's.
     if (lastS) expect(await shown(lastS)).toBe(autumnLeft(lastS));
     lastS = null;
-    busy.times = 0;
+    busy.times = busy.answer = busy.going = 0;
     undo();
     delete process.env.MESSAGING_BILLING;
   });
@@ -144,6 +162,35 @@ describe("Messaging billing", () => {
     await flush(s.t);
     expect(await message(s, sent._id)).toMatchObject({ status: "delivered" });
     expect(mockOutbox).toHaveLength(1);
+    expect(left(s)).toBe(250_000 - 250);
+  });
+
+  it("keeps the provider's answer when the balance is too busy to write it down: gone once, charged once, never \"being sent\" for good", async () => {
+    const s = await billed(250_000);
+    // Every try the send itself has. Its answer is left with the scheduler, which writes it later.
+    busy.answer = 5;
+    const sent = await text(s, "answer");
+    await until(() => busy.answer === 0);
+    expect(mockOutbox).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await flush(s.t);
+    expect(await message(s, sent._id)).toMatchObject({ status: "delivered", attempts: 1 });
+    expect(mockOutbox).toHaveLength(1);
+    expect((await charges(s)).map((row) => [row.state, row.amount])).toEqual([["captured", 250]]);
+    expect(left(s)).toBe(250_000 - 250);
+  });
+
+  it("turned away just before it goes, the text is tried again: nothing was sent, so nothing is unknown", async () => {
+    const s = await billed(250_000);
+    busy.going = 5;
+    const sent = await text(s, "going");
+    await until(() => busy.going === 0);
+    expect(mockOutbox).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await flush(s.t);
+    expect(await message(s, sent._id)).toMatchObject({ status: "delivered", attempts: 2 });
+    expect(mockOutbox).toHaveLength(1);
+    expect((await charges(s)).map((row) => [row.state, row.amount])).toEqual([["captured", 250]]);
     expect(left(s)).toBe(250_000 - 250);
   });
 
