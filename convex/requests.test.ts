@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, refusal, seedVisit, start, type T } from "../tests/harness";
+import { company, loseJob, NOW, refusal, seedVisit, start, sweepAfter, type T } from "../tests/harness";
 import { ADMIN, REVIEWER, staffSetup } from "../tests/trustHarness";
 import { api, internal } from "./_generated/api";
 import { MAX_NOTIFY_ATTEMPTS, notifyBackoff, PER_EMAIL_PER_DAY, PER_VISITOR_PER_HOUR } from "./requests";
@@ -91,6 +91,15 @@ describe("public requests", () => {
     expect(new Set(mockEmailOutbox.map((row) => row.idempotencyKey)).size).toBe(1);
     const [row] = await requests(t);
     expect(row).toMatchObject({ status: "received", details: vulnerability.details, notify: { state: "failed", problem: "The email service did not answer." } });
+  });
+
+  it.each([["soon", 25, "sent", 1], ["a day later", 25 * 60, "failed", 0]] as const)("tells the inbox when that job was lost, found %s (%i minutes), or marks the email %s", async (_name, minutes, state, emails) => {
+    const { t } = await staffSetup(start());
+    await t.mutation(api.requests.submit, vulnerability);
+    await loseJob(t, "requests:notify");
+    await sweepAfter(t, minutes * 60_000);
+    expect((await requests(t))[0].notify.state).toBe(state);
+    expect(mockEmailOutbox).toHaveLength(emails);
   });
 
   it("saves the request and says email is not set up when the inbox is not verified or email is not connected", async () => {

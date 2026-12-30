@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, readyMessaging, refusal, start } from "../../tests/harness";
+import { addMember, company, readyMessaging, refusal, start, sweepAfter } from "../../tests/harness";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -73,6 +73,31 @@ describe("agent runtime: triggers and owner controls", () => {
   });
 
   describe("events", () => {
+    // The start is a job of its own (triggers/after.ts). When it threw, the event was kept and no run ever began.
+    it("a run whose start failed is started again once, and one that fails every time is left to operations", async () => {
+      const s = await setup();
+      // Two settings rows where there is only ever one: the start fails while they are there.
+      const extra = await s.t.run(async (ctx) => {
+        const row = { companyId: s.companyId, agent: "recruiter" as const, enabled: true, updatedAt: Date.now() };
+        await ctx.db.insert("agentRuntimeSettings", row);
+        return ctx.db.insert("agentRuntimeSettings", row);
+      });
+      const starts = () => s.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.startsWith("agents/triggers/after")));
+      const failing = async () => {
+        await s.t.run((ctx) => recordEvent(ctx as unknown as MutationCtx, { companyId: s.companyId, type: "application.received", actor: SYSTEM, subject: { table: "companies", id: s.companyId }, runAfter: true }));
+        await s.t.finishAllScheduledFunctions(vi.runAllTimers).catch(() => undefined);
+      };
+      await failing();
+      expect((await starts()).map((job) => job.state.kind)).toEqual(["failed"]);
+      expect(await s.runs()).toHaveLength(0);
+      await s.t.run((ctx) => ctx.db.delete(extra));
+      await sweepAfter(s.t, 5 * 60_000);
+      expect(await s.runs()).toHaveLength(1);
+      await sweepAfter(s.t, 10 * 60_000);
+      expect(await starts()).toHaveLength(2);
+      expect(await s.runs()).toHaveLength(1);
+    });
+
     it("start a run only once the Owner turned the runtime on, and join the run already working on the record", async () => {
       const s = await setup();
       await s.event("application.received");

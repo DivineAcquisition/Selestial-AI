@@ -221,7 +221,14 @@ export function prepareWorkspace() {
       ],
     },
     "recruiter:inboxRuns": [],
-    "applications:list": [],
+    // The two who wait for the owner, as Recruiter's front page reads them before a company screens by rules.
+    "applications:list": ["Maya Lewis", "Jordan Davis"].map((name, index) => ({
+      applicationId: `candidate${index}`, applicantId: `person${index}`, name, role: "Weekend cleaner", roleSeen: null, roleStatus: "open", source: "website", stage: "screening", appliedAt: Date.now() - (index + 1) * 3_600_000,
+      contact: { status: "direct", words: "", address: "applicant@example.test", bounced: false }, completion: { invitedAt: null, startedAt: null, submittedAt: Date.now() }, nextAction: { by: "owner", what: "Decide the next step", dueAt: Date.now() + (index + 1) * 3_600_000 },
+      withPerson: false, waitingOnReply: false, closure: null, detailsRemoved: false,
+    })),
+    "applicantSearch:state": { offered: false, ready: false, built: 0 },
+    "hiringPath:company": { screening: { available: false, on: false }, hiring: { available: false, on: false }, newRolePath: "interview_review", paths: {}, roles: [] },
     "recruiter:staffingRequests": [],
     "hiringNeeds:list": [],
     "recruiterSetup:workspace": workspaceFixture(setup),

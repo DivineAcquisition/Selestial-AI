@@ -107,6 +107,7 @@ export async function queueNoticeIn(ctx: MutationCtx, args: { kind: Doc<"platfor
     ...(sender ? {} : { refusal: "sender_not_ready", problem: `Selestial's ${which === "codes" ? "code" : "notice"} sender isn't set up.` }),
     attempts: 0,
     queuedAt: Date.now(),
+    sendAt: Math.max(Date.now(), args.notBefore ?? 0),
   });
   // A notice that should wait (a person's quiet hours) is sent at that time; nothing else holds it.
   if (sender) await ctx.scheduler.runAfter(Math.max(0, (args.notBefore ?? 0) - Date.now()), internal.platformSms.deliverNotice, { id, ...(args.transient ? { body: args.body.slice(0, 1600) } : {}) });

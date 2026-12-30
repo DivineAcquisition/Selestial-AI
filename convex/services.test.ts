@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, JOB_END, JOB_START, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, JOB_END, JOB_START, loseJob, NOW, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockChat } from "./lib/chat/model";
@@ -554,6 +554,17 @@ describe("Services", () => {
       expect(blocked).toContain("no AI model is connected");
       expect((await as.query(api.servicesResearch.brief, { companyId, briefId })).mode).toBe("sources");
       expect(await t.run((ctx) => ctx.db.query("aiExecutions").collect())).toEqual([]);
+    });
+
+    it("lets go of a search that stopped part way, keeps the free parts and charges nothing", async () => {
+      process.env.ANTHROPIC_API_KEY = "test-key";
+      const { t, as, companyId } = await setup();
+      const { briefId } = await as.mutation(api.servicesResearch.start, { companyId, question: "Prices?", geography: "Austin", web: true, sources: [] });
+      await loseJob(t, "servicesResearch:run");
+      await sweepAfter(t, 25 * 60_000);
+      expect(await t.run((ctx) => ctx.db.get(briefId))).toMatchObject({ state: "failed", mode: "sources", blocked: expect.stringContaining("nothing was charged") });
+      const [execution] = await t.run((ctx) => ctx.db.query("aiExecutions").collect());
+      expect(execution.state).toBe("failed");
     });
 
     it("keeps only claims backed by pages it retrieved, and charges one brief", async () => {

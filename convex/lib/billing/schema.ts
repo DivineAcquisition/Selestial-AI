@@ -81,6 +81,8 @@ export const messagingControlsValidator = v.object({
     wording: v.optional(v.string()),
     /** The Owner turned it off and Autumn has not confirmed that yet. It stays shown as on until Autumn does. */
     turningOffAt: v.optional(v.number()),
+    /** The Owner turned it on and Autumn has not answered yet. */
+    turningOnAt: v.optional(v.number()),
   }),
 });
 
@@ -171,7 +173,8 @@ export const billingTables = {
     .index("by_company_env", ["companyId", "env"])
     .index("by_env_customer", ["env", "customerId"])
     .index("by_env_autumn_plan", ["env", "autumnPlanId"])
-    .index("by_turning_off", ["messagingControls.autoTopUp.turningOffAt"]),
+    .index("by_turning_off", ["messagingControls.autoTopUp.turningOffAt"])
+    .index("by_turning_on", ["messagingControls.autoTopUp.turningOnAt"]),
 
   /** One row per piece of AI work: what it was, what it was priced at, and how its charge was settled. */
   aiExecutions: defineTable({

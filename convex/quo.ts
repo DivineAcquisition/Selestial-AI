@@ -216,7 +216,7 @@ export const selectNumbers = ownerMutation({
     }
     await save(ctx, c, { selected: selected as QuoNumber[] });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quo.numbers_selected", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { count: ids.length } });
-    if (ids.length > 0) await ctx.scheduler.runAfter(0, internal.quo.syncWebhook, { connectionId: c._id });
+    if (ids.length > 0) await matchWebhook(ctx, c._id);
     return null;
   },
 });
@@ -401,6 +401,32 @@ export const recordProblem = internalMutation({
     const recentOutages = c.errors.filter((row) => row.at > Date.now() - 10 * 60_000 && /didn't answer|problem on its side/.test(row.words)).length;
     const keep = kind === "outage" && recentOutages < 2 ? c.problem : kind && kind !== "rate_limited" ? { kind, words: args.failure.words, at: Date.now() } : c.problem;
     await save(ctx, c, { problem: keep, errors: withError(c, args.failure.words) });
+    return null;
+  },
+});
+
+/** Has Quo's webhook match the numbers chosen. It is written down as due until Quo was asked, so a job that is lost is found (convex/stuckWork.ts). */
+export async function matchWebhook(ctx: MutationCtx, connectionId: Id<"quoConnections">): Promise<void> {
+  const due = Date.now();
+  await ctx.db.patch(connectionId, { webhookDue: due });
+  await ctx.scheduler.runAfter(0, internal.quo.askWebhook, { connectionId, due });
+}
+
+export const askWebhook = internalAction({
+  args: { connectionId: v.id("quoConnections"), due: v.number() },
+  handler: async (ctx, args): Promise<null> => {
+    await ctx.runAction(internal.quo.syncWebhook, { connectionId: args.connectionId });
+    await ctx.runMutation(internal.quo.webhookAsked, args);
+    return null;
+  },
+});
+
+/** Quo was asked, and what it answered is on the connection. A choice made since is still due. */
+export const webhookAsked = internalMutation({
+  args: { connectionId: v.id("quoConnections"), due: v.number() },
+  handler: async (ctx, args): Promise<null> => {
+    const c = await ctx.db.get(args.connectionId);
+    if (c?.webhookDue === args.due) await ctx.db.patch(c._id, { webhookDue: undefined });
     return null;
   },
 });

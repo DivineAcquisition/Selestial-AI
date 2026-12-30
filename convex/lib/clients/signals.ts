@@ -206,8 +206,7 @@ export async function companyAttention(ctx: QueryCtx, companyId: Id<"companies">
   }
   const setup = await ctx.db
     .query("clientViews")
-    .withIndex("by_company_view_name", (q) => q.eq("companyId", companyId).eq("view", "all"))
-    .filter((q) => q.eq(q.field("needsSetup"), true))
+    .withIndex("by_company_view_setup", (q) => q.eq("companyId", companyId).eq("view", "all").eq("needsSetup", true))
     .take(1000);
   for (const row of setup) out.setup.add(row.customerId);
   const now = Date.now();
@@ -215,13 +214,15 @@ export async function companyAttention(ctx: QueryCtx, companyId: Id<"companies">
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + 14 * DAY))
     .take(500);
-  for (const job of upcoming) {
-    if (out.schedule.has(job.customerId)) continue;
-    const assignments = await ctx.db
-      .query("assignments")
-      .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
-      .take(30);
-    if (staffing(job, assignments).open > 0) out.schedule.add(job.customerId);
-  }
+  // Asked for together: one visit after another took seconds for a big company.
+  await Promise.all(
+    upcoming.map(async (job) => {
+      const assignments = await ctx.db
+        .query("assignments")
+        .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
+        .take(30);
+      if (staffing(job, assignments).open > 0) out.schedule.add(job.customerId);
+    }),
+  );
   return out;
 }

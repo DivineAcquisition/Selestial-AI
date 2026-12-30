@@ -248,6 +248,21 @@ async function prepareAction(ctx: MutationCtx, input: PrepareInput): Promise<{ o
   return { ok: true, actionId };
 }
 
+/**
+ * An action whose job was lost (convex/stuckWork.ts). A follow-up has queued no message yet, and a change never claimed was never
+ * asked for: `again` starts them once more, with every check run again. A change that was claimed may be in Jobber, so the visit
+ * is read back first, as always. Too long after, it is closed and says so.
+ */
+export async function carryOn(ctx: MutationCtx, actionId: Id<"jobberActions">, again: boolean): Promise<void> {
+  const action = await ctx.db.get(actionId);
+  if (!action || action.messageId || !["queued", "sending", "unconfirmed"].includes(action.status)) return;
+  const unsent = action.kind === "quote_follow_up" || action.status === "queued";
+  if (!again) return settle(ctx, action, "failed", unsent ? "It stopped before anything was sent. Ask again if it's still wanted." : "It isn't known whether Jobber made this change. Look at the visit in Jobber.");
+  if (!unsent) await ctx.db.patch(action._id, { status: "unconfirmed", leaseUntil: undefined });
+  if (action.kind === "quote_follow_up") await ctx.scheduler.runAfter(0, internal.jobberActions.sendFollowUp, { actionId });
+  else await ctx.scheduler.runAfter(0, internal.jobberActions.write, { actionId });
+}
+
 /** Starts an action that may go: a write is handed to the worker; a follow-up checks the quote with Jobber first. */
 async function start(ctx: MutationCtx, action: Action) {
   await ctx.db.patch(action._id, { status: action.kind === "quote_follow_up" ? "sending" : "queued", updatedAt: Date.now() });

@@ -2,6 +2,7 @@
  * Dispatch (brief, section 11). The workflow itself is convex/lib/dispatch/workflow.ts; this file is how
  * it is started on a schedule, what a person can see of it, and how a person steps in or hands back.
  */
+import { runForEvent } from "./agents/triggers/events";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -28,6 +29,19 @@ const FURTHEST_DAYS = DISPATCH_LIMITS.lookAheadDays.max;
 export const cover = internalMutation({
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => coverJob(ctx, args.jobId),
+});
+
+/**
+ * The same for a visit that was just booked, once the booking itself is done (lib/booking/handoff.ts). Dispatch's own run starts
+ * first: the cover check stands aside for one that is there, and would do its work again if it came later.
+ */
+export const coverNew = internalMutation({
+  args: { jobId: v.id("jobs"), eventId: v.id("events") },
+  handler: async (ctx, args) => {
+    const event = await ctx.db.get(args.eventId);
+    if (event) await runForEvent(ctx, { id: event._id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject });
+    return coverJob(ctx, args.jobId);
+  },
 });
 
 /**

@@ -52,24 +52,39 @@ export function overlaps(a: Span, b: Span): boolean {
   return a.startsAt < b.endsAt && b.startsAt < a.endsAt;
 }
 
+/** The part of a span that falls on one local day, in minutes of that day. */
+export type DayPart = { weekday: number; startMinute: number; endMinute: number };
+
 /**
- * True when the cleaner said they can work the whole span. Windows are per day, so a shift that crosses midnight on the
- * company's clock needs both: one that runs to midnight, and one from midnight on the next day. A span that ends
- * exactly at midnight ends on its own day, at minute 1440, as a window may (platform review P2-045).
+ * A span as the company's clock reads it, one part for each day it touches. Reading a clock is slow, so whoever compares many
+ * people with the same span works this out once (lib/booking/capacity.ts). A span that ends exactly at midnight ends on its own
+ * day, at minute 1440, as a window may (platform review P2-045). Null for one longer than any job.
  */
-export function withinWeeklyWindows(windows: WeeklyWindow[], span: Span, timezone: string): boolean {
+export function dayParts(span: Span, timezone: string): DayPart[] | null {
+  const parts: DayPart[] = [];
+  const end = localParts(span.endsAt, timezone);
   let at = span.startsAt;
   // A job is at most a day long, so it touches at most three days.
   for (let days = 0; days < 4; days += 1) {
     const start = localParts(at, timezone);
-    const end = localParts(span.endsAt, timezone);
     const last = end.day === start.day || localParts(Math.max(at, span.endsAt - 1), timezone).day === start.day;
-    const endMinute = last && end.day === start.day ? end.minute : 1440;
-    if (!windows.some((window) => window.weekday === start.weekday && window.startMinute <= start.minute && endMinute <= window.endMinute)) return false;
-    if (last) return true;
+    parts.push({ weekday: start.weekday, startMinute: start.minute, endMinute: last && end.day === start.day ? end.minute : 1440 });
+    if (last) return parts;
     at = nextMidnight(at, start, timezone);
   }
-  return false;
+  return null;
+}
+
+/** True when these weekly windows cover every part. */
+export const coversParts = (windows: readonly WeeklyWindow[], parts: DayPart[] | null): boolean =>
+  parts !== null && parts.every((part) => windows.some((window) => window.weekday === part.weekday && window.startMinute <= part.startMinute && part.endMinute <= window.endMinute));
+
+/**
+ * True when the cleaner said they can work the whole span. Windows are per day, so a shift that crosses midnight on the
+ * company's clock needs both: one that runs to midnight, and one from midnight on the next day.
+ */
+export function withinWeeklyWindows(windows: WeeklyWindow[], span: Span, timezone: string): boolean {
+  return coversParts(windows, dayParts(span, timezone));
 }
 
 /** When the next local day begins. On a day the clocks change, it is not 24 hours after this one did. */
