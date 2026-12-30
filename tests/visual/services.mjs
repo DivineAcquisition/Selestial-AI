@@ -51,9 +51,12 @@ const link = (at, name) => at.getByRole("link", { name, exact: typeof name === "
 const heading = (page, name) => page.getByRole("heading", { level: 1, name }).waitFor();
 const dialog = (page) => page.getByRole("dialog");
 const at = (page, wanted) => page.waitForURL((url) => `${url.pathname}${url.search}`.includes(wanted));
-const saved = async (page, count = 1) => {
+/** What was saved last, once typing has stopped. A slow machine can pause long enough for a save between two presses, as a person can, so the last one counts. */
+const saved = async (page, least = 1) => {
   await page.clock.runFor(1000);
-  return made(page, "services:saveDraft", count);
+  await page.waitForFunction((count) => (window.__calls ?? []).filter((call) => call.name === "services:saveDraft").length >= count, least);
+  await page.clock.runFor(1000);
+  return (await calls(page, "services:saveDraft")).at(-1);
 };
 const hold = async (page, where, name) => {
   const press = button(where, name);
@@ -195,7 +198,7 @@ const PRESSES = [
     const sent = await saved(page);
     assert.equal(sent.spec.pricing.baseCents, 27500);
     assert.equal(sent.spec.included.find((item) => item.label === "Beds made").requiresPhoto, true);
-    assert.equal(sent.expectedRevision, 1);
+    assert.equal((await calls(page, "services:saveDraft"))[0].expectedRevision, 1);
   }],
   ["service: what is typed is kept when the page is left at once", { address: part("price") }, async (page) => {
     await page.getByLabel("Each extra bedroom", { exact: true }).fill("30");
@@ -293,10 +296,11 @@ const PRESSES = [
     await window.getByLabel("Short notice adds", { exact: true }).fill("25");
     await button(window, "Done").click();
     let sent = await saved(page);
+    const before = (await calls(page, "services:saveDraft")).length;
     assert.deepEqual(sent.spec.modifiers.rush, { enabled: true, adjustment: { kind: "percent", value: 25 } });
     await window.waitFor({ state: "hidden" });
     await page.getByRole("switch", { name: "First clean" }).click();
-    sent = await saved(page, 2);
+    sent = await saved(page, before + 1);
     assert.equal(sent.spec.modifiers.firstClean.enabled, false);
   }],
   ["when: regular visits say what they would pay", { address: part("when") }, async (page) => {
