@@ -24,6 +24,10 @@ import {
   Broadcast as PhBroadcast,
   Barbell as PhBarbell,
   Bathtub as PhBathtub,
+  Heart as PhHeart,
+  ListBullets as PhListBullets,
+  PawPrint as PhPawPrint,
+  SkipForward as PhSkipForward,
   Bed as PhBed,
   Coffee as PhCoffee,
   CookingPot as PhCookingPot,
@@ -249,6 +253,10 @@ export const Barbell = wrap(PhBarbell, "Barbell", true);
 export const Bed = wrap(PhBed, "Bed", true);
 /** Rooms and areas, for a checklist's own cards (src/components/checklists/areas.tsx). */
 export const BathtubIcon = wrap(PhBathtub, "BathtubIcon", true);
+export const HeartIcon = wrap(PhHeart, "HeartIcon", true);
+export const ListIcon = wrap(PhListBullets, "ListIcon", true);
+export const PawIcon = wrap(PhPawPrint, "PawIcon", true);
+export const SkipIcon = wrap(PhSkipForward, "SkipIcon", true);
 export const CoffeeIcon = wrap(PhCoffee, "CoffeeIcon", true);
 export const CookingPotIcon = wrap(PhCookingPot, "CookingPotIcon", true);
 export const CouchIcon = wrap(PhCouch, "CouchIcon", true);

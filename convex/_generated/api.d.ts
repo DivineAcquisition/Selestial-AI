@@ -493,6 +493,7 @@ import type * as lib_clientCare_workflows from "../lib/clientCare/workflows.js";
 import type * as lib_clients_conversations from "../lib/clients/conversations.js";
 import type * as lib_clients_directory from "../lib/clients/directory.js";
 import type * as lib_clients_importing from "../lib/clients/importing.js";
+import type * as lib_clients_needs from "../lib/clients/needs.js";
 import type * as lib_clients_plans from "../lib/clients/plans.js";
 import type * as lib_clients_signals from "../lib/clients/signals.js";
 import type * as lib_commercial_access from "../lib/commercial/access.js";
@@ -2100,6 +2101,7 @@ declare const fullApi: ApiFromModules<{
   "lib/clients/conversations": typeof lib_clients_conversations;
   "lib/clients/directory": typeof lib_clients_directory;
   "lib/clients/importing": typeof lib_clients_importing;
+  "lib/clients/needs": typeof lib_clients_needs;
   "lib/clients/plans": typeof lib_clients_plans;
   "lib/clients/signals": typeof lib_clients_signals;
   "lib/commercial/access": typeof lib_commercial_access;

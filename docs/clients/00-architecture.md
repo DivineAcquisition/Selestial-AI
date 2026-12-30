@@ -75,9 +75,9 @@ booked visits the person saw; skipping one visit never rebooks that day.
 
 ## Access and privacy
 
-- Access instructions and office notes: Owners and Managers, on the property page and the visit panel.
+- Access instructions and office notes: Owners and Managers, on the place's page (covered until pressed for) and the visit panel.
   Office sees that they exist. The assigned crew sees access on their own job page.
-- They are excluded from directory search text, previews, the quick view, Chat (for every role) and
+- They are excluded from directory search text, previews, the panel beside the list, Chat (for every role) and
   agreement prefill done from Chat or by Office.
 - Billing queries are `ownerQuery` and check Finance's `read` capability. Payments are described by kind;
   card and bank details are never read.
@@ -90,13 +90,47 @@ Attaching a client gives Chat what the profile shows that person: contacts, prop
 recent visits, whether a person has taken over, and billing for the Owner only. `draft_client_message`
 returns a link that opens the draft in the client's Conversations; nothing is sent until a person sends it.
 
-## Screens
+## Who needs someone (`lib/clients/needs.ts`, December 30, 2026)
 
-`src/components/app/clients/`: `directory.tsx` (attention strip, view tabs, filters drawer, table and phone
-list, bulk actions with an exact preview), `quick-view.tsx`, `profile.tsx` (header, tabs, a select on
-phones), `overview.tsx`, `properties.tsx`, `services.tsx`, `conversations.tsx`, `documents.tsx`,
-`billing.tsx`, shared pieces in `bits.tsx`, `parts.tsx`, `menu.tsx`, `edit.tsx`. URL state (view, filters,
-sort, tab, property, services view, open visit) lives in the address, and scroll is restored on return.
+The front of Clients leads with a count: "5 need you". It is only what waits on a person, one reason each, most pressing first:
+
+| Why | What the record says |
+|---|---|
+| A visit is short of cleaners | It is in the next 14 days without its full crew, and is two days away or less, or Dispatch is not working on it (paused, handed over, stopped to ask, past its day). |
+| Waiting for your yes | An approval about the client is pending. Told to Owners and Managers only. |
+| A decision, or a person's work | A task that stopped to ask, one a person took or was handed, one for an agent that is paused or not built, or one past its day. |
+| A deal's next step is late | The Sales pipeline's next action is past due. |
+| Nothing set up yet | An active client with no address, no plan and no visit, or a plan never started. |
+
+Work an agent has in hand is not counted, however open it is: it is on the client's Details under "Being worked on". The filters under
+**Narrow it** keep the wider meaning of `companyAttention` (`lib/clients/signals.ts`), and say so. Someone who isn't a client yet can need
+someone; they are in this count and never in the count of clients. A client who is put away or no longer served is in neither.
+
+## Screens (redrawn December 30, 2026)
+
+Plain white glass (`docs/design-system/10-violet-glass-cards.md`): each page leads with its answer, one box is outlined, and red is only
+for late or failed. The old addresses all still open what they opened.
+
+| Page | Address | What it leads with |
+|---|---|---|
+| Front | `/app/clients` | Who needs someone, first in the list, then everyone, with the one picked open beside it (`?open=`, and the older `?client=`). On a phone a press opens the client's own page. |
+| Everyone | `/app/clients/all` | One list with what each has, what they need or what is next, and who looks after them. Owners and Managers can give several to someone, after seeing who changes. |
+| New client | `/app/clients/new` | What you clean, who, how to reach them, and where if it is known. Anyone who looks like them is shown while typing and again before saving. |
+| A client | `/app/clients/<id>` | Their last 12 months as a line, what is next, what they pay, what they last said, and what needs someone. Someone who isn't a client yet gets their offer and whose move it is; one who was put away gets the way back. |
+| Visits | `…/services` (`?view=history`) | How many are booked, or done. Skipped and cancelled visits are in the list and are never counted as done. |
+| Plan | `…/services?view=plans` (`&plan=`, `&new=1`) | How often and how much, over the four weeks it has booked. Skip, change, pause, start again and end. |
+| Messages | `…/conversations` (`?channel=`, `?draft=`) | Who wrote last. One box writes a text, an email or a note. How a message was sent is one press on its time. |
+| Papers | `…/documents`, and the older `…/services?view=quotes` | What is waiting on whom, then quotes and Sales, files, and what each visit was booked at. |
+| Money | `…/billing` | What is owed. The Owner's; anyone else is told so. |
+| Home | `…/properties/<placeId>`, or `…/properties` for several | What the place is like. How to get in stays covered until an Owner or Manager presses for it. |
+| Details | `…/details` | People, what they like, who looks after them, private notes, work in hand, Quality, and what happened. |
+
+`src/components/app/clients/`: `directory.tsx` (front), `everyone.tsx`, `list.tsx` (what both lists read), `panel.tsx` (beside the list),
+`profile.tsx` (which page, the actions they share, `PartPage`), `overview.tsx`, `not-yet.tsx`, `year-line.tsx`, `services.tsx`,
+`conversations.tsx`, `documents.tsx`, `sales.tsx`, `billing.tsx`, `credit.tsx`, `home.tsx`, `details.tsx`, `work.tsx`, `add-client.tsx`,
+and `look.tsx`. The words are in `src/lib/app/client-words.ts`. Buildings keep their own pages (`building.tsx` and
+`docs/commercial/04-pages.md`), with `properties.tsx`, `bits.tsx` and `parts.tsx`. View, filters, sort, the open client and the open visit
+live in the address, and coming back returns to the same list, narrowed the same way, at the same place.
 
 ## Sales
 
@@ -112,6 +146,6 @@ records:
 - The profile shows deals (stage, milestone, owner, next action), proposals (version, sent, opened,
   expiry), bookings (booking, payment, agreement and time each in their own words), quotes, and Sales plans,
   each linking to its Sales page. An accepted proposal says plainly that it books nothing by itself.
-- "Create booking or proposal" offers a quick visit, a Sales booking, a Sales proposal, or an agreement only.
-  A prospect's main action is "Quote or book in Sales".
+- The three dots on Clients and on a client offer a visit, a Sales booking, a Sales proposal, or an agreement only.
+  Someone who isn't a client yet is quoted or booked in Sales.
 - Chat's client record lists open deals and Sales plans.

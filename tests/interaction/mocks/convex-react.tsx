@@ -86,7 +86,7 @@ export function useAction(ref: Ref) {
   return callFor(ref);
 }
 export function usePaginatedQuery(ref: Ref, args?: unknown) {
-  const results = args === "skip" ? [] : ((answer(ref) as unknown[] | undefined) ?? []);
+  const results = args === "skip" ? [] : ((answer(ref, args) as unknown[] | undefined) ?? []);
   return { results, status: "Exhausted" as const, isLoading: false, loadMore: () => undefined };
 }
 export function useConvex() {
