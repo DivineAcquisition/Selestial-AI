@@ -319,11 +319,11 @@ try {
 
   // A link to a record that is gone (or never existed) says so inside the panel; the list keeps working.
   for (const stale of [
-    { path: "/app/agents/dispatch/dispatch-board", label: "Visit", heading: "Dispatch Board" },
+    { path: "/app/agents/dispatch/dispatch-board", label: "Visit", name: "Dispatch Board", heading: /needs? you\.|to fill|covered|left to do|Nothing booked/ },
     { path: "/app/agents/quality/cases", label: "Quality case", heading: "Cases" },
     { path: "/app/agents/customer-care/requests", label: "Client request", heading: "Requests" },
   ]) {
-    await report.check(`${stale.heading}: a stale ?open= link says it cannot be opened and leaves the list working`, async () => {
+    await report.check(`${stale.name ?? stale.heading}: a stale ?open= link says it cannot be opened and leaves the list working`, async () => {
       await page.goto(`${BASE}${stale.path}?open=${records.client}`, { waitUntil: "networkidle" });
       const aside = page.getByRole("complementary", { name: stale.label });
       await aside.getByText(/cannot be opened|isn't on the board/).first().waitFor({ timeout: 30000 });

@@ -110,8 +110,7 @@ describe("a protected booking in the company's own app", () => {
 
     // The visit's record, the board, the calendar and the client say the same word.
     const board = await open(OWNER, `/app/agents/dispatch/dispatch-board?day=${local(b.startsAt)}`, viewport);
-    await board.getByRole("button", { name: "Board", exact: true }).or(board.getByRole("tab", { name: "Board", exact: true })).or(board.getByRole("radio", { name: "Board", exact: true })).first().click({ timeout: 30_000 });
-    await board.getByText("Payment protected").first().waitFor();
+    await board.getByText("Payment protected").first().waitFor({ timeout: 30_000 });
     await sound(board, `board ${label}`);
     await shot(board, `protect-board-${label}`, false);
     const agenda = await open(OWNER, `/app/calendar?view=agenda&date=${local(b.startsAt)}`, viewport);
