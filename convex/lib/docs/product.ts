@@ -102,7 +102,7 @@ const AGENT_PAGES: DocPage[] = [
     next: { label: "Share your recruiting application link", href: "doc:help-share-application-link" },
     related: [{ label: "Set hiring requirements", href: "doc:help-hiring-requirements" }, AGENT_PERMISSIONS],
     feature: "agent-recruiter",
-    routes: ["/app/agents/recruiter", "/app/agents/recruiter/applicants", "/app/agents/recruiter/interviews", "/app/agents/recruiter/forms", "/app/agents/recruiter/hiring-setup", "/app/agents/recruiter/setup"],
+    routes: ["/app/agents/recruiter", "/app/agents/recruiter/applicants", "/app/agents/recruiter/interviews", "/app/agents/recruiter/staffing", "/app/agents/recruiter/forms", "/app/agents/recruiter/hiring-setup", "/app/agents/recruiter/setup"],
     keywords: ["hiring", "applicants", "interviews", "cleaners", "job application", "onboarding"],
   },
   {
