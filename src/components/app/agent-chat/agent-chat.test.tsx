@@ -11,7 +11,7 @@ import { CompanyProvider } from "@/components/app/company";
 vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => undefined }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/retention", useRouter: () => ({ push: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
-const { RunBlock, nowDoing, toolWords } = await import("./run");
+const { RunBlock, nowDoing, toolWords, wordsOf } = await import("./run");
 const { Shown } = await import("./display");
 const { agentForPath } = await import("../agent-dock");
 
@@ -51,6 +51,17 @@ const render = (node: React.ReactNode) =>
   renderToStaticMarkup(<CompanyProvider company={{ companyId: "c" as never, name: "Alpha Cleaning", timezone: "America/Chicago", role: "owner" }}>{node}</CompanyProvider>);
 
 describe("agent chat", () => {
+  it("keeps an answer on the page from its first words to the finished one, and never a turn that asked for more work", () => {
+    const run = { ...RUN, status: "running" as const, steps: [] };
+    expect(wordsOf(run)).toBeNull();
+    expect(wordsOf({ ...run, live: "Maria can" })).toBe("Maria can");
+    // The turn is recorded, and the answer is not settled yet.
+    expect(wordsOf({ ...run, steps: [step({ kind: "model", text: "Maria can take it." })] })).toBe("Maria can take it.");
+    expect(wordsOf({ ...run, steps: [step({ kind: "model", text: "Let me look.", asked: ["Looking up cleaners"] })] })).toBeNull();
+    expect(wordsOf({ ...run, status: "done", result: "Maria can take it." })).toBe("Maria can take it.");
+    expect(wordsOf({ ...run, status: "stopped", live: null, steps: [step({ kind: "model", text: "Maria can" })] })).toBeNull();
+  });
+
   it("shows the work, the cards, the chart and the approval inline", () => {
     const html = render(<RunBlock run={RUN} />);
     expect(html).toContain("Dana Ortiz");

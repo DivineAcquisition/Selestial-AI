@@ -9,6 +9,13 @@ export async function checkWorkspaces({ check, base, shots }) {
     if (shots) await page.screenshot({ path: path.join(shots, name + ".png") });
   }
   const root = base + "?screen=workspace";
+  /** What is moving in the conversation now. */
+  const moving = (page) => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target?.closest("[data-reading]")).length);
+  /** Once the work has ended, so has everything that showed it. */
+  const stops = async (page) => {
+    await page.waitForTimeout(700);
+    assert.equal(await moving(page), 0, "nothing moves once the work is done");
+  };
   /** What Recruiter's front page keeps behind one press: making an application, conversations, controls. */
   const more = (page) => page.getByRole("button", { name: "More for Recruiter" }).click();
   const destinations = [
@@ -201,8 +208,8 @@ export async function checkWorkspaces({ check, base, shots }) {
       await show({ status: "running", result: null, finishedAt: null, steps });
       await page.getByText("Sending the estimate").waitFor();
       await page.getByRole("button", { name: "Stop Sales" }).waitFor();
-      // Nothing in a conversation moves on its own.
-      assert.equal(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target?.closest("[data-reading]")).length), 0);
+      // A light goes round its face and over its words while it works, and only then.
+      assert.ok((await moving(page)) > 0, "work that is running shows it");
       await capture(page, "progress-running");
       const asked = (approval) => [...steps, step("t4", "tool", { tool: "send_estimate", decision: "proposed", approval: { id: "ap1", summary: "Send the $240 estimate to Dana Reed", ...approval }, words: words("Send the estimate", "Waits for your approval") })];
       const card = page.locator("[data-approval]");
@@ -213,11 +220,110 @@ export async function checkWorkspaces({ check, base, shots }) {
       await card.getByText("Approved. Not carried out yet.").waitFor();
       await show({ status: "done", result: "I sent the estimate to Dana Reed.", finishedAt: Date.now(), steps: asked({ status: "approved", carriedOut: { ok: true, detail: "Sent" } }) });
       await card.getByText("Approved and carried out").waitFor();
+      await stops(page);
       await capture(page, "progress-done");
       assert.deepEqual(await page.evaluate(() => [...new Set(window.__calls.map((c) => c.name))].filter((name) => name !== "agentChat:read")), [], "watching the run sends nothing");
     },
     { viewport: { width: 1440, height: 900 } },
   );
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    const still = reducedMotion === "reduce";
+    await check(
+      still ? "With reduced motion a reply shows its words as they come, and nothing moves" : "A reply is written out as its words come, stays in view, lets the person read back, and stops moving when it is done",
+      async (page) => {
+        page.setDefaultTimeout(8000);
+        await page.goto(root + "&agent=sales&mode=thread");
+        await page.getByRole("heading", { level: 1, name: "Weekend hiring" }).waitFor();
+        const said = (id, text) => ({ messageId: id, role: "user", status: "complete", answeredBy: null, text, parts: [], contextRefs: [], attachments: [], createdAt: Date.now() });
+        const reply = (id, status, parts) => ({ ...said(id, null), role: "assistant", status, parts });
+        const step = (stepId, tool, status, summary = null) => ({ stepId, tool, agent: null, status, summary, preview: null, link: null, record: null, result: null, mine: true });
+        const earlier = [said("u1", "Who is off this week?"), reply("a1", "complete", [{ kind: "text", text: "Nobody is off this week." }]), said("u2", "Get Friday covered, and tell me who you asked.")];
+        const show = (status, parts, steps = {}) =>
+          page.evaluate((thread) => {
+            window.__answers["chat:thread"] = thread;
+            window.__notify();
+          }, { conversation: { conversationId: "general1", title: "Friday cover", state: "working", pinned: false, shelf: "active", updatedAt: 1, createdAt: 1 }, modelKey: null, run: { status, stopping: false, error: null, canRetry: false }, messages: [...earlier, ...(parts ? [reply("a2", status === "completed" ? "complete" : "streaming", parts)] : [])], steps, artifacts: {}, agreements: {} });
+        await show("completed", null);
+        await page.evaluate(() => history.pushState(null, "", "/app/chat/general1"));
+        await page.getByText("Nobody is off this week.").waitFor();
+        // What was there when it opened is simply there.
+        assert.equal(await page.locator("[data-reading] .chat-enter").count(), 0);
+
+        await show("queued", []);
+        await page.getByText("Working on a reply…").waitFor();
+        await capture(page, "chat-asked" + (still ? "-still" : ""));
+        assert.equal((await moving(page)) > 0, !still, "asked");
+        const steps = { s1: step("s1", "find_records", "done", "Found 2 visits on Friday morning."), s2: step("s2", "company_profile", "running") };
+        const work = [{ kind: "step", stepId: "s1" }, { kind: "step", stepId: "s2" }];
+        await show("running", work, steps);
+        await page.getByText("Found 2 visits on Friday morning.").waitFor();
+        await capture(page, "chat-working" + (still ? "-still" : ""));
+        steps.s2 = { ...steps.s2, status: "done" };
+
+        // One save's worth of words, watched frame by frame.
+        const first = "**Maria Lopez** can take Friday morning. She is free from eight until noon, lives ten minutes away, and cleaned the same house twice last month without a single note.";
+        await page.evaluate(() => {
+          const seen = (window.__seen = []);
+          const look = () => {
+            const words = document.querySelector("[data-reading] ol > li:last-child .an-markdown")?.textContent ?? "";
+            if (words && words !== seen.at(-1)) seen.push(words);
+            window.__look = requestAnimationFrame(look);
+          };
+          look();
+        });
+        await show("running", [...work, { kind: "text", text: first }], steps);
+        await page.getByText("without a single note.").waitFor();
+        const seen = await page.evaluate(() => (cancelAnimationFrame(window.__look), window.__seen));
+        const whole = first.replaceAll("*", "");
+        assert.equal(seen.at(-1), whole);
+        if (still) assert.deepEqual(seen, [whole]);
+        else assert.ok(seen.length >= 6, `written out over ${seen.length} frames`);
+        assert.ok(seen.every((words) => whole.startsWith(words)), "never a mark, never a word out of place");
+
+        // Longer than the page: its end stays in view.
+        const line = (n) => `\n\nLine ${n}. Jo Park is the second choice, and can start at nine if Maria says no before Thursday evening.`;
+        const long = (n) => first + Array.from({ length: n }, (_, i) => line(i + 1)).join("");
+        const rest = () => page.locator("[data-reading]").evaluate((box) => Math.round(box.scrollHeight - box.clientHeight - box.scrollTop));
+        for (let n = 4; n <= 24; n += 4) {
+          await show("running", [...work, { kind: "text", text: long(n) }], steps);
+          await page.waitForTimeout(150);
+        }
+        await page.getByText("Line 24.").waitFor();
+        await page.waitForFunction(() => { const box = document.querySelector("[data-reading]"); return box.scrollHeight - box.clientHeight - box.scrollTop < 2; });
+        // Words can come again before the browser has said where the page now is. That is not the person leaving the end.
+        await page.evaluate(async (longer) => {
+          const thread = window.__answers["chat:thread"];
+          for (const text of longer) {
+            const messages = thread.messages.map((message) => ({ ...message, parts: message.parts.map((part) => (part.kind === "text" && message.messageId === "a2" ? { ...part, text } : part)) }));
+            window.__answers["chat:thread"] = { ...thread, messages };
+            window.__notify();
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+        }, Array.from({ length: 30 }, (_, i) => long(24 + (i + 1) * 6)));
+        await page.getByText("Line 204.").waitFor();
+        await page.waitForFunction(() => { const box = document.querySelector("[data-reading]"); return box.scrollHeight - box.clientHeight - box.scrollTop < 2; });
+        assert.equal(await page.getByRole("button", { name: "Latest" }).count(), 0);
+        // Reading back while it writes: the page stays where the person put it.
+        await page.locator("[data-reading]").hover();
+        await page.mouse.wheel(0, -500);
+        await page.getByRole("button", { name: "Latest" }).waitFor();
+        await page.waitForTimeout(300);
+        const place = await page.locator("[data-reading]").evaluate((box) => box.scrollTop);
+        await show("running", [...work, { kind: "text", text: long(210) }], steps);
+        await page.getByText("Line 210.").waitFor({ state: "attached" });
+        assert.equal(await page.locator("[data-reading]").evaluate((box) => box.scrollTop), place);
+        await page.getByRole("button", { name: "Latest" }).click();
+        await page.getByRole("button", { name: "Latest" }).waitFor({ state: "detached" });
+        assert.ok((await rest()) < 2);
+
+        await show("completed", [...work, { kind: "text", text: long(210) }], steps);
+        await page.getByRole("button", { name: "Copy" }).last().waitFor();
+        await stops(page);
+        await capture(page, "chat-done" + (still ? "-still" : ""));
+      },
+      { viewport: { width: 1440, height: 900 }, reducedMotion },
+    );
+  }
   await check(
     "Sales estimate opens beside the conversation, reprices from an edit and keeps the quote apart until saved",
     async (page) => {

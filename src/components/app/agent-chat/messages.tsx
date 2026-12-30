@@ -12,6 +12,7 @@ import { useCompany } from "@/components/app/company";
 import { FileHold } from "@/components/app/file-hold";
 import { useNow } from "@/components/app/use-now";
 import { FileText, MapPin, Paperclip } from "@/components/icons";
+import { Arrivals, Arrive } from "@/components/motion/arrive";
 import { saidAt } from "@/lib/app/chat/history";
 
 import type { Agent } from "../../../../convex/lib/statuses";
@@ -38,7 +39,7 @@ function Said({ message }: { message: Message }) {
   const handed = message.via === "selestial";
   const text = handed ? message.text.replace(/^Selestial AI: /, "") : message.text;
   return (
-    <div className="ml-auto flex max-w-[min(36rem,88%)] flex-col items-end gap-1.5">
+    <Arrive className="chat-from-me ml-auto flex max-w-[min(36rem,88%)] flex-col items-end gap-1.5">
       <p className="flex items-baseline gap-2 text-xs">
         <span className="font-semibold text-strong">{handed ? "Selestial AI, for you" : "You"}</span>
         <Time at={message.createdAt} />
@@ -84,14 +85,16 @@ function Said({ message }: { message: Message }) {
         </ul>
       ) : null}
       {open !== null ? <Lightbox urls={message.images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} /> : null}
-    </div>
+    </Arrive>
   );
 }
 
-function Reply({ agent, at, children }: { agent: Agent; at: number | null; children: React.ReactNode }) {
+function Reply({ agent, at, working = false, children }: { agent: Agent; at: number | null; /** A light goes round its face while it is at work. */ working?: boolean; children: React.ReactNode }) {
   return (
-    <div className="flex gap-3">
-      <AgentAvatar agent={agent} size="md" className="max-sm:size-7" />
+    <Arrive className="flex gap-3">
+      <span className="chat-face" data-activity={working ? "working" : "idle"}>
+        <AgentAvatar agent={agent} size="md" className="max-sm:size-7" />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="mb-1.5 flex min-h-7 items-center gap-2 text-sm">
           <span className="font-semibold text-strong">{AGENT_NAME[agent]}</span>
@@ -99,7 +102,7 @@ function Reply({ agent, at, children }: { agent: Agent; at: number | null; child
         </p>
         {children}
       </div>
-    </div>
+    </Arrive>
   );
 }
 
@@ -121,7 +124,7 @@ export function AgentMessages({ view }: { view: ThreadView }) {
     ) : null;
   };
   return (
-    <>
+    <Arrivals key={view.id} fresh={view.messages.length === 1 && (last?.status === "queued" || last?.status === "running")}>
       <ol className="grid gap-7 py-6">
         {view.messages.map((message) => (
           <li key={message.id} className="grid gap-7">
@@ -129,7 +132,7 @@ export function AgentMessages({ view }: { view: ThreadView }) {
               <>
                 <Said message={message} />
                 {message.run ? (
-                  <Reply agent={view.agent} at={message.run.finishedAt ?? message.run.steps.at(-1)?.at ?? null}>
+                  <Reply agent={view.agent} at={message.run.finishedAt ?? message.run.steps.at(-1)?.at ?? null} working={message.run.status === "queued" || message.run.status === "running"}>
                     <RunBlock run={message.run} />
                     {card(message)}
                   </Reply>
@@ -147,6 +150,6 @@ export function AgentMessages({ view }: { view: ThreadView }) {
       <p className="sr-only" aria-live="polite">
         {last && view.kind === "chat" ? `${AGENT_NAME[view.agent]} ${STATUS[last.status] ?? ""}` : ""}
       </p>
-    </>
+    </Arrivals>
   );
 }
