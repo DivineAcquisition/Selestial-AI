@@ -14,7 +14,7 @@ import type { Recipient } from "../compliance/schema";
 import { recordEvent } from "../events";
 import { emailProvider } from "../messaging/email";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
-import { startingState } from "../messaging/planning";
+import { dueIn, startingState } from "../messaging/planning";
 import { checkSend, type PolicyCode } from "../messaging/policy";
 import { waitingOn } from "../inbox/events";
 import { notifyMembers } from "../notify/route";
@@ -51,7 +51,7 @@ export async function resumeManagedWaiting(ctx: MutationCtx, companyId: Id<"comp
   const waiting = await managedWaiting(ctx, companyId);
   for (const [i, message] of waiting.entries()) {
     // Still held until the sender takes it, so one that waited too long to be true closes there (lib/messaging/heldAge.ts).
-    await ctx.db.patch(message._id, { refusal: undefined, problem: undefined });
+    await ctx.db.patch(message._id, { refusal: undefined, problem: undefined, ...dueIn(i * 1000) });
     await ctx.scheduler.runAfter(i * 1000, internal.messaging.deliver, { messageId: message._id });
   }
   return waiting.length;

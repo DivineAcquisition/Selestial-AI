@@ -158,6 +158,7 @@ export async function notifyMembers(ctx: MutationCtx, input: NoticeInput): Promi
       provider: provider?.name,
       problem: problem ?? (waitUntil === null ? undefined : night === null ? "Waiting to go with any others that need a decision, so they come in one email." : `Waiting for the morning: only critical notices go overnight. It goes at the end of ${NIGHT.start}–${NIGHT.end} company time.`),
       refusal: suppressed ? "suppressed" : undefined,
+      ...(waitUntil !== null ? { nextTryAt: waitUntil } : {}),
       queuedAt: now,
     });
     // A notice is Selestial's own mail to a member, not something the business did: it is kept on its
@@ -192,6 +193,7 @@ async function planRecap(ctx: MutationCtx, args: { input: NoticeInput; member: D
     attempts: 0,
     provider,
     problem: provider ? "Waiting for the daily recap, at 5:30 PM company time." : NO_EMAIL,
+    ...(provider ? { nextTryAt: place.at } : {}),
     queuedAt: now,
   });
   if (provider) await ctx.scheduler.runAt(place.at, internal.messaging.deliver, { messageId });
