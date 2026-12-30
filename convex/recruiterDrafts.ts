@@ -11,8 +11,8 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
@@ -81,7 +81,11 @@ export const run = internalAction({
   args: { findingId: v.id("recruiterFindings"), memberId: v.optional(v.id("members")) },
   handler: async (ctx, args) => {
     const loaded = await ctx.runQuery(internal.recruiterDrafts.forRun, { findingId: args.findingId });
-    if (!loaded) return null;
+    if (!loaded) {
+      // Their message, the role or the applicant is no longer there to write from: said, instead of "Drafting…" for good.
+      await ctx.runMutation(internal.recruiterDrafts.stopped, { findingId: args.findingId, why: "There was nothing to write from: their message or the role is no longer on the record. Write the reply yourself." });
+      return null;
+    }
     const meter = usageMeter();
     const drafter = replyDrafter(meter);
     if (!drafter) {
@@ -121,6 +125,44 @@ export const run = internalAction({
       automatic: !args.memberId,
     });
     return null;
+  },
+});
+
+/** This long after a draft was started, nothing is coming. Writing one takes well under a minute. */
+const LOST_AFTER = 10 * 60 * 1000;
+
+/** A draft that will not come: the question goes back to a person, who sees why. Any credit held for it is returned by itself (billing.sweep). */
+async function giveUp(ctx: MutationCtx, finding: Doc<"recruiterFindings">, why: string): Promise<boolean> {
+  // A reminder being written has its own limit and its own words to fall back on (lib/recruiter/act.ts writeReminder).
+  if (finding.draft?.state !== "drafting" || finding.prepared?.kind !== "question_reply") return false;
+  const now = Date.now();
+  await ctx.db.patch(finding._id, { draft: { state: "unavailable", at: now, why }, updatedAt: now });
+  return true;
+}
+
+export const stopped = internalMutation({
+  args: { findingId: v.id("recruiterFindings"), why: v.string() },
+  handler: async (ctx, args) => {
+    const finding = await ctx.db.get(args.findingId);
+    if (finding) await giveUp(ctx, finding, args.why);
+    return null;
+  },
+});
+
+/**
+ * Run on a schedule: a reply whose drafting began and never ended. Its one job can be lost, and until this looked for it the
+ * applicant's question read "Drafting…" and was never answered. It isn't drafted again by itself: a person can ask again.
+ */
+export const sweep = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const lost = await ctx.db
+      .query("recruiterFindings")
+      .withIndex("by_draft", (q) => q.eq("draft.state", "drafting").lt("draft.at", Date.now() - LOST_AFTER))
+      .take(200);
+    let count = 0;
+    for (const finding of lost) if (await giveUp(ctx, finding, "The draft never came back. Write the reply yourself, or ask for a draft again.")) count += 1;
+    return count;
   },
 });
 
