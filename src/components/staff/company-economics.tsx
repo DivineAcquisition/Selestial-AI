@@ -25,7 +25,7 @@ type Row = Data["rows"][number];
 type Ceiling = FunctionReturnType<typeof api.aiBudget.overview>;
 
 export const money = (value: number | null | undefined) => (value === null || value === undefined ? "Not known" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value));
-export const share = (value: number | null | undefined) => (value === null || value === undefined ? "Not known" : `${(value * 100).toFixed(1)}%`);
+export const share = (value: number | null | undefined) => (value === null || value === undefined ? "Not known" : `${(Math.round(value * 1_000) / 10 || 0).toFixed(1)}%`);
 const micros = (value: number) => money(value / 1_000_000);
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const when = (at: number) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

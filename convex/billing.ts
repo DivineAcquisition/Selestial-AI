@@ -1740,7 +1740,7 @@ export const creditIndicator = companyQuery({
     if (!account) return { state: "unknown" as const, message: "Credits are checked when AI work starts.", available: null, reserved, low: false };
     // The month's AI ceiling comes first: with it used, credits say nothing about whether work can start.
     const room = await roomFor(ctx, ctx.companyId, Date.now());
-    if (room.state === "used" || room.state === "paused") return { state: "ai_limit" as const, message: room.words ?? "", available: account.credits?.remaining ?? 0, reserved, low: false };
+    if (room.state === "used" || room.state === "paused") return { state: "ai_limit" as const, message: room.state === "used" ? `This month's AI work is used. New AI work opens again on ${room.resumesOn}, and everything else keeps working.` : (room.words ?? ""), available: account.credits?.remaining ?? 0, reserved, low: false };
     if (!account.plan) return { state: "no_plan" as const, message: "AI work needs an active plan.", available: account.credits?.remaining ?? 0, reserved, low: true };
     const available = account.credits?.remaining ?? 0;
     const included = account.credits?.included.granted ?? 0;

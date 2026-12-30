@@ -56,7 +56,8 @@ export function companyFigures(row: CompanyFacts): CompanyFigures {
     deliveryMargin: margin,
     grossMargin: revenue ? (revenue - ai - row.messaging) / revenue : null,
     contribution,
-    loss: revenue === null ? 0 : Math.max(0, cost - revenue),
+    // Under half a cent is rounding, not a loss.
+    loss: revenue === null || cost - revenue < 0.005 ? 0 : cost - revenue,
     band: revenue === null ? "unknown" : marginBand(margin),
     recordedShare: cost > 0 ? (row.aiSettled + row.messaging) / cost : 1,
   };

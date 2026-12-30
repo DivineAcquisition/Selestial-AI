@@ -14,6 +14,11 @@ How Selestial measures, models and protects gross margin per plan. Started Decem
 | [08-pricing-recommendations.md](08-pricing-recommendations.md) | Every offer, whether the target is reachable, and recommendations |
 | [09-release-and-rollback.md](09-release-and-rollback.md) | Order of release, owner decisions, rollback |
 | [10-creative-rates.md](10-creative-rates.md) | What each finished ad would have to charge, what decides it, and what must be known first |
+| [11-ai-ceiling.md](11-ai-ceiling.md) | The $50 monthly AI limit for each company: how it works, every paid path, what it can't promise |
+| [12-delivery-margin.md](12-delivery-margin.md) | Margin after every cost, by offer, price and number of companies (projected) |
+| [13-proposed-offers.md](13-proposed-offers.md) | Offers, prices, credits and limits put to the Owner on December 30, 2026. None is on sale |
+| [14-evidence.md](14-evidence.md) | What was tested in the sandbox, with results |
+| [15-ceiling-rollout.md](15-ceiling-rollout.md) | Turning the limit on, watching it and taking it back |
 | [progress.md](progress.md) | What was done, what is blocked |
 | [owner-report.md](owner-report.md) | The owner's 20 questions, answered |
 

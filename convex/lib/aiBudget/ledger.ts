@@ -16,7 +16,7 @@ import { accountFor, billingState } from "../billing/access";
 import { isComplimentaryAutumnPlan, isFreeAutumnPlan } from "../billing/catalog";
 import type { Used } from "./settle";
 import type { AttemptState, IncidentKind } from "./schema";
-import { admit, dayOf, deniedWords, effectiveLimit, exposureOf, forecastExhaustion, LEAST_USEFUL_MICROS, liableMonths, monthBounds, monthOf, discretionaryAllowance, PLATFORM_LIMITS_MICROS, resumesOn, rollingSettled, stageOf, type DenyReason, type PlatformWork, type RoomState, type WorkClass } from "./policy";
+import { admit, dayOf, effectiveLimit, exposureOf, forecastExhaustion, LEAST_USEFUL_MICROS, liableMonths, monthBounds, monthOf, discretionaryAllowance, PLATFORM_LIMITS_MICROS, resumesOn, rollingSettled, stageOf, type DenyReason, type PlatformWork, type RoomState, type WorkClass } from "./policy";
 
 type Period = Doc<"aiBudgetPeriods">;
 type Attempt = Doc<"aiSpendAttempts">;
@@ -433,7 +433,10 @@ export async function hasDiscretionaryRoom(ctx: QueryCtx | MutationCtx, companyI
 export async function roomFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number): Promise<{ state: RoomState; words: string | null; resumesOn: string }> {
   const answer = await hasRoom(ctx, companyId, now);
   const day = resumesOn(now);
-  if (!answer.ok) return { state: answer.reason === "exhausted" ? "used" : "paused", words: deniedWords(answer.reason, now), resumesOn: day };
+  if (!answer.ok) {
+    const used = answer.reason === "exhausted";
+    return { state: used ? "used" : "paused", words: used ? `New AI work opens again on ${day}. More credits don't change this limit. Everything that doesn't use AI keeps working.` : "Selestial is checking something, so new AI work waits. Everything that doesn't use AI keeps working.", resumesOn: day };
+  }
   const owner = await ownerOf(ctx, { companyId });
   const period = owner ? await periodOf(ctx, owner.owner, monthOf(now)) : null;
   if (!owner || !period || stageOf(exposureOf(period), (await limitFor(ctx, owner)).micros) < 8_500) return { state: "open", words: null, resumesOn: day };
