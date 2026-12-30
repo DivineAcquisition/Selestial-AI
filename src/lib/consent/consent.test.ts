@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { allowed, CONSENT_COOKIE, CONSENT_LIFETIME_DAYS, CONSENT_VERSION, choiceFromCookieHeader, isCurrent, makeChoice, parseChoice, serializeChoice } from "./model";
 import { pageForTools, trackingAllowedOn } from "./pages";
 import { gpcFromHeaders, serverEventAllowed } from "./server";
-import { trackingTools } from "./tools";
+import { OPTIONAL_STORAGE, optionalInWords, trackingTools } from "./tools";
 
 const NOW = Date.UTC(2026, 10, 16, 12);
 const DAY = 86_400_000;
@@ -17,6 +17,11 @@ describe("a choice", () => {
     for (const bad of [null, "", "v=1", "v=x&a=1&d=1&t=1&g=0", "v=1&a=yes&d=1&t=1&g=0", "v=1&a=1&d=1&t=-5&g=0"]) expect(parseChoice(bad)).toBeNull();
     expect(choiceFromCookieHeader(header(choice))).toEqual(choice);
     expect(choiceFromCookieHeader("a=b")).toBeNull();
+    // One made before the website chat was listed still counts, and says so.
+    const older = parseChoice(`v=1&a=1&d=1&t=${NOW}&g=0`)!;
+    expect(older.c).toBeUndefined();
+    expect(allowed("advertising", older, false, NOW)).toBe(true);
+    expect(serializeChoice(older)).toBe(`v=1&a=1&d=1&t=${NOW}&g=0`);
   });
 
   it("counts only under the current disclosure version and only for its lifetime", () => {
@@ -87,14 +92,25 @@ describe("server-side events", () => {
 
 describe("the tools", () => {
   it("are off unless their setting is present and well formed", () => {
-    expect(trackingTools({}).every((tool) => tool.id === null)).toBe(true);
+    // The website chat is the other way round: set up unless it is turned off.
+    const off = { NEXT_PUBLIC_GHL_CHAT_WIDGET: "off" };
+    expect(trackingTools(off).every((tool) => tool.id === null)).toBe(true);
+    expect(trackingTools({}).filter((tool) => tool.id).map((tool) => tool.key)).toEqual(["website-chat"]);
     const on = trackingTools({ NEXT_PUBLIC_VERCEL_ANALYTICS: "1", NEXT_PUBLIC_GA4_ID: "G-ABC1234", NEXT_PUBLIC_GOOGLE_ADS_ID: "AW-1234567", NEXT_PUBLIC_META_PIXEL_ID: "1234567890123" });
     expect(on.map((tool) => [tool.key, tool.category, Boolean(tool.id)])).toEqual([
       ["vercel-analytics", "analytics", true],
       ["ga4", "analytics", true],
       ["google-ads", "advertising", true],
       ["meta-pixel", "advertising", true],
+      ["website-chat", "advertising", true],
     ]);
+    // The banner names what is set up, and nothing else.
+    expect(optionalInWords(on)).toBe("analytics and advertising tools, and a chat with our team");
+    expect(optionalInWords(trackingTools({ ...off, NEXT_PUBLIC_GA4_ID: "G-ABC1234" }))).toBe("analytics tools");
+    expect(optionalInWords(trackingTools({}))).toBe("a chat with our team");
+    // The keys the chat was seen to leave, and none of ours.
+    for (const key of ["v3_first_session_event_abc", "v2_session_history_abc", "v2_contact_session_abc_session_id", "v2_history_abc"]) expect(OPTIONAL_STORAGE.test(key), key).toBe(true);
+    for (const key of ["selestial.consent.notice.v1", "clerk_telemetry", "history"]) expect(OPTIONAL_STORAGE.test(key), key).toBe(false);
     expect(trackingTools({ NEXT_PUBLIC_GA4_ID: "<script>" })[1].id).toBeNull();
   });
 });

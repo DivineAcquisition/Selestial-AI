@@ -83,7 +83,7 @@ describe("the public documents", () => {
 
   it("publishes the cookie page that lists the campaign cookie and the server-side Meta events", () => {
     const cookies = textFor("cookies");
-    expect(cookies.versionId).toBe("cookies-2026-12-26");
+    expect(cookies.versionId).toBe("cookies-2026-12-30");
     expect(inForce(versionById("cookies-2026-11-29")!, [])).toBe(true);
     const all = JSON.stringify(cookies.sections);
     expect(all).toContain("selestial_attr, kept for 90 days");
@@ -111,6 +111,26 @@ describe("the public documents", () => {
       expect({ ...after, versionId: "" }).toEqual({ ...DOCUMENT_TEXTS[before], versionId: "" });
       expect(JSON.stringify(textFor(kind))).not.toMatch(/crisp|live chat/i);
     }
+  });
+
+  it("lists the website chat, which waits for the visitor's choice, and changes nothing else on the cookie page", () => {
+    const now = DOCUMENT_TEXTS["cookies-2026-12-30"];
+    const before = DOCUMENT_TEXTS["cookies-2026-12-26"];
+    expect(inForce(versionById("cookies-2026-12-30")!, [])).toBe(true);
+    const section = now.sections.find((row) => row.id === "website-chat")!;
+    expect(JSON.stringify(section)).toContain("If you allow Advertising");
+    expect(JSON.stringify(section)).toContain("the chat never loads");
+    // One row, one section and one line. Taken out again, the words are the version before.
+    const without = now.sections
+      .filter((row) => row !== section)
+      .map((row) => ({
+        ...row,
+        blocks: row.blocks.flatMap((block) => {
+          if ("p" in block && block.p?.startsWith("The website chat runs HighLevel's own program")) return [];
+          return ["table" in block && block.table ? { ...block, table: { ...block.table, rows: block.table.rows.filter((cells) => cells[0] !== "Website chat") } } : block];
+        }),
+      }));
+    expect(without).toEqual(before.sections);
   });
 
   it("covers leads from Meta as the code handles them, and changes nothing else", () => {

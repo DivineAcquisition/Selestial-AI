@@ -203,3 +203,43 @@ export const COOKIES_2026_12_25: DocumentText = {
 
 /** Live chat with Crisp was removed on December 26, 2026: the 2026-11-29 words again, exactly. */
 export const COOKIES_2026_12_26: DocumentText = { ...COOKIES_2026_11_29, versionId: "cookies-2026-12-26" };
+
+const WEBSITE_CHAT_ROW = ["Website chat", "HighLevel", "Advertising", "Browser storage: a visit id, how you arrived, and your place in the chat", "Lets you message our team from a public page."];
+
+/**
+ * Version of December 30, 2026: lists the website chat (docs/marketing/ghl-chat-widget.md), which waits for the visitor's
+ * Advertising choice, and says what it receives. Every other word is the 2026-12-26 text.
+ */
+export const COOKIES_2026_12_30: DocumentText = {
+  ...COOKIES_2026_12_26,
+  versionId: "cookies-2026-12-30",
+  sections: COOKIES_2026_12_26.sections.flatMap((section) => {
+    if (section.id === "cookie-list") {
+      return [
+        {
+          ...section,
+          blocks: section.blocks.map((block) => ("table" in block && block.table ? { ...block, table: { ...block.table, rows: [...block.table.rows, WEBSITE_CHAT_ROW] } } : block)),
+        },
+        {
+          id: "website-chat",
+          heading: "The website chat",
+          blocks: [
+            {
+              p: "If you allow Advertising, some public pages show a chat where you can message our team. HighLevel provides it. HighLevel and our team receive what you write and the contact details you give.",
+            },
+            {
+              p: "The chat also keeps a visit id in your browser, with how you arrived: the address of the page, the site you came from, and the campaign values and ad click ids in the link. HighLevel can receive these too.",
+            },
+            {
+              p: "If you don't allow Advertising, or your browser sends a Global Privacy Control signal, the chat never loads. You can still reach us from the Contact links on our pages.",
+            },
+          ],
+        },
+      ];
+    }
+    if (section.id === "where-tools-never-run") {
+      return [{ ...section, blocks: [...section.blocks, { p: "The website chat runs HighLevel's own program, which can read the whole address of the page, campaign values included. It never loads on an address that carries a token or other secret." }] }];
+    }
+    return [section];
+  }),
+};

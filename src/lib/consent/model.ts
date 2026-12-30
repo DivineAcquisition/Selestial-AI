@@ -30,10 +30,15 @@ export type Choice = {
   t: number;
   /** Whether a Global Privacy Control signal was present when it was made. */
   g: boolean;
+  /**
+   * Made while the website chat was listed under Advertising (December 30, 2026). An older "yes" still counts for what it
+   * was given for, and never for the chat; raising CONSENT_VERSION instead would have dropped every visitor's choice.
+   */
+  c?: true;
 };
 
 export function serializeChoice(choice: Choice): string {
-  return `v=${choice.v}&a=${choice.a ? 1 : 0}&d=${choice.d ? 1 : 0}&t=${Math.round(choice.t)}&g=${choice.g ? 1 : 0}`;
+  return `v=${choice.v}&a=${choice.a ? 1 : 0}&d=${choice.d ? 1 : 0}&t=${Math.round(choice.t)}&g=${choice.g ? 1 : 0}${choice.c ? "&c=1" : ""}`;
 }
 
 /** Reads a stored choice. Anything malformed counts as no choice, so optional tools stay off. */
@@ -51,7 +56,7 @@ export function parseChoice(raw: string | null | undefined): Choice | null {
   const d = flag("d");
   const g = flag("g");
   if (a === null || d === null || g === null) return null;
-  return { v: version, a, d, t: at, g };
+  return { v: version, a, d, t: at, g, ...(params.get("c") === "1" ? { c: true as const } : {}) };
 }
 
 /** True when a stored choice still counts: same disclosure version, not expired, not from the future. */
@@ -71,7 +76,7 @@ export function allowed(category: Category, choice: Choice | null, gpc: boolean,
 }
 
 export function makeChoice(analytics: boolean, advertising: boolean, gpc: boolean, now: number): Choice {
-  return { v: CONSENT_VERSION, a: analytics, d: advertising && !gpc, t: now, g: gpc };
+  return { v: CONSENT_VERSION, a: analytics, d: advertising && !gpc, t: now, g: gpc, c: true };
 }
 
 /** Reads the cookie header a request or `document.cookie` carries. */

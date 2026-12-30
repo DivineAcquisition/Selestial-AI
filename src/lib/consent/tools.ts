@@ -6,12 +6,15 @@
  *
  * Settings (Vercel, Production): NEXT_PUBLIC_VERCEL_ANALYTICS=1, NEXT_PUBLIC_GA4_ID, NEXT_PUBLIC_GOOGLE_ADS_ID,
  * NEXT_PUBLIC_META_PIXEL_ID. They are public by nature (they appear in the browser), not secrets. The Meta Conversions API
- * token is a secret and lives only on Convex (docs/marketing/meta-conversions.md).
+ * token is a secret and lives only on Convex (docs/marketing/meta-conversions.md). The website chat is the other way round:
+ * set up unless NEXT_PUBLIC_GHL_CHAT_WIDGET=off (docs/marketing/ghl-chat-widget.md), and loaded by its own component.
  */
+import { GHL_CHAT_WIDGET_ID, ghlChatWidgetEnabled } from "@/lib/marketing/ghl-chat";
+
 import type { OptionalCategory } from "./model";
 
 export type TrackingTool = {
-  key: "vercel-analytics" | "ga4" | "google-ads" | "meta-pixel";
+  key: "vercel-analytics" | "ga4" | "google-ads" | "meta-pixel" | "website-chat";
   name: string;
   company: string;
   category: OptionalCategory;
@@ -33,6 +36,9 @@ export function trackingTools(env: Record<string, string | undefined> = {
   NEXT_PUBLIC_GA4_ID: process.env.NEXT_PUBLIC_GA4_ID,
   NEXT_PUBLIC_GOOGLE_ADS_ID: process.env.NEXT_PUBLIC_GOOGLE_ADS_ID,
   NEXT_PUBLIC_META_PIXEL_ID: process.env.NEXT_PUBLIC_META_PIXEL_ID,
+  NEXT_PUBLIC_GHL_CHAT_WIDGET: process.env.NEXT_PUBLIC_GHL_CHAT_WIDGET,
+  NEXT_PUBLIC_SANDBOX: process.env.NEXT_PUBLIC_SANDBOX,
+  NEXT_PUBLIC_PRESENTER_DEMO: process.env.NEXT_PUBLIC_PRESENTER_DEMO,
 }): TrackingTool[] {
   return [
     {
@@ -75,8 +81,28 @@ export function trackingTools(env: Record<string, string | undefined> = {
       id: setting(env.NEXT_PUBLIC_META_PIXEL_ID, /^[0-9]{10,20}$/),
       privacyUrl: "https://www.facebook.com/privacy/policy/",
     },
+    {
+      key: "website-chat",
+      name: "Website chat",
+      company: "HighLevel Inc.",
+      category: "advertising",
+      purpose: "Lets you message our team from a public page.",
+      stores: "Browser storage: a visit id, how you arrived, and your place in the chat.",
+      id: ghlChatWidgetEnabled(env) ? GHL_CHAT_WIDGET_ID : null,
+      privacyUrl: "https://www.gohighlevel.com/privacy-policy",
+    },
   ];
+}
+
+/** What the banner asks permission for, in words: only what is set up here. */
+export function optionalInWords(tools: readonly TrackingTool[]): string {
+  const on = tools.filter((tool) => tool.id);
+  const measuring = (["analytics", "advertising"] as const).filter((category) => on.some((tool) => tool.category === category && tool.key !== "website-chat"));
+  const chat = on.some((tool) => tool.key === "website-chat") ? "a chat with our team" : null;
+  return [measuring.length ? `${measuring.join(" and ")} tools` : null, chat].filter(Boolean).join(", and ");
 }
 
 /** Cookies the optional tools may leave behind, cleared when a choice is withdrawn. */
 export const OPTIONAL_COOKIE_PREFIXES = ["_ga", "_gid", "_gcl", "_fbp", "_fbc"] as const;
+/** What the website chat keeps in localStorage (its user-session.js, read December 30, 2026), removed at the same time. */
+export const OPTIONAL_STORAGE = /^v\d_(history|contact_session|session_history|user_session_event|first_session_event)_/;

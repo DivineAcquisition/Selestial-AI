@@ -73,6 +73,10 @@ always need a person stands, because each hiring step an agent takes is one an O
 - Tools: Vercel Analytics (analytics), Google Analytics 4 (analytics), Google Ads conversions and Meta
   Pixel (advertising). Each loads only when its ID is set (`NEXT_PUBLIC_VERCEL_ANALYTICS`,
   `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID`, `NEXT_PUBLIC_META_PIXEL_ID`). None is set today. Selestial's own Meta measurement (Pixel on allowed public pages, Conversions API from the backend under the same advertising choice) is described in docs/marketing/meta-conversions.md.
+- The website chat (HighLevel) is in the advertising category and loads only once that is allowed, on the pages below
+  that show it (`docs/marketing/ghl-chat-widget.md`). A choice made before the chat was listed (no `c=1` in the cookie) never
+  counts for it. Unlike the others it is set up unless
+  `NEXT_PUBLIC_GHL_CHAT_WIDGET=off`, and its program can read the page's whole address.
 - Tools run only on the public marketing pages (`src/lib/consent/pages.ts`). Never in the workspace,
   sign-in, request forms, task links (`/c/...`), invitations, or any address carrying a token. They are
   told the path only, never the query string.

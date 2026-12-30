@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { acknowledgeNotice, closeWithoutChoosing, OPEN, openPreferences, saveChoice, useConsent } from "@/components/consent/store";
 import { X } from "@/components/icons";
 import { allowed } from "@/lib/consent/model";
-import type { TrackingTool } from "@/lib/consent/tools";
+import { optionalInWords, type TrackingTool } from "@/lib/consent/tools";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/selection";
 
@@ -73,7 +73,7 @@ export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold">Your choice on cookies</h2>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                Essential cookies keep this site working. With your permission we also use analytics{configured.some((tool) => tool.category === "advertising") ? " and advertising" : ""} tools. Nothing optional runs until you choose.{" "}
+                Essential cookies keep this site working. With your permission we also use {optionalInWords(configured)}. Nothing optional runs until you choose.{" "}
                 <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
                   Cookies and tracking
                 </a>
@@ -157,7 +157,7 @@ function Preferences({ tools, onClose, onSave, failed }: { tools: TrackingTool[]
         {snap.gpc ? <p className="mt-3 rounded-xl border border-[#d9cfff] bg-[#eee8ff] px-3 py-2 text-sm text-[#3f1d9e]">Your browser sent a Global Privacy Control signal. Advertising stays off. You can still turn analytics on yourself.</p> : null}
         <Category title="Essential" body="Keep the site working and remember this choice. Always on." checked locked tools={[]} />
         <Category title="Analytics" body="Help us see which pages are read." checked={analytics} onChange={setAnalytics} tools={group("analytics")} />
-        <Category title="Advertising" body="Measure whether our ads lead to visits and sign-ups." checked={advertising && !snap.gpc} onChange={setAdvertising} locked={snap.gpc} lockedNote={snap.gpc ? "Off because of your Global Privacy Control signal." : undefined} tools={group("advertising")} />
+        <Category title="Advertising" body={`Measure whether our ads lead to visits and sign-ups.${tools.some((tool) => tool.key === "website-chat" && tool.id) ? " Also turns on the chat with our team." : ""}`} checked={advertising && !snap.gpc} onChange={setAdvertising} locked={snap.gpc} lockedNote={snap.gpc ? "Off because of your Global Privacy Control signal." : undefined} tools={group("advertising")} />
         <div className="mt-5 grid gap-2 sm:grid-cols-3">
           <button type="button" className={cn(button, "icon-gradient border-[#5126c7]/40")} onClick={() => onSave(analytics, advertising && !snap.gpc)}>
             Save choices
