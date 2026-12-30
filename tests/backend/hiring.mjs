@@ -7,12 +7,16 @@
  *
  *   node tests/backend/hiring.mjs [flow,races,load] [--minutes 2] [--applications 5000] [--report FILE] [--keep]
  *   node tests/backend/hiring.mjs tidy
+ *   node tests/backend/hiring.mjs flow,races --local
  *
  * CONVEX_DEV_URL and CONVEX_DEV_DEPLOY_KEY are the sandbox's, and are read from the environment only. A production key or
  * address is refused before anything is asked (scripts/sandbox-data/load.mjs destination), and convex/hiringLoad.ts refuses
  * again on the backend: on anything that isn't the sandbox, and while email, texts, live AI or any outside host is on.
+ *
+ * `--local`: a throwaway backend on this machine instead, with no account and no cloud key. Real transactions, conflicts and
+ * scheduler, on one machine: its times are a worst case. docs/recruiter/16-screening-reference-and-proof.md says how to start it.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 
 import { ConvexHttpClient } from "convex/browser";
@@ -20,7 +24,12 @@ import { ConvexHttpClient } from "convex/browser";
 import { momentary, steady } from "../../convex/agents/runtime/steady.ts";
 import { destination } from "../../scripts/sandbox-data/load.mjs";
 
-const to = destination(process.env);
+/** A throwaway backend on this machine (`npx convex dev`, no account), by the settings file it keeps in this folder. */
+function local() {
+  const kept = JSON.parse(readFileSync(new URL("../../.convex/local/default/config.json", import.meta.url), "utf8"));
+  return { url: `http://127.0.0.1:${Number(kept.ports.cloud)}`, key: kept.adminKey, name: "local" };
+}
+const to = process.argv.includes("--local") ? local() : destination(process.env);
 if (to.refused) throw new Error(to.refused);
 if (to.name === "stoic-gazelle-731") throw new Error("That is the live backend.");
 const argv = process.argv.slice(2);
@@ -283,7 +292,7 @@ async function races() {
   // the page shows it signed. Any other error is a fault.
   const after = await visitor().mutation("cleanerOnboarding:signAgreement", { token: portal, typedName: lucky.name, hash: page.agreement.hash, agreed: true });
   report.timings.signedAtOnce = { answered: signs.done.length, turnedAway: signs.faults.length };
-  check("the same signature twenty times at once is one signature each, on one agreement", agreements.length === 1 && agreements[0].workflow === "signed" && links.length === 2 && links.every((row) => row.signedAt) && signs.faults.every((words) => momentary(words)) && after.complete === true, { agreements, links, done: signs.done.length, words: tally(signs.words, (row) => row), faults: signs.faults.slice(0, 3) });
+  check("the same signature twenty times at once is one signature each, on one agreement", agreements.length === 1 && agreements[0].workflow === "signed" && links.length === 2 && links.every((row) => row.signedAt) && signs.faults.every((words) => momentary(words)) && after.complete === true, { agreements, links, done: signs.done.length, words: tally(signs.words, (row) => row), faults: signs.faults.slice(0, 3), after });
 
   // One form, sent in fifty times at once.
   const eager = await opened(c, "eager");
