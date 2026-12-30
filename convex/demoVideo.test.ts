@@ -160,7 +160,7 @@ describe("demo video watch progress", { timeout: 20_000 }, () => {
     expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "completed", secondsWatched: 130 });
   });
 
-  it("skips a contact without a booking tag, and never creates one", async () => {
+  it("skips a contact without a booking tag or fb-lead-form, and never creates one", async () => {
     contact = { id: CID, locationId: LOCATION, tags: ["selestial-saas"], customFields: [] };
     const t = start();
     await record(t, [{ start: 0, end: 80 }]);
@@ -168,6 +168,22 @@ describe("demo video watch progress", { timeout: 20_000 }, () => {
     expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
     const row = await t.run((ctx) => ctx.db.query("demoVideoProgress").first());
     expect(row?.status).toBe("skipped");
+  });
+
+  it("writes progress for a Meta lead-form contact that has no booking tag", async () => {
+    contact = { id: CID, locationId: LOCATION, tags: ["fb-lead-form"], customFields: [] };
+    const t = start();
+    await record(t, [{ start: 0, end: 80 }]);
+    await settle(t);
+    expect(calls.find((call) => call.method === "PUT" && call.path === `/contacts/${CID}`)?.body).toEqual({
+      customFields: [
+        { id: "cf_seconds", field_value: "80", fieldValue: "80" },
+        { id: "cf_percent", field_value: String(maxPercent(80)), fieldValue: String(maxPercent(80)) },
+      ],
+    });
+    expect(calls.find((call) => call.path === `/contacts/${CID}/tags`)?.body).toEqual({ tags: ["demo-video-25"] });
+    expect(calls.some((call) => call.path.includes("upsert") || call.path.includes("opportunities"))).toBe(false);
+    expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "completed" });
   });
 
   it("still adds tags when the custom fields are missing", async () => {

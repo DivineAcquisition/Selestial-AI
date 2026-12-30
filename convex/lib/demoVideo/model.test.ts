@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { contactTags, hasBookingTag, increasedFieldPayload, matchDemoVideoFields, numericFieldValue, readContactPayload, tagsToAdd } from "./model";
+import { contactTags, hasTrackingTag, increasedFieldPayload, matchDemoVideoFields, numericFieldValue, readContactPayload, tagsToAdd } from "./model";
 
 describe("demo video GoHighLevel mapping", () => {
   it("matches the two contact fields by name", () => {
@@ -12,10 +12,12 @@ describe("demo video GoHighLevel mapping", () => {
     expect(matchDemoVideoFields([]).missing).toEqual(["Demo Video Seconds Watched", "Demo Video Max Percent"]);
   });
 
-  it("requires a booking tag and only adds missing milestone tags", () => {
-    expect(hasBookingTag(["selestial-saas", "demo-booked"])).toBe(true);
-    expect(hasBookingTag(["demo-attended"])).toBe(true);
-    expect(hasBookingTag(["selestial-saas"])).toBe(false);
+  it("requires a booking tag or fb-lead-form, and only adds missing milestone tags", () => {
+    expect(hasTrackingTag(["selestial-saas", "demo-booked"])).toBe(true);
+    expect(hasTrackingTag(["demo-attended"])).toBe(true);
+    expect(hasTrackingTag(["FB-Lead-Form"])).toBe(true);
+    expect(hasTrackingTag(["selestial-saas"])).toBe(false);
+    expect(hasTrackingTag(["fb-lead"])).toBe(false);
     expect(tagsToAdd(50, ["demo-booked"])).toEqual(["demo-video-25", "demo-video-50"]);
     expect(tagsToAdd(50, ["demo-video-25", "demo-video-50"])).toEqual([]);
     expect(tagsToAdd(80, ["demo-video-25"])).toEqual(["demo-video-50", "demo-video-75"]);
