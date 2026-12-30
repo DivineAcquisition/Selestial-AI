@@ -72,6 +72,7 @@ import { OnboardingHome } from "@/components/app/cleaners/onboarding-home";
 import { CalendarScreen } from "@/components/app/calendar/screen";
 import { FinanceScreen } from "@/components/app/finance/finance-screen";
 import { InterviewsScreen } from "@/components/app/screens/recruiter/interviews";
+import { StaffingRequestsScreen } from "@/components/app/screens/recruiter/staffing";
 import { SettingsLayout } from "@/components/app/settings/layout";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
@@ -653,6 +654,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   calendar: () => <CalendarScreen />,
   finance: () => <FinanceScreen />,
   "recruiter-interviews": () => <InterviewsScreen />,
+  "recruiter-staffing": () => <StaffingRequestsScreen />,
   "settings-notifications": () => (
     <SettingsLayout>
       <SectionPage id="notifications">
