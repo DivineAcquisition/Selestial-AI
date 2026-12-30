@@ -248,6 +248,23 @@ describe("How to stop", () => {
     expect((await messages(s))[0].body!.match(/Reply STOP/g)).toHaveLength(1);
   });
 
+  it("is never added to a text that was tried without it, so a check with the provider repeats its words", async () => {
+    const s = await visit({ rules: DAY_BEFORE });
+    await look(s, s.jobId, JOB_START - 23 * HOUR);
+    const [row] = await messages(s);
+    const words = row.body!.replace(LINE, "");
+    // As it was sent before customers were told, or while another text had told them and then failed. `outcome`: it isn't known, or it is tried again.
+    for (const outcome of [{ reconcile: { requestedAt: Date.now(), deadline: Date.now() + HOUR, by: "test" } }, { reconcile: undefined }]) {
+      const said = await s.t.run(async (ctx) => {
+        await ctx.db.patch(row._id, { status: "queued", stopLine: undefined, body: words, attempts: 1, ...outcome });
+        return sayHowToStop(ctx, (await ctx.db.get(row._id))!, false, words);
+      });
+      expect(said).toBe(words);
+      expect((await messages(s))[0]).toMatchObject({ body: words });
+      expect((await messages(s))[0].stopLine).toBeUndefined();
+    }
+  });
+
   it("is said by the next text when the first one never went", async () => {
     const s = await visit({ rules: RULES_ON });
     await look(s, s.jobId, JOB_START - 23 * HOUR);

@@ -294,8 +294,9 @@ export async function sayHowToStop(ctx: MutationCtx, message: Doc<"messages">, c
   if (message.stopLine) return withStopLine(body);
   if (message.authorId || !isCustomerNotification(message, conversation)) return body;
   if (!SAYS_STOP.test(body)) {
-    if (await toldHowToStop(ctx, message.companyId, message.to)) return body;
-    await ctx.db.patch(message._id, { stopLine: true, body: withStopLine(message.body ?? "") });
+    // Tried before without it: a second try, or a check with the provider, goes under the same key, so its words can't change.
+    if (message.reconcile || message.attempts > 0 || (await toldHowToStop(ctx, message.companyId, message.to))) return body;
+    await ctx.db.patch(message._id, { stopLine: true, ...(message.body ? { body: withStopLine(message.body) } : {}) });
     return withStopLine(body);
   }
   await ctx.db.patch(message._id, { stopLine: true });
