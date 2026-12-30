@@ -15,6 +15,7 @@ import { liveTaskByKey, openTask } from "./lib/taskState";
 import { entitledBuilders } from "./lib/builders";
 import { companyFacts, readinessOf } from "./lib/cleaners/records";
 import { contactsOf } from "./lib/clients/directory";
+import { agentMayAct } from "./lib/billing/access";
 import { commercialVerdict } from "./lib/commercial/access";
 import { closureDuring, DEFAULT_ALERT_HOURS, facilityOf, hoursWarning, outsideHours, placeStage, planOfJob, shiftCover, siteTimezone, teamFor, teamPeople, weekMinutes, weekOf, type Facility } from "./lib/commercial/facilities";
 import { buildingHistory } from "./lib/commercial/history";
@@ -283,6 +284,8 @@ export const view = companyQuery({
       name: property.label ?? property.address.line1,
       address: [property.address.line1, property.address.city].filter(Boolean).join(", "),
       canManage: manage,
+      /** Agents that can work here now: on the company's plan, and not paused. */
+      agents: (await Promise.all((["dispatch", "quality", "retention"] as const).map(async (agent) => ({ agent, on: !ctx.company.pausedAgents.includes(agent) && (await agentMayAct(ctx, ctx.company, agent)).ok })))).filter((row) => row.on).map((row) => row.agent),
       /** The building's own details: contacts, rules, who answers for it. A Supervisor reads them. */
       canEditDetails: isManager(ctx.role),
       revision: facility?.revision ?? 0,
@@ -356,13 +359,14 @@ export const work = companyQuery({
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
     if (!(await commercialVerdict(ctx, ctx.company, "commercial_facilities")).ok) return null;
-    const property = await ctx.db.get(job.propertyId);
+    const [property, assignments] = await Promise.all([ctx.db.get(job.propertyId), jobAssignments(ctx, job)]);
     return {
       jobId: job._id,
       startsAt: job.startsAt,
       endsAt: job.endsAt,
       timezone: property ? siteTimezone(property, ctx.company) : ctx.company.timezone,
-      ...(await shiftStory(ctx, ctx.company, job, await jobAssignments(ctx, job), cleanerNames(ctx), args.asOf, isManager(ctx.role))),
+      ...shiftCover(job, assignments),
+      ...(await shiftStory(ctx, ctx.company, job, assignments, cleanerNames(ctx), args.asOf, isManager(ctx.role))),
     };
   },
 });

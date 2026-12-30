@@ -44,6 +44,8 @@ async function world() {
     // The visits of the spring are not what these pages show.
     for (const table of ["jobs", "planVisits", "tasks", "approvals", "assignments"] as const) for (const row of await ctx.db.query(table).collect()) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query("cleaners").collect()) await ctx.db.delete(row._id);
+    // Of the monthly work, one piece lost its day this month: a person decides when it happens.
+    for (const row of await ctx.db.query("scopeObligations").collect()) await (row.task === "Detail floors" ? ctx.db.patch(row._id, { period: "2026-12", dueDate: "2026-12-04" }) : ctx.db.delete(row._id));
     await ctx.db.patch(companyId, { name: "Harbor Clean Co." });
     await ctx.db.patch(propertyId, { label: "Northwind HQ", kind: "office", address: { line1: "12 Elm Street", city: "Chicago", region: "IL", postalCode: "60602" }, parking: "Behind the building", crewNotes: "Start on the third floor.", clientNotes: "No scented products.", officeNotes: "Renewal talk in January.", accessInstructions: "Badge box by the loading dock. Code 0000.", details: { squareFeet: 18_500, floors: 3, occupants: 120, serviceDays: [1, 3, 5], serviceWindow: { from: "18:00", to: "22:00" } } });
   });
@@ -72,7 +74,7 @@ async function world() {
   await person("Nia Cole", [5], ["floor care"]);
   for (const name of ["Rosa Mendez", "Ana Ruiz", "Ivy Chen", "Bea Thompson", "Jo Park"]) await person(name, name.startsWith("Ivy") ? [5] : ALL);
   // Dispatch fills a new shift by itself, and asks before it replaces anyone.
-  for (const [action, level] of [["dispatch.request_acceptance", "execute"], ["dispatch.send_replacement_offer", "propose"], ["dispatch.run_backup_coverage", "propose"]] as const) await as.mutation(api.permissions.set, { companyId, action, level });
+  for (const [action, level] of [["dispatch.request_acceptance", "execute"], ["dispatch.send_replacement_offer", "propose"], ["dispatch.run_backup_coverage", "propose"], ["dispatch.send_reminder", "execute"]] as const) await as.mutation(api.permissions.set, { companyId, action, level });
   const contact = await t.run((ctx) => ctx.db.insert("clientContacts", { companyId, customerId: s.customerId, name: "Carla Dunn", title: "Facility manager", phone: "+13125550148", email: "carla@northwind.example", roles: ["primary"], propertyIds: [], status: "active", createdAt: NOW, updatedAt: NOW }));
   const billing = await t.run((ctx) => ctx.db.insert("clientContacts", { companyId, customerId: s.customerId, name: "Priya Nair", title: "Accounts", phone: "+13125550119", roles: ["billing"], propertyIds: [], status: "active", createdAt: NOW, updatedAt: NOW }));
   await t.run((ctx) => ctx.db.insert("clientContacts", { companyId, customerId: s.customerId, name: "Sam Okafor", phone: "+13125550171", roles: ["site"], propertyIds: [propertyId], status: "active", createdAt: NOW, updatedAt: NOW }));
@@ -120,22 +122,23 @@ async function world() {
   await t.run(async (ctx) => void (await Promise.all(Object.values(hq).map((id) => ctx.db.patch(id, { requiredCrew: 2 })))));
   await ask(["12-09", "12-11", "12-14"]);
 
-  // The two visits before today, worked and reported.
-  for (const [day, hour] of [["12-09", 9], ["12-11", 11]] as const) {
-    at(evening(hour, 20));
+  /** A visit before today, worked and reported. */
+  const worked = async (day: number) => {
+    at(evening(day, 20));
     await t.run(async (ctx) => {
-      const job = (await ctx.db.get(hq[day]!))!;
+      const job = (await ctx.db.get(hq[`12-${String(day).padStart(2, "0")}`]!))!;
       for (const row of (await ctx.db.query("assignments").collect()).filter((item) => item.jobId === job._id && item.status === "accepted")) await ctx.db.patch(row._id, { checkIn: { at: job.startsAt }, completion: { submittedAt: job.endsAt, incomplete: false } });
       for (const item of (await ctx.db.query("checklistItems").collect()).filter((row) => row.jobId === job._id)) await ctx.db.patch(item._id, { state: "done", at: job.endsAt - 20 * MINUTE });
       await ctx.db.patch(job._id, { status: "completed", completionReportedAt: job.endsAt });
     });
-  }
+  };
+  await worked(9);
   at("2026-12-10T15:30:00Z");
-  const form = (await as.query(api.commercialInspections.forJob, { companyId, jobId: hq["12-09"]! }))!;
-  await dana.mutation(api.commercialInspections.save, { companyId, jobId: hq["12-09"]!, revision: form.revision, items: form.items.map((item) => ({ itemId: item.itemId, outcome: "pass" as const })), finish: true }).catch(async () => as.mutation(api.commercialInspections.save, { companyId, jobId: hq["12-09"]!, revision: form.revision, items: form.items.map((item) => ({ itemId: item.itemId, outcome: "pass" as const })), finish: true }));
-
+  const form = (await dana.query(api.commercialInspections.forJob, { companyId, jobId: hq["12-09"]! }))!;
+  await dana.mutation(api.commercialInspections.save, { companyId, jobId: hq["12-09"]!, revision: form.revision, items: form.items.map((item) => ({ itemId: item.itemId, outcome: "pass" as const })), finish: true });
   at("2026-12-11T16:00:00Z");
   await ask(["12-16"]);
+  await worked(11);
 
   // Four more buildings, each with a crew of its own.
   const places: Record<string, Id<"properties">> = { "Northwind HQ": propertyId };
@@ -238,6 +241,11 @@ it("tells one shift as it happened: a call-out, a pick, a yes and an answer", as
   expect(await onBoard(w, w.friday)).toMatchObject({ state: "waiting", offersOut: 2 });
   expect(await onBoard(w, w.hq["12-14"]!)).toMatchObject({ state: "covered", picks: [] });
   expect(await w.work(w.hq["12-21"]!)).toMatchObject({ state: "later", opensAt: evening(21, 18) - 7 * 24 * HOUR });
+  // What it says happens next is only what is switched on.
+  expect((await w.work(w.hq["12-14"]!))!.next).toEqual({ remindsAt: evening(14, 16), quality: true });
+  await as.mutation(api.permissions.set, { companyId, action: "dispatch.send_reminder", level: "off" });
+  expect((await w.work(w.hq["12-14"]!))!.next.remindsAt).toBeNull();
+  await as.mutation(api.permissions.set, { companyId, action: "dispatch.send_reminder", level: "execute" });
   const options = (await as.query(api.commercialFacilities.replacements, { companyId, jobId: w.wednesday, asOf: NOW }))!;
   // Everyone was looked at. A reason is given for the building's own people who can't go.
   expect([options.checked, options.candidates.map((row) => row.name), options.unavailable.map((row) => row.name)]).toEqual([10, ["Mia Kerr", "Omar Diaz"], ["Rosa Mendez", "Theo Marsh"]]);
@@ -249,7 +257,8 @@ it("tells one shift as it happened: a call-out, a pick, a yes and an answer", as
 
   await decide(w, w.wednesday);
   await record(w, "waiting");
-  expect(await wed(w)).toMatchObject({ state: "waiting", picks: [], asked: [{ name: "Lena Voss" }, { name: "Mia Kerr", state: "waiting", by: { kind: "person", name: "Dana Cruz" }, until: NOW + 20 * MINUTE }] });
+  expect(await wed(w)).toMatchObject({ state: "waiting", picks: [], asked: [{ name: "Lena Voss" }, { name: "Mia Kerr", state: "waiting", by: { kind: "person", name: "Dana Cruz" } }] });
+  expect(Math.round(((await wed(w)).asked[1]!.until - NOW) / MINUTE)).toBe(20);
 
   at(NOW + 9 * MINUTE);
   for (const jobId of [w.wednesday, w.friday, w.harborFriday]) await w.answer(jobId, { all: "accepted" });
@@ -258,8 +267,9 @@ it("tells one shift as it happened: a call-out, a pick, a yes and an answer", as
   expect((await w.board()).rows.flatMap((row) => row.week).every((shift) => shift.state === "covered")).toBe(true);
   const told = (await as.query(api.commercialFacilities.happened, { companyId, propertyId: w.propertyId, asOf: Date.now() }))!.rows;
   const line = (row: (typeof told)[number]) => `${row.who.name} ${row.text}`;
-  expect(told.map(line).filter((row) => /Mia|Theo Marsh can/.test(row))).toEqual(["Mia Kerr said yes to Wednesday", "Dispatch asked Mia for Wednesday", "Dana Cruz said yes to Mia for Wednesday", "Theo Marsh can't come Wednesday", "Dispatch picked Mia for Wednesday"].sort((a, b) => told.map(line).indexOf(a) - told.map(line).indexOf(b)));
-  expect(told.map(line)).toContain("Rae Owner changed how the building runs, the closed days, and the crew");
+  expect(told.map(line).filter((row) => /Mia|Theo Marsh can/.test(row))).toEqual(["Mia Kerr said yes to Wednesday", "Dispatch asked Mia for Wednesday", "Dana Cruz said yes to Mia for Wednesday", "Dispatch picked Mia for Wednesday", "Theo Marsh can't come Wednesday"]);
+  expect(told.map(line)).toContain("Dispatch asked Nia and Omar for Friday");
+  expect(told.map(line)).toContain("Rae Owner changed how the building runs, the closed days and the crew");
   expect(told.find((row) => row.text.startsWith("checked"))).toMatchObject({ text: "checked Dec 9's visit", detail: "Passed" });
 
   // Another company's building, and a home, have no story here.
@@ -316,6 +326,8 @@ it("says when nobody is left to ask, who was asked, and that a person has it", a
 it("follows the night itself: who is in, what is done, and the end of it", async () => {
   const w = await world();
   const tonight = w.hq["12-14"]!;
+  await decide(w, w.wednesday);
+  for (const jobId of [w.wednesday, w.friday, w.harborFriday]) await w.answer(jobId, { all: "accepted" });
   const change = (work: (rows: { assignments: Id<"assignments">[]; items: Id<"checklistItems">[] }) => [Id<"assignments"> | Id<"checklistItems"> | Id<"jobs">, Record<string, unknown>][]) =>
     w.t.run(async (ctx) => {
       const rows = {

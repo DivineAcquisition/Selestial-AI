@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { BuildingsScreen } from "@/components/app/clients/buildings";
+import { BuildingsScreen } from "@/components/app/buildings/front";
 
 export const metadata: Metadata = { title: "Buildings" };
 

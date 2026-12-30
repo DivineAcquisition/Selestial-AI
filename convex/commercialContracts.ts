@@ -82,7 +82,7 @@ export const forSetup = companyQuery({
       version: contract.currentVersion,
       sites,
       owed: owed.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.task.localeCompare(b.task)),
-      changes: all.filter((row) => row.change).map((row) => ({ version: row.version, state: row.state, effectiveFrom: row.effectiveFrom, siteKey: row.change!.siteKey, reason: row.change!.reason, clientAgreed: row.decision?.clientAgreed ?? null, upcoming: row.state === "active" && row.effectiveFrom > today })),
+      changes: await Promise.all(all.filter((row) => row.change).map(async (row) => ({ version: row.version, by: row.createdBy ? ((await ctx.db.get(row.createdBy))?.name ?? null) : null, state: row.state, effectiveFrom: row.effectiveFrom, siteKey: row.change!.siteKey, reason: row.change!.reason, clientAgreed: row.decision?.clientAgreed ?? null, upcoming: row.state === "active" && row.effectiveFrom > today }))),
       /** A Supervisor reads what was agreed, as the office does, and changes none of it. */ role: ctx.role === "supervisor" ? ("office" as const) : ctx.role,
     };
   },

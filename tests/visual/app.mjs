@@ -304,19 +304,29 @@ const SCREENS = [
   ["expand-times", "/app/agents/sales/setups/visual", "expand-commitments", "act=edit-commitments"],
   ["expand-portfolio", "/app/clients/portfolio", "expand-portfolio"],
   ["expand-portal", "/c/facility/visual", "expand-portal"],
-  ["commercial-inspect", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=inspect"],
-  // Buildings (tests/fixtures/facilityScreens.json).
-  ["commercial-buildings", "/app/buildings", "commercial-buildings"],
-  ["commercial-buildings-shift", "/app/buildings", "commercial-buildings", "act=board-shift"],
-  ["commercial-buildings-list", "/app/buildings", "commercial-buildings", "view=list"],
-  ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
-  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=building-cover"],
-  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "part=crew&act=building-team"],
-  ["commercial-work", "/app/clients/visual/properties/visual", "commercial-building", "part=work"],
-  ["commercial-access", "/app/clients/visual/properties/visual", "commercial-building", "part=access"],
-  ["commercial-agreed", "/app/clients/visual/properties/visual", "commercial-building", "part=contract"],
-  ["commercial-details", "/app/clients/visual/properties/visual", "commercial-building", "part=details"],
-  ["commercial-building-launch", "/app/clients/visual/properties/visual", "commercial-building-launch"],
+  // Buildings (tests/fixtures/buildingScreens.json).
+  ["buildings", "/app/buildings", "buildings"],
+  ["buildings-several", "/app/buildings", "buildings", "at=several"],
+  ["buildings-covered", "/app/buildings", "buildings", "at=covered"],
+  ["buildings-none", "/app/buildings", "buildings", "at=none"],
+  ["buildings-locked", "/app/buildings", "buildings", "at=locked"],
+  ["buildings-list", "/app/buildings", "buildings", "view=list"],
+  ["buildings-days", "/app/buildings", "buildings", "view=week"],
+  ["buildings-contracts", "/app/clients/contracts", "buildings-contracts", "rows=1"],
+  ["building-home", "/app/clients/visual/properties/visual", "building"],
+  ["building-waiting", "/app/clients/visual/properties/visual", "building", "at=waiting"],
+  ["building-nobody", "/app/clients/visual/properties/visual", "building", "at=nobody"],
+  ["building-tonight", "/app/clients/visual/properties/visual", "building", "at=tonight"],
+  ["building-shifts", "/app/clients/visual/properties/visual", "building", "part=shifts"],
+  ["building-crew", "/app/clients/visual/properties/visual", "building", "part=crew"],
+  ["building-tasks", "/app/clients/visual/properties/visual", "building", "part=work&change=1"],
+  ["building-getting-in", "/app/clients/visual/properties/visual", "building", "part=access"],
+  ["building-checks", "/app/clients/visual/properties/visual", "building", "part=checks&due=1"],
+  ["building-contract", "/app/clients/visual/properties/visual", "building", "part=contract"],
+  ["building-people", "/app/clients/visual/properties/visual", "building", "part=client"],
+  ["building-details", "/app/clients/visual/properties/visual", "building", "part=details"],
+  ["building-history", "/app/clients/visual/properties/visual", "building", "part=history"],
+  ["building-locked", "/app/clients/visual/properties/visual", "building", "at=locked"],
   // Agreements: the front page, one agreement in every place it can be, and everything around it (tests/fixtures/agreementScreens.json).
   ["agreements", "/app/agreements", "agreements"],
   ["agreements-office", "/app/agreements", "agreements", "role=office"],
@@ -524,19 +534,6 @@ const ACTS = {
     await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
     await page.waitForTimeout(150);
   },
-  "building-cover": async (page) => {
-    await page.getByRole("button", { name: "Find someone" }).first().click();
-    await page.getByRole("list", { name: "Who could cover" }).waitFor();
-  },
-  "board-shift": async (page) => {
-    await page.locator('main [data-shift="open"]:visible, main li button:visible[aria-expanded]').first().click();
-    await page.getByRole("list", { name: "Who could cover" }).waitFor();
-  },
-  "building-team": async (page) => {
-    await page.getByRole("button", { name: "Edit the regular crew" }).click();
-    await page.getByRole("dialog").getByText("Regulars, asked first").waitFor();
-    await page.waitForTimeout(400);
-  },
   "bid-tasks": async (page) => {
     await step("pricing")(page);
     const bid = page.getByRole("region", { name: "Bid" });
@@ -612,7 +609,7 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
   const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen.startsWith("retention-") ? RETENTION_NOW : screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
+  await context.clock.install({ time: screen.startsWith("retention-") ? RETENTION_NOW : screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") && !screen.startsWith("branch-supervisor") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));

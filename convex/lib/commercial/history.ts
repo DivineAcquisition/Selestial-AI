@@ -19,6 +19,7 @@ const MOST = 60;
 /** "Wednesday" for the days ahead, "Dec 9" for a day behind or further off, so one word never means two days. */
 const dayWords = (at: number, now: number, timezone: string) => new Intl.DateTimeFormat("en-US", at > now - DAY / 2 && at < now + 6 * DAY ? { timeZone: timezone, weekday: "long" } : { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(at));
 const listed = new Intl.ListFormat("en-US", { type: "conjunction" });
+const together = (names: string[]) => listed.format(names).replace(/, and /, " and ");
 const CHANGED: Record<string, string> = { details: "how the building runs", closures: "the closed days", team: "the crew" };
 
 export async function buildingHistory(ctx: Ctx, company: Doc<"companies">, property: Doc<"properties">, jobs: Doc<"jobs">[], nameOf: (id: Id<"cleaners">) => Promise<string>, now: number): Promise<Happened[]> {
@@ -58,7 +59,7 @@ export async function buildingHistory(ctx: Ctx, company: Doc<"companies">, prope
     )
   )
     .flat()
-    .sort((a, b) => b.at - a.at || (a._id < b._id ? -1 : 1));
+    .sort((a, b) => b.at - a.at || b._creationTime - a._creationTime);
 
   const members = new Map<string, string>();
   const actorOf = async (event: Doc<"events">): Promise<Happened["who"] | null> => {
@@ -70,6 +71,7 @@ export async function buildingHistory(ctx: Ctx, company: Doc<"companies">, prope
   };
 
   const out: Happened[] = [];
+  const asked = new Map<string, { row: Happened; names: string[] }>();
   for (const event of events) {
     if (out.length >= MOST) break;
     const [table, what] = [event.subject.table, event.type.split(".")[1]];
@@ -80,7 +82,7 @@ export async function buildingHistory(ctx: Ctx, company: Doc<"companies">, prope
     };
     if (table === "facilities") {
       const parts = String(data.changed ?? "").split(", ").filter((part) => part in CHANGED);
-      if (event.type === "facility.updated" && parts.length) push(actor, `changed ${listed.format(parts.map((part) => CHANGED[part]!))}`);
+      if (event.type === "facility.updated" && parts.length) push(actor, `changed ${together(parts.map((part) => CHANGED[part]!))}`);
       else push(actor, { file_added: "added a floor plan", file_removed: "removed a floor plan" }[what!]);
       continue;
     }
@@ -103,7 +105,19 @@ export async function buildingHistory(ctx: Ctx, company: Doc<"companies">, prope
       continue;
     }
     if (table !== "assignments" || event.type.startsWith("dispatch.")) continue;
-    if (what === "offered") push(actor, `asked ${name} for ${when}`, null, job._id);
+    if (what === "offered") {
+      // Everyone asked for one shift at the same time is one thing that happened.
+      const key = `${actor?.name}:${job._id}`;
+      const last = asked.get(key);
+      if (last && last.row.at - event.at < 2 * 60_000) {
+        last.names.unshift(name);
+        last.row.text = `asked ${together(last.names)} for ${when}`;
+        continue;
+      }
+      push(actor, `asked ${name} for ${when}`, null, job._id);
+      const row = out.at(-1);
+      if (row?.id === event._id) asked.set(key, { row, names: [name] });
+    }
     else if (what === "cancelled") {
       if (data.cause === "dropped") push(cleaner, `can't come ${when}`, null, job._id);
       else if (data.cause === "no_show") push(cleaner, `didn't come ${when}`, null, job._id);
