@@ -46,7 +46,7 @@ export const HQ_NAV: HqNavGroup[] = [
     items: [
       { href: "/sales/campaigns", label: "Campaigns", hint: "Where prospects come from, and how far they get", icon: Megaphone, keywords: "ads source funnel utm meta facebook loom" },
       { href: "/sales/tracking", label: "Ad tracking", hint: "Pixels, attribution and what Meta accepted", icon: Activity, needs: "admin", keywords: "meta pixel attribution events conversions schedule purchase" },
-      { href: "/sales/search", label: "Search", hint: "How the public site does in search and AI answers", icon: Search, keywords: "seo google crawlers robots sitemap forms turnstile" },
+      { href: "/sales/search", label: "Search", hint: "How the public site does in search and AI answers", icon: Search, keywords: "seo google crawlers robots sitemap forms turnstile ai recommendations chatgpt claude gemini perplexity citations" },
       { href: "/sales/partners", label: "Partners", hint: "Applications, referrals, commissions and payouts", icon: HandshakeIcon, needs: "growth.partners", keywords: "affiliate referral commission payout" },
     ],
   },

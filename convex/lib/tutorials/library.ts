@@ -15,6 +15,7 @@
  *
  * Only `import type` from catalog.ts here: catalog.ts imports this file.
  */
+import { agentsOn, plansWith, PLAN_PRICES } from "../docs/plans";
 import type { Tutorial } from "./catalog";
 
 const REVIEWED = "2026-12-03";
@@ -43,7 +44,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     id: "help-activate-first-agent",
     title: "Activate your first agent",
     purpose: "Your agents working on one goal you chose, with what they'll do, read and cost shown before anything starts.",
-    prerequisites: ["An active plan. Which agents you have depends on it: Operate includes Sales, Retention, Dispatch, Care and Recruiter."],
+    prerequisites: [`An active plan. Which agents you have depends on it: Launch includes ${agentsOn("essentials")}; Operate includes ${agentsOn("operate")}.`],
     role: "The Owner.",
     plan: "Agents that aren't on your plan show “Not on your current plan.” with a link to choose one.",
     steps: [
@@ -82,9 +83,9 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     id: "help-share-application-link",
     title: "Share your recruiting application link",
     purpose: "A published application with a link you can post wherever you hire, on your careers page or as a button on your website.",
-    prerequisites: ["A public page address, chosen in Booking rules.", "A plan that includes Recruiter: Operate or Recruiter."],
+    prerequisites: ["A public page address, chosen in Booking rules.", `A plan that includes Recruiter: ${plansWith("recruiter")}.`],
     role: "The Owner publishes. Anyone on the team can copy a link once it's live.",
-    plan: "Recruiter is on Operate and Recruiter. Without it, the page says “Recruiter isn't part of your plan”.",
+    plan: `The Recruiter agent is on ${plansWith("recruiter")}. Without it, the page says “Recruiter isn't part of your plan”.`,
     steps: [
       "Set your public page address first: in Sales, open Booking forms, then Booking rules, and fill in Booking address. Use 3 to 40 lower-case letters, numbers and single dashes, like bright-homes.",
       "Open Recruiter, then Set up with Recruiter. Work through Hiring role, Application, Messages and Recruiter controls.",
@@ -121,9 +122,9 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     id: "help-hiring-requirements",
     title: "Set hiring requirements",
     purpose: "Roles that say what the work needs, which answers end an application, and what a new hire completes before their first job.",
-    prerequisites: ["A plan that includes Recruiter: Operate or Recruiter."],
+    prerequisites: [`A plan that includes Recruiter: ${plansWith("recruiter")}.`],
     role: "The Owner.",
-    plan: "Recruiter is on Operate and Recruiter.",
+    plan: `The Recruiter agent is on ${plansWith("recruiter")}.`,
     steps: [
       "Open Recruiter, then Playbook. Under Open roles, choose New role.",
       "Fill in Role title, Where, What the work is, Availability needed, Worker type (Contractor or Employee) and Openings, then Create role.",
@@ -394,7 +395,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     ],
     format: "Your plan, payment method and invoices.",
     limitations: [
-      "Operate is $349 a month. Recruiter is $49 a month. Expand isn't open to new companies.",
+      `${PLAN_PRICES} Expand isn't open to new companies.`,
       "If your account is locked or cancelled, you can still reach Help & Support for billing questions.",
     ],
     sources: IN_PRODUCT("Plan & usage", "/app/settings/billing?tab=plan"),
