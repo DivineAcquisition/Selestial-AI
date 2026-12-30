@@ -2,7 +2,7 @@
 
 A film's score.py calls start(seconds), fills buses with put(), and ends with master().
 """
-import re, subprocess, numpy as np, soundfile as sf
+import os, re, subprocess, numpy as np, soundfile as sf
 from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve, resample_poly
 SR = 48000; N = 0; rng = np.random.default_rng(4)
 def start(seconds):
@@ -88,7 +88,8 @@ def pump(times):  # sidechain from the kick
     return sosfiltfilt(butter(1, 60 / (SR / 2), output="sos"), duck)[:, None]
 def master(mix, out="audio/mix.wav"):
     """A fixed gain to -14 LUFS into a limiter, so nothing pumps."""
-    mix = np.tanh(mix / np.abs(mix).max() * 1.2); mix *= .84 / np.abs(mix).max(); sf.write("/tmp/premaster.wav", mix, SR, subtype="PCM_24"); g = -14 - loud("/tmp/premaster.wav")
+    pre = f"/tmp/premaster-{os.getpid()}.wav"  # its own file, so two mixes can run at once
+    mix = np.tanh(mix / np.abs(mix).max() * 1.2); mix *= .84 / np.abs(mix).max(); sf.write(pre, mix, SR, subtype="PCM_24"); g = -14 - loud(pre)
     for _ in range(3):
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", "/tmp/premaster.wav", "-af", f"volume={g:.2f}dB,aresample=192000,alimiter=limit=0.84:attack=3:release=60:level=false,aresample={SR}", "-c:a", "pcm_s16le", out], check=True); g += -14 - loud(out)
-    print("mix", loud(out), "LUFS")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", pre, "-af", f"volume={g:.2f}dB,aresample=192000,alimiter=limit=0.84:attack=3:release=60:level=false,aresample={SR}", "-c:a", "pcm_s16le", out], check=True); g += -14 - loud(out)
+    os.remove(pre); print("mix", loud(out), "LUFS")
