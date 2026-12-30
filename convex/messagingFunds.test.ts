@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
-import { addMember, HOUR, NOW, refusal, type T, staffWith } from "../tests/harness";
+import { addMember, HOUR, loseJob, NOW, refusal, sweepAfter, type T, staffWith } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Actor } from "./lib/events";
@@ -147,6 +147,22 @@ describe("Messaging funds", () => {
     expect(row).toMatchObject({ status: "failed" });
     expect(row.problem).toMatch(/couldn’t confirm whether this went through/);
     expect(row.problem).not.toMatch(/nothing was charged/i);
+  });
+
+  it.each([["soon", 25, true], ["a day later", 25 * 60, false]] as const)("automatic top-up whose job was lost when it was turned on, found %s (%i minutes): what is shown is what billing has", async (_name, minutes, on) => {
+    const s = await billed(0);
+    const amounts = { thresholdCents: 500, amountCents: 2_500, monthlyMaxCents: 10_000 };
+    const wording = autoTopUpWording({ threshold: 50_000, amount: 250_000, monthlyMax: 1_000_000 });
+    await s.as.mutation(api.messagingFunds.setAutoTopUp, { companyId: s.companyId, enabled: true, ...amounts, wording });
+    await loseJob(s.t, "messagingFunds:applyAutoTopUp");
+    await sweepAfter(s.t, minutes * 60_000);
+    const shown = (await account(s)).messagingControls!.autoTopUp;
+    expect(shown.enabled).toBe(on);
+    expect(shown.turningOnAt).toBeUndefined();
+    expect(shown.turningOffAt).toBeUndefined();
+    expect(billing.state.billingControls.get(`company_${s.companyId}`)).toMatchObject({ auto_topups: [{ enabled: on }] });
+    const told = (await account(s)).notices.filter((row) => row.text.includes("could not be turned on"));
+    expect(told).toHaveLength(on ? 0 : 1);
   });
 
   it("turns on automatic top-up only with the Owner's authorization of the exact amounts", async () => {

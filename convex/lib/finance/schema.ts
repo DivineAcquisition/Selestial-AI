@@ -1395,6 +1395,7 @@ export const financeTables = {
     createdAt: v.number(),
   })
     .index("by_company_sha", ["companyId", "sha256"])
+    .index("by_reading", ["reading.state", "createdAt"])
     .index("by_storage", ["storageId"]),
 
   /**

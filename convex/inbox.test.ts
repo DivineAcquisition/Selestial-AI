@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
-import { addMember, refusal } from "../tests/harness";
+import { addMember, loseJob, refusal, sweepAfter } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockWriter } from "./lib/inbox/assist";
@@ -147,6 +147,17 @@ describe("Inbox", () => {
     const thread = await s.as.query(api.inbox.thread, { companyId: s.companyId, conversationId: id });
     const received = thread!.items.find((i) => i.kind === "text" && i.direction === "in");
     expect(received && received.kind === "text" ? received.photos.map((p) => p.state).sort() : []).toEqual(["refused", "stored"]);
+  });
+
+  it.each([["soon", 25, "stored"], ["a day later", 25 * 60, "failed"]] as const)("a picture nobody fetched, found %s (%i minutes), ends as %s", async (_name, minutes, state) => {
+    const s = await setup(["Lena"]);
+    vi.stubGlobal("fetch", async () => new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg", "content-length": String(JPEG.byteLength) } }));
+    await text(s, s.phone.Lena, "", { media: 1, mediaItems: [{ url: "https://media.telnyx.example/pic.jpg", contentType: "image/jpeg", size: JPEG.byteLength }] });
+    await loseJob(s.t, "inboxMedia:fetchInbound");
+    await sweepAfter(s.t, minutes * 60_000);
+    const [picture] = await s.t.run((ctx) => ctx.db.query("inboxMedia").collect());
+    expect(picture.state).toBe(state);
+    if (state === "failed") expect(picture.reason).toContain("Ask them to send it again");
   });
 
   it("writing help is metered, goes only into the composer, and never brings in a price", async () => {

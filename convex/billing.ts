@@ -1083,11 +1083,6 @@ export const UNKNOWN_RETRY = [1, 5, 15].map((minutes) => minutes * MINUTE);
 const UNCONFIRMED_SO_FAR = "We couldn’t confirm this with billing yet, so we don’t know whether it went through. We’re checking again, and you won’t be charged twice for it.";
 const UNCONFIRMED = "We couldn’t confirm whether this went through. Check your invoices on the Billing tab before trying again. If you were charged, it will show here once billing reports it; if it doesn’t, contact Selestial support.";
 
-/**
- * A purchase was sent and its outcome is not known (a timeout, a busy or failing billing service). The
- * intent stays as it is and is sent again later under the same key, so it can only ever be one purchase.
- * Returns false once the retries are used up; the Owner is then told plainly that it could not be confirmed.
- */
 /** What a request to end or keep a plan says when billing never confirmed it. */
 export const LOST_PLAN_REQUEST: Partial<Record<Doc<"billingIntents">["kind"], string>> = {
   cancel: "Billing never confirmed this, so your plan may still renew. If it shows no end date, cancel it again.",
@@ -1112,6 +1107,11 @@ async function tellPlanRequestLost(ctx: MutationCtx, intent: Doc<"billingIntents
   });
 }
 
+/**
+ * A purchase was sent and its outcome is not known (a timeout, a busy or failing billing service). The
+ * intent stays as it is and is sent again later under the same key, so it can only ever be one purchase.
+ * Returns false once the retries are used up; the Owner is then told plainly that it could not be confirmed.
+ */
 export const intentUnknown = internalMutation({
   args: { intentId: v.id("billingIntents") },
   handler: async (ctx, args): Promise<boolean> => {

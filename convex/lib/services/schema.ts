@@ -412,6 +412,7 @@ export const servicesTables = {
     /** The Chat conversation that started it. That conversation is told when it is ready. */
     conversationId: v.optional(v.id("conversations")),
   })
+    .index("by_state", ["state", "createdAt"])
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_conversation", ["companyId", "conversationId"]),
 

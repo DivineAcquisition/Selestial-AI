@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, PHONES, setup } from "../tests/dispatchHarness";
-import { HOUR, JOB_START, refusal } from "../tests/harness";
+import { HOUR, JOB_START, loseJob, refusal, sweepAfter } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { expectedAt, mockReply, rulesReplyModel, type ReplyOption } from "./lib/dispatch/replyReader";
 import { RESIDENTIAL_PRESET } from "./lib/dispatch/residential";
@@ -68,6 +68,16 @@ describe("Dispatch: reading a cleaner's text back", () => {
     task = await replyTask(s, "Lena");
     expect(task!.openQuestion).toContain("Dispatch could not tell for certain what to do");
     expect(task!.openQuestion).toContain("Nothing was changed.");
+  });
+
+  it("leaves a text whose reading was lost to the person, and says so", async () => {
+    const s = await setup();
+    await accepted(s);
+    await text(s, PHONES.Lena, "running 20 min late sorry, traffic");
+    await loseJob(s.t, "dispatchReplies:read");
+    await sweepAfter(s.t, 25 * 60_000);
+    expect((await replyTask(s, "Lena"))!.openQuestion).toContain("the reading never finished");
+    expect((await s.t.run((ctx) => ctx.db.query("replyReadings").collect())).map((row) => row.status)).toEqual(["unclear"]);
   });
 
   it("never takes a job from a text without a person, and rechecks the offer when a person applies it", async () => {

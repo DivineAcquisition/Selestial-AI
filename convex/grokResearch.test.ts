@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NOW, type T } from "../tests/harness";
+import { loseJob, NOW, sweepAfter, type T } from "../tests/harness";
 import { setup } from "../tests/objectivesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -152,6 +152,17 @@ describe("Grok research: end to end", () => {
     // Nobody was contacted: research is the only thing that happened.
     const steps = await s.t.run((ctx) => ctx.db.query("agentRunSteps").collect());
     expect(steps.filter((step) => step.decision === "executed" || step.decision === "executed_reported").map((step) => step.tool)).toEqual(["research_public", "research_public"]);
+  }, 30_000);
+
+  it("lets go of a look that stopped part way, and releases what it held", async () => {
+    const s = await prospectorRun();
+    await s.call("s1", "research_public", { question: "Recently opened offices", location: "Baltimore" });
+    await loseJob(s.t, "grokResearch:run");
+    await sweepAfter(s.t, 25 * 60_000);
+    const [row] = await s.t.run((ctx) => ctx.db.query("publicResearchRuns").collect());
+    expect(row).toMatchObject({ state: "failed", why: expect.stringContaining("Nothing was charged") });
+    expect((await s.t.run(async (ctx) => (await ctx.db.get(row.executionId!))!)).state).toBe("failed");
+    expect(calls).toBe(0);
   }, 30_000);
 
   it("says research isn't connected without a key, and releases the hold on a rate limit", async () => {

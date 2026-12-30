@@ -13,7 +13,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, person, refusal, start, type T, readyForGrowthEmail } from "../tests/harness";
+import { company, loseJob, person, refusal, start, sweepAfter, type T, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mapRow, suggestMapping, validateRow } from "./lib/growth/importer";
@@ -344,6 +344,21 @@ describe("growth", () => {
     });
     const thread = await admin.query(api.growthInbox.thread, { prospectId });
     expect(thread!.messages.map((m) => m.other)).toEqual(["Rosa"]);
+  });
+
+  it("hands someone's message to a person when the AI that was to answer it was never heard of again", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    await contact(admin, { phone: "+15125550141", consentSms: true });
+    await t.mutation(internal.inbound.sms, { to: GROWTH_NUMBER, from: "(512) 555-0141", body: "Does it work with QuickBooks?", receivedAt: NOW });
+    await loseJob(t, "growthAi:assess");
+    await sweepAfter(t, 2 * 60 * 60_000);
+    const [run] = await t.run((ctx) => ctx.db.query("growthAiRuns").collect());
+    expect(run).toMatchObject({ state: "done", decision: "escalate" });
+    expect((await t.run((ctx) => ctx.db.query("prospectTasks").collect())).map((task) => task.title)).toEqual([expect.stringContaining("a person answers")]);
+    // Once: the next look finds nothing.
+    await sweepAfter(t, 60 * 60_000);
+    expect(await t.run((ctx) => ctx.db.query("prospectTasks").collect())).toHaveLength(1);
   });
 
   it("keeps a newer message waiting when the AI decides an older one needs no answer", async () => {

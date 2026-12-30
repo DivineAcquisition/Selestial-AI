@@ -207,6 +207,7 @@ export const trustTables = {
     notify: v.object({ state: notifyStateValidator, attempts: v.number(), lastAt: v.optional(v.number()), problem: v.optional(v.string()) }),
   })
     .index("by_reference", ["reference"])
+    .index("by_notify", ["notify.state", "receivedAt"])
     .index("by_received", ["receivedAt"])
     .index("by_kind_received", ["kind", "receivedAt"])
     .index("by_status_received", ["status", "receivedAt"])

@@ -57,6 +57,8 @@ export const platformTables = {
     /** What Telnyx charged Selestial for it, in units of $0.0001. Selestial's own spend, never a company's. */
     providerCost: v.optional(v.number()),
     queuedAt: v.number(),
+    /** When it is meant to go: at once, or when the person's quiet hours end. */
+    sendAt: v.optional(v.number()),
     sentAt: v.optional(v.number()),
     deliveredAt: v.optional(v.number()),
     failedAt: v.optional(v.number()),

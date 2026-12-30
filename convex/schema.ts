@@ -1729,6 +1729,7 @@ export default defineSchema({
     taskId: v.optional(v.id("tasks")),
     decidedAt: v.optional(v.number()),
   })
+    .index("by_status_received", ["status", "receivedAt"])
     .index("by_company_received", ["companyId", "receivedAt"])
     .index("by_company_task", ["companyId", "taskId"]),
 

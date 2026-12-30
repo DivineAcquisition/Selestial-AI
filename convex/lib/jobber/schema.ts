@@ -247,6 +247,7 @@ export const jobberTables = {
     .index("by_company_status", ["companyId", "status", "updatedAt"])
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_record_status", ["record.recordId", "status"])
+    .index("by_status_updated", ["status", "updatedAt"])
     .index("by_connection_status", ["connectionId", "status"])
     /** Everything prepared for one client: erasing the client stops and blanks it (convex/lib/trust/erase.ts). */
     .index("by_company_customer", ["companyId", "customerId"]),
