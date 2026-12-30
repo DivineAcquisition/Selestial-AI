@@ -49,7 +49,8 @@ Selestial's Owner does the first three in Stripe, once in test mode and once in 
    `https://stoic-gazelle-731.convex.site/oauth/stripe/callback`. The test backend passes older addresses on to production
    (`MOVED_TO`), and answers this one itself.
 3. Copy the client ID (`ca_…`) into Convex as `STRIPE_CONNECT_CLIENT_ID`. Test and live have different ones.
-4. If `STRIPE_SECRET_KEY` is a restricted key, it needs "Connect OAuth: Write".
+4. On the test backend, add `connect.stripe.com` to `SANDBOX_ALLOWED_HOSTS`. Without it the sign-in can't be finished there.
+5. If `STRIPE_SECRET_KEY` is a restricted key, it needs "Connect OAuth: Write".
 
 ## Not proven yet
 
