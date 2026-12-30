@@ -853,6 +853,38 @@ describe("Settings", () => {
     ] as const) expect(await refusal(call()), who).not.toBe("");
   });
 
+  it("says which other name a customer could meet: the one the carriers have, whatever Settings was changed to since", async () => {
+    const s = await reachable();
+    const names = async () => {
+      const { identity } = await s.as.query(api.notices.overview, { companyId: s.companyId });
+      return { shown: identity.name, registered: identity.registeredName, agents: identity.textingName };
+    };
+    const file = (displayName: string, status: "active" | "rejected", requestedAt: number) =>
+      s.t.run(async (ctx) => {
+        const owner = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).first())!;
+        const brand = { displayName, companyName: displayName, phone: "+15125550100", street: "1 Main St", city: "Austin", state: "TX", postalCode: "78701", email: "owner@example.com", website: "https://example.com", vertical: "PROFESSIONAL" };
+        await ctx.db.insert("textingRequests", { companyId: s.companyId, status, phoneNumber: "+15125550100", brand, consentWording: "Reply STOP to opt out.", requestedBy: owner._id, requestedAt } as never);
+      });
+    const { shown } = await names();
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, senderName: shown!.toUpperCase() });
+    // Nothing filed, and the sender name differs only in its capitals.
+    expect(await names()).toEqual({ shown, registered: null, agents: null });
+    await file("Holdings Nine LLC", "active", 1);
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, senderName: "Holdings Nine LLC" });
+    expect(await names()).toEqual({ shown, registered: "Holdings Nine LLC", agents: "Holdings Nine LLC" });
+    // Changing the sender name in Settings puts the agents right, and says nothing to the carriers.
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, senderName: shown! });
+    expect(await names()).toEqual({ shown, registered: "Holdings Nine LLC", agents: null });
+    // A newer request that was turned down registered nothing.
+    await file(shown!, "rejected", 2);
+    expect((await names()).registered).toBe("Holdings Nine LLC");
+    // Turning them on stays the Owner's choice.
+    const { revision } = await s.as.query(api.notices.overview, { companyId: s.companyId });
+    await s.as.mutation(api.notices.setState, { companyId: s.companyId, state: "off", expectedRevision: revision });
+    await s.as.mutation(api.notices.setState, { companyId: s.companyId, state: "on", expectedRevision: revision + 1 });
+    expect((await s.as.query(api.notices.overview, { companyId: s.companyId })).state).toBe("on");
+  });
+
   it("a second tab can't undo a newer save, and a time outside the range is refused", async () => {
     const s = await reachable();
     const save = (minutes: number, expectedRevision: number) => s.as.mutation(api.notices.saveRule, { companyId: s.companyId, rule: "reminder_day_before", choice: { enabled: true, minutes }, expectedRevision });

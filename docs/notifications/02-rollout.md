@@ -52,7 +52,7 @@ messaging balance. A day-before reminder with a private link is two text segment
 | Question | Where | Standard |
 |---|---|---|
 | A published workflow already messages clients about visits | Shown on the row and before saving | The workflow keeps its visits; the notice covers the rest |
-| Public booking name differs from the registered texting name | How customers see you | Notices use the public name (confirmed by the owner, December 30, 2026). Agents' own texts keep the registered one |
+| Public booking name differs from the name the carriers have on file, or from the sender name agents use | Beside the On switch, until it is on; then under How customers see you | Notices use the public name (confirmed by the owner, December 30, 2026). Agents' own texts keep the sender name. It says how to correct either, and stops nothing. Saving another sender name doesn't change what the carriers have, so the warning stays until that is corrected |
 | Who is told when nobody acts | Office › "A customer still has to be told" | Every Owner and Manager |
 | Whether Dispatch tells clients about delays by itself | Dispatch's permissions | Ask me first |
 
