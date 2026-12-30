@@ -16,6 +16,7 @@
  */
 import { v } from "convex/values";
 
+import { AFTER_VISIT } from "./nextSteps";
 import { normalizeRepeat, repeatValidator } from "./repeat";
 import { normalizePair, PAIR_LIMITS, pairOfferValidator } from "./pairs";
 import { userError } from "../errors";
@@ -381,7 +382,7 @@ export function defaultDefinition(kind: ExperienceKind): Definition {
       nextSteps: [
         { id: "confirmation", title: "Confirmation", body: "You get one confirmation with a private link to your booking." },
         { id: "visit", title: "Your visit", body: "The team arrives inside the window you picked and works from the written scope." },
-        { id: "after", title: "After the visit", body: "Anything left to pay is invoiced after the visit." },
+        { id: "after", title: "After the visit", body: AFTER_VISIT },
       ],
       promo: { text: "" },
       outOfAreaTitle: "We don't serve this area yet.",
