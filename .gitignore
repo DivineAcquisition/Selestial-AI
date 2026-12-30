@@ -65,3 +65,6 @@ videos/lessons/build/
 
 # Release note drafts: private reports with internal references (docs/releases/00-runbook.md)
 /.release-notes/
+
+# The compiler CI type-checks with
+/tools/typescript/node_modules

@@ -5,7 +5,7 @@ import { AFTER, approveAll, DAY, directDeposit, HOUR, later, MIN, runDue, worked
 import { connectCompany, paidOut, PAY_KEY, type ConnectCompany } from "../tests/connectPayHarness";
 import type { Behavior } from "../tests/fakeStripeConnect";
 import { fakeStripeConnect } from "../tests/fakeStripeConnect";
-import { dispatchCleaner } from "../tests/harness";
+import { dispatchCleaner, person, staffWith } from "../tests/harness";
 import type { Id } from "./_generated/dataModel";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -89,21 +89,231 @@ describe("off until it is opened, and never on the wrong key", () => {
     expect(await s.payments()).toEqual([]);
   });
 
-  it("refuses a live key from the same Stripe account as Selestial's own income", async () => {
+  it("may use Selestial's main Stripe account, with a key of its own and never the billing key itself", async () => {
     const { connectPlatform } = await import("./lib/finance/stripeConnectPay");
     const key = (account: string) => `sk_live_5${account}${"a".repeat(30)}`;
     vi.stubEnv("CONVEX_CLOUD_URL", "https://live.convex.cloud"); vi.stubEnv("CONNECT_PAY_LIVE_URL", "https://live.convex.cloud"); vi.stubEnv("SELESTIAL_ENV", "production");
+    const told = () => { const f = connectPlatform(); return f.ok ? (f.platform.shared ? "shared" : "its own") : f.problem; };
+    // Only a backend that is production takes a live key at all. Where this one isn't, every live key is refused outright.
+    const [shared, own, same] = (() => { vi.stubEnv("STRIPE_SECRET_KEY", ""); vi.stubEnv("CONNECT_PAY_KEY", key("ContractorPay001")); return told() === "bad_key" ? ["bad_key", "bad_key", "bad_key"] : ["shared", "its own", "shared_key"]; })();
     vi.stubEnv("STRIPE_SECRET_KEY", key("BillingAccount01"));
     vi.stubEnv("CONNECT_PAY_KEY", key("BillingAccount01") + "x");
-    const same = connectPlatform();
+    expect(told()).toBe(shared);
+    vi.stubEnv("CONNECT_PAY_KEY", key("BillingAccount01"));
+    expect(told()).toBe(same);
     vi.stubEnv("CONNECT_PAY_KEY", key("ContractorPay001"));
-    const own = connectPlatform();
+    expect(told()).toBe(own);
+    // A billing key that doesn't say whose account it is could be this one, so the money is kept apart as if it were.
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_older_key_without_its_account");
-    const unknown = connectPlatform();
-    expect(same.ok).toBe(false);
-    expect(unknown.ok).toBe(false);
-    // Only a backend that is production ever takes a live key at all, so this is either right or refused outright.
-    if (!own.ok) expect(own.problem).toBe("bad_key"); else expect(own.platform.mode).toBe("live");
+    expect(told()).toBe(shared);
+  });
+});
+
+describe("in the same Stripe account as Selestial's own money", () => {
+  /** The billing key is another key of the very same account. */
+  const beside = async (options: Parameters<typeof connectCompany>[0] = {}) => { const s = await connectCompany(options); vi.stubEnv("STRIPE_SECRET_KEY", `${PAY_KEY}billing`); return s; };
+  const setAside = (s: ConnectCompany) => s.t.query(internal.connectPay.setAside, {});
+
+  it("charges nobody while that account pays out by itself, says so, and tells Selestial's team", async () => {
+    const s = await beside();
+    s.stripe.world.payouts = "daily";
+    await s.approve();
+    await runDue(s.t);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(0);
+    const [stopped] = await s.runs();
+    expect(stopped.run).toMatchObject({ stage: "failed", words: expect.stringContaining("Your bank wasn't charged") });
+    expect(await s.incidents()).toEqual(["contractor_pay_payouts_automatic"]);
+    // Put right, the same people can be paid.
+    s.stripe.world.payouts = "manual";
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(1);
+    await s.clearAndWait(batchId);
+    await s.finish(batchId);
+    expect(paidOut(s).map((p) => p.cents)).toEqual([35000, 23000]);
+  });
+
+  it("doesn't charge on a guess when Stripe won't say, and goes on once it does", async () => {
+    const s = await beside();
+    s.stripe.world.payouts = null;
+    await s.approve();
+    await runDue(s.t);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(0);
+    s.stripe.world.payouts = "manual";
+    await later(s.t, 5 * MIN, MIN);
+    expect(s.stripe.posts("payment_intents")).toHaveLength(1);
+  });
+
+  it("raises the alarm if payouts are switched to automatic while contractors' money waits, until it is put right", async () => {
+    const s = await beside();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    expect(await s.incidents()).toEqual([]);
+    s.stripe.world.payouts = "daily";
+    await later(s.t, DAY, 6 * HOUR);
+    expect(await s.incidents()).toContain("contractor_pay_payouts_automatic");
+    s.stripe.world.payouts = "manual";
+    await s.finish(batchId);
+    expect(await s.incidents()).toEqual([]);
+  });
+
+  it("knows how much of the balance is contractors', from when a bank is asked until the last of it leaves", async () => {
+    const s = await beside();
+    const { batchId } = await s.approve();
+    // Counted from when the bank is asked: Stripe can have the money before Selestial hears.
+    await runDue(s.t);
+    expect(await setAside(s)).toBe(58000);
+    await s.clearAndWait(batchId);
+    expect(await setAside(s)).toBe(58000);
+    expect(s.stripe.world.balance - (await setAside(s))).toBe(FEE);
+    // Ben is paused midway: Ana is paid, and Ben's share is the company's until it is back with them.
+    await s.as.mutation(api.payRelease.pause, { companyId: s.companyId, cleanerId: s.ben, earningIds: [], category: "verification", reason: "Checking hours", reviewerId: s.ownerId, reviewOn: "2027-03-20" });
+    await s.finish(batchId);
+    expect(s.stripe.posts("refunds")).toHaveLength(1);
+    expect([await setAside(s), s.stripe.world.balance]).toEqual([0, FEE]);
+    // With an account of its own there is nothing to keep apart.
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_5SomeoneElses0000000000000000000000000000");
+    await worked(s.t, s.as, s.companyId, s.ana, 10000); await approveAll(s.as, s.companyId);
+    const next = await s.approve({ who: [s.ana] });
+    await runDue(s.t); await s.clearAndWait(next.batchId);
+    expect(await setAside(s)).toBe(0);
+  });
+
+  it("is never taken for Selestial's own income, and its chargeback never for a plan's", async () => {
+    const s = await beside();
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    await s.clearAndWait(batchId);
+    const charge = (await collection(s, batchId)).charge!;
+    expect(await s.t.query(internal.connectPay.contractorCharges, { charges: [charge, "ch_a_plan_payment", charge] })).toEqual([charge]);
+    const { chargeOfMovement } = await import("./lib/finance/stripe");
+    expect([{ object: "charge", id: charge }, { object: "refund", id: "re_1", charge }, { object: "dispute", id: "dp_1", charge: { id: charge } }, "tr_1", null].map((source) => chargeOfMovement({ source }))).toEqual([charge, charge, charge, null, null]);
+    // The billing webhook hears of this account's every dispute.
+    const own = fetch;
+    vi.stubEnv("AUTUMN_SECRET_KEY", "am_sk_test_x");
+    vi.stubGlobal("fetch", vi.fn(async (target: string, init?: RequestInit) => (String(target).includes("/disputes/") ? Response.json({ id: "dp_1", object: "dispute", charge, amount: 59175, currency: "usd", status: "needs_response", created: 1 }) : own(target, init))));
+    expect(await s.t.action(internal.billingDisputes.received, { eventId: "evt_1", disputeId: "dp_1" })).toBe("contractor_pay");
+    expect(await s.t.run((ctx) => ctx.db.query("billingDisputes").collect())).toEqual([]);
+  });
+
+  /** Partners to pay from the same balance, each let go by staff, and what Stripe was really asked to send them. */
+  const partners = async (s: ConnectCompany, cents: number[]) => {
+    const ids = await s.t.run(async (ctx) => {
+      const [at, by] = [Date.now(), await ctx.db.insert("staff", { email: "staff@example.com", name: "Sam", role: "admin", status: "active", addedAt: Date.now(), addedBy: "test" } as never)];
+      await ctx.db.insert("partnerProgram", { rulesVersion: 1, published: true, updatedAt: at });
+      const batchId = await ctx.db.insert("partnerPayoutBatches", { preparedBy: by, createdAt: at, status: "released", period: "2027-02" } as never);
+      return Promise.all(cents.map(async (amount, i) => {
+        const partnerId = await ctx.db.insert("partners", { userId: `u${i}`, issuer: "i", email: `p${i}@example.com`, name: "Pat", kind: "individual", channels: [], country: "US", code: `pat${i}`, source: "external", status: "active", approvedForPayout: true, termsVersion: 1, payoutsEnabled: true, payoutDetailsSubmitted: true, createdAt: at, updatedAt: at } as never);
+        return ctx.db.insert("partnerPayouts", { partnerId, batchId, cents: amount, status: "processing", stripeAccountId: "acct_1", attempts: 1, idempotencyKey: `partner-${i}`, createdAt: at, updatedAt: at } as never);
+      }));
+    });
+    const own = fetch, sent: { id: string; cents: number }[] = [], { world } = s.stripe;
+    /** What happens while the balance is being read: after Stripe looked, before Selestial hears. */
+    const during = { read: null as null | (() => Promise<unknown>), lost: false };
+    vi.stubGlobal("fetch", vi.fn(async (target: string, init?: RequestInit) => {
+      const url = new URL(String(target));
+      if (url.pathname === "/v1/balance") {
+        const answer = Response.json({ object: "balance", available: [{ amount: world.balance, currency: "usd" }] });
+        const next = during.read; during.read = null; await next?.();
+        return answer;
+      }
+      if (url.pathname === "/v1/transfers" && (init?.method ?? "GET") === "GET" && ids.some((id) => id === url.searchParams.get("transfer_group"))) return Response.json({ data: sent.filter((t) => t.id === `tr_${url.searchParams.get("transfer_group")}`) });
+      const body = new URLSearchParams(String(init?.body ?? "")), group = body.get("transfer_group") as never;
+      if (url.pathname === "/v1/transfers" && ids.includes(group)) {
+        const cents = Number(body.get("amount"));
+        world.balance -= cents; sent.push({ id: `tr_${group}`, cents });
+        if (during.lost) { during.lost = false; throw new TypeError("fetch failed"); }
+        return Response.json({ id: `tr_${group}`, amount: cents });
+      }
+      return own(target, init);
+    }));
+    const send = (which = ids) => Promise.all(which.map((payoutId) => s.t.action(internal.partners.sendPayout, { payoutId })));
+    const read = () => s.t.run((ctx) => Promise.all(ids.map(async (id) => { const p = (await ctx.db.get(id))!; return { status: p.status, problem: p.problem }; })));
+    return { ids, sent, during, send, read };
+  };
+  const held = async (s: ConnectCompany) => { const { batchId } = await s.approve(); await runDue(s.t); await s.clearAndWait(batchId); return batchId; };
+
+  it("never pays a partner with contractors' money", async () => {
+    const s = await beside();
+    await held(s);
+    // The balance holds $591.75, and $580.00 of it is contractors'. $50.00 for a partner isn't there.
+    const p = await partners(s, [5000]);
+    await p.send();
+    expect(p.sent).toEqual([]);
+    expect(await p.read()).toEqual([{ status: "processing", problem: expect.stringContaining("contractors' pay") }]);
+    // Selestial's own money covers it: it goes.
+    s.stripe.world.balance += 5000;
+    await p.send();
+    expect([p.sent.length, (await p.read())[0].status]).toEqual([1, "transferred"]);
+  });
+
+  it.each([
+    ["the contractor pay key is pulled", () => vi.stubEnv("CONNECT_PAY_KEY", "")],
+    ["that key is now another account's", () => vi.stubEnv("CONNECT_PAY_KEY", "sk_test_5SomeoneElses0000000000000000000000000000")],
+    ["everything about it is unset", () => { for (const name of ["CONNECT_PAY_KEY", "CONNECT_PAY_SEND", "CONNECT_PAY_COMPANIES", "CONNECT_PAY_LIVE_URL"]) vi.stubEnv(name, ""); }],
+    ["the billing key doesn't say whose it is", () => vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_older_key_without_its_account")],
+    ["the billing key is of no kind known", () => vi.stubEnv("STRIPE_SECRET_KEY", "something_else")],
+  ])("still keeps contractors' money apart when %s while it waits", async (_, change) => {
+    const s = await beside();
+    await held(s);
+    change();
+    expect(await setAside(s)).toBe(58000);
+    const p = await partners(s, [5000]);
+    await p.send();
+    expect(p.sent).toEqual([]);
+    await staffWith(s.t, { subject: "staff-a", email: "a@selestial.test", name: "A" }, []);
+    const view = await s.t.withIdentity(person("staff-a", { email: "a@selestial.test" })).query(api.staffFinance.overview, {});
+    expect(view.connected && view.contractorPayCents).toBe(58000);
+  });
+
+  it("counts nothing in a balance contractors' money was never in", async () => {
+    const s = await beside();
+    await held(s);
+    for (const key of ["sk_test_5SomeoneElses0000000000000000000000000000", PAY_KEY.replace("_test_", "_live_"), ""]) {
+      vi.stubEnv("STRIPE_SECRET_KEY", key);
+      expect(await setAside(s)).toBe(0);
+    }
+  });
+
+  it("lets partner payouts started together go only as far as Selestial's own money reaches, then the rest one by one", async () => {
+    const s = await beside();
+    await held(s);
+    const p = await partners(s, Array.from({ length: 10 }, () => 50000));
+    const mine = async () => s.stripe.world.balance - (await setAside(s));
+    s.stripe.world.balance += 60000 - (await mine());
+    await p.send();
+    expect(p.sent).toHaveLength(1);
+    expect(await mine()).toBe(10000);
+    // The nine that wait hold nobody back: as money comes in they go, never past it.
+    for (let gone = 1; gone < 10; gone += 1) {
+      await later(s.t, 15_000);
+      s.stripe.world.balance += 50000 - (await mine());
+      await p.send();
+      expect([p.sent.length, await mine()]).toEqual([gone + 1, 0]);
+    }
+    expect((await p.read()).map((r) => r.status)).toEqual(Array(10).fill("transferred"));
+    expect(new Set(p.sent.map((t) => t.id)).size).toBe(10);
+  });
+
+  it("counts a payout that went while the balance was being read, and one whose answer was lost", async () => {
+    const s = await beside();
+    await held(s);
+    const [p, mine] = [await partners(s, [50000, 50000]), async () => s.stripe.world.balance - (await setAside(s))];
+    const [first, second] = p.ids;
+    s.stripe.world.balance += 50000 - (await mine());
+    // The second hears a balance the first's money is still in.
+    p.during.read = () => p.send([first]);
+    await p.send([second]);
+    expect([p.sent.map((t) => t.id), await mine()]).toEqual([[`tr_${first}`], 0]);
+    // Its own transfer goes through and the answer never comes: it is found, and never sent twice.
+    await later(s.t, 15_000);
+    s.stripe.world.balance += 50000;
+    p.during.lost = true;
+    await p.send([second]);
+    expect((await p.read())[1].status).toBe("processing");
+    await p.send([second]);
+    expect([p.sent.length, (await p.read())[1].status, await mine()]).toEqual([2, "transferred", 0]);
   });
 });
 

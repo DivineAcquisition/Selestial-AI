@@ -336,7 +336,7 @@ describe("Team Pay release", () => {
     });
     const { rows } = await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" });
     expect(rows).toHaveLength(150);
-    // As the page sends them (components/app/finance/team-pay.tsx).
+    // As the page sends them (components/app/finance/pay/dialogs.tsx).
     const parts = await inParts(rows.map((row) => ({ earningId: row.id, bindsTo: row.bindsTo! })), 100, (items) => s.as.mutation(api.teamPay.approveMany, { companyId: s.companyId, items }));
     expect(parts.map((part) => part.approved)).toEqual([100, 50]);
     expect((await s.as.query(api.teamPay.overview, { companyId: s.companyId, filter: "review" })).rows).toEqual([]);

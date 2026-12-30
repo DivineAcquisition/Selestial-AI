@@ -49,7 +49,7 @@
 export const AGGREGATE_CHECK = "Release readiness";
 
 /** The test suite runs in this many shards (.github/workflows/ci.yml, `tests` matrix). */
-export const TEST_SHARDS = 4;
+export const TEST_SHARDS = 8;
 
 /**
  * The CI jobs the aggregate check depends on, by their check names. Any of them failing stops the gate at once,

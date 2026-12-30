@@ -1,5 +1,17 @@
 # Clients: verification and status
 
+## The redrawn pages (December 30, 2026)
+
+| Check | What it covers |
+|---|---|
+| `convex/clientScreens.test.ts` | A made-up company through the real functions: who needs someone and why, that work in an agent's hands is not counted (and is once Dispatch is paused), approvals told only to who can give them, the latest message, crew names, and money refused to Office. With `CLIENT_SCREENS_OUT=1` it writes `tests/fixtures/clientScreens.json`, which the two below draw. |
+| `src/components/app/clients/clients.test.tsx`, `src/lib/app/client-words.test.ts` | Each page's headline, search and empty states, what each role is not shown, one outline and one main button a page, nothing orange, and the words. |
+| `node tests/visual/clients.mjs` | 30 journeys pressed in a real browser at 1440 and 390 px, each checked against exactly what it sends, and an accessibility scan of 17 pages in both themes. |
+
+Not checked there: a real text or email, a real sign-in, or a real client's records. The rest of this page is as it was on November 18, 2026.
+
+## November 18, 2026
+
 What was checked, how, and what is and is not end to end. Date: November 18, 2026 (Sales connection added the same afternoon: `bookings.test.ts` checks a Sales plan's client is recurring, not one-time, and shows the plan and booking; `sales.test.ts` checks a customer added in Sales is a prospect in the directory).
 
 ## Automated tests

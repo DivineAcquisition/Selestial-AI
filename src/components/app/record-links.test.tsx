@@ -42,7 +42,7 @@ function page(node: React.ReactNode, query: string, role: "owner" | "manager" | 
 const tile = (count: number) => ({ count, definition: "From the record." });
 
 describe("record links on Clients, Cleaners and Dispatch Board", () => {
-  it("Clients opens a client beside the directory from ?open= and the older ?client=, and switches the table to its compact list", () => {
+  it("Clients opens a client beside the directory from ?open= and the older ?client=", () => {
     answers = {};
     for (const query of [`open=${ID}`, `client=${ID}`]) {
       const html = page(<ClientsScreen />, query);

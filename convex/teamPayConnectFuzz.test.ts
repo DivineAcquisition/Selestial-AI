@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import { AFTER, HOUR, later, MIN, runDue } from "../tests/achHarness";
-import { connectCompany, paidOut } from "../tests/connectPayHarness";
+import { connectCompany, PAY_KEY, paidOut } from "../tests/connectPayHarness";
 import type { Behavior } from "../tests/fakeStripeConnect";
 import { stripeTakes } from "./lib/finance/connectFees";
 
@@ -21,6 +21,8 @@ describe("whatever goes wrong, in any order", () => {
     const roll = dice(seed);
     const pick = <X,>(from: readonly X[]) => from[Math.floor(roll() * from.length)];
     const s = await connectCompany();
+    // Selestial's own income is in the very same Stripe account.
+    vi.stubEnv("STRIPE_SECRET_KEY", `${PAY_KEY}billing`);
     const { world } = s.stripe;
     for (const path of ["payment_intents", "transfers", "refunds"]) world.next.set(path, Array.from({ length: 4 }, () => pick(TROUBLE)));
     const { batchId } = await s.approve();
@@ -55,6 +57,8 @@ describe("whatever goes wrong, in any order", () => {
       else if (event < 0.6 && world.charges.size) s.stripe.clear();
       else if (event < 0.7) await Promise.all([1, 2, 3].map(() => s.t.action(internal.connectPay.step, { batchId })));
       await later(s.t, pick([3 * MIN, HOUR, 9 * HOUR]), 3 * HOUR);
+      // Whatever is going wrong, contractors' money is never counted as Selestial's to spend.
+      expect(world.balance - (await s.t.query(internal.connectPay.setAside, {})), "what Selestial may call its own").toBeLessThanOrEqual(world.charges.size ? FEE : 0);
     }
     // Everything back to normal, and time to finish.
     world.down = false; vi.stubEnv("CONNECT_PAY_SEND", "test"); world.next.clear();
@@ -79,6 +83,7 @@ describe("whatever goes wrong, in any order", () => {
     if (stuck) { expect(world.calls.some((x) => x.method === "POST" && x.path === "refunds"), "it was really asked for").toBe(true); expect((await s.notices()).some((n) => n.dedupeKey.includes("return_failed"))).toBe(true); }
     if (charge?.status === "succeeded" && !charge.disputed) expect(out + back + stuck, "every dollar collected is paid out or returned").toBe(58000);
     expect(world.balance, "Selestial's own money is used only after the bank takes money back").toBe(charge?.disputed ? 0 - (out + back) : stuck + (charge?.status === "succeeded" ? FEE : 0));
+    expect(await s.t.query(internal.connectPay.setAside, {}), "what is still contractors' or the company's").toBe(stuck);
     if (charge?.disputed && out + back > 0) expect((await s.bank())!.owedCents, "and the company owes exactly that, the fee and what taking it back cost").toBe(out + back + FEE + 1500);
     // Everything Stripe bills Selestial for this: the charge, a refusal or a dispute, and paying each person in one month.
     const collected = charge?.status === "succeeded" && !charge.disputed;

@@ -752,6 +752,7 @@ describe("Texting launch fixes", () => {
     expect(await text("Please stop.")).toMatchObject({ kind: "plain_stop" });
     expect(await check()).toMatchObject({ ok: false, code: "suppressed" });
     // Their own START undoes their own stop, and gives back only what it withdrew.
+    vi.setSystemTime(Date.now() + 1_000);
     expect(await text("START")).toMatchObject({ kind: "start" });
     expect(await check()).toMatchObject({ ok: true });
     expect(await text("REVOKE")).toMatchObject({ kind: "stop" });

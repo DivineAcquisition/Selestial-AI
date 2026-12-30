@@ -398,6 +398,54 @@ no errors reported. The version before it was `22a0f3d3`. A follow-up then chang
 decision 1), an automatic top-up billing refuses is tried at most twice a day (72 tries in 3 days before, with a stand-in), and one paid
 late waits an hour for its credits instead of 15 minutes.
 
+### Work whose job died (after the release)
+
+Convex runs a scheduled action once. If it throws, loses its last write or its machine stops, nothing runs it again, and the record says
+"sending" or "turning off" for good. Reading every scheduled action against every sweep found 26 places where nothing looked again.
+`convex/stuckWork.ts` now looks every ten minutes at these, and hands anything old to a person instead of acting on it:
+
+| What was stuck | What it meant | Asked again | After that |
+| --- | --- | --- | --- |
+| Ending an Enterprise contract | Autumn went on billing | 1 day | Staff check it in Autumn |
+| Cancelling or keeping a plan | The plan renewed, or ended | 1 day, 3 tries, unless the Owner has since chosen otherwise | The Owner is told, also when billing refuses or can't be reached |
+| A purchase or plan start | Blocked the next one | 1 hour since the last try and 6 since it was made, same key (billing forgets a key after 24 hours) | "May or may not have been charged"; what it reserved stays reserved |
+| The $1.00 card check | "Checking your card" for a day | 6 hours, same hold | Not started, nothing charged |
+| Turning messaging top-up off | The card could still be charged | 1 day | "Still on", for the Owner to turn off |
+| Pausing a Meta campaign | It went on spending | 1 day | The Owner is asked to check it |
+| Turning on, or raising a budget, in Meta | Stuck | 1 hour | Dropped, nothing changed |
+| A Facebook or Instagram post | "Publishing" for good | 3 hours, looked for first | "Check the page" |
+| A contractor's tax form | Held up their pay | 2 hours | The office has "Try again" |
+| A Meta lead (`marketingLeadDelivery.sweep`) | Never reached Sales | 1 day | In the list that needs someone |
+| Stripe's "invoice paid" (`acquisition.ts`) | A partner earned nothing | 2 and 26 hours later | Not found by itself |
+
+It does nothing while a restored backup is being checked. Each has a test that kills the job; all of them fail without the sweep.
+Messages left "queued" or "held" are fixed separately, in `convex/messaging.ts`. Still open, in order: agreements that were never sent
+for signature, Jobber follow-ups and changes, Selestial's own text alerts, Founding Partner invitations, a customer's photo, a newly added Quo
+number, and screens that go on saying "working" (Marketing drafts, Knowledge drafting, receipts, company deletion).
+
+### Busy moments on a real backend (December 30, 2026)
+
+Vitest runs one transaction at a time, so it can't show two people writing the same row. These ran on Convex's own backend program on
+the test machine, sealed from the internet and without keys, one connection per person, made-up companies only.
+
+| The moment | Before | Now |
+| --- | --- | --- |
+| 30 cleaners accept, open the job, say on my way, check in, check out, each all at once | 30 of 30 | no change needed |
+| 20 pay pages opened; 20 payments landing together, each reported twice | all; each invoice paid once | no change needed |
+| 50 people text one company, some of them STOP | 32 of 50; the rest answered with an error | 50 of 50; every STOP holds at once |
+| One person sends 12 texts in a burst | 7 to 11 of 12 | 12 of 12 |
+| 40 people send STOP then START, and half of them STOP again, before any of it is handled | not run | every last word kept, 40 of 40 |
+| 20 Google leads to one company; then 50 | 18 of 20 | 50 of 50 |
+| All of the texts and leads delivered a second time | | none taken twice |
+
+Convex gives up on a webhook's writes when many change the same rows, but goes on trying a scheduled job. So a text or a lead is now written
+down in a step that shares nothing with the others, with a STOP recorded there, and the rest is a job
+(`convex/inbound.ts` `telnyxArrived`, `convex/googleAds.ts` `keepLead`). A person's last word holds in whatever order the jobs run: a
+START doesn't lift a stop they asked for again after writing it, and in the same moment the STOP wins. One whose job is lost is found
+within half an hour; one that fails every time is tried three times more, then goes to a person in a task. Handling 50 texts took 8 seconds there, on four processors that
+also ran the test; how fast it is in production wasn't measured. Texts through Quo and HighLevel use their own way in and were not
+run this way. Neither were Meta leads, which were already written down first.
+
 ## 9. Carrying on
 
 1. Malik answers question 3 in section 6. It has one place to change: `convex/lib/clientCare/` reading replies.

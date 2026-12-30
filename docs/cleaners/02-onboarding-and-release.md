@@ -22,7 +22,7 @@ the same rule (`convex/lib/builders.ts`). "Test" names the suite that covers the
 | `/app/cleaners/onboarding/checklist` | (moved) restore defaults, edit any rule live | **Live checklist**, marked "applies at once". Kept for rare corrections | Owner edits | `cleanersOnboarding.test.ts` |
 | `/app/cleaners/crews` | Create crew, crew builder | Unchanged under the single Cleaners heading + nav | Manager, Owner | `crews` existing |
 | `/app/cleaners/subcontractors` | Add company, access | Unchanged under the single Cleaners heading + nav | Manager, Owner | `subcontractors` existing |
-| `/app/finance?tab=team-pay` | Approve, record payment, confirm paid, cancel | **Jobs to approve** (unchanged) | Owner | `teamPay.test.ts` |
+| `/app/finance?tab=team-pay` | Approve, record payment, confirm paid, cancel | **Team pay**, the front page of the pay pages ([pay-run-page.md](../finance/pay-run-page.md)); approving is under **To check** | Owner | `teamPay.test.ts` |
 | `/app/finance?tab=team-pay&view=run` | (new) | **Pay run**: period, totals, pause and resume, review-bound approval, reminder, recent runs | Owner | `teamPayRelease.test.ts` |
 
 Writes and when they take effect:

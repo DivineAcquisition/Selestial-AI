@@ -45,6 +45,25 @@ export const EVENT_TRIGGERS: Record<string, Trigger> = {
  */
 const SOMEONE_WROTE = new Set(["opportunity.created", "opportunity.reply_received"]);
 
+/**
+ * What a customer or cleaner did, where the run starts right after it and not in it. Starting a run writes the agent's
+ * usage for the day, one row per company and agent, which every other start and every model call writes too: people who
+ * acted at the same moment undid each other, and some were shown an error.
+ *
+ * Only events nothing else in the same change looks for a run about. Dispatch's cover and Recruiter's reminders stand aside
+ * for a run already on the record (runtime/unfinished.ts), so theirs start with the event, or both would do the work.
+ */
+export const STARTS_AFTER: ReadonlySet<string> = new Set([
+  "opportunity.created",
+  "opportunity.reply_received",
+  "care_request.opened",
+  "care_request.needs_attention",
+  "job.completion_reported",
+  "retention_signal.raised",
+  "retention_feedback.received",
+  "payment.failed",
+]);
+
 /** Where the agent's tools find the record: the subject, plus the visit or customer it hangs off. */
 async function refFor(ctx: MutationCtx, subject: { table: string; id: string }): Promise<string> {
   const parts = [`${subject.table}:${subject.id}`];

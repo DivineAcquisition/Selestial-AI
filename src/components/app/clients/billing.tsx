@@ -1,143 +1,173 @@
 "use client";
 
 /**
- * A client's billing, from Finance's own records, for the Owner. Each amount says what it is: invoiced,
- * collected, processing, overdue, owed but not yet due, credited, and an estimate from booked visits that
- * is not an invoice. Changes (issuing, recording a payment, refunds, credits) are made in Finance, where
- * the exact effect is shown first.
+ * A client's bills, from Finance's own records, for the Owner. What is owed comes first; each amount says what it is, and an
+ * estimate from booked visits is never called a bill. Issuing, recording a payment, refunds and credits are made in Revenue,
+ * where the exact effect is shown first.
  */
-import { StatusBadge } from "@/components/app/payment-badge";
 import { useQuery } from "convex/react";
 import Link from "next/link";
+import { useState } from "react";
 
+import { FOCUS, IconTile, Line, TRACE, WHITE } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
-import { ArrowUpRight, Lock } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/app/payment-badge";
+import { useNow } from "@/components/app/use-now";
+import { ChevronDown, CircleDollarSign, FileText, Lock, Mail, NotebookPenIcon } from "@/components/icons";
+import { buttonClasses } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/app/agentic";
+import { shortDay, usd } from "@/lib/app/agreement-words";
+import { dayKey, moneySays, plural } from "@/lib/app/client-words";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { CreditCard } from "./credit";
+import { CreditCard, useCredit } from "./credit";
 import { OpeningBalances } from "./imported";
-import { Card, money } from "./bits";
-import type { Profile } from "./profile";
+import { Box, DIVIDE, Figure, listBox, listRow, Small } from "./look";
+import { PartPage, type Profile } from "./profile";
 
 type Billing = NonNullable<ReturnType<typeof useQuery<typeof api.clientBilling.summary>>>;
 
-const STATE_TONE: Record<string, "success" | "warning" | "error" | "outline" | "info"> = { paid: "success", overpaid: "info", overdue: "error", processing: "info", partially_paid: "warning", requested: "outline", deposit_requested: "outline", deposit_paid: "info", draft: "outline", void: "outline" };
+/** Finance's own words for a bill, said the way this page says them. */
+const SAID: Record<string, string> = { requested: "Not paid yet", overdue: "Late" };
 
 export function BillingTab({ profile }: { profile: Profile }) {
   const { companyId } = useCompany();
-  const billing = useQuery(api.clientBilling.summary, { companyId, customerId: profile.id });
-  if (billing === undefined) return <Skeleton className="h-80 rounded-2xl" />;
+  const billing = useQuery(api.clientBilling.summary, profile.canSeeBilling ? { companyId, customerId: profile.id } : "skip");
+  if (!profile.canSeeBilling)
+    return (
+      <PartPage profile={profile} at="money" title="Money is the Owner’s.">
+        <Line icon={Lock} title="Only the Owner sees bills and payments" detail="Ask them if you need something about this client’s bills." />
+      </PartPage>
+    );
+  const says = billing ? moneySays(billing.amounts) : null;
   return (
-    <div className="grid min-w-0 gap-4">
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Lock className="size-3.5" aria-hidden /> Only the Owner sees this tab. Billing changes are made in Revenue.
-      </p>
-      <Amounts billing={billing} />
-      <OpeningBalances customerId={profile.id} />
-      <div className="grid min-w-0 gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
-        <Card
-          title="Invoices"
-          action={
-            <Link href={`/app/finance?customer=${profile.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 underline-offset-4 hover:underline">
-              Statement in Revenue <ArrowUpRight className="size-4" aria-hidden />
-            </Link>
-          }
-        >
-          {billing.invoices.length === 0 ? (
-            <EmptyState title="No invoices yet" detail={<>Invoices for {profile.name}are created in Revenue from completed visits.</>} />
-          ) : (
-            <div className="-mx-1 overflow-x-auto">
-              <table className="w-full min-w-[34rem] text-sm">
-                <thead className="text-left text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-1 py-2 font-medium">Invoice</th>
-                    <th className="px-1 py-2 font-medium">State</th>
-                    <th className="px-1 py-2 font-medium">Issued</th>
-                    <th className="px-1 py-2 font-medium">Due</th>
-                    <th className="px-1 py-2 text-right font-medium">Total</th>
-                    <th className="px-1 py-2 text-right font-medium">Still owed</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {billing.invoices.map((i) => (
-                    <tr key={i.id}>
-                      <td className="px-1 py-2">
-                        <Link href={`/app/finance?invoice=${i.id}`} className="font-medium text-strong underline-offset-4 hover:underline">
-                          {i.number ?? "Draft"}
-                        </Link>
-                      </td>
-                      <td className="px-1 py-2">
-                        <Badge variant={STATE_TONE[i.state] ?? "outline"} size="sm">
-                          {i.stateWords}
-                        </Badge>
-                        {i.hold ? <span className="ml-1.5 inline-block"><StatusBadge label={i.hold.label} tone={i.hold.tone} title={i.hold.next} /></span> : null}
-                      </td>
-                      <td className="px-1 py-2 text-muted-foreground">{i.issuedOn ?? "Not issued"}</td>
-                      <td className="px-1 py-2 text-muted-foreground">{i.dueOn ?? "—"}</td>
-                      <td className="px-1 py-2 text-right tabular-nums">{money(i.totalCents)}</td>
-                      <td className="px-1 py-2 text-right tabular-nums">{i.balanceCents > 0 ? money(i.balanceCents) : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {billing.drafts ? <p className="mt-3 text-xs text-muted-foreground">{billing.drafts} draft {billing.drafts === 1 ? "invoice is" : "invoices are"} not issued yet and not counted above.</p> : null}
-        </Card>
-        <div className="grid content-start gap-4">
-          <Card title="Billing details">
-            <dl className="grid gap-3 text-sm">
-              <div>
-                <dt className="text-xs text-muted-foreground">Invoices go to</dt>
-                <dd className="text-strong">
-                  {billing.billingContacts.length ? billing.billingContacts.map((c) => `${c.name}${c.email ? ` (${c.email})` : ""}`).join(", ") : (billing.billingEmail ?? "No billing email on file")}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Payment terms</dt>
-                <dd className="text-strong">Due {billing.termsDays} days after issue (the company&apos;s terms)</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Paid by</dt>
-                <dd className="text-strong">{billing.methods.length ? billing.methods.join(", ") : "No payments yet"}</dd>
-              </div>
-            </dl>
-            <p className="mt-3 text-xs text-muted-foreground">Card and bank details are never shown here. They stay with the payment provider.</p>
-          </Card>
-          <CreditCard profile={profile} />
-        </div>
-      </div>
-    </div>
+    <PartPage
+      profile={profile}
+      at="money"
+      title={says ? <span className={says.bad ? "text-destructive-foreground" : undefined}>{says.say}</span> : "Money"}
+      press={
+        <Link href={`/app/finance?customer=${profile.id}`} className={buttonClasses({ variant: "outline", size: "lg" })}>
+          <FileText aria-hidden /> Statement in Revenue
+        </Link>
+      }
+    >
+      {billing === undefined ? <Skeleton className="h-80 rounded-3xl" /> : <Bills profile={profile} billing={billing} />}
+    </PartPage>
   );
 }
 
-function Amounts({ billing }: { billing: Billing }) {
+function Bills({ profile, billing }: { profile: Profile; billing: Billing }) {
+  const { timezone } = useCompany();
+  const now = useNow();
+  const credit = useCredit(profile);
   const a = billing.amounts;
-  const tiles: { label: string; cents: number; detail: string; tone?: "error" | "warning" | "muted" }[] = [
-    { label: "Invoiced", cents: a.invoicedCents, detail: "Issued invoices, all time. Voided ones are not counted." },
-    { label: "Collected", cents: a.collectedCents, detail: a.refundedCents ? `Payments received, less ${money(a.refundedCents)} refunded.` : "Payments received." },
-    { label: "Overdue", cents: a.overdueCents, detail: "Owed on invoices past their due date.", tone: a.overdueCents ? "error" : undefined },
-    { label: "Owed, not yet due", cents: a.dueCents, detail: "Owed on invoices still inside their terms." },
-    { label: "Processing", cents: a.processingCents, detail: "Payments started that have not cleared yet.", tone: a.processingCents ? "warning" : undefined },
-    { label: "Estimated, not invoiced", cents: a.estimatedCents, detail: `${a.estimatedVisits} booked ${a.estimatedVisits === 1 ? "visit" : "visits"} in the next ${billing.estimateDays} days, at their booked price.${a.unpricedVisits ? ` ${a.unpricedVisits} more have no price yet.` : ""} Not money owed.`, tone: "muted" },
+  const today = now ? dayKey(now, timezone) : "";
+  const owed = a.overdueCents + a.dueCents;
+  const tiles = [
+    { label: a.overdueCents ? (a.dueCents ? `owed, ${usd(a.overdueCents)} of it late` : "owed and late") : "owed now", cents: owed, bad: a.overdueCents > 0 },
+    { label: "paid so far", cents: a.collectedCents, bad: false },
+    { label: "booked, not billed yet", cents: a.estimatedCents, bad: false },
+    { label: "credit to use", cents: credit?.availableCents ?? 0, bad: false },
+  ];
+  const to = billing.billingContacts.length ? billing.billingContacts : null;
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-4" role="group" aria-label="Amounts">
+        {tiles.map((tile, i) => (
+          <div key={tile.label} className={cn("grid min-h-28 min-w-0 content-between gap-3 rounded-3xl p-4.5", WHITE, i === 0 && TRACE)}>
+            <Figure className={tile.bad ? "text-destructive-foreground dark:text-destructive-foreground" : undefined}>{usd(tile.cents)}</Figure>
+            <Small className="leading-snug">{tile.label}</Small>
+          </div>
+        ))}
+      </div>
+      {a.notInvoicedVisits ? (
+        <Line icon={NotebookPenIcon} title={`${plural(a.notInvoicedVisits, "finished visit")} not billed yet`} detail={a.notInvoicedCents ? `${usd(a.notInvoicedCents)} at the prices they were booked at` : "Make the bill in Revenue"}>
+          <Link href={`/app/finance?customer=${profile.id}`} className={buttonClasses({ variant: "outline", size: "sm" })}>
+            Bill in Revenue
+          </Link>
+        </Line>
+      ) : null}
+      <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-3">
+          {billing.invoices.length ? (
+            <ul aria-label="Bills" className={listBox}>
+              {billing.invoices.map((bill) => (
+                <li key={bill.id} className={listRow}>
+                  <Link href={`/app/finance?invoice=${bill.id}`} className={cn("flex min-w-0 items-center gap-4 px-4 py-3.5 hover:bg-brand-500/[.045] @2xl/main:px-5", FOCUS, "focus-visible:-outline-offset-2")}>
+                    <IconTile icon={FileText} className="hidden @xl/main:grid" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold tracking-[-0.02em] text-strong">{bill.issuedOn ? shortDay(bill.issuedOn, today) : "Not sent yet"}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {bill.number ?? "A draft"}
+                        {bill.balanceCents > 0 && bill.dueOn ? `, due ${shortDay(bill.dueOn, today)}` : ""}
+                      </span>
+                      {bill.hold ? (
+                        <span className="mt-1 inline-block">
+                          <StatusBadge label={bill.hold.label} tone={bill.hold.tone} title={bill.hold.next} />
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block font-semibold tracking-[-0.02em] text-strong tabular-nums">{usd(bill.totalCents)}</span>
+                      <span className={cn("block text-sm", bill.state === "overdue" ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>{bill.balanceCents > 0 && bill.balanceCents < bill.totalCents ? `${usd(bill.balanceCents)} left` : (SAID[bill.state] ?? bill.stateWords)}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Box>
+              <Small>No bills yet. They’re made in Revenue from finished visits.</Small>
+            </Box>
+          )}
+          {billing.drafts ? <Small className="px-1">{plural(billing.drafts, "draft")} not sent yet, and not counted above.</Small> : null}
+          <EveryAmount billing={billing} />
+          <OpeningBalances customerId={profile.id} />
+        </div>
+        <div className="grid min-w-0 gap-2.5">
+          <Line icon={Mail} title={to ? `Bills go to ${to.map((c) => c.name).join(", ")}` : billing.billingEmail ? "Bills go to their email" : "No email for bills yet"} detail={to ? to.map((c) => c.email).filter(Boolean).join(", ") || "No email for them yet" : (billing.billingEmail ?? "Add one under Details")} />
+          <Line icon={CircleDollarSign} title={billing.methods.length ? `Pays by ${billing.methods.join(", ").toLowerCase()}` : "Hasn’t paid here yet"} detail={`Due ${billing.termsDays} days after a bill is sent. Card and bank numbers are never shown here.`} />
+          <CreditCard profile={profile} />
+          <Small className="flex items-center gap-2 px-1">
+            <Lock className="size-4 shrink-0" aria-hidden /> Only the Owner sees this page.
+          </Small>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Every amount kept apart, for when the four above aren't enough. */
+function EveryAmount({ billing }: { billing: Billing }) {
+  const [open, setOpen] = useState(false);
+  const a = billing.amounts;
+  const rows: [string, number, string][] = [
+    ["Billed", a.invoicedCents, "Every bill sent, all time. Cancelled ones aren’t counted."],
+    ["Paid", a.collectedCents, a.refundedCents ? `What came in, less ${usd(a.refundedCents)} given back.` : "What came in."],
+    ["Late", a.overdueCents, "Owed on bills past their day."],
+    ["Owed, not late", a.dueCents, "Owed on bills still inside their time to pay."],
+    ["On its way", a.processingCents, "Payments started that haven’t cleared yet."],
+    ["Booked, not billed", a.estimatedCents, `${plural(a.estimatedVisits, "visit")} in the next ${billing.estimateDays} days, at the price they were booked at.${a.unpricedVisits ? ` ${a.unpricedVisits} more have no price yet.` : ""} Nobody owes this yet.`],
   ];
   return (
-    <section aria-label="Amounts" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {tiles.map((t) => (
-        <div key={t.label} className={cn("rounded-2xl border bg-card px-4 py-3", t.tone === "error" ? "border-destructive/30" : t.tone === "warning" ? "border-warning/30" : "border-border", t.tone === "muted" && "border-dashed")}>
-          <p className="text-xs font-medium text-muted-foreground">{t.label}</p>
-          <p className={cn("mt-1 text-xl font-semibold tabular-nums", t.tone === "error" ? "text-destructive-foreground" : "text-strong", t.tone === "muted" && "text-muted-foreground")}>{money(t.cents)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t.detail}</p>
-        </div>
-      ))}
-      {a.notInvoicedVisits ? (
-        <p className="rounded-2xl border border-warning/30 bg-warning/[0.06] px-4 py-3 text-sm text-strong sm:col-span-2 xl:col-span-3">
-          {a.notInvoicedVisits} completed {a.notInvoicedVisits === 1 ? "visit has" : "visits have"} no invoice yet{a.notInvoicedCents ? ` (${money(a.notInvoicedCents)} at booked prices)` : ""}. Create {a.notInvoicedVisits === 1 ? "it" : "them"} in Revenue.
-        </p>
+    <section aria-label="Every amount" className={cn("rounded-3xl px-5 py-3", WHITE)}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn("flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 text-left text-base font-semibold tracking-[-0.02em] text-strong", FOCUS)}>
+        Every amount
+        <ChevronDown aria-hidden className={cn("size-4 text-brand-300 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <dl className={cn(DIVIDE, "pb-1 text-sm")}>
+          {rows.map(([label, cents, says]) => (
+            <div key={label} className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt className="min-w-0">
+                <span className="block font-semibold text-strong">{label}</span>
+                <span className="block text-muted-foreground">{says}</span>
+              </dt>
+              <dd className={cn("shrink-0 font-semibold tabular-nums", label === "Late" && cents > 0 ? "text-destructive-foreground" : "text-strong")}>{usd(cents)}</dd>
+            </div>
+          ))}
+        </dl>
       ) : null}
     </section>
   );
