@@ -1,229 +1,295 @@
 "use client";
 
+/**
+ * 9.14: try a job, side by side. Every number comes from the same engine that prices real visits, run here in the browser, so it is
+ * instant and uses no credits. Nothing here changes a price or books anything.
+ */
 import { useQuery } from "convex/react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { Answer, FOCUS } from "@/components/app/agreements/look";
+import { HAIR } from "@/components/app/buildings/look";
+import { Box, Small } from "@/components/app/clients/look";
 import { useCompany } from "@/components/app/company";
-import { Plus, Trash2 } from "@/components/icons";
+import { CalendarIcon, ListChecks, Plus, ScaleIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
+import { buttonClasses } from "@/components/ui/button-variants";
+import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { aboutHours, plainMoney, roundDollars } from "@/lib/app/service-words";
 import { SERVICES_ROOT } from "@/lib/app/services";
-import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { CALCULATION_ORDER, quote as runQuote, type Quote, type QuoteInput } from "../../../../convex/lib/services/engine";
+import { shortCents } from "../../../../convex/lib/services/card";
+import { CALCULATION_ORDER, quote as runQuote, type QuoteInput } from "../../../../convex/lib/services/engine";
 import { profitability, type Costs } from "../../../../convex/lib/services/profit";
 import type { Spec } from "../../../../convex/lib/services/spec";
-import { minutesWords, scheduleLabel } from "../../../../convex/lib/services/words";
-import { defaultInput, JobInputs, ProfitPanel, QuoteLines, ScheduleCalendar } from "./preview";
-import { formatCents, Notice, SectionTitle } from "./shared";
-
-import { Select } from "@/components/ui/selection";
+import { hasPrice } from "../../../../convex/lib/services/store";
+import { scheduleLabel } from "../../../../convex/lib/services/words";
+import { Big, FIG, Fold, Off, TellSelestial, Words } from "./look";
+import { defaultInput, JobInputs, ScheduleCalendar, Warnings } from "./preview";
+import { jobSays } from "./price";
 
 type Services = NonNullable<ReturnType<typeof useQuery<typeof api.services.studio>>>["services"];
-type Scenario = { key: number; label: string; serviceId: string; source: "live" | "draft"; input: QuoteInput };
+type Job = { key: number; label: string; serviceId: string; source: "live" | "draft"; input: QuoteInput };
 
 /** One more job beside the others, four at most, under a number none of them has. A preset used to take the number the next job added also got. */
 export const withJob = <S extends { key: number }>(list: S[], job: Omit<S, "key">): S[] => [...list, { ...job, key: Math.max(0, ...list.map((row) => row.key)) + 1 } as S].slice(0, 4);
 
-const specOf = (services: Services, s: Scenario): Spec | null => {
-  const row = services.find((x) => x.id === s.serviceId);
-  return (s.source === "draft" ? row?.draft?.spec : row?.live?.spec) ?? row?.live?.spec ?? row?.draft?.spec ?? null;
+const specOf = (services: Services, job: Job): Spec | null => {
+  const row = services.find((s) => s.id === job.serviceId);
+  return (job.source === "draft" ? row?.draft?.spec : row?.live?.spec) ?? row?.live?.spec ?? row?.draft?.spec ?? null;
 };
+const HOME = { href: SERVICES_ROOT, label: "Services" };
 
-/**
- * Test example jobs before anything is published. Every number comes from the same engine that prices
- * real visits, run here in the browser: it is instant, and it uses no credits.
- */
 export function PricingStudio() {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
+  const asked = useSearchParams()?.get("service");
   const data = useQuery(api.services.studio, { companyId });
-  const profile = useQuery(api.services.profile, { companyId });
-  if (!data) return <Skeleton className="h-96 rounded-2xl" />;
-  if (data.services.length === 0) {
+  const profile = useQuery(api.services.profile, role === "owner" ? { companyId } : "skip");
+  if (!data)
     return (
-      <EmptyState title="Nothing to test yet" action={<Link href={`${SERVICES_ROOT}/new`} className={buttonVariants({ variant: "secondary", size: "sm" })}>Add a service</Link>} detail="This prices example jobs with your services, live or still in draft." />
+      <div className="grid gap-4" role="status" aria-label="Opening">
+        <Skeleton className="h-10 w-64 rounded-2xl" />
+        <Skeleton className="h-80 rounded-3xl" />
+      </div>
     );
-  }
-  return <Studio services={data.services} costs={data.canSeeCosts ? (profile?.costs ?? null) : null} canSeeCosts={data.canSeeCosts} />;
+  if (!data.services.length)
+    return (
+      <div className="grid justify-items-start gap-4">
+        <Answer back={HOME} title="Nothing to try yet." />
+        <Small>Add a service first, live or not.</Small>
+        {role === "office" ? null : (
+          <Link href={`${SERVICES_ROOT}/new`} className={buttonClasses({ variant: "primary" })}>
+            Add a service
+          </Link>
+        )}
+      </div>
+    );
+  const first = data.services.find((row) => row.id === asked) ?? data.services.find((row) => row.live?.spec.modifiers.recurring.enabled) ?? data.services.find((row) => row.live) ?? data.services[0]!;
+  return <Studio key={first.id} services={data.services} first={first} costs={data.canSeeCosts ? (profile?.costs ?? null) : null} office={role === "office"} />;
 }
 
-function Studio({ services, costs, canSeeCosts }: { services: Services; costs: Costs | null; canSeeCosts: boolean }) {
-  const first = services[0];
-  const firstSpec = (first.draft?.spec ?? first.live?.spec)!;
-  const [scenarios, setScenarios] = useState<Scenario[]>(() => [{ key: 1, label: "Job A", serviceId: first.id, source: first.live ? "live" : "draft", input: defaultInput(firstSpec) }]);
-  const add = (scenario: Omit<Scenario, "key">) => setScenarios((list) => withJob(list, scenario));
-  const base = scenarios[0];
-  const baseSpec = specOf(services, base);
-  const baseRow = services.find((s) => s.id === base.serviceId);
-  const second = base.key + 1;
-  const presets = [
-    baseRow?.live && baseRow.draft ? { label: "Live vs draft", run: () => setScenarios([{ ...base, label: `Live v${baseRow.live!.version}`, source: "live" }, { ...base, key: second, label: "Draft", source: "draft" }]) } : null,
-    baseSpec?.modifiers.recurring.enabled && baseSpec.modifiers.recurring.options.length ? { label: "One-time vs recurring", run: () => setScenarios([{ ...base, label: "One time", input: { ...base.input, schedule: undefined } }, ...baseSpec.modifiers.recurring.options.slice(0, 3).map((o, i) => ({ ...base, key: second + i, label: scheduleLabel(o.schedule), input: { ...base.input, schedule: o.schedule } }))]) } : null,
-    { label: "Expected vs longer", run: () => setScenarios([{ ...base, label: "As expected", input: { ...base.input, timePercent: 100 } }, { ...base, key: second, label: "30% longer", input: { ...base.input, timePercent: 130 } }]) },
-    services.length > 1 ? { label: "Compare two services", run: () => setScenarios([base, { ...base, key: second, label: services.find((s) => s.id !== base.serviceId)!.name, serviceId: services.find((s) => s.id !== base.serviceId)!.id, source: services.find((s) => s.id !== base.serviceId)!.live ? "live" : "draft", input: defaultInput(specOf(services, { ...base, serviceId: services.find((s) => s.id !== base.serviceId)!.id })!) }]) } : null,
-  ].filter((p): p is { label: string; run: () => void } => p !== null);
-
+function Studio({ services, first, costs, office }: { services: Services; first: Services[number]; costs: Costs | null; office: boolean }) {
+  // It opens on the service asked for. When it is sold to regular clients, one visit and the most often one are side by side at once.
+  const [jobs, setJobs] = useState<Job[]>(() => {
+    const spec = (first.live?.spec ?? first.draft?.spec)!;
+    const input = defaultInput(spec);
+    const one: Job = { key: 1, label: "One time", serviceId: first.id, source: first.live ? "live" : "draft", input: { ...input, schedule: undefined } };
+    const often = spec.modifiers.recurring.enabled ? spec.modifiers.recurring.options[0] : undefined;
+    return !office && often ? [one, { ...one, key: 2, label: scheduleLabel(often.schedule), input: { ...input, schedule: often.schedule } }] : [{ ...one, label: first.name }];
+  });
+  const [open, setOpen] = useState<number | null>(jobs.length === 1 ? 1 : null);
+  const base = jobs[0]!;
+  const spec = specOf(services, base);
+  const row = services.find((s) => s.id === base.serviceId);
+  const next = base.key + 1;
+  const other = services.find((s) => s.id !== base.serviceId);
+  const put = (list: Job[]) => {
+    setJobs(list);
+    setOpen(null);
+  };
+  const often = spec?.modifiers.recurring.enabled ? spec.modifiers.recurring.options : [];
+  const pairs = [
+    row?.live && row.draft ? { label: "Live and changed", run: () => put([{ ...base, label: "Live", source: "live" }, { ...base, key: next, label: "Changed", source: "draft" }]) } : null,
+    often.length ? { label: "One time and regular", run: () => put([{ ...base, label: "One time", input: { ...base.input, schedule: undefined } }, ...often.slice(0, 3).map((o, i) => ({ ...base, key: next + i, label: scheduleLabel(o.schedule), input: { ...base.input, schedule: o.schedule } }))]) } : null,
+    { label: "As usual and longer", run: () => put([{ ...base, label: "As usual", input: { ...base.input, timePercent: 100 } }, { ...base, key: next, label: "Takes 30% longer", input: { ...base.input, timePercent: 130 } }]) },
+    other ? { label: "Two services", run: () => put([base, { ...base, key: next, label: other.name, serviceId: other.id, source: other.live ? "live" : "draft", input: defaultInput((other.live?.spec ?? other.draft?.spec)!) }]) } : null,
+  ].filter((pair): pair is { label: string; run: () => void } => pair !== null);
   return (
-    <div className="grid grid-cols-1 gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionTitle title="Example jobs" tip="It shows what your services would charge for an example job and what each job would leave you. Nothing here changes a price.">Try example jobs side by side.</SectionTitle>
-        <div className="flex flex-wrap gap-2">
-          {presets.map((p) => (
-            <Button key={p.label} size="sm" variant="secondary" onClick={p.run}>
-              {p.label}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer
+        back={HOME}
+        title={office ? "Price a job." : jobs.length > 1 ? "Try a job, side by side." : "Try a job."}
+        actions={
+          jobs.length < 4 ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                const list = withJob(jobs, { ...base, label: `Job ${jobs.length + 1}` });
+                setJobs(list);
+                setOpen(list[list.length - 1]!.key);
+              }}
+            >
+              <Plus aria-hidden /> Add another
             </Button>
-          ))}
-          {scenarios.length < 4 ? (
-            <Button size="sm" variant="ghost" onClick={() => add({ ...base, label: `Job ${String.fromCharCode(65 + scenarios.length)}` })}>
-              <Plus aria-hidden /> Add a job
-            </Button>
-          ) : null}
-        </div>
+          ) : null
+        }
+      />
+      <div role="group" aria-label="Compare" className="flex gap-2 overflow-x-auto px-0.5 py-1 [scrollbar-width:none]">
+        {pairs.map((pair) => (
+          <button key={pair.label} type="button" onClick={pair.run} className={cn("min-h-9 shrink-0 cursor-pointer rounded-full bg-brand-500/[.08] px-3.5 text-sm font-medium text-strong pointer-coarse:min-h-11 dark:bg-brand-500/25", FOCUS)}>
+            {pair.label}
+          </button>
+        ))}
       </div>
-      {!canSeeCosts ? <Notice>Costs and margins are the Owner&apos;s, like pay. You see prices, time and crew.</Notice> : costs && costs.pay === null ? <Notice tone="warning" title="Labor cost is not entered">Margins leave labor out until you enter how cleaners are paid in Pricing setup.</Notice> : null}
-      <Summary services={services} scenarios={scenarios} costs={costs} />
-      <div className={cn("grid grid-cols-1 gap-4", scenarios.length > 1 && "md:grid-cols-2", scenarios.length > 2 && "2xl:grid-cols-4")}>
-        {scenarios.map((s, i) => (
-          <ScenarioCard
-            key={s.key}
+      <div className={cn("grid items-start gap-4", jobs.length > 1 && "@3xl/main:grid-cols-2", jobs.length > 2 && "@6xl/main:grid-cols-4")}>
+        {jobs.map((job, i) => (
+          <JobCard
+            key={job.key}
             services={services}
-            scenario={s}
+            job={job}
             costs={costs}
-            onChange={(next) => setScenarios((list) => list.map((x, j) => (j === i ? next : x)))}
-            onRemove={scenarios.length > 1 ? () => setScenarios((list) => list.filter((_, j) => j !== i)) : undefined}
+            trace={jobs.length === 1 || i === 1}
+            open={open === job.key}
+            onOpen={(on) => setOpen(on ? job.key : null)}
+            onChange={(change) => setJobs((list) => list.map((x) => (x.key === job.key ? change : x)))}
+            onRemove={jobs.length > 1 ? () => setJobs((list) => list.filter((x) => x.key !== job.key)) : undefined}
           />
         ))}
       </div>
-      <details className="rounded-xl border border-border bg-card p-4 text-sm">
-        <summary className="cursor-pointer font-medium text-strong">How every price is worked out</summary>
-        <ol className="mt-2 grid list-decimal gap-0.5 pl-5 text-muted-foreground">
+      <Small className="px-1">Nothing here is booked or saved.</Small>
+      <Fold icon={ListChecks} title="How a price is worked out" detail={`${CALCULATION_ORDER.length} steps, always in this order`}>
+        <ol className="grid list-decimal gap-1 pl-5 text-strong">
           {CALCULATION_ORDER.map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>
-        <p className="mt-2 text-muted-foreground">Every line is rounded to the cent when it is worked out, and the total is the sum of the lines shown. Selestial&apos;s assistant can explain a price; it never makes one.</p>
-      </details>
+        <Small>Each line is rounded to the cent, and the total is what the lines add up to.</Small>
+      </Fold>
+      {office ? null : <TellSelestial chips={["Weekly against one time", "What if it takes longer?"]} />}
     </div>
   );
 }
 
-function results(services: Services, s: Scenario, costs: Costs | null) {
-  const spec = specOf(services, s);
-  if (!spec) return null;
-  const result = runQuote(spec, s.input);
-  return { spec, result, profit: costs ? profitability(result, costs) : null };
-}
-
-/** Side by side, the few numbers that decide: price, unit, time on site, and what remains. */
-function Summary({ services, scenarios, costs }: { services: Services; scenarios: Scenario[]; costs: Costs | null }) {
-  if (scenarios.length < 2) return null;
-  const rows = scenarios.map((s) => ({ s, r: results(services, s, costs) }));
+function JobCard({ services, job, costs, trace, open, onOpen, onChange, onRemove }: { services: Services; job: Job; costs: Costs | null; trace: boolean; open: boolean; onOpen: (open: boolean) => void; onChange: (job: Job) => void; onRemove?: () => void }) {
+  const row = services.find((s) => s.id === job.serviceId);
+  const spec = specOf(services, job);
+  const result = useMemo(() => (spec ? runQuote(spec, job.input) : null), [job.input, spec]);
+  const profit = useMemo(() => (result && spec && costs?.pay && hasPrice(spec) ? profitability(result, costs) : null), [costs, result, spec]);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  if (!spec || !result) return <Box label={job.label}><Small>There is nothing to price here.</Small></Box>;
+  const counted = result.lines.filter((line) => line.kind !== "info" && line.kind !== "billed_later");
+  const notes = result.lines.filter((line) => line.kind === "info" || line.kind === "billed_later");
+  const priced = hasPrice(spec) && result.totalCents !== null;
+  const year = !priced ? null : result.per === "month" ? result.totalCents! * 12 : result.schedule ? Math.round(result.totalCents! * result.schedule.visitsPerYear) : null;
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
-      <table className="w-full min-w-[36rem] text-sm">
-        <caption className="sr-only">Comparison</caption>
-        <thead>
-          <tr className="text-left text-xs text-muted-foreground">
-            <th className="px-4 py-2 font-medium">Job</th>
-            <th className="px-4 py-2 text-right font-medium">Price</th>
-            <th className="px-4 py-2 text-right font-medium">Annual estimate</th>
-            <th className="px-4 py-2 text-right font-medium">On site</th>
-            {costs ? <th className="px-4 py-2 text-right font-medium">Margin</th> : null}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ s, r }) => (
-            <tr key={s.key} className="border-t border-border">
-              <td className="px-4 py-2 text-strong">{s.label}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-strong">{r?.result.totalCents == null ? "—" : `${formatCents(r.result.totalCents)} / ${r.result.per}`}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{annual(r?.result)}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{r ? minutesWords(r.result.time.elapsedMinutes) : "—"}</td>
-              {costs ? <td className="px-4 py-2 text-right tabular-nums text-strong">{r?.profit?.contributionMarginPercent == null ? "—" : `${r.profit.contributionMarginPercent}%`}</td> : null}
-            </tr>
+    <Box trace={trace} label={job.label} className="grid content-start gap-4">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1 leading-tight">
+          <h2 className="font-semibold tracking-[-0.02em] text-strong [overflow-wrap:anywhere]">{job.label}</h2>
+          <p className="text-sm text-muted-foreground">
+            {row?.name}
+            {job.source === "draft" && row?.live ? ", changed" : ""}. {jobSays(spec, job.input)}
+          </p>
+        </div>
+        <Button variant="outline" aria-expanded={open} onClick={() => onOpen(!open)}>
+          {open ? "Done" : "Change"}
+        </Button>
+        {onRemove ? <Off label={`Remove ${job.label}`} onPress={onRemove} /> : null}
+      </div>
+      <div aria-live="polite">
+        <Big className={priced ? undefined : "text-2xl"}>{!hasPrice(spec) ? "No price yet" : result.totalCents === null ? (result.outcome === "incomplete" ? "Needs more" : "You look first") : shortCents(result.totalCents)}</Big>
+        <Small className="mt-1">
+          {priced ? (result.outcome === "firm" ? `A firm price for one ${result.per}` : result.outcome === "estimate" ? `About, for one ${result.per}` : "To start from. You look first") : result.outcome === "incomplete" ? `Missing: ${result.missing.join(", ")}` : (result.reasons[0] ?? "")}
+        </Small>
+      </div>
+      {open ? (
+        <div className="grid gap-4 rounded-2xl bg-brand-500/[.05] p-4 dark:bg-brand-500/12">
+          <label className="grid gap-2">
+            <span className="font-semibold tracking-[-0.02em] text-strong">Service</span>
+            <Select
+              value={job.serviceId}
+              onValueChange={(picked) => {
+                const to = services.find((s) => s.id === picked);
+                if (!to) return;
+                onChange({ ...job, serviceId: to.id, label: job.label === row?.name ? to.name : job.label, source: to.live ? "live" : "draft", input: defaultInput((to.live?.spec ?? to.draft?.spec)!) });
+              }}
+              options={services.map((s) => ({ value: s.id, label: s.name }))}
+              searchable="auto"
+            />
+          </label>
+          {row?.live && row.draft ? (
+            <label className="grid gap-2">
+              <span className="font-semibold tracking-[-0.02em] text-strong">Which prices</span>
+              <Select value={job.source} onValueChange={(picked) => onChange({ ...job, source: picked === "draft" ? "draft" : "live" })} options={[{ value: "live", label: "What’s live" }, { value: "draft", label: "The changes, not live yet" }]} />
+            </label>
+          ) : null}
+          <JobInputs spec={spec} input={job.input} onInput={(input) => onChange({ ...job, input })} compact />
+          <label className="grid gap-2">
+            <span className="flex justify-between font-semibold tracking-[-0.02em] text-strong">
+              How long it takes
+              <span className={FIG}>{job.input.timePercent ?? 100}%</span>
+            </span>
+            <input type="range" min={70} max={180} step={5} value={job.input.timePercent ?? 100} onChange={(event) => onChange({ ...job, input: { ...job.input, timePercent: Number(event.target.value) } })} aria-valuetext={`${job.input.timePercent ?? 100}% of the usual time`} className="h-6 w-full accent-brand-500" />
+          </label>
+          <Words label="What to call it" value={job.label} max={60} onChange={(label) => onChange({ ...job, label })} />
+        </div>
+      ) : null}
+      {counted.length ? (
+        <ul aria-label="How it adds up">
+          {counted.map((line) => (
+            <li key={line.key} className={cn("flex items-start justify-between gap-3 py-2", HAIR)}>
+              <span className="min-w-0 leading-tight">
+                <span className="block text-strong">{line.label}</span>
+                {line.detail ? <span className="block text-sm text-muted-foreground">{plainMoney(line.detail)}</span> : null}
+              </span>
+              <span className="shrink-0 font-semibold text-strong tabular-nums">{line.amountCents < 0 ? `−${shortCents(-line.amountCents)}` : shortCents(line.amountCents)}</span>
+            </li>
           ))}
-        </tbody>
-      </table>
-      <p className="px-4 pb-2 text-xs text-muted-foreground">Annual estimates use the real number of visits a schedule makes in a year (every 7 days is 52.18), labeled as an estimate.</p>
-    </div>
-  );
-}
-
-function annual(result: Quote | undefined): string {
-  if (!result || result.totalCents === null) return "—";
-  if (result.per === "month") return `${formatCents(result.totalCents * 12)} a year`;
-  if (!result.schedule) return "One visit";
-  return `About ${formatCents(Math.round(result.totalCents * result.schedule.visitsPerYear))} a year`;
-}
-
-function ScenarioCard({ services, scenario, costs, onChange, onRemove }: { services: Services; scenario: Scenario; costs: Costs | null; onChange: (s: Scenario) => void; onRemove?: () => void }) {
-  const row = services.find((s) => s.id === scenario.serviceId);
-  const r = useMemo(() => results(services, scenario, costs), [services, scenario, costs]);
-  const [tab, setTab] = useState<"price" | "costs">("price");
-  return (
-    <section aria-label={scenario.label} className="grid grid-cols-1 content-start gap-4 rounded-2xl border border-border bg-card p-4">
-      <div className="flex items-start justify-between gap-2">
-        <input aria-label="Job name" className="min-w-0 flex-1 bg-transparent font-heading text-base tracking-tight text-strong outline-none focus-visible:underline" value={scenario.label} onChange={(e) => onChange({ ...scenario, label: e.target.value })} />
-        {onRemove ? (
-          <Button size="icon-xs" variant="ghost" aria-label={`Remove ${scenario.label}`} onClick={onRemove}>
-            <Trash2 aria-hidden />
-          </Button>
+        </ul>
+      ) : null}
+      {notes.map((line) => (
+        <Small key={line.key}>
+          {line.label}: {line.detail}
+        </Small>
+      ))}
+      <Warnings warnings={result.warnings} />
+      <div className="grid gap-1 border-t border-[rgb(33_26_53/.09)] pt-3 dark:border-white/10">
+        <p className="flex justify-between gap-3 text-sm">
+          <span className="text-muted-foreground">Who goes</span>
+          <span className="text-right text-strong">
+            {result.time.crewSize} {result.time.crewSize === 1 ? "cleaner" : "cleaners"}, {aboutHours(result.time.elapsedMinutes).toLowerCase()}
+          </span>
+        </p>
+        {year !== null ? (
+          <p className="flex justify-between gap-3 text-sm">
+            <span className="text-muted-foreground">In a year</span>
+            <span className="text-right text-strong">About {shortCents(Math.round(year / 1000) * 1000)}</span>
+          </p>
+        ) : null}
+        {profit ? (
+          <p className="flex justify-between gap-3">
+            <span className="text-muted-foreground">You keep</span>
+            <span className={cn("font-semibold tabular-nums", FIG)}>
+              {roundDollars(profit.contributionCents)}
+              {profit.contributionMarginPercent !== null ? `, ${Math.round(profit.contributionMarginPercent)}%` : ""}
+            </span>
+          </p>
         ) : null}
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className="grid grid-cols-1 gap-1.5 text-sm">
-          <span className="font-medium text-strong">Service</span>
-          <Select value={scenario.serviceId} onValueChange={(picked) => {
-              const next = services.find((s) => s.id === (picked ?? ""))!;
-              const spec = (next.live?.spec ?? next.draft?.spec)!;
-              onChange({ ...scenario, serviceId: next.id, source: next.live ? "live" : "draft", input: defaultInput(spec) });
-            }} options={services.map((s) => ({ value: s.id, label: s.name }))} searchable="auto" />
-        </label>
-        <label className="grid grid-cols-1 gap-1.5 text-sm">
-          <span className="font-medium text-strong">Version</span>
-          <Select value={scenario.source} onValueChange={(next) => onChange({ ...scenario, source: (next ?? "") as "live" | "draft" })} options={[...(row?.live ? [{ value: "live", label: `Live (version ${row.live.version})` }] : []), ...(row?.draft ? [{ value: "draft", label: "Draft" }] : [])]} searchable="auto" />
-        </label>
-      </div>
-      {r ? (
-        <>
-          <details className="rounded-lg border border-border p-3">
-            <summary className="cursor-pointer text-sm font-medium text-strong">The job</summary>
-            <div className="mt-3">
-              <JobInputs spec={r.spec} input={scenario.input} onInput={(input) => onChange({ ...scenario, input })} compact />
-              <label className="mt-3 grid gap-1.5 text-sm">
-                <span className="font-medium text-strong">Time compared with usual</span>
-                <input type="range" min={70} max={180} step={5} value={scenario.input.timePercent ?? 100} onChange={(e) => onChange({ ...scenario, input: { ...scenario.input, timePercent: Number(e.target.value) } })} aria-valuetext={`${scenario.input.timePercent ?? 100}% of the usual time`} />
-                <span className="text-xs text-muted-foreground">{scenario.input.timePercent ?? 100}% of the usual time</span>
-              </label>
-            </div>
-          </details>
-          {costs ? (
-            <div role="tablist" aria-label="Show" className="flex gap-1 rounded-lg border border-border p-1">
-              {(["price", "costs"] as const).map((t) => (
-                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cn("flex-1 rounded-md py-1 text-sm", tab === t ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground")}>
-                  {t === "price" ? "Price" : "Costs and earnings"}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {tab === "price" || !costs ? (
-            <>
-              <QuoteLines result={r.result} />
-              <p className="text-xs text-muted-foreground">
-                {r.result.time.crewSize} cleaner{r.result.time.crewSize === 1 ? "" : "s"}, about {minutesWords(r.result.time.elapsedMinutes)} on site ({minutesWords(r.result.time.laborMinutes)} of labor).
-              </p>
-              {r.result.schedule ? <ScheduleCalendar schedule={r.result.schedule.schedule} start={scenario.input.date ?? new Date().toISOString().slice(0, 10)} /> : null}
-            </>
-          ) : (
-            <ProfitPanel profit={r.profit} costs={costs} />
-          )}
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">That service has no version to test.</p>
-      )}
-    </section>
+      {profit ? (
+        <Fold icon={ScaleIcon} title="What it costs you" detail={`${shortCents(profit.directCents)} in all`}>
+          <ul>
+            {profit.costs.map((line) => (
+              <li key={line.key} className={cn("flex justify-between gap-3 py-2", HAIR)}>
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-strong">{line.label}</span>
+                  <span className="block text-sm text-muted-foreground">{plainMoney(line.detail)}</span>
+                </span>
+                <span className="font-semibold text-strong tabular-nums">{shortCents(line.cents)}</span>
+              </li>
+            ))}
+          </ul>
+          <Small>
+            {profit.floorCents !== null ? `The least to charge is ${shortCents(profit.floorCents)}. ` : ""}
+            {profit.targetCents !== null ? `You aim for ${shortCents(profit.targetCents)}. ` : ""}
+            {profit.missing.length ? `Not entered: ${profit.missing.join(", ").toLowerCase()}.` : ""}
+          </Small>
+        </Fold>
+      ) : costs && !costs.pay ? (
+        <Link href={`${SERVICES_ROOT}/setup`} className="w-fit text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">
+          Add your costs to see what you keep
+        </Link>
+      ) : null}
+      {result.schedule ? (
+        <Fold icon={CalendarIcon} title="How the visits fall" detail={scheduleLabel(result.schedule.schedule)}>
+          <ScheduleCalendar schedule={result.schedule.schedule} start={job.input.date ?? today} />
+        </Fold>
+      ) : null}
+    </Box>
   );
 }

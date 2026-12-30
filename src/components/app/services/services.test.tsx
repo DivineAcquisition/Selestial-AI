@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CompanyProvider, type Role } from "@/components/app/company";
 
+import records from "../../../../tests/fixtures/serviceScreens.json";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { quote } from "../../../../convex/lib/services/engine";
-import { emptyCosts, profitability } from "../../../../convex/lib/services/profit";
+import { emptyCosts } from "../../../../convex/lib/services/profit";
 import { blankSpec, type Spec } from "../../../../convex/lib/services/spec";
 import { TEMPLATES } from "../../../../convex/lib/services/templates";
 
@@ -14,35 +15,33 @@ import { TEMPLATES } from "../../../../convex/lib/services/templates";
 
 let data: Record<string, unknown> = {};
 let pathname = "/app/services";
-let search = "mode=template";
+let search = "";
+const router = { replace: () => undefined, push: () => undefined };
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
+  useConvex: () => ({ query: async () => undefined }),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
+vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => router, useSearchParams: () => new URLSearchParams(search) }));
 
-const { ServicesLayout } = await import("./layout");
 const { ServicesHome } = await import("./home");
-const { NewService } = await import("./new");
+const { NewService, kindOf, looksLikeTable, nameFrom } = await import("./new");
 const { ImportReview } = await import("./imports");
-const { ServiceBuilder } = await import("./builder");
-const { ChangeReview, beforeAfter } = await import("./changes");
-const { QuoteLines, ProfitPanel, CustomerView, TeamView } = await import("./preview");
+const { ServicePage } = await import("./service");
+const { ChangeReview, ChangesList } = await import("./changes");
+const { ReviewAll } = await import("./review-all");
+const { PricingSetup } = await import("./setup");
+const { QuoteLines } = await import("./preview");
 const { MoneyInput, Toggle, Stepper, InfoTip } = await import("./shared");
-const { PricingStep, ExtrasStep } = await import("./steps");
-const { marginStanding, PriceStrip } = await import("./visuals");
-const { ResearchHome } = await import("./research");
-const { PropertyPrices } = await import("./property-prices");
+const { BriefView, ResearchHome } = await import("./research");
 const { ChatProvider } = await import("@/components/app/chat/chat-context");
-const { gapsOf, finishRequest, FinishBody } = await import("./finish");
-const { Dialog } = await import("@/components/ui/dialog");
+const { gapsOf, finishRequest } = await import("./gaps");
 
 const companyId = "company1" as Id<"companies">;
 function render(role: Role, node: React.ReactNode) {
   return renderToStaticMarkup(<CompanyProvider company={{ companyId, name: "Elm Cleaning", timezone: "America/Chicago", role }}>{node}</CompanyProvider>);
 }
-
-const catalog = (over: Record<string, unknown> = {}) => ({ role: "owner", canDraft: true, canPublish: true, legacyWaiting: 0, setupDone: true, services: [], counts: { active: 0, drafts: 0, waiting: 0, archived: 0 }, ...over });
+const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 const spec = (patch: Partial<Spec> = {}): Spec => ({
   ...blankSpec("residential"),
@@ -55,165 +54,244 @@ const spec = (patch: Partial<Spec> = {}): Spec => ({
   ...patch,
 });
 
+// What the test backend really answered, at each moment and for each role (convex/serviceScreens.test.ts).
+const moments = records.moments as unknown as Record<string, Record<string, unknown> & { each: Record<string, Record<string, unknown>> }>;
+/** Every answer a page of Services asks for, at one moment, for one service. */
+function at(moment: string, name = "std") {
+  data = { ...moments[moment], ...moments.waiting!.each[name], ...(moments[moment]!.each?.[name] ?? {}) };
+}
+const page = (role: Role, name = "std") => render(role, <ServicePage serviceId={(records.ids as Record<string, string>)[name]!} />);
+
 beforeEach(() => {
   data = {};
   pathname = "/app/services";
-  search = "mode=template";
+  search = "";
 });
 
-const startFixture = (over: Record<string, unknown> = {}) => ({
-  known: [
-    { key: "services.categories", label: "Who you clean for", value: "Homes", provenance: "confirmed", from: "you", conflict: null },
-    { key: "services.offered", label: "Services you offer", value: null, provenance: "unknown", from: null, conflict: null },
-    { key: "company.areas", label: "Areas you serve", value: "Austin", provenance: "suggested", from: "your website", conflict: { value: "Round Rock", from: "a file you brought" } },
-  ],
-  costs: "unknown",
-  pricing: "existing",
-  canConfigure: true,
-  ...over,
-});
-const prepFixture = (over: Record<string, unknown> = {}) => ({ started: false, ready: true, categories: ["residential"], preparing: ["Standard home cleaning"], priced: false, cards: [], canEdit: true, ...over });
-const row = (over: Record<string, unknown> = {}) => ({
-  id: "a",
-  key: "a",
-  name: "Standard clean",
-  category: "residential",
-  status: "active",
-  origin: "manual",
-  live: { version: 2, summary: "$150.00 per visit", method: "fixed", publishedAt: 1, description: "", included: 3, addOns: 1, crew: 2, skills: [] },
-  draft: null,
-  openChange: null,
-  prepared: false,
-  booking: { estimate: false, liveForms: 1, forms: 1 },
-  ...over,
-});
-const draftRow = (over: Record<string, unknown> = {}) => ({ revision: 1, updatedAt: 1, by: "Dana", step: "basics", name: "Deep clean", summary: "$0.00 per visit", priced: false, illustrative: false, blockers: 1, firstBlocker: "Set a price for this service.", changed: false, ...over });
-
-describe("the workspace frame", () => {
-  it("leads with Add service, then Import prices, with the tools under More", () => {
-    data["services:catalog"] = catalog();
-    const owner = render("owner", <ServicesLayout>x</ServicesLayout>);
-    expect(owner).toContain("Add service");
-    expect(owner).toContain("Import prices");
-    expect(owner).toContain('aria-label="More tools"');
-    expect(owner.indexOf("Import prices")).toBeLessThan(owner.indexOf("Add service"));
-    for (const gone of ["Build with Selestial", "Use a template", "Pricing Studio</a>", 'role="tablist"']) expect(owner).not.toContain(gone);
-    const office = render("office", <ServicesLayout>x</ServicesLayout>);
-    expect(office).not.toContain("Add service");
-    expect(office).toContain("Selestial&#x27;s own plans and credits are under Settings");
+describe("the front page", () => {
+  it("makes the one that needs a yes the big card, with who changed it, who checked it, and a hold to publish", () => {
+    at("waiting");
+    const html = render("owner", <ServicesHome />);
+    const text = words(html);
+    expect(text).toContain("One price needs your yes.");
+    expect(text).toMatch(/\$152 was \$140, and up/);
+    expect(text).toMatch(/Dana changed it.*Fits a day.*Your yes.*Live/);
+    expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Hold to publish/);
+    expect(text).toContain("No price yet Window cleaning Finish it");
+    expect(text).toContain("8.5¢ Office cleaning a sq ft");
+    expect(html).not.toContain("$0");
   });
 
-  it("keeps the tools' own addresses, each with a way back and its own heading", () => {
-    pathname = "/app/services/changes/abc";
-    data["services:catalog"] = catalog({ counts: { active: 1, drafts: 0, waiting: 2, archived: 0 } });
-    const html = render("owner", <ServicesLayout>x</ServicesLayout>);
-    expect(html).toContain('href="/app/services"');
-    expect(html).toMatch(/<h1[^>]*>Review history<\/h1>/);
-    expect(html).not.toContain("Add service");
+  it("gives a Manager the same card with the Owner's yes on it, and no way to publish or see costs", () => {
+    at("manager");
+    const text = words(render("manager", <ServicesHome />));
+    expect(text).toContain("Rae has your new price.");
+    expect(text).toContain("Only the Owner can publish it.");
+    expect(text).toContain("Take it back");
+    expect(text).not.toMatch(/Hold to|keep/i);
   });
 
-  it("lets a single service bring its own header", () => {
-    pathname = "/app/services/svc1";
-    data["services:catalog"] = catalog();
-    const html = render("owner", <ServicesLayout>inside</ServicesLayout>);
-    expect(html).toContain("inside");
-    expect(html).not.toMatch(/<h1[^>]*>Services<\/h1>/);
+  it("gives office staff what is live and a way to price a job, and nothing that changes a service", () => {
+    at("office");
+    const html = render("office", <ServicesHome />);
+    const text = words(html);
+    expect(text).toContain("What you can offer.");
+    expect(text).toContain("Price a job For the customer on the phone");
+    expect(text).toContain("An Owner or Manager changes these.");
+    expect(text).not.toContain("Window cleaning");
+    expect(text).not.toMatch(/Add a service|Finish it|Hold to/);
+  });
+
+  it("shows several in turn, and a way to publish them together", () => {
+    at("several");
+    const html = render("owner", <ServicesHome />);
+    expect(words(html)).toContain("1 of 3");
+    expect(html).toContain('aria-label="Next one"');
+    expect(html).toMatch(/href="\/app\/services\/review"[^>]*>Publish several/);
+  });
+
+  it("never offers a hold on the front page for one an agent isn't sure about: it is looked at first", () => {
+    at("waiting");
+    const catalog = structuredClone(data["services:catalog"]) as { services: { waiting: { checks: { agent: string; status: string }[] } | null }[] };
+    for (const row of catalog.services) for (const check of row.waiting?.checks ?? []) if (check.agent === "dispatch") check.status = "concern";
+    data["services:catalog"] = catalog;
+    const text = words(render("owner", <ServicesHome />));
+    expect(text).toContain("Dispatch isn’t sure about it.");
+    expect(text).not.toContain("Hold to publish");
+  });
+
+  it("lists what isn't offered any more on its own page", () => {
+    at("waiting");
+    search = "view=stopped";
+    const html = render("owner", <ServicesHome />);
+    expect(words(html)).toContain("1 you stopped offering. Gutter cleaning It was $180 a visit");
   });
 });
 
 describe("the first visit", () => {
-  it("offers Set up with Selestial first, then Import prices and Create manually, and the two pricing paths", () => {
-    data["services:catalog"] = catalog({ setupDone: false });
-    data["configure:workspace"] = prepFixture();
-    data["services:startingPoint"] = startFixture();
-    const html = render("owner", <ServicesHome />);
-    expect(html).toContain("Set up with Selestial");
-    expect(html.indexOf("Set up with Selestial")).toBeLessThan(html.indexOf("Import prices"));
-    expect(html).toContain("Create manually");
-    expect(html).toContain("Standard home cleaning");
-    expect(html).toContain("Use my existing prices");
-    expect(html).toContain("Help me work out my prices");
-    expect(html).toMatch(/Use my existing prices.*?Fits what you told us/);
+  const first = (over: { ready?: boolean; status?: string; error?: string | null } = {}) => {
+    at("first");
+    const prep = data["configure:workspace"] as { cards: { kind: string }[] };
+    data["configure:workspace"] = { ...prep, ready: over.ready ?? true, preparing: ["Standard clean", "Deep clean"], cards: prep.cards.map((card) => (card.kind === "services" ? { ...card, status: over.status ?? "not_started", error: over.error ?? null } : card)) };
+    data["services:startingPoint"] = {
+      known: [
+        { key: "services.categories", label: "Who you clean for", value: "Homes", provenance: "confirmed", from: "you", conflict: null },
+        { key: "services.offered", label: "Services you offer", value: null, provenance: "unknown", from: null, conflict: null },
+        { key: "company.areas", label: "Areas you serve", value: "Austin", provenance: "suggested", from: "your website", conflict: { value: "Round Rock", from: "a file you brought" } },
+      ],
+      costs: "unknown", pricing: "existing", canConfigure: true,
+    };
+  };
+
+  it("offers to write them from what is known, then the owner's own list, their costs, or an empty one", () => {
+    first();
+    const text = words(render("owner", <ServicesHome />));
+    expect(text).toContain("What do you sell?");
+    expect(text).toContain("Selestial can write your first 2 services From what you told it: homes, in Austin.");
+    expect(text).toContain("Write them for me");
+    for (const way of ["Bring in my prices", "Work them out from my costs", "Start empty"]) expect(text).toContain(way);
   });
 
-  it("says where each fact came from, and shows a conflict instead of picking one", () => {
-    data["services:catalog"] = catalog({ setupDone: false });
-    data["configure:workspace"] = prepFixture();
-    data["services:startingPoint"] = startFixture();
+  it("asks who they clean for before it can write anything", () => {
+    first({ ready: false });
     const html = render("owner", <ServicesHome />);
-    expect(html).toContain("Confirmed");
-    expect(html).toContain("Suggested · your website");
-    expect(html).toContain("Not known yet");
-    expect(html).toContain("a file you brought says “Round Rock”");
+    expect(html).toMatch(/href="\/app\/setup"[^>]*>Tell it who you clean for/);
+    expect(html).not.toContain("Write them for me");
   });
 
-  it("shows real background preparation, not a spinner for show", () => {
-    data["services:catalog"] = catalog();
-    data["configure:workspace"] = prepFixture({ started: true, cards: [{ kind: "services", status: "preparing", items: [], notes: [], missing: [], kept: [], error: null, retrying: false, changed: false, dependsOn: [], finishedAt: null }] });
-    data["services:startingPoint"] = startFixture();
+  it("says where each fact came from, and shows two answers that don't match instead of picking one", () => {
+    first();
+    const text = words(render("owner", <ServicesHome />));
+    expect(text).toContain("You said so");
+    expect(text).toContain("a file you brought says “Round Rock”. Pick one in your setup");
+    expect(text).toContain("Not known yet");
+  });
+
+  it("shows real writing as it happens, what is up next, and why it stopped", () => {
+    first({ status: "preparing" });
     const html = render("owner", <ServicesHome />);
     expect(html).toContain('role="status"');
-    expect(html).toContain("Preparing your services");
-    expect(html).not.toContain(">Set up with Selestial<");
+    expect(words(html)).toMatch(/Selestial is writing your services\..*Read your setup.*0\/2.*Writing them.*Deep clean Up next/);
+    first({ status: "failed", error: "It ran out of time." });
+    expect(words(render("owner", <ServicesHome />))).toContain("It ran out of time. Nothing was changed. Try again.");
   });
 
-  it("tells Office plainly who adds services", () => {
-    data["services:catalog"] = catalog({ canDraft: false, canPublish: false });
-    expect(render("office", <ServicesHome />)).toContain("The Owner or a Manager adds the company&#x27;s services here");
-  });
-
-  it("labels template amounts as illustrative and lists what the company must confirm", () => {
-    const html = render("owner", <NewService />);
-    expect(html).toContain("Templates are structure, not your rates");
-    expect(html).toContain("Illustrative amounts");
-    expect(TEMPLATES.filter((t) => t.category === "residential").every((t) => html.includes(t.name.replace("/", "/")))).toBe(true);
+  it("tells office staff plainly who adds services", () => {
+    first();
+    data["services:catalog"] = { ...(data["services:catalog"] as object), canDraft: false, canPublish: false };
+    expect(words(render("office", <ServicesHome />))).toContain("Nothing to offer yet. An Owner or Manager adds your services.");
   });
 });
 
-describe("the collection of services", () => {
-  it("shows each card's price with its unit, how customers get it, its status and what blocks it", () => {
-    data["services:catalog"] = catalog({ services: [row(), row({ id: "b", name: "Deep clean", status: "draft", live: null, draft: draftRow(), booking: { estimate: false, liveForms: 0, forms: 0 } })] });
-    data["configure:workspace"] = prepFixture({ started: true });
-    data["services:startingPoint"] = startFixture();
-    const live = render("owner", <ServicesHome />);
-    expect(live).toContain("$150.00 per visit");
-    expect(live).toContain("Bookable online on 1 live form");
-    expect(live).toContain("Live v2");
-    for (const tab of ["Live", "Drafts", "Archived"]) expect(live).toMatch(new RegExp(`role="tab"[^>]*>${tab} `));
-    expect(live).not.toContain(">All ");
+describe("one service", () => {
+  it("shows how it runs, each step a way into its own page, and the change that waits", () => {
+    at("waiting");
+    const html = page("owner");
+    const text = words(html);
+    expect(text).toMatch(/\$190 becomes \$202\?.*They book Online 2 booking forms They pay \$190 3 bed, 2 bath Dispatch sends 1 cleaner About 3½ hours They clean 6 tasks 2 need a photo You keep \$90 After its costs/);
+    expect(text).toContain("Needs your yes $12 more on every job Booked visits keep their price.");
+    for (const part of ["booking", "price", "team", "included", "costs", "extras", "own", "history"]) expect(html).toContain(`?part=${part}"`);
+    expect(html).toContain("open=back");
   });
 
-  it("never shows a draft without a price as $0, and names its first blocker", () => {
-    data["services:catalog"] = catalog({ services: [row({ id: "b", name: "Deep clean", status: "draft", live: null, draft: draftRow(), booking: { estimate: false, liveForms: 0, forms: 0 } })] });
-    data["configure:workspace"] = prepFixture({ started: true });
-    data["services:startingPoint"] = startFixture();
-    const html = render("owner", <ServicesHome />);
-    expect(html).toContain("No price yet");
-    expect(html).not.toContain("$0.00");
-    expect(html).toContain("Set a price for this service.");
-    expect(html).toContain("Not online yet");
-    expect(html).toMatch(/>Finish <svg/);
-    expect(html).toContain('href="/app/services/b?finish=1"');
+  it("shows a Manager no costs and no publish button", () => {
+    at("manager");
+    const text = words(page("manager"));
+    expect(text).toContain("Rae has your new price.");
+    expect(text).not.toMatch(/You keep|Hold to publish|Send it back/);
+    expect(text).toContain("Take it back");
+    search = "part=costs";
+    expect(words(page("manager"))).toContain("Only the Owner sees this.");
   });
 
-  it("leads with the drafts Selestial prepared, and a way to review them together", () => {
-    const prepared = (id: string, name: string) => row({ id, name, status: "draft", live: null, prepared: true, draft: draftRow({ name, priced: true, summary: "$140.00 per visit", blockers: 0, firstBlocker: null, illustrative: false }) });
-    data["services:catalog"] = catalog({ services: [prepared("a", "Standard clean"), prepared("b", "Deep clean")] });
-    data["configure:workspace"] = prepFixture({ started: true });
-    data["services:startingPoint"] = startFixture();
-    const html = render("owner", <ServicesHome />);
-    expect(html).toContain("2 drafts prepared from your setup");
-    expect(html).toContain("2 ready to review");
-    expect(html).toContain('href="/app/services/review"');
-    expect(html).toContain("Prepared by Selestial");
-    expect(html).toMatch(/>Review <svg/);
+  it("lets office staff read every page and change none of them", () => {
+    at("office");
+    for (const part of ["", "price", "included", "extras", "when", "team", "booking", "own", "history"]) {
+      search = part ? `part=${part}` : "";
+      const html = page("office");
+      expect(html, part).not.toMatch(/>Change it|Add a task|Hold to|Give a home/);
+      for (const field of html.match(/<(input|textarea)\b[^>]*>/g) ?? []) if (part && !/type="(range|date)"/.test(field)) expect(field, part).toContain("disabled");
+    }
   });
 
-  it("calls an estimate service an estimate, and a draft on a live form what will happen on publish", () => {
-    data["services:catalog"] = catalog({ services: [row({ booking: { estimate: true, liveForms: 1, forms: 1 } }), row({ id: "b", status: "draft", live: null, draft: draftRow({ priced: true, blockers: 0, firstBlocker: null }), booking: { estimate: false, liveForms: 1, forms: 1 } })] });
-    data["configure:workspace"] = prepFixture({ started: true });
-    data["services:startingPoint"] = startFixture();
-    expect(render("owner", <ServicesHome />)).toContain("Customers ask for an estimate");
+  it("says what is missing from a new one, with its price first", () => {
+    at("waiting", "windows");
+    const text = words(page("owner", "windows"));
+    expect(text).toContain("It needs a price.");
+    expect(text).toMatch(/They book Not yet.*They pay Set it Everything waits for this/);
+    expect(text).toContain("Selestial wrote it Your price Live Finish it");
+    search = "part=finish";
+    const finish = words(page("owner", "windows"));
+    expect(finish).toMatch(/Window cleaning needs 3 things\..*1 What does it cost\?.*2 A ladder and insurance.*Do you have it\? Say yes only if it’s true today/);
+    expect(finish).toMatch(/Can write this.*What to ask first.*It never puts in an amount/);
+  });
+
+  it("shows one that stopped, and how to bring it back", () => {
+    at("waiting", "gutter");
+    const html = page("owner", "gutter");
+    expect(words(html)).toMatch(/You stopped offering it\..*Bring it back as it was Version 1, with the same price and tasks Bring it back/);
+    expect(html).toContain("open=restore");
+  });
+
+  it("holds the pages still while a change waits, and says what each amount was", () => {
+    at("waiting");
+    search = "part=price";
+    const text = words(page("owner"));
+    expect(text).toContain("Dana’s change waits for your yes Changing anything here takes it back");
+    expect(text).toContain("2 bed, 1 bath was $140");
+  });
+
+  it("opens each amount to change once there is a draft, with a job to try beside it", () => {
+    at("changing");
+    search = "part=price";
+    const html = page("owner");
+    expect(words(html)).toMatch(/By bedrooms and bathrooms\..*Another way.*2 bed, 1 bath was \$140.*Each extra bedroom Adds 30 minutes/);
+    expect(html).toMatch(/<input(?=[^>]*value="152")(?![^>]*disabled="")/);
+    expect(words(html)).toContain("It is $190 today.");
+  });
+
+  it("goes back to any version, and says a version waiting isn't one yet", () => {
+    at("waiting");
+    search = "part=history";
+    const text = words(page("owner"));
+    expect(text).toMatch(/Version 3 is live\..*Now \$140 to \$152 Dana’s change waits for your yes Open it/);
+    expect(text.match(/Go back to it/g)).toHaveLength(2);
+  });
+
+  it("shows where the money goes, in words as well as colour, and only what was entered", () => {
+    at("waiting");
+    search = "part=costs";
+    const html = page("owner");
+    expect(html).toMatch(/role="img" aria-label="Of \$190: Cleaners \$77, Supplies \$9, Travel \$8, Card fee \$5\.70, and you keep \$90\.30"/);
+    expect(words(html)).toContain("Before rent, software and tax. Not entered: equipment per visit. Only you see this page.");
+    expect(words(html)).toContain("With the change that waits for your yes, it keeps $102 of $202.");
+  });
+});
+
+describe("adding one", () => {
+  it("starts with your own words, then your list, a ready one or an empty one", () => {
+    const text = words(render("owner", <NewService />));
+    expect(text).toMatch(/What do you want to sell\?.*Say it in your own words.*Bring in my prices.*Start from a ready one 24 to pick from.*Start empty/);
+    expect(words(render("office", <NewService />))).toContain("An Owner or Manager adds services.");
+  });
+
+  it("reads a name and a kind out of what was typed, for the person to correct", () => {
+    expect([nameFrom("Window cleaning, $8 a window"), nameFrom("deep clean for big homes"), nameFrom("$20")]).toEqual(["Window cleaning", "Deep clean", ""]);
+    expect([kindOf("Window cleaning"), kindOf("Airbnb turnovers"), kindOf("clean the office at night"), kindOf("a weekly clean")]).toEqual(["specialty", "short_term_rental", "commercial", "residential"]);
+    expect([looksLikeTable("Name,Price\nDeep clean,$260"), looksLikeTable("Standard clean $140\nDeep clean $260")]).toEqual([true, false]);
+  });
+
+  it("says a ready one's prices are only examples", () => {
+    search = "mode=template";
+    const text = words(render("owner", <NewService />));
+    expect(TEMPLATES.filter((t) => t.category === "residential").every((t) => text.includes(t.name))).toBe(true);
+    expect(text).toContain("The prices are only examples. You put in your own before anything is live.");
+  });
+
+  it("says what a price list can and can't be, and that it costs nothing", () => {
+    search = "mode=import";
+    const text = words(render("owner", <NewService />));
+    expect(text).toContain("It copies your prices and never makes one up. Photos and PDFs can’t be read yet, so paste their words. Uses no credits.");
   });
 });
 
@@ -255,51 +333,6 @@ describe("prices always carry their unit", () => {
   });
 });
 
-describe("the three preview views", () => {
-  it("shows the customer what is and is not included, and an included extra as included", () => {
-    const html = renderToStaticMarkup(<CustomerView spec={spec()} result={quote(spec(), {})} />);
-    expect(html).toContain("Not included");
-    expect(html).toContain("Exterior windows");
-    expect(html).toContain("Oven interior: included");
-  });
-
-  it("gives the team its checklist by room, with photo markers", () => {
-    const html = renderToStaticMarkup(<TeamView spec={spec()} result={quote(spec(), {})} />);
-    expect(html).toContain("Kitchen");
-    expect(html).toContain("photo");
-    expect(html).toContain("all cleaners together");
-  });
-
-  it("calls the remainder contribution, never net profit, and lists what was not entered", () => {
-    const html = renderToStaticMarkup(<ProfitPanel profit={profitability(quote(spec(), {}), emptyCosts())} />);
-    expect(html).toContain("Contribution after direct costs");
-    // Nothing is labeled net profit. What contribution, margin and markup mean is one tap away.
-    expect(html).not.toMatch(/>\s*net profit/i);
-    expect(html).toContain('aria-label="About Contribution after direct costs"');
-    expect(html).toContain('aria-label="About Margin"');
-    expect(html).toContain('aria-label="About Markup"');
-    expect(html).toContain("Not entered");
-  });
-
-  it("shows where the price goes as one bar, named in full for screen readers, and the margin as a meter", () => {
-    const costs = { ...emptyCosts(), pay: { model: "hourly" as const, hourlyCents: 2000, burdenPercent: 0 }, suppliesPerVisitCents: 500, targetMarginPercent: 40, floorMarginPercent: 25 };
-    const profit = profitability(quote(spec(), {}), costs);
-    const html = renderToStaticMarkup(<ProfitPanel profit={profit} costs={costs} />);
-    expect(html).toMatch(/role="img" aria-label="Where the \$150\.00 goes: Direct costs \$[\d.,]+ \([\d.]+%\), Contribution after direct costs/);
-    expect(html).toContain('role="meter"');
-    expect(html).toContain("Floor 25% · Target 40%");
-    expect(html).toContain("Target price");
-  });
-
-  it("puts a margin against the floor and target in words, never by color alone", () => {
-    expect(marginStanding(10, 25, 40).words).toBe("Below your 25% floor");
-    expect(marginStanding(30, 25, 40).words).toBe("Under your 40% target");
-    expect(marginStanding(45, 25, 40).words).toBe("At or above your 40% target");
-    expect(marginStanding(-5, null, null).words).toBe("Costs are more than the price");
-    expect(marginStanding(45, null, null).words).toBe("No target margin set");
-  });
-});
-
 describe("explanations wait behind a tip", () => {
   it("names the tip for what it explains and keeps the explanation out of the page until asked", () => {
     const html = renderToStaticMarkup(<InfoTip label="Rush">Short-notice bookings.</InfoTip>);
@@ -314,143 +347,50 @@ describe("explanations wait behind a tip", () => {
   });
 });
 
-describe("pricing shown, not described", () => {
-  const edit = () => undefined;
-
-  it("offers the common methods as cards with an example, and the rest one tap away", () => {
-    const html = renderToStaticMarkup(<PricingStep spec={spec()} edit={edit} disabled={false} />);
-    expect(html).toContain("Fixed price");
-    expect(html).toContain("e.g. $150 a visit");
-    expect(html).toContain("More ways to price (6)");
-    expect(html).not.toContain("Recurring package");
-    expect(html).toMatch(/aria-expanded="false"[^>]*>More ways to price/);
-  });
-
-  it("shows the selected method even when it is not a common one", () => {
-    const html = renderToStaticMarkup(<PricingStep spec={spec({ pricing: { method: "custom_quote", fromCents: null, laborMinutes: null } })} edit={edit} disabled={false} />);
-    expect(html).toContain("Custom quote");
-    expect(html).toContain("Fewer ways to price");
-  });
-
-  it("works out a usual job from what is typed", () => {
-    const hourly = spec({ pricing: { method: "hourly_per_cleaner", rateCents: 4500, minimumHours: 2, incrementMinutes: 30, estimatedLaborMinutes: 240 } });
-    const html = renderToStaticMarkup(<PricingStep spec={hourly} edit={edit} disabled={false} />);
-    expect(html).toContain("A usual job");
-    expect(html).toMatch(/4 cleaner-hours \(\d cleaners?\) × \$45\.00 per cleaner per hour<\/span><span[^>]*>= \$180\.00/);
-  });
-
-  it("shows each adjustment as a switch, with what it does when on", () => {
-    const base = spec();
-    const on = { ...base, modifiers: { ...base.modifiers, rush: { enabled: true, adjustment: { kind: "percent" as const, value: 25 } } } };
-    const html = renderToStaticMarkup(<ExtrasStep spec={on} edit={edit} disabled={false} />);
-    expect(html).toMatch(/id="([^"]+)-title"[^>]*>Rush<\/span>/);
-    expect(html).toMatch(/role="switch" aria-checked="true" aria-labelledby="[^"]+-title"/);
-    expect(html).toContain("+25%");
-    expect(html).toContain("Off: prices never change with demand");
-    expect(html).toContain('aria-label="About Demand pricing"');
-  });
-});
-
-describe("phase two: less to scan", () => {
-  const edit = () => undefined;
-
-  it("folds each extra into a row with its price, or Included when the service already covers it", () => {
-    const html = renderToStaticMarkup(<ExtrasStep spec={spec({ addOns: [{ id: "oven-extra", label: "Oven interior", priceCents: 3500, per: "visit", laborMinutes: 30, maxQuantity: 1, coversItemId: "oven" }, { id: "fridge", label: "Inside the fridge", priceCents: 3500, per: "visit", laborMinutes: 30, maxQuantity: 1 }] })} edit={edit} disabled={false} />);
-    expect(html).toMatch(/aria-expanded="false"[^>]*>.*?Inside the fridge.*?\$35\.00 per visit/);
-    expect(html).toMatch(/Oven interior.*?>Included</);
-    expect(html).not.toContain(">Already included as<");
-  });
-
-  it("draws comparable prices on one line, named in full, with the company's starting price marked", () => {
-    const html = renderToStaticMarkup(<PriceStrip points={[{ key: "a", cents: 12900, label: "North" }, { key: "b", cents: 14500, label: "East" }, { key: "c", cents: 16900, label: "South" }]} low={12900} high={16900} unit="per visit" kind="Advertised starting prices" mine={{ cents: 13500, label: "Your starting price" }} />);
-    expect(html).toContain('aria-label="Advertised starting prices per visit: $129.00, $145.00, $169.00. Range $129.00 to $169.00. Your starting price: $135.00."');
-    expect(html).toContain("Your starting price $135.00");
-  });
-
-  it("lists the prices still the template's on the Review step, each with a way to change it", () => {
-    const standard = TEMPLATES.find((t) => t.id === "res-standard")!.spec;
-    data["services:service"] = {
-      service: { id: "svc1", key: "standard-clean", name: "Standard clean", category: "residential", status: "draft", origin: "template", templateId: "res-standard", publishedVersion: null, publishedAt: null },
-      live: null,
-      draft: { spec: { ...standard, illustrative: true }, revision: 1, baseVersion: null, step: "review", updatedAt: 1, by: "Dana", rollbackOf: null },
-      versions: [],
-      changes: [],
-      canDraft: true,
-      canPublish: true,
-    };
-    data["services:profile"] = { costs: emptyCosts() };
-    data["services:reviewPreview"] = reviewFixture();
-    const html = render("owner", <ServiceBuilder serviceId="svc1" />);
-    expect(html).toContain('aria-label="Prices still from the template"');
-    expect(html).toMatch(/Base price <span[^>]*>\$120\.00/);
-    expect(html).toContain("These prices are right for my market");
-    expect(html).toMatch(/\d+ prices are still the template&#x27;s example/);
-  });
-
-  it("opens one page with three sections, the preview beside it, and less common settings folded", () => {
-    data["services:service"] = {
-      service: { id: "svc1", key: "standard-clean", name: "Standard clean", category: "residential", status: "draft", origin: "manual", templateId: null, publishedVersion: null, publishedAt: null },
-      live: null,
-      draft: { spec: spec(), revision: 1, baseVersion: null, step: "pricing", updatedAt: 1, by: "Dana", rollbackOf: null },
-      versions: [],
-      changes: [],
-      canDraft: true,
-      canPublish: true,
-    };
-    data["services:profile"] = { costs: emptyCosts() };
-    const html = render("owner", <ServiceBuilder serviceId="svc1" />);
-    const order = ["Service &amp; scope", ">Price<", "Booking &amp; team"].map((t) => html.indexOf(t));
-    expect(order.every((i) => i > 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain("More options");
-    expect(html).not.toContain("Recurring discounts</");
-    expect(html).not.toContain('aria-current="step"');
-    for (const tab of ["Preview", "Selestial", "Review"]) expect(html).toMatch(new RegExp(`role="tab"[^>]*>${tab}<`));
-    expect(html).toContain("Try an example job");
-    expect(html).toContain("Review &amp; publish");
-  });
-});
-
-describe("research starts a real Chat conversation", () => {
+describe("market prices", () => {
   const briefs = (over: Record<string, unknown> = {}) => ({ canStart: true, briefs: [], ...over });
+  const brief = (over: Record<string, unknown> = {}) => ({ id: "b1", question: "What do businesses near Austin charge?", geography: "Austin", origin: "setup", mode: "web", state: "ready", blocked: null, findings: 4, createdAt: 1, finishedAt: 2, ...over });
   const profile = { costs: emptyCosts(), context: { serviceAreas: "Austin, TX" } };
   const inChat = (role: Role, node: React.ReactNode) => render(role, <ChatProvider userId="user-a" companyId={companyId}>{node}</ChatProvider>);
 
-  it("opens on Chat's own box, centered, with ideas to start from", () => {
+  it("asks in Chat's own box, with ideas to start from, and says what looking costs", () => {
     pathname = "/app/services/research";
-    data["servicesResearch:briefs"] = briefs();
-    data["services:profile"] = profile;
-    data["chat:researchChats"] = [];
+    data = { "servicesResearch:briefs": briefs(), "services:profile": profile, "chat:researchChats": [] };
     const html = inChat("owner", <ResearchHome />);
-    expect(html).toContain("What do you want to find out?");
-    expect(html).toMatch(/<section aria-labelledby="research-ask" class="[^"]*items-center[^"]*justify-center[^"]*text-center/);
-    // Chat's composer: the same labelled box and send button as Chat.
+    // Chat's composer: the same labelled box and send button as Chat, told which page the conversation started on.
     expect(html).toMatch(/<label[^>]*class="sr-only"[^>]*>Message Selestial<\/label><textarea/);
-    expect(html).toContain('placeholder="Ask a pricing or market question…"');
     expect(html).toContain('aria-label="Send"');
-    // Chat is told which page the conversation started on.
     expect(html).toContain("You are on Services");
-    expect(html).toContain("What do cleaning businesses near Austin, TX publish for a standard home clean?");
-    expect(html).not.toContain("New research");
+    expect(html).toContain("What do others charge for a standard clean near Austin, TX?");
+    expect(words(html)).toContain("Looking on the web uses 10 credits, and it asks first. It never changes your price.");
   });
 
-  it("lists research chats to carry on, and says where each brief started", () => {
-    data["servicesResearch:briefs"] = briefs({ briefs: [{ id: "b1", question: "What do businesses near Austin charge?", geography: "Austin", origin: "chat", mode: "web", state: "ready", blocked: null, findings: 4, createdAt: 1, finishedAt: 2 }] });
-    data["services:profile"] = profile;
-    data["chat:researchChats"] = [{ id: "c1", title: "Move-out prices near Austin", updatedAt: 1, state: "idle" }];
+  it("lists earlier chats to carry on, and what each search found", () => {
+    data = { "servicesResearch:briefs": briefs({ briefs: [brief()] }), "services:profile": profile, "chat:researchChats": [{ id: "c1", title: "Move-out prices near Austin", updatedAt: 1, state: "idle" }] };
     const html = inChat("owner", <ResearchHome />);
     expect(html).toContain('href="/app/chat/c1"');
-    expect(html).toContain("Move-out prices near Austin");
-    expect(html).toContain("started in Chat");
+    expect(words(html)).toMatch(/What do businesses near Austin charge\? Austin\. .*, from your setup 4 found/);
   });
 
-  it("shows Office the briefs, with no box to start one", () => {
-    data["servicesResearch:briefs"] = briefs({ canStart: false, briefs: [{ id: "b1", question: "What do businesses near Austin charge?", geography: "Austin", origin: "member", mode: "web", state: "ready", blocked: null, findings: 4, createdAt: 1, finishedAt: 2 }] });
-    data["services:profile"] = profile;
-    data["chat:researchChats"] = [];
+  it("shows office staff what was found, with no box to start one", () => {
+    data = { "servicesResearch:briefs": briefs({ canStart: false, briefs: [brief()] }), "services:profile": profile, "chat:researchChats": [] };
     const html = inChat("office", <ResearchHome />);
     expect(html).not.toContain("Message Selestial");
     expect(html).toContain("What do businesses near Austin charge?");
+  });
+
+  it("puts your price beside theirs only when both are where a price starts, and names every one in words", () => {
+    at("waiting");
+    const found = (moments.adding as Record<string, unknown>)["servicesResearch:brief"] as { findings: { basis: string }[] };
+    data["servicesResearch:brief"] = found;
+    const html = render("owner", <BriefView briefId="b1" />);
+    expect(words(html)).toContain("3 of 4 charge more than you.");
+    expect(html).toContain('aria-label="You start at $140. Bright Home $130, Lakeside Maids $145, Tidy Oak $155, Shine Co $175"');
+    expect(words(html)).toContain("Not what people really paid.");
+    data["servicesResearch:brief"] = { ...found, findings: found.findings.map((row) => ({ ...row, basis: "firm_published" })) };
+    const firm = words(render("owner", <BriefView briefId="b1" />));
+    expect(firm).toContain("It found 4 prices.");
+    expect(firm).not.toContain("You, $");
   });
 });
 
@@ -469,77 +409,7 @@ describe("controls a keyboard can reach", () => {
   });
 });
 
-function reviewFixture(over: Record<string, unknown> = {}) {
-  return {
-    draft: { revision: 1, sameAsLive: false, changes: ["New service: Standard clean"], prices: [{ label: "Usual visit", before: null, after: 15000, note: null }], blockers: [], warnings: [], impact: ["New quotes and visits use it.", "Main booking form shows it as soon as it is live. No booking form is published or changed by this."], ownPrices: 0 },
-    live: null,
-    forms: [{ id: "f1", name: "Main booking form", live: true }],
-    openChange: null,
-    canPublish: true,
-    canSubmit: true,
-    ...over,
-  };
-}
-
-describe("the builder and review", () => {
-  const view = (over: Record<string, unknown> = {}) => ({
-    service: { id: "svc1", key: "standard-clean", name: "Standard clean", category: "residential", status: "draft", origin: "manual", templateId: null, publishedVersion: null, publishedAt: null },
-    live: null,
-    draft: { spec: spec({ illustrative: true }), revision: 3, baseVersion: null, step: "pricing", updatedAt: Date.UTC(2027, 2, 1), by: "Selestial, asked by Dana in Chat", rollbackOf: null },
-    versions: [],
-    changes: [],
-    canDraft: true,
-    canPublish: true,
-    ...over,
-  });
-
-  it("reopens a draft with its sections in order and its save state", () => {
-    data["services:service"] = view();
-    data["services:profile"] = { costs: emptyCosts() };
-    const html = render("owner", <ServiceBuilder serviceId="svc1" />);
-    expect(html.indexOf("Basics")).toBeLessThan(html.indexOf("Time and team"));
-    expect(html).toContain("Example prices");
-    expect(html).toContain("Draft saved");
-  });
-
-  it("lets the Owner publish in place, from a review read from the saved draft", () => {
-    data["services:service"] = view({ draft: { spec: spec(), revision: 3, baseVersion: null, step: "review", updatedAt: 1, by: "Dana", rollbackOf: null } });
-    data["services:profile"] = { costs: emptyCosts() };
-    data["services:reviewPreview"] = reviewFixture({ draft: { ...reviewFixture().draft, revision: 3 } });
-    const html = render("owner", <ServiceBuilder serviceId="svc1" />);
-    expect(html).toContain("What publishing does");
-    expect(html).toContain("No booking form is published or changed by this.");
-    expect(html).toMatch(/Main booking form.*?Live form/);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Publish<\/button>/);
-    expect(html).not.toContain("Saving your latest edits");
-  });
-
-  it("gives a Manager Submit for review, never Publish", () => {
-    data["services:service"] = view({ canPublish: false, draft: { spec: spec(), revision: 3, baseVersion: null, step: "review", updatedAt: 1, by: "Dana", rollbackOf: null } });
-    data["services:profile"] = { costs: emptyCosts() };
-    data["services:reviewPreview"] = reviewFixture({ canPublish: false, draft: { ...reviewFixture().draft, revision: 3 } });
-    const html = render("manager", <ServiceBuilder serviceId="svc1" />);
-    expect(html).toContain("Submit for review");
-    expect(html).not.toMatch(/>Publish</);
-    expect(html).toContain("Only the Owner publishes");
-  });
-
-  it("says a review is behind when the screen has a newer revision than the server read", () => {
-    data["services:service"] = view({ draft: { spec: spec(), revision: 4, baseVersion: null, step: "review", updatedAt: 1, by: "Dana", rollbackOf: null } });
-    data["services:profile"] = { costs: emptyCosts() };
-    data["services:reviewPreview"] = reviewFixture();
-    expect(render("owner", <ServiceBuilder serviceId="svc1" />)).toContain("Saving your latest edits");
-  });
-
-  it("shows a manager that only the Owner approves, with no approve button", () => {
-    data["services:change"] = changeFixture();
-    const html = render("manager", <ChangeReview changeId="c1" />);
-    expect(html).toContain("Only the Owner approves and publishes price changes");
-    expect(html).not.toContain("Approve and publish");
-    expect(html).toContain("Set the default crew to 2");
-    expect(html).toContain("They describe the price, not how customers will respond");
-  });
-
+describe("changes", () => {
   const changeFixture = () => ({
       id: "c1",
       service: { id: "svc1", name: "Standard clean", status: "draft", liveVersion: null },
@@ -574,89 +444,116 @@ describe("the builder and review", () => {
       canWithdraw: true,
   });
 
-  it("shows what changes as old and new, and folds away prices that stay the same", () => {
-    data["services:change"] = {
-      ...changeFixture(),
-      changesInWords: ["Price: $150.00 per visit → $165.00 per visit.", "The customer description changed."],
-      prices: [
-        { label: "A small home", before: 15000, after: 16500 },
-        { label: "A large home", before: 22000, after: 22000 },
-      ],
-      canPublish: true,
-    };
-    const html = render("owner", <ChangeReview changeId="c1" />);
-    expect(html).toMatch(/line-through[^>]*><span class="sr-only">was <\/span>\$150\.00 per visit/);
-    expect(html).toContain("The customer description changed.");
-    expect(html).toContain("+$15.00 (+10%)");
-    expect(html).toContain("1 example job priced the same");
-    expect(html).toContain("Approves exactly this version 1, nothing else");
-    expect(html).toContain("Booked visits and signed agreements keep their price");
+
+  it("says what waits, what is coming up and what is done", () => {
+    at("waiting");
+    const text = words(render("owner", <ChangesList />));
+    expect(text).toMatch(/2 changes wait for your yes\. Waiting 2 Coming up 0 Done \d+ Standard clean Dana, Dec 14 Open it/);
+    expect(text).toContain("Lake Cottage’s own price");
   });
 
-  it("reviews a property's own price: the property, the price now and proposed, and one approve button", () => {
-    data["services:change"] = {
-      ...changeFixture(),
-      kind: "property_price",
-      title: "Own price for 12 Elm St, Austin",
-      changesInWords: [],
-      prices: [],
-      agentNotes: [],
-      impact: ["Extras, rush, discounts, the minimum charge and rounding still come from the service."],
-      propertyPrice: {
-        property: { id: "p1", name: "12 Elm St, Austin", address: "12 Elm St, Austin 78701" },
-        customer: { id: "c1", name: "Dana Whitfield" },
-        baseCents: 18500,
-        laborMinutes: 200,
-        until: { kind: "end", date: "2027-06-30" },
-        untilWords: "Ends after June 30, 2027",
-        untilDay: "June 30, 2027",
-        addedTasks: ["Water the plants"],
-        extras: [{ id: "oven-extra", label: "Oven interior", included: true, priceCents: null, serviceCents: 3500, unit: "per visit" }],
-        current: { baseCents: 17000, approvedAt: 1, untilWords: null, addedTasks: [], extras: [] },
-        catalog: { version: 3, summary: "$150.00 per visit", spec: spec() },
-        moved: null,
-      },
-      canPublish: true,
-    };
-    const html = render("owner", <ChangeReview changeId="c1" />);
-    expect(html).toContain("12 Elm St, Austin");
-    expect(html).toContain("Dana Whitfield");
-    expect(html).toMatch(/line-through[^>]*><span class="sr-only">now <\/span>\$170\.00/);
-    expect(html).toContain("$185.00");
-    expect(html).toContain("$150.00 per visit (version 3)");
-    expect(html).toContain("Ends after June 30, 2027");
-    expect(html).toContain("3 h 20 min");
-    // The example job at the service's own fixed price, priced both ways.
-    expect(html).toMatch(/\$185\.00<\/span> here[\s\S]*\$150\.00<\/span> elsewhere/);
-    expect(html).toContain("Also done here, on every visit");
-    expect(html).toContain("• Water the plants");
-    expect(html).toMatch(/Oven interior[\s\S]*line-through[^>]*><span class="sr-only">service price <\/span>\$35\.00<\/span>Included/);
-    expect(html).toContain("Approve this price");
-    expect(html).not.toContain("Approve only");
-    expect(html).toContain("The service&#x27;s price and other properties stay as they are");
-    expect(html).not.toContain("Customers to be told");
+  it("shows a Manager that only the Owner publishes, with what the agents found and no way to say yes", () => {
+    data["services:change"] = changeFixture();
+    const text = words(render("manager", <ChangeReview changeId="c1" />));
+    expect(text).toContain("Only the Owner can publish it. Take it back");
+    expect(text).not.toMatch(/Hold to|Send it back/);
+    expect(text).toContain("It may not fit Too long.");
+    expect(text).toContain("They check your own records. You decide.");
+  });
 
-    data["services:change"] = { ...(data["services:change"] as object), propertyPrice: { ...(data["services:change"] as { propertyPrice: object }).propertyPrice, moved: "This property's price changed after this was proposed." } };
+  it("shows what changes as old and new, and a job that costs the same as the same", () => {
+    data["services:change"] = { ...changeFixture(), canPublish: true, changesInWords: ["Price: $150.00 per visit → $165.00 per visit.", "The customer description changed."], prices: [{ label: "A small home", before: 15000, after: 16500 }, { label: "A large home", before: 22000, after: 22000 }] };
+    const text = words(render("owner", <ChangeReview changeId="c1" />));
+    expect(text).toContain("A small home $165 was $150 A large home $220 The same");
+    expect(text).toContain("Price was $150 per visit to $165 per visit");
+    expect(text).toContain("The customer description changed.");
+    expect(text).toContain("Changing the cleaners takes this back, so check it again after.");
+    // An agent isn't sure: what would settle it comes before the yes.
+    expect(text).toMatch(/Send 2 cleaners Hold to publish Send it back Say yes, publish later/);
+  });
+
+  it("can't be said yes to once what it was made from moved on", () => {
+    data["services:change"] = { ...changeFixture(), canPublish: true, draftMoved: true };
+    const html = render("owner", <ChangeReview changeId="c1" />);
+    expect(words(html)).toContain("What it was made from changed after it was sent. Send it again.");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Hold to publish/);
+    expect(words(html)).not.toContain("publish later");
+  });
+
+  it("shows one home's own price against what it pays now and what everyone else does", () => {
+    const own = {
+      property: { id: "p1", name: "12 Elm St, Austin", address: "12 Elm St, Austin 78701" }, customer: { id: "c1", name: "Dana Whitfield" }, baseCents: 18500, laborMinutes: 200,
+      until: { kind: "end", date: "2027-06-30" }, untilWords: "Ends after June 30, 2027", untilDay: "June 30, 2027", addedTasks: ["Water the plants"],
+      extras: [{ id: "oven-extra", label: "Oven interior", included: true, priceCents: null, serviceCents: 3500, unit: "per visit" }],
+      current: { baseCents: 17000, approvedAt: 1, untilWords: null, addedTasks: [], extras: [] }, catalog: { version: 3, summary: "$150.00 per visit", spec: spec() }, moved: null,
+    };
+    const change = { ...changeFixture(), kind: "property_price", title: "Own price for 12 Elm St, Austin", changesInWords: [], prices: [], agentNotes: [], impact: ["Extras still come from the service."], propertyPrice: own, canPublish: true };
+    data["services:change"] = change;
+    const text = words(render("owner", <ChangeReview changeId="c1" />));
+    expect(text).toContain("$185 for 12 Elm St, Austin?");
+    expect(text).toContain("Dana Whitfield. 12 Elm St, Austin 78701 $185 was $170");
+    expect(text).toContain("Ends after June 30, 2027");
+    expect(text).toContain("3 h 20 min of cleaning");
+    expect(text).toContain("Oven interior Usually $35 Included");
+    expect(text).toContain("A usual visit is $185 here, and $150 everywhere else.");
+    expect(text).toContain("Hold to say yes");
+    expect(text).not.toContain("publish later");
+    data["services:change"] = { ...change, propertyPrice: { ...own, moved: "This property's price changed after this was proposed." } };
     const moved = render("owner", <ChangeReview changeId="c1" />);
-    expect(moved).toContain("This property&#x27;s price changed");
-    expect(moved).toMatch(/<button[^>]*disabled=""[^>]*>Approve this price/);
+    expect(words(moved)).toContain("This property's price changed after this was proposed. Send it back, and give the price again.");
+    expect(moved).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Hold to say yes/);
   });
 
-  it("lists the properties that keep their own price in a catalog change's review", () => {
+  it("lists the homes that keep their own price through it", () => {
     data["services:change"] = { ...changeFixture(), ownPrices: [{ id: "pp1", property: "12 Elm St, Austin", customer: "Dana Whitfield", baseCents: 18500, until: null, untilWords: "Review by May 1, 2027" }] };
-    const html = render("owner", <ChangeReview changeId="c1" />);
-    expect(html).toContain("Properties that keep their own price");
-    expect(html).toContain("Dana Whitfield · review by May 1, 2027");
-    expect(html).toContain("$185.00 base");
-  });
-
-  it("reads a change line as its label, old value and new value", () => {
-    expect(beforeAfter("Default crew: 1 → 2.")).toEqual({ label: "Default crew", before: "1", after: "2" });
-    expect(beforeAfter("Rush switched on.")).toBeNull();
+    expect(words(render("owner", <ChangeReview changeId="c1" />))).toMatch(/1 keep their own price.*12 Elm St, Austin Dana Whitfield\. Review by May 1, 2027 \$185/);
   });
 });
 
-describe("property prices on a service", () => {
+describe("several at once", () => {
+  it("puts what was sent and what is finished in one list, and starts with what an agent isn't sure about left out", () => {
+    at("several");
+    const html = render("owner", <ReviewAll />);
+    const text = words(html);
+    expect(text).toContain("3 are ready to publish.");
+    expect(text).toMatch(/Deep clean Dispatch isn’t sure \$260 to \$275/);
+    expect(text).toContain("Hold to publish 2");
+    expect(text).toContain("Window cleaning Set its price first");
+    // A change someone sent already says why; only the reader's own draft asks.
+    expect(text).not.toContain("Why?");
+  });
+
+  it("asks why before the reader's own drafts go, and lets a Manager only send them", () => {
+    at("changing");
+    const catalog = data["services:catalog"] as object;
+    data["services:catalog"] = { ...catalog, canPublish: false, owner: "Rae" };
+    const text = words(render("manager", <ReviewAll />));
+    expect(text).toContain("1 is ready to send.");
+    expect(text).toContain("Say why, and it can go.");
+    expect(text).toContain("Send 1 to Rae");
+    expect(text).not.toContain("Hold to publish");
+    expect(words(render("office", <ReviewAll />))).toContain("ready to send");
+    data["services:catalog"] = { ...catalog, canDraft: false, canPublish: false };
+    expect(words(render("office", <ReviewAll />))).toContain("Owners and Managers check services.");
+  });
+});
+
+describe("your costs", () => {
+  it("asks one thing at a time the first time, then shows them all on one page", () => {
+    at("waiting");
+    const profile = data["services:profile"] as { costs: object };
+    data["services:profile"] = { ...profile, setupCompletedAt: null, costs: emptyCosts() };
+    const first = words(render("owner", <PricingSetup />));
+    expect(first).toMatch(/6 quick questions\. 1 of 6 What do you pay a cleaner\?.*Next I’m not sure/);
+    data["services:profile"] = profile;
+    const text = words(render("owner", <PricingSetup />));
+    expect(text).toMatch(/What a job costs you\..*Cleaner pay An hour.*Taxes and insurance on top.*Rent, software, office.*What you want to keep 35%/);
+    data["services:profile"] = { ...profile, canEdit: false, costs: null };
+    expect(words(render("manager", <PricingSetup />))).toContain("Only the Owner sees this.");
+  });
+});
+
+describe("homes with their own price", () => {
   const row = {
     id: "pp1",
     propertyId: "p1",
@@ -684,44 +581,38 @@ describe("property prices on a service", () => {
   };
   const prices = (over: Record<string, unknown> = {}) => ({ live: true, active: [row], waiting: [{ changeId: "ch2", state: "in_review", property: "40 Oak Ave, Austin", customer: "Sam Lee", baseCents: 15000, untilWords: null, submittedAt: 1, replacesOwnPrice: false }], past: [], today: "2027-03-01", canPropose: true, canEnd: true, ...over });
 
-  it("shows each property's own price, its date, and that it kept its price through a service change", () => {
-    data["propertyPrices:forService"] = prices();
-    const html = render("owner", <PropertyPrices serviceId={"s1" as Id<"services">} spec={spec()} />);
-    expect(html).toContain("12 Elm St, Austin");
-    expect(html).toContain("$185.00");
-    expect(html).toContain("base per visit");
-    expect(html).toContain("Review by March 10, 2027");
-    expect(html).toContain("Kept its price through a service change");
-    expect(html).toContain("+2 tasks here");
-    expect(html).toContain("Oven interior: $30.00 per visit");
-    expect(html).toContain("Waiting for the Owner");
-    expect(html).toContain("40 Oak Ave, Austin");
-    expect(html).toContain("Add a property price");
-    expect(html).toContain('aria-label="End the price for 12 Elm St, Austin"');
+  const open = (role: Role, over: Record<string, unknown> = {}) => {
+    at(role === "office" ? "office" : role === "manager" ? "manager" : "waiting");
+    data["propertyPrices:forService"] = prices(over);
+    search = "part=own";
+    return words(page(role));
+  };
+
+  it("shows what each pays and until when, the one to look at again, and the ones that wait", () => {
+    const text = open("owner");
+    expect(text).toContain("1 home has its own price.");
+    expect(text).toContain("12 Elm St, Austin, look at its price $185. Review by March 10, 2027 Look at it");
+    expect(text).toContain("Dana Whitfield. Review by March 10, 2027. 2 more tasks. 1 extra of its own $185");
+    expect(text).toContain("40 Oak Ave, Austin Waits for your yes $150");
+    expect(text).toContain("Give a home its own");
   });
 
-  it("lets a Manager propose and change but not end, and an Office member only read", () => {
-    data["propertyPrices:forService"] = prices({ canEnd: false });
-    const manager = render("manager", <PropertyPrices serviceId={"s1" as Id<"services">} spec={spec()} />);
-    expect(manager).toContain("Add a property price");
-    expect(manager).not.toContain("End the price");
-    data["propertyPrices:forService"] = prices({ canEnd: false, canPropose: false });
-    const office = render("office", <PropertyPrices serviceId={"s1" as Id<"services">} spec={spec()} />);
-    expect(office).not.toContain("Add a property price");
-    expect(office).not.toContain("Change the price");
-    expect(office).toContain("$185.00");
+  it("lets a Manager give one, and an office member only read", () => {
+    expect(open("manager", { canEnd: false })).toMatch(/Give a home its own.*Waits for Rae’s yes/);
+    const office = open("office", { canEnd: false, canPropose: false });
+    expect(office).not.toContain("Give a home its own");
+    expect(office).toContain("$185");
   });
 
-  it("says plainly when no property has its own price", () => {
-    data["propertyPrices:forService"] = prices({ active: [], waiting: [] });
-    expect(render("owner", <PropertyPrices serviceId={"s1" as Id<"services">} spec={spec()} />)).toContain("No property has its own price. Every visit uses the service&#x27;s price.");
+  it("says plainly when every home pays the same", () => {
+    expect(open("owner", { active: [], waiting: [] })).toContain("Every home pays the same.");
   });
 });
 
-describe("finishing a draft with Selestial", () => {
+describe("finishing a draft", () => {
   const blank = (): Spec => ({ ...blankSpec("residential"), name: "Deep clean" });
 
-  it("splits what is missing into what Selestial drafts and what only the company sets", () => {
+  it("splits what is missing into what Selestial writes and what only the company says", () => {
     const gaps = gapsOf({ ...blank(), illustrative: true, requirements: [{ id: "ins", label: "Insurance for work at height", confirmed: false }] });
     const by = (kind: string) => gaps.filter((g) => g.kind === kind).map((g) => g.id);
     expect(by("selestial")).toEqual(["summary", "included", "excluded"]);
@@ -739,57 +630,24 @@ describe("finishing a draft with Selestial", () => {
     expect(request).not.toMatch(/\$\d/);
   });
 
-  it("opens the Finish pop-up from a link, with the price set right inside it", () => {
-    search = "finish=1";
-    data["services:service"] = {
-      service: { id: "svc1", key: "deep", name: "Deep clean", category: "residential", status: "draft", origin: "manual", templateId: null, publishedVersion: null, publishedAt: null },
-      live: null,
-      draft: { spec: blank(), revision: 1, baseVersion: null, step: "basics", updatedAt: 1, by: "Dana", rollbackOf: null },
-      versions: [],
-      changes: [],
-      canDraft: true,
-      canPublish: true,
-    };
-    data["services:profile"] = { costs: emptyCosts() };
-    data["services:assistant"] = { conversationId: null };
-    const html = render("owner", <ServiceBuilder serviceId="svc1" />);
-    expect(html).toMatch(/Finish draft.*?>4</);
-    const body = render(
-      "owner",
-      <Dialog open>
-        <FinishBody spec={blank()} edit={() => undefined} disabled={false} kept={[]} costs={null} canPublish onAsk={async () => undefined} onGoTo={() => undefined} onClose={() => undefined} />
-      </Dialog>,
-    );
-    expect(body).toContain("Finish Deep clean");
-    expect(body).toContain("4 things left before it can be published");
-    expect(body).toContain("Selestial can draft these");
-    expect(body).toContain("Ask Selestial to draft 3");
-    expect(body).toContain("How it&#x27;s priced");
-  });
-
-  it("offers the Owner prices worked out from their own costs, with how", () => {
+  it("offers the Owner prices from their own costs, with how it got there, and never a Manager", () => {
+    at("waiting", "windows");
     const standard = TEMPLATES.find((t) => t.id === "res-standard")!.spec;
-    const costs = { ...emptyCosts(), pay: { model: "hourly", hourlyCents: 2200, burdenPercent: 12 }, targetMarginPercent: 40 } as never;
-    const body = render(
-      "owner",
-      <Dialog open>
-        <FinishBody spec={{ ...standard, illustrative: true }} edit={() => undefined} disabled={false} kept={[]} costs={costs} canPublish onAsk={async () => undefined} onGoTo={() => undefined} onClose={() => undefined} />
-      </Dialog>,
-    );
-    expect(body).toContain("Work it out from your costs");
-    expect(body).toContain("Use these prices");
-    const manager = render(
-      "manager",
-      <Dialog open>
-        <FinishBody spec={{ ...standard, illustrative: true }} edit={() => undefined} disabled={false} kept={[]} costs={null} canPublish={false} onAsk={async () => undefined} onGoTo={() => undefined} onClose={() => undefined} />
-      </Dialog>,
-    );
-    expect(manager).not.toContain("Work it out from your costs");
-    expect(manager).toContain("I&#x27;ve replaced or confirmed every amount for my market");
+    const view = data["services:service"] as { draft: object };
+    data["services:service"] = { ...view, draft: { ...view.draft, spec: { ...standard, illustrative: true } } };
+    search = "part=finish";
+    const text = words(page("owner", "windows"));
+    expect(text).toMatch(/From your costs: \$\d+ and up.*Use these How it got there/);
+    expect(text).toContain("Are these your prices?");
+    data["services:profile"] = { ...(data["services:profile"] as object), costs: null };
+    data["services:service"] = { ...(data["services:service"] as object), canPublish: false, owner: "Rae" };
+    const manager = words(page("manager", "windows"));
+    expect(manager).not.toContain("From your costs");
+    expect(manager).toContain("Are these your prices?");
   });
 });
 
-describe("a price list organized by Selestial", () => {
+describe("a price list sorted by Selestial", () => {
   const found = (over: Record<string, unknown> = {}) => ({ id: "s1", name: "Weekly cleaning", category: "residential", summary: "", method: "size_bands", price: null, needsPrice: false, bands: [{ from: 0, to: 1001, amountCents: 9750, ref: "Row 2, column B" }, { from: 1001, to: 1401, amountCents: 11594, ref: "Row 9, column B" }], schedule: "every_7_days", discounts: [], included: [], excluded: [], unclear: [], decision: "pending", ...over });
   const arrangement = (over: Record<string, unknown> = {}) => ({ state: "ready", run: 1, startedAt: 1, services: [found()], extras: [{ id: "x1", label: "Inside the oven", priceCents: 3000, per: "visit", ref: "Row 12, column C", serviceIds: ["s1"] }], left: [{ text: "Membership box", why: "A benefit, not a service" }], questions: [], missed: [{ text: "$12", ref: "Row 6, column C" }], ...over });
   const file = (over: Record<string, unknown> = {}) => ({ id: "i1", name: "prices.csv", kind: "csv", state: "review", error: null, source: "WEEKLY,$97.50", rows: [{ id: "r1", sourceRef: "Row 1", raw: "WEEKLY, $97.50", name: "WEEKLY", priceCents: 9750, unitRaw: "", method: null, scope: "", flags: [], flagWords: [], decision: "pending" }], arrangement: arrangement(), canArrange: true, replaceable: 0, canEdit: true, ...over });
@@ -798,35 +656,32 @@ describe("a price list organized by Selestial", () => {
     return render("owner", <ImportReview importId="i1" />);
   };
 
-  it("shows each service with every price and the row it came from, the extras, and what wasn't used", () => {
-    const html = show();
-    expect(html).toContain("1 service found");
-    expect(html).toContain("Up to 1,000 sq ft");
-    expect(html).toContain("1,001–1,400 sq ft");
-    expect(html).toContain("$115.94");
-    expect(html).toContain("Row 9, column B");
-    expect(html).toContain("Inside the oven · $30.00 per visit");
-    expect(html).toContain("1 amount in your file isn&#x27;t used above");
-    expect(html).toContain("Make 1 draft");
-    expect(html).not.toContain("made earlier from single rows");
+  it("shows each service, the extras, what wasn't used, and that nothing goes live", () => {
+    const text = words(show());
+    expect(text).toContain("It found 1 service.");
+    expect(text).toContain("Weekly cleaning $97.50 to $115.94 per visit, by size Every 7 days 2 rows");
+    expect(text).toContain("Inside the oven, $30 On Weekly cleaning. Row 12, column C");
+    expect(text).toContain("1 amount left over $12, row 6, column C. Nothing says what it’s for");
+    expect(text).toContain("Every price is copied from your list. Nothing goes live yet. Make 1 draft");
+    expect(text).not.toContain("made from single rows");
   });
 
   it("offers to swap earlier one-row drafts only when there are some, and says which are safe to remove", () => {
-    expect(show({ replaceable: 14 })).toContain("Remove the 14 drafts made earlier from single rows of this file");
+    expect(words(show({ replaceable: 14 }))).toContain("Remove the 14 drafts made from single rows Only ones nobody has touched");
   });
 
-  it("won't draft an hourly price until someone says whose hour it is", () => {
+  it("won't draft an hourly price until someone says whose hour it is, and opens that one to ask", () => {
     const html = show({ arrangement: arrangement({ services: [found({ name: "Help", method: "hourly_unclear", bands: [], schedule: null, minimumHours: 3, price: { amount: 6000, ref: "Line 2" } })] }) });
-    expect(html).toContain("$60.00 per hour, 3 hours minimum");
-    expect(html).toContain("Say who the hourly price is for: Help.");
+    expect(words(html)).toContain("Help Who is the hourly price for?");
+    expect(words(html)).toContain("Say who the hourly price is for: Help.");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Make 1 draft/);
   });
 
-  it("offers to organize an import read before, says when it is working, and keeps the rows when it can't", () => {
-    expect(show({ arrangement: null })).toContain("Organize with Selestial");
-    expect(show({ arrangement: null, canArrange: false })).not.toContain("Organize with Selestial");
-    expect(show({ arrangement: arrangement({ state: "working", services: [] }) })).toContain("Selestial is organizing your price list");
-    const failed = show({ arrangement: arrangement({ state: "failed", services: [], problem: "Selestial is busy right now." }) });
+  it("offers to sort a list read before, says when it is sorting, and keeps the rows when it can't", () => {
+    expect(words(show({ arrangement: null }))).toContain("It can find which rows go together Sort it for me");
+    expect(words(show({ arrangement: null, canArrange: false }))).not.toContain("Sort it for me");
+    expect(words(show({ arrangement: arrangement({ state: "working", services: [] }) }))).toContain("Selestial is sorting your list.");
+    const failed = words(show({ arrangement: arrangement({ state: "failed", services: [], problem: "Selestial is busy right now." }) }));
     expect(failed).toContain("Selestial is busy right now.");
     expect(failed).toContain("Row by row");
   });

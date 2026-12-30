@@ -258,7 +258,7 @@ it("records adding services, bringing in a price list, and market prices", async
   extras["import:ready"] = await owner.query(api.servicesImports.get, { companyId, importId });
   extras["servicesImports:list"] = await owner.query(api.servicesImports.list, { companyId });
   expect((extras["import:ready"] as { arrangement: { state: string } }).arrangement.state).toBe("ready");
-  const source = (title: string, priceCents: number) => ({ title, url: `https://${title.toLowerCase().replace(/[^a-z]/g, "")}.example`, geography: "Chicago", excerpt: "2 bed, 1 bath standard clean", priceCents, priceKind: "estimated" as const, unit: "per visit", comparable: true, limitation: "" });
+  const source = (title: string, priceCents: number) => ({ title, url: `https://${title.toLowerCase().replace(/[^a-z]/g, "")}.example`, geography: "Chicago", excerpt: "2 bed, 1 bath standard clean", priceCents, priceKind: "advertised_starting" as const, unit: "per visit", comparable: true, limitation: "" });
   const { briefId } = await owner.mutation(api.servicesResearch.start, { companyId, question: "What do others charge for a standard clean?", geography: "Chicago", web: false, sources: [source("Bright Home", 13000), source("Lakeside Maids", 14500), source("Tidy Oak", 15500), source("Shine Co", 17500)] });
   extras["servicesResearch:brief"] = await owner.query(api.servicesResearch.brief, { companyId, briefId });
   extras["servicesResearch:briefs"] = await owner.query(api.servicesResearch.briefs, { companyId });

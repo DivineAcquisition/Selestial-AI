@@ -53,7 +53,7 @@ export function usualJob(spec: Spec): { label: string; input: QuoteInput } {
   const samples = sampleInputs(spec);
   const sample = samples[Math.min(1, samples.length - 1)] ?? { label: `A usual ${spec.visitWord}`, input: {} };
   const level = spec.modifiers.condition.enabled ? spec.modifiers.condition.levels[0]?.id : undefined;
-  return { label: sample.label, input: { ...sample.input, ...(level ? { condition: level } : {}) } };
+  return { label: sample.label.replace(/\b\d{4,}\b/g, (digits) => Number(digits).toLocaleString("en-US")), input: { ...sample.input, ...(level ? { condition: level } : {}) } };
 }
 
 export type Keeps = { label: string; priceCents: number; keepsCents: number; percent: number; /** Less than the Owner wants to keep. */ low: boolean; /** The least that keeps it, when it is low. */ leastCents: number | null };

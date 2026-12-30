@@ -1,57 +1,49 @@
 "use client";
 
+/**
+ * Market prices: what comparable companies publish, on one line with your own price, where each was found, and what isn't clear. A
+ * question is asked in Chat's own box; a search is started there, with the person's yes to its credits. Nothing here changes a price.
+ */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { useCompany } from "@/components/app/company";
+import { Answer, FOCUS } from "@/components/app/agreements/look";
+import { HAIR } from "@/components/app/buildings/look";
+import { Box, H2, Pills, Small } from "@/components/app/clients/look";
 import { useChat } from "@/components/app/chat/chat-context";
 import { Composer, type Outgoing } from "@/components/app/chat/composer";
-import { Field, FormError, TextInput, useRun } from "@/components/app/form";
-import { ArrowLeft, ArrowRight, ChatIcon, ExternalLink, Plus, Search, Sparkles, Trash2 } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
+import { ChatIcon, ExternalLink, FilesIcon, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button-variants";
+import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { briefPath, centsFrom, SERVICES_ROOT, servicePath } from "@/lib/app/services";
-import { EmptyState } from "@/components/app/agentic";
 import { chatLink } from "@/lib/app/chat/links";
+import { InputNotice } from "@/lib/app/request-error";
+import { briefPath, SERVICES_ROOT, servicePath } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { shortCents } from "../../../../convex/lib/services/card";
 import { startingCents } from "../../../../convex/lib/services/engine";
-import { BASIS_LABELS, comparableRange } from "../../../../convex/lib/services/research";
-import { formatCents, InfoTip, Notice, SectionTitle, when } from "./shared";
-import { PriceStrip } from "./visuals";
-import { Checkbox, Select } from "@/components/ui/selection";
-import { MoneyField } from "@/components/ui/fields";
+import { comparableRange } from "../../../../convex/lib/services/research";
+import { FIG, Fold, Money, MoneyRow, SelLine, SwitchLine, Tag, TellSelestial, Win, Words } from "./look";
 
-const BASIS_TONE: Record<string, "info" | "warning" | "success" | "outline"> = { advertised_starting: "warning", estimated: "info", firm_published: "success", company_data: "success", ai_inference: "outline" };
+const HOME = { href: SERVICES_ROOT, label: "Services" };
+const LIST = { href: `${SERVICES_ROOT}/research`, label: "Market prices" };
+const shortDay = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const STATE: Record<string, string> = { queued: "About to look", running: "Looking", ready: "Done", failed: "Didn’t finish", blocked: "Couldn’t look" };
 
-const STATE_WORDS: Record<string, string> = { queued: "Waiting to start", running: "Researching", ready: "Ready", failed: "Did not finish", blocked: "Could not run" };
-
-type OwnerSource = { url: string; title: string; price: string; priceKind: "advertised_starting" | "estimated" | "firm_published"; unit: string; geography: string; excerpt: string; comparable: boolean };
-const blankSource = (): OwnerSource => ({ url: "", title: "", price: "", priceKind: "advertised_starting", unit: "per visit", geography: "", excerpt: "", comparable: true });
-
-/** Ideas to start from, using the company's own area when setup gave one. Picking one fills the box; the person still sends it. */
-function researchStarters(area: string): string[] {
+/** Ideas to start from, using the company's own area when it is known. Picking one fills the box; the person still sends it. */
+function ideas(area: string): string[] {
   const near = area && area.length <= 40 ? ` near ${area}` : " near me";
-  return [
-    `What do cleaning businesses${near} publish for a standard home clean?`,
-    "Do companies near me price deep cleans by size, or by bedrooms and bathrooms?",
-    `Is there demand for short-term rental turnovers${near}, and how are they priced?`,
-    "What do commercial cleaners publish for small office cleaning?",
-  ];
+  return [`What do others charge for a standard clean${near}?`, "How do others price deep cleans?", `Do people want rental turnovers${near}?`, "What do others charge for small offices?"];
 }
 
-const BRIEF_ORIGIN: Record<string, string> = { setup: "started by setup", chat: "started in Chat", member: "started by your team" };
-
-/**
- * Research starts as a real Chat conversation: Chat's own box, centered on the page. Sending opens the
- * conversation in Chat, which knows the business and the person for every reply and can start a research
- * brief when one is worth running. Earlier research chats and briefs are listed underneath.
- */
 export function ResearchHome() {
   const { companyId } = useCompany();
   const data = useQuery(api.servicesResearch.briefs, { companyId });
@@ -62,9 +54,13 @@ export function ResearchHome() {
   const { page } = useChat();
   const [seed, setSeed] = useState("");
   const [model, setModel] = useState<string | null>(null);
-  if (!data) return <Skeleton className="h-64 rounded-2xl" />;
-  const area = profile?.context.serviceAreas.trim() ?? "";
-
+  if (!data)
+    return (
+      <div className="grid gap-4" role="status" aria-label="Opening market prices">
+        <Skeleton className="h-10 w-72 rounded-2xl" />
+        <Skeleton className="h-64 rounded-3xl" />
+      </div>
+    );
   const start = async (outgoing: Outgoing) => {
     const result = await send({
       companyId,
@@ -78,360 +74,327 @@ export function ResearchHome() {
     });
     router.push(chatLink({ kind: "general", id: result.conversationId }));
   };
-
   return (
-    <div className="grid grid-cols-1 gap-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer back={HOME} title="What do others charge?" />
       {data.canStart ? (
-        <section aria-labelledby="research-ask" className="mx-auto flex min-h-[min(36rem,calc(100dvh-18rem))] w-full max-w-3xl flex-col items-center justify-center gap-6 py-6 text-center">
-          <span aria-hidden className="inline-flex size-12 items-center justify-center rounded-full border border-brand-500/30 bg-card shadow-[0_12px_32px_-14px_rgba(104,56,239,0.8)]">
-            <Search className="size-5 text-brand-300" />
-          </span>
-          <div className="grid gap-1.5">
-            <h2 id="research-ask" className="flex items-center justify-center gap-0.5 font-heading text-2xl tracking-tight text-strong sm:text-3xl">
-              What do you want to find out?
-              <InfoTip label="Market research">This opens a Chat conversation that already knows your business: where you work, what you sell and how your team works. Chat can start a research brief that searches public web pages (10 Selestial Credits, with your approval) and tells the conversation when it is ready. Research proposes; it never changes a price.</InfoTip>
-            </h2>
-            <p className="text-sm text-muted-foreground">Ask about prices, demand or your area. Selestial answers in Chat and can research it for you.</p>
-          </div>
-          <div className="w-full text-left">
-            <Composer working={false} stopping={false} seed={seed} autoFocus placeholder="Ask a pricing or market question…" onSend={start} onStop={async () => undefined} model={model} onModel={async (key) => setModel(key)} />
-          </div>
-          <ul aria-label="Ideas to start from" className="grid w-full gap-2 text-left sm:grid-cols-2">
-            {researchStarters(area).map((starter) => (
-              <li key={starter}>
-                <button type="button" onClick={() => setSeed(starter)} className="group flex h-full w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3 text-left text-sm text-strong hover:border-brand-500/50 hover:bg-brand-500/[0.04] focus-visible:outline-2 focus-visible:outline-brand-500">
-                  <Sparkles className="size-4 shrink-0 text-brand-300" aria-hidden />
-                  <span className="flex-1">{starter}</span>
-                  <ArrowRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
-                </button>
-              </li>
+        <Box trace label="Ask Selestial" className="grid gap-4 @2xl/main:p-7">
+          <SelLine as="h2" title="Ask, and it looks for you" />
+          <div className="flex flex-wrap gap-2">
+            {ideas(profile?.context.serviceAreas.trim() ?? "").map((idea) => (
+              <button key={idea} type="button" onClick={() => setSeed(idea)} className={cn("min-h-9 cursor-pointer rounded-full bg-brand-500/[.08] px-3.5 py-1.5 text-left text-sm font-medium text-strong pointer-coarse:min-h-11 dark:bg-brand-500/25", FOCUS)}>
+                {idea}
+              </button>
             ))}
-          </ul>
-        </section>
-      ) : (
-        <SectionTitle title="Briefs" tip="Research answers one question: a new kind of service, an unfamiliar area, or where to position. It proposes; it never changes a price.">Briefs your Owner and Managers started.</SectionTitle>
-      )}
-
-      <div className="mx-auto grid w-full max-w-3xl grid-cols-1 gap-8">
-        {chats && chats.length ? (
-          <section aria-labelledby="research-chats" className="grid grid-cols-1 gap-2">
-            <h2 id="research-chats" className="font-heading text-base tracking-tight text-strong">
-              Your research chats <span className="text-sm font-normal text-muted-foreground">· {chats.length}</span>
-            </h2>
-            <ul className="grid grid-cols-1 gap-2">
-              {chats.map((chat) => (
-                <li key={chat.id}>
-                  <Link href={chatLink({ kind: "general", id: chat.id })} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50">
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <ChatIcon aria-hidden className="size-4 shrink-0 text-brand-300" />
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium text-strong">{chat.title}</span>
-                        <span className="block text-xs text-muted-foreground">{chat.state === "working" ? "Answering now" : `Updated ${when(chat.updatedAt)}`}</span>
-                      </span>
-                    </span>
-                    <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        <section aria-labelledby="research-list" className="grid grid-cols-1 gap-2">
-          <h2 id="research-list" className="font-heading text-base tracking-tight text-strong">
-            Research briefs {data.briefs.length ? <span className="text-sm font-normal text-muted-foreground">· {data.briefs.length}</span> : null}
-          </h2>
-          {data.briefs.length === 0 ? <EmptyState title="No briefs yet" detail={data.canStart ? "Ask in the box above. When a question needs current prices from the web, Chat offers to start a brief." : "Briefs appear here once someone starts one."} /> : null}
-          <ul className="grid grid-cols-1 gap-2">
-            {data.briefs.map((b) => (
-              <li key={b.id}>
-                <Link href={briefPath(b.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50">
-                  <span className="min-w-0">
-                    <span className="block font-medium text-strong">{b.question}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {b.geography || "No area given"} · {b.mode === "web" ? "Web research" : "Your sources and records"} · {BRIEF_ORIGIN[b.origin] ?? BRIEF_ORIGIN.member} · {when(b.createdAt)}
+          </div>
+          <Composer working={false} stopping={false} seed={seed} placeholder="Ask about prices near you" onSend={start} onStop={async () => undefined} model={model} onModel={async (key) => setModel(key)} />
+          <Small>It answers in Chat. Looking on the web uses 10 credits, and it asks first. It never changes your price.</Small>
+        </Box>
+      ) : null}
+      <Box label="What it looked up">
+        <H2>What it looked up</H2>
+        {data.briefs.length ? (
+          <ul className="mt-1">
+            {data.briefs.map((brief) => (
+              <li key={brief.id} className={HAIR}>
+                <Link href={briefPath(brief.id)} className={cn("flex min-h-15 items-center gap-3 rounded-lg py-2 leading-tight", FOCUS)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold tracking-[-0.02em] text-strong">{brief.question}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {brief.geography || "No area given"}. {shortDay(brief.createdAt)}
+                      {brief.origin === "setup" ? ", from your setup" : ""}
                     </span>
                   </span>
-                  <span className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">{b.findings} findings</span>
-                    <Badge variant={b.state === "ready" ? "success" : b.state === "failed" ? "error" : "info"} size="sm">
-                      {STATE_WORDS[b.state]}
-                    </Badge>
-                  </span>
+                  <Tag on={brief.state !== "ready"}>{brief.state === "ready" ? `${brief.findings} found` : (STATE[brief.state] ?? brief.state)}</Tag>
                 </Link>
               </li>
             ))}
           </ul>
-        </section>
-      </div>
+        ) : (
+          <Small className="mt-1">Nothing yet.</Small>
+        )}
+      </Box>
+      {chats?.length ? (
+        <Fold icon={ChatIcon} title="Your chats about prices" detail={`${chats.length}`}>
+          <ul>
+            {chats.map((chat) => (
+              <li key={chat.id} className={HAIR}>
+                <Link href={chatLink({ kind: "general", id: chat.id })} className={cn("flex min-h-13 items-center gap-3 rounded-lg py-2 leading-tight", FOCUS)}>
+                  <span className="min-w-0 flex-1 truncate font-semibold tracking-[-0.02em] text-strong">{chat.title}</span>
+                  <span className="shrink-0 text-sm text-muted-foreground">{chat.state === "working" ? "Answering" : shortDay(chat.updatedAt)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ) : null}
     </div>
   );
 }
 
-function SourceRows({ sources, setSources }: { sources: OwnerSource[]; setSources: (s: OwnerSource[]) => void }) {
-  return (
-    <div className="grid grid-cols-1 gap-2">
-      {sources.map((s, i) => {
-        const set = (patch: Partial<OwnerSource>) => setSources(sources.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-        return (
-          <div key={i} className="grid grid-cols-1 gap-2 rounded-xl border border-border p-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_1fr_auto] sm:items-end">
-              <Field label="Business or page">
-                <TextInput value={s.title} onChange={(e) => set({ title: e.target.value })} placeholder="Bright Home Cleaning" />
-              </Field>
-              <Field label="Link (optional)">
-                <TextInput value={s.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://" />
-              </Field>
-              <Button size="icon-sm" variant="ghost" aria-label="Remove this source" onClick={() => setSources(sources.filter((_, j) => j !== i))}>
-                <Trash2 aria-hidden />
-              </Button>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-              <Field label="Price shown">
-                <MoneyField value={s.price} onChange={(text) => set({ price: text })} placeholder="129" />
-              </Field>
-              <Field label="Per">
-                <TextInput value={s.unit} onChange={(e) => set({ unit: e.target.value })} />
-              </Field>
-              <label className="grid grid-cols-1 gap-1.5 text-sm sm:col-span-2">
-                <span className="font-medium text-strong">What kind of price</span>
-                <Select value={s.priceKind} onValueChange={(next) => set({ priceKind: (next ?? "") as OwnerSource["priceKind"] })} options={[{ value: "advertised_starting", label: "A “from” or starting price" }, { value: "estimated", label: "An estimate or range" }, { value: "firm_published", label: "A firm price for a stated scope" }]} />
-              </label>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
-              <Field label="What it includes, in their words (optional)">
-                <TextInput value={s.excerpt} onChange={(e) => set({ excerpt: e.target.value })} maxLength={300} />
-              </Field>
-              <Field label="Where">
-                <TextInput value={s.geography} onChange={(e) => set({ geography: e.target.value })} placeholder="Austin" />
-              </Field>
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm">
-              <Checkbox checked={s.comparable} onCheckedChange={(checked) => set({ comparable: checked })} /> The scope is comparable to ours
-            </label>
-          </div>
-        );
-      })}
-      <div>
-        <Button size="sm" variant="secondary" onClick={() => setSources([...sources, blankSource()])}>
-          <Plus aria-hidden /> Add a source you found
-        </Button>
-      </div>
-    </div>
-  );
+// ── 9.15 ─────────────────────────────────────────────────────────────────────────────────────────
+
+type Brief = NonNullable<ReturnType<typeof useQuery<typeof api.servicesResearch.brief>>>;
+type Point = { key: string; name: string; cents: number };
+
+/** The prices that can be compared, from the findings behind the brief's own range: one kind of price, for one kind of job. */
+function comparable(brief: Brief): { points: Point[]; unit: string; kind: string; sameKind: boolean } | null {
+  const range = comparableRange(brief.findings);
+  if (!range) return null;
+  const points = brief.findings
+    .filter((f) => f.comparable && f.priceCents !== null && f.unit.toLowerCase() === range.unit.toLowerCase() && f.basis !== "ai_inference" && f.basis !== "company_data")
+    .map((f) => ({ key: f.id, name: brief.sources.find((s) => f.sources.includes(s.number))?.title ?? f.geography, cents: f.priceCents! }))
+    .sort((a, b) => a.cents - b.cents);
+  const kind = range.basis === "advertised_starting" ? "Prices they start from" : range.basis === "estimated" ? "Prices they publish as a guess" : "Prices they publish";
+  // Your own price is only set beside prices of the same kind: what they start from, for one visit, against what yours starts from.
+  return { points, unit: range.unit, kind, sameKind: range.basis === "advertised_starting" && /visit|clean|job|turnover/.test(range.unit.toLowerCase()) };
 }
 
-const toOwner = (s: OwnerSource) => ({ ...(s.url.trim() ? { url: s.url.trim() } : {}), title: s.title, geography: s.geography, excerpt: s.excerpt, priceCents: s.price.trim() ? centsFrom(s.price) : null, priceKind: s.price.trim() ? s.priceKind : null, unit: s.unit, comparable: s.comparable, limitation: "" });
-
-/** A brief: what was found, what is comparable, what is uncertain, options, and every finding with its kind and sources. */
 export function BriefView({ briefId }: { briefId: string }) {
   const { companyId } = useCompany();
   const brief = useQuery(api.servicesResearch.brief, { companyId, briefId: briefId as Id<"researchBriefs"> });
   const catalog = useQuery(api.services.catalog, { companyId });
   const attach = useMutation(api.servicesResearch.attachToDraft);
-  const addSource = useMutation(api.servicesResearch.addSource);
   const router = useRouter();
   const { busy, error, run } = useRun();
-  const [target, setTarget] = useState("");
-  const [adding, setAdding] = useState<OwnerSource[]>([]);
-  if (!brief) return <Skeleton className="h-96 rounded-2xl" />;
-  const serviceFor = target || brief.serviceId || "";
-  const attachTo = (findingId?: string) =>
-    void run(async () => {
-      if (!serviceFor) throw Object.assign(new Error(), { data: { message: "Choose the service to attach it to." } });
-      await attach({ companyId, briefId: brief.id, serviceId: serviceFor as Id<"services">, ...(findingId ? { findingId } : {}) });
-      router.push(servicePath(serviceFor));
-    });
-  return (
-    <div className="grid grid-cols-1 gap-5">
-      <div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Link href={`${SERVICES_ROOT}/research`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-strong">
-            <ArrowLeft aria-hidden className="size-4" /> All research
-          </Link>
-          {brief.conversationId ? (
-            <Link href={chatLink({ kind: "general", id: brief.conversationId })} className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 hover:underline">
-              <ChatIcon aria-hidden className="size-4" /> Back to the conversation
-            </Link>
-          ) : null}
-        </div>
-        <h2 className="mt-1 font-heading text-xl tracking-tight text-strong">{brief.question}</h2>
-        <p className="text-sm text-muted-foreground">
-          {brief.geography || "No area given"} · {brief.mode === "web" ? "Web research" : "Your sources and your records"} · {STATE_WORDS[brief.state]} · started {when(brief.createdAt)}
-        </p>
+  const [picked, setPicked] = useState("");
+  const [adding, setAdding] = useState(false);
+  // Which service it is about: the one it was started from, the one picked here, or the only one its question names.
+  const named = catalog?.services.filter((row) => row.live && brief?.question.toLowerCase().includes(row.name.toLowerCase())) ?? [];
+  const serviceId = picked || brief?.serviceId || (named.length === 1 ? named[0]!.id : "");
+  const view = useQuery(api.services.service, serviceId ? { companyId, serviceId: serviceId as Id<"services"> } : "skip");
+  if (!brief)
+    return (
+      <div className="grid gap-4" role="status" aria-label="Opening">
+        <Skeleton className="h-10 w-72 rounded-2xl" />
+        <Skeleton className="h-80 rounded-3xl" />
       </div>
-      {brief.blocked ? <Notice tone="warning" title="Limited brief">{brief.blocked}</Notice> : null}
-      {brief.state === "queued" || brief.state === "running" ? <Notice>Researching now. This page updates when it is done; you can leave it.</Notice> : null}
-
-      {brief.summary ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <SummaryBlock title="What was found" items={brief.summary.found} />
-          <SummaryBlock title="What is comparable" items={brief.summary.comparable} empty="Nothing was clearly comparable." />
-          <SummaryBlock title="What remains uncertain" items={brief.summary.uncertain} tone="warning" />
-          <div className="rounded-2xl border border-border bg-card p-4">
-            <h3 className="font-heading text-base tracking-tight text-strong">Options</h3>
-            {brief.summary.options.length ? (
-              <ul className="mt-2 grid gap-2 text-sm">
-                {brief.summary.options.map((o) => (
-                  <li key={o.label}>
-                    <span className="font-medium text-strong">{o.label}</span>
-                    <span className="block text-muted-foreground">{o.tradeoff}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">No options offered: there is not enough here to recommend one honestly.</p>
-            )}
-            <p className="mt-2 text-xs text-muted-foreground">Options describe tradeoffs. None is a promise about bookings or profit.</p>
-          </div>
-        </div>
-      ) : null}
-
-      {brief.canEdit ? (
-        <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3">
-          <label className="grid grid-cols-1 gap-1.5 text-sm">
-            <span className="font-medium text-strong">Apply to a draft of</span>
-            <Select value={serviceFor} onValueChange={(next) => setTarget(next ?? "")} options={[...(catalog?.services?.map((s) => ({ value: s.id, label: s.name })) ?? [])]} emptyLabel="Choose a service" placeholder="Choose a service" searchable="auto" />
-          </label>
-          <Button variant="secondary" size="sm" disabled={busy || !serviceFor} onClick={() => attachTo()}>
-            Attach the whole brief
-          </Button>
-          <p className="basis-full text-xs text-muted-foreground">Attaching adds it as evidence to the draft&apos;s review. It changes no price; you decide what to change in the builder.</p>
-        </div>
-      ) : null}
-      <FormError message={error} />
-
-      <ComparablePrices findings={brief.findings} serviceId={serviceFor} />
-
-      <section>
-        <SectionTitle title="Findings" tip="Each finding says what kind of evidence it is. A few advertised prices are not a market average, and nothing here knows a competitor's costs or margins." />
-        {brief.findings.length === 0 ? <p className="text-sm text-muted-foreground">No findings yet.</p> : null}
-        <ul className="grid grid-cols-1 gap-2">
-          {brief.findings.map((f) => (
-            <li key={f.id} className="rounded-xl border border-border bg-card p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={BASIS_TONE[f.basis]} size="sm" title={f.basisMeaning}>
-                  {f.basisLabel}
-                </Badge>
-                {f.comparable ? (
-                  <Badge variant="outline" size="sm">
-                    Comparable scope
-                  </Badge>
-                ) : null}
-                {f.sources.map((n) => (
-                  <a key={n} href={`#source-${n}`} className="rounded border border-border px-1.5 text-xs text-muted-foreground hover:text-strong">
-                    [{n}]
-                  </a>
-                ))}
-              </div>
-              <p className="mt-1.5 text-strong">{f.statement}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {[f.geography, f.scope, f.priceCents !== null ? `${formatCents(f.priceCents)} ${f.unit}` : null].filter(Boolean).join(" · ")}
-              </p>
-              <p className="text-xs text-muted-foreground">Limitation: {f.limitation}</p>
-              {brief.canEdit && serviceFor ? (
-                <Button size="xs" variant="ghost" className="mt-1" disabled={busy} onClick={() => attachTo(f.id)}>
-                  Apply to draft as evidence
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section>
-        <SectionTitle title="Sources" tip="Where each finding came from, when it was read, and what it could not show." />
-        <ol className="grid grid-cols-1 gap-2">
-          {brief.sources.map((s) => (
-            <li key={s.id} id={`source-${s.number}`} className={cn("rounded-xl border border-border bg-card p-3 text-sm scroll-mt-20")}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-strong">
-                  [{s.number}] {s.title}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {s.origin === "web" ? "Read by Selestial" : s.origin === "owner" ? "Supplied by your team" : "Your records"} · {when(s.retrievedAt)}
-                </span>
-              </div>
-              {s.url ? (
-                <a href={s.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 break-all text-xs text-brand-300 underline-offset-4 hover:underline dark:text-brand-300">
-                  {s.url} <ExternalLink aria-hidden className="size-3" />
-                </a>
-              ) : null}
-              {s.excerpt ? <blockquote className="mt-1 border-l-2 border-border pl-2 text-muted-foreground">“{s.excerpt}”</blockquote> : null}
-              <p className="mt-1 text-xs text-muted-foreground">
-                {s.geography ? `${s.geography} · ` : ""}
-                {s.priceCents !== null && s.priceKind ? `${BASIS_LABELS[s.priceKind].label}: ${formatCents(s.priceCents)} ${s.unit} · ` : ""}
-                {s.limitation}
-              </p>
-            </li>
-          ))}
-        </ol>
-        {brief.canEdit ? (
-          <div className="mt-3 grid gap-2">
-            <SourceRows sources={adding} setSources={setAdding} />
-            {adding.length ? (
-              <div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={busy || !adding.some((s) => s.title.trim())}
-                  onClick={() =>
-                    void run(async () => {
-                      for (const s of adding.filter((x) => x.title.trim())) await addSource({ companyId, briefId: brief.id, source: toOwner(s) });
-                      setAdding([]);
-                    })
-                  }
-                >
-                  Save sources
-                </Button>
-              </div>
+    );
+  const found = comparable(brief);
+  const spec = view?.live?.spec ?? null;
+  const own = spec && found?.sameKind ? startingCents(spec) : null;
+  const more = own !== null && found ? found.points.filter((point) => point.cents > own).length : 0;
+  const total = found?.points.length ?? 0;
+  const looking = brief.state === "queued" || brief.state === "running";
+  const title = looking ? "Selestial is looking." : own !== null && total ? (more === total ? "Everyone charges more than you." : more === 0 ? "You charge the most." : `${more} of ${total} charge more than you.`) : total ? `It found ${total} ${total === 1 ? "price" : "prices"}.` : brief.state === "ready" ? "Nothing to compare yet." : "It couldn’t look.";
+  const use = (findingId?: string) =>
+    void run(async () => {
+      if (!serviceId) throw new InputNotice("Pick the service first.");
+      await attach({ companyId, briefId: brief.id, serviceId: serviceId as Id<"services">, ...(findingId ? { findingId } : {}) });
+      router.push(servicePath(serviceId));
+    });
+  const unclear = brief.summary?.uncertain ?? [];
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer
+        back={LIST}
+        title={title}
+        actions={
+          brief.conversationId ? (
+            <Link href={chatLink({ kind: "general", id: brief.conversationId })} className={buttonClasses({ variant: "outline" })}>
+              <ChatIcon aria-hidden /> Open the chat
+            </Link>
+          ) : null
+        }
+      />
+      <Box trace label="Prices, side by side" className="grid gap-6 @2xl/main:p-7">
+        <SelLine title={brief.question} state={looking ? "Looking" : `Looked ${shortDay(brief.finishedAt ?? brief.createdAt)}`} tone="wait" />
+        {looking ? <Small>You can leave this page. It shows here when it’s done.</Small> : null}
+        {brief.blocked ? <p className="text-strong">{brief.blocked}</p> : null}
+        {found && total ? (
+          <>
+            <PriceLine points={found.points} own={own} />
+            <Small>
+              {found.kind}, {found.unit}
+              {own !== null && spec ? `. Yours is where ${spec.name.toLowerCase()} starts` : ""}. Not what people really paid.
+            </Small>
+          </>
+        ) : null}
+      </Box>
+      <div className="grid items-start gap-4 @4xl/main:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <Box label="Where it looked" className="grid gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <H2>Where it looked</H2>
+            {brief.canEdit ? (
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <Plus aria-hidden /> Add a price you know
+              </Button>
             ) : null}
           </div>
-        ) : null}
-      </section>
+          {brief.sources.length ? (
+            <ul>
+              {brief.sources.map((source) => (
+                <li key={source.id} id={`source-${source.number}`} className={cn("flex min-h-15 scroll-mt-20 items-center gap-3 py-2 leading-tight", HAIR)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold tracking-[-0.02em] text-strong">
+                      {source.title}
+                      {source.url ? (
+                        <a href={source.url} target="_blank" rel="noreferrer noopener" aria-label={`Open ${source.title}’s page`} className={cn("ml-1 inline-grid size-7 place-items-center rounded-full align-middle text-brand-300 hover:bg-brand-500/[.08]", FOCUS)}>
+                          <ExternalLink aria-hidden className="size-3.5" />
+                        </a>
+                      ) : null}
+                    </span>
+                    <span className="block text-sm text-muted-foreground">
+                      {source.origin === "web" ? "Their website" : source.origin === "owner" ? "Your team added it" : "Your own records"}, {shortDay(source.retrievedAt)}
+                      {source.excerpt ? `. “${source.excerpt}”` : ""}
+                    </span>
+                  </span>
+                  {source.priceCents !== null ? (
+                    <span className="text-right">
+                      <Money>{shortCents(source.priceCents)}</Money>
+                      <span className="block text-sm text-muted-foreground">{source.priceKind === "advertised_starting" ? "and up" : source.unit}</span>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Small>{looking ? "It is still looking." : "Nowhere yet."}</Small>
+          )}
+        </Box>
+        <div className="grid gap-3">
+          {unclear.length ? (
+            <Box label="What isn’t clear" className="grid gap-2">
+              <H2>What isn’t clear</H2>
+              {unclear.map((line) => (
+                <p key={line} className="text-[0.95rem] leading-snug text-strong">
+                  {line}
+                </p>
+              ))}
+            </Box>
+          ) : null}
+          {brief.summary?.options.length ? (
+            <Box label="What you could do" className="grid gap-3">
+              <H2>What you could do</H2>
+              {brief.summary.options.map((option) => (
+                <div key={option.label} className="leading-snug">
+                  <p className="font-semibold tracking-[-0.02em] text-strong">{option.label}</p>
+                  <Small>{option.tradeoff}</Small>
+                </div>
+              ))}
+            </Box>
+          ) : null}
+          {brief.canEdit && !looking ? (
+            <Box label="Keep it with a service" className="grid gap-3">
+              <H2>Keep it with a service</H2>
+              <Select value={serviceId} onValueChange={(next) => setPicked(next ?? "")} aria-label="Which service" options={(catalog?.services ?? []).filter((row) => row.status !== "archived").map((row) => ({ value: row.id, label: row.name }))} emptyLabel="Pick a service" placeholder="Pick a service" searchable="auto" />
+              <Button variant="outline" className="justify-self-start" loading={busy} disabled={!serviceId} onClick={() => use()}>
+                Keep it there
+              </Button>
+              <Small>It shows beside the next change to it. No price changes.</Small>
+              <FormError message={error} />
+            </Box>
+          ) : null}
+        </div>
+      </div>
+      {brief.findings.length ? (
+        <Fold icon={FilesIcon} title="Everything it found" detail={`${brief.findings.length}, each with where it’s from`}>
+          <ul>
+            {brief.findings.map((f) => (
+              <li key={f.id} className={cn("grid gap-1 py-3", HAIR)}>
+                <p className="leading-snug text-strong">{f.statement}</p>
+                <Small>
+                  <span title={f.basisMeaning}>{f.basisLabel}</span>
+                  {f.sources.length ? <>. From {f.sources.map((n, i) => <a key={n} href={`#source-${n}`} className="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">{i ? ", " : ""}{brief.sources.find((s) => s.number === n)?.title ?? n}</a>)}</> : null}. {f.limitation}
+                </Small>
+                {brief.canEdit && serviceId && f.id !== "range" ? (
+                  <Button variant="ghost" className="justify-self-start" disabled={busy} onClick={() => use(f.id)}>
+                    Keep this one with it
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ) : null}
+      <TellSelestial chips={["Look again", "Compare deep cleans"]} />
+      <AddPrice key={String(adding)} open={adding} briefId={brief.id} area={brief.geography} onClose={() => setAdding(false)} />
     </div>
   );
 }
 
-type Finding = NonNullable<ReturnType<typeof useQuery<typeof api.servicesResearch.brief>>>["findings"][number];
+/** Each price as a dot on one line, and yours above it. The list under it says the same, so nothing is only in the drawing. */
+function PriceLine({ points, own }: { points: readonly Point[]; own: number | null }) {
+  const all = [...points.map((point) => point.cents), ...(own !== null ? [own] : [])];
+  const low = Math.min(...all);
+  const high = Math.max(...all);
+  const pad = Math.max((high - low) * 0.18, high * 0.03, 100);
+  const at = (cents: number) => ((cents - low + pad) / (high - low + pad * 2)) * 100;
+  // A price that would sit on the last one's words is still a dot; the list below names it.
+  const said = points.reduce<number[]>((kept, point) => (at(point.cents) - (kept.at(-1) ?? -100) > 13 ? [...kept, at(point.cents)] : kept), []);
+  const says = `${own !== null ? `You start at ${shortCents(own)}. ` : ""}${points.map((point) => `${point.name} ${shortCents(point.cents)}`).join(", ")}`;
+  return (
+    <div role="img" aria-label={says} className="relative mx-1 h-24">
+      <span className="absolute top-12 right-0 left-0 h-2 rounded-full bg-brand-500/[.13] dark:bg-brand-500/30" />
+      {points.map((point) => {
+        const x = at(point.cents);
+        return (
+          <span key={point.key} className="absolute top-12 -translate-x-1/2" style={{ left: `${x}%` }}>
+            <span className="mx-auto -mt-1 block size-4 rounded-full bg-[#a48bff] ring-4 ring-white dark:ring-[#1d1a2a]" />
+            {said.includes(x) ? <span className="mt-1.5 block text-sm font-medium whitespace-nowrap text-strong tabular-nums">{shortCents(point.cents)}</span> : null}
+          </span>
+        );
+      })}
+      {own !== null ? (
+        <span className="absolute top-0 -translate-x-1/2" style={{ left: `${at(own)}%` }}>
+          <span className="block rounded-full bg-brand-500 px-3.5 py-1 text-sm font-semibold whitespace-nowrap text-white">You, {shortCents(own)}</span>
+          <span className="mx-auto block h-3.5 w-0.5 bg-brand-500" />
+          <span className={cn("mx-auto -mt-px block size-5 rounded-full bg-brand-500 ring-4 ring-white dark:ring-[#1d1a2a]", FIG)} />
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
-/**
- * The comparable prices behind the brief's typical range, drawn on one line. The company's own starting
- * price is marked only when the range is of starting prices per visit, so like is compared with like.
- */
-function ComparablePrices({ findings, serviceId }: { findings: Finding[]; serviceId: string }) {
+// ── 9.30 ─────────────────────────────────────────────────────────────────────────────────────────
+
+type Kind = "advertised_starting" | "estimated" | "firm_published";
+
+function AddPrice({ open, briefId, area, onClose }: { open: boolean; briefId: Id<"researchBriefs">; area: string; onClose: () => void }) {
   const { companyId } = useCompany();
-  const view = useQuery(api.services.service, serviceId ? { companyId, serviceId: serviceId as Id<"services"> } : "skip");
-  const range = comparableRange(findings);
-  if (!range) return null;
-  const points = findings
-    .filter((f) => f.comparable && f.priceCents !== null && f.unit.toLowerCase() === range.unit.toLowerCase() && f.basis !== "ai_inference" && f.basis !== "company_data")
-    .map((f) => ({ key: f.id, cents: f.priceCents!, label: [f.geography, f.scope].filter(Boolean).join(" · ") || f.basisLabel }));
-  const spec = view?.live?.spec ?? null;
-  const ownStart = spec ? startingCents(spec) : null;
-  const sameKind = range.basis === "advertised_starting" && /visit|clean|job|turnover/.test(range.unit.toLowerCase());
-  const kind = range.basis === "advertised_starting" ? "Advertised starting prices" : range.basis === "estimated" ? "Published estimates" : "Published prices";
+  const add = useMutation(api.servicesResearch.addSource);
+  const { busy, error, run } = useRun();
+  const [title, setTitle] = useState("");
+  const [cents, setCents] = useState<number | null>(null);
+  const [kind, setKind] = useState<Kind>("firm_published");
+  const [unit, setUnit] = useState("per visit");
+  const [url, setUrl] = useState("");
+  const [where, setWhere] = useState(area);
+  const [excerpt, setExcerpt] = useState("");
+  const [same, setSame] = useState(true);
+  const save = () =>
+    void run(async () => {
+      await add({ companyId, briefId, source: { ...(url.trim() ? { url: url.trim() } : {}), title: title.trim(), geography: where, excerpt, priceCents: cents, priceKind: cents === null ? null : kind, unit, comparable: same, limitation: "" } });
+      onClose();
+    });
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <SectionTitle title="Comparable prices" tip="What comparable businesses publish, drawn on one line. Not what customers paid, and not a market average." />
-      <PriceStrip points={points} low={range.low} high={range.high} unit={range.unit} kind={kind} mine={ownStart !== null && sameKind && spec ? { cents: ownStart, label: `Your starting price (${spec.name})` } : null} />
-    </section>
+    <Win
+      open={open}
+      onClose={onClose}
+      title="Add a price you know"
+      foot={
+        <div className="grid w-full gap-2">
+          <FormError message={error} />
+          <Button variant="primary" size="lg" loading={busy} disabled={!title.trim()} onClick={save}>
+            Add it
+          </Button>
+        </div>
+      }
+    >
+      <Words label="Who charges it?" value={title} max={200} placeholder="Bright Home" onChange={setTitle} />
+      <ul>
+        <MoneyRow label="How much?" none="0" cents={cents} onCents={setCents} />
+      </ul>
+      <Pills label="What kind of price" items={[{ id: "firm_published", label: "Set price" }, { id: "advertised_starting", label: "From" }, { id: "estimated", label: "A guess" }]} at={kind} onPick={setKind} />
+      <Words label="For what?" value={unit} max={60} placeholder="per visit" onChange={setUnit} />
+      <Words label="Where did you see it?" type="url" value={url} max={500} placeholder="https://" onChange={setUrl} />
+      <Words label="Which area?" value={where} max={200} onChange={setWhere} />
+      <Words label="What does it include?" value={excerpt} max={300} placeholder="2 bed, 1 bath, no oven" onChange={setExcerpt} />
+      <ul>
+        <SwitchLine label="It’s the same kind of clean as yours" on={same} onChange={setSame} />
+      </ul>
+      <Small>It never changes your own price.</Small>
+    </Win>
   );
 }
 
-function SummaryBlock({ title, items, empty, tone }: { title: string; items: string[]; empty?: string; tone?: "warning" }) {
-  return (
-    <div className={cn("rounded-2xl border p-4", tone === "warning" ? "border-warning/40 bg-warning/[0.06]" : "border-border bg-card")}>
-      <h3 className="font-heading text-base tracking-tight text-strong">{title}</h3>
-      {items.length ? (
-        <ul className="mt-2 grid gap-1 text-sm text-strong">
-          {items.map((item) => (
-            <li key={item}>• {item}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-2 text-sm text-muted-foreground">{empty ?? "Nothing."}</p>
-      )}
-    </div>
-  );
-}
