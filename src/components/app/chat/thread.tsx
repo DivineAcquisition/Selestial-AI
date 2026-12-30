@@ -197,7 +197,7 @@ function ApprovalCard({ step }: { step: Step }) {
           <Button variant="ghost" size="sm" loading={busy === "decline"} disabled={busy !== null} onClick={() => void answer(false)}>
             Decline
           </Button>
-          <span className="text-2xs text-muted-foreground">Checked again when you approve: if anything changed, nothing is done. Then I carry on.</span>
+          <span className="text-2xs text-muted-foreground">Checked again when you approve: if anything changed, nothing is done. Then I carry on, and that answer uses credits as any other.</span>
         </div>
       ) : null}
     </div>
