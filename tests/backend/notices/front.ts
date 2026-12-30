@@ -1,7 +1,7 @@
 /**
  * The product's real pages in a browser, over the real backend: the website as it is built and served, for customers and
  * cleaners (its own live connection included), and the office's screens as tests/journey bundles them, signed in as a person
- * of the run. Clerk's sign-in is the one thing stood in for. Every page reads the backend's clock.
+ * of the run. Clerk's sign-in is the one thing stood in for. Every browser reads the backend's clock.
  */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import type { Browser, BrowserContextOptions, Page } from "playwright";
 
 import { BACKEND_PORT, CERTS, SITE_PORT, siteEnv } from "../../booking/build";
 import { startBridge } from "../../journey/bridge";
-import { ahead, PORT, root, WORK } from "./container";
+import { ahead, PORT, root } from "./container";
 import type { Live } from "./world";
 
 const { chromium } = createRequire(path.join(process.cwd(), "package.json"))("playwright") as typeof import("playwright");
@@ -50,9 +50,7 @@ async function overTls() {
 export async function front(w: Live) {
   const closeTls = await overTls();
   if (await fetch(SITE).then(() => true, () => false)) throw new Error(`Something is already serving ${SITE}. Stop it, then run this again.`);
-  // The site's own server is on the same clock as the backend.
-  const clock = { LD_PRELOAD: path.join(WORK, "clock/lib.so"), FAKETIME_TIMESTAMP_FILE: path.join(WORK, "clock/at"), FAKETIME_CACHE_DURATION: "1", DONT_FAKE_MONOTONIC: "1" };
-  const site = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(SITE_PORT)], { cwd: root, env: { ...siteEnv(), ...clock } as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const site = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(SITE_PORT)], { cwd: root, env: siteEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
   for (const stream of [site.stdout, site.stderr]) stream.on("data", (part: Buffer) => (log += part.toString()));
   for (let i = 0; !(await fetch(`${SITE}/robots.txt`).then((answer) => answer.ok, () => false)); i += 1) {
@@ -85,7 +83,8 @@ export async function front(w: Live) {
     });
     // Anywhere else is outside this machine: refused, and reported.
     await context.route((url) => !["127.0.0.1", "localhost"].includes(url.hostname) && !/^(data|blob|about):/.test(url.protocol), (route) => {
-      problems.push(`a page asked for ${new URL(route.request().url()).hostname}`);
+      // The booking page brings Stripe's card form along. Nobody pays here, and it isn't let out.
+      if (new URL(route.request().url()).hostname !== "js.stripe.com") problems.push(`a page asked for ${new URL(route.request().url()).hostname}`);
       return route.abort();
     });
     return context.newPage();
@@ -103,7 +102,7 @@ export async function front(w: Live) {
   /** What every open page says, for a check that failed. */
   async function said() {
     const out: string[] = [];
-    for (const context of browser.contexts()) for (const one of context.pages()) out.push(`${one.url().slice(0, 90)}\n${(await one.locator("body").innerText({ timeout: 1000 }).catch(() => "?")).slice(0, 1800)}`);
+    for (const context of browser.contexts()) for (const one of context.pages()) out.push(`${one.url().slice(0, 90)}\n${(await one.locator("body").innerText({ timeout: 1000 }).catch(() => "?")).replace(/^([\s\S]{500})[\s\S]*([\s\S]{1300})$/, "$1\n…\n$2")}`);
     return out.join("\n----\n");
   }
   return {

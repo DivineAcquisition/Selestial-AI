@@ -26,7 +26,8 @@ export default defineConfig({
     hookTimeout: 5 * 60_000,
     fileParallelism: false,
     maxWorkers: 1,
-    bail: 0,
+    // Each step of the browser part begins where the one before it ended.
+    bail: process.argv.includes("screens") ? 1 : 0,
   },
   resolve: { alias: { "@": path.join(root, "src") } },
 });

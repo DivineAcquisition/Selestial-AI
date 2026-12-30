@@ -23,6 +23,7 @@ import { atSiteClock } from "./lib/commercial/facilities";
 import { salesLinkMutation, salesLinkQuery } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
 import { reviewLinkFor } from "./lib/google/reviewLink";
+import { publicName } from "./lib/messaging/identity";
 import { allow } from "./lib/rateLimit";
 import { ACTION_WORDS, actionsOf, PAY_NOT_SET, submitAction, whenWords } from "./lib/retention/actions";
 import { addEntry, areasIn, cleanAreas, moveCase, openCase, propertyName, RETENTION, SYSTEM } from "./lib/retention/cases";
@@ -62,9 +63,10 @@ async function gate(ctx: MutationCtx, access: Link, action: string): Promise<str
   return null;
 }
 
+/** Who the page says it is from: the same name as the message that led here, never the account's own. */
 async function contact(ctx: QueryCtx | MutationCtx, company: Doc<"companies">) {
   const profile = await readProfile(ctx, company._id);
-  return { name: profile.messaging.senderName ?? company.name, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null, timezone: company.timezone };
+  return { name: await publicName(ctx, company), phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null, timezone: company.timezone };
 }
 
 /** What the customer already told the company through a feedback, issue or correction link, or null when nothing yet. */

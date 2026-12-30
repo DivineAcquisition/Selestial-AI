@@ -19,8 +19,10 @@ import { HOUR, live, MINUTE, sleep, type Live } from "./world";
 const BRAND = "Cedar Lane Cleaning";
 const LEGAL = "Cedar Lane Holdings LLC";
 const SETTINGS = "/app/settings/notifications?for=customers";
-const OWNER = "nstress-front-owner";
-const MANAGER = "nstress-front-manager";
+/** Its own people and its own address each time, so that a backend left running can be used again. */
+const RUN = Date.now().toString(36);
+const OWNER = `nstress-${RUN}-owner`;
+const MANAGER = `nstress-${RUN}-manager`;
 const CREW = ["Lena", "Rosa", "Mia", "Noor", "Ivy", "June", "Kit"].map((name, i) => ({ name, phone: `+1555201${5000 + i}` }));
 /** Who books, all at once, on what. */
 const PEOPLE = [
@@ -67,7 +69,7 @@ beforeAll(async () => {
     await as.mutation(api.availability.setWeek, { companyId, cleanerId, windows: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 7 * 60, endMinute: 20 * 60 })) });
   }
   await saveRules({ as, companyId }, {
-    handle: "cedar-lane",
+    handle: `cedar-${RUN}`,
     profile: { displayName: BRAND, phone: "(617) 555-0100", email: "hello@cedar-lane.example", brandColor: "#1f5fbf", accentColor: "#1f5fbf" },
     scheduling: { mode: "capacity", noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
     paymentPolicies: [PAY_LATER],
@@ -76,7 +78,7 @@ beforeAll(async () => {
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name: "Home cleaning" });
   await w.inside("mutation", "payAfter", { companyId, experienceId, policyId: PAY_LATER.id });
   await publishForm({ as, companyId, experienceId });
-  form = `/b/cedar-lane/${(await as.query(api.bookingExperiences.get, { companyId, experienceId })).experience.slug}`;
+  form = `/b/cedar-${RUN}/${(await as.query(api.bookingExperiences.get, { companyId, experienceId })).experience.slug}`;
   for (const action of ["dispatch.request_acceptance", "dispatch.send_replacement_offer", "dispatch.run_backup_coverage"]) await as.mutation(api.permissions.set, { companyId, action, level: "execute" });
   await as.mutation(api.permissions.set, { companyId, action: "dispatch.notify_running_late", level: "propose" });
   await w.settled();
@@ -92,11 +94,15 @@ afterAll(async () => {
 });
 
 const drawer = (page: Page) => page.locator('[data-slot="sheet-popup"]');
-async function turnOn(page: Page, name: RegExp) {
+async function turnOn(page: Page, name: RegExp, rule: string) {
   await page.getByRole("button", { name }).click();
-  await drawer(page).getByRole("switch").first().click();
-  await drawer(page).getByRole("button", { name: "Save", exact: true }).click();
-  await drawer(page).getByText("Saved.").waitFor();
+  const use = drawer(page).getByRole("switch").first();
+  // Some are on as soon as automatic notices are; the others are the Owner's to choose.
+  if ((await use.getAttribute("aria-checked")) !== "true") {
+    await use.click();
+    await drawer(page).getByRole("button", { name: "Save", exact: true }).click();
+    await eventually(async () => (await w.rows(c.companyId, "noticeSettings"))[0]?.rules[rule]?.enabled, `${rule} is saved`);
+  }
   await page.keyboard.press("Escape");
   await drawer(page).waitFor({ state: "detached" });
 }
@@ -107,7 +113,7 @@ describe("one company's notices, front to end", () => {
     await page.goto(SETTINGS);
     await page.getByRole("heading", { name: "How customers see you" }).waitFor();
     expect(await page.getByRole("radio", { name: "Off" }).getAttribute("aria-checked")).toBe("true");
-    for (const name of [/^Day-before reminder/, /^On the way/, /^Running late/, /^Visit summary/]) await turnOn(page, name);
+    for (const [name, rule] of [[/^Day-before reminder/, "reminder_day_before"], [/^On the way/, "on_the_way"], [/^Running late/, "running_late"], [/^Visit finished/, "visit_summary"]] as const) await turnOn(page, name, rule);
     await page.getByRole("radio", { name: "On", exact: true }).click();
     const sure = page.getByRole("dialog").getByRole("button", { name: /^Turn (them )?on/ });
     if (await sure.waitFor({ timeout: 3000 }).then(() => true, () => false)) await sure.click();
@@ -118,7 +124,9 @@ describe("one company's notices, front to end", () => {
     await other.getByRole("button", { name: "Pause them all" }).waitFor();
     expect(await other.getByRole("radio", { name: "Off" }).isDisabled(), "only an Owner switches them").toBe(true);
     const row = (await w.rows(c.companyId, "noticeSettings"))[0]!;
-    expect([row.state, ...["reminder_day_before", "on_the_way", "running_late", "visit_summary"].map((rule) => row.rules[rule]?.enabled)]).toEqual(["on", true, true, true, true]);
+    expect(row.state).toBe("on");
+    const shown = await page.locator("main").last().innerText();
+    for (const name of ["Day-before reminder", "On the way", "Running late", "Visit finished"]) expect(shown.slice(shown.indexOf(name), shown.indexOf(name) + 60), name).not.toMatch(/\bOff\b/);
   });
 
   it("five customers book at the same moment, and each is told once, in the company's own name", async () => {
@@ -220,8 +228,11 @@ describe("one company's notices, front to end", () => {
       const hers = await f.page(PHONE);
       await hers.goto(f.path(`${linked.body} ${linked.html}`, /^\/c\/care\//));
       await hers.getByText(/private to you/).waitFor();
-      const hour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric" }).format(new Date(before + HOUR));
+      const hour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(before + HOUR));
       await eventually(async () => (await hers.locator("main").innerText()).replace(/\s/g, " ").includes(hour), `her page says ${hour}`);
+      // The page is from whoever the message was from, not from the account's own legal name.
+      expect((await hers.locator("body").innerText()).toLowerCase()).toContain(BRAND.toLowerCase());
+      expect((await hers.locator("body").innerText()).toLowerCase()).not.toContain(LEGAL.toLowerCase());
       await f.shot(hers, "live-customer-page");
     }
 
@@ -359,9 +370,9 @@ describe("one company's notices, front to end", () => {
     const names = ["Harbor and Pine Home Care", "Juniper Street Maids"];
     const phonesOf = (which: number) => Array.from({ length: 6 }, (_, n) => `+1617555${which}${10 + n}0`);
     const [paused, going] = await Promise.all(names.map(async (name, i) => {
-      const made = await w.company(`nstress-front-quiet-${i}`, name, { timezone: "America/New_York" });
+      const made = await w.company(`nstress-${RUN}-quiet-${i}`, name, { timezone: "America/New_York" });
       await w.inside("mutation", "choose", { companyId: made.companyId, state: "on", rules: { reminder_day_before: { enabled: true } } });
-      return { ...made, who: `nstress-front-quiet-${i}`, phones: phonesOf(i + 2) };
+      return { ...made, who: `nstress-${RUN}-quiet-${i}`, phones: phonesOf(i + 2) };
     }));
     await w.allow([...paused!.phones, ...going!.phones, ...CREW.map((one) => one.phone)]);
     const night = Math.ceil((at + 6 * HOUR) / (24 * HOUR)) * 24 * HOUR + 4 * HOUR; // 11 PM in New York

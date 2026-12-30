@@ -17,6 +17,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { salesLinkMutation, salesLinkQuery } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
+import { publicName } from "./lib/messaging/identity";
 import { allow } from "./lib/rateLimit";
 import { quiet } from "./lib/sales/quiet";
 import { agentStage, bump, load, setNext, setStage, SYSTEM } from "./lib/sales/agentOpportunity";
@@ -61,7 +62,7 @@ export const view = salesLinkQuery({
     const times = choosing ? await openTimes(ctx, company, quote) : [];
     return {
       state,
-      company: { name: profile.messaging.senderName ?? company.name, timezone: company.timezone, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null },
+      company: { name: await publicName(ctx, company), timezone: company.timezone, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null },
       customerName: customer?.name ?? "",
       quote: { ...quoteView(quote), tax: await quoteTax(ctx, quote) },
       booking: booking ? { status: booking.status, startsAt: booking.slot.startsAt } : null,
