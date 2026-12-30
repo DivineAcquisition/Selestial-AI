@@ -9,6 +9,8 @@ export async function checkWorkspaces({ check, base, shots }) {
     if (shots) await page.screenshot({ path: path.join(shots, name + ".png") });
   }
   const root = base + "?screen=workspace";
+  /** What Recruiter's front page keeps behind one press: making an application, conversations, controls. */
+  const more = (page) => page.getByRole("button", { name: "More for Recruiter" }).click();
   const destinations = [
     ["sales", "pipeline?open="],
     ["dispatch", "dispatch-board?open="],
@@ -64,18 +66,19 @@ export async function checkWorkspaces({ check, base, shots }) {
     async (page) => {
       page.setDefaultTimeout(8000);
       await page.goto(root);
-      await page.getByText("Two applicants are ready for review.").waitFor();
+      await page.getByText("2 are waiting on you.").waitFor();
       const composer = page.getByLabel("Message Recruiter", { exact: true });
       // The briefing has no message box of its own: it opens the one in Chat.
       assert.equal(await page.locator("main textarea").count(), 0);
-      assert.match(await page.getByRole("link", { name: /Maya Lewis/ }).getAttribute("href"), /applicants\?open=candidate0/);
+      assert.match(await page.getByRole("link", { name: /Maya/ }).getAttribute("href"), /applicants\?open=candidate0/);
       const arrow = page.locator('button[aria-controls][aria-label*="Recruiter"]').first();
       await arrow.focus();
       await page.keyboard.press("Enter");
       assert.equal(new URL(page.url()).pathname, "/app/agents/recruiter");
       await arrow.press("Space");
       await capture(page, "recruiter-brief");
-      await page.getByText("Create application", { exact: true }).click();
+      await more(page);
+      await page.getByRole("menuitem", { name: /^Create application/ }).click();
       await page.getByText("Continue selected role").click();
       await page.waitForURL("**/app/chat?to=recruiter*");
       await page.waitForFunction(() => document.querySelector("textarea")?.value.includes("Weekend cleaner"));
@@ -116,7 +119,7 @@ export async function checkWorkspaces({ check, base, shots }) {
       await page.getByRole("button", { name: "Close application" }).click();
       await composer.fill("Keep these edits");
       await page.locator("[data-chat-return]").click();
-      await page.getByText("Two applicants are ready for review.").waitFor();
+      await page.getByText("2 are waiting on you.").waitFor();
       await capture(page, "recruiter-phone");
       await page.goBack();
       await page.waitForURL("**/app/chat/agent/thread1*");
@@ -137,7 +140,10 @@ export async function checkWorkspaces({ check, base, shots }) {
       await page.goto(root);
       // The app's router follows the link in place; here a link is a plain one.
       const follow = async () => {
-        const href = await page.getByRole("link", { name: /^Conversations/ }).getAttribute("href");
+        await more(page);
+        const href = await page.getByRole("menuitem", { name: /^Conversations/ }).getAttribute("href");
+        await page.keyboard.press("Escape");
+        await page.getByRole("menu").waitFor({ state: "detached" });
         assert.match(href, /^\/app\/chat\?view=history/);
         await page.evaluate((to) => history.pushState(null, "", to), href);
       };
@@ -159,7 +165,7 @@ export async function checkWorkspaces({ check, base, shots }) {
       await page.getByRole("button", { name: "Collapse sidebar" }).click();
       await rail.waitFor();
       await page.goBack();
-      await page.getByText("Two applicants are ready for review.").waitFor();
+      await page.getByText("2 are waiting on you.").waitFor();
       // On a phone the same link opens the list over the page, and it goes away when closed.
       await page.setViewportSize({ width: 390, height: 844 });
       await follow();
