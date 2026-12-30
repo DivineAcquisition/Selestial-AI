@@ -429,11 +429,20 @@ describe("Inbox: replying in a conversation", () => {
     // A client on record who never agreed to texts.
     await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { phone: client }));
     await s.t.mutation(internal.inbound.sms, { to: s.smsNumber, from: client, body: "who is this", receivedAt: Date.now() });
+    // They last wrote three weeks ago: a text now is no longer an answer to them.
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.query("smsConversations").collect()).find((c) => c.address === client)!;
+      await ctx.db.patch(row._id, { lastInboundAt: Date.now() - 21 * 24 * 60 * 60_000 });
+    });
     const conversation = (await s.as.query(api.smsConversations.list, { companyId: s.companyId })).find((row) => row.address === client)!;
     const sent = await s.as.mutation(api.smsConversations.reply, { companyId: s.companyId, conversationId: conversation.conversationId, body: "Hi!", clientKey: "key-0000002" });
     expect(sent).toMatchObject({ status: "not_sent", problem: expect.stringMatching(/no recorded permission/) });
     await flush(s.t);
     expect(mockOutbox.filter((row) => row.to === client && row.body === "Hi!")).toHaveLength(0);
+    // They write again: answering them needs no permission on record.
+    await s.t.mutation(internal.inbound.sms, { to: s.smsNumber, from: client, body: "Hello?", receivedAt: Date.now() });
+    const answer = await s.as.mutation(api.smsConversations.reply, { companyId: s.companyId, conversationId: conversation.conversationId, body: "Hi, it's us!", clientKey: "key-0000003" });
+    expect(answer.problem ?? "").not.toMatch(/no recorded permission/);
   });
 });
 

@@ -48,6 +48,10 @@ import { admitFile, fileUrl as servableUrl } from "./lib/files/intake";
 export const LIMITS = { files: 12, bytes: 5 * 1024 * 1024, rowsPerFile: 2000, rows: 5000, batch: 40, leaseMs: 2 * 60 * 1000, attempts: 3 } as const;
 const STALE = "This migration changed in another tab or by someone else. Your view has been refreshed.";
 const NEEDS_CHOICE = new Set(["duplicate", "review"]);
+/** Raised when the check settles rows differently, so an open migration checked under older rules is checked again. 2: certain duplicates are settled. */
+const CHECK_RULES = 2;
+/** Whether a row still waits for a person: no choice of theirs, and nothing the check could settle. */
+const waits = (row: Pick<Doc<"migrationRows">, "state" | "decision" | "auto">) => NEEDS_CHOICE.has(row.state) && (row.decision ? row.decision.choice === "review" : !row.auto);
 
 /** In a support session: which staff member, so their changes are attributed to them. The company sees "Selestial Support". */
 function staffOf(ctx: { support: MemberAccess["support"] }) {
@@ -187,6 +191,8 @@ export const view = managerQuery({
         dirty: migration.dirty,
         checking: Boolean(migration.checking),
         checkedAt: migration.checkedAt ?? null,
+        /** Checked before the current rules: the review asks for a fresh check when it opens. */
+        outdated: migration.checkedAt !== undefined && migration.checkRules !== CHECK_RULES,
         // The company sees "Selestial Support"; which staff member helped is kept in the record and the session log.
         assisted: (migration.assistedBy ?? []).map((a) => ({ since: a.since })),
         revision: migration.revision,
@@ -585,6 +591,7 @@ const rowOutValidator = v.object({
   problems: v.array(v.string()),
   notes: v.array(v.string()),
   matches: v.array(v.object({ table: v.string(), id: v.string(), name: v.string(), why: v.string() })),
+  auto: v.optional(v.object({ choice: literals(["group", "keep_existing", "skip"] as const), targetId: v.optional(v.string()) })),
   parent: v.optional(v.object({ rowId: v.optional(v.string()), customerId: v.optional(v.string()), propertyRowId: v.optional(v.string()), propertyId: v.optional(v.string()), planRowId: v.optional(v.string()), planDate: v.optional(v.string()) })),
   category: v.optional(v.object({ value: categoryValidator, because: v.string(), confirmed: v.boolean() })),
   groupKey: v.optional(v.string()),
@@ -614,7 +621,7 @@ export const check = internalAction({
     const result = analyze({ rows, existing, context: { today: existing.today, dateOrder: migration.dateOrder, serviceMap: migration.serviceMap, groups: migration.groups } });
     const stamps = new Map(rows.map((row) => [row.id, row.stamp]));
     // The source id is kept on the row from its mapping; the check sends back only what it decides.
-    const outs = result.rows.map((row) => ({ state: row.state, problems: row.problems, notes: row.notes, matches: row.matches, parsed: row.parsed, ...(row.parent ? { parent: row.parent } : {}), ...(row.category ? { category: row.category } : {}), ...(row.groupKey ? { groupKey: row.groupKey } : {}), id: row.id as Id<"migrationRows">, stamp: stamps.get(row.id)! }));
+    const outs = result.rows.map((row) => ({ state: row.state, problems: row.problems, notes: row.notes, matches: row.matches, parsed: row.parsed, ...(row.auto ? { auto: row.auto } : {}), ...(row.parent ? { parent: row.parent } : {}), ...(row.category ? { category: row.category } : {}), ...(row.groupKey ? { groupKey: row.groupKey } : {}), id: row.id as Id<"migrationRows">, stamp: stamps.get(row.id)! }));
     for (let at = 0; at < outs.length; at += 200) {
       const ok = await ctx.runMutation(internal.migration.applyCheck, { migrationId: args.migrationId, token: args.token, rows: outs.slice(at, at + 200) });
       if (!ok) return null;
@@ -622,13 +629,15 @@ export const check = internalAction({
     // Counts for the screens, by kind and state.
     const summary: Record<string, Record<string, number>> = {};
     const states = new Map(result.rows.map((row) => [row.id, row.state]));
+    const auto = new Set(result.rows.filter((row) => row.auto).map((row) => row.id));
     for (const row of rows) {
-      const bucket = (summary[row.kind] ??= { total: 0, ready: 0, update: 0, duplicate: 0, skip: 0, error: 0, review: 0, held: 0, awaiting: 0, written: 0, questions: 0 });
+      const bucket = (summary[row.kind] ??= { total: 0, ready: 0, update: 0, duplicate: 0, skip: 0, error: 0, review: 0, held: 0, awaiting: 0, settled: 0, written: 0, questions: 0 });
       if (row.asked) bucket.questions += 1;
       const state = states.get(row.id)!;
       bucket.total += 1;
       bucket[state] += 1;
-      if (NEEDS_CHOICE.has(state) && !row.decided) bucket.awaiting += 1;
+      if (auto.has(row.id)) bucket.settled += 1;
+      else if (NEEDS_CHOICE.has(state) && !row.decided) bucket.awaiting += 1;
       if (row.result) bucket.written += 1;
     }
     const serviceNames = result.serviceNames.map((s) => ({ name: s.name.slice(0, 120), rows: s.rows, suggested: (existing.services.find((x) => x.name.trim().toLowerCase() === s.name.trim().toLowerCase())?.id ?? null) as Id<"services"> | null })).slice(0, 100);
@@ -661,7 +670,7 @@ export const applyCheck = internalMutation({
             ...(out.parent.planDate ? { planDate: out.parent.planDate } : {}),
           }
         : undefined;
-      await ctx.db.patch(row._id, { state: out.state, problems: out.problems.slice(0, 12), notes: out.notes.slice(0, 12), matches: out.matches.slice(0, 6), parent, category: out.category, groupKey: out.groupKey, parsed: out.parsed, stamp: out.stamp });
+      await ctx.db.patch(row._id, { state: out.state, problems: out.problems.slice(0, 12), notes: out.notes.slice(0, 12), matches: out.matches.slice(0, 6), auto: out.auto, parent, category: out.category, groupKey: out.groupKey, parsed: out.parsed, stamp: out.stamp });
     }
     if (changed) {
       // A row changed under this check: a fresh check replaces it, and this one writes no more.
@@ -676,7 +685,7 @@ export const finishCheck = internalMutation({
   args: {
     migrationId: v.id("migrations"),
     token: v.string(),
-    groups: v.array(v.object({ key: v.string(), name: v.string(), properties: v.number() })),
+    groups: v.array(v.object({ key: v.string(), name: v.string(), properties: v.number(), auto: v.boolean() })),
     serviceNames: v.array(v.object({ name: v.string(), rows: v.number(), suggested: v.union(v.id("services"), v.null()) })),
     dateInfo: v.object({ inferred: v.union(v.literal("mdy"), v.literal("dmy"), v.null()), proof: v.union(v.string(), v.null()), ambiguous: v.number() }),
     notes: v.array(v.object({ key: v.string(), step: v.union(v.literal("organize"), v.literal("review")), words: v.string(), tone: v.union(v.literal("info"), v.literal("attention"), v.literal("done")) })),
@@ -691,7 +700,7 @@ export const finishCheck = internalMutation({
     // The check's notes replace its earlier ones; notes from elsewhere (import, release) stay.
     const keep = migration.notes.filter((n) => n.step !== "organize" && n.step !== "review");
     const notes = [...keep, ...args.notes.map((n) => ({ ...n, at: now }))].slice(-40);
-    await ctx.db.patch(migration._id, { groups, serviceNames: args.serviceNames, dateInfo: args.dateInfo, notes, summary: args.summary, checkedAt: now, checking: undefined, dirty: false });
+    await ctx.db.patch(migration._id, { groups, serviceNames: args.serviceNames, dateInfo: args.dateInfo, notes, summary: args.summary, checkedAt: now, checkRules: CHECK_RULES, checking: undefined, dirty: false });
     return null;
   },
 });
@@ -732,7 +741,7 @@ export const mapService = managerMutation({
   },
 });
 
-/** Accepts or rejects one commercial-account grouping Selestial suggested. */
+/** Groups one business's rows as one commercial account, or keeps them separate. The owner's answer replaces the automatic one. */
 export const decideGroup = managerMutation({
   fullPlan: true,
   support: { capability: "records.edit", summary: "decided a commercial-account grouping in the migration" },
@@ -908,6 +917,7 @@ function rowView(row: Doc<"migrationRows">) {
     problems: row.problems,
     notes: row.notes,
     matches: row.matches,
+    auto: row.auto && !row.decision ? row.auto : null,
     parent: row.parent ?? null,
     category: row.category ?? null,
     groupKey: row.groupKey ?? null,
@@ -933,7 +943,7 @@ export const rows = managerQuery({
     const picked = all.filter((row) => {
       const ok =
         args.filter === "all" ||
-        (args.filter === "attention" && (row.state === "error" || (NEEDS_CHOICE.has(row.state) && (!row.decision || row.decision.choice === "review")))) ||
+        (args.filter === "attention" && (row.state === "error" || waits(row))) ||
         (args.filter === "failed" && row.result?.outcome === "failed") ||
         (args.filter === "questions" && Boolean(row.question) && !row.result) ||
         row.state === args.filter;
@@ -1150,7 +1160,7 @@ export const report = managerQuery({
           else if (row.result.table && row.result.id && recent.length < 60 && row.result.outcome !== "skipped") recent.push({ kind, table: row.result.table, id: row.result.id, name });
         } else {
           tally.awaiting += 1;
-          const reason = row.state === "held" ? "Selestial doesn't import this kind of record yet." : row.state === "error" ? row.problems.join(" ") : NEEDS_CHOICE.has(row.state) ? "Waiting for your choice." : "Not imported yet.";
+          const reason = row.state === "held" ? "Selestial doesn't import this kind of record yet." : row.state === "error" ? row.problems.join(" ") : waits(row) ? "Waiting for your choice." : "Not imported yet.";
           problems.push({ kind, file: fileName.get(row.fileId) ?? "", row: row.index + 2, name, outcome: row.state === "held" ? "Not transferred" : row.state === "error" ? "Needs correction" : "Awaiting review", reason });
         }
       }

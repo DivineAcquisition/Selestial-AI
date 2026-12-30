@@ -3,8 +3,11 @@
  * already has in Selestial. Pure: the caller loads the rows and records, and writes back what this returns.
  *
  * The rules, in short:
- *  - Nothing is merged on a shared name, email, phone or address alone. A match is shown with its reason
- *    and waits for the owner's choice.
+ *  - A repeat that is certain is settled without a click (`auto`): the same person twice (one name, and the same email
+ *    or phone), one business's sites, one customer's address given twice, the same line twice. The owner can still
+ *    choose otherwise, and their choice wins.
+ *  - Nothing is merged on a shared name, email, phone or address alone. That match is shown with its reason and waits
+ *    for the owner's choice.
  *  - A property, recurring service or booking is linked to a customer only when exactly one customer fits.
  *    When several could, it waits for the owner, listing them.
  *  - Ambiguous dates are not guessed: they're read in the order the files prove, or the owner chooses.
@@ -28,6 +31,7 @@ import {
   emailKey,
   firstEmail,
   firstPhone,
+  isPlaceholderCompany,
   nameKey,
   parseCents,
   parseDay,
@@ -82,6 +86,12 @@ export type Context = {
   groups: { key: string; accepted: boolean | null }[];
 };
 
+/**
+ * What the check settled about a certain repeat, unless the owner chooses otherwise. "group": it joins the record it
+ * repeats, bringing only what that record doesn't have. "keep_existing": it is that Selestial record, which stays as it is.
+ * "skip": the same line again, left out.
+ */
+export type Auto = { choice: "group" | "keep_existing" | "skip"; targetId?: string };
 export type Match = { table: string; id: string; name: string; why: string };
 export type RowOut = {
   id: string;
@@ -89,6 +99,7 @@ export type RowOut = {
   problems: string[];
   notes: string[];
   matches: Match[];
+  auto?: Auto;
   parent?: { rowId?: string; customerId?: string; propertyRowId?: string; propertyId?: string; planRowId?: string; planDate?: string };
   category?: { value: Category; because: string; confirmed: boolean };
   groupKey?: string;
@@ -98,7 +109,8 @@ export type RowOut = {
 
 export type Analysis = {
   rows: RowOut[];
-  groups: { key: string; name: string; properties: number }[];
+  /** `auto`: grouped without asking, because every row gives the same business and no contact details of its own. */
+  groups: { key: string; name: string; properties: number; auto: boolean }[];
   /** Service names in the files, with how many rows use each. */
   serviceNames: { name: string; rows: number }[];
   dateOrder: { order: DateOrder | null; proof: string | null; ambiguous: number };
@@ -148,6 +160,21 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
   for (const row of rows) out.set(row.id, { id: row.id, state: "ready", problems: [], notes: [], matches: [], parsed: {}, ...(row.values.externalId ? { sourceId: row.values.externalId } : {}) });
   const get = (id: string) => out.get(id)!;
   const fail = (id: string, problem: string) => get(id).problems.push(problem);
+  /** Whether a row already read will become (or be matched to) a record, so another row can be settled onto it. */
+  const settled = (row: RowIn) => {
+    const result = get(row.id);
+    if (row.resultId) return true;
+    if (result.problems.length || result.state === "skip" || result.state === "held") return false;
+    if (row.decision) return row.decision.choice !== "skip" && row.decision.choice !== "review";
+    return result.state === "ready" || result.state === "update" || Boolean(result.auto && result.auto.choice !== "skip");
+  };
+  /** Settles a certain repeat. A person's own choice is never replaced. */
+  const settle = (row: RowIn, auto: Auto) => {
+    if (!row.decision) get(row.id).auto = auto;
+  };
+  /** The same line twice: every value given is the same. */
+  const lineOf = (row: RowIn) => JSON.stringify(Object.entries(row.values).map(([key, value]) => [key, value.trim().toLowerCase()]).filter(([, value]) => value).sort());
+  const repeats = (row: RowIn, earlier: RowIn) => lineOf(row) === lineOf(earlier) && settled(earlier);
 
   // ── Dates: how ambiguous ones are read, decided only by proof or by the owner ──
   const dateValues = [...recurring.flatMap((r) => [r.values.nextVisit, r.values.endDate]), ...bookings.map((b) => b.values.date)].filter((v): v is string => Boolean(v));
@@ -184,7 +211,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
   const groupRows = new Map<string, RowIn[]>();
   for (const row of customers) {
     const key = businessKey(row);
-    if (!key) continue;
+    if (!key || isPlaceholderCompany(key)) continue;
     groupRows.set(key, [...(groupRows.get(key) ?? []), row]);
   }
   const groups: Analysis["groups"] = [];
@@ -192,14 +219,28 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
   for (const [key, members] of groupRows) {
     const addresses = new Set(members.map((row) => addressKey(row.values)).filter(Boolean));
     if (members.length < 2 || addresses.size < 2) continue;
-    groups.push({ key, name: members[0].values.company || customerNameOf(members[0].values), properties: addresses.size });
+    // Grouping keeps the first row's contact. A site with a different email and phone may be another owner's, so it is asked about.
+    const contact = (row: RowIn) => ({ email: emailKey(firstEmail(row.values.email)), phone: phoneKey(firstPhone(row.values.phone)) });
+    const lead = contact(members[0]);
+    const auto = members.slice(1).every((row) => {
+      const own = contact(row);
+      return (!own.email && !own.phone) || Boolean(own.email && own.email === lead.email) || Boolean(own.phone && own.phone === lead.phone);
+    });
+    groups.push({ key, name: members[0].values.company || customerNameOf(members[0].values), properties: addresses.size, auto });
     groupLeader.set(key, members[0]);
   }
   const groupOf = (row: RowIn) => {
     const key = businessKey(row);
     return key && groupLeader.has(key) ? key : null;
   };
-  const accepted = (key: string) => context.groups.find((group) => group.key === key)?.accepted ?? null;
+  /** The owner's answer; without one, a certain group is one account as soon as its first row is settled. */
+  const accepted = (key: string) => {
+    const answer = context.groups.find((group) => group.key === key)?.accepted ?? null;
+    if (answer !== null) return answer;
+    return groups.find((group) => group.key === key)?.auto && settled(groupLeader.get(key)!) ? true : null;
+  };
+  /** A customer row that repeats an earlier one, and the row it joins. */
+  const twinOf = new Map<string, string>();
 
   // Which customer rows have a recurring service, for the residential one-time / recurring split.
   const recurringFor = new Set<string>();
@@ -223,10 +264,10 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
         const decided = accepted(group);
         if (decided === true) {
           result.parent = { rowId: leader.id };
-          result.notes.push(`Added as another property of ${customerNameOf(leader.values)}, a commercial account you grouped.`);
+          result.notes.push(`Added as another property of ${customerNameOf(leader.values)}, one commercial account.`);
         } else if (decided === null) {
           result.state = "review";
-          result.notes.push(`This file includes several properties for ${customerNameOf(leader.values)}. I've grouped them under one commercial account for your review.`);
+          result.notes.push(groups.find((g) => g.key === group)?.auto ? `It joins ${customerNameOf(leader.values)} once row ${leader.index + 2} is settled: they are sites of one commercial account.` : `This file includes several properties for ${customerNameOf(leader.values)}, with different contact details. Choose whether they are one commercial account.`);
         }
       }
     }
@@ -245,9 +286,20 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (earlier && nameKey(name) && !group) {
       result.state = "duplicate";
       result.matches.push({ table: "row", id: earlier.id, name: customerNameOf(earlier.values), why: `Same name and contact details as row ${earlier.index + 2} of your file` });
+      // One name alone can be two people. With the same email or phone, or the same address, it is one.
+      const known = Boolean(email || phone) || Boolean(addressKey(row.values) && addressKey(row.values) === addressKey(earlier.values));
+      if (known && !row.decision && settled(earlier)) {
+        settle(row, { choice: "group" });
+        result.parent = { rowId: earlier.id };
+        // Known by its address too when it is written, so a second address isn't taken for the first row again.
+        result.groupKey = `same:${earlier.id}`;
+        twinOf.set(row.id, earlier.id);
+      }
     } else seenInFile.set(fileKey, row);
 
     const found = new Map<string, Match>();
+    const named = new Set<string>();
+    const reached = new Set<string>();
     const note = (id: string, why: string) => {
       const prev = found.get(id);
       found.set(id, { table: "customers", id, name: existingName.get(id) ?? "A customer", why: prev ? `${prev.why} and ${why.toLowerCase()}` : why });
@@ -256,8 +308,11 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
       if (email && emailKey(customer.email) === email) note(customer.id, "Same email");
       if (phone.length >= 10 && phoneKey(customer.phone) === phone) note(customer.id, "Same phone");
       if (nameKey(name).length >= 3 && nameKey(customer.name) === nameKey(name)) note(customer.id, "Same name");
+      if ((email && emailKey(customer.email) === email) || (phone.length >= 10 && phoneKey(customer.phone) === phone)) reached.add(customer.id);
+      if (nameKey(name).length >= 3 && nameKey(customer.name) === nameKey(name)) named.add(customer.id);
     }
     for (const contact of existing.contacts) {
+      if ((email && emailKey(contact.email) === email) || (phone.length >= 10 && phoneKey(contact.phone) === phone)) reached.add(contact.customerId);
       if (email && emailKey(contact.email) === email && !found.has(contact.customerId)) note(contact.customerId, "Same email as one of their contacts");
       if (phone.length >= 10 && phoneKey(contact.phone) === phone && !found.has(contact.customerId)) note(contact.customerId, "Same phone as one of their contacts");
     }
@@ -266,6 +321,15 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (found.size) {
       result.matches.push(...[...found.values()].slice(0, 4));
       if (result.state === "ready") result.state = "duplicate";
+      // The same name with the same email or phone is the same customer. At an address Selestial doesn't have, a person
+      // says whether they moved or have a second one.
+      const same = [...named].filter((id) => reached.has(id));
+      const placed = !addressComplete(row.values) || existing.properties.some((property) => property.customerId === same[0] && addressKey({ line1: property.line1, line2: property.line2 ?? "", postalCode: property.postalCode }) === key);
+      if (same.length === 1 && placed && !result.auto) {
+        settle(row, { choice: "keep_existing", targetId: same[0] });
+        // The record it was settled onto stays among the matches shown.
+        if (!result.matches.some((match) => match.id === same[0])) result.matches.push(found.get(same[0])!);
+      }
       const onlyShared = [...found.values()].every((match) => !/name/i.test(match.why));
       if (onlyShared) result.notes.push("A shared email, phone or address can be a household member or a separate business. Choose whether this is the same customer.");
     }
@@ -274,6 +338,8 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
   // ── Finding the customer and property a row belongs to ──
   type CustomerRef = { rowId?: string; customerId?: string; label: string };
   const leaderOf = (rowId: string): string => {
+    const twin = twinOf.get(rowId);
+    if (twin) return leaderOf(twin);
     const row = customerRowOf.get(rowId);
     const group = row ? groupOf(row) : null;
     return group && accepted(group) === true ? groupLeader.get(group)!.id : rowId;
@@ -284,7 +350,9 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
       const fromFile = customers.find((c) => c.values.externalId?.trim() === ref);
       if (fromFile) return { ref: { rowId: leaderOf(fromFile.id), label: customerNameOf(fromFile.values) } };
       const prior = linkFor("customers", ref);
-      if (prior) return { ref: { customerId: prior.recordId, label: existingName.get(prior.recordId) ?? ref } };
+      // A site brought in as an address of a grouped account stands for that account.
+      const priorId = prior?.table === "properties" ? existing.properties.find((property) => property.id === prior.recordId)?.customerId : prior?.recordId;
+      if (priorId) return { ref: { customerId: priorId, label: existingName.get(priorId) ?? ref } };
       if (!row.values.customerName) return { problem: `No customer with ID ${ref} is in your files or was imported before.` };
     }
     const wanted = nameKey(row.values.customerName);
@@ -303,7 +371,9 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
   const recordOf = (ref: CustomerRef): string | undefined => {
     if (ref.customerId) return ref.customerId;
     const row = ref.rowId ? customerRowOf.get(ref.rowId) : undefined;
-    return row?.resultId ?? (row?.decision?.choice === "keep_existing" ? row.decision.targetId : undefined);
+    if (!row) return undefined;
+    const auto = get(row.id).auto;
+    return row.resultId ?? (row.decision?.choice === "keep_existing" ? row.decision.targetId : auto?.choice === "keep_existing" ? auto.targetId : undefined);
   };
 
   type PropertyRef = { propertyRowId?: string; propertyId?: string; viaCustomerRow?: boolean; label: string };
@@ -376,17 +446,21 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (earlier) {
       result.state = "duplicate";
       result.matches.push({ table: "row", id: earlier.id, name: earlier.values.line1, why: `Same address as row ${earlier.index + 2}` });
+      const theirs = get(earlier.id).parent;
+      if (result.parent && theirs && theirs.rowId === result.parent.rowId && theirs.customerId === result.parent.customerId && settled(earlier)) settle(row, { choice: "group" });
     } else seenAddress.set(key, row);
     // A customer row with this address already makes this property.
     const inline = customers.find((c) => addressKey(c.values) === key && (result.parent?.rowId ? leaderOf(c.id) === result.parent.rowId : false));
     if (inline && result.state === "ready") {
       result.state = "duplicate";
       result.matches.push({ table: "row", id: inline.id, name: inline.values.line1, why: "The customer file already has this address for the same customer" });
+      settle(row, { choice: "group" });
     }
     for (const property of existing.properties) {
       if (addressKey({ line1: property.line1, line2: property.line2 ?? "", postalCode: property.postalCode }) !== key) continue;
       if (result.state === "ready") result.state = "duplicate";
       result.matches.push({ table: "properties", id: property.id, name: property.label || property.line1, why: `Same address as ${existingName.get(property.customerId) ?? "a customer"}'s property` });
+      if (result.parent && recordOf(result.parent.rowId ? { rowId: result.parent.rowId, label: "" } : { customerId: result.parent.customerId, label: "" }) === property.customerId && !result.auto) settle(row, { choice: "group" });
     }
   }
 
@@ -539,6 +613,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
           if (twin) {
             result.state = "duplicate";
             result.matches.push({ table: "row", id: twin.id, name: twin.values.service ?? "Recurring service", why: `The same service at the same property as row ${twin.index + 2}` });
+            if (repeats(row, twin)) settle(row, { choice: "skip" });
           } else seenSeries.set(`${placeKey}|${serviceId}`, row);
           const knownCustomer = recordOf(place.customer);
           if (knownCustomer && (existing.quick ?? []).some((q) => q.kind === "recurring" && q.customerId === knownCustomer)) {
@@ -617,6 +692,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (twin) {
       result.state = "duplicate";
       result.matches.push({ table: "row", id: twin.id, name: twin.values.service ?? "Visit", why: `The same property, day and time as row ${twin.index + 2}` });
+      if (repeats(row, twin)) settle(row, { choice: "skip" });
     } else seenVisit.set(visitKey, row);
     if (place.property.propertyId) {
       const booked = existing.jobs.find((job) => job.propertyId === place.property.propertyId && job.day === day);
@@ -695,13 +771,17 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (earlier && nameKey(name)) {
       result.state = "duplicate";
       result.matches.push({ table: "row", id: earlier.id, name: customerNameOf(earlier.values), why: `Same person as row ${earlier.index + 2}` });
+      if ((email || phone) && settled(earlier)) settle(row, { choice: "skip" });
     } else seenPerson.set(key, row);
+    const onTeam: string[] = [];
     for (const person of existing.cleaners ?? []) {
+      if (nameKey(name) && nameKey(person.name) === nameKey(name) && ((email && emailKey(person.email) === email) || (phone.length >= 10 && phoneKey(person.phone) === phone))) onTeam.push(person.id);
       const why = email && emailKey(person.email) === email ? "Same email" : phone.length >= 10 && phoneKey(person.phone) === phone ? "Same phone" : nameKey(person.name) === nameKey(name) ? "Same name" : null;
       if (!why) continue;
       if (result.state === "ready") result.state = "duplicate";
       result.matches.push({ table: "cleaners", id: person.id, name: person.name, why: `${why} as someone already on your team` });
     }
+    if (onTeam.length === 1 && !result.auto) settle(row, { choice: "keep_existing", targetId: onTeam[0] });
   }
 
   // ── Service history: read-only, never a job ──
@@ -740,6 +820,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (twin) {
       result.state = "duplicate";
       result.matches.push({ table: "row", id: twin.id, name: twin.values.service ?? "Visit", why: `The same visit as row ${twin.index + 2}` });
+      if (repeats(row, twin)) settle(row, { choice: "skip" });
     } else seenVisitBefore.set(key, row);
     if (customer.ref.customerId && (existing.history ?? []).some((h) => h.customerId === customer.ref.customerId && h.day === day && (!row.values.externalId || h.externalId === row.values.externalId))) {
       if (result.state === "ready") result.state = "duplicate";
@@ -780,6 +861,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (twin) {
       result.state = "duplicate";
       result.matches.push({ table: "row", id: twin.id, name: twin.values.externalId ?? "Invoice", why: `The same invoice number as row ${twin.index + 2}` });
+      if (repeats(row, twin)) settle(row, { choice: "skip" });
     } else if (ref) seenInvoice.set(`${owner}|${ref}`, row);
     if (customer.ref.customerId && ref && (existing.balances ?? []).some((b) => b.customerId === customer.ref.customerId && b.reference.trim().toLowerCase() === ref)) {
       if (result.state === "ready") result.state = "duplicate";
@@ -816,6 +898,8 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (result.state === "held" || result.state === "skip") continue;
     if (result.problems.length) result.state = "error";
     if (row.decision?.choice === "skip") result.state = "skip";
+    // Only a duplicate is settled: a row with something to fix still waits for the fix.
+    if (result.state !== "duplicate") delete result.auto;
   }
 
   // ── Notes for the assistant panel ──
@@ -823,11 +907,18 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
   const count = (state: RowOut["state"]) => [...out.values()].filter((r) => r.state === state).length;
   if (order && !context.dateOrder && inferred.proof) notes.push({ key: "dates", step: "organize", words: `Dates are read as ${order === "mdy" ? "month/day" : "day/month"}/year, because "${inferred.proof}" can only be read that way.`, tone: "info" });
   if (!order && inferred.ambiguous) notes.push({ key: "dates", step: "organize", words: `${plural(inferred.ambiguous, "date")} like 03/04/2027 could be read two ways. Choose how your files write dates.`, tone: "attention" });
-  for (const group of groups) if (accepted(group.key) === null) notes.push({ key: `group:${group.key}`, step: "review", words: `This file includes ${group.properties} properties for ${group.name}. I've grouped them under one commercial account for your review.`, tone: "attention" });
+  for (const group of groups) {
+    const answer = context.groups.find((g) => g.key === group.key)?.accepted ?? null;
+    if (answer !== null) continue;
+    if (group.auto) notes.push({ key: `group:${group.key}`, step: "review", words: `${group.name} has ${group.properties} properties in this file. I grouped them under one commercial account. Choose Keep separate if they aren't.`, tone: "done" });
+    else notes.push({ key: `group:${group.key}`, step: "review", words: `This file includes ${group.properties} properties for ${group.name}, with different contact details. Say whether they are one commercial account.`, tone: "attention" });
+  }
   const unmatched = [...serviceCounts.values()].filter((s) => serviceFor(s.name) === undefined);
   if (unmatched.length) notes.push({ key: "services", step: "organize", words: `${plural(unmatched.length, "service name")} in your files ${unmatched.length === 1 ? "needs" : "need"} matching to your Selestial services: ${unmatched.slice(0, 3).map((s) => `"${s.name}"`).join(", ")}${unmatched.length > 3 ? "…" : ""}.`, tone: "attention" });
-  const dups = count("duplicate");
-  if (dups) notes.push({ key: "duplicates", step: "review", words: `${plural(dups, "record")} may already exist. Nothing is merged until you choose.`, tone: "attention" });
+  const auto = [...out.values()].filter((r) => r.auto).length;
+  if (auto) notes.push({ key: "settled", step: "review", words: `${plural(auto, "duplicate")} matched for you: the same record given twice, or already in Selestial. Nothing in Selestial is overwritten. Open any of them to choose otherwise.`, tone: "done" });
+  const unsure = rows.filter((row) => get(row.id).state === "duplicate" && !get(row.id).auto && (!row.decision || row.decision.choice === "review")).length;
+  if (unsure) notes.push({ key: "duplicates", step: "review", words: `${plural(unsure, "record")} may already exist, but ${unsure === 1 ? "it isn't" : "they aren't"} certain matches. ${unsure === 1 ? "It waits" : "They wait"} for your choice.`, tone: "attention" });
   const errors = count("error");
   if (errors) notes.push({ key: "errors", step: "review", words: `${plural(errors, "record")} ${errors === 1 ? "has" : "have"} missing or unreadable information. Fix them here, or skip them.`, tone: "attention" });
   const linked = bookings.filter((row) => get(row.id).parent?.planRowId).length;
