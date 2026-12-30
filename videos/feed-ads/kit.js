@@ -23,7 +23,7 @@ const rect = (r, rad = 48) => ({ l: r[0], t: r[1], w: r[2], h: r[3], rad });
 set(panel, rect(L.full, 0)); const panelTo = (t, r, d = 1.0, rad = r === L.full ? 0 : 48) => to(panel, t, d, rect(r, rad), "glide");
 const ctx = cl.getContext("2d"), NP = 260, sampler = document.createElementNS("http://www.w3.org/2000/svg", "path");
 const pathOf = (d) => { sampler.setAttribute("d", d); const n = sampler.getTotalLength(); return Array.from({ length: NP }, (_, i) => { const p = sampler.getPointAtLength((n * i) / (NP - 1)); return [p.x, p.y]; }); };
-const RIB = []; let ribbonFrom = null; // [{t, dur, pts, gap, draw}] morphs from the one before it
+const RIB = []; // [{t, dur, pts, gap, draw}] morphs from the one before it
 const ribbon = (t, d, { dur = 1.1, gap = 17, draw = false } = {}) => RIB.push({ t, dur, pts: pathOf(d), gap, draw });
 const RLOOK = set(document.createElement("i"), { a: 0.95, w: 5.5 });
 function drawRibbon(t) {
@@ -32,7 +32,7 @@ function drawRibbon(t) {
   const nx = [], ny = []; for (let j = 0; j < NP; j++) { const a = pts[Math.max(0, j - 2)], b = pts[Math.min(NP - 1, j + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; nx.push(-(b[1] - a[1]) / l); ny.push((b[0] - a[0]) / l); }
   ctx.lineCap = "round"; ctx.lineJoin = "round"; const al = val(RLOOK, "a", t), lw = val(RLOOK, "w", t);
   for (let c = 0; c < 8; c++) { const o = (c - 3.5) * gap, lag = Math.max(2, shown - (prev ? 0 : c * 5));
-    const line = (from, till, style, w) => { ctx.beginPath(); for (let j = from; j < till; j++) { const x = pts[j][0] + nx[j] * o, y = pts[j][1] + ny[j] * o; j === from ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.strokeStyle = style; ctx.lineWidth = w; ctx.stroke(); };
+    const line = (from, till, style, w) => { ctx.beginPath(); for (let j = from; j < till; j++) { const x = pts[j][0] + nx[j] * o, y = pts[j][1] + ny[j] * o; if (j === from) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.strokeStyle = style; ctx.lineWidth = w; ctx.stroke(); };
     line(0, lag, `rgba(255,255,255,${0.6 * al})`, lw); const g = ((t * 0.34 + c * 0.137) % 1.25) * NP, a = Math.max(0, Math.round(g - 34)), b = Math.min(lag, Math.round(g)); if (b - a > 2) { line(a, b, `rgba(255,255,255,${0.95 * al})`, lw + 1); } }
 }
 hook((t) => { const x = parseFloat(panel.style.left) || 0, y = parseFloat(panel.style.top) || 0; for (const c of [cg, cl]) { c.style.left = -x + "px"; c.style.top = -y + "px"; } gl.uniform1f(panel.u("t"), t * 1.15 + val(LOOK, "seed", t)); gl.uniform1f(panel.u("l"), val(LOOK, "light", t)); gl.uniform1f(panel.u("s"), val(LOOK, "slide", t)); gl.drawArrays(gl.TRIANGLES, 0, 3); drawRibbon(t); });
@@ -41,7 +41,7 @@ hook((t) => { const x = parseFloat(panel.style.left) || 0, y = parseFloat(panel.
 /** Lines of words that rise into focus one after another. `*word*` takes the violet to lavender. */
 function say(t, out, lines, { x = 64, y = L.hy, size = 116, white = false, center = false, gap = 0.055, exit = 0.35 } = {}) {
   const h = el("", `left:${x}px;top:${y}px;font-size:${size}px;${center ? "width:" + (W - 2 * x) + "px;text-align:center;" : ""}${white ? "color:#fff" : ""}`, stage, "hl"); const all = [];
-  lines.forEach((ln, i) => { const row = document.createElement("div"); const hot = ln.startsWith("*"), ws = ln.replaceAll("*", "").split(" "); ws.forEach((w, j) => { const s = document.createElement("span"); s.innerHTML = w; const a = j / ws.length, b = (j + 1) / ws.length, mix = (k) => { const c = [[81, 34, 208], [122, 80, 245], [171, 146, 255]], q = k * 2, m = Math.min(1, Math.floor(q)); return `rgb(${c[m].map((v, z) => Math.round(lerp(v, c[m + 1][z], q - m))).join()})`; };
+  lines.forEach((ln) => { const row = document.createElement("div"); const hot = ln.startsWith("*"), ws = ln.replaceAll("*", "").split(" "); ws.forEach((w, j) => { const s = document.createElement("span"); s.innerHTML = w; const a = j / ws.length, b = (j + 1) / ws.length, mix = (k) => { const c = [[81, 34, 208], [122, 80, 245], [171, 146, 255]], q = k * 2, m = Math.min(1, Math.floor(q)); return `rgb(${c[m].map((v, z) => Math.round(lerp(v, c[m + 1][z], q - m))).join()})`; };
     if (hot) s.style.cssText = white ? "color:#d6c9ff" : `background:linear-gradient(95deg,${mix(a)},${mix(b)});-webkit-background-clip:text;color:transparent`; row.append(s); if (j < ws.length - 1) row.append(" "); all.push(s); }); h.append(row); });
   all.forEach((s, i) => { set(s, { y: size * 0.55, o: 0, b: 16, s: 0.96 }); to(s, t + i * gap, 0.75, { y: 0, o: 1, b: 0, s: 1 }, "air"); if (out) to(s, out + i * 0.018, exit, { y: -size * 0.32, o: 0, b: 12 }, "in"); }); return h;
 }
@@ -85,3 +85,5 @@ function ending(t, lines, tap) {
 }
 window.seek = (t) => TL.render(t); window.ready = Promise.all([document.fonts.load("500 40px I"), document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => 0))]);
 if (new URLSearchParams(location.search).has("play")) { const s = performance.now(); (function f() { TL.render(((performance.now() - s) / 1000) % window.DURATION); requestAnimationFrame(f); })(); }
+// What the films use from here.
+Object.assign(window, { from, tick, agent, group, pop, drop, swap, live, ringBurst, lanes, ending });
