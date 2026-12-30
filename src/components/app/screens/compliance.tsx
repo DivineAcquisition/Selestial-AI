@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
-import { EmailInput, NumberField, PhoneInput } from "@/components/ui/fields";
+import { EmailInput, formatUsPhone, NumberField, PhoneInput } from "@/components/ui/fields";
 
 /**
  * The parts of trust and compliance, each shown where an owner looks for it: legal identity in
@@ -138,7 +138,7 @@ function IdentityForm({ profile }: { profile: Profile }) {
     repTitle: identity.representative?.title ?? "",
     repEmail: identity.representative?.email ?? "",
     supportEmail: identity.supportEmail ?? "",
-    supportPhone: identity.supportPhone ?? "",
+    supportPhone: shownNumber(identity.supportPhone),
   });
   const setValue = (key: keyof typeof form, value: string) => {
     setSaved(false);
@@ -158,7 +158,7 @@ function IdentityForm({ profile }: { profile: Profile }) {
             legalName: form.legalName,
             tradingName: form.tradingName,
             supportEmail: form.supportEmail,
-            supportPhone: form.supportPhone,
+            supportPhone: internationalNumber(form.supportPhone),
             ...(hasAddress ? { address: { line1: form.line1, line2: form.line2 || undefined, city: form.city, region: form.region, postalCode: form.postalCode, country: form.country } } : {}),
             ...(hasRep ? { representative: { name: form.repName, title: form.repTitle, email: form.repEmail } } : {}),
           });
@@ -216,7 +216,7 @@ function IdentityForm({ profile }: { profile: Profile }) {
       <Field label="Support email" hint="Where people can ask for help. Texts that answer HELP name this or the phone.">
         <EmailInput value={form.supportEmail} onChange={(text) => set("supportEmail")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
       </Field>
-      <Field label="Support phone" hint="International form, for example +15125550100.">
+      <Field label="Support phone" hint="With the area code. Texts that answer HELP name this or the email.">
         <PhoneInput value={form.supportPhone} onChange={(text) => set("supportPhone")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
       </Field>
       <div className="grid gap-2 @lg:col-span-2">
@@ -278,7 +278,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
   const [form, setForm] = useState({
     senderName: m.senderName ?? "",
     assistantName: m.assistantName ?? "",
-    smsNumber: m.smsNumber ?? "",
+    smsNumber: shownNumber(m.smsNumber),
     emailFromAddress: m.emailFromAddress ?? "",
     quiet: m.quietHours !== null,
     start: m.quietHours?.start ?? "21:00",
@@ -778,8 +778,14 @@ export function ComplianceLink() {
   );
 }
 
-/** A US number as typed, in the international form the texting provider stores ("+15125550100"). Anything else is sent as typed, for the server to explain. */
+/** A stored number the way people write it: "+15125550100" as "(512) 555-0100". A number from outside the US and Canada stays as stored. */
+export function shownNumber(stored: string | null | undefined): string {
+  return stored?.startsWith("+1") ? formatUsPhone(stored) : (stored ?? "");
+}
+
+/** A US number as typed, in the international form phone numbers are stored in ("+15125550100"). Anything else is sent as typed, for the server to explain. */
 export function internationalNumber(text: string): string {
+  if (/^\s*\+(?!\s*1)/.test(text)) return text.trim();
   const digits = text.replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;
   if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
