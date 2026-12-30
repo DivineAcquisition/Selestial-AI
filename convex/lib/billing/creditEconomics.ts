@@ -9,7 +9,7 @@
  */
 import { feeCents, type Label } from "../economics/margin";
 import { PAYMENT_FEES } from "../economics/providerPrices";
-import { CREDIT_PACKS, EARLY_OFFER, PLANS, APPROVED_INCLUDED_CREDITS } from "./catalog";
+import { APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, earlyCentsOf, PLANS } from "./catalog";
 import { AD_SPECS, rateCard, TASK_IDS, TASKS, type RateCard, type Task } from "./rateCards";
 import { SIMULATION_CARD, unitCost, type Route } from "./simulator";
 import { proposedAdRates } from "../economics/creativePricing";
@@ -76,6 +76,8 @@ export const CREDIT_SOURCES: readonly CreditSource[] = [
   { id: "launch", name: "Launch plan", revenueCents: PLANS.essentials.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.essentials, note: "All included credits used." },
   { id: "operate", name: "Operate plan", revenueCents: PLANS.operate.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.operate, note: "All included credits used." },
   { id: "operate_early", name: "Operate, early-user price", revenueCents: EARLY_OFFER.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.operate, note: `${EARLY_OFFER.places} places for ${EARLY_OFFER.months} months.` },
+  // Still a source while companies that bought it are in their 12 months: a rate must hold for the least any company pays.
+  { id: "operate_early_199", name: "Operate, early-user price before December 30, 2026", revenueCents: earlyCentsOf(AUTUMN.earlyPlan199), credits: APPROVED_INCLUDED_CREDITS.operate, note: "Not sold any more; kept by the companies that bought it." },
   { id: "expand", name: "Expand plan", revenueCents: PLANS.expand.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.expand, note: "Provisional allowance; all credits used." },
   ...CREDIT_PACKS.map((pack) => ({ id: pack.planId, name: `$${pack.priceCents / 100} pack`, revenueCents: pack.priceCents, credits: pack.credits, note: `${pack.bonusPercent}% bonus credits.` })),
 ];
