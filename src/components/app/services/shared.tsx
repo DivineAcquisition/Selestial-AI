@@ -65,18 +65,6 @@ export function FieldLabel({ htmlFor, id, label, tip, className }: { htmlFor?: s
   );
 }
 
-/** A labeled control for anything that is not money or a number: the label, its tip, a short hint, and the control given the id. */
-export function LabeledField({ label, tip, hint, className, children }: { label: string; tip?: React.ReactNode; hint?: string; className?: string; children: (id: string) => React.ReactNode }) {
-  const id = useId();
-  return (
-    <div className={cn("grid grid-cols-1 gap-1.5 text-sm", className)}>
-      <FieldLabel htmlFor={id} label={label} tip={tip} />
-      {children(id)}
-      {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
-    </div>
-  );
-}
-
 /** One failing query never blanks the workspace: it says what is likely wrong. */
 export function ServicesGuard({ children }: { children: React.ReactNode }) {
   return (
@@ -105,9 +93,10 @@ export function Notice({ tone = "info", title, children, className }: { tone?: "
   );
 }
 
-export function ChangeBadge({ state }: { state: string }) {
+/** Where a change is. `label` says it better when the change stopped or brought back a service. */
+export function ChangeBadge({ state, label }: { state: string; label?: string }) {
   const words = CHANGE_STATE_WORDS[state] ?? { label: state, tone: "outline" as const };
-  return <StatusPill tone={VARIANT_TONE[words.tone]} label={words.label} />;
+  return <StatusPill tone={VARIANT_TONE[words.tone]} label={label ?? words.label} />;
 }
 
 /**
@@ -226,28 +215,6 @@ export function Toggle({ label, description, tip, checked, onChange, disabled }:
 /** A small set of choices shown side by side, as radio buttons a keyboard can move through. */
 export function Segmented<T extends string>({ label, value, options, onChange, disabled, tip, className }: { label: string; value: T; options: readonly { id: T; label: string; hint?: string }[]; onChange: (value: T) => void; disabled?: boolean; tip?: React.ReactNode; className?: string }) {
   return <SegmentedControl label={label} value={value} options={options} onChange={onChange} disabled={disabled} className={className} tip={tip ? <InfoTip label={label}>{tip}</InfoTip> : null} />;
-}
-
-/** A section heading. A short line of context can sit under it, or its explanation can wait behind a tip. */
-export function SectionTitle({ title, children, tip, action }: { title: string; children?: React.ReactNode; tip?: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-      <div className="min-w-0">
-        <h3 className="flex items-center gap-0.5 font-heading text-base tracking-tight text-strong">
-          {title}
-          {tip ? <InfoTip label={title}>{tip}</InfoTip> : null}
-        </h3>
-        {children ? <p className="mt-0.5 text-sm text-muted-foreground">{children}</p> : null}
-      </div>
-      {action}
-    </div>
-  );
-}
-
-/** Who sees a field, as a small tag instead of a sentence. */
-export function AudienceTag({ who }: { who: "customers" | "team" | "you" }) {
-  const words = { customers: "Customers see this", team: "Team only", you: "Only you" } as const;
-  return <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-2xs font-medium text-muted-foreground">{words[who]}</span>;
 }
 
 export const when = (at: number) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

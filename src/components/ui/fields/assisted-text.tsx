@@ -140,7 +140,7 @@ export function AssistedTextArea({
       {!disabled && (actions.length || undo !== null || maxLength) ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {actions.map((action) => (
-            <button key={action.id} type="button" disabled={Boolean(running) || Boolean(action.disabledReason)} title={action.disabledReason} onClick={() => void start(action)} className={cn("inline-flex items-center gap-1 font-medium text-[var(--sel-accent,var(--brand))] hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline", focusRing)}>
+            <button key={action.id} type="button" disabled={Boolean(running) || Boolean(action.disabledReason)} title={action.disabledReason} onClick={() => void start(action)} className={cn("inline-flex items-center gap-1 font-medium text-brand-700 dark:text-brand-300 hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline", focusRing)}>
               {running === action.id ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden /> : <ListChecks className="size-3.5" aria-hidden />}
               {running === action.id ? `${action.label}…` : action.label}
             </button>
@@ -193,7 +193,7 @@ export function AssistedTextArea({
                 onChange(proposal.text);
                 setProposal(null);
               }}
-              className={cn("font-medium text-[var(--sel-accent,var(--brand))] hover:underline", focusRing)}
+              className={cn("font-medium text-brand-700 dark:text-brand-300 hover:underline", focusRing)}
             >
               Apply
             </button>
