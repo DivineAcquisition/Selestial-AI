@@ -159,7 +159,7 @@ describe("whether a price is a good one", () => {
   const says = (cents: number, over: Partial<Costs>) => {
     const spec: Spec = { ...blankSpec("residential"), name: "Standard clean", pricing: { method: "fixed", amountCents: cents, laborMinutes: 120 } };
     const costs: Costs = { ...emptyCosts(), pay: { model: "hourly", hourlyCents: 2000, burdenPercent: 0 }, ...over };
-    return priceSays(profitability(quote(spec, sampleInputs(spec)[0]!.input), costs), costs);
+    return priceSays(profitability(quote(spec, sampleInputs(spec)[0]!.input), costs)!, costs);
   };
 
   it("is fine only when it keeps enough and isn't smaller than the smallest job they'd take", () => {
