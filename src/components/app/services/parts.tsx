@@ -20,7 +20,7 @@ import { buttonClasses } from "@/components/ui/button-variants";
 import { ListInput } from "@/components/ui/fields";
 import { useConfirm } from "@/components/ui/fields/confirm";
 import { Select } from "@/components/ui/selection";
-import { aboutHours, checked, firstName, plainMoney, roundDollars } from "@/lib/app/service-words";
+import { aboutHours, checked, firstName, plainMoney, priceSays, roundDollars } from "@/lib/app/service-words";
 import { changePath, newId, SERVICES_ROOT, type PartId } from "@/lib/app/services";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
@@ -677,7 +677,7 @@ function CostsPart() {
     );
   const keep = profit.contributionCents;
   const floor = costs.floorMarginPercent;
-  const low = profit.contributionMarginPercent !== null && floor !== null && profit.contributionMarginPercent < floor;
+  const says = priceSays(profit, costs);
   const lines = [...profit.costs, ...(profit.overheadCents ? [{ key: "overhead", label: "Rent, software, office", cents: profit.overheadCents, detail: "" }] : [])];
   const whole = Math.max(profit.revenueCents, lines.reduce((sum, line) => sum + line.cents, 0));
   const left = profit.afterOverheadCents ?? keep;
@@ -708,19 +708,21 @@ function CostsPart() {
               </li>
             ))}
           </ul>
+          {profit.visits !== 1 ? <Small>One price covers about {Math.round(profit.visits * 10) / 10} visits.</Small> : null}
           <Small>
             {profit.overheadCents === null ? "Before rent, software and tax." : "Before tax."} {profit.missing.length ? `Not entered: ${profit.missing.join(", ").toLowerCase()}. ` : ""}Only you see this page.
           </Small>
           {asked && asked.contributionCents !== profit.contributionCents ? <Small>With the change that waits for your yes, it keeps {roundDollars(asked.contributionCents)} of {roundDollars(asked.revenueCents)}.</Small> : null}
         </Box>
         <div className="grid gap-3">
-          <Box trace label={low ? "This price is low" : "This price is fine"} className="grid gap-3">
-            <SelLine state={low ? "Look at this" : "Checked"} tone={low ? "you" : "wait"} title={floor === null ? `It keeps ${Math.round(profit.contributionMarginPercent ?? 0)}%` : low ? `It keeps ${Math.round(profit.contributionMarginPercent ?? 0)}%. You want ${floor}%` : "This price is fine"} />
+          <Box trace label={says.title} className="grid gap-3">
+            <SelLine state={says.low ? "Look at this" : "Checked"} tone={says.low ? "you" : "wait"} title={says.title} />
             <ul>
               {profit.floorCents !== null ? <Line label="Least to charge" detail={floor !== null ? `Keeps ${floor}%` : "Your smallest job"}><Money>{roundDollars(Math.ceil(profit.floorCents / 100) * 100)}</Money></Line> : null}
               {profit.targetCents !== null ? <Line label="What you aim for" detail={`Keeps ${costs.targetMarginPercent}%`}><Money>{roundDollars(Math.ceil(profit.targetCents / 100) * 100)}</Money></Line> : null}
               {profit.perLaborHourCents !== null ? <Line label="For each cleaner hour" detail="Before costs"><Money>{roundDollars(profit.perLaborHourCents)}</Money></Line> : null}
             </ul>
+            {says.share ? <Small>{says.share}</Small> : null}
           </Box>
           <Row icon={ScaleIcon} title="Your costs" detail="Pay, supplies and what you want to keep" href={`${SERVICES_ROOT}/setup`} />
         </div>

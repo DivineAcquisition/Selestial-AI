@@ -8,7 +8,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../convex/_generated/api";
 import { shortCents, usualJob } from "../../../convex/lib/services/card";
 import { quote } from "../../../convex/lib/services/engine";
-import { profitability, type Costs } from "../../../convex/lib/services/profit";
+import { profitability, type Costs, type Profitability } from "../../../convex/lib/services/profit";
 import type { Category, Spec } from "../../../convex/lib/services/spec";
 import { hasPrice } from "../../../convex/lib/services/store";
 import type { PartId } from "./services";
@@ -212,3 +212,23 @@ export function beforeAfter(line: string): { label: string; before: string; afte
 }
 /** "$140.00" is "$140". Cents that aren't zero stay. */
 export const plainMoney = (text: string) => text.replace(/(\$[\d,]+)\.00\b/g, "$1");
+
+// ── Whether a price is a good one ────────────────────────────────────────────────────────────────
+
+/**
+ * What a job's costs say about its price: whether it needs a look, why in one line, and how much of it stays. "Fine" is only
+ * said when nothing the owner asked for is missed: what to keep, and the smallest job they'd take.
+ */
+export function priceSays(profit: Profitability, costs: Pick<Costs, "floorMarginPercent" | "minimumJobCents">): { low: boolean; title: string; share: string | null } {
+  const floor = costs.floorMarginPercent;
+  const least = costs.minimumJobCents;
+  const keeps = profit.contributionMarginPercent;
+  const share = keeps === null || keeps < 0 ? null : `It keeps ${Math.round(keeps)}% of the price${profit.markupPercent === null ? "" : `, ${Math.round(profit.markupPercent)}% on top of its costs`}.`;
+  const say = (low: boolean, title: string) => ({ low, title, share });
+  if (profit.contributionCents < 0) return say(true, "It costs more than it brings");
+  if (floor !== null && profit.floorCents === null) return say(true, `No price can keep ${Math.round(floor)}%`);
+  // A month's price covers several visits, so it isn't measured against one small job.
+  if (least !== null && profit.visits === 1 && profit.revenueCents < least) return say(true, `It’s under your smallest job, ${shortCents(least)}`);
+  if (floor !== null && keeps !== null && keeps < floor) return say(true, `It keeps ${Math.round(keeps)}%. You want ${Math.round(floor)}%`);
+  return say(false, floor === null ? `It keeps ${Math.round(keeps ?? 0)}%` : "This price is fine");
+}

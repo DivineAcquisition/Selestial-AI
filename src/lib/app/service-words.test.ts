@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import records from "../../../tests/fixtures/serviceScreens.json";
+import { quote } from "../../../convex/lib/services/engine";
+import { emptyCosts, profitability, type Costs } from "../../../convex/lib/services/profit";
 import { blankSpec, type Spec } from "../../../convex/lib/services/spec";
-import { aboutHours, beforeAfter, changeSays, changeSteps, checked, concernSays, draftSteps, frontSays, inASentence, keepsSay, KIND_ORDER, leadsOf, runOf, serviceSays, type Catalog, type View, type Waiting } from "./service-words";
+import { sampleInputs } from "../../../convex/lib/services/store";
+import { aboutHours, beforeAfter, changeSays, changeSteps, checked, concernSays, draftSteps, frontSays, inASentence, keepsSay, KIND_ORDER, leadsOf, priceSays, runOf, serviceSays, type Catalog, type View, type Waiting } from "./service-words";
 import { olderPlace, partPath, placeOf } from "./services";
 
 // What the server really answered (convex/serviceScreens.test.ts), at each moment and for each role.
@@ -149,5 +152,28 @@ describe("a service's own addresses", () => {
     expect(placeOf("illustrative")).toBeNull();
     expect(partPath("s1", "price", "method")).toBe("/app/services/s1?part=price&open=method");
     expect(partPath("s1")).toBe("/app/services/s1");
+  });
+});
+
+describe("whether a price is a good one", () => {
+  const says = (cents: number, over: Partial<Costs>) => {
+    const spec: Spec = { ...blankSpec("residential"), name: "Standard clean", pricing: { method: "fixed", amountCents: cents, laborMinutes: 120 } };
+    const costs: Costs = { ...emptyCosts(), pay: { model: "hourly", hourlyCents: 2000, burdenPercent: 0 }, ...over };
+    return priceSays(profitability(quote(spec, sampleInputs(spec)[0]!.input), costs), costs);
+  };
+
+  it("is fine only when it keeps enough and isn't smaller than the smallest job they'd take", () => {
+    expect(says(10000, { floorMarginPercent: 35 })).toEqual({ low: false, title: "This price is fine", share: "It keeps 60% of the price, 150% on top of its costs." });
+    expect(says(5000, { floorMarginPercent: 35 })).toMatchObject({ low: true, title: "It keeps 20%. You want 35%" });
+    expect(says(10000, { floorMarginPercent: 35, minimumJobCents: 12000 })).toMatchObject({ low: true, title: "It’s under your smallest job, $120" });
+  });
+
+  it("says when a price loses money, and when no price could keep what they want", () => {
+    expect(says(3000, { floorMarginPercent: 35 })).toMatchObject({ low: true, title: "It costs more than it brings", share: null });
+    expect(says(10000, { pay: { model: "revenue_share", sharePercent: 70 }, floorMarginPercent: 35 })).toMatchObject({ low: true, title: "No price can keep 35%" });
+  });
+
+  it("doesn't judge a price nobody set a limit for", () => {
+    expect(says(10000, {})).toMatchObject({ low: false, title: "It keeps 60%" });
   });
 });

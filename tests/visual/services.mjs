@@ -230,6 +230,10 @@ const PRESSES = [
     await window.getByText("Dana saved first").waitFor();
     const text = (await window.innerText()).replace(/\s+/g, " ");
     assert.match(text, /Keep yours .*\$30.*Keep Dana’s .*\$28/);
+    // It opened while someone was typing: the next key picks nothing.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    assert.equal((await calls(page, "services:saveDraft")).length, 1);
     await page.keyboard.press("Escape");
     await button(page, "Pick one").click();
     await button(window, /Keep yours/).click();
@@ -267,6 +271,10 @@ const PRESSES = [
     await link(page, "Another way").click();
     const window = dialog(page);
     assert.equal(await window.getByRole("radio").count(), 10);
+    // The keyboard starts on the way in use, and the arrows go through them.
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-checked") === "true");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await window.getByRole("radio", { name: /For each one/ }).getAttribute("aria-checked"), "true");
     await window.getByRole("radio", { name: /One set price/ }).click();
     await window.getByText("The amounts start fresh.", { exact: false }).waitFor();
     await button(window, "Use it").click();

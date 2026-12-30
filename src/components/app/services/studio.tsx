@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { buttonClasses } from "@/components/ui/button-variants";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { aboutHours, plainMoney, roundDollars } from "@/lib/app/service-words";
+import { aboutHours, plainMoney, priceSays, roundDollars } from "@/lib/app/service-words";
 import { SERVICES_ROOT } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
 
@@ -160,6 +160,7 @@ function JobCard({ services, job, costs, trace, open, onOpen, onChange, onRemove
   const spec = specOf(services, job);
   const result = useMemo(() => (spec ? runQuote(spec, job.input) : null), [job.input, spec]);
   const profit = useMemo(() => (result && spec && costs?.pay && hasPrice(spec) ? profitability(result, costs) : null), [costs, result, spec]);
+  const says = profit && costs ? priceSays(profit, costs) : null;
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   if (!spec || !result) return <Box label={job.label}><Small>There is nothing to price here.</Small></Box>;
   const counted = result.lines.filter((line) => line.kind !== "info" && line.kind !== "billed_later");
@@ -275,6 +276,9 @@ function JobCard({ services, job, costs, trace, open, onOpen, onChange, onRemove
             ))}
           </ul>
           <Small>
+            {says?.low ? `${says.title}. ` : ""}
+            {says?.share ? `${says.share} ` : ""}
+            {profit.visits !== 1 ? `One price covers about ${Math.round(profit.visits * 10) / 10} visits. ` : ""}
             {profit.floorCents !== null ? `The least to charge is ${shortCents(profit.floorCents)}. ` : ""}
             {profit.targetCents !== null ? `You aim for ${shortCents(profit.targetCents)}. ` : ""}
             {profit.missing.length ? `Not entered: ${profit.missing.join(", ").toLowerCase()}.` : ""}

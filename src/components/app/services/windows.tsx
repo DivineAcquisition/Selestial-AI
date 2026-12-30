@@ -3,7 +3,7 @@
 /** The windows that open over one service (`?open=`): check it and publish, send it back, another way to price, its words, what customers see, stop offering it, and two people changing it at once. */
 import { useConvex, useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { FOCUS, IconTile, PRESS, TRACE, Who } from "@/components/app/agreements/look";
 import { AgentLine, HAIR, Row } from "@/components/app/buildings/look";
@@ -322,11 +322,22 @@ function Method({ open, onClose }: { open: boolean; onClose: () => void }) {
   const now = spec.pricing.method;
   const [at, setAt] = useState<PricingMethod>(now);
   const price = shortPrice(spec);
+  // The keyboard starts on the way in use, and the arrows go through them, as in any list you pick one from.
+  const picked = useRef<HTMLButtonElement>(null);
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+    if (!step || !editing) return;
+    event.preventDefault();
+    const next = (PRICING_METHODS.indexOf(at) + step + PRICING_METHODS.length) % PRICING_METHODS.length;
+    setAt(PRICING_METHODS[next]!);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+  };
   return (
     <Win
       open={open}
       onClose={onClose}
       title="How do you price it?"
+      focus={editing ? picked : undefined}
       foot={
         <div className="grid w-full gap-2">
           <FormError message={error} />
@@ -349,12 +360,12 @@ function Method({ open, onClose }: { open: boolean; onClose: () => void }) {
       }
     >
       {at !== now ? <Small>The amounts start fresh. What’s live stays as it is.</Small> : null}
-      <div role="radiogroup" aria-label="How do you price it?" className="grid gap-2">
+      <div role="radiogroup" aria-label="How do you price it?" className="grid gap-2" onKeyDown={move}>
         {PRICING_METHODS.map((id) => {
           const way = WAYS[id];
           const on = id === at;
           return (
-            <button key={id} type="button" role="radio" aria-checked={on} disabled={!editing} onClick={() => setAt(id)} className={cn("flex w-full cursor-pointer items-center gap-3.5 rounded-2xl px-3.5 py-2.5 text-left disabled:cursor-default", PRESS, on && TRACE)}>
+            <button key={id} ref={on ? picked : undefined} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} disabled={!editing} onClick={() => setAt(id)} className={cn("flex w-full cursor-pointer items-center gap-3.5 rounded-2xl px-3.5 py-2.5 text-left disabled:cursor-default", PRESS, on && TRACE)}>
               <IconTile icon={way.icon} />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block font-semibold tracking-[-0.02em] text-strong">{way.title}</span>
@@ -628,6 +639,7 @@ function Again({ open, onClose }: { open: boolean; onClose: () => void }) {
 /** Two people changed it. What is different, side by side, and one press for each. */
 function Two({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { state, spec, view, keepMine, loadTheirs } = useDesk();
+  const both = useRef<HTMLDivElement>(null);
   const by = state?.kind === "conflict" ? state.by : "";
   const theirs = view.draft?.spec ?? null;
   const lines = open && theirs ? describeChanges(theirs, spec) : [];
@@ -664,9 +676,12 @@ function Two({ open, onClose }: { open: boolean; onClose: () => void }) {
     </button>
   );
   return (
-    <Win open={open} onClose={onClose} title={`${who} saved first`} lead="Pick which one to keep">
-      {choice(true)}
-      {choice(false)}
+    <Win open={open} onClose={onClose} title={`${who} saved first`} lead="Pick which one to keep" focus={both}>
+      {/* It opens by itself while someone is typing, so the next key must not pick one: the focus lands on neither. */}
+      <div ref={both} tabIndex={-1} role="group" aria-label="Pick which one to keep" className="grid gap-5 outline-none">
+        {choice(true)}
+        {choice(false)}
+      </div>
       <Small>Nothing is lost until you pick.</Small>
     </Win>
   );
