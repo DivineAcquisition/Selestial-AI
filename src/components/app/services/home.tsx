@@ -250,7 +250,7 @@ function KnownFacts({ start }: { start: Start }) {
 /** The two ways to get real prices in: bring the ones you use, or work them out from your costs. */
 function PricingPaths({ start, compact }: { start: Start; compact?: boolean }) {
   const paths = [
-    { id: "existing", title: "Use my existing prices", body: "Paste or upload your price list. Each line keeps where it came from, and duplicates are flagged before anything is drafted.", href: `${SERVICES_ROOT}/new?mode=import`, icon: Upload },
+    { id: "existing", title: "Use my existing prices", body: "Paste or upload your price list, tidy or not. Selestial sorts it into services and extras, and you check it before anything is drafted.", href: `${SERVICES_ROOT}/new?mode=import`, icon: Upload },
     { id: "help", title: "Help me work out my prices", body: start.canConfigure ? "Tell Selestial what you pay and the margin you want. Prices are worked out from your costs, with the arithmetic shown." : "The Owner adds the company's costs; then prices are worked out from them, with the arithmetic shown.", href: start.canConfigure ? `${SERVICES_ROOT}/setup` : `${SERVICES_ROOT}/new?mode=selestial`, icon: Sparkles },
   ] as const;
   const recommended = start.pricing === "existing" ? "existing" : start.pricing === "help" ? "help" : null;

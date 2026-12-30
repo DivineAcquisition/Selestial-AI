@@ -161,6 +161,18 @@ Before the first commit, screenshots found and fixed three problems:
 **Not verified:** a live Convex run of the Selestial panel against a real model, and Set up with Selestial
 against a real onboarding. Both reuse paths that are already tested.
 
+## Price lists organized by Selestial (December 30, 2026)
+
+- `convex/lib/services/arrange.test.ts`, `convex/services.test.ts` (imports) and `services.test.tsx` cover the tagging, every
+  check on the answer, exact prices at each size's edges, drafting, replacing untouched one-row drafts, late answers,
+  roles and other companies, and the review screen.
+- **Against the real model**, through OpenRouter, on a made-up grid shaped like the first live file and on a messy pasted
+  list: every price landed on the right service and size, all extras were found, and an instruction hidden in the list was
+  not followed. The first pasted run read ".12 a sq ft" as $12 and bedrooms as square feet; both are fixed and tested. The
+  fixed version was run again on both.
+- **In a browser** (a temporary page with a stand-in Convex client, 1280 and 390 wide): no sideways scrolling, no errors.
+- **Not checked:** a live import in a deployed workspace.
+
 ## What is not verified or not built
 
 - **The live web search call.** No Anthropic key was available. The request follows the installed SDK's

@@ -22,7 +22,7 @@ type Mode = "selestial" | "template" | "import" | "blank";
 const MODES: { id: Mode; label: string; blurb: string; icon: typeof Sparkles }[] = [
   { id: "selestial", label: "Describe it", blurb: "Say what the service is. Selestial drafts it beside the editor and asks what a price needs.", icon: Sparkles },
   { id: "template", label: "Use a template", blurb: "Start from a structure for a kind of cleaning and make it yours.", icon: TemplateIcon },
-  { id: "import", label: "Import prices", blurb: "A spreadsheet or a pasted price list, reviewed row by row.", icon: Upload },
+  { id: "import", label: "Import prices", blurb: "A spreadsheet or a pasted price list. Selestial sorts it into services and extras for you to check.", icon: Upload },
   { id: "blank", label: "Create manually", blurb: "Start from an empty service and fill it in yourself.", icon: Plus },
 ];
 
@@ -195,7 +195,7 @@ function FromTemplate() {
   );
 }
 
-/** A spreadsheet (as CSV) or pasted text, read in code and held for review. */
+/** A spreadsheet (as CSV) or pasted text: read in code, organized by Selestial, and held for review. */
 function ImportPricing() {
   const { companyId } = useCompany();
   const router = useRouter();
@@ -222,7 +222,7 @@ function ImportPricing() {
     <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
       <div>
         <h2 className="font-heading text-lg tracking-tight text-strong">Bring in your current prices</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Selestial reads each line, keeps where it came from, and flags anything unclear: a price with no unit, &ldquo;per hour&rdquo; without saying per cleaner or per crew, a missing scope, or a duplicate. Nothing becomes a service until you review it, and nothing goes live until it is published. Reading a file costs nothing.</p>
+        <p className="mt-1 text-sm text-muted-foreground">It doesn&apos;t need to be tidy. Selestial works out which rows are one service, such as weekly prices for each home size, picks out the extras, and asks about anything unclear. Prices are copied from your file and never made up. You check it all before anything becomes a service. It costs no credits.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <input ref={file} type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={(event) => {
@@ -235,7 +235,7 @@ function ImportPricing() {
         </Button>
         {name ? <span className="text-sm text-muted-foreground">{name}</span> : <span className="text-sm text-muted-foreground">or paste below</span>}
       </div>
-      <Field label="Your price list" hint="One service per line, like “Standard clean — $150 per visit — kitchen, baths, floors”. For a spreadsheet, a header row with Service, Price, Unit and Description helps.">
+      <Field label="Your price list" hint="Paste it as it is. For a spreadsheet, save it as CSV.">
         <TextArea rows={8} value={text} onChange={(event) => setText(event.target.value)} placeholder={"Standard clean — $150 per visit — kitchen, baths, floors\nDeep clean — $280 per visit\nWindows — $8 per window"} />
       </Field>
       <SegmentedControl label="How the list is written" value={kind} onChange={setKind} options={[{ id: "text", label: "One service per line" }, { id: "csv", label: "Spreadsheet (CSV)" }]} />

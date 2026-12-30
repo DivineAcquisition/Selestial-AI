@@ -44,7 +44,8 @@ under Settings › Plan & Usage.
 | Visit pricing and the day's fullness | `convex/lib/services/operations.ts` |
 | Property prices: proposing, approving, the price in force on a day, reminders | `convex/lib/services/propertyPrices.ts`; public functions in `convex/propertyPrices.ts` |
 | Templates | `convex/lib/services/templates.ts` |
-| Import parsing | `convex/lib/services/imports.ts` |
+| Import parsing, row by row | `convex/lib/services/imports.ts` |
+| Organizing a messy price list: checks, and the model call | `convex/lib/services/arrange.ts`, `arranger.ts` |
 | Research rules, screening, company records | `convex/lib/services/research.ts`, `researchStart.ts`, `webResearch.ts` |
 | Public functions | `convex/services.ts`, `convex/servicesImports.ts`, `convex/servicesResearch.ts` |
 | Chat tools | `convex/lib/chat/serviceTools.ts` |
@@ -579,7 +580,41 @@ validates, prices once its questions are answered, and blocks publishing until c
 
 ## Import
 
-CSV or one-service-per-line text is read in code, free.
+CSV or pasted text is read twice, both free to the company: row by row in code, and then organized by Selestial.
+
+### Organized by Selestial (December 30, 2026)
+
+Real price lists are rarely one service per row. The first live one was a grid: a heading for each home size, a row
+for each frequency under it, extras and membership notes in a side column. Row by row it became 55 "services" with names
+like "EOW". So an import is also organized (`arrange.ts`, `arranger.ts`):
+
+1. **Code tags every number** in the file with an id: `WEEKLY | ⟦n3 $97.50⟧`.
+2. **The model says what belongs together** (Claude Sonnet 5.5, the registry's `chat` entry). It answers with ids, never
+   amounts: which rows are one service, its method, sizes, schedule and extras, and what is neither.
+3. **Code reads the amounts back** by id and checks the rest (`checkArrangement`):
+   - an id that isn't in the file, a price used as a size, or bedrooms used as square feet is dropped, and the service says so;
+   - wording with a number the file doesn't have is dropped, and so is a task whose words aren't in the file;
+   - sizes meet ("1001-1400" then "1401-1800"); a real hole or overlap is said, never filled;
+   - bedroom and bathroom prices are kept only when a base plus an amount for each gives back every listed price exactly;
+   - an hourly price with no "per cleaner" or "per crew" waits for a person to say which;
+   - every amount nothing used is listed.
+4. **A person checks it.** Each price shows the row it came from. They pick services and extras, rename them, and make the
+   drafts (`acceptArranged`). Nothing is published.
+
+So a price can be put on the wrong service, which the review is for, but it can't be misread or made up.
+
+- Each frequency with its own price for every size is its own service, because one percentage off can't give those exact
+  prices. A percentage the list states becomes a recurring discount on one service. **Known gap:** the booking page always
+  offers "One time" beside a service's schedules, so a weekly-only service there can be booked once at the weekly price.
+  The review says this.
+- Lists state no visit times. Drafts start at 60 minutes per 1,000 sq ft (at least 2 hours), and the team notes say to change it.
+- An import read before this can be organized later. If its rows were already drafted one by one, the drafts nobody edited,
+  submitted, published or put on a booking form can be removed as the organized ones are made; the person sees how many.
+- Free, up to 20 a day for each company and 40,000 characters a list. The cost is recorded for staff
+  (`services.import_arrange`). When it can't run or fails, the rows are still there.
+- Live check: `AI_EVAL=1 OPENROUTER_API_KEY=… CLAUDE_PROVIDER=openrouter npx vitest run convex/lib/services/arrange.test.ts -t live`.
+
+### Row by row
 
 - Each row keeps its source ("Row 4", "Line 7") and its raw text.
 - Flags:
