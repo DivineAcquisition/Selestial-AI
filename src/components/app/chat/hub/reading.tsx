@@ -2,15 +2,19 @@
 
 /**
  * Where a conversation is read. It opens where the person left it (the end, the first time), follows new words only while
- * they are at the end, and otherwise says there is something new instead of moving the page under them.
+ * they are at the end, and otherwise says there is something new instead of moving the page under them. Following is a
+ * glide, so lines slide up as they are written; a touch of the wheel upward takes the page back at once.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useChat } from "@/components/app/chat/chat-context";
 import { ArrowDown } from "@/components/icons";
+import { useCalm } from "@/components/motion/preferences";
 
 /** Close enough to the end to count as reading the latest. */
 const NEAR = 96;
+/** How quickly the page catches up with its end: most of the way in this many milliseconds. */
+const GLIDE = 70;
 
 export function Reading({ slot, ready, banner, onBanner, children }: { slot: string; /** The messages are on the page, so a place in them means something. */ ready: boolean; banner: React.ReactNode; /** Whether who this is with is still in view at the top. */ onBanner?: (shown: boolean) => void; children: React.ReactNode }) {
   const { drafts } = useChat();
@@ -20,10 +24,40 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
   const placed = useRef(false);
   const [away, setAway] = useState(false);
 
+  const calm = useCalm();
+  /** The glide under way: its frame, and where it last put the page. */
+  const glide = useRef<{ frame: number; at: number } | null>(null);
+  const stay = useCallback(() => {
+    if (glide.current) cancelAnimationFrame(glide.current.frame);
+    glide.current = null;
+  }, []);
   const toEnd = useCallback(() => {
     const box = scroller.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, []);
+    if (!box) return;
+    stay();
+    box.scrollTop = box.scrollHeight;
+  }, [stay]);
+  const follow = useCallback(() => {
+    const box = scroller.current;
+    if (!box || glide.current) return;
+    const left = () => box.scrollHeight - box.clientHeight - box.scrollTop;
+    // Nobody sees a page in the background move, and a long way is a jump, not a ride.
+    if (calm || document.hidden || left() > box.clientHeight * 1.5) return toEnd();
+    let before = performance.now();
+    const step = (now: number) => {
+      const rest = left();
+      if (rest <= 1) {
+        toEnd();
+        drafts.scroll.set(slot, "end");
+        return setAway(false);
+      }
+      box.scrollTop += Math.max(1, rest * (1 - Math.exp(-Math.max(0, now - before) / GLIDE)));
+      before = now;
+      glide.current = { frame: requestAnimationFrame(step), at: box.scrollTop };
+    };
+    glide.current = { frame: requestAnimationFrame(step), at: box.scrollTop };
+  }, [calm, drafts, slot, toEnd]);
+  useEffect(() => stay, [stay]);
   useLayoutEffect(() => {
     if (!ready || placed.current || !scroller.current) return;
     placed.current = true;
@@ -36,11 +70,11 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
     // New words, a picture that loads or a card that opens: stay at the end if that is where the person is.
     const seen = new ResizeObserver(() => {
       if (placed.current && drafts.scroll.get(slot) !== undefined && typeof drafts.scroll.get(slot) === "number") return;
-      if (placed.current) toEnd();
+      if (placed.current) follow();
     });
     seen.observe(content.current);
     return () => seen.disconnect();
-  }, [drafts, slot, toEnd]);
+  }, [drafts, follow, slot]);
   useEffect(() => {
     if (!onBanner || !head.current) return;
     const seen = new IntersectionObserver(([entry]) => onBanner(entry.isIntersecting), { root: scroller.current });
@@ -57,6 +91,11 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
         onScroll={(event) => {
           if (!placed.current) return;
           const box = event.currentTarget;
+          // The glide's own steps are not the person scrolling. Going back up is, and ends it.
+          if (glide.current) {
+            if (box.scrollTop >= glide.current.at - 1) return;
+            stay();
+          }
           const near = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
           drafts.scroll.set(slot, near ? "end" : box.scrollTop);
           setAway(!near);
@@ -68,7 +107,7 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
         </div>
       </div>
       {away ? (
-        <button type="button" onClick={toEnd} className="glass-control absolute bottom-3 left-1/2 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 px-3.5 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500 pointer-coarse:h-11">
+        <button type="button" onClick={follow} className="chat-enter glass-control absolute bottom-3 left-1/2 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 px-3.5 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500 pointer-coarse:h-11">
           <ArrowDown className="size-4" aria-hidden /> Latest
         </button>
       ) : null}
