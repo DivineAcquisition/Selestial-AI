@@ -355,7 +355,8 @@ like pay: Managers and Office never receive them.
 - Direct costs are labor, supplies, travel, equipment, laundry by load, and card fees (percent plus fixed).
 - Contribution after direct costs is labeled as not net profit. "Estimated operating profit before taxes"
   appears only when an overhead allocation is entered.
-- Margin is a share of price and markup a share of cost; both are shown, with the definitions.
+- Margin is a share of price and markup a share of cost. Both are said in words: "It keeps 48% of the price, 91% on top of its
+  costs." A price is only called fine when it keeps what the Owner asked for and isn't under their smallest job (`priceSays`).
 - A cost not entered is listed as missing and never counted as $0.
 - The floor price and the target price are solved, not estimated. Costs that grow with price, such as a
   revenue share or a card fee, are included in the solve.
