@@ -8,7 +8,7 @@
  *   discovery     finding businesses in the service area through Selestial's data sources
  *   verification  checking each address before anything is written to it
  *   drafting      writing emails from published services, confirmed claims and research
- *   sending       the company's own outreach Gmail, Agent Controls and the pauses
+ *   sending       the company's own Gmail (the outreach inbox, or one already connected), Agent Controls and the pauses
  *   replies       how replies come back to Prospector
  *   destination   the pages the email's links open: walkthrough scheduling or a request, and quote requests
  *
@@ -29,7 +29,7 @@ import { scheduleReadiness } from "../sales/walkthroughs";
 import { outreachState, workspaceState } from "./access";
 import { businessSettingsOf, coverageConfig, hasCoverageConfig } from "./area";
 import { spendOf } from "./credits";
-import { mailboxView, outreachMailboxOf } from "./mailbox";
+import { mailboxView, offeredMailboxOf, otherInboxWords } from "./mailbox";
 import { providerViews, sourcesFor } from "./providers/index";
 import { replyAddressFor } from "./replies";
 import { COMMERCIAL_CATEGORIES } from "./settings";
@@ -133,13 +133,14 @@ export async function readinessOf(
   else add("drafting", "ready", `Emails offer your ${commercial} published commercial service${commercial === 1 ? "" : "s"} and use one researched fact when there is one.`, "nobody", null, aiNote);
 
   // ── Sending ──
-  const mailbox = await outreachMailboxOf(ctx, company._id);
+  const { connection: mailbox, shared, other } = await offeredMailboxOf(ctx, company._id);
   const view = mailboxView(mailbox);
   const authority = await authorityFor(ctx, company._id, "prospector.send_outreach", now);
   const outreach = settings ? outreachState(company, settings, now) : ({ ok: true } as const);
   if (company.pausedAgents.includes("prospector")) add("sending", "paused", "Prospector is paused. Nothing is researched or sent until the Owner resumes it.", "owner", { label: "Resume Prospector", href: "/app/agents/prospector" });
   else if (company.messagingPause) add("sending", "paused", "Messaging is paused by the Owner, so no email goes until it resumes.", "owner", { label: "Messaging settings", href: "/app/settings/messaging" });
   else if (!outreach.ok && outreach.code === "outreach_paused") add("sending", "paused", outreach.reason, "manager", { label: "Resume outreach", href: campaignPath });
+  else if (view.state === "none" && other) add("sending", "needs_setup", otherInboxWords(other), "owner", { label: other.canSend ? "Turn on Outreach" : "Reconnect Gmail", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
   else if (view.state === "none") add("sending", "needs_setup", "Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address.", "owner", { label: "Connect your Gmail", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
   else if (view.state === "not_supported") add("sending", "unavailable", `${view.address} is a Microsoft 365 mailbox, and sending from Microsoft 365 isn't available yet. Connect a Gmail account for outreach.`, "owner", { label: "Connect a Gmail account", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
   else if (view.state === "needs_reconnect") add("sending", "needs_setup", `${view.address} needs reconnecting before anything is sent.`, "owner", { label: "Reconnect the mailbox", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
@@ -147,6 +148,7 @@ export async function readinessOf(
   else if (authority.kind === "paused") add("sending", "paused", "Prospector is paused in Agent Controls.", "owner", { label: "Open Agent Controls", href: "/app/settings/agents" });
   else if (authority.kind === "unavailable") add("sending", "unavailable", authority.why, "selestial");
   else if (!verifyOk) add("sending", "waiting_on_selestial", `Emails go from ${view.address} once addresses can be verified. Sending is waiting for Selestial's email verification.`, "selestial");
+  else if (shared) add("sending", "ready", `Emails go from ${view.address}, the Gmail you already connected. Approving a campaign lets Prospector send from it, within your daily limit and sending hours, and every email is checked again just before it goes.`, "nobody");
   else add("sending", "ready", `Emails go from ${view.address}, within your daily limit and sending hours, and every one is checked again just before it goes.`, "nobody");
   const sendingNote = "Whether Google has finished reviewing Selestial's permission to send from Gmail isn't something this screen can confirm. Until it has, Google may show a warning when you connect and may limit volume.";
   if (view.state === "connected") checks.at(-1)!.note = sendingNote;

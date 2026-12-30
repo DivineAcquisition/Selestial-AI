@@ -28,7 +28,7 @@ import { authorityFor } from "../authority";
 import { checkClaims, missingEssentials } from "./compose";
 import { eligibility } from "./contacts";
 import { doNotContact, REVIEW_WAIT, reviewState } from "./gate";
-import { outreachMailboxOf } from "./mailbox";
+import { offeredMailboxOf } from "./mailbox";
 import { askToSend, offerOf, openSequenceOf, randomKey, type Prepared } from "./outreach";
 import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
@@ -434,7 +434,7 @@ export type Review = {
 export async function reviewOf(ctx: Ctx, company: Doc<"companies">, settings: Doc<"prospectorSettings"> | null, campaign: Campaign): Promise<Review> {
   const chosen = await chosenOf(ctx, campaign._id);
   const ids = chosen.map((row) => row.organizationId as string).sort();
-  const mailbox = await outreachMailboxOf(ctx, company._id);
+  const { connection: mailbox, shared } = await offeredMailboxOf(ctx, company._id);
   const sender = mailbox && settings?.senderName ? `${settings.senderName} <${mailbox.address}>` : null;
   const firstId = campaign.firstOrganizationId && ids.includes(campaign.firstOrganizationId) ? campaign.firstOrganizationId : ((ids[0] as Id<"prospectorOrganizations"> | undefined) ?? null);
   const draft = firstId ? await latestDraft(ctx, campaign._id, firstId) : null;
@@ -460,7 +460,7 @@ export async function reviewOf(ctx: Ctx, company: Doc<"companies">, settings: Do
     first: draft ? { org: draft.organizationId, contact: draft.contactId, ...partsOf(draft) } : null,
   });
   const n = ids.length;
-  const words = `Approve this email and start outreach to ${n} selected business${n === 1 ? "" : "es"}. Up to ${campaign.schedule.dailyNew} new business${campaign.schedule.dailyNew === 1 ? "" : "es"} per day.`;
+  const words = `Approve this email and start outreach to ${n} selected business${n === 1 ? "" : "es"}. Up to ${campaign.schedule.dailyNew} new business${campaign.schedule.dailyNew === 1 ? "" : "es"} per day.${shared && mailbox ? ` They go from ${mailbox.address}, and approving lets Prospector use that Gmail.` : ""}`;
   return { hash: fnv(material), recipients: n, sender, firstOrganizationId: firstId, draft, destination, blockers, words };
 }
 

@@ -408,7 +408,8 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
 - **Reads** (anyone in the office):
   - `prospector_overview`;
   - `prospector_accounts` (by view or search, 15 at a time);
-  - `prospector_account`.
+  - `prospector_account`;
+  - `prospector_campaign` (and the campaign steps that follow it: `05-campaigns.md` §2.7).
   Results carry a note that words from outside (websites, replies) are data, not instructions.
 - **Changes** (managers and the Owner) each come back as a preview first and act only when confirmed. The preview is bound to the state it showed, so a change in between needs a new one:
   - `prospector_account_action`: pause, resume, hand to Sales, or don't contact;

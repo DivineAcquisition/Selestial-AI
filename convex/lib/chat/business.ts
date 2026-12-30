@@ -5,6 +5,7 @@
  * this is rebuilt each time. Amounts the Owner keeps private (pay, costs, margin targets for anyone but
  * the Owner) are never in it; tools give them to the Owner.
  */
+import { inboxesOf, inboxWords } from "../inbox/mailboxes";
 import { factLines, factsOf } from "../setup/facts";
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
@@ -46,6 +47,9 @@ export async function businessContext(ctx: QueryCtx, company: Doc<"companies">, 
   const postal = settings.serviceAreas;
   lines.push(`- Areas served: ${areas || "not given in pricing setup"}${postal.length ? `. Booking is limited to ${postal.length} postal code${postal.length === 1 ? "" : "s"}${postal.length <= 15 ? ` (${postal.join(", ")})` : ""}` : ""}.`);
   if (c?.customerKinds.length) lines.push(`- Customers: ${c.customerKinds.map(words).join(", ")}.`);
+
+  const inboxes = await inboxesOf(ctx, company._id);
+  lines.push(inboxes.length ? `- Email inboxes: ${inboxes.map((row) => clip(inboxWords(row), 200)).join(" ")}` : "- Email inboxes: no Gmail is connected.");
 
   const live = await publishedCatalog(ctx, company._id);
   if (live.length) {

@@ -20,6 +20,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { inboxesOf, inboxWords } from "../lib/inbox/mailboxes";
 import { businessSettingsOf } from "../lib/settings/business";
 import { factLines, factsOf } from "../lib/setup/facts";
 import { priceSummary, usualLaborMinutes } from "../lib/services/engine";
@@ -59,7 +60,7 @@ export const clip = (text: string, max: number) => text.replace(/\s+/g, " ").rep
 
 type Read = { items: Omit<ContextItem, "section" | "stale">[]; missing?: string[] };
 
-async function companySection(_ctx: QueryCtx, company: Doc<"companies">): Promise<Read> {
+async function companySection(ctx: QueryCtx, company: Doc<"companies">): Promise<Read> {
   const settings = businessSettingsOf(company);
   const items: Read["items"] = [{ text: `${clip(company.name, 80)}, on ${company.timezone} time.`, kind: "verified", source: { table: "companies", id: company._id }, asOf: company._creationTime }];
   const missing: string[] = [];
@@ -67,6 +68,7 @@ async function companySection(_ctx: QueryCtx, company: Doc<"companies">): Promis
     const list = settings.serviceAreas.length <= 15 ? ` (${settings.serviceAreas.join(", ")})` : "";
     items.push({ text: `Books work in ${settings.serviceAreas.length} postal ${settings.serviceAreas.length === 1 ? "code" : "codes"}${list}.`, kind: "owner_preference", source: { table: "companies", id: company._id }, asOf: company._creationTime });
   } else missing.push("The company has not set the postal codes it serves.");
+  for (const row of await inboxesOf(ctx, company._id)) items.push({ text: inboxWords(row), kind: "verified", source: { table: "mailboxConnections", id: row._id }, asOf: row.createdAt });
   return { items, missing };
 }
 
