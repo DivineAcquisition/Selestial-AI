@@ -118,15 +118,28 @@ async function qualityReader(ctx: MutationCtx, connection: Connection) {
   return rows.find((r) => r.status !== "disconnected") ?? null;
 }
 
+/**
+ * The sub-account's number, learned from the first text or call that came in to it when HighLevel hasn't given one (an
+ * install not granted `locations.readonly`). Without a number, held texts and missed calls reach no agent.
+ */
+async function withPhone(ctx: MutationCtx, connection: Connection, message: HighLevelMessage): Promise<Connection> {
+  if (connection.locationPhone || message.direction !== "incoming" || message.kind === "email") return connection;
+  const locationPhone = normalAddress("sms", message.to);
+  if (!locationPhone) return connection;
+  await ctx.db.patch(connection._id, { locationPhone });
+  return { ...connection, locationPhone };
+}
+
 export type Recorded = { message: Doc<"highlevelMessages">; created: boolean };
 
 /**
  * Records a message. Returns null for what is never read: before the read window, before activation, or a kind
  * Selestial doesn't handle. A message seen again only fills in what was missing (a call's final duration).
  */
-export async function recordMessage(ctx: MutationCtx, connection: Connection, message: HighLevelMessage): Promise<Recorded | null> {
-  const activatedAt = connection.setup.activatedAt;
-  if (activatedAt === undefined || message.kind === "other" || message.occurredAt < connection.readFrom) return null;
+export async function recordMessage(ctx: MutationCtx, current: Connection, message: HighLevelMessage): Promise<Recorded | null> {
+  const activatedAt = current.setup.activatedAt;
+  if (activatedAt === undefined || message.kind === "other" || message.occurredAt < current.readFrom) return null;
+  const connection = await withPhone(ctx, current, message);
   const existing = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", connection._id).eq("messageId", message.id)).first();
   if (existing) {
     const patch: Partial<Doc<"highlevelMessages">> = {};

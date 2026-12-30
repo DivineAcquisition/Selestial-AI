@@ -1,0 +1,200 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * What kept every real HighLevel install from working (read from production on December 30, 2026): an install granted
+ * everything but `locations.readonly` was taken for ended access at its first check, so no agent ever saw a message; and
+ * HighLevel's new signing key (December 21, 2026) was unknown, so every instant notice was refused. The client here is
+ * the real one, answered by a stand-in for HighLevel's server in the shapes of its spec: nothing reaches HighLevel.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { dispatchTestEnv } from "../tests/dispatchHarness";
+import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, install, signed, toBase64 } from "../tests/highlevelHarness";
+import { CUSTOMER_PHONE, flush, qualitySetup } from "../tests/qualityHarness";
+import { api, internal } from "./_generated/api";
+import { highLevelClient, type HighLevelApi, highLevelKeyOverride, HL_WEBHOOK_PUBLIC_KEY, mockHighLevel, parseHighLevelMessage, verifyHighLevel } from "./lib/highlevel/client";
+
+const LOCATION_NUMBER = "+15125550199";
+/** Production's grant, less what doesn't matter here: no `locations.readonly`. */
+const GRANTED = ["conversations.readonly", "conversations/message.readonly", "conversations/message.write", "contacts.readonly", "contacts.write"];
+let undoDispatch: () => void;
+let env: Awaited<ReturnType<typeof highLevelEnv>>;
+
+beforeEach(async () => {
+  undoDispatch = dispatchTestEnv();
+  env = await highLevelEnv();
+});
+afterEach(() => {
+  env.undo();
+  undoDispatch();
+  vi.restoreAllMocks();
+});
+
+type Setup = Awaited<ReturnType<typeof qualitySetup>>;
+const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const NO_SCOPE = () => answer(401, { statusCode: 401, message: "The token is not authorized for this scope." });
+const ENDED = () => answer(401, { statusCode: 401, message: "Invalid JWT" });
+const connection = (s: Setup) => s.t.run(async (ctx) => (await ctx.db.query("highlevelConnections").collect())[0]);
+
+/** The real client, answered by `fetcher`. */
+function real(fetcher: (url: string, init?: RequestInit) => Promise<Response>): HighLevelApi {
+  const fake = mockHighLevel.api;
+  mockHighLevel.api = null;
+  const client = highLevelClient("access-fake", null, fetcher);
+  mockHighLevel.api = fake;
+  return client;
+}
+
+/** HighLevel's server for one sub-account. `answers` replaces a path's usual answer. */
+function server(answers: Record<string, () => Response> = {}) {
+  const hl = fakeHighLevel({ scopes: GRANTED });
+  const state = { answers, messages: [] as Record<string, unknown>[], sent: [] as Record<string, unknown>[] };
+  const fetcher = async (url: string, init?: RequestInit) => {
+    const { pathname, searchParams } = new URL(url);
+    for (const [path, make] of Object.entries(state.answers)) if (pathname.startsWith(path)) return make();
+    if (pathname.startsWith("/locations/")) return NO_SCOPE();
+    if (pathname === "/conversations/messages/export") {
+      const email = searchParams.get("channel") === "Email";
+      const [from, to] = [Date.parse(searchParams.get("startDate")!), Date.parse(searchParams.get("endDate")!)];
+      const messages = state.messages.filter((m) => (m.messageType === "TYPE_EMAIL") === email && Date.parse(String(m.dateAdded)) >= from && Date.parse(String(m.dateAdded)) <= to);
+      return answer(200, { messages, nextCursor: null, total: messages.length });
+    }
+    if (pathname === "/conversations/messages" && init?.method === "POST") {
+      state.sent.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return answer(201, { conversationId: "CV1", messageId: `sent-${state.sent.length}` });
+    }
+    if (/^\/conversations\/[^/]+\/messages$/.test(pathname)) return answer(200, { messages: { messages: [], nextPage: false } });
+    return answer(404, { message: "Not found" });
+  };
+  // A client per request: the pause between two requests of one client would wait on the tests' stopped clock.
+  mockHighLevel.api = new Proxy({} as HighLevelApi, { get: (_target, name) => real(fetcher)[name as keyof HighLevelApi] });
+  return Object.assign(state, { hl });
+}
+
+describe("An install without permission to read the sub-account's own details", () => {
+  it("connects, and Care answers a client's text through HighLevel", async () => {
+    const s = await qualitySetup();
+    const hl = server();
+    await install(s);
+    expect(await connection(s)).toMatchObject({ status: "connected", capabilities: { messages: "available", contacts: "available", send: "available" } });
+    expect((await connection(s)).problem).toBeUndefined();
+    await s.as.mutation(api.highlevel.activate, { companyId: s.companyId });
+    await flush(s.t);
+    const text = hlEvent({ messageId: "HL-1", body: "Can we move Thursday's clean to Friday?", from: CUSTOMER_PHONE, to: LOCATION_NUMBER });
+    expect((await s.t.fetch("/webhooks/crm", await signed(env.pair, text))).status).toBe(200);
+    await flush(s.t);
+    expect(hl.sent).toHaveLength(1);
+    expect(hl.sent[0]).toMatchObject({ type: "SMS", contactId: "CT1", toNumber: CUSTOMER_PHONE });
+    // The number the text came to is now the sub-account's, for held texts and missed calls.
+    expect((await connection(s)).locationPhone).toBe(LOCATION_NUMBER);
+  });
+
+  it("connects whatever words HighLevel uses to refuse the sub-account's details", async () => {
+    const s = await qualitySetup();
+    server({ "/locations/": () => answer(403, { message: "Forbidden resource" }) });
+    await install(s);
+    expect((await connection(s)).status).toBe("connected");
+  });
+
+  it("the ten-minute sync brings a text to the agents when no notice came", async () => {
+    const s = await qualitySetup();
+    const hl = server();
+    await connectAndActivate(s);
+    hl.messages.push({ id: "EX-1", type: 2, messageType: "TYPE_SMS", locationId: "LOC1", contactId: "CT1", conversationId: "CV1", dateAdded: new Date(Date.now() + 1).toISOString(), body: "Can we move Thursday's clean to Friday?", direction: "inbound", status: "delivered", contentType: "text/plain", from: CUSTOMER_PHONE, to: LOCATION_NUMBER });
+    vi.setSystemTime(Date.now() + 60_000);
+    await s.t.action(internal.highlevelSync.sync, { connectionId: (await connection(s))._id });
+    await flush(s.t);
+    expect(hl.sent).toHaveLength(1);
+  });
+
+  it("says which permission is missing when messages can't be read, and isn't called ended access", async () => {
+    const s = await qualitySetup();
+    server({ "/conversations/messages/export": NO_SCOPE });
+    await install(s);
+    const row = await connection(s);
+    expect(row.status).toBe("needs_attention");
+    expect(row.problem).toMatch(/didn't allow Selestial to read this sub-account's messages/);
+  });
+
+  it("a write that isn't allowed is refused, without ending the connection; ended access still asks for a reconnect", async () => {
+    const client = (response: () => Response) => real(async () => response());
+    expect(await client(NO_SCOPE).addTags("CT1", ["x"])).toMatchObject({ ok: false, kind: "refused" });
+    expect(await client(NO_SCOPE).sendText("CT1", "Hi")).toMatchObject({ ok: false, kind: "refused" });
+    expect(await client(ENDED).addTags("CT1", ["x"])).toMatchObject({ ok: false, kind: "unauthorized" });
+    expect(await client(ENDED).sendText("CT1", "Hi")).toMatchObject({ ok: false, kind: "unauthorized" });
+    await expect(client(ENDED).location("LOC1")).rejects.toMatchObject({ kind: "unauthorized" });
+    await expect(client(() => answer(403, { message: "The token does not have access to this location." })).location("LOC1")).rejects.toMatchObject({ kind: "unauthorized" });
+  });
+});
+
+describe("Check again on a connection that asks for a reconnect", () => {
+  it("connects one whose authorization still works, and refuses one whose tokens are gone", async () => {
+    const s = await qualitySetup();
+    const hl = server({ "/": ENDED });
+    await install(s);
+    expect((await connection(s)).status).toBe("reconnect_required");
+    expect((await s.as.query(api.highlevel.overview, { companyId: s.companyId })).connection).toMatchObject({ canRecheck: true });
+    // Still refused: it asks for the reconnect again.
+    await s.as.mutation(api.highlevel.recheck, { companyId: s.companyId });
+    await flush(s.t);
+    expect((await connection(s)).status).toBe("reconnect_required");
+    hl.answers = {};
+    await s.as.mutation(api.highlevel.recheck, { companyId: s.companyId });
+    await flush(s.t);
+    expect((await connection(s)).status).toBe("connected");
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, JSON.stringify({ type: "UNINSTALL", locationId: "LOC1", webhookId: "wh-un" })));
+    await flush(s.t);
+    expect((await s.as.query(api.highlevel.overview, { companyId: s.companyId })).connection).toMatchObject({ status: "reconnect_required", canRecheck: false });
+    await expect(s.as.mutation(api.highlevel.recheck, { companyId: s.companyId })).rejects.toThrow(/Reconnect HighLevel first/);
+  });
+});
+
+describe("HighLevel's signing keys", () => {
+  const BODY = JSON.stringify({ type: "InboundMessage" });
+  const sign = async (pair: CryptoKeyPair) => toBase64(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(BODY))));
+  const spki = async (pair: CryptoKeyPair) => toBase64(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey)));
+  const pair = async () => (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+
+  it("holds the key HighLevel signs with since December 21, 2026, in a form that can be read", async () => {
+    expect(HL_WEBHOOK_PUBLIC_KEY).toBe("MCowBQYDK2VwAyEAzhX2Zu2n99HuGVhwjXS13e9gkypdaI/p6YN8XLpFLOY=");
+    const bytes = Uint8Array.from(atob(HL_WEBHOOK_PUBLIC_KEY), (c) => c.charCodeAt(0));
+    await expect(crypto.subtle.importKey("spki", bytes, { name: "Ed25519" }, false, ["verify"])).resolves.toBeDefined();
+  });
+
+  it("takes up a later key by its id, asked for once", async () => {
+    const next = await pair();
+    const asked: string[] = [];
+    const fetcher = async (url: string) => {
+      asked.push(url);
+      return answer(200, { algorithm: "Ed25519", publicKey: `-----BEGIN PUBLIC KEY-----\n${await spki(next)}\n-----END PUBLIC KEY-----\n` });
+    };
+    const signature = await sign(next);
+    expect(await verifyHighLevel(BODY, signature, "abcdefgh12345678", fetcher)).toBe(true);
+    expect(await verifyHighLevel(BODY, signature, "abcdefgh12345678", fetcher)).toBe(true);
+    expect(asked).toEqual(["https://services.leadconnectorhq.com/marketplace/webhook/verification-key/abcdefgh12345678"]);
+    expect(await verifyHighLevel(`${BODY} `, signature, "abcdefgh12345678", fetcher)).toBe(false);
+  });
+
+  it("refuses a forged signature, an unknown or malformed key id, and a lookup that fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const stranger = await sign(await pair());
+    const asked = vi.fn(async () => answer(404, {}));
+    expect(await verifyHighLevel(BODY, stranger, null, asked)).toBe(false);
+    expect(await verifyHighLevel(BODY, stranger, "../../evil", asked)).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+    expect(await verifyHighLevel(BODY, stranger, "unknown-kid-0001", asked)).toBe(false);
+    expect(await verifyHighLevel(BODY, stranger, "unknown-kid-0002", async () => Promise.reject(new Error("down")))).toBe(false);
+    expect(highLevelKeyOverride.spkiBase64).not.toBeNull();
+  });
+});
+
+describe("Messages as HighLevel's API gives them", () => {
+  it("reads an email's people and subject, and a call's outcome, from meta", () => {
+    const base = { locationId: "LOC1", contactId: "CT1", conversationId: "CV1", dateAdded: "2026-12-30T16:00:00.000Z", direction: "inbound" };
+    expect(parseHighLevelMessage({ ...base, id: "E1", messageType: "TYPE_EMAIL", body: "<p>Hello</p>", meta: { email: { from: "Pat Lee <pat@example.com>", to: ["office@example.com"], subject: "Thursday" } } })).toMatchObject({ kind: "email", from: "pat@example.com", to: "office@example.com", subject: "Thursday", body: "Hello" });
+    expect(parseHighLevelMessage({ ...base, id: "C1", messageType: "TYPE_CALL", from: CUSTOMER_PHONE, to: LOCATION_NUMBER, status: "completed", meta: { call: { duration: 120, status: "completed" } } })).toMatchObject({ kind: "call", callDuration: 120, callStatus: "completed" });
+    // A voicemail notice says so only in `status`.
+    expect(parseHighLevelMessage({ ...base, messageId: "C2", messageType: "CALL", status: "voicemail" })).toMatchObject({ callStatus: "voicemail" });
+    expect(parseHighLevelMessage({ ...base, id: "S1", messageType: "TYPE_SMS", body: "Hi", status: "delivered" })).not.toHaveProperty("callStatus");
+  });
+});

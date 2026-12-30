@@ -315,11 +315,12 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
                 <Button variant="primary" size="sm" loading={connecting} onClick={onReconnect}>
                   Reconnect HighLevel
                 </Button>
-              ) : (
+              ) : null}
+              {connection.status !== "reconnect_required" || connection.canRecheck ? (
                 <Button variant="outline" size="sm" loading={busy && !confirming} disabled={connection.status === "checking"} onClick={() => void run(() => recheck({ companyId }))}>
                   Check again
                 </Button>
-              )}
+              ) : null}
               {confirming ? (
                 <>
                   <Button variant="destructive" size="sm" loading={busy && confirming} onClick={() => void run(async () => (await disconnect({ companyId }), setConfirming(false)))}>
