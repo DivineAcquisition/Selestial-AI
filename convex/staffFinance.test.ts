@@ -77,6 +77,28 @@ describe("staff finance", () => {
     await expect(as.mutation(api.staffFinance.readMonth, { month })).rejects.toThrow();
   });
 
+  it("reads the month without what each movement was for when the key may not ask, and says what that costs", async () => {
+    const t = start();
+    const created = Math.floor(NOW / 1000), month = new Date(NOW).toISOString().slice(0, 7);
+    stripe.state.platform.balance.push(
+      { id: "txn_1", type: "charge", reporting_category: "charge", amount: 10_000, fee: 300, net: 9_700, currency: "usd", created, source: "ch_plan" } as never,
+      { id: "txn_2", type: "refund", reporting_category: "refund", amount: -2_000, fee: 0, net: -2_000, currency: "usd", created, source: "re_1" } as never,
+    );
+    let asked = 0;
+    setStripeTransportForTests(((target: string, init?: RequestInit) => {
+      if (!String(target).includes("/v1/balance_transactions")) return stripe.fetch(target, init);
+      asked += 1;
+      return String(target).includes("expand") ? Promise.resolve(Response.json({ error: { type: "invalid_request_error", message: "The key doesn't have the required permissions" } }, { status: 403 })) : stripe.fetch(target, init);
+    }) as typeof fetch);
+    await staffWith(t, { subject: "staff-a", email: "a@selestial.test", name: "A" }, []);
+    await t.withIdentity(person("staff-a", { email: "a@selestial.test" })).mutation(api.staffFinance.readMonth, { month });
+    await settle(t);
+    const row = (await t.query(internal.staffFinance.snapshotFor, { month }))!;
+    expect(asked).toBe(2);
+    expect(row.balance).toEqual({ charges: 10_000, refunds: 2_000, disputes: 0, fees: 300, net: 7_700 });
+    expect(row.problems).toEqual(expect.arrayContaining([expect.stringContaining("what each refund and dispute was for")]));
+  });
+
   it("puts one company's invoices, failed payments and disputes in one timeline, newest first", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");

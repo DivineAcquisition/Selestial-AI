@@ -6,8 +6,11 @@
  * names the charge it is paid from (source_transaction), so Stripe itself refuses to pay one company's contractors with
  * another company's money, or with more than was collected.
  *
- * The key is this feature's own (CONNECT_PAY_KEY). It is never the key plans, bookings or partner payouts use, and a live
- * one must belong to a different Stripe account, so contractor pay never sits beside Selestial's own income.
+ * The key is this feature's own (CONNECT_PAY_KEY), and never the one plans, bookings and partner payouts use. By the owner's
+ * decision of December 30, 2026 it may belong to Selestial's main Stripe account, where contractors' money then waits beside
+ * Selestial's own. What keeps the two apart there: no bank is charged unless that account's payouts are manual
+ * (payoutsAreManual), partner payouts leave contractors' money alone, and staff see how much of the balance isn't Selestial's
+ * (connectRuns.ts setAsideCents).
  */
 import { environment, isNonProduction } from "../environment";
 import { accountInStripeKey, formEncode } from "./stripe";
@@ -17,7 +20,7 @@ export const CONNECT_STRIPE_VERSION = "2026-12-16.endive";
 const BASE = "https://api.stripe.com/v1/";
 
 export type Mode = "test" | "live";
-export type Platform = { mode: Mode; /** Which Stripe account the key belongs to, without "acct_". */ account: string; deployment: string; maxRunCents: number };
+export type Platform = { mode: Mode; /** Which Stripe account the key belongs to, without "acct_". */ account: string; /** It is the account Selestial's own income is in, or can't be told apart from it. */ shared: boolean; deployment: string; maxRunCents: number };
 
 export const PLATFORM_PROBLEMS = ["not_open", "not_configured", "bad_key", "shared_key", "wrong_deployment", "sending_off"] as const;
 export type PlatformProblem = (typeof PLATFORM_PROBLEMS)[number];
@@ -30,6 +33,18 @@ function platformKey(): { key: string; mode: Mode } | null {
   return mode ? { key, mode } : null;
 }
 
+/**
+ * Whether money in this account sits beside Selestial's own income: it is the billing key's account, or nothing says it isn't.
+ * Asked of each run as well as of the setup, so pulling or changing CONNECT_PAY_* never makes contractors' money look free.
+ */
+export function besideBilling(where: { mode: Mode; account: string }): boolean {
+  const billing = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
+  if (!billing) return false;
+  const mode = /^(?:sk|rk)_(test|live)_/.exec(billing)?.[1];
+  const account = accountInStripeKey(billing);
+  return (!mode || mode === where.mode) && (!account || account === where.account);
+}
+
 /** The setup as it stands, or the first thing wrong with it. A code only: no value from the setup is ever returned. */
 export function connectPlatform(): { ok: true; platform: Platform } | { ok: false; problem: PlatformProblem } {
   const no = (problem: PlatformProblem) => ({ ok: false as const, problem });
@@ -39,11 +54,8 @@ export function connectPlatform(): { ok: true; platform: Platform } | { ok: fals
   if (!found || (found.mode === "live" && isNonProduction())) return no("bad_key");
   const billing = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
   const account = accountInStripeKey(found.key);
-  if (found.mode === "live") {
-    // Real contractor pay never shares a Stripe balance with plans, bookings or partner payouts. Can't tell counts as shared.
-    const other = accountInStripeKey(billing);
-    if (!account || (billing && (!other || other === account))) return no("shared_key");
-  }
+  // Its own key, whichever account it is in: one that can only do this, and can be taken away without stopping anything else.
+  if (found.mode === "live" && found.key === billing) return no("shared_key");
   // A run is only ever followed up in the account it was charged in, so a key has to say which one that is.
   if (!account) return no("bad_key");
   // Test money never touches the backend that holds real pay records: a job "paid" with it could never be owed again.
@@ -51,7 +63,7 @@ export function connectPlatform(): { ok: true; platform: Platform } | { ok: fals
   // One deployment is named as the live one. Test money is refused there, and real money everywhere else.
   if ((found.mode === "live") !== (process.env.CONNECT_PAY_LIVE_URL === deployment)) return no("wrong_deployment");
   const limit = Number(process.env.CONNECT_PAY_MAX_RUN_CENTS ?? DEFAULT_MAX_RUN_CENTS);
-  return { ok: true, platform: { mode: found.mode, account, deployment, maxRunCents: Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_RUN_CENTS } };
+  return { ok: true, platform: { mode: found.mode, account, shared: besideBilling({ mode: found.mode, account }), deployment, maxRunCents: Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_RUN_CENTS } };
 }
 
 /** Whether this company may use it. Opened company by company: CONNECT_PAY_COMPANIES names them, and unset means nobody. */
@@ -111,6 +123,17 @@ async function call<R>(method: "GET" | "POST", path: string, params: Record<stri
 const id = (value: unknown): string | null => (typeof value === "string" ? value : ((value as { id?: unknown } | null)?.id as string | undefined) ?? null);
 const wrong = (code: string) => new AchError("unverified", "Unexpected answer from Stripe", code);
 const live = (mode: Mode) => mode === "live";
+
+/**
+ * Whether this Stripe account keeps its balance until someone sends it on. With automatic payouts, contractors' money that is
+ * waiting could go to Selestial's own bank before they are paid. Throws when Stripe doesn't say.
+ */
+export async function payoutsAreManual(): Promise<boolean> {
+  const s = await call<{ object?: unknown; payments?: { payouts?: { schedule?: { interval?: unknown } | null } | null } | null }>("GET", "balance_settings");
+  const every = word(s.payments?.payouts?.schedule?.interval);
+  if (s.object !== "balance_settings" || !every) throw wrong("balance_settings_unexpected");
+  return every === "manual";
+}
 
 // ── The company's bank ───────────────────────────────────────────────────────────────────────────
 

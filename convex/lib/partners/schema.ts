@@ -157,6 +157,8 @@ export const partnerTables = {
     idempotencyKey: v.string(),
     stripeAccountId: v.string(),
     stripeTransferId: v.optional(v.string()),
+    /** Let go to Stripe at this time. Until its answer is written down, its money counts as gone for every other payout. */
+    sendingAt: v.optional(v.number()),
     attempts: v.number(),
     problem: v.optional(v.string()),
     createdAt: v.number(),
