@@ -743,6 +743,18 @@ export const sweep = internalMutation({
         again += 1;
       }
     }
+    // A lead no reader ever took: its job died before it began. Within a day it is read now. After that a person decides, from
+    // the list of leads that need someone, because reading it may write to someone who asked long ago.
+    const waiting = await ctx.db.query("marketingLeadDeliveries").withIndex("by_state_next", (q) => q.eq("state", "queued")).take(200);
+    for (const row of waiting) {
+      if (row.updatedAt >= now - 20 * MINUTE) continue;
+      if (now - row.updatedAt > DAY) {
+        await settle(ctx, row, "failed", "Selestial never read this lead. Try again to read it now.");
+        continue;
+      }
+      await ctx.scheduler.runAfter(0, internal.marketingLeadDelivery.retrieve, { deliveryId: row._id });
+      again += 1;
+    }
     const old = await ctx.db.query("marketingLeadDeliveries").order("asc").take(100);
     for (const row of old) if (now - row.updatedAt > KEEP && ["done", "test", "failed", "unassigned", "held"].includes(row.state)) await ctx.db.delete(row._id);
     return { again };

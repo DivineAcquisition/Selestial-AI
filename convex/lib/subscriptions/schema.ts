@@ -57,13 +57,16 @@ export const subscriptionTables = {
     activatedAt: v.optional(v.number()),
     endedAt: v.optional(v.number()),
     endReason: v.optional(v.union(v.literal("staff"), v.literal("end_date"), v.literal("subscription_ended"), v.literal("replaced"))),
+    /** Whether Autumn has ended its subscription too: asked and not answered, confirmed, handed to staff, or nothing to end. */
+    cancelState: v.optional(v.union(v.literal("waiting"), v.literal("done"), v.literal("staff"), v.literal("none"))),
     /** Every change, by whom: a staff member, or billing itself. Nothing is ever removed from it. */
     history: v.array(v.object({ at: v.number(), by: v.union(v.id("staff"), v.literal("billing")), action: v.string(), note: v.optional(v.string()) })),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_company_state", ["companyId", "state"])
-    .index("by_autumn_plan", ["autumnPlanId"]),
+    .index("by_autumn_plan", ["autumnPlanId"])
+    .index("by_state_cancel", ["state", "cancelState", "updatedAt"]),
 
 
   /** One row per plan once staff first set its state. No row: the code default (plans.ts RELEASE_DEFAULTS). */

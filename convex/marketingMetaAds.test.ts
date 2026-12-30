@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NOW, refusal, start, type T } from "../tests/harness";
+import { loseJob, NOW, refusal, start, type T } from "../tests/harness";
 import { booked, connectMeta, fakeMeta, META_ENV, metaCompany, notice, person, post, settle, SIM, soon, withForm, type FakeMeta, type M } from "../tests/metaHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -242,6 +242,59 @@ describe("spending", () => {
     }
     expect(await pause()).toMatchObject({ state: "paused", pause: null });
     expect(made("campaign")[0].status).toBe("PAUSED");
+  });
+
+  // convex/stuckWork.ts: the job that asks Meta died. Before, the pause was never sent, while the Owner was told Selestial kept trying.
+  async function running() {
+    const r = await paused();
+    await authorize(r);
+    await turnOn(r);
+    await settle(t);
+    expect(made("campaign")[0].status).toBe("ACTIVE");
+    const look = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      await t.mutation(internal.stuckWork.sweep, {});
+      await soon(t);
+    };
+    const last = async () => (await steps()).at(-1)!;
+    return { ...r, look, last };
+  }
+
+  it("a pause whose job died is sent again, and the campaign stops spending", async () => {
+    const r = await running();
+    await r.s.as.mutation(api.marketingExecution.pauseCampaign, { companyId: r.s.companyId, campaignId: r.campaignId });
+    await t.mutation(internal.marketingExecution.dispatch, { actionId: (await r.last())._id });
+    await loseJob(t, "marketingExecution:dispatch");
+    await loseJob(t, "marketingMetaAds:change");
+    await t.mutation(internal.marketingExecution.sweep, {});
+    expect(made("campaign")[0].status).toBe("ACTIVE");
+    await r.look(25 * 60_000);
+    expect(made("campaign")[0].status).toBe("PAUSED");
+    expect(await campaignRow(r.campaignId)).toMatchObject({ execution: { state: "paused" } });
+  });
+
+  it("a pause lost for days is not sent by itself: the Owner is asked whether the campaign should be off", async () => {
+    const r = await running();
+    await r.s.as.mutation(api.marketingExecution.pauseCampaign, { companyId: r.s.companyId, campaignId: r.campaignId });
+    await loseJob(t, "marketingExecution:dispatch");
+    await r.look(3 * DAY);
+    await t.mutation(internal.marketingExecution.sweep, {});
+    await soon(t);
+    expect(made("campaign")[0].status).toBe("ACTIVE");
+    expect((await steps()).filter((row) => row.kind === "pause").map((row) => row.state)).toEqual(["failed"]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("memberNotices").collect()).map((row) => row.headline))).toContain('Check whether "Every other week" should be off');
+  });
+
+  it("a start that waited over an hour is dropped, never spent on late", async () => {
+    const r = await paused();
+    await authorize(r);
+    await turnOn(r);
+    await loseJob(t, "marketingExecution:dispatch");
+    vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
+    await t.mutation(internal.stuckWork.sweep, {});
+    await soon(t);
+    expect(made("campaign")[0].status).toBe("PAUSED");
+    expect((await steps()).at(-1)).toMatchObject({ kind: "activate", state: "cancelled", result: expect.stringMatching(/nothing was changed/) });
   });
 
   it("ignores a look that began before the campaign was paused, so an emergency stop stays one", async () => {
