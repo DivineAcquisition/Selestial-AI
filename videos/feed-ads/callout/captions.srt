@@ -1,0 +1,67 @@
+1
+00:00:00,500 --> 00:00:02,374
+It's 5:52 AM.
+
+2
+00:00:02,450 --> 00:00:04,245
+Your cleaner just called out.
+
+3
+00:00:04,800 --> 00:00:07,028
+You'd usually go and clean it yourself.
+
+4
+00:00:07,400 --> 00:00:08,544
+Not today.
+
+5
+00:00:09,200 --> 00:00:11,199
+Dispatch already saw the text.
+
+6
+00:00:11,500 --> 00:00:14,737
+It checks who's free, who's close, and who knows the home.
+
+7
+00:00:15,200 --> 00:00:17,350
+Then it asks the right cleaner first.
+
+8
+00:00:18,550 --> 00:00:21,706
+Nine minutes after the call-out, the job is covered.
+
+9
+00:00:22,900 --> 00:00:24,937
+Care tells your client who's coming.
+
+10
+00:00:26,950 --> 00:00:29,189
+Quality checks the photos when it's done.
+
+11
+00:00:31,350 --> 00:00:33,405
+And you? You slept till seven.
+
+12
+00:00:35,200 --> 00:00:37,097
+You decide how far it goes.
+
+13
+00:00:37,350 --> 00:00:40,145
+Let it act on its own, or have it ask you first.
+
+14
+00:00:42,100 --> 00:00:46,088
+Dispatch is one of eight AI agents, built for cleaning companies.
+
+15
+00:00:46,300 --> 00:00:49,337
+They quote. They schedule. They hire. They follow up.
+
+16
+00:00:51,600 --> 00:00:53,498
+Stop being the backup cleaner.
+
+17
+00:00:54,550 --> 00:00:57,173
+Start free, at selestial.io.
