@@ -13,8 +13,10 @@ import path from "node:path";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
 
 import { BACKEND_PORT, CERTS, SITE_PORT, siteEnv } from "../../booking/build";
+import { serveBackend } from "../../booking/backend";
 import { startBridge } from "../../journey/bridge";
 import { ahead, PORT, root } from "./container";
+import { hosted } from "./target";
 import type { Live } from "./world";
 
 const { chromium } = createRequire(path.join(process.cwd(), "package.json"))("playwright") as typeof import("playwright");
@@ -48,7 +50,8 @@ async function overTls() {
 }
 
 export async function front(w: Live) {
-  const closeTls = await overTls();
+  // This machine's way out carries no live connection, so against the sandbox the site's pages are answered by asking again.
+  const closeTls = hosted ? await serveBackend(w.t, { key: readFileSync(path.join(CERTS, "key.pem"), "utf8"), cert: readFileSync(path.join(CERTS, "cert.pem"), "utf8") }, BACKEND_PORT).then((one) => () => one.close()) : await overTls();
   if (await fetch(SITE).then(() => true, () => false)) throw new Error(`Something is already serving ${SITE}. Stop it, then run this again.`);
   const site = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(SITE_PORT)], { cwd: root, env: siteEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
@@ -75,7 +78,7 @@ export async function front(w: Live) {
       Storage.prototype.getItem = function (key: string) {
         return key.startsWith("selestial:welcome-tutorial:") ? "1" : read.call(this, key);
       };
-    }, ahead());
+    }, hosted ? 0 : ahead());
     context.on("page", (one) => {
       const where = () => new URL(one.url()).pathname.replace(/[\w-]{20,}\.[\w-]+/, "…");
       one.on("pageerror", (error) => problems.push(`page error at ${where()}: ${error.message.slice(0, 300)}`));

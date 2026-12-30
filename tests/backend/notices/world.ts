@@ -61,7 +61,8 @@ export async function live() {
   const t = {
     ...as(),
     withIdentity: (who: { subject?: string }) => as(who.subject),
-    fetch: (at: string, init?: RequestInit) => fetch(`${target().site}${at}`, init),
+    // The sandbox's web address passes what it doesn't know on to production (MOVED_TO). Nothing here ever asks it anything.
+    fetch: (at: string, init?: RequestInit) => (hosted ? Promise.reject(new Error("The sandbox's web address is never used.")) : fetch(`${target().site}${at}`, init)),
     run: () => Promise.reject(new Error("A real backend has no direct door to its tables.")),
     finishInProgressScheduledFunctions: () => settled(),
   } as unknown as T;

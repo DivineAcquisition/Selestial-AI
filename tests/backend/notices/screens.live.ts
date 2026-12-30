@@ -236,6 +236,17 @@ describe("one company's notices, front to end", () => {
       await f.shot(hers, "live-customer-page");
     }
 
+    // The cleaner is asked about the new time, and says yes from the text.
+    const asked = await eventually(async () => CREW.map((one) => w.out.to(one.phone, since).filter((row) => /\/c\/offer\//.test(row.body)).at(-1)).find(Boolean), "the cleaner is asked about the new time");
+    const again = await f.page(PHONE);
+    await again.goto(f.path(asked.body, /^\/c\/offer\//));
+    await again.getByTestId("accept").click();
+    await again.getByTestId("state-accepted").waitFor();
+    await w.settled();
+    const holder = (await w.rows(c.companyId, "assignments")).filter((row) => row.jobId === visit.get("Dana")!.job._id && row.status === "accepted");
+    expect(holder, "one cleaner, for the new time").toHaveLength(1);
+    expect(holder[0]!.jobStartsAt).toBe(before + HOUR);
+
     await page.goto(`/app/agents/dispatch/schedule?open=job:${visit.get("Eli")!.job._id}`);
     await page.getByRole("button", { name: "Cancel the visit" }).click();
     const cancel = page.getByRole("dialog", { name: "Cancel the visit" });
@@ -282,20 +293,8 @@ describe("one company's notices, front to end", () => {
   it("the day itself: on the way, late, approved on two devices at once, arrived, finished, summed up", async () => {
     const dana = PEOPLE[0];
     let job = await jobOf(dana);
-    // The new time was asked of the cleaner again; whoever holds it now is the one who drives.
-    const holder = async () => (await w.rows(c.companyId, "assignments")).filter((row) => row.jobId === job._id && ["offered", "accepted"].includes(row.status)).at(-1);
-    let held = await eventually(holder, "someone holds Dana's visit");
+    const held = (await w.rows(c.companyId, "assignments")).find((row) => row.jobId === job._id && row.status === "accepted")!;
     const cleaner = (await w.rows(c.companyId, "cleaners")).find((row) => row._id === held.cleanerId)!;
-    const phone = await f.page(PHONE);
-    if (held.status === "offered") {
-      const text = w.out.to(cleaner.phone!).filter((row) => /\/c\/offer\//.test(row.body)).at(-1)!;
-      await phone.goto(f.path(text.body, /^\/c\/offer\//));
-      await phone.getByTestId("accept").click();
-      await phone.getByTestId("state-accepted").waitFor();
-      await w.settled();
-      held = (await holder())!;
-    }
-    await phone.context().close();
     await w.until(job.startsAt - 40 * MINUTE);
     job = await jobOf(dana);
     const since = w.now();

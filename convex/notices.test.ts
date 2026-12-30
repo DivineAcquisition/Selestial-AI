@@ -230,6 +230,19 @@ describe("On the way and arrived", () => {
     expect(textsTo().join(" ")).not.toContain("Lena");
   });
 
+  it("a cleaner's page offers the button the notice waits for, whatever Dispatch itself asks", async () => {
+    // Found on a real backend: Dispatch's own question is off to begin with, and without it nobody could ever say they had left.
+    const offered = async (rules: Parameters<typeof visit>[0]["rules"], state?: "off" | "preview" | "on") => {
+      const s = await visit({ rules, state });
+      vi.setSystemTime(JOB_START - 30 * MINUTE);
+      return (await s.t.query(api.links.job, { token: s.jobToken })).detail!.before.canSayOnTheWay;
+    };
+    expect(await offered(DAY_OF)).toBe(true);
+    expect(await offered(DAY_OF, "preview")).toBe(true);
+    expect(await offered(DAY_OF, "off")).toBe(false);
+    expect(await offered({ arrived: { enabled: true } })).toBe(false);
+  });
+
   it("leaves the window as it is when they give no time", async () => {
     const s = await visit({ rules: DAY_OF });
     vi.setSystemTime(JOB_START - 30 * MINUTE);

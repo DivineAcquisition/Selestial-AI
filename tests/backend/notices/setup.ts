@@ -13,7 +13,7 @@ export default async function setup() {
   const keep = process.env.NOTICE_KEEP === "1";
   // The website and the office's screens, only when the browser part runs. Kept between runs with NOTICE_KEEP.
   if (!process.argv.some((one) => one === "days")) {
-    if (keep) Object.assign(process.env, { BOOKING_KEEP_BUILD: "1" });
+    if (keep || process.env.NOTICE_BUILT === "1") Object.assign(process.env, { BOOKING_KEEP_BUILD: "1" });
     buildSite();
     await buildScreens();
   }

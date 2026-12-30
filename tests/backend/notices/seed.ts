@@ -12,6 +12,7 @@ import { companyIndex } from "../../../convex/companyDeletion";
 import { DELETION_PLAN } from "../../../convex/lib/trust/companyDeletion";
 import { issueLink, tokenFor } from "../../../convex/lib/dispatch/links";
 import { deploymentName, environment } from "../../../convex/lib/environment";
+import { linkToken } from "../../../convex/lib/sales/links";
 
 /** Whoever this run signs in as. Nobody else's company is ever read or written. */
 const MADE_BY = /^nstress-/;
@@ -169,6 +170,17 @@ export const leftBehind = internalQuery({
       if (out.length >= 100) break;
     }
     return out;
+  },
+});
+
+/** The private page a client's message opens. Its address is made as the message goes, and here none may go. */
+export const carePage = internalQuery({
+  args: { companyId: v.id("companies"), jobId: v.id("jobs") },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    const message = (await ctx.db.query("messages").withIndex("by_company_job", (q) => q.eq("companyId", args.companyId).eq("jobId", args.jobId)).collect()).find((row) => row.careLinkId);
+    const link = message?.careLinkId ? await ctx.db.get(message.careLinkId) : null;
+    return link ? await linkToken("care", link.publicId) : null;
   },
 });
 
