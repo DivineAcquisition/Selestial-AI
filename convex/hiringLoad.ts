@@ -20,6 +20,7 @@ import { liveAiSwitch } from "./lib/presenter/sandboxAi";
 import { sandboxAllowedHosts } from "./lib/presenter/sandboxIntegrations";
 import { autoHiringAvailable } from "./lib/recruiter/match/policy";
 import { matchingAvailable, screenByRules } from "./lib/recruiter/match/store";
+import { syncSearch } from "./lib/recruiter/match/search";
 import { answersValidator } from "./lib/recruiter/schema";
 import schema from "./schema";
 
@@ -166,6 +167,8 @@ export const earlier = internalMutation({
       const applicationId = await ctx.db.insert("applications", { companyId: args.companyId, applicantId, needId: args.needId, source: "website", appliedAt: at, stage: "screening", contact: { status: "direct", address: email, evidence: [] }, facts: [], followUpsSent: 0, formStartedAt: at, submittedAt: at, nextAction: { what: "Decide the next step", by: "owner", dueAt: Date.now() + 86_400_000 }, createdAt: at });
       await ctx.db.insert("formSessions", { companyId: args.companyId, applicationId, answers: person.answers, ...(form?.publishedVersion !== undefined ? { form: { formId: form._id, version: form.publishedVersion } } : {}), ...(rubric !== undefined ? { rubric } : {}), startedAt: at, savedAt: at, submittedAt: at });
       await screenByRules(ctx, applicationId, { trigger: "submitted", actor: { kind: "system" } });
+      // Sending one in for real ends the same way: without it they are in nobody's list, and a fast list proves nothing.
+      await syncSearch(ctx, applicationId);
       ids.push(applicationId);
     }
     return ids;

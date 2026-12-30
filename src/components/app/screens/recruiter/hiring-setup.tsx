@@ -11,6 +11,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { HowItWorks, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, type PlaybookFlow, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
+import { Answer } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { RoleList } from "@/components/app/recruiter-setup/role-list";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -30,13 +31,26 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { ApplicationReminders } from "./application-reminders";
 import { HiringNeedsScreen } from "./hiring-needs";
+import { RolePage } from "./role";
 import { HiringModeSettings } from "./role-path";
+
+/** One role, at an address of its own, in place of the playbook's list of them. */
+function OneRole({ needId, section }: { needId: string; section: string | null }) {
+  const { companyId } = useCompany();
+  const needs = useQuery(api.hiringNeeds.list, { companyId });
+  if (!needs) return <Skeleton className="h-[32rem] rounded-3xl" />;
+  const need = needs.find((row) => row._id === needId);
+  if (!need) return <Answer title="This role isn’t here any more." back={{ href: "/app/agents/recruiter/hiring-setup#roles", label: "All roles" }} />;
+  return <RolePage need={need} section={section === "screening" || section === "path" || section === "agreement" ? section : null} />;
+}
 
 export function HiringSetupScreen() {
   // Google sends the Owner back with ?mailbox=<outcome>; open the inbox section so they see the result.
   const params = useSearchParams();
   const initial = params.get("mailbox") ? "inbox" : undefined;
   const sent = useWhatRecruiterSends();
+  const asked = params.get("role");
+  if (asked) return <OneRole needId={asked} section={params.get("section")} />;
   const sections: PlaybookSection[] = [
     { id: "communication", label: "What Recruiter sends", flows: sent.flows, content: sent.flows.length ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
     {
@@ -47,7 +61,7 @@ export function HiringSetupScreen() {
       content: (
         <div className="grid gap-3">
           <SectionIntro>The roles Recruiter hires for. Each has its own application form and approved details.</SectionIntro>
-          {params.get("role") ? null : <RoleList />}
+          <RoleList />
           <HiringNeedsScreen embedded />
         </div>
       ),

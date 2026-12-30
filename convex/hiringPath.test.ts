@@ -600,3 +600,77 @@ describe("another company", () => {
     expect(await refusal(office.mutation(api.hiringPath.pause, { companyId: s.companyId, needId: s.needId }))).toBe(NOT_ALLOWED);
   });
 });
+
+describe("when many people act at once and a look is lost", () => {
+  // The second look is seconds away: the clock is turned here instead of waited for.
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  /** What the database does with a scheduled change that met others every time it was tried: it is given up, and nothing says so. */
+  const lose = (s: Hiring, name: string) =>
+    s.t.run(async (ctx) => {
+      let lost = 0;
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) if (job.state.kind === "pending" && job.name === name) { await ctx.scheduler.cancel(job._id); lost += 1; }
+      return lost;
+    });
+
+  /** Twenty seconds go by, and what came due runs. */
+  const moments = async (s: Hiring) => { vi.advanceTimersByTime(20_000); await s.settle(); };
+
+  it("notices within seconds that someone wasn't looked at, and offers them the work", async () => {
+    const s = await ready({ openings: 2 });
+    const { applicationId } = await s.apply("lost@example.test");
+    expect(await lose(s, "hiringPath:check")).toBeGreaterThan(0);
+    const from = Date.now();
+    await s.settle();
+    expect(await routeState(s, applicationId)).toMatchObject({ state: "checking" });
+    await moments(s);
+    expect(await routeState(s, applicationId)).toMatchObject({ state: "awaiting_acceptance" });
+    const [offer] = await open(s);
+    expect(offer.applicationId).toBe(applicationId);
+    // By the look that follows, not by the five-minute sweep.
+    expect(offer._creationTime - from).toBeLessThan(30_000);
+  });
+
+  it("changes nothing when nothing was lost: one offer, one email", async () => {
+    const s = await ready({ openings: 2 });
+    await s.apply("once@example.test");
+    await s.settle();
+    await moments(s);
+    expect(await open(s)).toHaveLength(1);
+    expect(emailsTo("once@example.test").filter((row) => row.text.includes("/c/hiring-offer/"))).toHaveLength(1);
+  });
+
+  it("gives a freed opening to the next in line even when the first try was lost", async () => {
+    const s = await ready({ openings: 1, seats: 1 });
+    const first = await s.apply("first@example.test", {}, { name: "Ana First" });
+    await s.settle();
+    const next = await s.apply("next@example.test", {}, { name: "Ben Next" });
+    await s.settle();
+    expect(await routeState(s, next.applicationId)).toMatchObject({ state: "capacity" });
+    const [offer] = await open(s);
+    await s.as.mutation(api.hiringOffers.withdraw, { companyId: s.companyId, offerId: offer._id });
+    expect(await lose(s, "hiringPath:fill")).toBeGreaterThan(0);
+    await s.settle();
+    expect(await routeState(s, next.applicationId)).toMatchObject({ state: "capacity" });
+    await moments(s);
+    expect(await routeState(s, next.applicationId)).toMatchObject({ state: "awaiting_acceptance" });
+    expect((await open(s)).map((row) => row.applicationId)).toEqual([next.applicationId]);
+    expect(first.applicationId).not.toBe(next.applicationId);
+  });
+
+  it("still frees the place of someone who accepted and then withdrew before starting, and counts everyone else hired", async () => {
+    const s = await ready({ openings: 2 });
+    const [ana, ben] = [await s.apply("ana@example.test", {}, { name: "Ana One" }), await s.apply("ben@example.test", {}, { name: "Ben Two" })];
+    await s.settle();
+    for (const email of ["ana@example.test", "ben@example.test"]) await accept(s, email);
+    await s.settle();
+    const left = async () => (await s.as.query(api.hiringPath.forRole, { companyId: s.companyId, needId: s.needId })).openings.left;
+    expect(await left()).toBe(0);
+    await s.t.run(async (ctx) => {
+      const handoff = (await ctx.db.query("onboardingHandoffs").collect()).find((row) => row.applicationId === ana.applicationId)!;
+      await ctx.db.patch(handoff._id, { status: "cancelled" });
+    });
+    expect(await left()).toBe(1);
+    expect(ben.applicationId).not.toBe(ana.applicationId);
+  });
+});

@@ -2,14 +2,13 @@
 
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { ArrowLeft } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,14 +16,12 @@ import { money } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { cn } from "@/lib/utils";
 import { filterHref } from "../../../../../convex/lib/recruiter/match/link";
-import { RolePath } from "./role-path";
-import { RoleScreening } from "./role-screening";
+import { roleHref } from "./role";
 import { ProgressRing } from "./shared";
 import { NumberField } from "@/components/ui/fields";
 
-type Need = NonNullable<ReturnType<typeof useQuery<typeof api.hiringNeeds.list>>>[number];
+export type Need = NonNullable<ReturnType<typeof useQuery<typeof api.hiringNeeds.list>>>[number];
 
 const payWords = (need: Need) => {
   const pay = need.compensation?.pay;
@@ -38,9 +35,6 @@ export function HiringNeedsScreen({ embedded = false }: { embedded?: boolean } =
   const { companyId, role } = useCompany();
   const needs = useQuery(api.hiringNeeds.list, { companyId });
   const [creating, setCreating] = useState(false);
-  const params = useSearchParams();
-  const chosen = needs?.find((need) => need._id === params.get("role"));
-  if (needs && chosen) return <RoleDetail need={chosen} section={params.get("section") === "path" ? "path" : "screening"} />;
   if (!needs) {
     return (
       <>
@@ -86,36 +80,6 @@ export function HiringNeedsScreen({ embedded = false }: { embedded?: boolean } =
         </div>
       )}
     </>
-  );
-}
-
-const roleHref = (id: string, section: "screening" | "path") => `/app/agents/recruiter/hiring-setup?role=${id}&section=${section}#roles`;
-const SECTIONS = [
-  { id: "screening", label: "Screening" },
-  { id: "path", label: "Hiring path" },
-] as const;
-
-/** One role's screening and hiring path, in place of the list of roles, at an address of its own. */
-function RoleDetail({ need, section }: { need: Need; section: (typeof SECTIONS)[number]["id"] }) {
-  const id = need._id as Id<"hiringNeeds">;
-  return (
-    <section aria-label={need.title} className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button size="sm" variant="ghost" render={<Link href="/app/agents/recruiter/hiring-setup#roles" />}>
-          <ArrowLeft aria-hidden /> All roles
-        </Button>
-        <h2 className="font-heading text-xl tracking-tight text-strong">{need.title}</h2>
-        <span className="text-sm text-muted-foreground">{need.location} · {need.engagement === "employee" ? "Employee" : "Contractor"} · {need.openings} opening{need.openings === 1 ? "" : "s"}</span>
-      </div>
-      <nav aria-label="Parts of this role" className="flex gap-1 border-b border-border">
-        {SECTIONS.map((entry) => (
-          <Link key={entry.id} href={roleHref(id, entry.id)} scroll={false} aria-current={section === entry.id ? "page" : undefined} className={cn("-mb-px min-h-11 border-b-2 px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-brand-500", section === entry.id ? "border-brand-500 font-medium text-strong" : "border-transparent text-muted-foreground hover:text-strong")}>
-            {entry.label}
-          </Link>
-        ))}
-      </nav>
-      {section === "path" ? <RolePath key={id} needId={id} /> : <RoleScreening key={id} needId={id} />}
-    </section>
   );
 }
 
@@ -182,6 +146,9 @@ function RoleCard({ need }: { need: Need }) {
       <PathLine need={need} />
       {role === "owner" && need.status !== "closed" ? <PayApproval need={need} /> : null}
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <Button size="xs" variant="primary" render={<Link href={roleHref(need._id)} aria-label={`Open ${need.title}`} />}>
+          Open
+        </Button>
         <Button size="xs" variant="outline" render={<Link href={filterHref({ needId: need._id as Id<"hiringNeeds">, open: true })} />}>
           Applicants
         </Button>
@@ -209,7 +176,7 @@ function RoleCard({ need }: { need: Need }) {
  * The Owner approves the role's pay. It is the only pay an offer for this role can carry, so a role has to
  * have it before anyone can be made an offer. Changing it later doesn't change an offer already accepted.
  */
-function PayApproval({ need }: { need: Need }) {
+export function PayApproval({ need }: { need: Need }) {
   const { companyId } = useCompany();
   const setCompensation = useMutation(api.hiringNeeds.setCompensation);
   const { busy, error, run } = useRun();

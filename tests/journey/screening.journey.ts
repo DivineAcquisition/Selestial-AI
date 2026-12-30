@@ -41,6 +41,17 @@ describe("a role screened by rules the Owner approved", () => {
     if (agreement === "kept aside") await selfServeOnboarding(s);
     return s;
   }
+  /** Pressed and held, as a person does: a tap does nothing. */
+  const hold = async (page: Page, name: string) => {
+    const button = page.getByRole("button", { name });
+    await button.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !(document.querySelector('button[title="Press and hold"]') as HTMLButtonElement | null)?.disabled);
+    const box = (await button.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1300);
+    await page.mouse.up();
+  };
   const settled = async () => { for (let index = 0; index < 6; index += 1) { await j.t.finishInProgressScheduledFunctions(); await new Promise((resolve) => setTimeout(resolve, 60)); } };
   /** Waits for something the server does a moment later. */
   async function until<T>(read: () => Promise<T | null | undefined | false>, what: string): Promise<T> {
@@ -97,7 +108,8 @@ describe("a role screened by rules the Owner approved", () => {
     const s = await role();
     const { page } = await j.open("owner-a");
     await page.goto("/app/agents/recruiter/hiring-setup#roles");
-    await page.getByRole("link", { name: "Screening for Turnover Cleaner" }).click();
+    await page.getByRole("link", { name: "Open Turnover Cleaner" }).click();
+    await page.getByTestId("role-page").getByRole("link", { name: /Say what it requires/ }).click();
     // The company's switch, then the role's own rules.
     await page.getByRole("switch").first().click();
     await page.getByRole("radio", { name: /Short-term rental turnovers/ }).click();
@@ -109,19 +121,27 @@ describe("a role screened by rules the Owner approved", () => {
     await shot(page, "s1-start");
     await page.getByRole("button", { name: "Make the draft" }).click();
     await page.getByTestId("rule-shift").waitFor();
-    expect(await page.getByTestId("rule-shift").innerText()).toContain("both Saturday and Sunday, free from 10am to 3pm");
+    expect(await page.getByTestId("rule-shift").innerText()).toMatch(/Works\s+Saturday and Sunday\s*,\s*10 AM to 3 PM/);
     expect(await page.getByText("100 of 100 points").count()).toBe(1);
     // An unsaved change can't be approved, and points that don't add up are said beside the points.
     await page.getByRole("button", { name: "Edit: Trained to work from a turnover checklist" }).click();
-    await page.getByRole("textbox", { name: "Points" }).fill("5");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Points" }).fill("5");
+    await sound(page, "one rule, open at the side");
+    await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
     await page.getByText("95 of 100 points").waitFor();
-    expect(await page.getByTestId("approve-screening").isDisabled()).toBe(true);
+    expect(await page.getByRole("button", { name: "Hold to approve" }).count()).toBe(0);
     await page.getByRole("button", { name: "Undo my changes" }).click();
     await page.getByText("100 of 100 points").waitFor();
+    await page.getByRole("button", { name: "Try it on someone" }).click();
     await page.getByTestId("example-unmet").getByText("Requirement mismatch").waitFor();
+    await page.keyboard.press("Escape");
     await sound(page, "a role's draft screening");
     await shot(page, "s2-draft");
-    await page.getByTestId("approve-screening").click();
+    // A tap approves nothing. Held, it does.
+    await page.getByRole("button", { name: "Hold to approve" }).click();
+    await page.waitForTimeout(400);
+    expect(await page.getByText("In use, version 1").count()).toBe(0);
+    await hold(page, "Hold to approve");
     await page.getByText("In use, version 1").waitFor();
 
     // On a phone: what the role requires is said first, and every answer is typed by the applicant.
@@ -144,17 +164,21 @@ describe("a role screened by rules the Owner approved", () => {
     await page.goto("/app/agents/recruiter/applicants");
     const rows = page.getByTestId("found-row");
     await rows.filter({ hasText: "Dana Reyes" }).waitFor({ timeout: 20_000 });
-    expect(await rows.filter({ hasText: "Dana Reyes" }).innerText()).toMatch(/80–100 possible/);
-    expect(await rows.filter({ hasText: "Sam Only-Saturday" }).innerText()).toMatch(/Requirement mismatch/);
+    expect(await rows.filter({ hasText: "Dana Reyes" }).innerText()).toMatch(/80% to 100%/);
+    expect(await rows.filter({ hasText: "Sam Only-Saturday" }).innerText()).toMatch(/Not met/);
     await shot(page, "s4-list");
     // Both days, 10 to 3, at least three jobs: Dana never said how many jobs, so she is neither in nor out.
-    await page.getByRole("button", { name: /^Filters/ }).click();
-    for (const day of ["Sat", "Sun"]) await page.getByTestId("applicant-filters").getByRole("checkbox", { name: day }).click();
+    await page.getByRole("button", { name: /^Days and hours/ }).click();
+    for (const day of ["Sat", "Sun"]) await page.getByRole("checkbox", { name: day }).click();
     await page.getByLabel("From", { exact: true }).fill("10:00");
     await page.getByLabel("To", { exact: true }).fill("15:00");
-    await page.getByLabel("Jobs a week, at least").fill("3");
+    await sound(page, "changing the days in the sentence");
+    await page.getByRole("button", { name: "Use these" }).click();
+    await page.getByRole("button", { name: /^Jobs a week/ }).click();
+    await page.getByRole("textbox", { name: "Jobs a week, at least" }).fill("3");
+    await page.keyboard.press("Escape");
     await page.getByTestId("unresolved-count").waitFor();
-    expect(await page.getByTestId("match-count").innerText()).toBe("0 applicants");
+    await page.getByTestId("match-count").filter({ hasText: /^0 of 2 fit/ }).waitFor();
     expect(page.url()).toContain("days=Saturday%2CSunday");
     await sound(page, "a filtered list");
     await shot(page, "s5-filtered");
@@ -163,9 +187,9 @@ describe("a role screened by rules the Owner approved", () => {
     await page.getByTestId("unresolved-count").click();
     await page.getByRole("dialog").getByRole("button", { name: /Dana Reyes/ }).click();
 
-    await page.getByTestId("match-card").waitFor();
-    expect(await page.getByTestId("match-words").innerText()).toBe("80–100 possible");
-    await page.getByRole("button", { name: "Ask for what's missing" }).click();
+    await page.getByTestId("role-match").getByText("80 to 100%").waitFor();
+    await page.getByTestId("must-have").getByText("3 of 3").waitFor();
+    await page.getByTestId("your-turn").getByRole("button", { name: "Ask Dana" }).click();
     await until(async () => mockEmails.some((row) => row.to === "dana@example.test" && row.text.includes("/c/clarify/")), "the question");
     await phone.page.goto(`/c/clarify/${clarifyToken("dana@example.test")}`);
     await phone.page.getByTestId("field-jobsPerWeek").fill("4");
@@ -174,11 +198,12 @@ describe("a role screened by rules the Owner approved", () => {
     await phone.page.getByTestId("send-answers").click();
     await phone.page.getByTestId("state-answered").waitFor();
     // The Owner's open page changes by itself.
-    await page.getByTestId("match-words").filter({ hasText: "100/100" }).waitFor({ timeout: 15_000 });
-    await shot(page, "s7-drawer");
+    await page.getByTestId("role-match").getByText("100%", { exact: true }).waitFor({ timeout: 15_000 });
+    await sound(page, "one applicant");
+    await shot(page, "s7-record");
 
     // The call: everything is answered, so only the situations are left. Notes save themselves.
-    await page.getByTestId("start-call").click();
+    await page.getByRole("button", { name: "Call with a guide" }).click();
     await page.getByTestId("open-call").click();
     await page.getByTestId("scenario-damage").getByRole("textbox").fill("I'd stop, sweep it up and call the office straight away.");
     await page.getByTestId("scenario-damage").getByText("Stops and makes the area safe").click();
@@ -186,15 +211,15 @@ describe("a role screened by rules the Owner approved", () => {
     await until(async () => (await j.t.run((ctx) => ctx.db.query("phoneScreens").first()))?.scenarios.some((row) => row.reading === "covers_it" && row.actions.length === 1), "the notes to save");
     // Closed half way and opened again: the notes are there.
     await page.reload();
-    await page.getByTestId("start-call").click();
+    await page.getByRole("button", { name: "Call with a guide" }).click();
     expect(await page.getByTestId("scenario-damage").getByRole("textbox").inputValue()).toContain("sweep it up");
-    await page.getByRole("group", { name: "What happens next" }).getByText("Hold", { exact: true }).click();
+    await page.getByRole("radio", { name: "Hold until a day" }).click();
     await page.getByTestId("hold-reason").fill("Lease starts in May");
     await page.getByLabel("What's missing").fill("Start date");
     await shot(page, "s8-call", false);
     await page.getByTestId("finish-call").click();
-    await page.getByTestId("hold-card").waitFor();
-    expect(await page.getByTestId("hold-card").innerText()).toMatch(/Lease starts in May[\s\S]*Waiting for: Start date/);
+    await page.getByTestId("your-turn").getByText("On hold", { exact: true }).waitFor();
+    expect(await page.getByTestId("your-turn").innerText()).toMatch(/Lease starts in May[\s\S]*Waiting for: Start date/);
     await sound(page, "an applicant on hold");
     expect(j.problems).toEqual([]);
   });
@@ -203,7 +228,8 @@ describe("a role screened by rules the Owner approved", () => {
     const s = await role("required");
     await screened(s);
     const { page } = await j.open("owner-a");
-    await page.goto(`/app/agents/recruiter/hiring-setup?role=${s.needId}&section=path#roles`);
+    await page.goto(`/app/agents/recruiter/hiring-setup?role=${s.needId}#roles`);
+    await page.getByRole("link", { name: /Sign its agreement ahead/ }).click();
     // The agreement every new worker signs: read once, signed ahead once.
     const card = page.getByTestId("role-agreement");
     await card.getByRole("button", { name: "Read and sign ahead" }).click();
@@ -223,24 +249,37 @@ describe("a role screened by rules the Owner approved", () => {
     await shot(page, "a1-sign-ahead");
     await signing.click();
     await card.getByText(/adds owner-a.s signature for the company/).waitFor();
+    await page.goto(`/app/agents/recruiter/hiring-setup?role=${s.needId}&section=path#roles`);
     await page.getByRole("switch").first().click();
-    await page.getByRole("radio", { name: /Skip interview, activate automatically/ }).click();
-    await page.getByLabel("What you expect").fill("Saturday and Sunday turnovers, 10am to 3pm.");
-    await page.getByText("What you're approving").waitFor();
-    const approve = page.getByTestId("approve-path");
+    await page.getByTestId("way-skip_interview_auto").click();
+    await page.getByRole("button", { name: /^What you expect/ }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("Saturday and Sunday turnovers, 10am to 3pm.");
+    await page.keyboard.press("Escape");
+    await page.getByText("What you’re approving, in full").waitFor();
+    await page.getByText("On: signed ahead by owner-a").waitFor();
+    const approve = page.getByRole("button", { name: "Hold to approve" });
+    const [offers, activate] = [page.getByRole("switch", { name: "Send the offer for me" }), page.getByRole("switch", { name: "Make them active for me" })];
+    // Neither is ever on by itself, and one without the other approves nothing.
+    expect(await offers.getAttribute("aria-checked")).toBe("false");
+    expect(await activate.getAttribute("aria-checked")).toBe("false");
     expect(await approve.isDisabled()).toBe(true);
-    await page.getByTestId("permit-offers").click();
+    await offers.click();
     expect(await approve.isDisabled()).toBe(true);
-    await page.getByTestId("permit-activate").click();
+    await activate.click();
     await sound(page, "approving a hiring path");
     await shot(page, "p1-approve");
-    // Changing the terms after ticking takes the ticks away.
-    await page.getByLabel("When they start").fill("After onboarding is complete, in May.");
+    // Changing the terms after turning them on turns both off again.
+    await page.getByRole("button", { name: /^When they start/ }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("After onboarding is complete, in May.");
+    await page.keyboard.press("Escape");
     expect(await approve.isDisabled()).toBe(true);
-    await page.getByText("After onboarding is complete, in May.", { exact: true }).nth(1).waitFor();
-    await page.getByTestId("permit-offers").click();
-    await page.getByTestId("permit-activate").click();
+    await page.getByText("After onboarding is complete, in May.", { exact: true }).waitFor();
+    await offers.click();
+    await activate.click();
     await approve.click();
+    await page.waitForTimeout(400);
+    expect(await page.getByTestId("path-standing").count()).toBe(0);
+    await hold(page, "Hold to approve");
     await page.getByTestId("path-standing").waitFor();
     await shot(page, "p2-on");
 
@@ -304,28 +343,31 @@ describe("a role screened by rules the Owner approved", () => {
     await page.goto("/app/agents/recruiter/applicants");
     // The first visit prepares the list by itself.
     await until(async () => (await j.t.run((ctx) => ctx.db.query("applicationSearchState").first()))?.status === "ready", "the list to be prepared");
-    await page.getByTestId("match-count").filter({ hasText: "260 applicants" }).waitFor({ timeout: 30_000 });
+    await page.getByTestId("match-count").filter({ hasText: "260 are open." }).waitFor({ timeout: 30_000 });
     await sound(page, "the list on a phone");
     await shot(page, "l1-list-390", false);
     for (let index = 0; index < 2; index += 1) await page.getByTestId("show-more").click();
     await page.getByTestId("found-row").nth(60).waitFor();
+    await page.getByRole("button", { name: "Choose several" }).click();
     const names = await page.getByRole("checkbox", { name: /^Choose Person/ }).evaluateAll((boxes) => boxes.map((box) => box.getAttribute("aria-label")));
     expect(names.length).toBeGreaterThan(60);
     expect(new Set(names).size).toBe(names.length);
     // The oldest of all, past every old cut-off, is one search away.
+    await page.getByRole("button", { name: "Search by name" }).click();
     await page.getByLabel("Search applicants by name or role").fill("person 000");
-    await page.getByTestId("match-count").filter({ hasText: "1 applicant" }).waitFor();
+    await page.getByTestId("match-count").filter({ hasText: "1 of 260 fits." }).waitFor();
     expect(page.url()).not.toContain("person");
     await page.getByLabel("Search applicants by name or role").fill("");
     await page.goto(`/app/agents/recruiter/applicants?role=${s.needId}&days=Saturday%2CSunday&daymatch=all&hours=600-900&jobs=3&min=80&sort=score&nonsense=1`);
     const wanted = Array.from({ length: 260 }, (_, index) => index).filter((index) => index % 2 === 0 && 1 + (index % 5) >= 3).length;
-    await page.getByTestId("match-count").filter({ hasText: `${wanted} applicants` }).waitFor();
+    await page.getByTestId("match-count").filter({ hasText: `${wanted} of 260 fit` }).waitFor();
     await page.getByRole("button", { name: "Save this list" }).click();
     await page.getByLabel("Name this list").fill("Weekend, 3 a week");
     await page.getByText("Share with the team").click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByTestId("list-picker").getByRole("button", { name: /Weekend, 3 a week/ }).waitFor();
     await sound(page, "a kept list on a phone");
+    await page.getByRole("button", { name: "Choose several" }).click();
     await page.getByRole("checkbox", { name: /^Choose Person/ }).nth(0).click();
     await page.getByRole("checkbox", { name: /^Choose Person/ }).nth(1).click();
     await page.getByTestId("bulk-bar").getByRole("button", { name: "Put on hold" }).click();

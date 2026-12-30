@@ -16,6 +16,20 @@ export const isStanding = (offer: Pick<Doc<"hiringOffers">, "status" | "expiresA
 
 export type Openings = { openings: number; hired: number; offered: number; left: number; byPolicy: number };
 
+const CANCELLED = 1_000;
+/**
+ * Whether someone accepted and then withdrew before starting: their onboarding was cancelled and the place is free again.
+ * Asked by what was cancelled, not hire by hire: a new hire's onboarding changes with each of their first steps, and this is
+ * read inside every offer, so reading theirs made each offer under way start again whenever anyone hired signed or answered.
+ */
+async function cancelledStarts(ctx: Ctx, companyId: Id<"companies">): Promise<(applicationId: Id<"applications">) => boolean | Promise<boolean>> {
+  const rows = await ctx.db.query("onboardingHandoffs").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "cancelled")).order("desc").take(CANCELLED);
+  const gone = new Set(rows.map((row) => row.applicationId));
+  if (rows.length < CANCELLED) return (applicationId) => gone.has(applicationId);
+  // More than this many over the years: the ones it didn't reach are asked for by name, so the count is still exact.
+  return async (applicationId) => gone.has(applicationId) || (await ctx.db.query("onboardingHandoffs").withIndex("by_company_application", (q) => q.eq("companyId", companyId).eq("applicationId", applicationId)).first())?.status === "cancelled";
+}
+
 /** `except`: an application whose own offer is left out, for asking whether it could take the place it holds. */
 export async function openingsOf(ctx: Ctx, need: Pick<Doc<"hiringNeeds">, "_id" | "companyId" | "openings">, now: number, except?: Id<"applications">): Promise<Openings> {
   const read = (status: "sent" | "accepted") =>
@@ -26,11 +40,10 @@ export async function openingsOf(ctx: Ctx, need: Pick<Doc<"hiringNeeds">, "_id" 
   const sent = (await read("sent")).filter((offer) => isStanding(offer, now) && offer.applicationId !== except);
   let hired = 0;
   let byPolicy = sent.filter((offer) => offer.policy).length;
-  for (const offer of await read("accepted")) {
-    if (offer.applicationId === except) continue;
-    // Accepted, then withdrawn before starting: their onboarding was cancelled and the place is free again.
-    const handoff = await ctx.db.query("onboardingHandoffs").withIndex("by_company_application", (q) => q.eq("companyId", need.companyId).eq("applicationId", offer.applicationId)).first();
-    if (handoff?.status === "cancelled") continue;
+  const accepted = (await read("accepted")).filter((offer) => offer.applicationId !== except);
+  const cancelled = accepted.length ? await cancelledStarts(ctx, need.companyId) : null;
+  for (const offer of accepted) {
+    if (await cancelled!(offer.applicationId)) continue;
     hired += 1;
     if (offer.policy) byPolicy += 1;
   }

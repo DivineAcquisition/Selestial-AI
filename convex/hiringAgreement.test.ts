@@ -140,6 +140,11 @@ describe("each new worker's agreement", () => {
     expect(await signatures(s)).toEqual({ [email]: null, [OWNER]: null });
 
     expect(await signAsWorker(s, token)).toEqual({ complete: true });
+    // Pressed again, as a second tap is: the same answer, and nothing is signed twice.
+    const signings = async () => (await all(s, "events")).filter((row) => row.type.includes("agreement")).length;
+    const before = await signings();
+    expect(await signAsWorker(s, token)).toEqual({ complete: true });
+    expect(await signings()).toBe(before);
     const signed = await signatures(s);
     expect(signed[email]).toMatchObject({ typedName: "Dana Reyes" });
     expect(signed[email]!.standing).toBeUndefined();
