@@ -11,6 +11,10 @@ workflows handle everything as before.
 1. **Start.** An event in the agent's lane (`convex/agents/triggers/events.ts`) or a daily sweep
    (`triggers/schedule.ts`) calls `enqueueAgentRun` (`runtime/runs.ts`). One event starts at most one run (its id is
    the dedup key). An event about a record an agent is already working on joins that run's inbox instead.
+   What a customer or cleaner did starts its run right after it, in a step of its own (`STARTS_AFTER`,
+   `triggers/after.ts`): a start writes the agent's usage for the day, one row all its starts and model calls share, so
+   people acting at the same moment undid each other. Dispatch's and Recruiter's events start with the event, because
+   the older checks in the same change stand aside only for a run that is already there (`runtime/unfinished.ts`).
 2. **Loop.** `runtime/loop.ts` runs model turns in an action. Each tool call is its own mutation through the gate.
    A checkpoint before each turn checks: the kill switches, pause, plan, the step limit (12), the run's budget, the
    timeout (8 minutes) and the agent's daily budget.

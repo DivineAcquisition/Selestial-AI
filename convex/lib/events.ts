@@ -11,7 +11,7 @@ import { closeHandoff, HANDOFF_CONNECTED } from "./setup/handoff";
 import { ACTIVATION_WAKE_TYPES, wakeActivation } from "./activation/wake";
 import { noteRecruiterActivated } from "./acquisition/journey";
 import { noteRecordChange } from "./developer/records";
-import { EVENT_TRIGGERS, runForEvent } from "../agents/triggers/events";
+import { EVENT_TRIGGERS, runForEvent, STARTS_AFTER } from "../agents/triggers/events";
 import { trackShared } from "../agents/collab/journeys";
 import { noticeSubscriptions } from "../agents/collab/subscriptions";
 import { ACTIVATE_ON, activateAfterOnboarding } from "../intelligence/activation";
@@ -83,7 +83,7 @@ export async function recordEvent(
   await trackShared(ctx, { id, companyId: event.companyId, type: event.type, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   await noticeSubscriptions(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // Where the Owner turned the agent runtime on, an event in an agent's lane starts or joins its run (convex/agents/triggers/events.ts).
-  if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject }, event.runAfter);
+  if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject }, event.runAfter ?? STARTS_AFTER.has(event.type));
   // The company's own published workflows start on, and listen to, what happens to their records (lib/workflows/custom/runner.ts).
   await noticeCustomWorkflows(ctx, { id, companyId: event.companyId, type: event.type, subject: event.subject, data: event.data });
   // A change in what an objective measures checks its active objectives now rather than at the sweep (convex/objectives.ts).

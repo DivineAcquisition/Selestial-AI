@@ -60,12 +60,20 @@ export function phoneKeyOf(phone: string | undefined | null): string {
 }
 
 /**
+ * The newest records a lookup also reads, for one its index doesn't have, stop at `before`. A change that adds a client
+ * passes it: reading right up to now, it read the client everyone else was adding at that moment, so of twenty-five people
+ * asking for a price at once most were turned away. Every client added now is kept with its phone key and its email in
+ * lower case, so the index finds one made since. Who may be messaged is always asked without it.
+ */
+const madeBefore = <Before, Rest extends { lt(field: "_creationTime", value: number): Before }>(range: Rest, before: number | undefined): Rest | Before => (before === undefined ? range : range.lt("_creationTime", before));
+
+/**
  * The clients whose own phone is this number, found by the phone key at any size of company (platform review P2-063:
  * a client past the first 2,000 was taken for a stranger). A record whose key is missing (written before the key, until
  * customers.keyPhones fills it in) or out of step (a phone written some other way) is still found among the newest
  * records, as it was before the key. The phone itself always decides.
  */
-export async function customersAtPhone(ctx: Ctx, companyId: Id<"companies">, address: string): Promise<Doc<"customers">[]> {
+export async function customersAtPhone(ctx: Ctx, companyId: Id<"companies">, address: string, before?: number): Promise<Doc<"customers">[]> {
   const found = new Map<string, Doc<"customers">>();
   const keyed = await ctx.db
     .query("customers")
@@ -75,7 +83,7 @@ export async function customersAtPhone(ctx: Ctx, companyId: Id<"companies">, add
   for (const status of RECORD_STATUSES) {
     const rows = await ctx.db
       .query("customers")
-      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .withIndex("by_company_status", (q) => madeBefore(q.eq("companyId", companyId).eq("status", status), before))
       .order("desc")
       .take(SCAN_LIMIT);
     for (const row of rows) if (!found.has(row._id) && normalAddress("sms", row.phone) === address) found.set(row._id, row);
@@ -84,7 +92,7 @@ export async function customersAtPhone(ctx: Ctx, companyId: Id<"companies">, add
 }
 
 /** The clients whose own email is this address: by the email index, and among the newest records for one kept in another case. */
-export async function customersAtEmail(ctx: Ctx, companyId: Id<"companies">, address: string): Promise<Doc<"customers">[]> {
+export async function customersAtEmail(ctx: Ctx, companyId: Id<"companies">, address: string, before?: number): Promise<Doc<"customers">[]> {
   const found = new Map<string, Doc<"customers">>();
   const exact = await ctx.db
     .query("customers")
@@ -94,7 +102,7 @@ export async function customersAtEmail(ctx: Ctx, companyId: Id<"companies">, add
   for (const status of RECORD_STATUSES) {
     const rows = await ctx.db
       .query("customers")
-      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .withIndex("by_company_status", (q) => madeBefore(q.eq("companyId", companyId).eq("status", status), before))
       .order("desc")
       .take(SCAN_LIMIT);
     for (const row of rows) if (normalAddress("email", row.email) === address) found.set(row._id, row);
