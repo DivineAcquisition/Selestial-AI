@@ -227,7 +227,7 @@ off. Before it is turned on:
 2. The Terms still say anything legal always needs a person. That stands as long as a signature given ahead is read as the
    Owner's own decision, made for exact words. Counsel should confirm it, or the Terms change too, which every company's
    Owner is then asked to accept.
-3. The load run on a development deployment ([16](16-screening-reference-and-proof.md)).
+3. The load run on a development deployment: done December 30, 2026 ([16](16-screening-reference-and-proof.md)).
 
 **Turning back**: set either variable to anything but `on`. New applicants are read as before; results, offers and
 approvals already made stay on record. The new tables can stay; nothing older reads them. Reverting the code needs the
