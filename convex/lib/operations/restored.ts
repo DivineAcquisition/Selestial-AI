@@ -5,6 +5,9 @@
  */
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
+/** When a sweep first looks at something a job was given to do: longer than a healthy job ever takes. */
+export const firstLook = (now: number): number => now + 20 * 60_000;
+
 /** When the last restore was settled, 0 when there was none; null while one is being settled. */
 export async function restoredAt(ctx: MutationCtx | QueryCtx): Promise<number | null> {
   const lockdowns = await ctx.db.query("lockdowns").withIndex("by_started").order("desc").take(5);

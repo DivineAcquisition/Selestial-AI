@@ -16,7 +16,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { RecipientRecord } from "../compliance/recipients";
 import { AGENT_PROFILES } from "../departments";
-import { allow } from "../rateLimit";
+import { allow, allowShared } from "../rateLimit";
 import { quiet } from "./quiet";
 import { agentStage, load, setNext, setStage, SYSTEM, type Opp } from "./agentOpportunity";
 import { asksAnotherWay } from "./interpret";
@@ -79,7 +79,7 @@ export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"
   }
   if (!salesSettings(company).eligibility.textInquiries) return false;
   // A stream of texts from unknown numbers cannot open a stream of opportunities.
-  if (!(await allow(ctx, `sales-inquiry:${company._id}:${input.from}`, 3, HOUR)) || !(await allow(ctx, `sales-inquiry:${company._id}`, 200, HOUR))) return true;
+  if (!(await allow(ctx, `sales-inquiry:${company._id}:${input.from}`, 3, HOUR)) || !(await allowShared(ctx, `sales-inquiry:${company._id}`, 200, HOUR))) return true;
   const { opportunity: filed, created } = await fileInquiry(ctx, company, {
     contact: { name: customers[0]?.name ?? "", phone: input.from },
     customerId: customers[0] ? (customers[0].id as Id<"customers">) : undefined,

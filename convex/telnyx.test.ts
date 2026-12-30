@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv, flush, PHONES, setup } from "../tests/dispatchHarness";
 import { dispatchJob } from "../tests/harness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { telnyxEvent, telnyxProvider, verifyTelnyx } from "./lib/messaging/telnyx";
 
 const b64 = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -156,7 +156,10 @@ describe("Telnyx: end to end through the webhook route", () => {
     await s.autonomous();
     const post = async (body: string, signed = true) => {
       const ts = String(Math.floor(Date.now() / 1000));
-      return s.t.fetch("/webhooks/telnyx", { method: "POST", headers: signed ? { "telnyx-signature-ed25519": await sign(ts, body), "telnyx-timestamp": ts } : {}, body });
+      const answer = await s.t.fetch("/webhooks/telnyx", { method: "POST", headers: signed ? { "telnyx-signature-ed25519": await sign(ts, body), "telnyx-timestamp": ts } : {}, body });
+      // An incoming text is taken in at once and handled by a job: only that job runs here, not what it starts.
+      for (const row of await s.t.run((ctx) => ctx.db.query("providerReceipts").collect())) if (row.waiting) await s.t.mutation(internal.inbound.telnyxWaiting, { receiptId: row._id });
+      return answer;
     };
     const jobId = await dispatchJob(s.as, s.companyId, s.place, {});
     await flush(s.t);
