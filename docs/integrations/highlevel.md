@@ -118,6 +118,10 @@ From HighLevel's OpenAPI specs (github.com/GoHighLevel/highlevel-api-docs) and l
   decides. It isn't offered once the tokens are gone (the app was removed).
 - **Where fields are:** the messages API puts a call's outcome in `meta.call` and an email's from, to and subject in
   `meta.email`; webhooks have them at the top. An email webhook has no message id, so emails are read by the ten-minute sync.
+- **First live connection:** December 30, 2026. Messages, calls, transcriptions, contacts, notices and the 30-day history
+  were read on a real sub-account. No agent reply has been seen going out through it yet.
+- **A contact waiting for review is matched again on each new message**, so a client added or imported after the contact
+  was first seen is recognised the next time they write.
 - **Unconfirmed:**
   - whether HighLevel has stopped sending the retired RSA `X-WH-Signature`;
   - which scope enables appointment webhooks;

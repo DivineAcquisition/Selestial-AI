@@ -85,10 +85,10 @@ export async function contactFor(ctx: MutationCtx, connection: Connection, conta
   if (row) {
     const phones = address?.channel === "sms" && !row.phones.includes(address.value) ? [...row.phones, address.value].slice(0, 5) : row.phones;
     const emails = address?.channel === "email" && !row.emails.includes(address.value) ? [...row.emails, address.value].slice(0, 5) : row.emails;
-    const learned = phones !== row.phones || emails !== row.emails;
     const patch: Partial<Doc<"highlevelContacts">> = { lastMessageAt: Math.max(row.lastMessageAt ?? 0, at), updatedAt: now, phones, emails };
-    // A new address may settle a contact still waiting for review; a person's decision is never revisited.
-    if (learned && row.state === "review" && row.method !== "confirmed") Object.assign(patch, await matchAddresses(ctx, connection.companyId, phones, emails));
+    // Matched again on every message while it waits: a new address may settle it, and so may a client added or imported
+    // since it was first seen. A person's decision is never revisited.
+    if (row.state === "review" && row.method !== "confirmed") Object.assign(patch, await matchAddresses(ctx, connection.companyId, phones, emails));
     await ctx.db.patch(row._id, patch);
     return (await ctx.db.get(row._id))!;
   }

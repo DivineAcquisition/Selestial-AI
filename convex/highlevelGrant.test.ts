@@ -127,6 +127,27 @@ describe("An install without permission to read the sub-account's own details", 
   });
 });
 
+describe("A contact seen before its client was in Selestial", () => {
+  it("is matched on its next message, which reaches Care", async () => {
+    const s = await qualitySetup();
+    const hl = server();
+    await connectAndActivate(s);
+    const phone = "+15125550177";
+    const text = (id: string) => hlEvent({ messageId: id, contactId: "CT7", body: "Can we move Thursday's clean to Friday?", from: phone, to: LOCATION_NUMBER });
+    const contact = () => s.t.run(async (ctx) => (await ctx.db.query("highlevelContacts").collect()).find((c) => c.contactId === "CT7"));
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, text("HL-N1")));
+    await flush(s.t);
+    expect((await contact())?.state).toBe("review");
+    expect(hl.sent).toHaveLength(0);
+    // The client is added (or imported) with the number the contact already has.
+    await s.t.run((ctx) => ctx.db.patch(s.place.customerId, { phone }));
+    await s.t.fetch("/webhooks/crm", await signed(env.pair, text("HL-N2")));
+    await flush(s.t);
+    expect(await contact()).toMatchObject({ state: "matched", customerId: s.place.customerId });
+    expect(hl.sent).toHaveLength(1);
+  });
+});
+
 describe("Check again on a connection that asks for a reconnect", () => {
   it("connects one whose authorization still works, and refuses one whose tokens are gone", async () => {
     const s = await qualitySetup();
