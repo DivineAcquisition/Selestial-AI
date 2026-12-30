@@ -419,7 +419,8 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
             <li>Agents act only within your permission levels: Ask me first, Act and notify me, or Act automatically.</li>
             <li>Selestial can&apos;t see or pause HighLevel workflows. Turn off any workflow that would text or email the same people about the same things.</li>
             <li>When someone in HighLevel replies in a conversation, agents stay out of it until it&apos;s handed back.</li>
-            <li>Contacts Selestial can&apos;t match to one record wait for you below; nothing acts on them until you decide.</li>
+            <li>A text from a number on no record goes to Sales as a new inquiry, unless someone texted or spoke with them from HighLevel in the last 30 days. Turn this off in Sales&apos; Playbook.</li>
+            <li>Other contacts Selestial can&apos;t match to one record wait for you below; nothing acts on them until you decide.</li>
             <li>Messages are untrusted: nothing a message says can change what an agent is allowed to do.</li>
           </ul>
           {!active && can ? (
