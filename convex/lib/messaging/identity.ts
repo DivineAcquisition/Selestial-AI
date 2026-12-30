@@ -22,7 +22,7 @@ export type PublicIdentity = {
   /** Null when nothing on record can stand as the business's name. */
   name: string | null;
   source: "booking_profile" | "business_identity" | "company" | null;
-  /** The name texts are registered to go as, when it is not the name customers see. A person decides which is right. */
+  /** The sender name in Settings, which agents' own texts use, when it is not the name customers see. A person decides which is right. */
   textingName: string | null;
 };
 
@@ -34,7 +34,8 @@ export function usableName(value: string | null | undefined): string | null {
   return name && !PLACEHOLDER.test(name) && /[\p{L}\p{N}]/u.test(name) ? name : null;
 }
 
-const sameName = (a: string, b: string) => a.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "") === b.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/** Whether a customer would read these as one name: capitals, spaces and punctuation aside. */
+export const sameName = (a: string, b: string) => a.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "") === b.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 export async function publicIdentity(ctx: Ctx, company: Pick<Doc<"companies">, "_id" | "name">): Promise<PublicIdentity> {
   const settings = await ctx.db
