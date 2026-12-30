@@ -20,6 +20,7 @@ import { OUTCOME_EVENTS, trackOutcome } from "../intelligence/outcomes";
 import { noticeObjectives } from "./objectives/notice";
 import { copySecurityEvent } from "./security/record";
 import { noticeCustomWorkflows } from "./workflows/custom/runs";
+import { MOBILE_EVENT_TYPES, mobileNoticesForEvent } from "./mobile/push";
 
 export { actorValidator, eventDataValidator, subjectValidator, type Actor, type EventData, type Subject };
 
@@ -62,6 +63,8 @@ export async function recordEvent(
   await copySecurityEvent(ctx, { companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // A few events tell the people who run the company by email (convex/lib/notify/fromEvents.ts).
   if (NOTICE_EVENT_TYPES.has(event.type)) await noticesForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
+  // Where the mobile app is on (MOBILE_APP), a few events reach its notification center and, with MOBILE_PUSH, a push (convex/lib/mobile/push.ts).
+  if (MOBILE_EVENT_TYPES.has(event.type)) await mobileNoticesForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // A hiring role open for applications: Recruiter activation, once, internal only (convex/lib/acquisition/journey.ts).
   if (event.type === "hiring_need.public_apply_on") await noteRecruiterActivated(ctx, event.companyId);
   // A change that may unblock the Owner's first agent work (an inbox connected, records imported) re-checks it.

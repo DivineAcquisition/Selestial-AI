@@ -283,6 +283,9 @@ the code has a safe default.
 | `PLATFORM_SMS_CODES_FROM`, `PLATFORM_SMS_CODES_PROFILE_ID`, `PLATFORM_SMS_NOTICES_FROM`, `PLATFORM_SMS_NOTICES_PROFILE_ID`, `PLATFORM_SMS_CODES_PER_HOUR` | Selestial's own platform texts | Config | Optional |
 | `ADDRESS_SEARCHES_PER_DAY` | The daily ceiling on server address searches for everyone together (`convex/rateLimits.ts`); default 20,000 | Config | Optional |
 | `SMS_COMPANY_PER_MINUTE`, `SMS_NUMBER_PER_MINUTE` | Send-rate limits | Config | Optional |
+| `MOBILE_APP` | Opens the backend to the mobile app (docs/mobile/00-architecture.md). `on`: its functions answer, phones can register and its in-app notices are written. Anything else: all of it is closed | Setting | Development and sandbox only; unset on production |
+| `MOBILE_PUSH` | `on`, with `MOBILE_APP=on`: notices also go to registered phones through Expo (`exp.host`) | Setting | Optional; unset: in-app notices only |
+| `MOBILE_DEV_SEED` | `on` lets the mobile test seed run on a development backend that isn't the sandbox. It refuses production whatever this says | Setting | Development only |
 | `MESSAGING_BILLING`, `MESSAGING_RATE_CARD`, `MESSAGING_BILLING_SUBSIDY_NOTE` | Metering texts against credits | Config | Optional |
 
 ### Convex: money

@@ -214,6 +214,8 @@ export const OWN = {
   mcpConnections: "memberId",
   mcpTokens: "memberId",
   memberNotices: "memberId",
+  mobileInstallations: "audienceId",
+  mobileNotices: "audienceId",
   notificationPreferences: "memberId",
   performanceViews: "memberId",
   supportDrafts: "memberId",
