@@ -44,84 +44,102 @@ under Settings › Plan & Usage.
 | Visit pricing and the day's fullness | `convex/lib/services/operations.ts` |
 | Property prices: proposing, approving, the price in force on a day, reminders | `convex/lib/services/propertyPrices.ts`; public functions in `convex/propertyPrices.ts` |
 | Templates | `convex/lib/services/templates.ts` |
-| Import parsing | `convex/lib/services/imports.ts` |
+| Import parsing, row by row | `convex/lib/services/imports.ts` |
+| Organizing a messy price list: checks, and the model call | `convex/lib/services/arrange.ts`, `arranger.ts` |
 | Research rules, screening, company records | `convex/lib/services/research.ts`, `researchStart.ts`, `webResearch.ts` |
 | Public functions | `convex/services.ts`, `convex/servicesImports.ts`, `convex/servicesResearch.ts` |
 | Chat tools | `convex/lib/chat/serviceTools.ts` |
 | Screens | `src/components/app/services/*`, pages under `src/app/(product)/app/services` |
-| Routes, tools and the editor's sections | `src/lib/app/services.ts`; navigation entry in `src/lib/app/navigation.ts` |
-| The service workspace (one-page editor, Selestial panel, Review & publish) | `src/components/app/services/builder.tsx` |
+| Routes, the pages and windows of one service, and older links | `src/lib/app/services.ts` (`PARTS`, `WINDOWS`, `placeOf`, `olderPlace`); navigation entry in `src/lib/app/navigation.ts` |
+| Every sentence the pages say about a service | `src/lib/app/service-words.ts` |
+| One service: its front, its frame, its pages, its windows | `service.tsx`, `page.tsx`, `price.tsx`, `moves.tsx`, `parts.tsx`, `own.tsx`, `windows.tsx`, all in `src/components/app/services/` |
+| What is on screen, saving it, and conflicts | `src/components/app/services/desk.tsx` |
+| Talking to Selestial about a service | `src/components/app/services/assistant.tsx` |
+| A card's sample price, and who checked a change | `convex/lib/services/card.ts` |
 | Reviewing several drafts together | `src/components/app/services/review-all.tsx`, page `/app/services/review` |
 | Selestial's draft edits and safe undo | `convex/lib/services/edits.ts`; table `serviceDraftEdits` |
-| Tips, switches, labeled fields | `src/components/app/services/shared.tsx` |
-| Animated price, price-split bar, margin meter | `src/components/app/services/visuals.tsx` |
-| The Property prices panel on a service | `src/components/app/services/property-prices.tsx` |
+| The pieces every page is made of; tips, switches and amounts other areas share | `look.tsx`; `shared.tsx` |
+| Animated price | `src/components/app/services/visuals.tsx` |
 
-## The workspace (November 24, 2026)
+## The pages (December 30, 2026)
 
-Services is a collection of the company's services, with one workspace per service. It stays under
-Company and is about the company's prices for its customers, never Selestial's own plans.
+Services is a menu of cards. Each card opens one service, shown as how it runs: they book, they pay, who goes, they clean,
+you keep. Each of those is a way into its own page. It stays under Company and is about the company's prices for its
+customers, never Selestial's own plans.
 
-**The main page** (`home.tsx`)
+These pages show few words on purpose. Each top answers one question, each page has one main press, and red is only for
+what failed or was refused. Nothing the older pages could do was removed.
 
-- Add service is the primary action, and Import prices the secondary one. Comparing example jobs (the
-  Studio), market research, costs and pricing setup (Owner) and review history sit under More. Each keeps
-  its own address, so old links still work, and each tool page has a way back.
-- Live, Drafts and Archived filter the cards. A "waiting for review" link appears only when something is
-  waiting, or when several drafts are ready to review together.
-- Each card shows the name, the kind of work, and the price with its unit, or "No price yet": a draft is
-  never shown as $0. It also shows how customers get the service (`bookingWords`): "Customers ask for an
-  estimate", "Bookable online on N live forms", or "Not online yet". Then come its status, the first thing
-  blocking it (`catalog().draft.firstBlocker`), and Review, Edit or Open.
-- **Drafts Selestial prepared lead the page** until they are reviewed. "Prepared" means `services.createdBy`
-  is not a member, which covers business configuration, setup and activation. While configuration is
-  building, the page says so from the real `configOutputs` state: a spinner only while the row is queued
-  or working, and the error if it failed.
-- **What Selestial used** (`services.startingPoint`) shows who the company cleans for, what it offers, its
-  areas, and whether costs are known, each marked by where it came from:
-  - **Confirmed**: the Owner said or checked it.
-  - **Imported**: read from a file they brought.
-  - **Suggested**: found, for example on their website, and not checked yet.
-  - **Not known yet**: nothing yet.
+**The front page** (`home.tsx`)
 
-  A conflicting value is shown beside the fact and never picked. Facts change only in company details.
-- **Two pricing paths**: "Use my existing prices" (the import reader) and "Help me work out my prices"
-  (costs, then cost-based prices with the arithmetic shown). The path that matches the setup answer
-  `pricing.state` is marked "Fits what you told us".
-- **The first visit** offers Set up with Selestial first, then Import prices and Create manually:
-  - **Owner, when setup knows who the company cleans for**: Set up with Selestial runs
-    `configure.regenerate({ kind: "services" })`. This is the same idempotent build onboarding uses. It
-    adopts drafts already made from the same template, never duplicates them, and never rewrites a draft
-    someone edited (`buildServices`).
-  - **Owner, when setup doesn't know yet**: it links to company setup.
-  - **Manager**: it opens Describe it.
+- **The one that needs you is the big card**: its new price beside the old one, and its steps: who changed it, what the
+  agents found, your yes, live. The Owner holds **Hold to publish** there. If an agent isn't sure, the card says so and
+  opens the service instead: a doubt is looked at before a yes.
+- Several wait in turn ("1 of 3"), and **Publish several** opens them together.
+- **The other cards** say the price a usual job pays, with its unit. A service with no price says "No price yet", never $0.
+- With nothing waiting it says so, and the kinds narrow the cards.
+- **The menu with three dots** holds the rest: Bring in my prices, Publish several, Try a job, Market prices, Your costs
+  (Owner), Every change, and Not offered any more.
+- A Manager sees who has their change and can take it back. Office staff see what they can offer and Try a job.
+- **What Selestial used** (`services.startingPoint`) shows who the company cleans for, what it offers, its areas, and
+  whether costs are known, with where each came from: you said so, a file, found but not checked, or not known yet. Two
+  answers that don't match are both shown and never picked.
 
-**One service** (`builder.tsx`) is one page with three sections instead of the six-step wizard:
+**The first visit** offers four ways: Write them for me, Bring in my prices, Work them out from my costs, Start empty.
 
-- **Service & scope**: Basics and Scope.
-- **Price**: the method, then Extras. Adjustments are folded under More options.
-- **Booking & team**: crew, time, skills, questions, walkthroughs, requirements and turnover details.
+- **Write them for me** runs `configure.regenerate({ kind: "services" })`, the same idempotent build onboarding uses. It
+  adopts drafts already made from the same template and never rewrites one someone edited (`buildServices`).
+- When setup doesn't know who the company cleans for, it links to setup instead.
+- While it writes, the page shows the real `configOutputs` state, and the reason if it stopped.
 
-The step components are the same as before. Every check's field maps to its section (`sectionOf`). A
-blocker's Fix button opens its section and moves focus to it. An address ending `#price` opens at that
-section, and `?panel=review` or `?panel=assistant` opens that panel.
+**One service** (`service.tsx`)
 
-Autosave and conflicts work as before: edits are saved after 900 ms against the revision they started from,
-and a refused save keeps both versions. A newer draft is adopted only when nothing on screen is unsaved.
+- The front: how it runs, the change that waits (or what is missing), and the rest: Extras, Own prices, History, Market
+  prices. On a computer the pages are also across the top.
+- `?part=` opens a page and `?open=` opens a window over whatever is behind it. So Back works, and a link can point at
+  either. `olderPlace` sends older links (`#price`, `?panel=review`, `?finish=1`) to the page that does it now.
 
-Beside the editor are three panels: Preview, Selestial and Review. On a wide screen they sit in a sticky
-rail; on a phone, a bottom bar opens each as a sheet.
+| `?part=` | Page |
+|---|---|
+| `price` | Each amount, and a job to try beside it |
+| `when` | When the price changes: ten things, each a switch with its figures in a window |
+| `included` | Tasks by room, photos, and what isn't included |
+| `extras` | Extras, each with its price in its row |
+| `team` | How many go, how long, skills, tools, what must be true first |
+| `booking` | What customers are asked, and when you look first |
+| `guests` | Rentals only: turnover times, laundry, restocking |
+| `own` | Homes with their own price |
+| `costs` | Owner only: where the money goes |
+| `history` | Every version, and going back to one |
+| `finish` | Only what a new one still needs |
 
-**The customer preview** uses the same engine booking uses (`engine.quote`):
+| `?open=` | Window |
+|---|---|
+| `review` | Check it, then publish (or send it to the Owner) |
+| `assistant` | Tell Selestial |
+| `words` | Name and words |
+| `customers` | What customers and the team see, today and with the changes |
+| `method` | Another way to price it |
+| `back` | Send it back |
+| `stop`, `restore` | Stop offering it, bring it back |
+| `own` | Give a home its own price |
+| `conflict` | Two people changed it |
 
-- It shows whether the job is a firm price, an estimate or a walkthrough first, with the reason.
-- It shows the questions customers answer, the recurring options with their discounts, and that
-  requirements are confirmed by the team, not shown to customers.
-- "Try an example job" changes the inputs locally. Nothing is booked, quoted or saved.
+**Changing one** (`desk.tsx`)
 
-### Selestial in the workspace
+- What is live can't be typed over: **Change it** starts a draft. While a change waits for a yes, changing anything takes
+  it back, and the page says so first.
+- Edits are saved after 900 ms against the revision they started from, one save at a time, and at once when the page is
+  left. A second save waits for the first, so your own slow save is never mistaken for someone else's.
+- A refused save keeps both versions until one is picked. A newer draft is adopted only when nothing on screen is unsaved.
+- An amount half typed ("3x") is never saved.
 
-The panel is Chat, focused on one service. It uses the same `chat.send`, run, tools, credits and
+**What customers see** uses the same engine booking uses (`engine.quote`), for today and for the changes. **Try a job**
+changes the inputs on screen only. Nothing is booked, quoted or saved.
+
+### Selestial on a service
+
+The line under each page and its window are Chat, focused on one service. It uses the same `chat.send`, run, tools, credits and
 retry (`ConversationBody` from `chat/thread.tsx`). It is not a second assistant and does not send the person
 to Chat.
 
@@ -133,22 +151,21 @@ to Chat.
 
   `services.assistant` finds the person's own conversation again, since conversations are private.
 - **Stale answers change nothing.**
-  - Before sending, the panel saves any unsaved edits. It then sends the draft revision on screen
-    (`draftRevision`, stored on the chat message).
+  - Before sending, the page saves any unsaved edits. It then sends the draft revision on screen
+    (`draftRevision`, stored on the chat message). A live service with no draft sends none.
   - `edit_service_draft` refuses if the draft has moved since (`staleRequest`, `edits.ts`). It tells the
     model why, so a late answer never overwrites newer manual edits.
   - Edits the same answer already made don't count as moved.
-- **View changes and Undo.**
+- **What it changed, and Undo.**
   - Each edit Selestial makes is recorded part by part, before and after, in `serviceDraftEdits`, with its
     summary from `describeChanges`.
   - Undo (`services.undoEdit`, Owner or Manager) puts back only the parts that still hold what Selestial
-    wrote. Parts changed since are kept and named, both before you undo ("Undo keeps Description") and
-    after.
+    wrote. Parts changed since are kept and named.
   - A second Undo changes nothing.
 - **Honest states.** Thinking, failure, retry and stop are the chat run's own states. Credits follow
   `aiExecutions`: one per answer, and a retry of a failed answer isn't charged again (`docs/chat`).
-- **Describe it** (`/app/services/new?mode=selestial`) creates the draft, sends the description to
-  Selestial beside it, and opens the service with the panel showing.
+- **Say it in your own words** (`/app/services/new`) creates the draft, sends the description to Selestial, and opens the
+  service with its window showing.
 
 ### Finishing a draft (`finish.tsx`)
 
@@ -160,28 +177,21 @@ to Chat.
 - **Confirm**: that example prices fit the company's market, and each requirement.
 - **Fix**: any other blocker, with the section where it is fixed.
 
-The **Finish draft** pop-up shows them together:
+The **finish** page (`?part=finish`) asks only for these, in order, the price first:
 
-- Selestial's items are ticked by default. "Ask Selestial to draft N" saves what is on screen, then sends
-  one request built only from the ticked items (`finishRequest`). The request forbids changing any amount
-  and forbids submitting or publishing. It carries the draft revision, so the stale guard and Undo apply.
-- The price is set right inside the pop-up with the same Pricing editor. The Owner, when their costs are
-  known, also sees "Work it out from your costs": `suggestPricing`, the arithmetic onboarding uses, with
-  every assumption listed. "Use these prices" is the Owner's own choice.
-- Confirmations are the same switches as in Review. Done items are ticked off while the pop-up stays open.
+- The price is typed right there. The Owner, when their costs are known, also sees what their costs suggest:
+  `suggestPricing`, the arithmetic onboarding uses, with how it got there. **Use these** is the Owner's own choice.
+- Each requirement is a yes only a person gives.
+- **Write it for me** saves what is on screen, then sends one request built only from the words and lists that are missing
+  (`finishRequest`, `gaps.ts`). The request forbids changing any amount and forbids submitting or publishing. It carries the
+  draft revision, so the stale guard and Undo apply.
+- Each item is ticked off as it is done, and the last press is **Check it**.
 
-Where the pop-up opens from:
+A card that isn't finished, a new service, and "Not ready yet" in Publish several all open it.
 
-- the header's Finish draft button, which shows a count;
-- "Finish with Selestial" in Review;
-- a small prompt that pops up when a draft is opened with things left. It isn't modal, and Not now hides
-  it for the browser session;
-- `?finish=1`, which cards with blockers on the main page and "Needs something first" in Review services
-  link to.
+A draft with no price says "No price yet", never a firm price.
 
-A draft with no price shows "No price yet" in the customer preview, never "Firm".
-
-### Review & publish in the workspace
+### Check it, then publish
 
 `services.reviewPreview` reads everything from the saved draft on the server:
 
@@ -191,8 +201,7 @@ A draft with no price shows "No price yet" in the customer preview, never "Firm"
 - the booking forms that offer the service, live or not (`bookingForms`);
 - any change already open.
 
-The panel says when the screen is ahead of what was read ("Saving your latest edits"), and acts only when the
-two match.
+The window waits for the last edit to be saved, and acts only on the revision it shows.
 
 The impact text matches what the application does:
 
@@ -208,75 +217,44 @@ No blanket grandfathering is promised.
 
 What each role sees:
 
-- **Owner: Review & publish** (`services.publishDraft`). The revision they reviewed is submitted, approved
+- **Owner: Hold to publish** (`services.publishDraft`), after saying why. The revision they checked is submitted, approved
   for its exact hash, and published or scheduled, in one step. Every check of submit, approve and publish
   still runs. A retry finds no draft and changes nothing.
-- **Manager: Submit for review** (`services.submit`). Agents can do neither.
-- **A change already in review**: the Owner can approve and publish it there for its hash.
+- **Manager: Send it to the Owner** (`services.submit`). Agents can do neither.
+- **A change already waiting**: the Owner can hold to publish it, say yes and publish later, or send it back with words.
 
-**Several at once** (`/app/services/review`): drafts that are complete and differ from what is live are
-listed with checkboxes and one shared reason. Each is published, or submitted, on its own for the revision
-shown. One that fails says why, and the rest keep their results.
+A yes that puts something live is always a held press, so a stray tap can't do it.
+
+**Several at once** (`/app/services/review`): changes that were sent and drafts that are complete are in one list with
+checkboxes. One an agent isn't sure about starts left out. One reason covers the drafts; a change someone sent already
+says why. Each is published, or sent, on its own for the exact version shown. One that fails says why, and the rest keep
+their results.
 
 ## Showing, not explaining
 
-The screens keep configuration copy short. These rules apply to every Services screen:
+These rules apply to every Services screen:
 
-- **Only what is needed to fill a field stays visible**: the unit beside every amount, and short notes like "Leave
-  empty for none". Anything that explains *why* goes in an `InfoTip`, which opens on click or tap (and on hover
-  with a pointer), closes with Escape, and is named "About {label}". The tip sits outside the `<label>`, so the
-  input keeps its own accessible name.
-- **The effect of a setting is shown, not described.**
-  - The preview's price rolls to its new value and shows how much the last edit moved it.
-  - The Pricing step shows "A usual job", worked out by the engine from what is typed.
-  - Each pricing method is a card with an icon and a made-up example. Four common methods show first; the rest
-    are one tap away.
-- **A setting that is off takes one line.** Each adjustment is a card with a switch. When it is on, the card
-  carries a tag saying what it does ("+25%") and its fields open beneath it.
-- **Totals first, detail on request.**
-  - The breakdown ("How it adds up") and the cost table are folded.
-  - "Base / Added / Off" summarize the price at a glance.
-  - A walkthrough is "From $400.00" or "Set after a walkthrough", never a bare number or $0. An estimate is
-    "About $180.00".
-- **Costs and earnings are pictures with words.**
-  - A thin bar splits the price into direct costs, overhead and what remains, with a legend listing names and
-    amounts, and the full split as the bar's accessible name. Its colors were checked for color-blind
-    separation in drawing order.
-  - The margin is a meter with ticks at the floor and target. Its standing ("Under your 40% target") is written
-    out with an icon, never shown by color alone.
-- **A change review shows only what moves.**
-  - Each change reads as label, old value (struck through), then new value.
-  - Example jobs whose price moves show the difference in dollars and percent; unchanged ones are folded.
-  - What approving does is a short checked list.
-- **Long lists fold.**
-  - Each extra is one row showing its name, its price with unit (or "Included"), and its time. Its fields
-    open beneath it, and a new extra opens straight away.
-  - On a live service, versions read as a timeline, with "Roll back to this" on each earlier version.
-- **Progress is shown, not described.** Each editor section shows how many things in it need fixing, and
-  the Review panel lists them with a Fix button that opens the section.
-- **Template prices are named.** `keptTemplateAmounts` (`convex/lib/services/store.ts`) lists the money
-  amounts in a draft that still exactly match its template's illustrative numbers. Review groups them by
-  amount, each opening the Price section, so the owner confirms specific prices rather than "every amount".
-  Times and counts are not listed: they describe the work, not a market's prices.
-- **Research starts a real Chat conversation.**
-  - Market research (under More) opens on Chat's own composer, centered on the page, with four starter ideas built
-    from the company's area.
-  - Sending creates a conversation with `origin: research` (`chat.send`) and opens it in Chat. The first
-    question is kept with the conversation for every reply (`<conversation>`), alongside the business and
-    the person (`docs/chat/00-architecture.md`).
-  - In the conversation, Chat can start a brief with `start_research`, after the person approves. Web
-    research costs 10 credits; without it, the brief uses the company's own records, free. When a web brief
-    finishes, the conversation gets a "Research ready" message with a link, and `read_research_brief` reads
-    it.
-  - The page lists the person's research chats and every brief, with where each started. A brief started
-    in a chat links back to it.
-  - Office sees the briefs without the box.
-- **Research draws its range.** Comparable prices that share the range's unit are dots on one line, with
-  the computed range as a band. The service's own starting price (`startingCents`, `engine.ts`) is marked
-  only when the range is of advertised starting prices per visit, so like is compared with like.
+- **Only what is needed to fill a field stays visible**: the unit beside every amount, and a few words under it. An empty
+  amount says what empty means ("None", "Never").
+- **The effect is shown, not described.** The job beside the price moves as the amounts change.
+- **A setting that is off takes one line**, with its switch.
+- **Totals first.** Every line of the total is in "How it adds up", folded. A job you look at first is "From $400.00" or
+  "Set after a walkthrough", never a bare number or $0.
+- **Costs are a picture with words.** One bar splits a job's price into what it goes on and what you keep, with the full
+  split as the bar's accessible name. Profit is never called "net profit", and costs that weren't entered are named.
+- **A change shows only what moves**: the job, its new price, and what it was. Jobs that cost the same say so.
+- **Example prices are named.** `keptTemplateAmounts` (`convex/lib/services/store.ts`) lists the amounts that still exactly
+  match a ready one's numbers. The Owner can't publish until they say those are their prices.
+- **Who changed it is shown.** An amount Selestial wrote carries its mark until a person changes it.
+- **Market prices start a real Chat conversation.**
+  - The page opens on Chat's own composer with ideas to start from. Sending creates a conversation with `origin: research`
+    (`chat.send`) and opens it in Chat (`docs/chat/00-architecture.md`).
+  - Chat can start a brief with `start_research`, after the person approves. Looking on the web costs 10 credits. When it
+    finishes, the conversation gets a "Research ready" message, and `read_research_brief` reads it.
+  - Earlier chats and every brief are listed, with where each started. Office sees the briefs without the box.
+- **Your price sits beside theirs only when both are where a price starts** (`advertised_starting`), so like is compared
+  with like.
 - Motion respects reduced-motion settings, and screen readers hear the final price, never the frames in between.
-- Text uses `text-brand-300`, the app's deep violet on white. The light theme reverses the brand scale, so
-  `text-brand-700` is pale there.
 
 ## One catalog
 
@@ -377,7 +355,8 @@ like pay: Managers and Office never receive them.
 - Direct costs are labor, supplies, travel, equipment, laundry by load, and card fees (percent plus fixed).
 - Contribution after direct costs is labeled as not net profit. "Estimated operating profit before taxes"
   appears only when an overhead allocation is entered.
-- Margin is a share of price and markup a share of cost; both are shown, with the definitions.
+- Margin is a share of price and markup a share of cost. Both are said in words: "It keeps 48% of the price, 91% on top of its
+  costs." A price is only called fine when it keeps what the Owner asked for and isn't under their smallest job (`priceSays`).
 - A cost not entered is listed as missing and never counted as $0.
 - The floor price and the target price are solved, not estimated. Costs that grow with price, such as a
   revenue share or a card fee, are included in the solve.
@@ -409,7 +388,7 @@ Every step writes an event (`service.*`) to the append-only log.
 
 ## Property prices
 
-![The Property prices panel on a service](../screenshots/services/14-property-prices-1440.png)
+On a service, this is its **Own prices** page (`own.tsx`).
 
 A property can have its own base price for one service, for example after a walkthrough, or for a rental
 listing priced differently from the bands.
@@ -470,8 +449,6 @@ It never proposes, approves or extends anything.
 **What's different here** (optional, added November 18, 2026). A property price can also carry the
 property's own scope and extras, reviewed and approved with it:
 
-![What's different here](../screenshots/services/18-property-different-here-1440.png)
-
 - **Tasks also done here**, one per line: at most 20, 800 characters together. They are added after the
   service's scope on each new visit there, under "At this property:". They are also added to the visit's
   checklist, in an "At this property" section. This happens whether the price came from the engine or was
@@ -496,7 +473,7 @@ service where it is changed (`propertyPrices.forCompany`). A full page per custo
 ![Customers & Properties with property prices](../screenshots/services/19-customers-property-prices-1440.png)
 
 **A change to the service.** Its impact says how many properties keep their own price, and its review lists
-them under "Properties that keep their own price". An archive request leaves property price proposals alone.
+them under "N keep their own price". An archive request leaves property price proposals alone.
 
 ## Operations
 
@@ -579,7 +556,41 @@ validates, prices once its questions are answered, and blocks publishing until c
 
 ## Import
 
-CSV or one-service-per-line text is read in code, free.
+CSV or pasted text is read twice, both free to the company: row by row in code, and then organized by Selestial.
+
+### Organized by Selestial (December 30, 2026)
+
+Real price lists are rarely one service per row. The first live one was a grid: a heading for each home size, a row
+for each frequency under it, extras and membership notes in a side column. Row by row it became 55 "services" with names
+like "EOW". So an import is also organized (`arrange.ts`, `arranger.ts`):
+
+1. **Code tags every number** in the file with an id: `WEEKLY | ⟦n3 $97.50⟧`.
+2. **The model says what belongs together** (Claude Sonnet 5.5, the registry's `chat` entry). It answers with ids, never
+   amounts: which rows are one service, its method, sizes, schedule and extras, and what is neither.
+3. **Code reads the amounts back** by id and checks the rest (`checkArrangement`):
+   - an id that isn't in the file, a price used as a size, or bedrooms used as square feet is dropped, and the service says so;
+   - wording with a number the file doesn't have is dropped, and so is a task whose words aren't in the file;
+   - sizes meet ("1001-1400" then "1401-1800"); a real hole or overlap is said, never filled;
+   - bedroom and bathroom prices are kept only when a base plus an amount for each gives back every listed price exactly;
+   - an hourly price with no "per cleaner" or "per crew" waits for a person to say which;
+   - every amount nothing used is listed.
+4. **A person checks it.** Each price shows the row it came from. They pick services and extras, rename them, and make the
+   drafts (`acceptArranged`). Nothing is published.
+
+So a price can be put on the wrong service, which the review is for, but it can't be misread or made up.
+
+- Each frequency with its own price for every size is its own service, because one percentage off can't give those exact
+  prices. A percentage the list states becomes a recurring discount on one service. **Known gap:** the booking page always
+  offers "One time" beside a service's schedules, so a weekly-only service there can be booked once at the weekly price.
+  The review says this.
+- Lists state no visit times. Drafts start at 60 minutes per 1,000 sq ft (at least 2 hours), and the team notes say to change it.
+- An import read before this can be organized later. If its rows were already drafted one by one, the drafts nobody edited,
+  submitted, published or put on a booking form can be removed as the organized ones are made; the person sees how many.
+- Free, up to 20 a day for each company and 40,000 characters a list. The cost is recorded for staff
+  (`services.import_arrange`). When it can't run or fails, the rows are still there.
+- Live check: `AI_EVAL=1 OPENROUTER_API_KEY=… CLAUDE_PROVIDER=openrouter npx vitest run convex/lib/services/arrange.test.ts -t live`.
+
+### Row by row
 
 - Each row keeps its source ("Row 4", "Line 7") and its raw text.
 - Flags:
@@ -592,8 +603,7 @@ CSV or one-service-per-line text is read in code, free.
 - An unclear value becomes an illustrative amount that must be confirmed.
 - The row's source travels into the review as evidence.
 - An empty, binary or unreadable file is kept as a failed import with the reason, and nothing is created.
-- PDFs and photos are not read. "Ask Selestial to read it instead" hands pasted text to Chat, at Chat's
-  normal cost.
+- PDFs and photos are not read. Pasted text can be handed to Chat instead, at Chat's normal cost.
 
 ## Research
 
@@ -621,7 +631,7 @@ A brief answers one question.
 
 The brief shows what was found, what is comparable, what remains uncertain, options with tradeoffs, every
 finding with its kind and numbered sources, and each source with when it was read and what it could not
-show. "Apply to draft" attaches a finding as evidence to a service's draft, and it goes into the review. It
+show. **Keep it there** attaches a finding as evidence to a service's draft, and it goes into the review. It
 never changes a price.
 
 ## Permissions summary

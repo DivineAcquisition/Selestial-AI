@@ -10,7 +10,7 @@ export const UNSURE_FIELDS = ["serviceAreas", "typicalSizes", "teamStructure", "
 
 const UNSURE_WORDS: Record<(typeof UNSURE_FIELDS)[number], string> = {
   serviceAreas: "Service area not given: research and area pricing wait until you say where you work.",
-  typicalSizes: "Typical property size not given: size-based prices are checked against sample sizes in Pricing Studio instead.",
+  typicalSizes: "Typical property size not given: size-based prices are checked against sample sizes in Try a job instead.",
   teamStructure: "Team structure not given: each service starts with one cleaner per visit.",
   compensation: "How cleaners are paid not given: profitability leaves labor out and says so.",
   typicalVisitMinutes: "Typical cleaning time not given: templates' usual times are used and marked as estimates.",

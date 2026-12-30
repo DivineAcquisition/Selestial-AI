@@ -1,265 +1,222 @@
 "use client";
 
-import { useMutation } from "convex/react";
+/** Adding a service: say it in your own words, bring in the prices you already charge, start from a ready one, or start empty. */
+import { useMutation, useQuery } from "convex/react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
+import { Answer, FOCUS, PRESS } from "@/components/app/agreements/look";
+import { Flow, HAIR, pic, Row, type Stop } from "@/components/app/buildings/look";
+import { Box, Pills, Small } from "@/components/app/clients/look";
 import { useCompany } from "@/components/app/company";
-import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { FileSpreadsheet, Plus, Sparkles, TemplateIcon, Upload } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { FormError, useRun } from "@/components/app/form";
+import { OpenButton } from "@/components/app/open-button";
+import { ArrowUp, FilesIcon, Plus, TableIcon, TemplateIcon, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl, Select, SelectionCards } from "@/components/ui/selection";
-import { importPath, SERVICES_ROOT, servicePath } from "@/lib/app/services";
+import { Select } from "@/components/ui/selection";
+import { KIND_ORDER, KIND_WORDS } from "@/lib/app/service-words";
+import { importPath, partPath, SERVICES_ROOT, servicePath } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { blankSpec, CATEGORIES, CATEGORY_LABELS, FULLY_SUPPORTED, METHOD_LABELS, type Category } from "../../../../convex/lib/services/spec";
-import { TEMPLATES } from "../../../../convex/lib/services/templates";
-import { Notice } from "./shared";
+import { blankSpec, CATEGORIES, CATEGORY_LABELS, type Category } from "../../../../convex/lib/services/spec";
+import { TEMPLATES, type Template } from "../../../../convex/lib/services/templates";
+import { KindTile, Line, Sel, SelLine, Tag, typed, Win, Words } from "./look";
 
-type Mode = "selestial" | "template" | "import" | "blank";
-const MODES: { id: Mode; label: string; blurb: string; icon: typeof Sparkles }[] = [
-  { id: "selestial", label: "Describe it", blurb: "Say what the service is. Selestial drafts it beside the editor and asks what a price needs.", icon: Sparkles },
-  { id: "template", label: "Use a template", blurb: "Start from a structure for a kind of cleaning and make it yours.", icon: TemplateIcon },
-  { id: "import", label: "Import prices", blurb: "A spreadsheet or a pasted price list, reviewed row by row.", icon: Upload },
-  { id: "blank", label: "Create manually", blurb: "Start from an empty service and fill it in yourself.", icon: Plus },
-];
-
-const CATEGORY_BLURB: Record<Category, string> = {
-  residential: "Homes: regular, deep and move-out cleans.",
-  commercial: "Offices, retail, common areas and warehouses.",
-  short_term_rental: "Turnovers, linens, restocking and periodic deep cleans.",
-  property_management: "Vacant units, portfolios and community spaces.",
-  post_construction: "Rough, final and touch-up cleans after building work.",
-  specialty: "Windows, carpets, floor care and events.",
-};
+const NEW = `${SERVICES_ROOT}/new`;
+const HOME = { href: SERVICES_ROOT, label: "Services" };
+const ADD = { href: NEW, label: "Add a service" };
 
 export function NewService() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const mode = (MODES.find((m) => m.id === params.get("mode"))?.id ?? "selestial") as Mode;
+  const mode = useSearchParams()?.get("mode");
   const { role } = useCompany();
-  if (role === "office") return <Notice>Your role can read services but not start them. Ask the Owner or a Manager.</Notice>;
-  return (
-    <div className="grid grid-cols-1 gap-5">
-      <div role="tablist" aria-label="How to start" className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {MODES.map(({ id, label, blurb, icon: Icon }) => (
-          <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => router.replace(`${SERVICES_ROOT}/new?mode=${id}`)} className={cn("flex gap-3 rounded-2xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50", mode === id ? "border-brand-500 bg-brand-500/[0.06]" : "border-border bg-card hover:border-brand-500/40")}>
-            <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-brand-600" />
-            <span>
-              <span className="block text-sm font-semibold text-strong">{label}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{blurb}</span>
-            </span>
-          </button>
-        ))}
+  if (role === "office")
+    return (
+      <div className="grid gap-4">
+        <Answer back={HOME} title="You can’t add one." />
+        <Small>An Owner or Manager adds services.</Small>
       </div>
-      {mode === "selestial" ? <BuildWithSelestial /> : mode === "template" ? <FromTemplate /> : mode === "import" ? <ImportPricing /> : <Blank />}
-    </div>
-  );
+    );
+  return mode === "import" ? <Bring /> : mode === "template" ? <Ready /> : mode === "blank" ? <Blank /> : <Say />;
 }
 
-const EXAMPLES = [
-  "A standard home clean for regular customers: kitchen, bathrooms, floors and dusting. Two cleaners, about three hours.",
-  "Airbnb turnovers for 1–4 bedroom homes, with laundry done on site and restocking.",
-  "Office cleaning after hours, priced by square foot.",
-];
+// ── 9.10 ─────────────────────────────────────────────────────────────────────────────────────────
+
+const KINDS: [RegExp, Category][] = [[/airbnb|guest|turnover|vacation|rental|linen/i, "short_term_rental"], [/construction|renovation|builder/i, "post_construction"], [/office|shop|store|retail|warehouse|commercial|gym|clinic|school/i, "commercial"], [/vacant|portfolio|property manager/i, "property_management"], [/window|carpet|floor care|gutter|pressure|event|tile/i, "specialty"]];
+/** The kind of cleaning the words sound like. It fills the box in; the person can change it. */
+export const kindOf = (text: string): Category => KINDS.find(([words]) => words.test(text))?.[1] ?? "residential";
+/** A name out of what was typed: the words before the first price, comma or full stop. */
+export function nameFrom(text: string): string {
+  const first = (text.split(/[,.;:\n$]|\s[-–—]\s|\s(?:for|at|priced|with)\s|\d/i)[0] ?? "").trim().split(/\s+/).slice(0, 5).join(" ").slice(0, 60);
+  return first ? first.charAt(0).toUpperCase() + first.slice(1) : "";
+}
 
 /**
- * Describe a service and Selestial drafts it, in the service's own workspace: the draft is created here,
- * the request goes to Selestial beside it, and the page opens with the conversation alongside the editor.
+ * Say it, and Selestial writes it on the service's own page: the draft is made here, the words go to Selestial beside it, and the
+ * page opens with what it is doing. Nothing goes live, and an amount is only ever one the person gave.
  */
-function BuildWithSelestial() {
+function Say() {
   const { companyId } = useCompany();
   const router = useRouter();
   const start = useMutation(api.services.startDraft);
   const send = useMutation(api.chat.send);
-  const { busy, error, run } = useRun();
+  const { busy, error, run, setError } = useRun();
   const [text, setText] = useState("");
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<Category>("residential");
-  const begin = () =>
-    run(async () => {
+  const [named, setNamed] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Category | null>(null);
+  const name = named ?? nameFrom(text);
+  const category = picked ?? kindOf(text);
+  const ready = text.trim().length > 0;
+  const begin = () => {
+    if (!ready) return;
+    if (!name.trim()) return setError("Give it a name.");
+    void run(async () => {
       const { serviceId, revision } = await start({ companyId, category, spec: { ...blankSpec(category), name: name.trim() }, origin: "manual" });
       await send({ companyId, text: `Draft this service from my description. Ask me for anything a price needs; use only amounts I give.\n\n${text.trim()}`, clientKey: `describe-${serviceId}`, origin: { kind: "service_draft", serviceId }, draftRevision: revision, page: servicePath(serviceId) });
-      router.push(`${servicePath(serviceId)}?panel=assistant`);
+      router.push(partPath(serviceId, null, "assistant"));
     });
+  };
   return (
-    <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <div>
-        <h2 className="font-heading text-lg tracking-tight text-strong">Describe it to Selestial</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Selestial drafts the scope, crew and questions, and asks for any amount a price needs. You see every change beside the editor, can undo any of them, and nothing is published. Each answer uses one Chat credit.</p>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer back={HOME} title="What do you want to sell?" />
+      <Box trace label="Selestial" className="grid gap-4 @2xl/main:p-7">
+        <SelLine as="h2" title="Say it in your own words" />
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            begin();
+          }}
+        >
+          <div className="flex items-end gap-2">
+            <textarea
+              aria-label="What you want to sell"
+              rows={1}
+              value={text}
+              maxLength={4000}
+              placeholder="Window cleaning, $8 a window"
+              onChange={(event) => {
+                setText(event.target.value);
+                setError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                begin();
+              }}
+              className={cn(typed, "field-sizing-content max-h-52 min-h-13 flex-1 resize-none rounded-3xl px-5 py-3.5")}
+            />
+            <button type="submit" aria-label="Write it for me" disabled={!ready || busy} className={cn("grid size-13 shrink-0 cursor-pointer place-items-center rounded-full bg-brand-500 text-white disabled:cursor-default disabled:opacity-50", FOCUS)}>
+              <ArrowUp aria-hidden className="size-5" />
+            </button>
+          </div>
+          {ready ? (
+            <div className="grid gap-3 @2xl/main:grid-cols-2">
+              <Words label="Its name" value={name} max={80} onChange={setNamed} />
+              <label className="grid gap-2">
+                <span className="font-semibold tracking-[-0.02em] text-strong">Kind of cleaning</span>
+                <Select value={category} onValueChange={(next) => setPicked((next ?? "residential") as Category)} options={CATEGORIES.map((id) => ({ value: id, label: CATEGORY_LABELS[id] }))} />
+              </label>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {["Window cleaning", "Post-construction clean", "Carpet cleaning"].map((idea) => (
+                <button key={idea} type="button" onClick={() => setText(idea)} className={cn("min-h-9 cursor-pointer rounded-full bg-brand-500/[.08] px-3.5 text-sm font-medium text-strong pointer-coarse:min-h-11 dark:bg-brand-500/25", FOCUS)}>
+                  {idea}
+                </button>
+              ))}
+            </div>
+          )}
+          <FormError message={error} />
+          {ready ? <Small>Selestial writes it and asks for what’s missing. Each answer uses 1 credit.</Small> : null}
+        </form>
+      </Box>
+      <div className="grid gap-2.5 @3xl/main:grid-cols-3">
+        <Row icon={Upload} title="Bring in my prices" detail="Paste a list, or a spreadsheet" href={`${NEW}?mode=import`} />
+        <Row icon={TemplateIcon} title="Start from a ready one" detail={`${TEMPLATES.length} to pick from`} href={`${NEW}?mode=template`} />
+        <Row icon={Plus} title="Start empty" detail="Fill it in yourself" href={`${NEW}?mode=blank`} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Service name">
-          <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="Standard clean" maxLength={80} />
-        </Field>
-        <label className="grid grid-cols-1 gap-1.5 text-sm">
-          <span className="font-medium text-strong">Kind of cleaning</span>
-          <Select value={category} onValueChange={(next) => setCategory((next ?? "residential") as Category)} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
-        </label>
-      </div>
-      <Field label="In your own words">
-        <TextArea value={text} rows={4} onChange={(event) => setText(event.target.value)} placeholder={EXAMPLES[0]} />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        {EXAMPLES.map((example) => (
-          <button key={example} type="button" className="rounded-full border border-border bg-card px-3 py-1 text-left text-xs text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500/40" onClick={() => setText(example)}>
-            {example}
-          </button>
-        ))}
-      </div>
-      <FormError message={error} />
-      <div>
-        <Button variant="primary" loading={busy} disabled={!name.trim() || !text.trim()} onClick={() => void begin()}>
-          <Sparkles aria-hidden /> Draft it with Selestial
-        </Button>
-      </div>
+      <Small className="px-1">Nothing is live until you publish it.</Small>
     </div>
   );
 }
 
-/** Structural templates. Amounts are illustrative and labeled so; publishing waits until the owner confirms them. */
-function FromTemplate() {
+// ── Ready ones ───────────────────────────────────────────────────────────────────────────────────
+
+const WAYS: Record<Template["methods"][number], string> = { fixed: "One set price", bed_bath: "By rooms", size_bands: "By size", per_area: "By the sq ft", hourly_per_cleaner: "By the hour, each cleaner", hourly_per_crew: "By the hour, the crew", per_unit: "For each one", spaces: "The rooms they pick", recurring_package: "By the month", custom_quote: "After you look" };
+
+function Ready() {
   const { companyId } = useCompany();
   const router = useRouter();
   const start = useMutation(api.services.startDraft);
   const { busy, error, run } = useRun();
-  const [category, setCategory] = useState<Category>("residential");
-  const [picked, setPicked] = useState<string | null>(null);
-  const templates = TEMPLATES.filter((t) => t.category === category);
+  const [kind, setKind] = useState<Category>("residential");
+  const [at, setAt] = useState<Template | null>(null);
+  const kinds = KIND_ORDER.filter((id) => TEMPLATES.some((row) => row.category === id));
   return (
-    <div className="grid grid-cols-1 gap-4">
-      <Notice title="Templates are structure, not your rates">Every amount in a template is illustrative and marked so. A service made from one can&apos;t be published until you confirm or replace its amounts for your market, and specialized work lists what your company must confirm it has.</Notice>
-      <div role="tablist" aria-label="Kind of cleaning" className="flex flex-wrap gap-1.5">
-        {CATEGORIES.map((c) => (
-          <button key={c} type="button" role="tab" aria-selected={category === c} onClick={() => setCategory(c)} className={cn("rounded-full border px-3 py-1 text-sm focus-visible:outline-2 focus-visible:outline-brand-500/40", category === c ? "border-brand-500 bg-brand-500/[0.08] font-medium text-strong" : "border-border bg-card text-muted-foreground hover:text-strong")}>
-            {CATEGORY_LABELS[c]}
-          </button>
-        ))}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {CATEGORY_BLURB[category]} {FULLY_SUPPORTED.includes(category) ? "Fully supported at launch." : "Offered as a template: these start on a walkthrough until you set your prices."}
-      </p>
-      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {templates.map((t) => (
-          <li key={t.id} className="flex flex-col rounded-2xl border border-border bg-card p-4">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="font-heading text-base tracking-tight text-strong">{t.name}</h3>
-              <Badge variant="warning" size="sm">
-                Illustrative amounts
-              </Badge>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">{t.blurb}</p>
-            <dl className="mt-3 grid gap-1.5 text-xs">
-              <div className="flex gap-2">
-                <dt className="w-24 shrink-0 text-muted-foreground">Priced by</dt>
-                <dd className="text-strong">{t.methods.map((m) => METHOD_LABELS[m].label).join(" · ")}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="w-24 shrink-0 text-muted-foreground">Includes</dt>
-                <dd className="text-strong">{t.spec.included.length} tasks, {t.spec.excluded.length} exclusions</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="w-24 shrink-0 text-muted-foreground">Staffing</dt>
-                <dd className="text-strong">{t.staffing}</dd>
-              </div>
-              {t.spec.requirements.length ? (
-                <div className="flex gap-2">
-                  <dt className="w-24 shrink-0 text-muted-foreground">You confirm</dt>
-                  <dd className="text-strong">{t.spec.requirements.map((r) => r.label).join("; ")}</dd>
-                </div>
-              ) : null}
-            </dl>
-            <div className="mt-auto pt-4">
-              <Button
-                variant={picked === t.id ? "primary" : "secondary"}
-                size="sm"
-                loading={busy && picked === t.id}
-                onClick={() => {
-                  setPicked(t.id);
-                  void run(async () => {
-                    const { serviceId } = await start({ companyId, category: t.category, spec: t.spec, origin: "template", templateId: t.id });
-                    router.push(servicePath(serviceId));
-                  });
-                }}
-              >
-                Use this template
-              </Button>
-            </div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer back={ADD} title="Pick one to start from." />
+      <Pills label="Kind of cleaning" items={kinds.map((id) => ({ id, label: KIND_WORDS[id] }))} at={kind} onPick={setKind} />
+      <ul className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
+        {TEMPLATES.filter((row) => row.category === kind).map((row) => (
+          <li key={row.id}>
+            <OpenButton onClick={() => setAt(row)} className={cn("grid h-full min-h-38 w-full cursor-pointer content-between gap-3 rounded-3xl p-4.5 text-left", PRESS)}>
+              <KindTile kind={row.category} />
+              <span>
+                <span className="block leading-tight font-semibold tracking-[-0.02em] text-strong">{row.name}</span>
+                <span className="mt-0.5 block text-sm text-muted-foreground">{row.spec.included.length} tasks. {WAYS[row.methods[0]!]}</span>
+              </span>
+            </OpenButton>
           </li>
         ))}
       </ul>
-      <FormError message={error} />
+      <Small className="px-1">The prices are only examples. You put in your own before anything is live.</Small>
+      <Win
+        open={at !== null}
+        onClose={() => setAt(null)}
+        title={at?.name ?? ""}
+        lead={at?.blurb}
+        foot={
+          <div className="grid w-full gap-2">
+            <FormError message={error} />
+            <Button
+              variant="primary"
+              size="lg"
+              loading={busy}
+              onClick={() =>
+                at
+                  ? void run(async () => {
+                      const { serviceId } = await start({ companyId, category: at.category, spec: at.spec, origin: "template", templateId: at.id });
+                      router.push(partPath(serviceId, "finish"));
+                    })
+                  : undefined
+              }
+            >
+              Use this one
+            </Button>
+          </div>
+        }
+      >
+        {at ? (
+          <>
+            <ul>
+              <Line label="Priced" detail={at.methods.map((method) => WAYS[method]).join(", or ")} />
+              <Line label={`${at.spec.included.length} tasks`} detail={at.spec.included.map((item) => item.label).join(", ")} />
+              {at.spec.excluded.length ? <Line label="Not included" detail={at.spec.excluded.join(", ")} /> : null}
+              {at.spec.addOns.length ? <Line label={`${at.spec.addOns.length} extras`} detail={at.spec.addOns.map((extra) => extra.label).join(", ")} /> : null}
+              <Line label="Who goes" detail={at.staffing} />
+              {at.spec.requirements.length ? <Line label="You need" detail={at.spec.requirements.map((need) => need.label).join(", ")} /> : null}
+            </ul>
+            <Small>Its prices are examples. It can’t go live until you put in yours.</Small>
+          </>
+        ) : null}
+      </Win>
     </div>
   );
 }
 
-/** A spreadsheet (as CSV) or pasted text, read in code and held for review. */
-function ImportPricing() {
-  const { companyId } = useCompany();
-  const router = useRouter();
-  const create = useMutation(api.servicesImports.create);
-  const { busy, error, run, setError } = useRun();
-  const [text, setText] = useState("");
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<"csv" | "text">("text");
-  const file = useRef<HTMLInputElement>(null);
-  const read = (picked: File) => {
-    if (picked.size > 400_000) return setError("That file is larger than Selestial reads at once. Split it, or save only the price list as CSV.");
-    if (/\.(xlsx|xls|numbers|pdf|docx?)$/i.test(picked.name)) return setError("Save the sheet as CSV (File › Save as or Download › CSV), then choose that file. PDFs and Word files are not read here; paste their price list instead.");
-    const reader = new FileReader();
-    reader.onload = () => {
-      setText(String(reader.result ?? ""));
-      setName(picked.name);
-      setKind(/\.csv$/i.test(picked.name) ? "csv" : "text");
-      setError(null);
-    };
-    reader.onerror = () => setError("That file couldn’t be read. Choose it again, or paste the price list below.");
-    reader.readAsText(picked);
-  };
-  return (
-    <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <div>
-        <h2 className="font-heading text-lg tracking-tight text-strong">Bring in your current prices</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Selestial reads each line, keeps where it came from, and flags anything unclear: a price with no unit, &ldquo;per hour&rdquo; without saying per cleaner or per crew, a missing scope, or a duplicate. Nothing becomes a service until you review it, and nothing goes live until it is published. Reading a file costs nothing.</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <input ref={file} type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={(event) => {
-            const picked = event.target.files?.[0];
-            event.target.value = "";
-            if (picked) read(picked);
-          }} aria-label="Choose a CSV or text file" />
-        <Button variant="secondary" size="sm" onClick={() => file.current?.click()}>
-          <FileSpreadsheet aria-hidden /> Choose a CSV or text file
-        </Button>
-        {name ? <span className="text-sm text-muted-foreground">{name}</span> : <span className="text-sm text-muted-foreground">or paste below</span>}
-      </div>
-      <Field label="Your price list" hint="One service per line, like “Standard clean — $150 per visit — kitchen, baths, floors”. For a spreadsheet, a header row with Service, Price, Unit and Description helps.">
-        <TextArea rows={8} value={text} onChange={(event) => setText(event.target.value)} placeholder={"Standard clean — $150 per visit — kitchen, baths, floors\nDeep clean — $280 per visit\nWindows — $8 per window"} />
-      </Field>
-      <SegmentedControl label="How the list is written" value={kind} onChange={setKind} options={[{ id: "text", label: "One service per line" }, { id: "csv", label: "Spreadsheet (CSV)" }]} />
-      <FormError message={error} />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="primary"
-          loading={busy}
-          disabled={!text.trim()}
-          onClick={() =>
-            void run(async () => {
-              const result = await create({ companyId, kind, name: name || (kind === "csv" ? "Spreadsheet" : "Pasted price list"), source: text });
-              if (result.state === "failed") setError(result.error);
-              else router.push(importPath(result.importId));
-            })
-          }
-        >
-          Read it
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">PDFs and photos of price lists are not read yet: paste their text.</p>
-    </div>
-  );
-}
+// ── Empty ────────────────────────────────────────────────────────────────────────────────────────
 
 function Blank() {
   const { companyId } = useCompany();
@@ -269,30 +226,163 @@ function Blank() {
   const [category, setCategory] = useState<Category>("residential");
   const [name, setName] = useState("");
   return (
-    <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <h2 className="font-heading text-lg tracking-tight text-strong">Add a service</h2>
-      <Field label="Name customers will see">
-        <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="Standard clean" maxLength={80} />
-      </Field>
-      <Field label="Kind of cleaning">
-        <SelectionCards compact type="single" columns={3} value={category} onValueChange={setCategory} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c], description: CATEGORY_BLURB[c] }))} />
-      </Field>
-      <FormError message={error} />
-      <div>
-        <Button
-          variant="primary"
-          loading={busy}
-          disabled={!name.trim()}
-          onClick={() =>
-            void run(async () => {
-              const { serviceId } = await start({ companyId, category, spec: { ...blankSpec(category), name: name.trim() }, origin: "manual" });
-              router.push(servicePath(serviceId));
-            })
-          }
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer back={ADD} title="What is it called?" />
+      <Box trace label="A new service" className="@2xl/main:p-7">
+        <form
+          className="grid gap-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (name.trim())
+              void run(async () => {
+                const { serviceId } = await start({ companyId, category, spec: { ...blankSpec(category), name: name.trim() }, origin: "manual" });
+                router.push(servicePath(serviceId));
+              });
+          }}
         >
-          Start building
+          <Words label="Its name" value={name} max={80} placeholder="Standard clean" onChange={setName} autoFocus />
+          <label className="grid gap-2">
+            <span className="font-semibold tracking-[-0.02em] text-strong">Kind of cleaning</span>
+            <Select value={category} onValueChange={(next) => setCategory((next ?? "residential") as Category)} options={CATEGORIES.map((id) => ({ value: id, label: CATEGORY_LABELS[id] }))} />
+          </label>
+          <FormError message={error} />
+          <Button type="submit" variant="primary" size="lg" className="justify-self-start" loading={busy} disabled={!name.trim()}>
+            Start it
+          </Button>
+        </form>
+      </Box>
+    </div>
+  );
+}
+
+// ── 9.11 ─────────────────────────────────────────────────────────────────────────────────────────
+
+const ring = "ring-4 ring-white dark:ring-[#17151f]";
+/** The four steps of bringing in a price list, and which one it is at. */
+export function BringSteps({ at }: { at: 0 | 1 | 2 | 3 }) {
+  const state = (i: number): Stop["at"] => (i < at ? "done" : i === at ? "now" : "next");
+  const number = (i: number) => (i < at ? pic.done : pic.count(String(i + 1), i === at));
+  return (
+    <Flow
+      label="Bringing in a price list"
+      className="mx-auto w-full max-w-xl"
+      stops={[
+        { key: "paste", picture: number(0), label: "You paste it", at: state(0) },
+        { key: "sort", picture: () => <span aria-hidden className={cn("rounded-full", ring, at < 1 && "opacity-80")}><Sel className="size-10" /></span>, label: "It sorts it", at: state(1) },
+        { key: "check", picture: number(2), label: "You check", at: state(2) },
+        { key: "drafts", picture: at > 3 ? pic.done : pic.ahead, label: "Drafts", at: state(3) },
+      ]}
+    />
+  );
+}
+
+/** Whether pasted words look like a spreadsheet: most lines have the same commas or tabs in them. */
+export function looksLikeTable(text: string): boolean {
+  const lines = text.split("\n").filter((line) => line.trim());
+  if (lines.length < 2) return false;
+  return lines.filter((line) => line.includes("\t") || /^[^,]+,[^,]*(,|$)/.test(line)).length > lines.length * 0.7;
+}
+const shortDay = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+function Bring() {
+  const { companyId } = useCompany();
+  const router = useRouter();
+  const create = useMutation(api.servicesImports.create);
+  const before = useQuery(api.servicesImports.list, { companyId });
+  const { busy, error, run, setError } = useRun();
+  const [text, setText] = useState("");
+  const [name, setName] = useState("");
+  const [said, setSaid] = useState<"csv" | "text" | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const field = useId();
+  const kind = said ?? (looksLikeTable(text) ? "csv" : "text");
+  const read = (picked: File) => {
+    if (picked.size > 400_000) return setError("That file is too big to read at once. Save only the price list, then try again.");
+    if (/\.(xlsx|xls|numbers|pdf|docx?|png|jpe?g|heic|webp)$/i.test(picked.name)) return setError("That kind of file can’t be read yet. Save a spreadsheet as CSV, or paste the words.");
+    const reader = new FileReader();
+    reader.onload = () => {
+      setText(String(reader.result ?? ""));
+      setName(picked.name);
+      setSaid(/\.csv$/i.test(picked.name) ? "csv" : null);
+      setError(null);
+    };
+    reader.onerror = () => setError("That file couldn’t be read. Pick it again, or paste the words.");
+    reader.readAsText(picked);
+  };
+  const sort = () =>
+    void run(async () => {
+      const result = await create({ companyId, kind, name: name || (kind === "csv" ? "Spreadsheet" : "Pasted price list"), source: text });
+      if (result.state === "failed") setError(result.error);
+      else router.push(importPath(result.importId));
+    });
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer back={HOME} title="Bring in your prices." />
+      <Box trace label="Your price list" className="grid gap-6 @2xl/main:p-7">
+        <BringSteps at={0} />
+        <div className="grid gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_14rem]">
+          <div className="grid gap-2">
+            <label htmlFor={field} className="font-semibold tracking-[-0.02em] text-strong">
+              Paste your list
+            </label>
+            <textarea id={field} rows={8} value={text} placeholder={"Standard clean 2/1  $140\nextra bedroom  $25\nDeep clean  $260\nOven  $35\nWeekly 15% off"} onChange={(event) => setText(event.target.value)} className={cn(typed, "resize-y rounded-2xl p-4 leading-relaxed")} />
+          </div>
+          <div className="grid gap-2">
+            <input
+              ref={file}
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              className="sr-only"
+              aria-label="Pick a CSV or text file"
+              tabIndex={-1}
+              onChange={(event) => {
+                const picked = event.target.files?.[0];
+                event.target.value = "";
+                if (picked) read(picked);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => file.current?.click()}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                const picked = event.dataTransfer.files[0];
+                if (picked) read(picked);
+              }}
+              className={cn("grid min-h-32 cursor-pointer content-center justify-items-center gap-1.5 rounded-2xl border-2 border-dashed border-[#c3b0fb] p-4 text-center hover:bg-brand-500/[.05] @3xl/main:mt-8 dark:border-white/25", FOCUS)}
+            >
+              <TableIcon aria-hidden className="size-6 text-brand-300" />
+              <span className="max-w-full font-semibold tracking-[-0.02em] text-strong [overflow-wrap:anywhere]">{name || "Or a spreadsheet"}</span>
+              <span className="text-sm text-muted-foreground">{name ? "Pick another" : "CSV file"}</span>
+            </button>
+          </div>
+        </div>
+        {text.trim() ? <Pills label="What it is" items={[{ id: "text", label: "A list" }, { id: "csv", label: "A spreadsheet" }]} at={kind} onPick={setSaid} /> : null}
+        <FormError message={error} />
+        <Button variant="primary" size="lg" className="w-full @2xl/main:w-auto @2xl/main:justify-self-start" loading={busy} disabled={!text.trim()} onClick={sort}>
+          Sort it for me
         </Button>
-      </div>
+      </Box>
+      <Small className="px-1">It copies your prices and never makes one up. Photos and PDFs can’t be read yet, so paste their words. Uses no credits.</Small>
+      {before?.length ? (
+        <Box label="Lists you brought in">
+          <ul>
+            {before.map((row) => (
+              <li key={row.id} className={HAIR}>
+                <Link href={importPath(row.id)} className={cn("flex min-h-14 items-center gap-3 rounded-lg py-2 leading-tight", FOCUS)}>
+                  <FilesIcon aria-hidden className="size-5 shrink-0 text-brand-300" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold tracking-[-0.02em] text-strong [overflow-wrap:anywhere]">{row.name}</span>
+                    <span className="block text-sm text-muted-foreground">{shortDay(row.createdAt)}. {row.rows} {row.rows === 1 ? "row" : "rows"}</span>
+                  </span>
+                  <Tag on={row.state === "review" && row.pending > 0}>{row.state === "failed" ? "Couldn’t read it" : row.state === "discarded" ? "Set aside" : row.pending ? "To check" : "Done"}</Tag>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Box>
+      ) : null}
     </div>
   );
 }
