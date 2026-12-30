@@ -41,6 +41,8 @@ crons.interval("finance works out team earnings", { minutes: 15 }, internal.team
 
 // A text whose send started and never finished is marked unconfirmed, never quietly sent again.
 crons.interval("find sends that never finished", { minutes: 5 }, internal.messaging.sweepStuck, {});
+// A message still waiting long past its time lost the job that was to send it: tried again within the hour, never later.
+crons.interval("find messages whose send was lost", { minutes: 5 }, internal.messaging.sweepWaiting, {});
 // Possibly hiring-related mail nobody decided on keeps its sender and subject for 14 days, then only its id.
 crons.interval("recruiter clears undecided possibly-hiring mail", { hours: 1 }, internal.recruiterPossible.expire, {});
 // One summary an hour of what Recruiter found, never a notice per email; and its run records kept 30 days.
@@ -64,6 +66,7 @@ crons.interval("recruiter follows up on unfinished applications", { minutes: 30 
 // Applicant Brief: a file whose reading stopped is marked to try again; one left waiting is scheduled again; an import
 // nobody finished for 30 days is dropped with its files.
 crons.interval("recruiter recovers applicant file readings", { minutes: 5 }, internal.applicantBriefs.sweep, {});
+crons.interval("recruiter gives up on a reply whose drafting was lost", { minutes: 10 }, internal.recruiterDrafts.sweep, {});
 crons.interval("recruiter sends interview reminders", { minutes: 15 }, internal.recruiter.interviewReminders, {});
 crons.interval("recruiter removes applicant details past retention", { hours: 24 }, internal.recruiter.retention, {});
 
@@ -103,6 +106,7 @@ crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.cha
 crons.interval("configuration plans pick up stalled steps", { minutes: 2 }, internal.configurationPlans.sweep, {});
 
 // Agreements: signing requests past their expiry are closed, renewal dates open a task for a person (never a renewal), and abandoned uploads are removed.
+crons.interval("find agreements whose send was lost", { minutes: 10 }, internal.agreementSigning.sweepWaiting, {});
 crons.interval("expire agreement signing requests", { minutes: 30 }, internal.agreementSigning.sweep, {});
 crons.daily("remind about agreement renewals and expiries", { hourUTC: 13, minuteUTC: 11 }, internal.agreementRenewals.sweep, {});
 // Service plans keep their visits booked about four weeks ahead.

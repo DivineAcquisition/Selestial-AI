@@ -50,6 +50,7 @@ import { MailboxAuthError } from "./lib/recruiter/mailbox";
 import { unseal } from "./lib/recruiter/secrets";
 import { messagingProvider } from "./lib/messaging/provider";
 import { reconcileStop } from "./lib/operations/reconcile";
+import { restoredAt } from "./lib/operations/restored";
 import { afterApplicantMessage } from "./lib/recruiter/delivery";
 import { applicantLinkPath, applicantLinkState } from "./lib/recruiter/links";
 import { cleanerMessageAtSend } from "./lib/cleaners/outbox";
@@ -71,10 +72,12 @@ import { applyReleaseReceipt } from "./lib/releases/receipts";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
 import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/providerBreaker";
+import { momentary, steady } from "./agents/runtime/steady";
 import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 import { applyGrantReceipt } from "./lib/foundingPartners/grants";
 import { atSend } from "./lib/workflows/custom/runner";
 import { heldTooLong, TOO_LATE_WORDS } from "./lib/messaging/heldAge";
+import { heldUntil } from "./lib/messaging/planning";
 import { isCode } from "./lib/messaging/codes";
 import { heldFor, ON_HOLD } from "./lib/workflows/held";
 
@@ -89,7 +92,7 @@ async function holdForOutage(ctx: MutationCtx, message: Doc<"messages">, until: 
   const spread = [...message._id].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % SPREAD_MS, 0);
   const retryAt = until + spread;
   await ctx.db.patch(message._id, {
-    status: "held",
+    ...heldUntil(retryAt),
     holdReason: "provider_paused",
     heldAt: message.heldAt ?? Date.now(),
     problem: "The sending service isn't answering right now. This waits with its words kept and goes once it answers again.",
@@ -178,7 +181,7 @@ export const claim = internalMutation({
       if (!wanted.ok) {
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${wanted.problem}`);
         if ("retryAt" in wanted) {
-          await ctx.db.patch(message._id, { status: "held", problem: wanted.problem, refusal: wanted.code });
+          await ctx.db.patch(message._id, { ...heldUntil(wanted.retryAt), problem: wanted.problem, refusal: wanted.code });
           await ctx.scheduler.runAt(wanted.retryAt, internal.messaging.deliver, { messageId: message._id });
           await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: wanted.code, retryAt: wanted.retryAt } });
           return null;
@@ -204,7 +207,7 @@ export const claim = internalMutation({
       if (!notice.ok) {
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${notice.problem}`);
         if (notice.retryAt !== undefined) {
-          await ctx.db.patch(message._id, { status: "held", problem: notice.problem, refusal: notice.code, heldAt: message.heldAt ?? Date.now(), ...(notice.code === NOTICES_PAUSED ? { holdReason: NOTICES_PAUSED } : {}) });
+          await ctx.db.patch(message._id, { ...heldUntil(notice.retryAt), problem: notice.problem, refusal: notice.code, heldAt: message.heldAt ?? Date.now(), ...(notice.code === NOTICES_PAUSED ? { holdReason: NOTICES_PAUSED } : {}) });
           await ctx.scheduler.runAt(notice.retryAt, internal.messaging.deliver, { messageId: message._id });
           await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: notice.code, retryAt: notice.retryAt } });
           return null;
@@ -220,7 +223,7 @@ export const claim = internalMutation({
     if (onHold) {
       const problem = `“${onHold}” is on hold. When it is resumed, this is checked again and goes if it still should.`;
       if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${problem}`);
-      await ctx.db.patch(message._id, { status: "held", problem, refusal: ON_HOLD, holdReason: ON_HOLD, heldAt: message.heldAt ?? Date.now() });
+      await ctx.db.patch(message._id, { ...heldUntil(), problem, refusal: ON_HOLD, holdReason: ON_HOLD, heldAt: message.heldAt ?? Date.now() });
       await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: ON_HOLD } });
       return null;
     }
@@ -255,7 +258,7 @@ export const claim = internalMutation({
       if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${answer.words}`);
       if (answer.retryAt !== undefined && !isCode(message)) {
         // An owner's pause is a hold of its own: resuming sends exactly these (companies.resumeMessaging).
-        await ctx.db.patch(message._id, { status: "held", problem: answer.words, refusal: answer.code, ...(answer.code === "messaging_paused" ? { holdReason: "messaging_paused" as const, heldAt: message.heldAt ?? Date.now() } : {}) });
+        await ctx.db.patch(message._id, { ...heldUntil(answer.retryAt), problem: answer.words, refusal: answer.code, ...(answer.code === "messaging_paused" ? { holdReason: "messaging_paused" as const, heldAt: message.heldAt ?? Date.now() } : {}) });
         await ctx.scheduler.runAt(answer.retryAt, internal.messaging.deliver, { messageId: message._id });
         await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: answer.code, retryAt: answer.retryAt } });
         if (message.careRequestId && answer.code === "messaging_paused") await afterCareReply(ctx, (await ctx.db.get(message._id))!);
@@ -277,6 +280,7 @@ export const claim = internalMutation({
       const number = (await readProfile(ctx, message.companyId)).messaging.smsNumber ?? null;
       const wait = await throughputWait(ctx, { companyId: message.companyId, messageId: message._id, number, lane });
       if (wait !== null) {
+        await ctx.db.patch(message._id, { nextTryAt: Date.now() + wait });
         await ctx.scheduler.runAfter(wait, internal.messaging.deliver, { messageId: message._id, ...(args.code ? { code: args.code } : {}) });
         return null;
       }
@@ -363,7 +367,7 @@ export const claim = internalMutation({
       if (!message.reconcile && WINDOWED_APPLICANT_PURPOSES.has(message.purpose) && !message.dedupeKey.startsWith(ASKED_BY_APPLICANT)) {
         const opens = nextSendTime(Date.now(), company!.timezone, recruiterSettings(company!));
         if (opens > Date.now() + 60_000) {
-          await ctx.db.patch(message._id, { status: "held", problem: "Waiting for Recruiter's sending hours.", heldAt: message.heldAt ?? Date.now() });
+          await ctx.db.patch(message._id, { ...heldUntil(opens), problem: "Waiting for Recruiter's sending hours.", heldAt: message.heldAt ?? Date.now() });
           await ctx.scheduler.runAt(opens, internal.messaging.deliver, { messageId: message._id });
           await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, retryAt: opens } });
           return null;
@@ -490,7 +494,7 @@ export const claim = internalMutation({
       const route = await routeFor(ctx, message.companyId, inboxPurpose);
       if (route.kind === "wait" && message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${route.words}`);
       if (route.kind === "wait") {
-        await ctx.db.patch(message._id, { status: "held", problem: route.words, refusal: WAITING_FOR_INBOX });
+        await ctx.db.patch(message._id, { ...heldUntil(), problem: route.words, refusal: WAITING_FOR_INBOX });
         await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: WAITING_FOR_INBOX } });
         return null;
       }
@@ -520,7 +524,7 @@ export const claim = internalMutation({
           await afterNotSent(ctx, message, decided.words);
           return null;
         }
-        await ctx.db.patch(message._id, { status: "held", problem: decided.words, refusal: MANAGED_WAITING, heldAt: message.heldAt ?? Date.now() });
+        await ctx.db.patch(message._id, { ...heldUntil(decided.until), problem: decided.words, refusal: MANAGED_WAITING, heldAt: message.heldAt ?? Date.now() });
         await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: MANAGED_WAITING } });
         if (decided.until) await ctx.scheduler.runAt(decided.until, internal.messaging.deliver, { messageId: message._id });
         return null;
@@ -549,7 +553,7 @@ export const claim = internalMutation({
     }
     if (billed.kind === "hold" && message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${billed.words}`);
     if (billed.kind === "hold") {
-      await ctx.db.patch(message._id, { status: "held", holdReason: billed.reason, heldAt: message.heldAt ?? Date.now(), problem: billed.words });
+      await ctx.db.patch(message._id, { ...heldUntil(billed.reason === "billing_unavailable" ? Date.now() + 10 * 60_000 : undefined), holdReason: billed.reason, heldAt: message.heldAt ?? Date.now(), problem: billed.words });
       await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: billed.reason } });
       if (billed.reason === "billing_unavailable") await ctx.scheduler.runAfter(10 * 60_000, internal.messaging.deliver, { messageId: message._id });
       else await heldNotice(ctx, message.companyId, billed.reason);
@@ -643,7 +647,7 @@ async function claimNotice(ctx: MutationCtx, message: Doc<"messages">) {
   const composed = await composeNotice(ctx, message, now);
   if (!composed.ok) {
     if (composed.retryAt !== undefined) {
-      await ctx.db.patch(message._id, { status: "held", problem: composed.problem });
+      await ctx.db.patch(message._id, { ...heldUntil(composed.retryAt), problem: composed.problem });
       await ctx.scheduler.runAt(composed.retryAt, internal.messaging.deliver, { messageId: message._id });
       await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, event: message.notice?.event ?? null, retryAt: composed.retryAt } });
       return null;
@@ -738,7 +742,7 @@ export const settle = internalMutation({
     // The company's inbox stopped letting Selestial send as it tried: nothing went, so the message waits
     // for the inbox to be reconnected rather than failing or going another way.
     if (result.waitForInbox) {
-      await ctx.db.patch(message._id, { status: "held", problem: result.problem, refusal: WAITING_FOR_INBOX });
+      await ctx.db.patch(message._id, { ...heldUntil(), problem: result.problem, refusal: WAITING_FOR_INBOX });
       await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: WAITING_FOR_INBOX } });
       if (charge) await releaseCharge(ctx, charge._id, "Nothing was sent; the message waits for the inbox to be reconnected.");
       return null;
@@ -768,7 +772,7 @@ export const settle = internalMutation({
     }
     if (result.retryable && message.attempts < MAX_ATTEMPTS && !isCode(message)) {
       // The hold stays for the next try of the same message: a retry is never a second charge.
-      await ctx.db.patch(message._id, { status: "queued", problem: result.problem });
+      await ctx.db.patch(message._id, { status: "queued", problem: result.problem, nextTryAt: now + message.attempts * 30_000 });
       await ctx.scheduler.runAfter(message.attempts * 30_000, internal.messaging.deliver, { messageId: message._id });
       return null;
     }
@@ -846,10 +850,22 @@ async function sendThroughMailbox(
   return result.ok ? { ok: true, providerMessageId: result.providerMessageId, delivered: result.delivered } : result;
 }
 
+const claimFor = (ctx: ActionCtx, args: { messageId: Id<"messages">; code?: string }) => ctx.runMutation(internal.messaging.claim, { messageId: args.messageId, code: args.code });
+
 export const deliver = internalAction({
   args: { messageId: v.id("messages"), code: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const claimed = await ctx.runMutation(internal.messaging.claim, { messageId: args.messageId, code: args.code });
+  handler: async (ctx, args): Promise<null> => {
+    // Claiming takes a waiting message once, so asking again after another change got in the way is safe, and not asking
+    // again would leave it waiting for good: nothing else looks for it. The same goes for writing down how a send went.
+    let claimed: Awaited<ReturnType<typeof claimFor>>;
+    try {
+      claimed = await steady(() => claimFor(ctx, args));
+    } catch (error) {
+      if (!momentary(error)) throw error;
+      // Still busy after half a minute: this job ends, and one just like it asks again in a minute.
+      await ctx.scheduler.runAfter(60_000, internal.messaging.deliver, args);
+      return null;
+    }
     if (!claimed) return null;
     if (blocksExternal()) {
       // The presenter demo (convex/lib/presenter): nothing reaches a provider, a mailbox, HighLevel or Quo. The
@@ -858,7 +874,7 @@ export const deliver = internalAction({
       const result = isPresenterDemo()
         ? await ctx.runMutation(internal.presenter.simulateDelivery, { messageId: args.messageId, address: claimed.to ?? "", channel: claimed.channel === "email" ? "email" : "sms", subject: claimed.channel === "email" ? claimed.subject || undefined : undefined, body: claimed.channel === "email" ? (claimed.email?.text ?? claimed.body) : claimed.body })
         : ({ ok: false, retryable: false, problem: DEMO_UNSAFE } as const);
-      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
       return null;
     }
     if (claimed.billing?.needsLock) {
@@ -876,45 +892,45 @@ export const deliver = internalAction({
     if ("highlevel" in claimed && claimed.highlevel) {
       // Through the company's own HighLevel sub-account (lib/highlevel/send.ts): rechecks the conversation, then sends once. A text or an email.
       const result = await sendThroughHighLevel(ctx, args.messageId, { ...claimed.highlevel, to: claimed.to ?? "", body: claimed.body });
-      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
       if (!result.ok && result.uncertain) await ctx.scheduler.runAfter(60_000, internal.highlevelSend.reconcile, { messageId: args.messageId });
       return null;
     }
     if (claimed.channel === "email" && claimed.via) {
       const result = await sendThroughMailbox(ctx, args.messageId, claimed.via, claimed);
-      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
       return null;
     }
     if (claimed.channel === "email") {
       const email = claimed.notice ? noticeEmailProvider() : emailProvider();
       if (!email) {
-        await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Email is not connected." } });
+        await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Email is not connected." } }));
         return null;
       }
       // Paused for everyone (lib/providerBreaker.ts): it waits, held, and comes back by itself.
-      if (!(await ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: email.name }))) return null;
+      if (!(await steady(() => ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: email.name })))) return null;
       // As with a text: if this throws, the message stays "sending" and the sweep marks it unconfirmed. It is not sent again.
       const framed = claimed.email;
       const sent = await email.send({ to: claimed.to, fromName: claimed.fromName, replyTo: claimed.replyTo, subject: claimed.subject, text: framed?.text ?? claimed.body, idempotencyKey: args.messageId, attempt: claimed.attempt, ...(framed ? { from: framed.from, html: framed.html, headers: framed.headers, ...("verifiedCustomDomain" in framed && framed.verifiedCustomDomain ? { verifiedCustomDomain: framed.verifiedCustomDomain } : {}) } : {}) });
-      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: sent, breaker: email.name });
+      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: sent, breaker: email.name }));
       return null;
     }
     if (claimed.quo) {
       // Through the company's own Quo account (lib/quo/send.ts): rechecks the conversation, then sends once.
       const result = await sendThroughQuo(ctx, args.messageId, { ...claimed.quo, to: claimed.to ?? "", body: claimed.body });
-      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
       if (!result.ok && result.uncertain) await ctx.scheduler.runAfter(60_000, internal.quoSend.reconcile, { messageId: args.messageId });
       return null;
     }
     const provider = messagingProvider();
     if (!provider) {
-      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Text messaging is not connected." } });
+      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Text messaging is not connected." } }));
       return null;
     }
-    if (!(await ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: provider.name }))) return null;
+    if (!(await steady(() => ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: provider.name })))) return null;
     // If this throws, nobody knows whether the text went. The message stays "sending" and the sweep marks it unconfirmed.
     const result = await provider.send({ to: claimed.to, from: claimed.from || undefined, ...(claimed.messagingProfileId ? { messagingProfileId: claimed.messagingProfileId } : {}), body: claimed.body, ...(claimed.mediaUrls.length ? { mediaUrls: claimed.mediaUrls } : {}), idempotencyKey: args.messageId, attempt: claimed.attempt });
-    await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result, breaker: provider.name });
+    await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result, breaker: provider.name }));
     return null;
   },
 });
@@ -1196,6 +1212,128 @@ export const sweepStuck = internalMutation({
       }
     }
     return stuck.length;
+  },
+});
+
+/** This long past its time, no job is coming for a waiting message: the one that was to send it failed or was lost. */
+const LOST_AFTER = 10 * 60 * 1000;
+/** And this long past it, it no longer goes: what it says was true then. */
+const TOO_LATE = 60 * 60 * 1000;
+/** Older than this, it is only marked: nobody is asked to act on something this old. */
+const LONG_AGO = 7 * 24 * 60 * 60 * 1000;
+const NEVER_WENT = "It was never sent: the job that was to send it was lost, and by the time that was found it was too late to send.";
+
+const dueAt = (message: Doc<"messages">) => Math.max(message.queuedAt, message.scheduledFor ?? 0, message.nextTryAt ?? 0, message.attemptedAt ?? 0);
+
+/** How many it handles, and how many waiting rows it reads, before it goes on in a step of its own. */
+const SWEEP_TAKES = 100;
+const SWEEP_READS = 1_000;
+
+/**
+ * Run on a schedule: a message still waiting well past its time is given another try, with every check asked afresh as it
+ * goes. Its job can end without a trace (another change got in its way each time it asked, or the backend stopped it), and
+ * before this nothing looked for the message again: an offer could read "sent" while its email waited for good.
+ *
+ * It does nothing while a restore is being settled (restoration.ts lockDown), and leaves what was due before one ended to a
+ * person: a restored row can say "queued" for something that went after the backup was taken, and nobody here can tell.
+ */
+export const sweepWaiting = internalMutation({
+  args: { after: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const since = await restoredAt(ctx);
+    if (since === null) return 0;
+    const cut = Date.now() - LOST_AFTER;
+    const lost = (row: Doc<"messages">) => dueAt(row) < cut && dueAt(row) >= since;
+    const waiting: Id<"messages">[] = [];
+    // Tried once and put back: the index keeps these by when they were tried.
+    if (args.after === undefined) {
+      const tried = await ctx.db.query("messages").withIndex("by_status_attempted", (q) => q.eq("status", "queued").gt("attemptedAt", 0).lt("attemptedAt", cut)).take(SWEEP_TAKES * 2);
+      waiting.push(...tried.filter(lost).map((row) => row._id));
+      // On hold until a time that has come and gone. One that waits for an inbox, funds or a person has no time and stays.
+      const held = await ctx.db.query("messages").withIndex("by_status_next_try", (q) => q.eq("status", "held").gte("nextTryAt", Math.max(1, since)).lt("nextTryAt", cut)).take(SWEEP_TAKES);
+      waiting.push(...held.map((row) => row._id));
+    }
+    // Never tried, oldest first. Many can be planned for later, so it goes on past them instead of stopping at them.
+    let read = 0;
+    let last = args.after ?? 0;
+    let more = false;
+    for await (const row of ctx.db.query("messages").withIndex("by_status_attempted", (q) => q.eq("status", "queued").eq("attemptedAt", undefined).gt("_creationTime", args.after ?? 0).lt("_creationTime", cut))) {
+      read += 1;
+      last = row._creationTime;
+      if (lost(row)) waiting.push(row._id);
+      if (read >= SWEEP_READS || waiting.length >= SWEEP_TAKES * 2) {
+        more = true;
+        break;
+      }
+    }
+    for (const messageId of waiting) {
+      try {
+        await ctx.runMutation(internal.messaging.settleWaiting, { messageId });
+      } catch {
+        // As above: one message's trouble stays its own.
+        await ctx.scheduler.runAfter(0, internal.messaging.settleWaiting, { messageId });
+      }
+    }
+    if (more) await ctx.scheduler.runAfter(0, internal.messaging.sweepWaiting, { after: last });
+    return waiting.length;
+  },
+});
+
+/**
+ * On hold past its time, and no job looked at it. It is asked everything afresh, as it would have been: it goes, waits for
+ * another time, or is closed. Days late it is closed here (lib/messaging/heldAge.ts), so it isn't asked again for good.
+ */
+async function releaseLost(ctx: MutationCtx, message: Doc<"messages">, now: number): Promise<"left" | "tried" | "not_sent"> {
+  if (message.nextTryAt === undefined || now - message.nextTryAt < LOST_AFTER) return "left";
+  if (heldTooLong(message, now)) {
+    await ctx.db.patch(message._id, { status: "not_sent", problem: TOO_LATE_WORDS, refusal: "too_late", holdReason: undefined });
+    await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "too_late" } });
+    await afterNotSent(ctx, message, TOO_LATE_WORDS);
+    await onNotice(ctx, message._id);
+    return "not_sent";
+  }
+  await ctx.db.patch(message._id, { nextTryAt: now });
+  await logStep(ctx, message, { type: "message.picked_up", data: { purpose: message.purpose } });
+  await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId: message._id });
+  return "tried";
+}
+
+/** One message nobody is sending: tried again within the hour, then marked not sent, and what was waiting on it goes on. */
+export const settleWaiting = internalMutation({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args): Promise<"left" | "tried" | "not_sent"> => {
+    const message = await ctx.db.get(args.messageId);
+    const now = Date.now();
+    if (!message) return "left";
+    if (message.status === "held") return releaseLost(ctx, message, now);
+    if (message.status !== "queued" || now - dueAt(message) < LOST_AFTER) return "left";
+    const late = now - (message.pickedUpAt ?? dueAt(message));
+    // A code is never kept, so it can't be sent again; the person asks for a new one.
+    if (!isCode(message)) {
+      if (late <= TOO_LATE) {
+        await ctx.db.patch(message._id, { pickedUpAt: message.pickedUpAt ?? now, nextTryAt: now });
+        await logStep(ctx, message, { type: "message.picked_up", data: { purpose: message.purpose } });
+        await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId: message._id });
+        return "tried";
+      }
+      // Planned before its next try was kept: looked at twice, in case its turn in a busy queue is still coming.
+      if (message.pickedUpAt === undefined && message.nextTryAt === undefined) {
+        await ctx.db.patch(message._id, { nextTryAt: dueAt(message) });
+        return "left";
+      }
+    }
+    // Being checked with the provider: its first try may well have gone. Still not known, so it says that, never "not sent".
+    if (message.reconcile) {
+      await backToUnconfirmed(ctx, message, "The check with the provider was never finished. Whether this went still isn't known.");
+      return "left";
+    }
+    await ctx.db.patch(message._id, { status: "not_sent", problem: NEVER_WENT });
+    await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "lost" } });
+    if (late > LONG_AGO) return "not_sent";
+    await afterNotSent(ctx, message, NEVER_WENT);
+    if (message.purpose === "hiring_offer" && message.applicationId) await lookAgain(ctx, message.applicationId);
+    await onNotice(ctx, message._id);
+    return "not_sent";
   },
 });
 

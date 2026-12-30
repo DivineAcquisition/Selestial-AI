@@ -30,6 +30,7 @@ import { closeApproval, openActions, retire } from "../sales/quiet";
 import { liveTaskByKey } from "../taskState";
 import { builtInOf, ON_HOLD, salesActionOf, workflowTitle } from "./held";
 import type { WorkflowKey } from "./schema";
+import { dueIn } from "../messaging/planning";
 import { pauseOf, publishedRevision, resumeWorkflow, type WorkflowDef } from "./store";
 
 const HOUR = 60 * 60_000;
@@ -242,7 +243,7 @@ async function release(ctx: MutationCtx, company: Doc<"companies">, key: Workflo
   let released = 0;
   for (const message of held) {
     if (message.status !== "held" || (await builtInOf(ctx, message)) !== key) continue;
-    await ctx.db.patch(message._id, { status: "queued", holdReason: undefined, refusal: undefined, problem: undefined });
+    await ctx.db.patch(message._id, { status: "queued", holdReason: undefined, refusal: undefined, problem: undefined, ...dueIn(released * 200) });
     await ctx.scheduler.runAfter(released * 200, internal.messaging.deliver, { messageId: message._id });
     released += 1;
   }

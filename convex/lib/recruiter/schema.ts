@@ -423,6 +423,8 @@ export const recruiterTables = {
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_application", ["applicationId", "updatedAt"])
     .index("by_message", ["messageId"])
+    /** What is still being drafted, oldest first (recruiterDrafts.ts sweep). */
+    .index("by_draft", ["draft.state", "draft.at"])
     .index("by_discovered", ["discoveredAt"]),
 
   /** A role the Owner is hiring for. Only the Owner opens one or sets its pay. */

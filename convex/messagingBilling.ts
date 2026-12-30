@@ -10,6 +10,7 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx } from 
 import { customerIdFor } from "./lib/billing/access";
 import { finalizeMessaging, lockMessaging, trackMessaging } from "./lib/billing/autumn";
 import { recordEvent } from "./lib/events";
+import { dueIn, heldUntil } from "./lib/messaging/planning";
 import { heldNotice, HOLD_MS, releaseCharge, reserveAnswered, STALE_HOLD_MS } from "./lib/messagingBilling/ledger";
 
 const MINUTE = 60_000;
@@ -59,7 +60,7 @@ export const holdMessage = internalMutation({
     const message = await ctx.db.get(args.messageId);
     if (!message || message.status !== "sending") return;
     const now = Date.now();
-    await ctx.db.patch(message._id, { status: "held", holdReason: args.reason, heldAt: message.heldAt ?? now, problem: args.words, attempts: Math.max(0, message.attempts - 1) });
+    await ctx.db.patch(message._id, { ...heldUntil(args.reason === "billing_unavailable" ? now + 10 * MINUTE : undefined), holdReason: args.reason, heldAt: message.heldAt ?? now, problem: args.words, attempts: Math.max(0, message.attempts - 1) });
     await recordEvent(ctx, { companyId: message.companyId, type: "message.held", actor: { kind: "system" }, subject: { table: "messages", id: message._id }, data: { purpose: message.purpose, policy: args.reason } });
     // Billing unreachable is retried by itself; a missing balance waits for funds.
     if (args.reason === "billing_unavailable") await ctx.scheduler.runAfter(10 * MINUTE, internal.messaging.deliver, { messageId: message._id });
@@ -252,7 +253,7 @@ export const releaseHeld = internalMutation({
           stale += 1;
           continue;
         }
-        await ctx.db.patch(message._id, { status: "queued", holdReason: undefined });
+        await ctx.db.patch(message._id, { status: "queued", holdReason: undefined, ...dueIn(released * 200) });
         await ctx.scheduler.runAfter(released * 200, internal.messaging.deliver, { messageId: message._id });
         released += 1;
       }

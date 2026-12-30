@@ -24,6 +24,15 @@ said STOP is refused for that reason first, whatever its age.
 
 A message can't go twice: only a queued or held row is ever claimed, claiming changes it, and a closed one is neither.
 
+## Its look can be lost
+
+A hold that ends by itself (quiet hours, sending hours, a pause with an end, a provider outage, billing not answering) has one
+scheduled job that looks at it again. Since December 30, 2026 the time of that look is kept on the message (`nextTryAt`, set by
+`heldUntil` in `convex/lib/messaging/planning.ts`), and every five minutes `messaging.sweepWaiting` finds the ones ten minutes
+past it and has them looked at. They are asked everything afresh, exactly as their own job would have. A message that waits for
+something else (an inbox to be connected, funds, a person) has no time and is left alone; when that wait ends, it is given one.
+After a restore from a backup, anything due before the restore was settled is left to a person.
+
 ## Reading the queue
 
 Staff › Operations › Testing Center › Messages waiting to go (`convex/heldMessages.ts`). Read-only. One line per reason

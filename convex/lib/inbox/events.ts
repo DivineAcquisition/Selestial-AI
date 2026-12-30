@@ -9,6 +9,7 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { dueIn } from "../messaging/planning";
 import { notifyMembers } from "../notify/route";
 import { agentsOf, PURPOSE_INFO, purposesOf, WAITING_FOR_INBOX } from "./mailboxes";
 
@@ -34,7 +35,7 @@ export async function resumeWaiting(ctx: MutationCtx, companyId: Id<"companies">
   const waiting = await waitingMessages(ctx, companyId);
   for (const [i, message] of waiting.entries()) {
     // Still held until the sender takes it, so one that waited too long to be true closes there (lib/messaging/heldAge.ts).
-    await ctx.db.patch(message._id, { refusal: undefined, problem: undefined });
+    await ctx.db.patch(message._id, { refusal: undefined, problem: undefined, ...dueIn(i * 2000) });
     // A little apart, so a long queue doesn't arrive at Gmail all at once.
     await ctx.scheduler.runAfter(i * 2000, internal.messaging.deliver, { messageId: message._id });
   }
