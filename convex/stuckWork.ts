@@ -88,8 +88,8 @@ const FIND: Record<Pass, (ctx: MutationCtx, now: number) => Promise<string[]>> =
   purchases: (ctx, now) => intentsAt(ctx, "submitting", now),
   cardChecks: (ctx, now) => intentsAt(ctx, "checking_card", now),
   taxForms: async (ctx, now) => (await ctx.db.query("taxDocuments").withIndex("by_status_updated", (q) => q.eq("status", "preparing").lt("updatedAt", now - QUIET)).take(AT_ONCE)).map((row) => row._id),
-  texts: async (ctx, now) => (await ctx.db.query("providerReceipts").withIndex("by_waiting", (q) => q.gt("waiting.since", 0).lt("waiting.since", now - QUIET)).take(AT_ONCE)).map((row) => row._id),
-  leads: async (ctx, now) => (await ctx.db.query("googleLeads").withIndex("by_filing", (q) => q.gt("filingSince", 0).lt("filingSince", now - QUIET)).take(AT_ONCE)).map((row) => row._id),
+  texts: async (ctx, now) => (await ctx.db.query("providerReceipts").withIndex("by_waiting", (q) => q.gt("waiting.lookAt", 0).lte("waiting.lookAt", now)).take(AT_ONCE)).map((row) => row._id),
+  leads: async (ctx, now) => (await ctx.db.query("googleLeads").withIndex("by_filing", (q) => q.gt("filing.lookAt", 0).lte("filing.lookAt", now)).take(AT_ONCE)).map((row) => row._id),
 };
 
 async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card", now: number): Promise<string[]> {
@@ -248,16 +248,31 @@ async function taxForm(ctx: MutationCtx, id: string, now: number) {
 
 // ── A text or a Google lead that was taken in and never handled (convex/inbound.ts, convex/googleAds.ts) ─────
 
+/** How often one is tried again before a person gets it, and the wait after a try, under one sweep. Moving it on lets newer ones have their turn. */
+const LOOKS = 3;
+const LOOK_AGAIN = 5 * MINUTE;
+
+function looked<W extends { lookAt?: number; tries?: number }>(waiting: W, now: number): W {
+  const tries = waiting.tries ?? 0;
+  return { ...waiting, lookAt: tries < LOOKS ? now + LOOK_AGAIN : undefined, tries: tries + 1 };
+}
+
 /** Within the hour it is handled as if it had just come. Later an answer from an agent would be a surprise, so a person reads it. */
 async function text(ctx: MutationCtx, id: string, now: number, restored: number) {
   const receipt = await ctx.db.get(id as Id<"providerReceipts">);
-  if (!receipt?.waiting || receipt.waiting.since >= now - QUIET) return;
-  await ctx.scheduler.runAfter(0, internal.inbound.telnyxWaiting, { receiptId: receipt._id, late: ago(now, receipt.waiting.since, restored) > HOUR });
+  if (!receipt?.waiting?.lookAt || receipt.waiting.lookAt > now) return;
+  const waiting = looked(receipt.waiting, now);
+  await ctx.db.patch(receipt._id, { waiting });
+  if (waiting.lookAt === undefined) return void (await ctx.scheduler.runAfter(0, internal.inbound.telnyxUnhandled, { receiptId: receipt._id }));
+  await ctx.scheduler.runAfter(0, internal.inbound.telnyxWaiting, { receiptId: receipt._id, late: ago(now, waiting.since, restored) > HOUR });
 }
 
 /** A lead is filed however late it is found. After a day Sales doesn't write first: a person decides. */
 async function lead(ctx: MutationCtx, id: string, now: number, restored: number) {
   const row = await ctx.db.get(id as Id<"googleLeads">);
-  if (!row || row.filingSince === undefined || row.filingSince >= now - QUIET) return;
-  await ctx.scheduler.runAfter(0, internal.googleAds.fileKept, { leadId: row._id, late: ago(now, row.filingSince, restored) > DAY });
+  if (!row?.filing?.lookAt || row.filing.lookAt > now) return;
+  const filing = looked(row.filing, now);
+  await ctx.db.patch(row._id, { filing });
+  if (filing.lookAt === undefined) return void (await ctx.scheduler.runAfter(0, internal.googleAds.leadUnfiled, { leadId: row._id }));
+  await ctx.scheduler.runAfter(0, internal.googleAds.fileKept, { leadId: row._id, late: ago(now, filing.since, restored) > DAY });
 }

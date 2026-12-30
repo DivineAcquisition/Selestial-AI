@@ -206,10 +206,10 @@ export const googleTables = {
     /** Google's "send test data": kept so the connection can be checked, never turned into a customer. */
     test: v.optional(v.boolean()),
     receivedAt: v.number(),
-    /** Since when it waits to become a client and an inquiry. Taken off once it is one. */
-    filingSince: v.optional(v.number()),
+    /** Since when it waits to become a client and an inquiry, and when convex/stuckWork.ts looks at it next. Taken off once it is one, or once a person has it. */
+    filing: v.optional(v.object({ since: v.number(), lookAt: v.optional(v.number()), tries: v.optional(v.number()) })),
   })
-    .index("by_filing", ["filingSince"])
+    .index("by_filing", ["filing.lookAt"])
     .index("by_company_external", ["companyId", "source", "externalId"])
     .index("by_company_received", ["companyId", "receivedAt"])
     .index("by_company_customer", ["companyId", "customerId"]),

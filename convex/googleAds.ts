@@ -24,6 +24,8 @@ import { enqueue } from "./lib/google/jobs";
 import { endpoints } from "./lib/google/platform";
 import { hashToken, randomToken } from "./lib/recruiter/secrets";
 import { allowShared } from "./lib/rateLimit";
+import { firstLook } from "./lib/operations/restored";
+import { openTask, setTaskState } from "./lib/taskState";
 import { refreshClient } from "./lib/clients/directory";
 import { AGENT_PROFILES } from "./lib/departments";
 import { fileInquiry } from "./lib/sales/intake";
@@ -90,12 +92,12 @@ export async function takeLead(ctx: MutationCtx, input: LeadInput): Promise<{ cr
 type LeadInput = { companyId: Id<"companies">; source: "lead_form" | "local_services"; externalId: string; name?: string; email?: string; phone?: string; postalCode?: string; gclid?: string; campaign?: string; test?: boolean };
 
 /** Writes the lead down, once. It touches nothing another lead does, so any number can come at once. */
-async function keepLead(ctx: MutationCtx, input: LeadInput, filingSince?: number): Promise<{ created: boolean; leadId: Id<"googleLeads">; test?: true }> {
+async function keepLead(ctx: MutationCtx, input: LeadInput, filing?: Doc<"googleLeads">["filing"]): Promise<{ created: boolean; leadId: Id<"googleLeads">; test?: true }> {
   const seen = await ctx.db.query("googleLeads").withIndex("by_company_external", (q) => q.eq("companyId", input.companyId).eq("source", input.source).eq("externalId", input.externalId)).unique();
   if (seen) return { created: false, leadId: seen._id };
   const clean = (value: string | undefined, max: number) => (value?.trim() ? value.trim().slice(0, max) : undefined);
   const fields = { name: clean(input.name, 160), email: clean(input.email, 254)?.toLowerCase(), phone: clean(input.phone, 40), postalCode: clean(input.postalCode, 12), gclid: clean(input.gclid, 200), campaign: clean(input.campaign, 120) };
-  const leadId = await ctx.db.insert("googleLeads", { companyId: input.companyId, source: input.source, externalId: input.externalId.slice(0, 200), ...fields, test: input.test || undefined, receivedAt: Date.now(), ...(filingSince && !input.test ? { filingSince } : {}) });
+  const leadId = await ctx.db.insert("googleLeads", { companyId: input.companyId, source: input.source, externalId: input.externalId.slice(0, 200), ...fields, test: input.test || undefined, receivedAt: Date.now(), ...(filing && !input.test ? { filing } : {}) });
   return { created: true, leadId, ...(input.test ? { test: true as const } : {}) };
 }
 
@@ -129,7 +131,7 @@ async function fileLead(ctx: MutationCtx, input: Doc<"googleLeads">, late = fals
   // One found days late is a person's to answer: they asked long ago.
   if (AGENT_PROFILES.sales.built && !late) await enqueueRun(ctx, opportunity, { trigger: "inquiry", key: `inquiry:${opportunity._id}` });
   const taskId = (await ctx.db.get(opportunity._id))?.taskId;
-  await ctx.db.patch(leadId, { filingSince: undefined, customerId: customer._id, ...(taskId ? { taskId } : {}) });
+  await ctx.db.patch(leadId, { filing: undefined, customerId: customer._id, ...(taskId ? { taskId } : {}) });
   await refreshClient(ctx, customer._id);
   await recordEvent(ctx, { companyId: input.companyId, type: "google.lead_received", actor: { kind: "system" }, subject: { table: "customers", id: customer._id }, data: { source: input.source, matched } });
   return { customerId: customer._id, taskId, opportunityId: opportunity._id };
@@ -171,7 +173,8 @@ export const leadFormWebhook = internalMutation({
     if (!owner) return { ok: false as const, status: 403 };
     // Kept here, and filed by a job: filing touches rows a whole company shares, and when many leads came at once Convex gave
     // up on some, which were answered with an error. A job is tried until it gets through.
-    const result = await keepLead(ctx, { companyId: owner.companyId, source: "lead_form", ...parsed.lead }, Date.now());
+    const now = Date.now();
+    const result = await keepLead(ctx, { companyId: owner.companyId, source: "lead_form", ...parsed.lead }, { since: now, lookAt: firstLook(now) });
     if (result.created && !result.test) await ctx.scheduler.runAfter(0, internal.googleAds.fileKept, { leadId: result.leadId });
     return { ok: true as const, status: 200, created: result.created };
   },
@@ -182,9 +185,26 @@ export const fileKept = internalMutation({
   args: { leadId: v.id("googleLeads"), late: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<null> => {
     const lead = await ctx.db.get(args.leadId);
-    if (!lead || lead.filingSince === undefined) return null;
+    if (!lead?.filing) return null;
     if (await allowShared(ctx, `google.leads:${lead.companyId}`, 240, 120_000)) await fileLead(ctx, lead, args.late);
     else await ctx.scheduler.runAfter(60_000, internal.googleAds.fileKept, args);
+    return null;
+  },
+});
+
+/** A lead that failed every time it was filed (convex/stuckWork.ts): a person gets it in a task, with what it says about them. */
+export const leadUnfiled = internalMutation({
+  args: { leadId: v.id("googleLeads") },
+  handler: async (ctx, args): Promise<null> => {
+    const lead = await ctx.db.get(args.leadId);
+    if (!lead?.filing) return null;
+    const actor = { kind: "system" as const };
+    const now = Date.now();
+    const who = lead.name ?? lead.phone ?? lead.email ?? "someone who left no name";
+    const reach = [lead.phone, lead.email, lead.postalCode ? `ZIP ${lead.postalCode}` : null].filter(Boolean).join(", ");
+    const taskId = await openTask(ctx, { companyId: lead.companyId, agent: "sales", title: `New Google lead from ${who}`, nextAction: "Contact them and add them as a client", dueAt: now + 60 * 60_000, completionCondition: "A person contacted them, or decided not to", key: `google.lead-unfiled:${lead._id}`, actor });
+    await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: `${who} asked about your service through Google${reach ? ` (${reach})` : ""}. Selestial couldn't add them to Sales, so contact them yourself.`, withPersonSince: now }, actor);
+    await ctx.db.patch(lead._id, { filing: undefined, taskId });
     return null;
   },
 });

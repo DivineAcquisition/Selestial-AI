@@ -439,7 +439,9 @@ the test machine, sealed from the internet and without keys, one connection per 
 
 Convex gives up on a webhook's writes when many change the same rows, but goes on trying a scheduled job. So a text or a lead is now written
 down in a step that shares nothing with the others, with a STOP recorded there, and the rest is a job
-(`convex/inbound.ts` `telnyxArrived`, `convex/googleAds.ts` `keepLead`). Handling 50 texts took 8 seconds there, on four processors that
+(`convex/inbound.ts` `telnyxArrived`, `convex/googleAds.ts` `keepLead`). A person's last word holds in whatever order the jobs run: a
+START doesn't lift a stop they asked for again after writing it, and in the same moment the STOP wins. One whose job is lost is found
+within half an hour; one that fails every time is tried three times more, then goes to a person in a task. Handling 50 texts took 8 seconds there, on four processors that
 also ran the test; how fast it is in production wasn't measured. Texts through Quo and HighLevel use their own way in and were not
 run this way. Neither were Meta leads, which were already written down first.
 

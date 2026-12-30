@@ -313,6 +313,31 @@ describe("leads from Google", () => {
     }
   });
 
+  it("a lead that can't be filed is tried a few times, then a person gets it with how to reach them", async () => {
+    vi.useFakeTimers();
+    try {
+      const { as, companyId } = await company(t, "owner", "Alpha");
+      const { key } = await as.mutation(api.googleAds.rotateLeadKey, { companyId });
+      expect((await t.fetch("/webhooks/google/leads", { method: "POST", body: body(key, "L1") })).status).toBe(200);
+      const lead = (await t.run(async (ctx) => ctx.db.query("googleLeads").first()))!;
+      for (const minutes of [21, 10, 10, 10]) {
+        await loseJob(t, "googleAds:fileKept");
+        vi.setSystemTime(Date.now() + minutes * 60_000);
+        await t.mutation(internal.stuckWork.one, { pass: "leads", id: lead._id });
+      }
+      await loseJob(t, "googleAds:leadUnfiled");
+      await t.mutation(internal.googleAds.leadUnfiled, { leadId: lead._id });
+      await t.mutation(internal.googleAds.leadUnfiled, { leadId: lead._id });
+      // The one task, and nothing still waiting for a job.
+      const tasks = await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((task) => task.title.startsWith("New Google lead from")));
+      expect(tasks).toEqual([expect.objectContaining({ companyId, status: "needs_decision", openQuestion: expect.stringContaining("contact them yourself") })]);
+      expect(tasks[0].openQuestion).toContain(lead.phone ?? lead.email);
+      expect((await t.run(async (ctx) => ctx.db.get(lead._id)))!.filing).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Google's test data is kept to show the connection works, but never becomes a customer", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     const { key } = await as.mutation(api.googleAds.rotateLeadKey, { companyId });

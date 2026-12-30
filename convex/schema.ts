@@ -1529,11 +1529,14 @@ export default defineSchema({
     ),
     /**
      * A text that was taken in and is still to be handled (convex/inbound.ts): when it came, the text itself, and the stop it
-     * asked for when it was one. Taken off as soon as it is handled.
+     * asked for when it was one. Taken off as soon as it is handled. `lookAt`: when convex/stuckWork.ts looks at it next, and
+     * `tries` how often it has. Without `lookAt` it is no longer tried: a person has it, or is being told.
      */
     waiting: v.optional(
       v.object({
         since: v.number(),
+        lookAt: v.optional(v.number()),
+        tries: v.optional(v.number()),
         text: v.object(waitingText),
         stop: v.optional(v.object({ suppressionId: v.id("suppressions"), created: v.boolean() })),
       }),
@@ -1541,7 +1544,7 @@ export default defineSchema({
   })
     .index("by_provider_event", ["provider", "eventId"])
     .index("by_provider_early", ["provider", "early.providerMessageId"])
-    .index("by_waiting", ["waiting.since"]),
+    .index("by_waiting", ["waiting.lookAt"]),
 
   /**
    * A link that lets one cleaner do named things for one assignment without signing in. The token is

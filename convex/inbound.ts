@@ -21,7 +21,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { startReading } from "./dispatchReplies";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { readProfile } from "./lib/compliance/profile";
-import { activeSuppressions, addSuppression, currentPermission, excerpt, liftSuppression, setPermission, withdrawChannel } from "./lib/compliance/permissions";
+import { activeSuppressions, addSuppression, currentPermission, excerpt, lastAsked, liftSuppression, setPermission, withdrawChannel } from "./lib/compliance/permissions";
 import { normalAddress, recipientsAt, type RecipientRecord } from "./lib/compliance/recipients";
 import { CATEGORIES, categoryValidator, type Recipient } from "./lib/compliance/schema";
 import type { Actor } from "./lib/events";
@@ -33,6 +33,7 @@ import { allow } from "./lib/rateLimit";
 import type { Agent } from "./lib/statuses";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { ensureConversation } from "./lib/quo/route";
+import { firstLook } from "./lib/operations/restored";
 import { platformNumbers } from "./lib/platform/senders";
 import { receiveDemoSms } from "./lib/demo/sequence/inbound";
 import { receiveGrowthSms } from "./lib/growth/inbound";
@@ -129,7 +130,7 @@ export const telnyxArrived = internalMutation({
     if (await telnyxSeen(ctx, eventId)) return "duplicate";
     const stop = await stopNow(ctx, text);
     const now = Date.now();
-    const receiptId = await ctx.db.insert("providerReceipts", { provider: "telnyx", eventId, receivedAt: now, waiting: { since: now, text, ...(stop ? { stop } : {}) } });
+    const receiptId = await ctx.db.insert("providerReceipts", { provider: "telnyx", eventId, receivedAt: now, waiting: { since: now, lookAt: firstLook(now), text, ...(stop ? { stop } : {}) } });
     await ctx.scheduler.runAfter(0, internal.inbound.telnyxWaiting, { receiptId });
     return "taken";
   },
@@ -147,15 +148,44 @@ async function stopNow(ctx: MutationCtx, text: WaitingText): Promise<{ suppressi
   return { suppressionId: suppression._id, created };
 }
 
+/** A STOP may be answered with one confirmation, right after it. The rule (47 CFR 64.1200(a)(12)) takes five minutes as right after. */
+const CONFIRM_WITHIN = 5 * 60_000;
+
 /** Handles one text that was taken in. `late`: found long after it came, so no agent answers it and a person reads it. */
 export const telnyxWaiting = internalMutation({
   args: { receiptId: v.id("providerReceipts"), late: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<null> => {
     const receipt = await ctx.db.get(args.receiptId);
     if (!receipt?.waiting) return null;
-    const { text, stop } = receipt.waiting;
+    const { text, stop, since } = receipt.waiting;
     await ctx.db.patch(receipt._id, { waiting: undefined });
-    await handleSms(ctx, { ...fromTelnyx(receipt.eventId, text), ...(stop ? { stop } : {}), ...(args.late ? { late: true } : {}) });
+    const confirm = stop?.created === true && Date.now() - since <= CONFIRM_WITHIN;
+    await handleSms(ctx, { ...fromTelnyx(receipt.eventId, text), ...(stop ? { stop: { ...stop, created: confirm } } : {}), ...(args.late ? { late: true } : {}) });
+    return null;
+  },
+});
+
+/**
+ * A text that failed every time it was tried (convex/stuckWork.ts): its words go to a person at the company, in a task of
+ * its own, because nothing else has them. A STOP among them holds already. One to Selestial's own number has no company to
+ * tell: it stays on its receipt, and operations has seen its job fail.
+ */
+export const telnyxUnhandled = internalMutation({
+  args: { receiptId: v.id("providerReceipts") },
+  handler: async (ctx, args): Promise<null> => {
+    const receipt = await ctx.db.get(args.receiptId);
+    if (!receipt?.waiting) return null;
+    const { text, stop } = receipt.waiting;
+    const to = normalAddress("sms", text.to);
+    const companyId = to && !platformNumbers().includes(to) ? await companyForNumber(ctx, to) : null;
+    if (!companyId) return null;
+    const from = normalAddress("sms", text.from) ?? text.from;
+    const said = excerpt(text.body);
+    const now = Date.now();
+    const taskId = await openTask(ctx, { companyId, agent: "sales", title: `Read a text from ${from}`, nextAction: "Read the text and answer it", dueAt: now + HOUR, completionCondition: "A person read the text and dealt with it", key: `inbound.unhandled:${receipt._id}`, actor: SYSTEM });
+    const question = `${from} texted the company: ${said ? `"${said}"` : "a picture with no words"}. Selestial couldn't add it to the conversation, so read it here and answer it yourself.${stop ? " They asked to stop texts, and texts to this number are stopped." : ""}`;
+    await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question, withPersonSince: now }, SYSTEM);
+    await ctx.db.patch(receipt._id, { waiting: undefined });
     return null;
   },
 });
@@ -327,6 +357,11 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       const stops = (await activeSuppressions(ctx, companyId, "sms", from)).filter((row) => row.reason === "stop_keyword" || row.reason === "natural_language" || row.reason === "provider_block");
       // START means something only after a STOP. Otherwise it is an ordinary reply.
       if (stops.length === 0) return ordinary();
+      // They asked to stop again after writing this, and it is only handled now: their last word holds, so nothing changes.
+      if (stops.some((row) => lastAsked(row) >= at)) {
+        await file("opt_in");
+        return { kind, replied: false };
+      }
       for (const row of stops) await liftSuppression(ctx, row, { liftedBy: byRecipient, note: "Replied START.", actor: SYSTEM });
       for (const person of people) {
         for (const category of CATEGORIES) {
