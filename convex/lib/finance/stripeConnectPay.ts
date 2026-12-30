@@ -112,7 +112,7 @@ async function call<R>(method: "GET" | "POST", path: string, params: Record<stri
   if (!response.ok) {
     const answer: unknown = [400, 401, 402, 403, 404].includes(response.status) ? await response.json().catch(() => null) : null;
     const error = (answer as { error?: { code?: unknown; type?: unknown; decline_code?: unknown; message?: unknown } } | null)?.error;
-    const code = (via && error ? setupCode(response.status, String(error.message ?? "")) : null) ?? word(error?.code) ?? word(error?.type);
+    const code = (via && error ? setupCode(response.status, word(error.code), String(error.message ?? "")) : null) ?? word(error?.code) ?? word(error?.type);
     throw new AchError(code ? "refused" : "unknown", "Stripe did not confirm the request", code);
   }
   try {
@@ -123,7 +123,10 @@ async function call<R>(method: "GET" | "POST", path: string, params: Record<stri
 }
 
 /** What a company has to put right in its own Stripe account, told by the status or by the page Stripe points to. Its words go no further. */
-function setupCode(status: number, message: string): string | null {
+function setupCode(status: number, code: string | null, message: string): string | null {
+  // One contractor's account is gone or no longer theirs. Stripe answers that with a 403 too, and it says nothing about the key.
+  if (code === "account_invalid" || code === "resource_missing") return code;
+  if (/does not have access to account/i.test(message)) return "account_invalid";
   if (status === 401) return "key_refused";
   if (status === 403) return "key_permissions";
   if (/signed up for Connect/i.test(message)) return "connect_off";

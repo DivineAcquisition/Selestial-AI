@@ -33,7 +33,7 @@ export function fakeStripeConnect() {
     payouts: "manual" as "manual" | "daily" | null,
     settle: "manual" as "manual" | "cleared",
     /** Something this whole account can't do yet: Stripe answers these requests ("POST accounts", or "*") with it. */
-    unready: null as null | { on: string; status: number; message: string },
+    unready: null as null | { on: string; status: number; message: string; code?: string },
     customers: new Map<string, Row>(), sessions: new Map<string, Row>(), accounts: new Map<string, Row>(),
     charges: new Map<string, FakeCharge>(), transfers: new Map<string, Row & { cents: number }>(), refunds: new Map<string, Row & { cents: number }>(),
     keys: new Map<string, Row>(),
@@ -109,7 +109,7 @@ export function fakeStripeConnect() {
     const key = headers.get("idempotency-key");
     world.calls.push({ method, path, key, auth: headers.get("authorization"), version: headers.get("stripe-version"), body });
     if (world.down) throw new TypeError("fetch failed");
-    if (world.unready && (world.unready.on === "*" || world.unready.on === `${method} ${path}`)) return Response.json({ error: { type: "invalid_request_error", message: world.unready.message } }, { status: world.unready.status });
+    if (world.unready && (world.unready.on === "*" || world.unready.on === `${method} ${path}`)) return Response.json({ error: { type: "invalid_request_error", message: world.unready.message, ...(world.unready.code ? { code: world.unready.code } : {}) } }, { status: world.unready.status });
     if (method === "POST") {
       // Stripe stopped taking the older name in this API version (seen in its test mode on December 29, 2026).
       if ("payment_method_types" in body) return no(400, "parameter_unknown");

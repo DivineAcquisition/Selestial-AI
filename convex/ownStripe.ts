@@ -139,7 +139,7 @@ export const check = internalAction({
     const { open, row } = await ctx.runQuery(internal.ownStripe.sealed, { companyId });
     if (!open || !row || row.attempt !== attempt) return;
     const via = await openKey(row);
-    const save = (answer: { problem?: string; availableCents?: number; made?: { cleanerId: Id<"cleaners">; payee: string } }) => ctx.runMutation(internal.ownStripe.saveCheck, { companyId, attempt, ...answer });
+    const save = (answer: { problem?: string; availableCents?: number; made?: { cleanerId: Id<"cleaners">; payee: string } }) => ctx.runMutation(internal.ownStripe.saveCheck, { companyId, attempt, account: row.account, ...answer });
     if (!via) return void (await save({ problem: "key_refused" }));
     try {
       const [availableCents] = await Promise.all([stripe.ownAvailable(via), stripe.ownMayRead(via)]);
@@ -154,10 +154,11 @@ export const check = internalAction({
 });
 
 export const saveCheck = internalMutation({
-  args: { companyId: v.id("companies"), attempt: v.number(), problem: v.optional(v.string()), availableCents: v.optional(v.number()), made: v.optional(v.object({ cleanerId: v.id("cleaners"), payee: v.string() })) },
-  handler: async (ctx, { companyId, attempt, problem, availableCents, made }) => {
+  args: { companyId: v.id("companies"), attempt: v.number(), account: v.string(), problem: v.optional(v.string()), availableCents: v.optional(v.number()), made: v.optional(v.object({ cleanerId: v.id("cleaners"), payee: v.string() })) },
+  handler: async (ctx, { companyId, attempt, account, problem, availableCents, made }) => {
     const row = await ownRow(ctx, companyId);
-    if (!row || row.attempt !== attempt) return;
+    // Another key since, or another account connected after this one was removed: this answer is about neither.
+    if (!row || row.attempt !== attempt || row.account !== account) return;
     const now = Date.now();
     // No answer says nothing about a key that worked before: it stays as it was.
     if (problem === "own_unreachable" && row.status !== "checking") return;
@@ -175,10 +176,10 @@ export const saveCheck = internalMutation({
 
 /** Stripe refused something the company's own account has to allow. The Owner sees it, and is told once. */
 export const keyFailed = internalMutation({
-  args: { companyId: v.id("companies"), account: v.string(), code: v.union(v.string(), v.null()) },
-  handler: async (ctx, { companyId, account, code }) => {
+  args: { companyId: v.id("companies"), account: v.string(), attempt: v.number(), code: v.union(v.string(), v.null()) },
+  handler: async (ctx, { companyId, account, attempt, code }) => {
     const row = await ownRow(ctx, companyId);
-    if (!code || !THEIRS.includes(code) || row?.account !== account || row.status !== "ready") return;
+    if (!code || !THEIRS.includes(code) || row?.account !== account || row.attempt !== attempt || row.status !== "ready") return;
     await ctx.db.patch(row._id, { status: "stopped", problem: code, updatedAt: Date.now() });
     await achAlert(ctx, companyId, `own_stripe:${row._id}:${row.attempt}:${code}`, "Your Stripe account needs you", `${OWN_WORDS[code].words} Contractors can't be paid by bank transfer until it's fixed.`);
   },

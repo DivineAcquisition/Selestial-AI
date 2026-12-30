@@ -331,6 +331,62 @@ describe("a key that stops working around a run", () => {
   });
 });
 
+describe("one contractor's payout account is gone from the company's Stripe", () => {
+  const goneFor = async (s: OwnCompany, code?: string) => ({ on: `GET accounts/${(await s.payee(s.ben))!.account}`, status: 403, code, message: "The provided key 'rk_test_***' does not have access to account 'acct_1' (or that account does not exist). Application access may have been revoked." });
+
+  it.each([["with its code", "account_invalid"], ["with only its words", undefined]])("before the run: stops it with who it is, and never blames the key, %s", async (_, code) => {
+    const s = await ownCompany();
+    const at = Date.now() + DAY;
+    await s.approve({ at });
+    s.stripe.world.unready = await goneFor(s, code);
+    await s.at(at + 5 * MIN);
+    expect((await s.runs())[0].run).toMatchObject({ stage: "failed", words: expect.stringContaining("Their payout account doesn't match them") });
+    expect([paidOut(s), await owed(s), (await s.setup()).bank.ok]).toEqual([[], [35000, 23000], true]);
+    expect((await s.preview()).recipients.map((r) => [r.name, r.blocked !== null])).toEqual([["Ana Lopez", false], ["Ben Ortiz", true]]);
+  });
+
+  it("after the first is paid: leaves only them out, finishes, and the key stays good", async () => {
+    const s = await ownCompany();
+    const unready = await goneFor(s, "account_invalid");
+    s.stripe.world.before = ({ method, path }) => { if (method === "POST" && path === "transfers") s.stripe.world.unready = unready; };
+    const { batchId } = await s.approve();
+    await runDue(s.t);
+    expect([paidOut(s).map((p) => p.cents), await state(s, batchId), (await s.setup()).bank.ok, await owed(s)]).toEqual([[35000], "done", true, [0, 23000]]);
+    expect((await s.runs())[0].recipients[1].transfer!.stage).toBe("failed");
+    expect((await s.notices()).map((n) => n.headline)).not.toContain("Your Stripe account needs you");
+  });
+});
+
+describe("answers that come late", () => {
+  it("never writes one account's check on another connected since", async () => {
+    const s = await ownCompany({ key: null });
+    const other = "AnotherAccount01";
+    // Connected, removed while Stripe is being asked, and another account connected in its place.
+    s.stripe.world.before = async ({ method, path }) => {
+      if (method !== "POST" || path !== "accounts") return;
+      s.stripe.world.before = null;
+      await s.as.mutation(api.ownStripe.removeKey, { companyId: s.companyId });
+      s.stripe.world.unready = { on: "POST accounts", status: 400, message: "You can only create new accounts if you've signed up for Connect" };
+      await s.as.mutation(api.ownStripe.saveKey, { companyId: s.companyId, key: OWN_KEY.replace(OWN_ACCOUNT, other) });
+      s.stripe.world.unready = null;
+    };
+    await s.as.mutation(api.ownStripe.saveKey, { companyId: s.companyId, key: OWN_KEY });
+    const first = (await s.row())!;
+    await s.t.action(internal.ownStripe.check, { companyId: s.companyId, attempt: first.attempt });
+    expect(await s.row()).toMatchObject({ account: other, status: "checking" });
+    expect(await s.payee(s.ana)).toBeNull();
+  });
+
+  it("never stops a new key because the old one was refused", async () => {
+    const s = await ownCompany();
+    const old = (await s.row())!;
+    await s.connect(OWN_KEY.replace("Zz9Q", "Nw7K"));
+    await s.t.mutation(internal.ownStripe.keyFailed, { companyId: s.companyId, account: OWN_ACCOUNT, attempt: old.attempt, code: "key_refused" });
+    expect(await s.row()).toMatchObject({ status: "ready", hint: "Nw7K" });
+    expect(await s.notices()).toEqual([]);
+  });
+});
+
 describe("a key saved while Stripe is down", () => {
   it("puts itself right for a run already going, without the Owner", async () => {
     const s = await ownCompany();

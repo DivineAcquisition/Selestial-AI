@@ -302,7 +302,7 @@ export const payeePage = internalAction({
       await ctx.runMutation(internal.connectPay.savePayee, { ...args, account, page });
     } catch (error) {
       // The company's own Stripe account is in the way: its Owner is told what to do there.
-      if (at.via) await ctx.runMutation(internal.ownStripe.keyFailed, { companyId: args.companyId, account: at.account!, code: codeOf(error) });
+      await tellIfKey(ctx, args.companyId, at, error);
       // Nothing is shown as ready. They press the button again, which asks for the same account under the same key.
     }
   },
@@ -334,16 +334,22 @@ export const readPayees = internalAction({
   },
 });
 
+type WayIn = { via: undefined } | { via: string; account: string; attempt: number };
 /**
  * How this company's Stripe is asked: with its own key, or (undefined) with Selestial's. `own` is what a run was approved
  * with; without one, what is open to the company now. Null when it is its own and there is no key to open: never Selestial's instead.
  */
-async function wayIn(ctx: Pick<ActionCtx, "runQuery">, companyId: Id<"companies">, own?: boolean): Promise<{ via: string | undefined; account: string | null } | null> {
-  if (own === false) return { via: undefined, account: null };
+async function wayIn(ctx: Pick<ActionCtx, "runQuery">, companyId: Id<"companies">, own?: boolean): Promise<WayIn | null> {
+  if (own === false) return { via: undefined };
   const { open, row } = await ctx.runQuery(internal.ownStripe.sealed, { companyId });
-  if (!(own ?? open)) return { via: undefined, account: null };
+  if (!(own ?? open)) return { via: undefined };
   const via = row ? await openKey(row) : null;
-  return row && via ? { via, account: row.account } : null;
+  return row && via ? { via, account: row.account, attempt: row.attempt } : null;
+}
+/** Tells the Owner when Stripe refused the company's key itself. Only about the key that was used: a newer one is untouched. */
+async function tellIfKey(ctx: Pick<ActionCtx, "runMutation">, companyId: Id<"companies">, at: WayIn, error: unknown): Promise<null> {
+  if (at.via) await ctx.runMutation(internal.ownStripe.keyFailed, { companyId, account: at.account, attempt: at.attempt, code: codeOf(error) });
+  return null;
 }
 const codeOf = (error: unknown): string | null => (error instanceof AchError && error.kind === "refused" ? error.code : null);
 
@@ -644,10 +650,7 @@ export const step = internalAction({
     if (!at) return say(UNKNOWN);
     const { via } = at;
     // Stripe refusing the company's own key is an answer, not a missing one: its Owner is told what to do, and the run waits for that.
-    const keyless = async (error: unknown): Promise<null> => {
-      if (work.own) await ctx.runMutation(internal.ownStripe.keyFailed, { companyId: t.company as Id<"companies">, account: at.account!, code: codeOf(error) });
-      return null;
-    };
+    const keyless = (error: unknown) => tellIfKey(ctx, t.company as Id<"companies">, at, error);
     if (work.do === "start" && work.own) {
       const askedAt = Date.now();
       const [payees, availableCents] = await Promise.all([askPayees(t.company as Id<"companies">, work.payees, via), stripe.ownAvailable(via!).catch(keyless)]);
