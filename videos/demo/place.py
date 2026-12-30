@@ -3,7 +3,7 @@ import glob, json, os, re, subprocess, sys, numpy as np, soundfile as sf
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "speaker")); from voice import finish, CHAIN
 GAP = {"01hook": .9, "02lev": 1.5, "03meet": 2.6, "04morning": 1.7, "05sales": 2.6, "06dispatch": 2.8, "07quality": 2.7, "08care": 1.8, "09retention": 2.6, "10marketing": 1.9, "11prospector": 2.0, "12recruiter": 2.2, "13office": 2.6, "14control": 2.6, "15payoff": 2.6, "16cta": 2.2}
 CUT = sys.argv[3] if len(sys.argv) > 3 else ""; TEMPO = 1.08 if CUT else 1
-if CUT: GAP = dict(zip("01hook 02lev 03ask 04meet 05morning 06robot 07sales 08dispatch 09quality 10care 11retention 12marketing 13prospector 14recruiter 15office 16control 17payoff 18cta".split(), (.5, .9, 1.1, .8, .9, 1.0, 1.7, 2.1, 1.7, 1.5, 1.7, 1.5, 1.5, 1.5, 1.2, 1.2, 1.2, 1.2)))
+if CUT: GAP = dict(zip("01hook 02lev 03ask 04meet 05morning 06robot 07sales 08dispatch 09quality 10care 11retention 12marketing 13prospector 14recruiter 15office 16control 17payoff 18try 19plans 20math 21secure 22close".split(), (.5, .9, 1.1, .8, .9, 1.0, 1.7, 2.1, 1.7, 1.5, 1.7, 1.5, 1.5, 1.5, 1.2, 1.2, 1.2, 1.2, .9, 1.1, 1.3, 1.3)))
 def tighten(x, r, words, keep=.44):
     """Silences longer than `keep` seconds are cut down to it, and the words after them move up."""
     h = int(.01 * r); e = np.array([np.sqrt(np.mean(x[i:i + h] ** 2)) for i in range(0, len(x) - h, h)]); q = e < .012 * np.percentile(e, 95) + 2e-4; cuts, i = [], 0
