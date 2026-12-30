@@ -596,3 +596,16 @@ export const PRIVACY_2026_12_29: DocumentText = {
     }),
   })),
 };
+
+const CALENDAR_BEFORE = "Calendar (adding visits and interviews to the chosen calendar, and seeing when chosen calendars are busy)";
+const CALENDAR_AFTER = "Calendar (adding visits and interviews to the chosen calendar, showing the events on the calendars the Owner chooses to the company's Owners and Managers, and seeing when chosen calendars are busy; we keep an event's title, place, times and link, never its description or guests, and only that the time is busy when it is marked private)";
+
+/** Says that events on the Google calendars an Owner chooses are shown on the company's Calendar, and what is kept of them (convex/lib/google/calendar.ts, shownEvent). */
+export const PRIVACY_2026_12_30: DocumentText = {
+  ...PRIVACY_2026_12_29,
+  versionId: "privacy-2026-12-30",
+  sections: PRIVACY_2026_12_29.sections.map((section) => ({
+    ...section,
+    blocks: section.id !== "connected-accounts" ? section.blocks : section.blocks.map((block) => ("list" in block && block.list ? { ...block, list: block.list.map((line) => line.replace(CALENDAR_BEFORE, CALENDAR_AFTER)) } : block)),
+  })),
+};

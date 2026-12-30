@@ -29,7 +29,7 @@ Rules that hold everywhere:
 - Exporting an agreement to Google Docs is a copy and never changes its status.
 - Visits are never moved by a Google Calendar change: a task asks a person.
 - Events shown from Google (`googleEvents`) are title, place, times and link. Descriptions, guests and attachments are never requested, private events are kept as "Busy", and none of it is given to an AI model.
-- **Before release, the owner's decision:** the Privacy Notice says Selestial sees "when chosen calendars are busy". It needs a new version that also says it shows the events on calendars the Owner chooses, and the scope's justification in Google Cloud (OAuth verification) should say the same as the table below.
+- The Privacy Notice of December 30, 2026 (`privacy-2026-12-30`, approved by the owner that day) says so. **Still to do by hand:** the scopes' justification in Google Cloud (OAuth verification) should say the same as the table below.
 - Review replies are posted only after an Owner or Manager approves the exact text. Drafts from Chat stay drafts.
 - Campaign drafts cost nothing. The Owner approves a draft and budget (created **paused**), and turning it on is a second Owner decision.
 - Conversions are sent only with a click id, the Owner's recorded consent basis and a chosen conversion action, once per visit (transaction id = visit id).

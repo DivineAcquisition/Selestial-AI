@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { LAYER_ROLES } from "../../../../convex/lib/calendar/model";
+import { shownEvent } from "../../../../convex/lib/google/calendar";
 import { DOCUMENT_KINDS, DOCUMENT_VERSIONS, inForce, versionById } from "../../../../convex/lib/trust/documents";
 import { CHAT_MODELS } from "../../../../convex/lib/ai/chatModels";
 import { REGISTRY } from "../../../../convex/lib/ai/registry";
@@ -40,7 +42,7 @@ describe("the public documents", () => {
       expect(addressed, kind).toBe(renamed.replaceAll(short, full));
       const now = text(`${kind}-2026-12-24`);
       // The Privacy Notice has later versions, for live chat and for leads from Meta (below): this names the operator as before.
-      expect(textFor(kind).versionId, kind).toBe({ privacy: "privacy-2026-12-29", terms: "terms-2026-12-28" }[kind as string] ?? `${kind}-2026-12-24`);
+      expect(textFor(kind).versionId, kind).toBe({ privacy: "privacy-2026-12-30", terms: "terms-2026-12-28" }[kind as string] ?? `${kind}-2026-12-24`);
       expect(text(textFor(kind).versionId), kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toContain(short);
@@ -187,8 +189,25 @@ describe("the public documents", () => {
   });
 
 
+  it("says which Google Calendar events are shown, to whom and what is kept of them, as the code does it, and changes nothing else", () => {
+    const now = textFor("privacy");
+    expect(now.versionId).toBe("privacy-2026-12-30");
+    expect(inForce(versionById("privacy-2026-12-30")!, [])).toBe(true);
+    expect(versionById("privacy-2026-12-30")!.ownerApproved!.note).toContain("No review by counsel is recorded");
+    const all = JSON.stringify(now.sections);
+    const added = "showing the events on the calendars the Owner chooses to the company's Owners and Managers, ";
+    const kept = "; we keep an event's title, place, times and link, never its description or guests, and only that the time is busy when it is marked private";
+    expect(all).toContain(added);
+    expect(all.replace(added, "").replace(kept, "")).toBe(JSON.stringify(DOCUMENT_TEXTS["privacy-2026-12-29"].sections));
+    // Owners and Managers, and nobody else.
+    expect(LAYER_ROLES.external).toEqual(["owner", "manager"]);
+    const event = { id: "e1", summary: "Dentist", location: "12 Elm St", description: "Bring the forms", attendees: [{ email: "guest@example.com" }], htmlLink: "https://www.google.com/calendar/event?eid=1", start: { dateTime: "2026-12-30T15:00:00Z" }, end: { dateTime: "2026-12-30T16:00:00Z" } };
+    expect(Object.keys(shownEvent(event as never, () => 0)!).sort()).toEqual(["endsAt", "id", "link", "place", "startsAt", "title"]);
+    expect(shownEvent({ ...event, visibility: "private" } as never, () => 0)).toEqual({ id: "e1", title: "Busy", private: true, startsAt: Date.UTC(2026, 11, 30, 15), endsAt: Date.UTC(2026, 11, 30, 16) });
+  });
+
   it("lists every hiring step an Owner can hand over in the Privacy Notice and the Security Overview, as the permission catalog has them, and changes nothing else", () => {
-    const [privacy, security] = [textFor("privacy"), textFor("security")];
+    const [privacy, security] = [DOCUMENT_TEXTS["privacy-2026-12-29"], textFor("security")];
     expect([privacy.versionId, security.versionId]).toEqual(["privacy-2026-12-29", "security-2026-12-29"]);
     for (const id of [privacy.versionId, security.versionId]) {
       expect(inForce(versionById(id)!, [])).toBe(true);
