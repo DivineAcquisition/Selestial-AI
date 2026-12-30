@@ -1446,6 +1446,7 @@ import type * as payAch from "../payAch.js";
 import type * as payAutopay from "../payAutopay.js";
 import type * as paymentHolds from "../paymentHolds.js";
 import type * as payRelease from "../payRelease.js";
+import type * as payTexts from "../payTexts.js";
 import type * as performance from "../performance.js";
 import type * as permissions from "../permissions.js";
 import type * as personnel from "../personnel.js";
@@ -3053,6 +3054,7 @@ declare const fullApi: ApiFromModules<{
   payAutopay: typeof payAutopay;
   paymentHolds: typeof paymentHolds;
   payRelease: typeof payRelease;
+  payTexts: typeof payTexts;
   performance: typeof performance;
   permissions: typeof permissions;
   personnel: typeof personnel;

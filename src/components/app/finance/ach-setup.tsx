@@ -5,7 +5,7 @@
  * The balance is what Stripe last confirmed, with when, or "Balance unavailable": never a guess. Nothing here moves
  * money, and nobody is asked for an API key or a bank number.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useRef, useState } from "react";
 
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/fields";
 import { moment, usd } from "@/lib/app/finance";
 import { useQuietly } from "@/lib/app/report-failure";
+import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -40,10 +41,10 @@ export function useAchRefresh() {
 
 /** The company's own account as Stripe last answered. Opening a pay run asks once more if that isn't recent, so nobody has to press anything. */
 export function useAchSetup(): AchSetupView | undefined {
-  const { companyId } = useCompany();
+  const { companyId, support } = useCompany();
   const quietly = useQuietly();
   const now = useNow();
-  const data = useQuery(api.payAch.setup, now ? { companyId, asOf: now } : "skip");
+  const data = useStableQuery(api.payAch.setup, now && !support ? { companyId, asOf: now } : "skip");
   const refresh = useMutation(api.payAch.refresh);
   const asked = useRef(false);
   const wanting = data?.configured === true && data.balance?.ok !== true;

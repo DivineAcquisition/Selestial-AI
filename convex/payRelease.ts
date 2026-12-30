@@ -200,7 +200,7 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
       engagement: cleaner.engagement,
       route,
       // Status and method name only. The handle, the address and any account detail never leave the payout record.
-      method: payout ? { label: PAY_METHOD_WORDS[payout.method].label, verified: payout.status === "confirmed", id: payout._id as string, recordedAt: payout.recordedAt } : null,
+      method: payout ? { kind: payout.method, label: PAY_METHOD_WORDS[payout.method].label, verified: payout.status === "confirmed", id: payout._id as string, recordedAt: payout.recordedAt } : null,
       eligible: route === "contractor" && reasons.length === 0,
       reasons,
       warnings,
@@ -248,7 +248,7 @@ export const view = ownerQuery({
       contractors,
       /** Some kind of pay has more records than one look holds, so the figures here leave some out. */
       partial: f.partial,
-      others: f.workers.filter((w) => w.route !== "contractor").map((w) => ({ cleanerId: w.cleanerId, name: w.name, route: w.route, reasons: w.reasons, outstandingCents: w.outstandingCents })),
+      others: f.workers.filter((w) => w.route !== "contractor").map((w) => ({ cleanerId: w.cleanerId, name: w.name, route: w.route, reasons: w.reasons, outstandingCents: w.outstandingCents, inFlightCents: w.inFlightCents })),
       schedule: {
         cadence: f.settings?.cadence ?? "manual",
         startOn: f.settings?.startOn ?? null,
@@ -316,7 +316,7 @@ function selection(f: Facts, cleanerIds: Id<"cleaners">[]) {
   const recipients = chosen.filter((w) => w.eligible && w.readyCents > 0).map((w) => ({ worker: w, items: w.items.filter((i) => i.state === "ready" && i.owedCents > 0) }));
   const excluded = [
     ...chosen.filter((w) => !w.eligible || w.readyCents === 0).map((w) => ({ cleanerId: w.cleanerId, name: w.name, words: w.reasons[0]?.words ?? "Nothing ready to pay in this period.", resolve: w.reasons[0]?.resolve ?? null })),
-    ...chosen.flatMap((w) => w.items.filter((i) => i.state === "held" || (i.state === "review" && w.eligible)).map((i) => ({ cleanerId: w.cleanerId, name: `${w.name}, ${i.service} on ${i.date}`, words: i.why ?? "Not ready.", resolve: i.state === "review" ? "Approve it in Team Pay." : "Resume the pause to include it." }))),
+    ...chosen.flatMap((w) => w.items.filter((i) => i.state === "held" || (i.state === "review" && w.eligible)).map((i) => ({ cleanerId: w.cleanerId, name: `${w.name}, ${i.service} on ${dayWords(i.date)}`, words: i.why ?? "Not ready.", resolve: i.state === "review" ? null : "Resume the pause to include it." }))),
   ];
   const unknown = cleanerIds.filter((id) => !f.workers.some((w) => w.cleanerId === id));
   return { recipients, excluded, unknown };
@@ -1317,10 +1317,12 @@ export const remindSweep = internalMutation({
 
 /** The runs released recently, with where each one and each transfer stands, worked out from the payments themselves. */
 export const batches = ownerQuery({
-  args: {},
-  handler: async (ctx) => {
+  /** One run by its ID, however old. Without it, the newest. */
+  args: { batchId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
     requireFinance(ctx, "read");
-    const rows = await ctx.db.query("payReleaseBatches").withIndex("by_company_approved", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(20);
+    const id = args.batchId === undefined ? null : ctx.db.normalizeId("payReleaseBatches", args.batchId), one = id ? await ctx.db.get(id) : null;
+    const rows = args.batchId !== undefined ? (one && one.companyId === ctx.companyId ? [one] : []) : await ctx.db.query("payReleaseBatches").withIndex("by_company_approved", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(20);
     const lane = await laneRow(ctx, ctx.companyId);
     const out = [];
     for (const b of rows) {

@@ -163,6 +163,9 @@ import {
   CalendarCheck as PhNCalendarCheck,
   Camera as PhNCamera,
   Receipt as PhNReceipt,
+  Bank as PhNBank,
+  Percent as PhNPercent,
+  PlusMinus as PhNPlusMinus,
   CalendarDots as PhNCalendarDots,
   ChartLine as PhNChartLine,
   ChatCircleText as PhNChatCircleText,
@@ -427,6 +430,9 @@ export const DashboardIcon = wrap(PhNSquaresFour, "DashboardIcon", true);
 export const ScheduleIcon = wrap(PhNCalendarDots, "ScheduleIcon", true);
 export const CameraIcon = wrap(PhNCamera, "CameraIcon", true);
 export const ReceiptIcon = wrap(PhNReceipt, "ReceiptIcon", true);
+export const BankIcon = wrap(PhNBank, "BankIcon", true);
+export const PercentIcon = wrap(PhNPercent, "PercentIcon", false);
+export const PlusMinusIcon = wrap(PhNPlusMinus, "PlusMinusIcon", false);
 export const CalendarCheckIcon = wrap(PhNCalendarCheck, "CalendarCheckIcon", true);
 export const TeamIcon = wrap(PhNUsersThree, "TeamIcon", true);
 export const HandshakeIcon = wrap(PhNHandshake, "HandshakeIcon", true);
