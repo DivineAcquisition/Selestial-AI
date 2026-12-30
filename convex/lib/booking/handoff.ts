@@ -280,7 +280,7 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
 type Made = { customerId: Id<"customers">; propertyId: Id<"properties">; planId?: Id<"servicePlans"> };
 
 /** One visit of a booking: the job, its price and its checklist, from the version the customer was quoted. */
-async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, visit: 1 | 2, made: Made): Promise<Doc<"jobs">> {
+async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: Loaded, visit: 1 | 2, made: Made): Promise<{ job: Doc<"jobs">; eventId: Id<"events"> }> {
   const quote = session.quote!;
   const part = visit === 2 ? quote.pair!.second : quote;
   const time = (visit === 2 ? session.followUp : session.schedule)!;
@@ -326,11 +326,11 @@ async function insertVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L:
   const job = (await ctx.db.get(jobId))!;
   await ctx.db.patch(jobId, { serviceSnapshot: { ...job.serviceSnapshot!, quoteId } });
   const template = await applyTemplate(ctx, (await ctx.db.get(jobId))!);
-  await recordEvent(ctx, { companyId: session.companyId, type: "job.created", actor: SYSTEM, subject: { table: "jobs", id: jobId }, data: { source: "booking", ...(template ? { checklistVersion: template.version } : {}) } });
+  const eventId = await recordEvent(ctx, { companyId: session.companyId, type: "job.created", runAfter: "caller", actor: SYSTEM, subject: { table: "jobs", id: jobId }, data: { source: "booking", ...(template ? { checklistVersion: template.version } : {}) } });
   await visitBooked(ctx, made.customerId, SYSTEM);
   const hold = time.holdId ? await ctx.db.get(time.holdId) : null;
   if (hold) await ctx.db.patch(hold._id, { status: "committed", jobId, updatedAt: now });
-  return (await ctx.db.get(jobId))!;
+  return { job: (await ctx.db.get(jobId))!, eventId };
 }
 
 /**
@@ -366,8 +366,9 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
   session = (await ctx.db.get(sessionId))!;
   const planId = quote.plan ? await startPlan(ctx, session, L, { customerId, propertyId, notes: instructions(session, L, await ctx.db.get(customerId), await ctx.db.get(propertyId)) }) : undefined;
   session = (await ctx.db.get(sessionId))!;
-  const first = await insertVisit(ctx, session, L, 1, { customerId, propertyId, ...(planId ? { planId } : {}) });
-  const second = quote.pair ? await insertVisit(ctx, session, L, 2, { customerId, propertyId }) : null;
+  const visits = [await insertVisit(ctx, session, L, 1, { customerId, propertyId, ...(planId ? { planId } : {}) }), ...(quote.pair ? [await insertVisit(ctx, session, L, 2, { customerId, propertyId })] : [])];
+  const first = visits[0]!.job;
+  const second = visits[1]?.job ?? null;
   const jobId = first._id;
   const now = Date.now();
   // Credit is used on an invoice, so one is made even when nothing is due today.
@@ -423,10 +424,10 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
     ? (await ctx.db.query("customers").withIndex("by_company_phone_key", (q) => q.eq("companyId", session.companyId).eq("phoneKey", phoneKey)).take(20)).filter((row) => sameLine(row.name, customerName(session)))
     : [];
   await bookedAnotherWay(ctx, { companyId: session.companyId, customerIds: [customerId, ...alike.map((row) => row._id)], words: `${customerName(session) || "The customer"} booked a visit for ${dayName(first.startsAt, L.company.timezone)} at ${clock(first.startsAt, L.company.timezone)} on the booking page`, actor: SYSTEM });
-  // Dispatch looks at each new visit, and everybody is told, right after this step and each in one of its own. They read what
-  // every message of the company changes, and Convex makes the whole step again when it does: a customer who had paid waited up
+  // Dispatch looks at each new visit, and everybody is told, right after this step and each in one of its own. They read and
+  // write what every message and every assistant of the company changes, and Convex makes the whole step again when it does: a customer who had paid waited up
   // to a minute for "Booking confirmed" (docs/reliability/02-retry-policy.md). What is scheduled here runs exactly when this holds.
-  for (const id of second ? [jobId, second._id] : [jobId]) await ctx.scheduler.runAfter(0, internal.dispatch.cover, { jobId: id });
+  for (const visit of visits) await ctx.scheduler.runAfter(0, internal.dispatch.coverNew, { jobId: visit.job._id, eventId: visit.eventId });
   await ctx.scheduler.runAfter(0, internal.bookingOps.tellBooked, { sessionId });
   return jobId;
 }
