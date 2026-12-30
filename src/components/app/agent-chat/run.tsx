@@ -8,8 +8,9 @@ import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
-import { Markdown } from "@/components/app/chat/markdown";
+import { WrittenMarkdown } from "@/components/app/chat/markdown";
 import { AlertTriangle, Check, ChevronDown, CodeIcon as Code, ExternalLink, Hand, Hourglass, Loader2, Search, WrenchIcon as Wrench, X } from "@/components/icons";
+import { Arrive, Fold } from "@/components/motion/arrive";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -106,7 +107,7 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
   const hasMore = words.inputFacts.length > 0 || words.resultFacts.length > 0 || !!input || !!output;
   const flagged = decision.tone === "bad" || decision.tone === "warn";
   return (
-    <li className="live-enter relative flex gap-2.5 pb-2.5">
+    <Arrive as="li" className="relative flex gap-2.5 pb-2.5">
       {!last ? <span className="absolute top-6 bottom-0 left-3 w-px bg-border" aria-hidden /> : null}
       <Marker tone={decision.tone} icon={markerIcon(step.decision, decision.tone)} />
       <div className="min-w-0 flex-1">
@@ -144,7 +145,7 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
           </div>
         ) : null}
       </div>
-    </li>
+    </Arrive>
   );
 }
 
@@ -167,7 +168,7 @@ function InlineApproval({ approval }: { approval: NonNullable<Step["approval"]> 
   const outcome = outcomeOf(approval);
   const Icon = outcome.icon;
   return (
-    <div data-approval={approval.status} className={cn("live-enter rounded-2xl border p-3", pending ? "border-warning/50 bg-card shadow-[0_0_0_4px_rgba(240,180,92,0.06)]" : "border-border bg-card")}>
+    <Arrive data-approval={approval.status} className={cn("rounded-2xl border p-3", pending ? "border-warning/50 bg-card shadow-[0_0_0_4px_rgba(240,180,92,0.06)]" : "border-border bg-card")}>
       <div className="flex items-start gap-2.5">
         <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border", TONE[outcome.tone])}>
           <Icon className="size-3.5" aria-hidden />
@@ -194,7 +195,7 @@ function InlineApproval({ approval }: { approval: NonNullable<Step["approval"]> 
         )
       ) : null}
       <FormError message={error} />
-    </div>
+    </Arrive>
   );
 }
 
@@ -220,6 +221,17 @@ export function nowDoing(run: RunView): string {
 }
 
 /**
+ * The words of the answer so far: what is being written, then the turn just recorded if it asked for nothing more (it is
+ * the answer, about to be settled), then the answer itself. One text all along, so it never leaves the page and returns.
+ */
+export function wordsOf(run: RunView): string | null {
+  if (run.result) return run.result;
+  if (run.status !== "running") return null;
+  const last = run.steps.at(-1);
+  return run.live ?? (last?.kind === "model" && !last.asked?.length ? last.text : null);
+}
+
+/**
  * One answer: the work as a timeline of plain actions (live while it runs, collapsed once done), what its tools
  * showed and any approval it asked for in the open, then the agent's answer. The model's interim words are not
  * shown: they read as the answer before the work is done, and "I can't" right before it does is a contradiction.
@@ -232,6 +244,7 @@ export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hide
   const shown = run.steps.flatMap((step) => step.display as ShownItem[]).filter((item) => item.kind !== "collab");
   const approvals = run.steps.flatMap((step) => (step.approval ? [step.approval] : []));
   const answer = run.result;
+  const words = wordsOf(run);
   // Beside a work preview that already shows each step, the conversation keeps only what is running now.
   const showWork = (active && !compactWork) || expanded;
   // How long it worked: to its end, or to its last step while it waits on you (never counting the wait).
@@ -265,7 +278,7 @@ export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hide
               </span>
             </p>
           ) : null}
-          {showWork ? (
+          <Fold open={showWork}>
             <ol className={cn("grid", active ? "" : "mt-2")} aria-label="What the agent did">
               {tools.map((step, index) => (
                 <StepRow key={step.id} step={step} last={index === tools.length - 1 && !active} />
@@ -279,19 +292,17 @@ export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hide
                 </li>
               ) : null}
             </ol>
-          ) : null}
+          </Fold>
         </div>
       ) : null}
       {!hideResults && shown.length ? <Shown items={shown} /> : null}
       {approvals.map((approval) => (
         <InlineApproval key={approval.id} approval={approval} />
       ))}
-      {answer ? <Markdown source={answer} className="text-[15px] leading-relaxed" /> : null}
-      {/* The answer as it is being written. Screen readers hear the status line above, not every word. */}
-      {active && !answer && run.live ? (
-        <div aria-hidden="true" className="text-[15px] leading-relaxed">
-          <Markdown source={run.live} className="text-[15px] leading-relaxed" />
-          <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 rounded-sm bg-brand-400/70 motion-safe:animate-pulse" />
+      {/* While it is being written, screen readers hear the status line above, not every word. */}
+      {words ? (
+        <div aria-hidden={answer ? undefined : true}>
+          <WrittenMarkdown source={words} writing={!answer} className="text-[15px] leading-relaxed" />
         </div>
       ) : null}
       {run.status === "waiting_approval" && !answer ? <p className="text-sm text-muted-foreground">Waiting for your approval above. I&apos;ll carry on once you decide.</p> : null}

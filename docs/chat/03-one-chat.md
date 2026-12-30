@@ -86,9 +86,22 @@ step count and a draggable divider is gone: the steps are in the conversation.
 
 ## Looks
 
-`src/app/chat.css` and `src/components/app/chat/hub/`. The team arc and the ribbon are identity and never move. Work is said in
-words. While Chat is open the app's sidebar folds to its strip; unfolding it moves the list behind a button, so two lists are
+`src/app/chat.css` and `src/components/app/chat/hub/`. The team arc and the ribbon are identity and never move. While Chat is open the app's sidebar folds to its strip; unfolding it moves the list behind a button, so two lists are
 never side by side.
+
+## Motion (December 30, 2026)
+
+Until this date nothing in a conversation moved. The Owner asked for a faster, livelier Chat, so now:
+
+| What | How |
+|---|---|
+| A reply being written | The server still saves words about three times a second. The page lets each save out letter by letter, faster the further behind it is, and finishes at once when the reply is whole (`src/lib/app/chat/typing.ts`). Half-written Markdown never shows its marks. |
+| A message, step or card that arrives | Steps in once, in 260 ms. What was there when the conversation opened does not (`src/components/motion/arrive.tsx`). |
+| Work that is really running | A light round its face and over its words, for exactly as long as the record says it runs. |
+| Following a reply | The page glides to its end. Scrolling up stops it at once. |
+
+Settings › Motion decides how much: Calm keeps short fades only, Reduced (or the device's own setting) keeps nothing. This is
+how the reply is shown, not how soon the model starts to answer.
 
 ## Checks
 

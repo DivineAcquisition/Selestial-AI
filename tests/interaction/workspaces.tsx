@@ -4,12 +4,13 @@ import { useSyncExternalStore } from "react";
 import { ChatProvider } from "@/components/app/chat/chat-context";
 import { AgentChatDock } from "@/components/app/agent-dock";
 import { ChatFrame } from "@/components/app/chat/hub/frame";
-import { AgentChat, NewChat } from "@/components/app/chat/hub/screens";
+import { AgentChat, GeneralChat, NewChat } from "@/components/app/chat/hub/screens";
 import { AgentLockGate } from "@/components/app/billing/entitlements";
 import { RecruiterOverviewScreen } from "@/components/app/screens/recruiter/overview";
 import { RecruiterSetupScreen } from "@/components/app/recruiter-setup/screen";
 import { workspaceFixture, setupFixture } from "@/components/app/recruiter-setup/fixtures";
 import { AppShell } from "@/components/app/shell";
+import { MotionPreferences } from "@/components/motion/preferences";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { agentById } from "@/lib/app/navigation-helpers";
 import { blankSpec } from "../../convex/lib/services/spec";
@@ -298,6 +299,7 @@ function estimateFixture(now: number) {
 export function WorkspaceDemo() {
   useSyncExternalStore(subscribe, () => location.href);
   return (
+    <MotionPreferences>
     <ChatProvider companyId="c" userId="u">
         <SidebarStateProvider userId="u" companyId="c">
           <AppShell
@@ -309,12 +311,13 @@ export function WorkspaceDemo() {
           >
             {location.pathname.startsWith("/app/chat") ? (
               // Chat's own pages, as its routes draw them.
-              <ChatFrame>{location.pathname.startsWith("/app/chat/agent/") ? <AgentChat key={location.pathname} id={location.pathname.split("/")[4]} /> : <NewChat />}</ChatFrame>
+              <ChatFrame>{location.pathname.startsWith("/app/chat/agent/") ? <AgentChat key={location.pathname} id={location.pathname.split("/")[4]} /> : location.pathname.split("/")[3] ? <GeneralChat id={location.pathname.split("/")[3]} /> : <NewChat />}</ChatFrame>
             ) : (
               <AgentLockGate>{location.pathname.endsWith("/setup") ? <RecruiterSetupScreen /> : <RecruiterOverviewScreen />}</AgentLockGate>
             )}
           </AppShell>
         </SidebarStateProvider>
     </ChatProvider>
+    </MotionPreferences>
   );
 }

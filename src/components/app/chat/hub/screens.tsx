@@ -86,9 +86,9 @@ function Foot({ children }: { children: React.ReactNode }) {
 function Suggestions({ items, onPick }: { items: readonly string[]; onPick: (text: string) => void }) {
   return (
     <ul className="flex flex-wrap justify-center gap-2" aria-label="Suggestions. Choosing one fills the message box">
-      {items.map((text) => (
-        <li key={text} className="max-w-full">
-          <button type="button" onClick={() => onPick(text)} className="min-h-9 rounded-full border border-(--glass-line) bg-card px-3.5 py-1.5 text-left text-sm text-strong hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-brand-500 pointer-coarse:min-h-11">
+      {items.map((text, index) => (
+        <li key={text} className="chat-enter max-w-full" style={{ "--chat-wait": `${index * 45}ms` } as React.CSSProperties}>
+          <button type="button" onClick={() => onPick(text)} className="min-h-9 rounded-full border border-(--glass-line) bg-card px-3.5 py-1.5 text-left text-sm text-strong transition-[border-color,translate] duration-(--duration-fast) ease-standard hover:-translate-y-px hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-brand-500 pointer-coarse:min-h-11">
             {text}
           </button>
         </li>
