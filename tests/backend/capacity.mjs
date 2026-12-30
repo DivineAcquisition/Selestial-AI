@@ -66,6 +66,8 @@ function reads(companyId, now) {
     ["Dispatch: board (week)", "dispatchViews:board", { companyId, ...week }],
     ["Dispatch: overview (week)", "dispatchViews:overview", { companyId, ...week }],
     ["Dispatch: board page (week)", "dispatchViews:boardPage", { companyId, ...week, paginationOpts: { numItems: 50, cursor: null } }],
+    ["Clients: who needs you", "clients:needYou", { companyId, view: "all" }],
+    ["Clients: view counts", "clients:overview", { companyId }],
     ["Clients: directory, first page", "clients:directory", { companyId, view: "all", paginationOpts: { numItems: 50, cursor: null } }],
     ["Cleaners: directory", "workforce:directory", { companyId, asOf: now }],
     ["Customers: list", "customers:list", { companyId }],
