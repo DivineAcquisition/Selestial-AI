@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { start, type T } from "../tests/harness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { setGhlTrackingTransportForTests } from "./lib/ghlTracking/config";
 
 const TOKEN = "pit-tracking-test-token-0123456789";
@@ -122,6 +122,41 @@ describe("demo video watch progress", { timeout: 20_000 }, () => {
     const after = await t.run((ctx) => ctx.db.query("demoVideoProgress").first());
     expect(after?.secondsWatched).toBe(before);
     expect(calls).toEqual([]);
+  });
+
+  it("keeps trying the last part after many good sends, when GoHighLevel stops answering for a moment", async () => {
+    const t = start();
+    for (let part = 1; part <= 8; part += 1) {
+      await record(t, [{ start: 0, end: part * 20 }]);
+      await settle(t);
+      vi.advanceTimersByTime(10_000);
+    }
+    let down = true;
+    setGhlTrackingTransportForTests(((input: RequestInfo | URL, init?: RequestInit) => (down ? Promise.resolve(json({ message: "try later" }, 503)) : ghlTransport(input, init))) as typeof fetch);
+    calls = [];
+    await record(t, [{ start: 0, end: 224 }]);
+    await t.finishInProgressScheduledFunctions();
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "retry", attempts: 1, secondsWatched: 224 });
+    down = false;
+    await settle(t);
+    expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "completed", attempts: 0, maxPercent: 100 });
+    expect(calls.find((call) => call.path === `/contacts/${CID}/tags`)?.body).toMatchObject({ tags: expect.arrayContaining(["demo-video-100"]) });
+  });
+
+  it("never has two sends for one person at once, and sends what came in meanwhile", async () => {
+    const t = start();
+    await record(t, [{ start: 0, end: 60 }]);
+    const id = (await t.run((ctx) => ctx.db.query("demoVideoProgress").first()))!._id;
+    const first = (await t.mutation(internal.demoVideo.claim, { progressId: id }))!;
+    vi.advanceTimersByTime(5);
+    expect(await record(t, [{ start: 60, end: 130 }])).toEqual({ ok: true, recorded: true });
+    expect(await t.mutation(internal.demoVideo.claim, { progressId: id })).toBeNull();
+    await t.mutation(internal.demoVideo.settle, { progressId: id, claimedAt: first.claimedAt, outcome: { kind: "completed", tagsApplied: [] } });
+    await settle(t);
+    expect(calls.filter((call) => call.method === "PUT").map((call) => (call.body as { customFields: { field_value: string }[] }).customFields[0].field_value)).toEqual(["130"]);
+    expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "completed", secondsWatched: 130 });
   });
 
   it("skips a contact without a booking tag, and never creates one", async () => {

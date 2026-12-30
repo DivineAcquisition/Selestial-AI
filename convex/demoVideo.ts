@@ -81,16 +81,14 @@ export const record = serverMutation({
     const configured = ghlTrackingConfig() !== null && mayRecordGhlTracking();
     const status = configured ? "queued" : "held";
     if (existing) {
-      await ctx.db.patch(existing._id, {
-        intervals: merged,
-        secondsWatched: seconds,
-        maxPercent: percent,
-        status,
-        nextAttemptAt: now,
-        lastWatchedAt: now,
-        updatedAt: now,
-        lastError: undefined,
-      });
+      const progress = { intervals: merged, secondsWatched: seconds, maxPercent: percent, lastWatchedAt: now, updatedAt: now };
+      // A send is on its way: `settle` sees what came in since and sends again. Two at once could leave the lower number.
+      if (existing.status === "working" && (existing.lockUntil ?? 0) > now) {
+        await ctx.db.patch(existing._id, progress);
+        return { ok: true, recorded: true };
+      }
+      // Something new to send gets every try, however many sends went before it.
+      await ctx.db.patch(existing._id, { ...progress, status, attempts: 0, nextAttemptAt: now, lastError: undefined });
       if (configured) await ctx.scheduler.runAfter(0, internal.demoVideo.sync, { progressId: existing._id });
     } else {
       const id = await ctx.db.insert("demoVideoProgress", {
@@ -178,6 +176,8 @@ export const settle = internalMutation({
     if (outcome.kind === "completed") {
       await ctx.db.patch(row._id, {
         status: stale ? "queued" : "completed",
+        // Tries are counted for one send, not for everything this person ever watched.
+        attempts: 0,
         tagsApplied: outcome.tagsApplied,
         lastError: undefined,
         lockUntil: undefined,
