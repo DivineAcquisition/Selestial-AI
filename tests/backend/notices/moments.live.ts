@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { api, internal } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { DESK, front, PHONE } from "./front";
-import { hosted } from "./target";
+import { hosted, SANDBOX } from "./target";
 import { HOUR, line, live, MINUTE, sleep, type Live } from "./world";
 
 const EACH = Number(process.env.NOTICE_EACH ?? 3);
@@ -53,6 +53,8 @@ let w: Live;
 const companies: Company[] = [];
 const visits: Visit[] = [];
 const run = Date.now().toString(36);
+/** Whether this run turned the sandbox's switch on, and so has to turn it off. */
+let switched = false;
 const spent: Record<string, number[]> = {};
 const timed = async <R>(what: string, work: () => Promise<R>): Promise<R> => {
   const from = Date.now();
@@ -96,13 +98,19 @@ async function remove(id: Id<"companies">, tables: string[]) {
 beforeAll(async () => {
   w = await live();
   if (hosted) {
-    // The product's own check, which counts what could let something out and never says what it is.
-    const before = (await w.t.query(internal.noticesSmoke.preflight, {}));
-    const letOut = before.refusals.filter((why) => !why.startsWith("MOVED_TO"));
-    if (letOut.length) throw new Error(`Nothing was made on ${before.backend}: ${letOut.join(" ")}`);
+    // Asked of the code that is about to be used, before anything is made. Counts only: what is listed is never read out.
+    const open = await w.inside<{ hosts: number; others: number; recipients: number; liveAi: boolean }>("query", "openings");
+    if (open.others || open.recipients) throw new Error(`Nothing was made: ${open.others} outside hosts are allowed besides Stripe's, and ${open.recipients} recipients are listed.`);
+    const { backend } = await w.t.query(internal.noticesSmoke.preflight, {});
+    if (backend !== SANDBOX) throw new Error(`Nothing was made: this is ${backend}.`);
+    const others = await w.inside<{ id: string }[]>("query", "leftBehind", {});
+    if (others.length) throw new Error(`Nothing was made: ${others.length} companies of an earlier run are still there.`);
   }
   // The sandbox has them switched off; they are on for as long as this runs, and every other company there has chosen nothing.
-  if (hosted) await w.release(true);
+  if (hosted) {
+    switched = true;
+    await w.release(true);
+  }
   const timezone = awake();
   for (let index = 0; index < NAMES.length; index += 1) {
     const who = `nstress-${run}-${index}`;
@@ -131,7 +139,7 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     if (hosted) {
-      await w.release(false);
+      if (switched) await w.release(false);
       const tables = await w.inside<string[]>("query", "tables", {});
       const mine = await w.inside<{ id: Id<"companies"> }[]>("query", "leftBehind", {});
       const left = await Promise.all(mine.map(({ id }) => remove(id, tables)));
@@ -223,6 +231,11 @@ describe("every moment of a visit at once", () => {
       }
       const names = NAMES.filter((name) => name !== c.name);
       for (const message of messages) if (message.obligationId && names.some((name) => message.body.includes(name))) bad.push(`${c.name}: another company's name in a message`);
+    }
+    // Nothing here is an agent's own work, so no model was asked, live AI or not.
+    for (const c of companies) for (const table of ["agentRuns", "aiUsage", "agentDailyUsage", "chatUsage"] as const) {
+      const used = (await w.rows(c.id, table)).length;
+      if (used) bad.push(`${c.name}: ${used} rows of ${table}`);
     }
     const after = (await Promise.all(companies.map((c) => w.rows(c.id, "messages")))).flat().length;
     const share = (list: number[], p: number) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * p))];

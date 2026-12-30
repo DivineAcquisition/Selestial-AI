@@ -12,6 +12,8 @@ import { companyIndex } from "../../../convex/companyDeletion";
 import { DELETION_PLAN } from "../../../convex/lib/trust/companyDeletion";
 import { issueLink, tokenFor } from "../../../convex/lib/dispatch/links";
 import { deploymentName, environment } from "../../../convex/lib/environment";
+import { liveAiSwitch } from "../../../convex/lib/presenter/sandboxAi";
+import { sandboxAllowedHosts } from "../../../convex/lib/presenter/sandboxIntegrations";
 import { linkToken } from "../../../convex/lib/sales/links";
 import { publishPage } from "../../../convex/lib/texting/pages";
 
@@ -193,6 +195,19 @@ export const carePage = internalQuery({
     const message = (await ctx.db.query("messages").withIndex("by_company_job", (q) => q.eq("companyId", args.companyId).eq("jobId", args.jobId)).collect()).find((row) => row.careLinkId);
     const link = message?.careLinkId ? await ctx.db.get(message.careLinkId) : null;
     return link ? await linkToken("care", link.publicId) : null;
+  },
+});
+
+/**
+ * What this backend would let out, as counts. Stripe's address may be open on the sandbox for the owner's own payment pilot:
+ * nothing this run makes has a payment account, so it can't be reached from here. Anything else stops the run.
+ */
+export const openings = internalQuery({
+  args: {},
+  handler: async () => {
+    throwaway();
+    const hosts = sandboxAllowedHosts();
+    return { hosts: hosts.length, others: hosts.filter((host) => host !== "api.stripe.com").length, recipients: (process.env.TEST_RECIPIENTS ?? "").split(",").filter((one) => one.trim()).length, liveAi: liveAiSwitch() };
   },
 });
 
