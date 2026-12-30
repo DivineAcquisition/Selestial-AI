@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
+import { DEMO_VIDEO_DURATION_SECONDS, maxPercent } from "./lib/demoVideo/intervals";
 import { setGhlTrackingTransportForTests } from "./lib/ghlTracking/config";
 
 const TOKEN = "pit-tracking-test-token-0123456789";
@@ -93,10 +94,10 @@ describe("demo video watch progress", { timeout: 20_000 }, () => {
     expect(calls.find((call) => call.method === "PUT" && call.path === `/contacts/${CID}`)?.body).toEqual({
       customFields: [
         { id: "cf_seconds", field_value: "120", fieldValue: "120" },
-        { id: "cf_percent", field_value: "53", fieldValue: "53" },
+        { id: "cf_percent", field_value: String(maxPercent(120)), fieldValue: String(maxPercent(120)) },
       ],
     });
-    expect(calls.find((call) => call.path === `/contacts/${CID}/tags`)?.body).toEqual({ tags: ["demo-video-25", "demo-video-50"] });
+    expect(calls.find((call) => call.path === `/contacts/${CID}/tags`)?.body).toEqual({ tags: ["demo-video-25"] });
     expect(calls.some((call) => call.path.includes("upsert") || call.path.includes("opportunities"))).toBe(false);
     const row = await t.run((ctx) => ctx.db.query("demoVideoProgress").first());
     expect(row?.status).toBe("completed");
@@ -108,12 +109,12 @@ describe("demo video watch progress", { timeout: 20_000 }, () => {
     await record(t, [{ start: 0, end: 60 }]);
     await settle(t);
     calls = [];
-    contact = { id: CID, locationId: LOCATION, tags: ["demo-booked", "demo-video-25"], customFields: [{ id: "cf_seconds", value: "60" }, { id: "cf_percent", value: "26" }] };
+    contact = { id: CID, locationId: LOCATION, tags: ["demo-booked"], customFields: [{ id: "cf_seconds", value: "60" }, { id: "cf_percent", value: String(maxPercent(60)) }] };
     await record(t, [{ start: 50, end: 130 }]);
     await settle(t);
     const row = await t.run((ctx) => ctx.db.query("demoVideoProgress").first());
     expect(row?.secondsWatched).toBe(130);
-    expect(calls.find((call) => call.path === `/contacts/${CID}/tags`)?.body).toEqual({ tags: ["demo-video-50"] });
+    expect(calls.find((call) => call.path === `/contacts/${CID}/tags`)?.body).toEqual({ tags: ["demo-video-25"] });
 
     calls = [];
     const before = row!.secondsWatched;
@@ -134,11 +135,11 @@ describe("demo video watch progress", { timeout: 20_000 }, () => {
     let down = true;
     setGhlTrackingTransportForTests(((input: RequestInfo | URL, init?: RequestInit) => (down ? Promise.resolve(json({ message: "try later" }, 503)) : ghlTransport(input, init))) as typeof fetch);
     calls = [];
-    await record(t, [{ start: 0, end: 224 }]);
+    await record(t, [{ start: 0, end: DEMO_VIDEO_DURATION_SECONDS }]);
     await t.finishInProgressScheduledFunctions();
     vi.advanceTimersByTime(1);
     await t.finishInProgressScheduledFunctions();
-    expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "retry", attempts: 1, secondsWatched: 224 });
+    expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "retry", attempts: 1, secondsWatched: DEMO_VIDEO_DURATION_SECONDS });
     down = false;
     await settle(t);
     expect(await t.run((ctx) => ctx.db.query("demoVideoProgress").first())).toMatchObject({ status: "completed", attempts: 0, maxPercent: 100 });
@@ -173,7 +174,7 @@ describe("demo video watch progress", { timeout: 20_000 }, () => {
     fieldsPresent = false;
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const t = start();
-    await record(t, [{ start: 0, end: 224 }]);
+    await record(t, [{ start: 0, end: DEMO_VIDEO_DURATION_SECONDS }]);
     await settle(t);
     expect(calls.some((call) => call.method === "PUT")).toBe(false);
     expect(calls.find((call) => call.path === `/contacts/${CID}/tags`)?.body).toEqual({ tags: ["demo-video-25", "demo-video-50", "demo-video-75", "demo-video-100"] });

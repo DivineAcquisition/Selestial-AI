@@ -2,7 +2,7 @@
 
 Booked-call leads get a link like `https://www.selestial.io/demo?cid={{contact.id}}` in GoHighLevel nurture
 email and SMS. The page plays the Selestial demo. Unique seconds watched and the highest percent of the
-224-second video are written to that contact, and tags `demo-video-25`, `demo-video-50`, `demo-video-75`
+298-second video are written to that contact, and tags `demo-video-25`, `demo-video-50`, `demo-video-75`
 and `demo-video-100` are added as those marks are reached.
 
 `/demo/confirmed` and `/demo/confirmation` are unchanged. `/demo` is noindex and is not in the sitemap.
@@ -45,9 +45,9 @@ Create the two fields and the four tags in the location before relying on workfl
 
 The 1080p and 720p files and the poster are on the public Vercel Blob store used for tutorials:
 
-- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v1/demo-1080.mp4
-- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v1/demo-720.mp4
-- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v1/poster.jpg
+- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v2/demo-1080.mp4
+- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v2/demo-720.mp4
+- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v2/poster.jpg
 
 The page plays 720p on a narrow screen or a slow connection, otherwise 1080p, and falls back to 720p if
 the first file fails.
