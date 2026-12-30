@@ -17,7 +17,7 @@ import { RelatedCard } from "@/components/resources/related-card";
 import { AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
 import { PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingSectionTitle, marketingShell } from "@/lib/marketing/ui";
-import { AGREEMENTS, LEGAL_REVIEW } from "@/lib/resources/agreement-text";
+import { AGREEMENTS } from "@/lib/resources/agreement-text";
 import { BID_EXAMPLE, bidFor, bidWorking, SITE_VISIT, siteVisitText } from "@/lib/resources/bid";
 import { TIME_LEFT } from "@/lib/resources/call-out";
 import { CHECKLISTS, LAST_LOOK } from "@/lib/resources/checklists";
@@ -272,12 +272,10 @@ function FollowUpHow() {
   );
 }
 
-const UNREVIEWED = "Draft. No lawyer has reviewed this wording yet. Don’t use it with a customer.";
-
 function AgreementHow() {
   const rows = [
     { word: "Fill it in together", body: "Read it out loud with the customer once. Anything they frown at, change." },
-    { word: "Have it checked", body: "Once a lawyer near you has read it, you can use it again and again." },
+    { word: "Sign before the first clean", body: "It’s a two-minute talk now. After the first mix-up it’s a hard one." },
     { word: "Both keep a copy", body: "Send it the same day. A copy nobody can find is no help." },
     { word: "Look at it every year", body: "New price, new hours, new rooms: sign a fresh one." },
   ];
@@ -304,7 +302,7 @@ function Tool({ id }: { id: ResourceId }) {
   if (id === "commercial-cleaning-bid-calculator") return <BidCalculator />;
   if (id === "cleaner-interview-questions") return <InterviewTool />;
   if (id === "cleaning-quote-follow-up") return <FollowUpTool />;
-  if (id === "cleaning-service-agreement") return <AgreementTool texts={AGREEMENTS} draft={LEGAL_REVIEW ? null : UNREVIEWED} />;
+  if (id === "cleaning-service-agreement") return <AgreementTool texts={AGREEMENTS} />;
   return <CallOutTool />;
 }
 

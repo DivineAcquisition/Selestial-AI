@@ -194,12 +194,12 @@ async function agreement() {
   check("agreement: a blank fills in everywhere it appears", (await sheet.getByLabel("Your company’s legal name").last().inputValue()) === "Fernhollow LLC");
   await page.getByRole("button", { name: "Copy it" }).click();
   const copied = await clipboard(page);
-  check("agreement: copies the filled wording, marked as a draft", copied.startsWith("Draft. No lawyer has reviewed") && copied.includes("The price is $187.31 per visit.") && copied.includes("[customer’s name]"));
+  check("agreement: copies the filled wording", copied.startsWith("Cleaning service agreement: regular cleaning") && copied.includes("The price is $187.31 per visit.") && copied.includes("[customer’s name]"));
   await page.getByText("One-time clean", { exact: true }).click();
   check("agreement: switches to one-time and keeps what was typed", (await page.locator("[data-agreement=once]").getByLabel("Price a visit").inputValue()) === "$187.31");
   await page.waitForTimeout(500);
   check("agreement: nothing typed is sent", !sent.some((line) => /Fernhollow|187\.31/.test(line)), `${sent.length} requests looked at`);
-  check("agreement: search engines are told to stay away", ((await page.locator('meta[name="robots"]').getAttribute("content")) ?? "").includes("noindex"));
+  check("agreement: search engines may list it", !((await page.locator('meta[name="robots"]').first().getAttribute("content", { timeout: 500 }).catch(() => "")) ?? "").includes("noindex"));
   await page.emulateMedia({ media: "print" });
   const seen = await page.evaluate(() => [...document.querySelectorAll("header, footer, nav, button, input, aside, [data-resource-hero]")].filter((el) => el.getClientRects().length && getComputedStyle(el).position !== "absolute").map((el) => el.tagName));
   check("agreement: prints as a clean page", seen.length === 0, seen.join(", "));

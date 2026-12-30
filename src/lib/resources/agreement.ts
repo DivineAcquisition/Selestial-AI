@@ -41,6 +41,10 @@ export const BLANK: Record<string, { label: string; hint: string }> = {
   counterpartySigner: { label: "Who signs for them", hint: "customer’s name" },
 };
 
+/** One clean has its own examples: "every two weeks" would be the wrong thing to suggest. */
+const ONCE: Record<string, string> = { frequency: "one time", serviceWindow: "9am to 1pm", startDate: "the day of the clean" };
+export const hintOf = (blank: string, kind: AgreementKind): string => (kind === "once" ? ONCE[blank] : undefined) ?? BLANK[blank].hint;
+
 export type AgreementClause = { key: string; title: string; body: string; note: string | null };
 export type AgreementText = { kind: AgreementKind; clauses: AgreementClause[] };
 export type Filled = Record<string, string>;
@@ -58,12 +62,12 @@ export function pieces(body: string): { text: string; blank: string | null }[] {
 
 export const blanksOf = (text: AgreementText): string[] => [...new Set(text.clauses.flatMap((clause) => pieces(clause.body).flatMap((piece) => (piece.blank ? [piece.blank] : []))))];
 
-export function clauseText(body: string, filled: Filled): string {
+export function clauseText(body: string, filled: Filled, kind: AgreementKind = "regular"): string {
   return pieces(body)
-    .map((piece) => (piece.blank ? filled[piece.blank]?.trim() || `[${BLANK[piece.blank].hint}]` : piece.text))
+    .map((piece) => (piece.blank ? filled[piece.blank]?.trim() || `[${hintOf(piece.blank, kind)}]` : piece.text))
     .join("");
 }
 
-export function agreementText(text: AgreementText, filled: Filled, heading: string | null): string {
-  return [...(heading ? [heading, ""] : []), `Cleaning service agreement: ${KIND_LABEL[text.kind].toLowerCase()}`, "", ...text.clauses.flatMap((clause, index) => [`${index + 1}. ${clause.title}`, clauseText(clause.body, filled), ""]), "Company: ____________________  Date: __________", "", "Customer: ___________________  Date: __________"].join("\n");
+export function agreementText(text: AgreementText, filled: Filled): string {
+  return [`Cleaning service agreement: ${KIND_LABEL[text.kind].toLowerCase()}`, "", ...text.clauses.flatMap((clause, index) => [`${index + 1}. ${clause.title}`, clauseText(clause.body, filled, text.kind), ""]), "Company: ____________________  Date: __________", "", "Customer: ___________________  Date: __________"].join("\n");
 }

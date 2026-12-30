@@ -7,15 +7,16 @@ import { RotateCcw } from "@/components/icons";
 import { CopyButton, PrintButton } from "@/components/resources/actions";
 import { SignedPaper } from "@/components/resources/art";
 import { quietTool, solidTool, toolButton } from "@/components/resources/styles";
-import { AGREEMENT_KINDS, agreementText, BLANK, blanksOf, KIND_LABEL, pieces, type AgreementKind, type AgreementText, type Filled } from "@/lib/resources/agreement";
+import { AGREEMENT_KINDS, agreementText, BLANK, blanksOf, hintOf, KIND_LABEL, pieces, type AgreementKind, type AgreementText, type Filled } from "@/lib/resources/agreement";
 import { trackResourceUsed } from "@/lib/resources/analytics";
 import { cn } from "@/lib/utils";
 
 const ID = "cleaning-service-agreement";
 
 /** A blank in the middle of a sentence. It grows with what's typed, and the same blank elsewhere fills in with it. */
-function Blank({ id, value, after, onChange }: { id: string; value: string; /** The full stop or comma that follows, kept on the same line. */ after: string; onChange: (value: string) => void }) {
-  const { label, hint } = BLANK[id];
+function Blank({ id, kind, value, after, onChange }: { id: string; kind: AgreementKind; value: string; /** The full stop or comma that follows, kept on the same line. */ after: string; onChange: (value: string) => void }) {
+  const { label } = BLANK[id];
+  const hint = hintOf(id, kind);
   return (
     <span className="inline-flex max-w-full items-center align-middle whitespace-nowrap print:inline print:whitespace-normal">
       <input
@@ -34,7 +35,7 @@ function Blank({ id, value, after, onChange }: { id: string; value: string; /** 
   );
 }
 
-export function AgreementTool({ texts, draft }: { texts: AgreementText[]; /** Shown on the page and in every copy until a lawyer has reviewed the words. */ draft: string | null }) {
+export function AgreementTool({ texts }: { texts: AgreementText[] }) {
   const [kind, setKind] = useState<AgreementKind>("regular");
   const [filled, setFilled] = useState<Filled>({});
   const name = useId();
@@ -61,7 +62,6 @@ export function AgreementTool({ texts, draft }: { texts: AgreementText[]; /** Sh
         </fieldset>
         {texts.map((row) => (
           <section key={row.kind} hidden={row.kind !== kind} aria-label={`${KIND_LABEL[row.kind]} agreement`} data-agreement={row.kind} className="mt-5 rounded-3xl bg-white p-5 shadow-[0_30px_60px_-40px_rgba(55,15,53,.6)] ring-1 ring-[#370f35]/10 sm:p-9 print:mt-0 print:p-0 print:shadow-none print:ring-0">
-            {draft ? <p className="mb-4 rounded-xl bg-[#ffefc4] px-4 py-3 text-[15px] leading-snug font-semibold text-[#3a2300] print:rounded-none print:border print:border-black print:bg-white print:text-xs">{draft}</p> : null}
             <h2 className="font-heading text-2xl font-semibold tracking-tight text-strong sm:text-[1.9rem] print:text-xl">Cleaning service agreement</h2>
             <ol className="mt-5 grid gap-6 print:mt-3 print:gap-3">
               {row.clauses.map((clause, index) => (
@@ -73,7 +73,7 @@ export function AgreementTool({ texts, draft }: { texts: AgreementText[]; /** Sh
                     {pieces(clause.body).map((piece, at, all) => {
                       // A mark straight after a blank goes with the blank, so it never starts a line on its own.
                       const mark = (text: string | undefined) => /^[.,;]/.exec(text ?? "")?.[0] ?? "";
-                      if (piece.blank) return <Blank key={at} id={piece.blank} value={filled[piece.blank] ?? ""} after={mark(all[at + 1]?.text)} onChange={(value) => fill(piece.blank!, value)} />;
+                      if (piece.blank) return <Blank key={at} id={piece.blank} kind={row.kind} value={filled[piece.blank] ?? ""} after={mark(all[at + 1]?.text)} onChange={(value) => fill(piece.blank!, value)} />;
                       return <span key={at}>{all[at - 1]?.blank ? piece.text.slice(mark(piece.text).length) : piece.text}</span>;
                     })}
                   </p>
@@ -102,7 +102,7 @@ export function AgreementTool({ texts, draft }: { texts: AgreementText[]; /** Sh
           {done === 0 ? "Tap a pink box and type" : done === blanks.length ? "Every blank is filled" : `${done} of ${blanks.length} blanks filled`}
         </p>
         <div className="flex flex-wrap gap-2">
-          <CopyButton resource={ID} text={() => agreementText(text, filled, draft)} label="Copy it" className={solidTool} />
+          <CopyButton resource={ID} text={() => agreementText(text, filled)} label="Copy it" className={solidTool} />
           <PrintButton resource={ID} className={quietTool} />
           {done > 0 ? (
             <button type="button" onClick={() => setFilled({})} className={cn(toolButton, "px-2 text-[#370f35] hover:underline")}>
@@ -111,7 +111,7 @@ export function AgreementTool({ texts, draft }: { texts: AgreementText[]; /** Sh
             </button>
           ) : null}
         </div>
-        <p className="text-[13px] leading-snug">Have a lawyer in your state read it before anyone signs. What you type stays on this page and clears when you close it.</p>
+        <p className="text-[13px] leading-snug">A general template, not legal advice. What you type stays on this page and clears when you close it.</p>
       </aside>
     </div>
   );
