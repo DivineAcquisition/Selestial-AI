@@ -59,7 +59,7 @@ export const begin = internalMutation({
     if (!run || run.status !== "queued") return null;
     // It is given its time from when it starts working, not from when it was asked for.
     await ctx.db.patch(run._id, { status: "running", heartbeatAt: Date.now() });
-    return { startedAt: Date.now(), limits: run.limits, executionId: run.executionId ?? null, continues: run.continues !== undefined };
+    return { startedAt: Date.now(), limits: run.limits, executionId: run.executionId ?? null };
   },
 });
 
@@ -498,7 +498,7 @@ async function readWordAttachment(ctx: Reader, storageId: Id<"_storage">): Promi
 export const execute = internalAction({
   args: { runId: v.id("chatRuns") },
   handler: async (ctx, args): Promise<null> => {
-    const started: { startedAt: number; limits: Doc<"chatRuns">["limits"]; executionId: Id<"aiExecutions"> | null; continues: boolean } | null = await ctx.runMutation(internal.chatRuns.begin, { runId: args.runId });
+    const started: { startedAt: number; limits: Doc<"chatRuns">["limits"]; executionId: Id<"aiExecutions"> | null } | null = await ctx.runMutation(internal.chatRuns.begin, { runId: args.runId });
     if (!started) return null;
     const finish = async (status: RunStatus, error?: string, notice?: string, more = false): Promise<null> => {
       await ctx.runMutation(internal.chatRuns.finish, { runId: args.runId, status, error, notice, ...(more ? { more } : {}) });
@@ -513,12 +513,9 @@ export const execute = internalAction({
     const choice = instead || !wanted ? chatModel(loaded.chatSetting, DEFAULT_CHAT_MODEL) : wanted;
     if (!choice.model) return finish("failed", choice.why);
     // Credits are held before the model is called. Without a verified hold, nothing is answered.
-    // One that goes on is part of an answer already paid for (lib/chat/start.ts).
-    if (!started.continues) {
-      if (!started.executionId) return finish("failed", "This answer has no credit hold, so it was not started. Nothing was charged.");
-      const held = await reserveExecution(ctx, started.executionId);
-      if (!held.ok) return finish("failed", held.message);
-    }
+    if (!started.executionId) return finish("failed", "This answer has no credit hold, so it was not started. Nothing was charged.");
+    const held = await reserveExecution(ctx, started.executionId);
+    if (!held.ok) return finish("failed", held.message);
     if (instead) await ctx.runMutation(internal.chatRuns.addNotice, { runId: args.runId, text: "The model you chose isn't available right now, so Selestial's usual one is answering." });
     let model = choice.model;
     let label = choice.label;

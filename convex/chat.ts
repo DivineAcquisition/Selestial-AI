@@ -97,8 +97,9 @@ async function checkedModel(ctx: Ctx, key: string): Promise<ChatModelOption> {
   return option;
 }
 
-async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conversations">, userMessageId: Id<"chatMessages">, retryOf?: Id<"chatRuns">) {
-  const started = await startAnswer(ctx, { company: ctx.company, memberId: ctx.member._id, conversation, userMessageId, retryOf });
+async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conversations">, userMessageId: Id<"chatMessages">, retry?: Doc<"chatRuns">) {
+  // Trying again an answer that went on from another goes on from there too.
+  const started = await startAnswer(ctx, { company: ctx.company, memberId: ctx.member._id, conversation, userMessageId, retryOf: retry?._id, continues: retry?.continues, carried: retry?.carried });
   if (!started.ok) throw userError(started.message, "limit");
   return started.runId;
 }
@@ -256,7 +257,7 @@ export const retry = companyMutation({
     if (run.status !== "failed" && run.status !== "stopped") throw userError("The last response finished. Send a new message instead.");
     await checkedModel(ctx, conversation.modelKey ?? DEFAULT_CHAT_MODEL);
     await checkAllowance(ctx);
-    await startRun(ctx, conversation, run.userMessageId, run._id);
+    await startRun(ctx, conversation, run.userMessageId, run);
     return null;
   },
 });

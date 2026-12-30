@@ -75,7 +75,7 @@ checked against real mail.
    record starts with. The live one is edited in Staff › Trust (`permissions-per-action`).
 4. **The standalone Recruiter offer** (`access.selestial.io/recruiter`): the Owner set the paid price at $69 a month on December
    30, 2026. The page states it in the cost answer while Recruiter Free is the offer, and as the headline price once the free
-   places are gone. Live Autumn has to match (docs/billing/09-catalog-process.md, "Next run"). The film on the page still says
+   places are gone. Live Autumn matches since the same day. The film on the page still says
    $49 aloud. Whether to list the page in the sitemap is still the Owner's call.
 5. **Old titles for `app.selestial.io`** stay in search results because that host's robots.txt keeps crawlers from fetching
    the pages, so they never see the `noindex` on them. The quick fix is a removal request in Search Console and Bing

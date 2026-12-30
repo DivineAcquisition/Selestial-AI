@@ -1,0 +1,18 @@
+/* What this film adds to ../intro/style.css. */
+.msg { display: flex; align-items: center; gap: 24px; background: #fff; border-radius: 36px; box-shadow: 0 0 0 1.5px rgba(38,20,102,.07), 0 34px 60px -20px rgba(24,6,92,.55), 0 10px 22px -8px rgba(24,6,92,.2); }
+.msg b { font-size: 35px; font-weight: 660; letter-spacing: -.035em; display: block; white-space: nowrap; }
+.msg b i { font-style: normal; font-weight: 460; color: #8a869c; margin-left: 12px; font-size: 29px; }
+.msg p { font-size: 31px; letter-spacing: -.028em; color: #55506a; margin-top: 5px; line-height: 1.2; white-space: nowrap; }
+.win .wh { height: 88px; font-size: 32px; }
+.win .wh .t2 { font-size: 25px; margin: 3px 0 0; }
+.steps { display: flex; gap: 10px; }
+.steps span { position: relative; flex: 1; height: 16px; border-radius: 8px; background: #e9e4f6; overflow: hidden; }
+.steps span i { position: absolute; inset: 0; border-radius: 8px; background: linear-gradient(90deg, #9b7bff, #6838ef); transform-origin: 0 50%; }
+.lab { display: flex; align-items: center; justify-content: space-between; height: 46px; font-size: 28px; font-weight: 600; letter-spacing: -.028em; color: #16122a; }
+.tick { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 25px; color: #fff; background: linear-gradient(140deg, #7fdcb5, #1fa971 60%, #0c7a4d); }
+.tick.wait { background: linear-gradient(140deg, #ffd98a, #f0b64a 55%, #d98a1c); }
+.need { display: flex; align-items: center; gap: 18px; height: 66px; font-size: 29px; font-weight: 540; letter-spacing: -.028em; white-space: nowrap; }
+.big { font-size: 27px !important; padding: 12px 22px !important; border-radius: 18px !important; }
+.big svg.i { font-size: 25px; }
+.cap { font-size: 43px; }
+.note { font-size: 25px; font-weight: 540; letter-spacing: -.015em; color: rgba(255,255,255,.92); background: rgba(22,12,62,.5); padding: 8px 15px 10px; border-radius: 14px; white-space: nowrap; }
