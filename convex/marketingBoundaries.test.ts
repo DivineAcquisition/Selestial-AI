@@ -256,8 +256,11 @@ describe("Marketing's boundaries", () => {
     const marketing = ALL_TOOLS.filter((tool) => tool.specialist === "marketing" && tool.kind !== "unavailable").map((tool) => tool.name).sort();
     expect(marketing).toEqual([
       "ad_launch_status",
+      // Approving a post is the Content page's own approval (marketingContent.approveItem); it publishes nothing.
+      "approve_marketing_post",
       "draft_marketing_campaign",
       "google_ads_results",
+      "list_marketing_posts",
       "marketing_campaign",
       "marketing_campaign_step",
       "marketing_capacity",
@@ -274,7 +277,7 @@ describe("Marketing's boundaries", () => {
       "start_marketing_campaign",
       "stop_ad_launch",
     ]);
-    for (const name of ["publish_marketing_post", "marketing_campaign_step", "stop_ad_launch"]) expect(byName.get(name), name).toMatchObject({ kind: "write", confirm: true });
+    for (const name of ["approve_marketing_post", "publish_marketing_post", "marketing_campaign_step", "stop_ad_launch"]) expect(byName.get(name), name).toMatchObject({ kind: "write", confirm: true });
     const tools = read("convex/lib/chat/marketingTools.ts");
     expect(tools).toMatch(/const MARKETING: Actor = \{ kind: "agent", agent: "marketing" \}/);
     expect(tools).not.toMatch(/person:\s*\{/);
