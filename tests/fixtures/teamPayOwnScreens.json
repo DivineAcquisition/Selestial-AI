@@ -5714,7 +5714,7 @@
      "shortfallCents": null,
      "stage": "sent",
      "startedAt": 1804604400005,
-     "words": "Everyone is paid. Confirm each one when it arrives."
+     "words": "Sent to everyone. Confirm each one when it arrives."
     },
     "scheduledFor": 1804604400003,
     "scheduledWords": "Tue, Mar 9, 2027, 9:00 AM CST",
@@ -8125,7 +8125,7 @@
    "opening": false,
    "own": {
     "availableCents": 90000,
-    "checkedAt": 1804604400012,
+    "checkedAt": 1804604400011,
     "checking": false,
     "connected": true,
     "connectedAt": 1804604400010,
@@ -9851,7 +9851,7 @@
     ],
     "own": {
      "availableCents": 90000,
-     "checkedAt": 1804604400012,
+     "checkedAt": 1804604400011,
      "shortCents": 28000
     },
     "plan": null,
@@ -9991,7 +9991,7 @@
     ],
     "own": {
      "availableCents": 90000,
-     "checkedAt": 1804604400012,
+     "checkedAt": 1804604400011,
      "shortCents": 28000
     },
     "plan": null,
