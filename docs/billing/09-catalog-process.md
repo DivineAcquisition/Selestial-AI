@@ -39,28 +39,17 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 To retire a live plan or feature, archive it in Autumn's dashboard after checking that no subscription or invoice
 names it. Then remove it from `catalog.plan.ts`.
 
-## Next run (Recruiter $69, decided December 30, 2026)
-
-Catalog `2026-12-30.1` changes one live price: `recruiter` from $49 to $69 a month. Its 500 credits, and the $39
-introductory month (`recruiter_intro`), stay as they are. Checkout charges what Autumn holds, so change it once this code
-is live, not before: until both are done, the site and the charge disagree.
-
-1. Merge the code and wait for the production release.
-2. Count the customers on `recruiter` and `recruiter_intro` again. On December 30, 2026 there were none on either, so the
-   plan can be updated in place. If someone is on `recruiter`, Autumn keeps them on their version at $49, and HQ would
-   count them at the list price. Someone on `recruiter_intro` was told "$39, then $49": decide what they pay first.
-3. `plans.update` for `recruiter` only: price 69, its items unchanged. Never a push: the drift check refuses an in-place
-   price edit.
-4. Check: the drift check reports no changes. Then move this section to "Last run".
-
-To undo: set `recruiter` back to $49 the same way, and revert the code.
-
 ## Last run
 
 December 30, 2026, against live Autumn, at the Owner's request: `operate_early_249` created with `plans.create`, the
 early-user price of Operate at $249 a month for new companies. Same group, features and 5,000 credits as `operate_early`,
 which stays at $199 for the three companies in their free trial on it. Every other plan and every customer's plan read the
 same before and after. It had to exist before the code that sells it was released.
+
+Then, once the code was live (merged as #638), `recruiter` went from $49 to $69 with `plans.update`, its two items
+unchanged. Nobody was on `recruiter` or `recruiter_intro`, so it was updated in place (still version 1). Every other plan and
+every customer's plan read the same before and after, and the drift check reported no changes. To undo either price: set it
+back the same way and revert the code.
 
 The same day, in live Stripe, the seven products Autumn made (Launch, Operate, Operate (early-user), 185 credits, Selestial
 Credits, Messaging funds, Messaging balance) were given descriptions. Autumn doesn't send its own plan descriptions to
