@@ -24,6 +24,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { companyBrand, companyEmail, reasonFor } from "./lib/messaging/companyMail";
 import { emailProvider } from "./lib/messaging/email";
 import { publicIdentity } from "./lib/messaging/identity";
+import { dueIn } from "./lib/messaging/planning";
 import { emailGapsOf, senderGaps } from "./lib/messaging/policy";
 import { rateCardAt } from "./lib/messagingBilling/rates";
 import { readProfile } from "./lib/compliance/profile";
@@ -184,7 +185,10 @@ export const resume = managerMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: "notices.resumed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     // Each waiting message is asked again whether it is still true and still wanted before it goes: nothing is replayed.
     const waiting = (await ctx.db.query("messages").withIndex("by_company_hold", (q) => q.eq("companyId", ctx.companyId).eq("holdReason", NOTICES_PAUSED)).take(1000)).filter((row) => row.status === "held");
-    for (const message of waiting) await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId: message._id });
+    for (const message of waiting) {
+      await ctx.db.patch(message._id, dueIn(0));
+      await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId: message._id });
+    }
     return { ...result, checked: waiting.length };
   },
 });

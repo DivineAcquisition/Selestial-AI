@@ -14,6 +14,7 @@ import { accept, AGREEMENT_ANSWERS, approvePath, ASKED, hiring, offerToken, onPa
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
+import { mockEmails } from "./lib/messaging/email";
 import { mockOutbox } from "./lib/messaging/provider";
 import { linkToken } from "./lib/sales/links";
 import { SIGN_AHEAD, SIGN_AHEAD_CONSENT } from "./lib/recruiter/match/agreement";
@@ -405,5 +406,60 @@ describe("with the hiring path", () => {
     await s.settle();
     expect(await routeState(s, applicationId)).toMatchObject({ state: "exception", code: "policy_agreement_changed" });
     expect(() => offerToken("stale@example.test")).toThrow();
+  });
+});
+
+describe("an agreement whose send was lost", () => {
+  /** A new worker's agreement, made but never handed over: its one job is gone, and `minutes` go by. */
+  const lost = async (minutes: number, more: Partial<Doc<"agreementSignatureRequests">> = {}) => {
+    const s = await automatic();
+    const { email, token } = await hired(s, "lost@example.test");
+    await s.settle();
+    const [request] = await all(s, "agreementSignatureRequests");
+    const read = async () => ({ request: (await all(s, "agreementSignatureRequests"))[0], agreement: (await all(s, "agreements"))[0], links: (await all(s, "agreementSigningLinks")).length, written: (await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "signature_request").length });
+    await s.t.run(async (ctx) => {
+      for (const link of await ctx.db.query("agreementSigningLinks").collect()) await ctx.db.delete(link._id);
+      for (const message of await ctx.db.query("messages").collect()) if (message.purpose === "signature_request") await ctx.db.delete(message._id);
+      await ctx.db.patch(request._id, { status: "queued", providerRequestId: undefined, sentAt: undefined, createdAt: Date.now(), ...more });
+      await ctx.db.patch(request.agreementId, { workflow: "sent" });
+    });
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    mockEmails.length = 0;
+    const look = async () => { const seen = await s.t.mutation(internal.agreementSigning.sweepWaiting, {}); await s.settle(); return seen; };
+    return { s, email, token, read, look };
+  };
+
+  it("is handed over again, once: it waits on the new worker's page, and its email is written once", async () => {
+    const { s, token, read, look } = await lost(15);
+    const page = async () => (await s.t.query(api.cleanerOnboarding.view, { token, asOf: Date.now() }))!.agreement;
+    expect((await page())?.canSign ?? false).toBe(false);
+    expect(await look()).toBe(1);
+    expect(await read()).toMatchObject({ request: { status: "sent" }, agreement: { workflow: "sent" }, links: 2, written: 1 });
+    expect(await page()).toMatchObject({ canSign: true });
+    expect(await look()).toBe(0);
+    expect(await read()).toMatchObject({ links: 2, written: 1 });
+    expect(await signAsWorker(s, token)).toEqual({ complete: true });
+  });
+
+  it("is left alone while its job may still come, and while a restore is being settled", async () => {
+    const early = await lost(5);
+    expect(await early.look()).toBe(0);
+    expect((await early.read()).request.status).toBe("queued");
+    const restored = await lost(15);
+    const lockdownId = await restored.s.t.run((ctx) => ctx.db.insert("lockdowns", { reason: "Restored from the 03:00 backup", startedAt: Date.now() }));
+    expect(await restored.look()).toBe(0);
+    await restored.s.t.run((ctx) => ctx.db.patch(lockdownId, { releasedAt: Date.now() }));
+    expect(await restored.look()).toBe(0);
+    expect((await restored.read()).request.status).toBe("queued");
+    expect(emailsTo(restored.email)).toEqual([]);
+  });
+
+  it("is said to have failed a day later, or when another service may already have taken it, and can be sent again", async () => {
+    for (const { minutes, more, words } of [{ minutes: 25 * 60, more: {}, words: "nobody was asked to sign" }, { minutes: 15, more: { provider: "another" }, words: "Check with the signing service" }]) {
+      const { email, read, look } = await lost(minutes, more);
+      expect(await look()).toBe(1);
+      expect(await read()).toMatchObject({ request: { status: "failed", problem: expect.stringContaining(words) }, agreement: { workflow: "delivery_failed" }, links: 0, written: 0 });
+      expect(emailsTo(email)).toEqual([]);
+    }
   });
 });
