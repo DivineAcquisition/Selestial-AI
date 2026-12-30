@@ -75,7 +75,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
   const detail = useQuery(api.clientProperties.detail, { companyId, propertyId: propertyId as Id<"properties"> });
   const [dialog, setDialog] = useState<"edit" | "address" | "book" | null>(null);
   const archive = useMutation(api.clientProperties.archive);
-  const { busy, error, run } = useRun();
+  const { busy, error } = useRun();
   const { ask, element: confirmDialog } = useConfirm();
   const router = useRouter();
   const facility = useFacility(propertyId as Id<"properties">, detail?.property.kind === "office" || detail?.property.kind === "commercial");

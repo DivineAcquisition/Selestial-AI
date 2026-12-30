@@ -19,7 +19,7 @@ import { buttonClasses } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CADENCE_LABELS, clientPath, propertyPath } from "@/lib/app/clients";
 import { usd } from "@/lib/app/agreement-words";
-import { callClient, crewSays, plural, timeOf, visitWhen, yearSays } from "@/lib/app/client-words";
+import { callClient, crewSays, midway, plural, timeOf, visitWhen, yearSays } from "@/lib/app/client-words";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -166,7 +166,7 @@ export function usePlanFigure(profile: Profile, summary: Summary | undefined): {
   const plan = summary.plans.find((row) => row.state === "active") ?? summary.plans[0];
   if (plan) return { figure: plan.priceCents === null ? "No price" : usd(plan.priceCents), unit: plan.state === "paused" ? "paused" : plan.state === "setup" ? "not started" : plan.kind === "standing" ? "a turnover" : plan.cadence ? CADENCE_LABELS[plan.cadence].toLowerCase() : "each visit", bad: false, count: summary.plans.length };
   const sold = sales?.plans.filter((row) => row.status !== "ended") ?? [];
-  if (sold.length) return { figure: sold[0].visitCents === null ? "No price" : usd(sold[0].visitCents), unit: sold[0].status === "active" ? (sold[0].cadence?.toLowerCase() ?? "each visit") : sold[0].statusWords.toLowerCase(), bad: false, count: sold.length };
+  if (sold.length) return { figure: sold[0].visitCents === null ? "No price" : usd(sold[0].visitCents), unit: sold[0].status === "active" ? (sold[0].cadence ? midway(sold[0].cadence) : "each visit") : midway(sold[0].statusWords), bad: false, count: sold.length };
   return null;
 }
 

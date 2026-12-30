@@ -48,7 +48,7 @@ export function PapersTab({ profile }: { profile: Profile }) {
   const yours = live.filter((a) => a.standing.yours).length;
   const theirs = live.filter((a) => a.standing.kind === "with_signer").length;
   const who = callClient(profile);
-  const title = docs === undefined ? "Papers" : yours ? `${countWord(yours)} need${yours === 1 ? "s" : ""} you.` : theirs ? `${countWord(theirs)} ${theirs === 1 ? "is" : "are"} waiting on ${who}.` : live.some(isSigned) ? "All signed." : live.length || docs.files.length ? "Their papers." : "No papers yet.";
+  const title = docs === undefined ? "Papers" : yours ? `${countWord(yours)} need${yours === 1 ? "s" : ""} you.` : theirs ? `${countWord(theirs)} ${theirs === 1 ? "is" : "are"} waiting on ${who}.` : live.some(isSigned) ? "All signed." : live.length || docs.files.length ? "Their papers." : sales && sales.quotes.length + sales.proposals.length ? "No agreement yet." : "No papers yet.";
   return (
     <PartPage profile={profile} at="papers" title={title}>
       <DocumentsTab profile={profile} />

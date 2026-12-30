@@ -95,7 +95,9 @@ describe("one client", () => {
   });
 
   it("opens the older address for quotes on their papers", () => {
-    expect(text(one("services", "priya", { query: "view=quotes" }))).toContain("Quote, $185 a visit, every 2 weeks");
+    expect(text(one("services", "priya", { query: "view=quotes" }))).toContain("Quote, $185 a visit, every 2 weeks on Wednesday");
+    // A quote is a paper too: the page never says there are none above one.
+    expect(headline(one("documents", "priya"))).toBe("No agreement yet.");
   });
 
   it("is reached from beside the list with the same facts", () => {

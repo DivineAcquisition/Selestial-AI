@@ -13,7 +13,7 @@ import { useCompany } from "@/components/app/company";
 import { useNow } from "@/components/app/use-now";
 import { BriefcaseBusiness, CalendarIcon, FilesIcon, FileText, RepeatIcon, type LucideIcon } from "@/components/icons";
 import { shortDay, usd } from "@/lib/app/agreement-words";
-import { dayKey, plural, visitWhen } from "@/lib/app/client-words";
+import { dayKey, midway, plural, visitWhen } from "@/lib/app/client-words";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -44,7 +44,7 @@ export function SalesPlans({ sales }: { sales: Sales }) {
           key={plan.id}
           icon={RepeatIcon}
           href={plan.href}
-          title={`${[plan.service, plan.cadence?.toLowerCase()].filter(Boolean).join(", ")}${plan.visitCents !== null ? `, ${usd(plan.visitCents)} a visit` : ""}`}
+          title={`${[plan.service, plan.cadence ? midway(plan.cadence) : null].filter(Boolean).join(", ")}${plan.visitCents !== null ? `, ${usd(plan.visitCents)} a visit` : ""}`}
           detail={
             <>
               <span className="block">
@@ -69,7 +69,7 @@ type Tidy = { key: string; icon: LucideIcon; title: string; says: string; detail
 export function salesRows(sales: Sales, now: number, timezone: string): Tidy[] {
   const when = (at: number) => (now ? visitWhen(at, now, timezone) : "");
   return [
-    ...sales.quotes.map((q): Tidy => ({ key: q.id, icon: FileText, title: `Quote, ${usd(q.visitCents)}${q.kind === "recurring" ? ` a visit${q.cadence ? `, ${q.cadence.toLowerCase()}` : ""}` : ""}`, says: q.statusWords, detail: `${q.property}${q.firstCents !== null ? `. First visit ${usd(q.firstCents)}` : ""}. Saved ${day(q.createdAt, timezone)}`, href: q.href, bad: LOST.has(q.status) })),
+    ...sales.quotes.map((q): Tidy => ({ key: q.id, icon: FileText, title: `Quote, ${usd(q.visitCents)}${q.kind === "recurring" ? ` a visit${q.cadence ? `, ${midway(q.cadence)}` : ""}` : ""}`, says: q.statusWords, detail: `${q.property}${q.firstCents !== null ? `. First visit ${usd(q.firstCents)}` : ""}. Saved ${day(q.createdAt, timezone)}`, href: q.href, bad: LOST.has(q.status) })),
     ...sales.proposals.map((p): Tidy => ({ key: p.id, icon: FilesIcon, title: p.title, says: p.statusWords, detail: [`Version ${p.latestVersion}`, p.sentVersion ? `version ${p.sentVersion} sent` : "not sent", p.viewCount ? `opened ${plural(p.viewCount, "time")}` : null, p.expiresAt ? `ends ${day(p.expiresAt, timezone)}` : null].filter(Boolean).join(", "), note: p.next, href: p.href, bad: LOST.has(p.status) })),
     ...sales.bookings.map((b): Tidy => ({ key: b.id, icon: CalendarIcon, title: `${b.kind === "recurring" ? "Repeating booking" : "Booking"}, ${when(b.startsAt)}`, says: b.statusWords, detail: `${b.property}, ${usd(b.priceCents)}. ${b.payment}. ${b.agreement}. ${b.schedule}`, note: b.problem, href: b.href, jobId: b.jobId })),
     ...sales.deals.map((d): Tidy => ({

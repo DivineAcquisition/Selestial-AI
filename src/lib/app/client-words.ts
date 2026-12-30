@@ -25,6 +25,8 @@ export const onDay = (at: number, now: number, timezone: string) => {
   const day = dayWord(at, now, timezone);
   return day === "today" || day === "tomorrow" ? day : `on ${day}`;
 };
+/** The start of a phrase inside a sentence: "every 2 weeks on Wednesday" keeps its Wednesday. */
+export const midway = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** "Tomorrow, 1:00 PM", "Wed, 9:00 AM", "Wed, Dec 30, 9:00 AM". */
 export function visitWhen(at: number, now: number, timezone: string): string {

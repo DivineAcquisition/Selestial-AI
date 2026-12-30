@@ -29,7 +29,7 @@ import { Checkbox, Select, SelectionCards } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortDay, usd } from "@/lib/app/agreement-words";
 import { CADENCE_LABELS, clientPath, propertyPath } from "@/lib/app/clients";
-import { countWord, crewSays, dayKey, hoursOf, planPrice, plural, timeOf } from "@/lib/app/client-words";
+import { countWord, crewSays, dayKey, hoursOf, midway, planPrice, plural, timeOf } from "@/lib/app/client-words";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -423,7 +423,7 @@ function PlanForm({ profile, onDone }: { profile: Profile; onDone: () => void })
         const clash = sales?.plans.filter((p) => p.propertyId === form.propertyId && p.status !== "ended") ?? [];
         return clash.length ? (
           <p role="alert" className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] px-4 py-3 text-sm text-strong dark:bg-brand-500/15">
-            This property already has a Sales plan ({clash.map((p) => `${p.service}${p.cadence ? `, ${p.cadence.toLowerCase()}` : ""}`).join("; ")}) that books its own visits. A second plan here books more visits on top of it. Change that plan in Sales instead, unless this is extra work.
+            This property already has a Sales plan ({clash.map((p) => `${p.service}${p.cadence ? `, ${midway(p.cadence)}` : ""}`).join("; ")}) that books its own visits. A second plan here books more visits on top of it. Change that plan in Sales instead, unless this is extra work.
           </p>
         ) : null;
       })()}
