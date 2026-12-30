@@ -68,7 +68,6 @@ const BID = "/app/agents/sales/book/visual?screen=commercial-proposal";
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" }).first();
 const dialog = (page) => page.getByRole("dialog");
 const heading = (page, name) => page.getByRole("heading", { level: 1, name }).waitFor();
-const url = (page) => { const at = new URL(page.url()); return `${decodeURIComponent(at.pathname)}${at.search}`; };
 const goes = (page, wanted, press) => Promise.all([page.waitForURL((at) => `${decodeURIComponent(at.pathname)}${at.search}`.includes(wanted)), press()]);
 const place = (name) => `/properties/${records.places[name]}`;
 
