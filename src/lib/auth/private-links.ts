@@ -1,6 +1,6 @@
 import { isAuthPath } from "./routes";
 
-const PRIVATE_PATH = /^\/(?:[gnp]\/unsubscribe|c|oauth|demo\/confirm(?:ed|ation))(?:\/|$)/;
+const PRIVATE_PATH = /^\/(?:[gnp]\/unsubscribe|c|oauth|demo(?:\/confirm(?:ed|ation)?)?)(?:\/|$)/;
 const PRIVATE_PARAMS = ["claim", "support", "payment_intent_client_secret", "setup_intent_client_secret", "token", "code", "ticket"];
 
 /** Applies even when the requested link sends someone on to another host or to sign-in. */
