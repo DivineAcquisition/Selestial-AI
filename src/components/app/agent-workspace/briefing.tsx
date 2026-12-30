@@ -1,14 +1,11 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { ArrowRight, CalendarIcon, CheckCircle2, FileText, Users } from "@/components/icons";
+import { ArrowRight, CheckCircle2, Users } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago, whenLabel } from "@/lib/app/format";
-import { linkTo } from "@/lib/app/navigation-helpers";
-import { api } from "../../../../convex/_generated/api";
 import { useCompany } from "../company";
 import { useNow } from "../use-now";
 import type { Activity } from "../agent-chat/orb";
@@ -203,73 +200,5 @@ export function Briefing({ data, composer, ask, create, operations }: BriefProps
       {data ? <Decisions entries={data.decisions} operations={operations} /> : <Skeleton className="h-40 rounded-xl" />}
       {data ? <Recent entries={data.recent} operations={operations} /> : <Skeleton className="h-48 rounded-xl" />}
     </div>
-  );
-}
-
-export function RecruiterBrief(props: BriefProps) {
-  const { companyId, role } = useCompany();
-  const now = useNow();
-  const overview = useQuery(api.recruiter.overview, { companyId });
-  const findings = useQuery(api.recruiterFindings.list, now ? { companyId, outcomesSince: now - 7 * 86400000 } : "skip");
-  const waiting = useQuery(api.applications.waitingForReview, { companyId });
-  const requests = useQuery(api.recruiter.staffingRequests, { companyId });
-  if (!overview || !findings || !waiting) return <Briefing {...props} />;
-  const applicants = linkTo("recruiter.applicants")!;
-  const open = (id: string) => applicants + "?open=" + id;
-  const broken = overview.inbox.some((box) => box.status === "expired" || box.status === "error");
-  const queued = new Set(waiting.map((row) => row.applicationId));
-  const other = findings.open.filter((f) => f.status === "needs_attention" && !queued.has(f.applicationId));
-  const ready = findings.open.filter((f) => f.status === "ready");
-  const decisions: Entry[] = [
-    ...(requests ?? [])
-      .filter((row) => row.kind === "urgent_hire")
-      .map((row) => ({ title: row.title, detail: row.what, at: row.dueAt, urgent: true, href: props.operations + "#recruiter-working" })),
-    ...waiting.map((f) => ({
-      title: f.name || "Submitted application",
-      detail: [f.role, "Review application"].filter(Boolean).join(" · "),
-      at: f.at,
-      href: open(f.applicationId),
-    })),
-    ...[...other, ...ready].map((f) => ({
-      title: f.name || f.headline,
-      detail: [f.role, f.next].filter(Boolean).join(" · "),
-      at: f.discoveredAt,
-      href: f.status === "ready" ? props.operations + "#findings-ready" : open(f.applicationId),
-      action: f.status === "ready" ? "Review message" : "Review",
-    })),
-  ];
-  const count = queued.size;
-  const title = count
-    ? (count === 1 ? "One applicant is" : (count === 2 ? "Two" : count) + " applicants are") + " ready for review."
-    : decisions.length
-      ? "Your hiring decisions are ready."
-      : "Who are you hiring next?";
-  const scheduled = findings.open.filter((f) => f.status === "scheduled").length;
-  const summary = scheduled
-    ? scheduled + " follow-up" + (scheduled === 1 ? " is" : "s are") + " scheduled."
-    : count
-      ? "Review the applications and choose who moves forward."
-      : "Prepare a role, review applications or plan interviews.";
-  return (
-    <Briefing
-      {...props}
-      data={{
-        title,
-        summary,
-        decisions,
-        recent: findings.outcomes.map((f) => ({ title: f.headline, detail: f.outcome, href: open(f.applicationId), at: f.updatedAt })),
-        warning: broken
-          ? "A hiring inbox needs attention. New mail may be missing."
-          : !overview.inboxConnected
-            ? "Connect a hiring inbox to see new applications by email."
-            : undefined,
-        fix: linkTo("recruiter.hiring-setup") + "#inbox",
-        shortcuts: [
-          ...(role !== "office" ? [{ label: "Create application", icon: FileText, create: true }] : []),
-          { label: "Review applicants", icon: Users, href: applicants + (count ? "?view=decisions" : "") },
-          { label: "View interviews", icon: CalendarIcon, href: linkTo("recruiter.interviews")! },
-        ],
-      }}
-    />
   );
 }

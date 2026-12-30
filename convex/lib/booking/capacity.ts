@@ -20,7 +20,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { localParts, overlaps, withinWeeklyWindows, type Span, type WeeklyWindow } from "../availability";
+import { coversParts, dayParts, localParts, overlaps, type DayPart, type Span, type WeeklyWindow } from "../availability";
 import { calendarEventsAround, cleanerEvents } from "../dispatch/facts";
 import { dispatchSettings } from "../dispatch/settings";
 import { cleanerJobberSpans, jobberVisitsAround } from "../jobber/busy";
@@ -79,16 +79,24 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
   const busyByCleaner = new Map<string, Span[]>();
   const demand: Demand[] = [];
   const visits: Span[] = [];
-  for (const job of live) {
-    const span = { startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE };
-    // Judged by when the cleaner may still be there (the arrival window included) plus the travel buffer. The visit's
-    // end alone, against `from`, left out a visit that runs until the time asked for (platform review P2-086).
-    if (span.endsAt + buffer <= from) continue;
+  const spanOf = (job: Doc<"jobs">): Span => ({ startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE });
+  // Judged by when the cleaner may still be there (the arrival window included) plus the travel buffer. The visit's
+  // end alone, against `from`, left out a visit that runs until the time asked for (platform review P2-086).
+  const around = live.filter((job) => spanOf(job).endsAt + buffer > from);
+  // Read together, here and for the cleaners below: one after another, a large company's calendar took most of a second, and
+  // the longer choosing a time takes, the more often another customer's choice makes it start again.
+  const crews = await Promise.all(
+    around.map((job) =>
+      ctx.db
+        .query("assignments")
+        .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+        .take(30),
+    ),
+  );
+  for (const [i, job] of around.entries()) {
+    const span = spanOf(job);
     visits.push(span);
-    const assignments = await ctx.db
-      .query("assignments")
-      .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-      .take(30);
+    const assignments = crews[i]!;
     const active = assignments.filter((a) => ACTIVE_ASSIGNMENT.includes(a.status));
     for (const a of active) busyByCleaner.set(a.cleanerId, [...(busyByCleaner.get(a.cleanerId) ?? []), span]);
     const open = Math.max(0, (job.requiredCrew ?? 1) - active.length);
@@ -117,20 +125,28 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
   const jobber = await jobberVisitsAround(ctx, company._id, from, to, limit);
   if (jobber.limited) through = Math.min(through, jobber.visits.at(-1)?.startsAt ?? from);
   const cleaners: CleanerSupply[] = [];
-  for (const cleaner of ready) {
-    const windows = await ctx.db
-      .query("availabilityWindows")
-      .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id))
-      .take(28);
+  const today = localParts(from, tz).day;
+  const said = await Promise.all(
+    ready.map((cleaner) =>
+      Promise.all([
+        ctx.db
+          .query("availabilityWindows")
+          .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id))
+          .take(28),
+        ctx.db
+          .query("timeOff")
+          .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("endsAt", from))
+          .take(50),
+        ctx.db
+          .query("availabilityExceptions")
+          .withIndex("by_company_cleaner_date", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("date", today))
+          .take(60),
+      ]),
+    ),
+  );
+  for (const [i, cleaner] of ready.entries()) {
+    const [windows, timeOff, exceptions] = said[i]!;
     if (!windows.length) continue;
-    const timeOff = await ctx.db
-      .query("timeOff")
-      .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("endsAt", from))
-      .take(50);
-    const exceptions = await ctx.db
-      .query("availabilityExceptions")
-      .withIndex("by_company_cleaner_date", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("date", localParts(from, tz).day))
-      .take(60);
     const off: Span[] = timeOff.filter((row) => row.startsAt < to).map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt }));
     for (const ex of exceptions) {
       if (ex.kind !== "unavailable") continue;
@@ -188,10 +204,13 @@ export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"b
   }
   const postal = normalizePostalCode(need.postalCode);
   let free = 0;
+  // The same for everybody, and slow to work out: once, when the first cleaner who fits is compared with it.
+  let parts: DayPart[] | null | undefined;
   for (const c of supply.cleaners) {
     if (need.skills.some((skill) => !c.skills.includes(skill))) continue;
     if (!c.areas.includes(postal)) continue;
-    if (!withinWeeklyWindows(c.windows, span, supply.timezone)) continue;
+    if (parts === undefined) parts = dayParts(span, supply.timezone);
+    if (!coversParts(c.windows, parts)) continue;
     if (c.off.some((off) => overlaps(off, span))) continue;
     if (c.busy.some((busy) => overlaps(busy, padded))) continue;
     free += 1;
@@ -206,6 +225,14 @@ export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"b
 /** True when times can be held: ready cleaners who fit the visit have said when they work, or the Owner takes bookings without them. */
 export function hasSupply(supply: Supply): boolean {
   return supply.cleaners.length > 0 || supply.openTeam !== undefined;
+}
+
+/**
+ * What hasSupply answers for this visit, from the team alone. No visit or hold is read, so another customer's choice that day
+ * doesn't make the one who asks start again.
+ */
+export async function hasTeam(ctx: QueryCtx, companyId: Id<"companies">, need: Need, openTeam: boolean): Promise<boolean> {
+  return openTeam || canStaff(await readyTeam(ctx, companyId), need);
 }
 
 /** Ready cleaners who have said when they work, with what decides whether they fit a visit at all (canStaff). No calendar is read. */

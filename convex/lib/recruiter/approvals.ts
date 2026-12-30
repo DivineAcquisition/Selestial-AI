@@ -3,7 +3,6 @@
  * what was proposed": every check runs again at that moment, against the record as it is then, and the
  * answer says whether the action was carried out and why not if it was not.
  */
-import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { CarriedOut } from "../dispatch/workflow";
@@ -12,7 +11,7 @@ import { afterDeclineDecision } from "./decisions";
 import { afterInterviewInviteDecision, afterInterviewInviteExpiry } from "./interviews";
 import { afterInvitationDecision, afterInvitationExpiry, sendFollowUp } from "./invitations";
 import { sendClarification } from "./match/clarify";
-import { routeOf } from "./match/route";
+import { lookSoon, routeOf } from "./match/route";
 import { afterOfferDecision, afterOfferExpiry } from "./offers";
 import { sendInformationRequest } from "./screening";
 import { sendUrgentOutreach } from "./urgent";
@@ -34,7 +33,7 @@ async function afterClarificationApproval(ctx: MutationCtx, applicationId: Id<"a
   const route = await routeOf(ctx, applicationId);
   if (sent.ok && route?.state === "needs_information") {
     await ctx.db.patch(route._id, { clarifiedAt: Date.now(), code: undefined, who: "applicant" });
-    await ctx.scheduler.runAfter(0, internal.hiringPath.check, { applicationId });
+    await lookSoon(ctx, applicationId);
   }
   return sent;
 }

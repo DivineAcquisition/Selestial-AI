@@ -38,16 +38,16 @@ describe("agent availability and plan inclusions", () => {
     expect([...BONUS_AGENTS]).toEqual(EARLY_BONUS_AGENTS.filter((id) => agentReleased(id) && !AGENT_CATALOG[id].plans.includes(onSale)));
   });
 
-  it("gives every agent a page whose plan line comes from the catalog, never from page copy", () => {
+  it("gives every agent a page whose plan line comes from the plans on sale, never from page copy", () => {
     expect([...AGENT_PAGE_IDS].sort()).toEqual([...CATALOG_AGENTS].sort());
     for (const id of AGENT_PAGE_IDS) {
       const page = AGENT_PAGES[id];
       expect(page.status, id).toBe(agentReleased(id) ? "live" : "coming_soon");
-      expect(page.plan, id).toBe(planLine(id));
+      expect(page, id).not.toHaveProperty("plan");
       expect(page.scene.work.length, id).toBeGreaterThan(0);
       expect(page.capabilities.length, id).toBeGreaterThanOrEqual(3);
       for (const handoff of page.handoffs) expect(AGENT_PAGE_IDS, `${id} → ${handoff.agent}`).toContain(handoff.agent);
-      if (page.status === "coming_soon") expect(page.plan, id).toMatch(/Not released yet/);
+      expect(/Not released yet/.test(planLine(id)), id).toBe(page.status === "coming_soon");
     }
   });
 

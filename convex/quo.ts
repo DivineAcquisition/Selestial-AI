@@ -29,7 +29,7 @@ import { seal, unseal } from "./lib/recruiter/secrets";
 import { createWebhook, deleteWebhook, listNumbers, registration as readRegistration, sendMessage, updateWebhook, type QuoFailure, type QuoNumber, QUO_EVENTS } from "./lib/quo/api";
 import { QUO_CALL_EVENTS } from "./lib/quality/comms/quoBridge";
 import { readinessOf } from "./lib/quo/readiness";
-import { ensureConversation, quoConnectionOf } from "./lib/quo/route";
+import { pinToOwnNumber, quoConnectionOf } from "./lib/quo/route";
 import { QUO_AGENTS, QUO_STATUSES, type QuoProblem, type QuoStatus } from "./lib/quo/schema";
 import { applyQuoEvent } from "./lib/quo/events";
 
@@ -216,7 +216,7 @@ export const selectNumbers = ownerMutation({
     }
     await save(ctx, c, { selected: selected as QuoNumber[] });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quo.numbers_selected", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { count: ids.length } });
-    if (ids.length > 0) await ctx.scheduler.runAfter(0, internal.quo.syncWebhook, { connectionId: c._id });
+    if (ids.length > 0) await matchWebhook(ctx, c._id);
     return null;
   },
 });
@@ -242,30 +242,11 @@ export const setUseForNew = ownerMutation({
     const c = await quoConnectionOf(ctx, ctx.companyId);
     if (!c || c.status === "disconnected") throw userError("Connect Quo first.");
     if (args.use && c.selected.length === 0) throw userError("Choose at least one Quo number first.");
-    let pinned = 0;
+    const pinned = args.use ? await pinToOwnNumber(ctx, ctx.companyId) : 0;
+    // One connection carries new conversations at a time.
     if (args.use) {
-      const profile = await ctx.db
-        .query("complianceProfiles")
-        .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
-        .first();
-      const own = profile?.messaging.smsNumber;
-      if (own) {
-        const sent = await ctx.db
-          .query("messages")
-          .withIndex("by_company_queued", (q) => q.eq("companyId", ctx.companyId))
-          .order("desc")
-          .take(5000);
-        for (const message of sent) {
-          if ((message.channel ?? "sms") !== "sms" || !message.to || message.provider === "quo" || message.provider === "highlevel") continue;
-          const before = await ctx.db
-            .query("smsConversations")
-            .withIndex("by_company_address", (q) => q.eq("companyId", ctx.companyId).eq("address", message.to!))
-            .first();
-          if (before) continue;
-          await ensureConversation(ctx, ctx.companyId, message.to, { provider: "native", sender: own });
-          pinned += 1;
-        }
-      }
+      const highlevel = (await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(10)).find((row) => row.setup.newTexts);
+      if (highlevel) await ctx.db.patch(highlevel._id, { setup: { ...highlevel.setup, newTexts: undefined } });
     }
     await save(ctx, c, { useForNew: args.use });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quo.default_changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { use: args.use, pinned } });
@@ -401,6 +382,32 @@ export const recordProblem = internalMutation({
     const recentOutages = c.errors.filter((row) => row.at > Date.now() - 10 * 60_000 && /didn't answer|problem on its side/.test(row.words)).length;
     const keep = kind === "outage" && recentOutages < 2 ? c.problem : kind && kind !== "rate_limited" ? { kind, words: args.failure.words, at: Date.now() } : c.problem;
     await save(ctx, c, { problem: keep, errors: withError(c, args.failure.words) });
+    return null;
+  },
+});
+
+/** Has Quo's webhook match the numbers chosen. It is written down as due until Quo was asked, so a job that is lost is found (convex/stuckWork.ts). */
+export async function matchWebhook(ctx: MutationCtx, connectionId: Id<"quoConnections">): Promise<void> {
+  const due = Date.now();
+  await ctx.db.patch(connectionId, { webhookDue: due });
+  await ctx.scheduler.runAfter(0, internal.quo.askWebhook, { connectionId, due });
+}
+
+export const askWebhook = internalAction({
+  args: { connectionId: v.id("quoConnections"), due: v.number() },
+  handler: async (ctx, args): Promise<null> => {
+    await ctx.runAction(internal.quo.syncWebhook, { connectionId: args.connectionId });
+    await ctx.runMutation(internal.quo.webhookAsked, args);
+    return null;
+  },
+});
+
+/** Quo was asked, and what it answered is on the connection. A choice made since is still due. */
+export const webhookAsked = internalMutation({
+  args: { connectionId: v.id("quoConnections"), due: v.number() },
+  handler: async (ctx, args): Promise<null> => {
+    const c = await ctx.db.get(args.connectionId);
+    if (c?.webhookDue === args.due) await ctx.db.patch(c._id, { webhookDue: undefined });
     return null;
   },
 });

@@ -12,7 +12,7 @@
  *   - the drift check refuses a push that would remove a plan or feature, change a live price, or send sandbox
  *     test values with a live key. Changing a price is a new plan id or a new version, never an edit in place.
  */
-import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, AUTUMN_FEATURES, CREDIT_PACKS, EARLY_OFFER, FOUNDING_PARTNER, PLAN_FEATURES, PLANS, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, AUTUMN_FEATURES, CREDIT_PACKS, EARLY_OFFER, earlyCentsOf, FOUNDING_PARTNER, PLAN_FEATURES, PLANS, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
 
 /**
  * Bump when the planned catalog changes. Recorded in docs/billing/08-audit-2026-12.md with what changed.
@@ -39,8 +39,12 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, AUTUMN_FEA
  * 2026-12-28.1: the Owner's decision of December 28, 2026 puts "feature_advanced_workflows" on "operate" (and so on its
  *   early-user and Founding Partner variants). No price, allowance or other plan changes.
  *   Made in live Autumn the same day (docs/billing/09-catalog-process.md).
+ * 2026-12-30.1: the Owner's decision of December 30, 2026: "recruiter" $69 (was $49). Its 500 credits and the $39
+ *   introductory month don't change. The early-user price of Operate is $249 for new companies, as a new plan,
+ *   "operate_early_249"; "operate_early" stays at $199 for the companies already on it. Both made in live Autumn the
+ *   same day (docs/billing/09-catalog-process.md).
  */
-export const CATALOG_VERSION = "2026-12-28.1";
+export const CATALOG_VERSION = "2026-12-30.1";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };
@@ -103,9 +107,11 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
     // Operate and Expand is an upgrade or a scheduled downgrade of one subscription, never a second one.
     subscription("essentials", essentialsCredits),
     subscription("operate", operateCredits),
-    // The early-user price of Operate ($199): same group, credits, agents and features as Operate, plus the
+    // The early-user price of Operate ($249): same group, credits, agents and features as Operate, plus the
     // early-user bonus agent (catalog.ts EARLY_BONUS_AGENTS), which the live version already lists.
     subscription("operate", operateCredits, { id: AUTUMN.earlyPlan, name: "Operate (early-user)", monthlyCents: EARLY_OFFER.monthlyCents, extraAgents: ["quality"] }),
+    // The early-user price sold before December 30, 2026 ($199). Never sold again; companies on it keep it for their 12 months.
+    subscription("operate", operateCredits, { id: AUTUMN.earlyPlan199, name: "Operate (early-user)", monthlyCents: earlyCentsOf(AUTUMN.earlyPlan199), extraAgents: ["quality"] }),
     subscription("expand", expandCredits),
     // No price: nothing can be billed on it. Operate's items and Operate's credits, exactly (FOUNDING_PARTNER).
     subscription(FOUNDING_PARTNER.plan, operateCredits, { id: AUTUMN.foundingPartnerPlan, name: "Operate (Founding Partner)", monthlyCents: null }),

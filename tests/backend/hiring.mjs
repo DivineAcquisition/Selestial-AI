@@ -7,20 +7,29 @@
  *
  *   node tests/backend/hiring.mjs [flow,races,load] [--minutes 2] [--applications 5000] [--report FILE] [--keep]
  *   node tests/backend/hiring.mjs tidy
+ *   node tests/backend/hiring.mjs flow,races --local
  *
  * CONVEX_DEV_URL and CONVEX_DEV_DEPLOY_KEY are the sandbox's, and are read from the environment only. A production key or
  * address is refused before anything is asked (scripts/sandbox-data/load.mjs destination), and convex/hiringLoad.ts refuses
  * again on the backend: on anything that isn't the sandbox, and while email, texts, live AI or any outside host is on.
+ *
+ * `--local`: a throwaway backend on this machine instead, with no account and no cloud key. Real transactions, conflicts and
+ * scheduler, on one machine: its times are a worst case. docs/recruiter/16-screening-reference-and-proof.md says how to start it.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 
-import { ConvexHttpClient } from "convex/browser";
+import { ConvexClient, ConvexHttpClient } from "convex/browser";
 
-import { momentary, steady } from "../../convex/agents/runtime/steady.ts";
+import { steady } from "../../convex/agents/runtime/steady.ts";
 import { destination } from "../../scripts/sandbox-data/load.mjs";
 
-const to = destination(process.env);
+/** A throwaway backend on this machine (`npx convex dev`, no account), by the settings file it keeps in this folder. */
+function local() {
+  const kept = JSON.parse(readFileSync(new URL("../../.convex/local/default/config.json", import.meta.url), "utf8"));
+  return { url: `http://127.0.0.1:${Number(kept.ports.cloud)}`, key: kept.adminKey, name: "local" };
+}
+const to = process.argv.includes("--local") ? local() : destination(process.env);
 if (to.refused) throw new Error(to.refused);
 if (to.name === "stoic-gazelle-731") throw new Error("That is the live backend.");
 const argv = process.argv.slice(2);
@@ -55,6 +64,14 @@ const as = (who) => ({ query: (name, args) => who.query(name, args), mutation: (
 const inside = as(operator);
 /** A visitor with a private link, or none: nobody is signed in. */
 const visitor = () => as(new ConvexHttpClient(to.url, { logger: false }));
+/**
+ * What someone presses on their own page (the offer, the agreement, their onboarding), over the live connection that page
+ * holds. A plain call is given a moment's collision as an error; what the page does with one is the page's to prove.
+ */
+async function press(name, args) {
+  const page = new ConvexClient(to.url, { logger: false });
+  try { return await page.mutation(name, args); } finally { await page.close(); }
+}
 /** Waits for what the scheduler does next. */
 async function until(what, ask, done, seconds = 60) {
   const from = Date.now();
@@ -129,7 +146,7 @@ async function opened(c, key, answers = {}) {
   const { token, applicationId } = await steady(() => inside.mutation("hiringLoad:begin", { companyId: c.companyId, handle: c.handle, slug: c.slug, name, email, visitor: `${RUN}-${key}` }), [250, 700, 1_500, 2_000]);
   return { key, name, email, token, applicationId, phone: phoneOf(n), answers: { ...FITS, fullName: name, email, phone: phoneOf(n), ...answers } };
 }
-const send = (person) => visitor().mutation("applicantPages:submit", { token: person.token, answers: person.answers, attested: true });
+const send = (person) => press("applicantPages:submit", { token: person.token, answers: person.answers, attested: true });
 
 async function all(c, table) {
   const rows = [];
@@ -142,19 +159,19 @@ async function all(c, table) {
 }
 const routeOf = async (c, applicationId) => (await c.owner.query("applications:get", { companyId: c.companyId, applicationId })).route ?? null;
 const offerTo = async (c, person, seconds = 60) => (await until(`an offer to ${person.key}`, () => inside.query("hiringLoad:mail", { companyId: c.companyId, applicationId: person.applicationId, purpose: "hiring-offer" }), Boolean, seconds)).got.token;
-const accept = async (token) => (await visitor().mutation("applicantPages:acceptOffer", { token, onboardingEmailConsent: true })).onboardingUrl.split("/c/portal/")[1];
+const accept = async (token) => (await press("applicantPages:acceptOffer", { token, onboardingEmailConsent: true })).onboardingUrl.split("/c/portal/")[1];
 const onboardingOf = (token) => visitor().query("cleanerOnboarding:view", { token, asOf: Date.now() });
 const signOwn = async (person, token) => {
   const { got } = await until(`${person.key}'s agreement`, () => onboardingOf(token), (page) => Boolean(page?.agreement?.hash));
-  return visitor().mutation("cleanerOnboarding:signAgreement", { token, typedName: person.name, hash: got.agreement.hash, agreed: true });
+  return press("cleanerOnboarding:signAgreement", { token, typedName: person.name, hash: got.agreement.hash, agreed: true });
 };
 /** The new cleaner's own steps, everything the company asks for before work. */
 async function onboard(c, person, token) {
-  await visitor().mutation("cleanerOnboarding:sendPhoneCode", { token, phone: person.phone });
+  await press("cleanerOnboarding:sendPhoneCode", { token, phone: person.phone });
   const { got } = await until("the texted code", () => inside.query("hiringLoad:textedCode", { companyId: c.companyId, phone: `+1${person.phone}` }), Boolean);
-  await visitor().mutation("cleanerOnboarding:verifyPhone", { token, code: got.code });
-  await visitor().mutation("portal:setAvailability", { token, windows: [{ weekday: 6, startMinute: 540, endMinute: 960 }, { weekday: 0, startMinute: 540, endMinute: 960 }] });
-  for (const guide of (await onboardingOf(token)).guides) await visitor().mutation("cleanerOnboarding:acknowledgeGuide", { token, key: guide.key, hash: guide.hash, agreed: true });
+  await press("cleanerOnboarding:verifyPhone", { token, code: got.code });
+  await press("portal:setAvailability", { token, windows: [{ weekday: 6, startMinute: 540, endMinute: 960 }, { weekday: 0, startMinute: 540, endMinute: 960 }] });
+  for (const guide of (await onboardingOf(token)).guides) await press("cleanerOnboarding:acknowledgeGuide", { token, key: guide.key, hash: guide.hash, agreed: true });
 }
 const tally = (rows, of) => rows.reduce((sum, row) => ({ ...sum, [of(row)]: (sum[of(row)] ?? 0) + 1 }), {});
 const settled = (results) => ({ done: results.filter((row) => row.status === "fulfilled").map((row) => row.value), words: results.filter((row) => row.status === "rejected" && row.reason?.data?.message).map((row) => row.reason.data.message), faults: results.filter((row) => row.status === "rejected" && !row.reason?.data?.message).map((row) => wordsOf(row.reason)) });
@@ -210,8 +227,8 @@ async function flow() {
   const cleanerId = (await all(e, "onboardingHandoffs")).find((row) => row.applicationId === held.applicationId).cleanerId;
   const request = await e.manager.mutation("personnel:request", { companyId: e.companyId, cleanerId, kind: "suspend", reason: "Load run" });
   await e.owner.mutation("personnel:decide", { companyId: e.companyId, requestId: request.requestId ?? request, decision: "approved" });
-  const leftSigns = await visitor().mutation("cleanerOnboarding:signAgreement", { token: pages[0], typedName: left.name, hash: heldPage.agreement.hash, agreed: true }).then(() => "signed", (error) => wordsOf(error));
-  await visitor().mutation("cleanerOnboarding:signAgreement", { token: pages[1], typedName: held.name, hash: heldPage.agreement.hash, agreed: true }).catch(() => undefined);
+  const leftSigns = await press("cleanerOnboarding:signAgreement", { token: pages[0], typedName: left.name, hash: heldPage.agreement.hash, agreed: true }).then(() => "signed", (error) => wordsOf(error));
+  await press("cleanerOnboarding:signAgreement", { token: pages[1], typedName: held.name, hash: heldPage.agreement.hash, agreed: true }).catch(() => undefined);
   await wait(2_000);
   const [papers, signers, ended] = [await all(e, "agreements"), await all(e, "agreementSigningLinks"), await all(e, "onboardingHandoffs")];
   check("someone who withdrew has their agreement withdrawn and can't sign it", leftSigns !== "signed" && papers.some((row) => row.workflow === "withdrawn") && ended.some((row) => row.applicationId === left.applicationId && row.status === "cancelled"), { leftSigns, papers: papers.map((row) => row.workflow), ended: ended.map((row) => row.status) });
@@ -234,7 +251,7 @@ async function flow() {
   const { token } = (await until("a question to be sent", () => inside.query("hiringLoad:mail", { companyId: d.companyId, applicationId: blank.applicationId, purpose: "clarify" }), Boolean)).got;
   const waiting = await routeOf(d, blank.applicationId);
   check("someone who left an answer out is asked for it, and offered nothing yet", waiting.state === "needs_information" && (await all(d, "hiringOffers")).length === 0, waiting);
-  await visitor().mutation("applicantPages:answerClarify", { token, answers: { jobsPerWeek: 4 } });
+  await press("applicantPages:answerClarify", { token, answers: { jobsPerWeek: 4 } });
   const answered = (await until("the offer once they answer", () => routeOf(d, blank.applicationId), (route) => route?.state === "awaiting_acceptance")).got;
   check("and offered the work once they answer", answered.state === "awaiting_acceptance", answered);
   return c;
@@ -277,13 +294,13 @@ async function races() {
   // The same agreement signed twenty times at once.
   const portal = took.done[0];
   const { got: page } = await until("their agreement", () => onboardingOf(portal), (view) => Boolean(view?.agreement?.hash));
-  const signs = settled(await Promise.allSettled(Array.from({ length: 20 }, () => visitor().mutation("cleanerOnboarding:signAgreement", { token: portal, typedName: lucky.name, hash: page.agreement.hash, agreed: true }))));
+  const signs = settled(await Promise.allSettled(Array.from({ length: 20 }, () => press("cleanerOnboarding:signAgreement", { token: portal, typedName: lucky.name, hash: page.agreement.hash, agreed: true }))));
   const [agreements, links] = [await all(c, "agreements"), await all(c, "agreementSigningLinks")];
-  // Twenty presses of one button on one page meet on that page's own record: some are turned away with nothing kept, and
-  // the page shows it signed. Any other error is a fault.
-  const after = await visitor().mutation("cleanerOnboarding:signAgreement", { token: portal, typedName: lucky.name, hash: page.agreement.hash, agreed: true });
+  // Twenty presses of one button meet on one record. The page's connection asks again for the ones turned away, so every
+  // press is answered and nobody is shown an error.
+  const after = await press("cleanerOnboarding:signAgreement", { token: portal, typedName: lucky.name, hash: page.agreement.hash, agreed: true });
   report.timings.signedAtOnce = { answered: signs.done.length, turnedAway: signs.faults.length };
-  check("the same signature twenty times at once is one signature each, on one agreement", agreements.length === 1 && agreements[0].workflow === "signed" && links.length === 2 && links.every((row) => row.signedAt) && signs.faults.every((words) => momentary(words)) && after.complete === true, { agreements, links, done: signs.done.length, words: tally(signs.words, (row) => row), faults: signs.faults.slice(0, 3) });
+  check("the same signature twenty times at once is one signature each, on one agreement", agreements.length === 1 && agreements[0].workflow === "signed" && links.length === 2 && links.every((row) => row.signedAt) && signs.faults.length === 0 && signs.done.length === 20 && after.complete === true, { agreements, links, done: signs.done.length, words: tally(signs.words, (row) => row), faults: signs.faults.slice(0, 3), after });
 
   // One form, sent in fifty times at once.
   const eager = await opened(c, "eager");
@@ -379,6 +396,7 @@ async function load() {
   const joined = [];
   const seen = [];
   let serial = 0;
+  let inLine = 0;
   for (const people of [10, 50, 100]) {
     const kept = (samples[people] = []);
     const end = performance.now() + MINUTES * 60_000;
@@ -413,7 +431,14 @@ async function load() {
           case 8: {
             const next = offered.shift();
             if (next) {
-              const token = await time("find the offer in their email", () => offerTo(c, next));
+              // Once every opening is given there is nothing to wait for: they are told they are in line.
+              if ((await routeOf(c, next.applicationId))?.state === "capacity") { inLine += 1; break; }
+              const token = await time("find the offer in their email", () => offerTo(c, next).catch(async (error) => {
+                const place = await routeOf(c, next.applicationId);
+                if (place?.state === "capacity") { inLine += 1; return null; }
+                throw new Error(`${error.message} They are at ${place?.state}.`);
+              }));
+              if (token === null) break;
               const portal = token && (await time("accept an offer", () => accept(token)));
               const done = portal && (await time("sign the agreement", () => signOwn(next, portal)));
               if (done?.complete) joined.push(next);
@@ -446,7 +471,7 @@ async function load() {
     applications: EARLIER, minutesEach: MINUTES,
     people: Object.fromEntries(Object.entries(samples).map(([people, rows]) => [people, summary(rows)])),
     sentUntilInTheList: { count: visible.length, p50: at(visible, 0.5), p95: at(visible, 0.95), p99: at(visible, 0.99), max: Math.round(visible.at(-1) ?? 0) },
-    refusals: tally(refusals, (row) => row), failures: failures.length,
+    refusals: tally(refusals, (row) => row), failures: failures.length, toldTheyAreInLine: inLine,
   };
   console.log(JSON.stringify(report.load, null, 1));
   check("nothing broke", failures.length === 0, { count: failures.length, kinds: tally(failures.map((row) => row.slice(0, 160)), (row) => row) });

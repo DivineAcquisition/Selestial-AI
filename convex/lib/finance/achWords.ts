@@ -1,5 +1,5 @@
 /** Company-funded ACH, in words: every code the setup, a run or a transfer can stop on, and the next safe thing to do. */
-import { BANK_WORDS, bankIsStopped, bounceWords, PAYEE_WORDS } from "./connectWords";
+import { BANK_WORDS, bankIsStopped, bounceWords, OWN_WORDS, PAYEE_WORDS } from "./connectWords";
 import type { ConfigProblem } from "./stripeAch";
 
 export type Words = { words: string; next: string };
@@ -79,6 +79,9 @@ export const STOP_WORDS: Record<string, Words> = {
   charge_refused: { words: "Stripe didn't accept the charge to your bank.", next: "Check your bank under Set up bank transfers, then review the run again." },
   never_charged: { words: "Stripe has no record of the charge to your bank.", next: "Review the run again." },
   payout_refused: { words: "Stripe didn't accept paying them.", next: "They check their payout account, then you review their pay again." },
+  own_short: { words: "Your Stripe balance didn't cover the whole run, so nobody was paid.", next: "Add money in Stripe, then review the run again." },
+  own_ran_out: { words: "Your Stripe balance ran out before them.", next: "Add money in Stripe, then review their pay again." },
+  ...OWN_WORDS,
   ...BANK_WORDS,
   ...PAYEE_WORDS,
   ...Object.fromEntries(Object.entries(CONTRACTOR_WORDS)),

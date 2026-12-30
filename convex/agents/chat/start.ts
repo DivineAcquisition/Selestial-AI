@@ -38,9 +38,9 @@ export async function availability(ctx: QueryCtx | MutationCtx, access: Access, 
   if (!runtimeOffered(agent)) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't available to chat with yet.` };
   const verdict = agentVerdict(access.company, agent);
   if (!verdict.ok && agent !== "prospector") return { ok: false, why: verdict.message, fix: "plan" };
-  if (!(await runtimeEnabled(ctx, access.companyId, agent, true))) return { ok: false, why: `${AGENT_PROFILES[agent].name} is switched off. The Owner switches it back on in Settings → Agents.`, fix: "settings" };
+  if (!(await runtimeEnabled(ctx, access.companyId, agent, true))) return { ok: false, why: `${AGENT_PROFILES[agent].name} is switched off. The Owner can ask Selestial AI in Company Chat to turn it back on, or do it in Settings → Agents.`, fix: "settings" };
   const stop = await stopReason(ctx, access.company, agent, true);
-  if (stop) return { ok: false, why: stop };
+  if (stop) return { ok: false, why: access.company.pausedAgents.includes(agent) ? `${AGENT_PROFILES[agent].name} is paused. The Owner can ask Selestial AI in Company Chat to turn it back on, or do it in Settings → Agents.` : stop };
   return { ok: true };
 }
 

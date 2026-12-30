@@ -73,7 +73,7 @@ describe("what a set cost and earned", () => {
     expect(oakRow.revenueLabel).not.toBe("MEASURED");
     // Made up of drafts: no rate is ever ready to publish on assumed costs.
     expect(data.rates.every((row) => !row.releasable && row.blockers.length > 0)).toBe(true);
-    expect(data.rates.find((row) => row.format === "narrated")!.limitedBy).toBe("Operate, early-user price");
+    expect(data.rates.find((row) => row.format === "narrated")!.limitedBy).toBe("Operate, early-user price before December 30, 2026");
   });
 
   it("follows one approval to its holds, pieces, files, charge and cost", async () => {

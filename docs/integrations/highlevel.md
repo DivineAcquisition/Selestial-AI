@@ -18,7 +18,7 @@ Status: **phases 2 and 3 built (shared connection, reading, setup page), mocked 
 | Records in the first release | **The Owner picks in setup**: texts, emails and call transcripts with their contacts (always), plus opportunities and appointments (optional). |
 | Agents | **All of them**: Sales, Dispatch, Customer Care, Quality, Retention, Recruiter. The Owner can switch each off. Recruiter only ever receives applicant and hiring communications. |
 | History | **30 days, context only.** Imported history informs agents; it never creates tasks, cases or messages. |
-| Contacts that match nobody | **Held for review.** The Owner links, creates or dismisses; the choice is remembered for that HighLevel contact. |
+| Contacts that match nobody | **A text goes to Sales as a new inquiry** (December 30, 2026; until then held for review). Everything else, and a contact matching several records, is held for review: the Owner links or dismisses, and the choice is remembered for that HighLevel contact. |
 | A message sent from HighLevel (person or workflow) | **Agents pause in that conversation until handed back**, and anything queued there is cancelled. Same rule as Quo today (`convex/lib/quo/events.ts`). |
 | HighLevel workflows | **Trust the permission levels.** Selestial cannot see or pause HighLevel workflows; the Owner turns off overlapping ones. Setup says so plainly. |
 | Writes to HighLevel | **Send texts and emails; add notes and tags to contacts; update opportunities; update appointments.** Each is an action in the permission catalog, governed by its level. |
@@ -101,13 +101,27 @@ From HighLevel's OpenAPI specs (github.com/GoHighLevel/highlevel-api-docs) and l
 - **Who sent a message:** `source` is one of workflow, bulk_actions, campaign, api or app; `userId` is set when a
   person sent it. Workflow, bulk and campaign sends count as automation, a named user or `app` as a person, and
   anything else as unknown.
-- **Webhooks:** Ed25519 `X-GHL-Signature`. Up to 12 retries. Duplicate deliveries are recognised by `webhookId`
+- **Webhooks:** Ed25519 `X-GHL-Signature`, by the key named in `X-GHL-Signature-Kid`. HighLevel changed its key on
+  December 21, 2026; Selestial holds the new one and asks HighLevel for any later one by its id (`keyById`). Up to 12 retries. Duplicate deliveries are recognised by `webhookId`
   (`highlevelDeliveries`) and duplicate messages by message id.
 - **Rate limits:** 100 requests per 10 seconds and 200,000 per day, per location. A 429 has no Retry-After; Selestial
   waits 10 seconds, or stops for the day when the daily allowance is spent.
 - **Scopes the app now asks for:** `conversations.readonly`, `conversations/message.readonly`,
   `conversations/message.write`, `contacts.readonly`, `contacts.write`, `locations.readonly`, `opportunities.readonly`,
   `opportunities.write`, `calendars.readonly`, `calendars/events.readonly`, `calendars/events.write`.
+- **An install may be granted less.** HighLevel answers 401 both when access has ended and when an install lacks one
+  scope ("The token is not authorized for this scope."). Only the first asks for a reconnect (`not_permitted` in
+  `lib/highlevel/client.ts`). Without `locations.readonly` the sub-account's name isn't shown, and its number is learned
+  from the first text or call that comes in; agents work all the same. The production app's install link left that
+  scope out in December 2026, and every install was wrongly ended at its first check (`convex/highlevelGrant.test.ts`).
+- **"Check again" after a reconnect is asked for** tries the authorization Selestial still holds; HighLevel's answer
+  decides. It isn't offered once the tokens are gone (the app was removed).
+- **Where fields are:** the messages API puts a call's outcome in `meta.call` and an email's from, to and subject in
+  `meta.email`; webhooks have them at the top. An email webhook has no message id, so emails are read by the ten-minute sync.
+- **First live connection:** December 30, 2026. Messages, calls, transcriptions, contacts, notices and the 30-day history
+  were read on a real sub-account. No agent reply has been seen going out through it yet.
+- **A contact waiting for review is matched again on each new message**, so a client added or imported after the contact
+  was first seen is recognised the next time they write.
 - **Unconfirmed:**
   - whether HighLevel has stopped sending the retired RSA `X-WH-Signature`;
   - which scope enables appointment webhooks;
@@ -178,7 +192,9 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
 - **Inbound** (`lib/highlevel/ingest.ts` → `convex/inbound.ts`).
   - A matched contact's text goes through the same router as Telnyx and Quo texts.
   - Only the agents the Owner allowed take it: Sales, Care and Retention are skipped if not allowed, and Dispatch doesn't read a cleaner's text. Their share becomes a task for a person.
-  - History and contacts held for review are never routed. A person's decision releases held texts from the last 24 hours to the agents; older ones stay as context.
+  - **A text from a contact on no record** (`offerToSales` in `convex/highlevelContacts.ts`): HighLevel is asked for their other numbers first. If none is on record, it is Sales' new inquiry and the contact becomes that lead. It waits for a person instead when Sales may not use HighLevel or isn't on the plan, when "treat a first text from an unknown number as an inquiry" is off in Sales' Playbook, when someone texted or spoke with them from HighLevel in the last 30 days, and while the 30-day history is being read. STOP, HELP and START never start one.
+  - A contact known to be a client who texts from a number their record doesn't have: a task for a person that names them, never a new inquiry.
+  - History and other contacts held for review are never routed. A person's decision releases held texts from the last 24 hours to the agents; older ones stay as context.
   - STOP, HELP and START are recorded (suppression, consent). Selestial sends no keyword reply through HighLevel: HighLevel's phone system answers keywords itself (to confirm on the live account).
   - Selestial's own number registration doesn't apply to these texts. As with Quo, registration is the company's own, with HighLevel.
 - **Ownership** (the Owner's choice: pause on people only).
@@ -199,6 +215,28 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
   - Release after review.
 
 Emails, calls, notices and the weekly summary are built (next sections).
+
+## Texting new people through HighLevel, and the Inbox
+
+The Owner's decision, December 30, 2026: a company with no Selestial number texts from the Quo or HighLevel account it
+connected, and sees everything said there in Selestial's Inbox.
+
+- **Which provider carries a new conversation** (`newTextRoute` in `lib/quo/route.ts`): the connection the Owner chose for
+  new conversations (Quo's "use for new", or HighLevel's `setup.newTexts`); then the company's own approved Selestial
+  number; then, with none that can text, a ready Quo connection, then HighLevel. Conversations that exist keep their
+  number. A registration the carriers rejected or suspended is never worked around this way.
+- **Which number**: the sub-account's numbers that can text are read with the pipelines and calendars
+  (`GET /phone-system/numbers/location/{id}`, scope `phonenumbers.read`). The Owner picks one, or the main one is used and
+  named as `fromNumber`. Without that list, HighLevel's own default number is used.
+- **Someone HighLevel doesn't have**: found by number (`/contacts/search/duplicate`), otherwise added (`/contacts/upsert`,
+  scope `contacts.write`), only as a text is about to go to them. An existing contact's name is never changed.
+- **Permission for agents**: consent on record (or, for Care and Sales, the client having texted in the last 14 days:
+  `answersTheirText` in `lib/messaging/policy.ts`, which covers the answer only and records nothing), STOP, quiet hours, the Owner's agent choices and approval
+  levels. A person on the team may also answer someone on no record, only in a conversation that already exists in Quo or
+  HighLevel (`personsOwnReply` in `lib/messaging/policy.ts`), and never after STOP.
+- **The Inbox** shows the conversation as HighLevel has it: texts the team or a workflow sent there, calls, voicemails, the
+  30 days before it was turned on, and texts no agent takes (`relayText`), which open in Needs review. They are read from
+  `highlevelMessages`, so nothing is kept twice and Selestial's own sends show once.
 
 ## Emails through HighLevel: what was built
 

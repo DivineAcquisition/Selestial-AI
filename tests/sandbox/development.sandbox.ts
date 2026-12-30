@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,20 +7,15 @@ import type { Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
-import { anyone, book, busy, connectSquare, each, hire, host, intent, owner, publish, read, ready, rules, RUN, saveCard, shop, siteSecret, spread, square, stripe, tool, until, URL_, words, work, type Booking, type Shop } from "./development";
+import { anyone, append, book, busy, connectSquare, each, hire, host, intent, owner, publish, read, ready, rules, RUN, saveCard, shop, siteSecret, spread, square, stripe, until, URL_, words, work, type Booking, type Shop } from "./development";
 import { details, enterZip, forward, range } from "../booking/journey";
+import { signForTests } from "../../convex/lib/finance/stripe";
 import { HOLD, ON_FILE, QUARTER } from "../protectionHarness";
 import { takesCards, type TestAccount } from "./provider";
 
 const STATE = process.env.HOLDS_STATE ?? path.join(tmpdir(), `holds-${RUN}.json`);
 export const save = (more: object) => writeFileSync(STATE, JSON.stringify({ ...load(), ...more }, null, 1));
 export const load = (): Record<string, never> & { stripe?: Shop; account?: string } => { try { return JSON.parse(readFileSync(STATE, "utf8")); } catch { return {}; } };
-export async function append(table: string, rows: object[]) {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "holds-")), `${table}.jsonl`);
-  writeFileSync(file, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
-  await tool(["import", "--table", table, "--append", file, "--yes"]);
-}
-
 describe.runIf(ready)("the development deployment", () => {
   it("setup: a company that takes cards through Stripe's test mode and holds what is left", async () => {
     const cleaners = Number(process.env.HOLDS_CLEANERS ?? 5);
@@ -238,6 +233,138 @@ describe.runIf(ready)("the development deployment", () => {
     await owner().mutation(api.jobs.cancel, { companyId: c.companyId, jobId: b.jobId, reason: "The customer called it off." });
     await b.hold((h) => h.state === "released");
     expect(await books(c, account, b)).toMatchObject({ paid: 7500, reserved: 0, taken: 0 });
+  });
+
+  /** A booking whose $225 was held and collected, with the payment that collected it. */
+  async function collected(c: Shop, account: string, name: string) {
+    const b = await book(c, account, name);
+    const held = await b.hold((h) => h.state === "authorized");
+    await work(c, b, 0);
+    await owner().mutation(api.jobs.reviewCompletion, { companyId: c.companyId, jobId: b.jobId, decision: "close" });
+    await b.hold((h) => h.state === "captured");
+    const paymentId = await read<string>(`return (await ctx.db.query("payments").withIndex("by_company_invoice", q => q.eq("companyId", "${c.companyId}").eq("invoiceId", "${b.invoiceId}")).collect()).find(p => p.holdId)._id;`);
+    return { b, paymentId, intentId: held.intentId! };
+  }
+
+  it("refund: part and then the rest of what a hold collected goes back once, and nothing is asked for again", async () => {
+    const { stripe: c, account } = shopNow();
+    const { b, paymentId } = await collected(c, account, "refunded");
+    const back = async (amountCents: number, key: string) => {
+      const plan = await owner().query(api.finance.refundPreview, { companyId: c.companyId, paymentId, amountCents, alsoCredit: true });
+      // Pressed three times at once.
+      const said = await Promise.allSettled([1, 2, 3].map(() => owner().mutation(api.finance.requestRefund, { companyId: c.companyId, paymentId, amountCents, alsoCredit: true, reason: "The oven was missed.", bindsTo: plan.bindsTo, clientKey: `refund-${RUN}-${key}` } as never)));
+      if (said.every((r) => r.status === "rejected")) throw new Error(words((said[0] as PromiseRejectedResult).reason));
+    };
+    const state = () => read<{ refunded: number; paid: number; owed: number; status: string; asks: number; hold: string }>(`const i = await ctx.db.get("${b.invoiceId}"); const ps = await ctx.db.query("payments").withIndex("by_company_invoice", q => q.eq("companyId", i.companyId).eq("invoiceId", i._id)).collect(); return { refunded: i.totals.refundedCents, paid: i.totals.paidCents, owed: i.totals.balanceCents, status: i.status, asks: ps.filter(p => ["awaiting_customer", "processing", "checking"].includes(p.status)).length, hold: (await ctx.db.get("${b.holdId}")).state };`);
+    await back(5000, "part");
+    await until("the first refund", async () => (await state()).refunded === 5000, 90_000, 1000);
+    const charges = async () => (account === "square" ? null : (await stripe<{ data: { amount_refunded: number; amount_captured: number }[] }>("GET", "/v1/charges", account, { payment_intent: (await b.hold(() => true)).intentId! })).data);
+    console.log("refund: after $50", JSON.stringify(await state()), JSON.stringify((await charges())?.map((x) => [x.amount_captured, x.amount_refunded])));
+    await back(17500, "rest");
+    await until("the second refund", async () => (await state()).refunded === 22500, 90_000, 1000);
+    const end = await state();
+    console.log("refund: after the rest", JSON.stringify(end), JSON.stringify((await charges())?.map((x) => [x.amount_captured, x.amount_refunded])));
+    expect(end).toMatchObject({ refunded: 22500, owed: 0, asks: 0, hold: "captured" });
+    if (account !== "square") expect(await charges()).toEqual([expect.objectContaining({ amount_captured: 22500, amount_refunded: 22500 })]);
+  });
+
+  it("notices: Stripe's own words a hundred times, late, and about somebody else's account, change nothing", async () => {
+    const { stripe: c, account } = shopNow();
+    const { b, intentId } = await collected(c, account, "noticed");
+    const before = await books(c, account, b);
+    const send = async (type: string, on: string, id: string, n: number) => {
+      const body = JSON.stringify({ id: `evt_${RUN}_${n}`, type, account: on, livemode: false, data: { object: { id, object: "payment_intent" } } });
+      return (await fetch("http://127.0.0.1:3211/webhooks/stripe", { method: "POST", headers: { "stripe-signature": await signForTests("whsec_private_backend_only", body, Math.floor(Date.now() / 1000)) }, body })).status;
+    };
+    const types = ["payment_intent.amount_capturable_updated", "payment_intent.succeeded", "payment_intent.canceled", "payment_intent.payment_failed"];
+    let resent = 0;
+    // As Stripe does: one that wasn't taken in is sent again, a little later each time.
+    const got = await Promise.all(Array.from({ length: 100 }, async (_, i) => {
+      for (let n = 0; ; n += 1) {
+        const status = await send(types[i % 4]!, account, intentId, i % 25);
+        if (status === 200 || n >= 5) return status;
+        resent += 1;
+        await new Promise((r) => setTimeout(r, 1000 * (n + 1)));
+      }
+    }));
+    const other = await send("payment_intent.canceled", "acct_somebodyelse", intentId, 900);
+    const forged = (await fetch("http://127.0.0.1:3211/webhooks/stripe", { method: "POST", headers: { "stripe-signature": "t=1,v1=00" }, body: "{}" })).status;
+    await new Promise((r) => setTimeout(r, 5000));
+    console.log("notices: 100 sent at once,", resent, "sent again, answered", JSON.stringify([...new Set(got)]), "another account's:", other, "forged:", forged);
+    expect(got.every((status) => status === 200)).toBe(true);
+    expect(forged).toBeGreaterThanOrEqual(400);
+    expect(await books(c, account, b)).toEqual(before);
+  });
+
+  it("lost: Stripe collects and its answer never arrives; asked about again, it is collected once", async () => {
+    const { stripe: c, account } = shopNow();
+    const relay = async (n: number) => (await (await fetch(`http://127.0.0.1:8899/lose/${n}`)).json()) as { losing: number; lost: number };
+    for (const losses of [1, 3]) {
+      const b = await book(c, account, `lost${losses}`);
+      await b.hold((h) => h.state === "authorized");
+      await work(c, b, losses);
+      const { lost } = await relay(losses);
+      const at = Date.now();
+      await owner().mutation(api.jobs.reviewCompletion, { companyId: c.companyId, jobId: b.jobId, decision: "close" });
+      const seen = new Set<string>();
+      await b.hold((h) => (seen.add(h.state), h.state === "captured"), 15 * 60_000);
+      const after = await relay(0);
+      console.log(`lost: ${after.lost - lost} answers lost, settled ${Math.round((Date.now() - at) / 1000)} s later, through`, [...seen].join(" > "));
+      expect(after.lost - lost).toBe(losses);
+      const end = await until("the invoice", async () => { const r = await books(c, account, b); return r.paid === 30000 ? r : null; }, 60_000, 1000);
+      expect(end).toMatchObject({ paid: 30000, owed: 0, status: "paid", state: "captured", rows: 2, reserved: 0, taken: 22500, holds: 1 });
+    }
+  });
+
+  it("ended: a hold that ends at Stripe without us is seen, and the rest is asked for another way", async () => {
+    const { stripe: c, account } = shopNow();
+    const b = await book(c, account, "ended");
+    const held = await b.hold((h) => h.state === "authorized");
+    await stripe("POST", `/v1/payment_intents/${held.intentId}/cancel`, account);
+    await host().action(internal.paymentHolds.check, { holdId: b.holdId });
+    const over = await b.hold((h) => ["released", "expired"].includes(h.state));
+    console.log("ended:", over.state, JSON.stringify(await books(c, account, b)), JSON.stringify((await b.see()).confirmation.hold).slice(0, 300));
+    await work(c, b, 1);
+    await owner().mutation(api.jobs.reviewCompletion, { companyId: c.companyId, jobId: b.jobId, decision: "close" });
+    await new Promise((r) => setTimeout(r, 6000));
+    // Nothing is charged by itself: what is left is still owed.
+    expect(await books(c, account, b)).toMatchObject({ paid: 7500, owed: 22500, reserved: 0, taken: 0 });
+  });
+
+  it("on: holds switched on for these companies, with a start time every hour", async () => {
+    for (const file of process.env.HOLDS_SHOPS!.split(",")) {
+      const { companyId } = (JSON.parse(readFileSync(file, "utf8")) as { stripe: Shop }).stripe;
+      const now = await owner().query(api.bookingExperiences.rules, { companyId });
+      await rules({ companyId }, { capabilities: { holds: true }, scheduling: { ...now.scheduling, slotMinutes: 60 } }).catch((e) => { throw new Error(words(e)); });
+    }
+  });
+
+  it("full: everybody at the company is away for most of the month", async () => {
+    const { stripe: c } = shopNow();
+    const now = Date.now();
+    await append("timeOff", c.cleaners.map((cleanerId) => ({ companyId: c.companyId, cleanerId, startsAt: now + 3 * 86_400_000, endsAt: now + 33 * 86_400_000, note: "Made up for a test.", createdAt: now })));
+  });
+
+  it("calendar: a month of days for a large company, alone and for ten people at once", async () => {
+    const { stripe: c } = shopNow();
+    const them = anyone();
+    const started = await them.mutation(api.bookingPublic.start, { secret: await siteSecret(), handle: c.handle, slug: c.slug, postalCode: "02108", attribution: { source: "", medium: "", campaign: "", referrer: "", landing: "/b" }, visitorKey: `visitor-${RUN}-calendar` });
+    const token = started.token as string;
+    await them.mutation(api.bookingSessions.setContact, { token, firstName: "Dana", lastName: "Calendar", email: `${RUN}-calendar@example.com`, phone: "(617) 555-0188", textOk: false });
+    await them.mutation(api.bookingSessions.setHome, { token, bedrooms: 2, bathrooms: 1, halfBaths: 0 });
+    await them.mutation(api.bookingSessions.selectService, { token, serviceKey: c.serviceKey, addOns: [], answers: {} });
+    const facts = await read<{ cleaners: number; visits: number }>(`return { cleaners: (await ctx.db.query("cleaners").withIndex("by_company_status", q => q.eq("companyId", "${c.companyId}").eq("status", "ready")).collect()).length, visits: (await ctx.db.query("jobs").withIndex("by_company_status_start", q => q.eq("companyId", "${c.companyId}").eq("status", "scheduled")).collect()).length };`);
+    const time = async () => {
+      const at = Date.now();
+      const got = await them.query(api.bookingSessions.days, { token }).catch((e) => ({ failed: words(e) }));
+      return { ms: Date.now() - at, ok: !!got && "days" in got };
+    };
+    const alone = [];
+    for (let i = 0; i < 8; i += 1) alone.push(await time(), await them.mutation(api.bookingSessions.setHome, { token, bedrooms: 2 + (i % 2), bathrooms: 1, halfBaths: 0 }).then(() => null));
+    const one = alone.filter((x): x is { ms: number; ok: boolean } => !!x);
+    const many = await Promise.all(Array.from({ length: 10 }, time));
+    console.log(`calendar: ${facts.cleaners} cleaners, ${facts.visits} visits ahead. Alone: ${spread(one.map((x) => x.ms))}, failed ${one.filter((x) => !x.ok).length}. Ten at once: ${spread(many.map((x) => x.ms))}, failed ${many.filter((x) => !x.ok).length}`);
+    expect([...one, ...many].filter((x) => !x.ok)).toEqual([]);
   });
 
   it("cleanup: nothing these companies made is still held, and their customers are gone from the test accounts", async () => {

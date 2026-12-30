@@ -276,7 +276,7 @@ export const signAgreement = portalMutation({
     if (!a?.request || !a.signer) throw userError("There is no agreement waiting for your signature here. The office will send it.");
     const result = await recordHostedSignature(ctx, { link: a.signer, request: a.request, agreement: a.agreement }, { typedName: args.typedName, hash: args.hash, agreed: args.agreed, userAgent: args.userAgent, via: "worker_portal" });
     if (!result.already) await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.agreement_signed", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { agreementId: a.agreement._id, version: a.request.version, complete: result.completed } });
-    if (result.completed) await syncHandoffRequirement(ctx, cleaner, def.key, true, actorOf(ctx), "Signed in Selestial by every signer.");
+    if (result.completed && !result.already) await syncHandoffRequirement(ctx, cleaner, def.key, true, actorOf(ctx), "Signed in Selestial by every signer.");
     else if (!result.already) await askOfficeToReview(ctx, ctx.company, cleaner, { key: def.key, label: "Agreement countersignature", where: `They signed ${a.agreement.title}. Open their profile in Team › Cleaners and countersign it.` }, actorOf(ctx));
     return { complete: result.completed };
   },

@@ -6,7 +6,9 @@ import { expect, it } from "vitest";
 const OPEN: Record<string, readonly string[]> = {
   branches: ["list"],
   // Shifts, who is on them, who could take one, and the building's crew and closed days. Pay is the Owner's alone in each.
-  commercialFacilities: ["board", "view", "replacements", "ask", "save"],
+  // `work` is one shift's steps, without what a cleaner wrote when they called out; `happened` is who did what at the building.
+  // Neither carries pay (convex/buildingScreens.test.ts).
+  commercialFacilities: ["board", "view", "replacements", "work", "happened", "ask", "save"],
   dispatchOps: ["recordCannotAttend"],
   // What was agreed to be done, and when. No price is in either.
   commercialContracts: ["forSetup", "month"],

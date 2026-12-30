@@ -371,6 +371,7 @@ export const growthTables = {
     finishedAt: v.optional(v.number()),
   })
     .index("by_prospect", ["prospectId", "createdAt"])
+    .index("by_state", ["state", "createdAt"])
     .index("by_created", ["createdAt"]),
 
   growthImports: defineTable({

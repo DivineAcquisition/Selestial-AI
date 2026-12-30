@@ -14,7 +14,7 @@ import { accountFor, billingState } from "./lib/billing/access";
 import { meteringOn } from "./lib/messagingBilling/ledger";
 import { messageState } from "./lib/messaging/lifecycle";
 import { queueOwnerTest } from "./lib/messaging/outbox";
-import { quoConnectionOf } from "./lib/quo/route";
+import { highlevelGaps, newTextRoute, quoConnectionOf } from "./lib/quo/route";
 import { allow } from "./lib/rateLimit";
 import { blockersOf, nextActionOf, stateOf, STATE_WORDS, workflowRoutes, type StateInput } from "./lib/texting/businessState";
 import type { QueryCtx } from "./_generated/server";
@@ -36,6 +36,7 @@ async function inputFor(ctx: QueryCtx, companyId: Id<"companies">): Promise<Stat
     .first();
   const profile = await readProfile(ctx, companyId);
   const quo = await quoConnectionOf(ctx, companyId);
+  const route = await newTextRoute(ctx, companyId);
   const billing = billingState();
   const account = meteringOn() && billing.connected ? await accountFor(ctx, companyId, billing.env) : null;
   return {
@@ -44,6 +45,8 @@ async function inputFor(ctx: QueryCtx, companyId: Id<"companies">): Promise<Stat
     messaging: profile.messaging,
     company,
     quo,
+    carries: route.kind,
+    highlevel: route.kind === "highlevel" && route.connection ? { number: route.sender.startsWith("+") ? route.sender : null, agents: route.connection.setup.agents, problem: highlevelGaps(route, { origin: "manual" })[0] ?? null } : null,
     outOfFunds: meteringOn() && account?.messaging !== undefined && account.messaging.remaining <= 0,
   };
 }
@@ -78,7 +81,7 @@ export const overview = companyQuery({
       step: input.request?.step ?? null,
       number: input.messaging.registration.status === "approved" ? (input.messaging.smsNumber ?? null) : null,
       senderName: input.messaging.senderName ?? null,
-      provider: { selestial: input.messaging.registration.status === "approved" && Boolean(input.messaging.smsNumber), quo: quoReady ? { numbers: input.quo!.selected.map((row) => row.phoneNumber), forNew: input.quo!.useForNew } : null },
+      provider: { selestial: input.messaging.registration.status === "approved" && Boolean(input.messaging.smsNumber), quo: quoReady ? { numbers: input.quo!.selected.map((row) => row.phoneNumber), forNew: input.quo!.useForNew || input.carries === "quo" } : null, highlevel: input.highlevel ? { number: input.highlevel.number } : null },
       routes: workflowRoutes(input),
       blockers,
       next: nextActionOf(state, blockers),

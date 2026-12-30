@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import { billing } from "../tests/setupBilling";
-import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
+import { addMember, company, drainScheduled, loseJob, refusal, start, type T } from "../tests/harness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { recordView } from "../tests/visualRecord";
 import { mockMarketingDrafter } from "./lib/marketing/drafter";
@@ -219,6 +219,31 @@ describe("marketing workspace", () => {
     expect((await s.as.query(api.marketingWork.run, { companyId: s.companyId, runId: second.runId })).state).toBe("failed");
     const failed = await t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).find((row) => row.key === `marketing:run:${second.runId}`)!);
     expect(failed.charged ?? 0).toBe(0);
+  });
+
+  it("lets go of a draft that stopped part way: nothing is charged and it can be asked for again", async () => {
+    const s = await setup(t);
+    const campaignId = await s.as.mutation(api.marketing.createCampaign, { companyId: s.companyId, goal: "more_bookings", serviceKind: "residential_one_time", channel: "google_search" });
+    const { runId } = await s.as.mutation(api.marketingWork.startDraft, { companyId: s.companyId, campaignId });
+    if (!runId) throw new Error("The draft didn't start");
+    await loseJob(t, "marketingWork:runDraft");
+    const run = () => s.as.query(api.marketingWork.run, { companyId: s.companyId, runId });
+    const look = async () => {
+      await t.mutation(internal.stuckWork.one, { pass: "marketing", id: runId });
+      return (await run()).state;
+    };
+    // One that moved a moment ago is still being worked on.
+    expect(await look()).toBe("queued");
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.get(runId))!;
+      const earlier = Date.now() - 25 * 60_000;
+      await ctx.db.patch(runId, { queuedAt: earlier, steps: row.steps.map((step) => ({ ...step, at: earlier })) });
+    });
+    expect(await look()).toBe("failed");
+    const execution = await t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).find((row) => row.key === `marketing:run:${runId}`)!);
+    expect(execution).toMatchObject({ state: "failed" });
+    expect(execution.charged ?? 0).toBe(0);
+    expect((await s.as.mutation(api.marketingWork.startDraft, { companyId: s.companyId, campaignId })).runId).not.toBe(runId);
   });
 
   it("says plainly when no writer is connected, and charges nothing", async () => {

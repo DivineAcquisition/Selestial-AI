@@ -17,6 +17,7 @@ import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
 import { AGENT_TOOLS, lentTools, toolsFor } from "./runtime/registry";
 import { enqueueAgentRun } from "./runtime/runs";
 import { DRAFTERS, LOOKUPS } from "./tools/workspace";
+import { PERSON_LIMITS } from "./runtime/runs";
 
 describe("agents beyond their fixed workflow", () => {
   beforeEach(() => {
@@ -273,14 +274,14 @@ describe("agents beyond their fixed workflow", () => {
   const due = () => new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const createTask = (title: string) => ({ name: "use_app_action", input: { tool: "create_task", arguments: JSON.stringify({ agent: "dispatch", title, nextAction: "Call the client back.", due: due(), completionCondition: "The client has a new time." }) } });
 
-  it("does what a person asks in its chat, without being switched on, with 24 steps to do it", async () => {
+  it("does what a person asks in its chat, without being switched on, with as many steps as a long job takes", async () => {
     const t = start();
     const { as: owner, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
     expect(await t.run((ctx) => ctx.db.query("agentRuntimeSettings").collect())).toEqual([]);
     const { run, steps } = await chatOnce(t, owner, companyId, "dispatch", [{ toolCalls: [createTask("Move the Smiths' visit")] }, { text: "Done." }]);
     expect(run.status, run.error).toBe("done");
-    expect(run.limits.maxSteps).toBe(24);
+    expect(run.limits.maxSteps).toBe(PERSON_LIMITS.maxSteps);
     expect(steps[0].decision, steps[0].why).toBe("executed");
     const task = await t.run((ctx) => ctx.db.query("tasks").collect()).then((rows) => rows.find((row) => row.title === "Move the Smiths' visit"));
     expect(task).toBeTruthy();

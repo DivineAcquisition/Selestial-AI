@@ -89,11 +89,13 @@ const word = (value: unknown): string | null => (typeof value === "string" && /^
 /**
  * Keeps Stripe's answers, headers and authorization out of logs, events and scheduler arguments: only a code comes back.
  * refused means Stripe said no and made nothing. unknown means it may have been made, so it is looked for, never assumed.
+ *
+ * `via` is a cleaning company's own key, for pay from its own Stripe account (ownStripe.ts). Without it, Selestial's is used.
  */
-async function call<R>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<R> {
-  const found = connectPlatform();
-  const own = platformKey();
-  if (!found.ok || !own) throw new AchError("unverified", "Contractor pay isn't set up", found.ok ? "not_configured" : found.problem);
+async function call<R>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string, via?: string): Promise<R> {
+  const found = via ? null : connectPlatform();
+  const key = via ?? platformKey()?.key;
+  if (found?.ok === false || !key) throw new AchError("unverified", "Contractor pay isn't set up", found?.ok === false ? found.problem : "not_configured");
   const body = formEncode(params).join("&");
   let response: Response;
   try {
@@ -101,7 +103,7 @@ async function call<R>(method: "GET" | "POST", path: string, params: Record<stri
       method,
       redirect: "error",
       signal: AbortSignal.timeout(method === "POST" ? 30_000 : 15_000),
-      headers: { Authorization: `Bearer ${own.key}`, "Stripe-Version": CONNECT_STRIPE_VERSION, ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}), ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
+      headers: { Authorization: `Bearer ${key}`, "Stripe-Version": CONNECT_STRIPE_VERSION, ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}), ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       ...(method === "POST" ? { body } : {}),
     });
   } catch {
@@ -109,8 +111,8 @@ async function call<R>(method: "GET" | "POST", path: string, params: Record<stri
   }
   if (!response.ok) {
     const answer: unknown = [400, 401, 402, 403, 404].includes(response.status) ? await response.json().catch(() => null) : null;
-    const error = (answer as { error?: { code?: unknown; type?: unknown; decline_code?: unknown } } | null)?.error;
-    const code = word(error?.code) ?? word(error?.type);
+    const error = (answer as { error?: { code?: unknown; type?: unknown; decline_code?: unknown; message?: unknown } } | null)?.error;
+    const code = (via && error ? setupCode(response.status, word(error.code), String(error.message ?? "")) : null) ?? word(error?.code) ?? word(error?.type);
     throw new AchError(code ? "refused" : "unknown", "Stripe did not confirm the request", code);
   }
   try {
@@ -118,6 +120,17 @@ async function call<R>(method: "GET" | "POST", path: string, params: Record<stri
   } catch {
     throw new AchError("unknown", "Stripe did not confirm the request");
   }
+}
+
+/** What a company has to put right in its own Stripe account, told by the status or by the page Stripe points to. Its words go no further. */
+function setupCode(status: number, code: string | null, message: string): string | null {
+  // One contractor's account is gone or no longer theirs. Stripe answers that with a 403 too, and it says nothing about the key.
+  if (code === "account_invalid" || code === "resource_missing") return code;
+  if (/does not have access to account/i.test(message)) return "account_invalid";
+  if (status === 401) return "key_refused";
+  if (status === 403) return "key_permissions";
+  if (/signed up for Connect/i.test(message)) return "connect_off";
+  return /platform-profile|responsibilities of/i.test(message) ? "connect_profile" : null;
 }
 
 const id = (value: unknown): string | null => (typeof value === "string" ? value : ((value as { id?: unknown } | null)?.id as string | undefined) ?? null);
@@ -181,19 +194,19 @@ export async function chosenBank(input: { company: string; customer: string; ses
  * platform and the money transferred on (docs.stripe.com/connect/integration-recommendations): anything else is ignored or
  * refused. Neither can be changed afterwards. Nothing is ever taken out of these accounts, which is what would make a loss.
  */
-export async function createPayee(input: { company: string; cleaner: string; email?: string }): Promise<string> {
+export async function createPayee(input: { company: string; cleaner: string; email?: string }, via?: string): Promise<string> {
   const a = await call<{ id?: unknown }>("POST", "accounts", {
     country: "US", email: input.email,
     controller: { stripe_dashboard: { type: "express" }, fees: { payer: "application" }, losses: { payments: "application" }, requirement_collection: "stripe" },
     capabilities: { transfers: { requested: true } },
     metadata: { selestial_company: input.company, selestial_cleaner: input.cleaner },
-  }, `cpay_payee_${input.company}_${input.cleaner}`);
+  }, `cpay_payee_${input.company}_${input.cleaner}`, via);
   if (typeof a.id !== "string" || !/^acct_[a-zA-Z0-9]+$/.test(a.id)) throw wrong("payee_mismatch");
   return a.id;
 }
 
-export async function openPayeePage(input: { account: string; back: string }): Promise<{ url: string; expiresAt: number }> {
-  const l = await call<{ url?: unknown; expires_at?: unknown }>("POST", "account_links", { account: input.account, refresh_url: `${input.back}?again=1`, return_url: input.back, type: "account_onboarding", collection_options: { fields: "eventually_due" } });
+export async function openPayeePage(input: { account: string; back: string }, via?: string): Promise<{ url: string; expiresAt: number }> {
+  const l = await call<{ url?: unknown; expires_at?: unknown }>("POST", "account_links", { account: input.account, refresh_url: `${input.back}?again=1`, return_url: input.back, type: "account_onboarding", collection_options: { fields: "eventually_due" } }, undefined, via);
   if (typeof l.url !== "string" || !l.url.startsWith("https://connect.stripe.com/")) throw wrong("payee_mismatch");
   return { url: l.url, expiresAt: typeof l.expires_at === "number" ? l.expires_at * 1000 : Date.now() + 5 * 60_000 };
 }
@@ -210,8 +223,8 @@ export type Payee = { ok: true; last4: string } | { ok: false; code: string };
 type RawPayee = { id?: unknown; metadata?: { selestial_company?: unknown; selestial_cleaner?: unknown }; details_submitted?: unknown; payouts_enabled?: unknown; capabilities?: { transfers?: unknown }; requirements?: { disabled_reason?: unknown } | null; external_accounts?: { data?: { object?: unknown; last4?: unknown; default_for_currency?: unknown }[] } };
 
 /** Whether Stripe says this contractor can be paid now. The account carries both Selestial IDs, so another one is refused. */
-export async function readPayee(input: { company: string; cleaner: string; account: string }): Promise<Payee> {
-  const a = await call<RawPayee>("GET", `accounts/${encodeURIComponent(input.account)}`).catch((error: unknown) => {
+export async function readPayee(input: { company: string; cleaner: string; account: string }, via?: string): Promise<Payee> {
+  const a = await call<RawPayee>("GET", `accounts/${encodeURIComponent(input.account)}`, {}, undefined, via).catch((error: unknown) => {
     // Stripe says there is no such account, or it isn't one of ours. That is an answer, not a missing one.
     if (error instanceof AchError && error.kind === "refused" && (error.code === "resource_missing" || error.code === "account_invalid")) return null;
     throw error;
@@ -271,11 +284,11 @@ export async function readCollect(t: Collect, intent: string): Promise<Charge> {
 
 type List<R> = { data?: R[]; has_more?: unknown };
 /** Every row that could be the one asked for, or a refusal to say: "not found" is never claimed from a partial look. */
-async function every<R extends { id?: unknown }>(path: string, params: Record<string, unknown>): Promise<R[]> {
+async function every<R extends { id?: unknown }>(path: string, params: Record<string, unknown>, via?: string): Promise<R[]> {
   const out: R[] = [];
   let after: string | undefined;
   for (let page = 0; page < 5; page += 1) {
-    const list = await call<List<R>>("GET", path, { ...params, limit: 100, starting_after: after });
+    const list = await call<List<R>>("GET", path, { ...params, limit: 100, starting_after: after }, undefined, via);
     if (!Array.isArray(list.data)) throw wrong("list_unexpected");
     out.push(...list.data);
     if (list.has_more !== true) return out;
@@ -293,7 +306,8 @@ export async function findCollect(t: Collect, askedAt: number): Promise<Charge |
 
 // ── Paying one contractor from that run ──────────────────────────────────────────────────────────
 
-export type Pay = { company: string; run: string; key: string; account: string; charge: string; cents: number; mode: Mode };
+/** `charge` is the company's own charge this comes out of. Null: it comes from the balance of the company's own Stripe account. */
+export type Pay = { company: string; run: string; key: string; account: string; charge: string | null; cents: number; mode: Mode };
 export type Paid = { ref: string; reversedCents: number };
 type RawTransfer = { id?: unknown; object?: unknown; livemode?: unknown; amount?: unknown; currency?: unknown; destination?: unknown; source_transaction?: unknown; transfer_group?: unknown; amount_reversed?: unknown; metadata?: { selestial_operation?: unknown } };
 
@@ -303,16 +317,19 @@ function verifiedTransfer(t: Pay, r: RawTransfer): Paid {
   return { ref: r.id, reversedCents: typeof r.amount_reversed === "number" ? r.amount_reversed : 0 };
 }
 
-/** Pays one contractor out of their company's own charge. Without that charge there is no transfer: Stripe would allow one. */
-export async function payFrom(t: Pay): Promise<Paid> {
-  if (!Number.isSafeInteger(t.cents) || t.cents <= 0 || !/^(?:py|ch)_[a-zA-Z0-9]+$/.test(t.charge)) throw wrong("transfer_mismatch");
+/**
+ * Pays one contractor out of their company's own charge, or with the company's own key, out of its own balance. From
+ * Selestial's account there is never a transfer without that charge: Stripe would allow one.
+ */
+export async function payFrom(t: Pay, via?: string): Promise<Paid> {
+  if (!Number.isSafeInteger(t.cents) || t.cents <= 0 || (via ? t.charge !== null : !/^(?:py|ch)_[a-zA-Z0-9]+$/.test(t.charge ?? ""))) throw wrong("transfer_mismatch");
   return verifiedTransfer(t, await call<RawTransfer>("POST", "transfers", {
     amount: t.cents, currency: "usd", destination: t.account, source_transaction: t.charge, transfer_group: t.run, description: "Contractor pay", metadata: { selestial_operation: t.key, selestial_company: t.company },
-  }, t.key));
+  }, t.key, via));
 }
 /** What Stripe has for these payments, by the key written on each. A payment that isn't there was never made. */
-export async function findPaid(run: string, payments: readonly Pay[]): Promise<Map<string, Paid>> {
-  const rows = await every<RawTransfer>("transfers", { transfer_group: run });
+export async function findPaid(run: string, payments: readonly Pay[], via?: string): Promise<Map<string, Paid>> {
+  const rows = await every<RawTransfer>("transfers", { transfer_group: run }, via);
   const out = new Map<string, Paid>();
   for (const t of payments) {
     const row = only(rows.filter((r) => r.metadata?.selestial_operation === t.key));
@@ -320,6 +337,23 @@ export async function findPaid(run: string, payments: readonly Pay[]): Promise<M
   }
   return out;
 }
+
+// ── A company's own account ──────────────────────────────────────────────────────────────────────
+
+/** What a company can pay out of its own Stripe balance now, in US cents. Money still clearing isn't in it. */
+export async function ownAvailable(via: string): Promise<number> {
+  const b = await call<{ object?: unknown; available?: { amount?: unknown; currency?: unknown }[] }>("GET", "balance", {}, undefined, via);
+  if (b.object !== "balance" || !Array.isArray(b.available)) throw wrong("balance_unexpected");
+  const usd = b.available.filter((x) => x.currency === "usd");
+  if (usd.some((x) => !Number.isSafeInteger(x.amount))) throw wrong("balance_unexpected");
+  return usd.reduce((sum, x) => sum + (x.amount as number), 0);
+}
+/** Whether the key may read the two other things a run needs. Throws with what is wrong. Makes nothing. */
+export async function ownMayRead(via: string): Promise<void> {
+  await Promise.all([call("GET", "accounts", { limit: 1 }, undefined, via), call("GET", "transfers", { limit: 1 }, undefined, via)]);
+}
+/** Stripe's own sign-in for contractors already set up, where they see their payouts and change their bank. */
+export const EXPRESS_LOGIN = "https://connect.stripe.com/express_login";
 
 // ── Giving back what wasn't used ─────────────────────────────────────────────────────────────────
 

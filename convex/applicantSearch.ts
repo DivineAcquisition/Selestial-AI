@@ -21,7 +21,7 @@ import { questionFor } from "./lib/recruiter/match/clarify";
 import { matchWords, STANDING_WORDS } from "./lib/recruiter/match/evaluate";
 import { applicantFilterValidator, sortValidator, type ApplicantFilter } from "./lib/recruiter/match/schema";
 import { buildStep, checkFilter, checkStep, cursorFrom, cursorWords, isReady, LOOK, pendingOf, PRESETS, scan, searchState, shortlist, test, type SearchRow } from "./lib/recruiter/match/search";
-import { matchingAvailable, matchingOn, rubricOf, rubricVersion } from "./lib/recruiter/match/store";
+import { latestEvaluation, matchingAvailable, matchingOn, rubricOf, rubricVersion } from "./lib/recruiter/match/store";
 import { policyFor } from "./lib/recruiter/match/policy";
 import { USABLE_CONTACT } from "./lib/recruiter/schema";
 import { latestScreening } from "./lib/recruiter/screening";
@@ -41,6 +41,7 @@ export async function listRow(ctx: QueryCtx, row: SearchRow, now: number) {
   const removed = application?.redactedAt !== undefined;
   const assignee = application?.hold ? await ctx.db.get(application.hold.assigneeId) : null;
   const scored = row.low !== undefined && row.high !== undefined;
+  const checked = row.standing === "not_scored" ? null : await latestEvaluation(ctx, { _id: row.applicationId, companyId: row.companyId });
   return {
     applicationId: row.applicationId,
     rev: row.rev,
@@ -57,6 +58,8 @@ export async function listRow(ctx: QueryCtx, row: SearchRow, now: number) {
     requirement: row.requirement,
     standing: row.standing,
     standingWords: STANDING_WORDS[row.standing],
+    /** What the role requires of them, one mark each, in the role's order. Empty where it has no approved rules or nobody has checked yet. */
+    musts: checked ? checked.results.filter((result) => result.use !== "preferred" && result.state !== "not_applicable").slice(0, 8).map((result) => ({ key: result.key, label: result.label, state: result.state })) : [],
     match: scored ? { low: row.low!, high: row.high!, complete: row.complete, words: matchWords({ low: row.low!, high: row.high! }) } : null,
     stale: row.stale,
     rubricVersion: row.rubricVersion || null,

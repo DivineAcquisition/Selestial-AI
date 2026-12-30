@@ -4,12 +4,13 @@ import { useSyncExternalStore } from "react";
 import { ChatProvider } from "@/components/app/chat/chat-context";
 import { AgentChatDock } from "@/components/app/agent-dock";
 import { ChatFrame } from "@/components/app/chat/hub/frame";
-import { AgentChat, NewChat } from "@/components/app/chat/hub/screens";
+import { AgentChat, GeneralChat, NewChat } from "@/components/app/chat/hub/screens";
 import { AgentLockGate } from "@/components/app/billing/entitlements";
 import { RecruiterOverviewScreen } from "@/components/app/screens/recruiter/overview";
 import { RecruiterSetupScreen } from "@/components/app/recruiter-setup/screen";
 import { workspaceFixture, setupFixture } from "@/components/app/recruiter-setup/fixtures";
 import { AppShell } from "@/components/app/shell";
+import { MotionPreferences } from "@/components/motion/preferences";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { agentById } from "@/lib/app/navigation-helpers";
 import { blankSpec } from "../../convex/lib/services/spec";
@@ -221,7 +222,14 @@ export function prepareWorkspace() {
       ],
     },
     "recruiter:inboxRuns": [],
-    "applications:list": [],
+    // The two who wait for the owner, as Recruiter's front page reads them before a company screens by rules.
+    "applications:list": ["Maya Lewis", "Jordan Davis"].map((name, index) => ({
+      applicationId: `candidate${index}`, applicantId: `person${index}`, name, role: "Weekend cleaner", roleSeen: null, roleStatus: "open", source: "website", stage: "screening", appliedAt: Date.now() - (index + 1) * 3_600_000,
+      contact: { status: "direct", words: "", address: "applicant@example.test", bounced: false }, completion: { invitedAt: null, startedAt: null, submittedAt: Date.now() }, nextAction: { by: "owner", what: "Decide the next step", dueAt: Date.now() + (index + 1) * 3_600_000 },
+      withPerson: false, waitingOnReply: false, closure: null, detailsRemoved: false,
+    })),
+    "applicantSearch:state": { offered: false, ready: false, built: 0 },
+    "hiringPath:company": { screening: { available: false, on: false }, hiring: { available: false, on: false }, newRolePath: "interview_review", paths: {}, roles: [] },
     "recruiter:staffingRequests": [],
     "hiringNeeds:list": [],
     "recruiterSetup:workspace": workspaceFixture(setup),
@@ -291,6 +299,7 @@ function estimateFixture(now: number) {
 export function WorkspaceDemo() {
   useSyncExternalStore(subscribe, () => location.href);
   return (
+    <MotionPreferences>
     <ChatProvider companyId="c" userId="u">
         <SidebarStateProvider userId="u" companyId="c">
           <AppShell
@@ -302,12 +311,13 @@ export function WorkspaceDemo() {
           >
             {location.pathname.startsWith("/app/chat") ? (
               // Chat's own pages, as its routes draw them.
-              <ChatFrame>{location.pathname.startsWith("/app/chat/agent/") ? <AgentChat key={location.pathname} id={location.pathname.split("/")[4]} /> : <NewChat />}</ChatFrame>
+              <ChatFrame>{location.pathname.startsWith("/app/chat/agent/") ? <AgentChat key={location.pathname} id={location.pathname.split("/")[4]} /> : location.pathname.split("/")[3] ? <GeneralChat id={location.pathname.split("/")[3]} /> : <NewChat />}</ChatFrame>
             ) : (
               <AgentLockGate>{location.pathname.endsWith("/setup") ? <RecruiterSetupScreen /> : <RecruiterOverviewScreen />}</AgentLockGate>
             )}
           </AppShell>
         </SidebarStateProvider>
     </ChatProvider>
+    </MotionPreferences>
   );
 }

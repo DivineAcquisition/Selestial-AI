@@ -108,6 +108,49 @@ const RUNNING: Record<"off" | "preview" | "on", string> = {
   on: "Each notice that is on goes by itself, when its own rules allow.",
 };
 
+/** What is said when a customer could meet two names for one business, and how each is put right. Null: there is only one. */
+export function nameMismatch({ name, registeredName, textingName }: Pick<Overview["identity"], "name" | "registeredName" | "textingName">): { title: string; words: string; fixes: { when: string; action: string; href: string }[] } | null {
+  if (!name || (!registeredName && !textingName)) return null;
+  const other = registeredName ?? textingName!;
+  const signs = textingName ? (textingName === registeredName ? " Replies your agents write use that name too." : ` Replies your agents write sign as \u201c${textingName}\u201d.`) : "";
+  return {
+    title: registeredName ? "Your texts are registered under another name" : "Your agents sign their texts with another name",
+    words: `${registeredName ? `The phone carriers have \u201c${registeredName}\u201d on file.${signs}` : signs.trim()} These notices say \u201c${name}\u201d, so a customer may not be sure who is texting them.`,
+    fixes: [
+      ...(registeredName ? [{ when: `If \u201c${name}\u201d is right,`, action: "ask Selestial to correct the registration", href: "/app/help" }] : []),
+      ...(textingName ? [{ when: `${registeredName ? "Then" : `If \u201c${name}\u201d is right,`}`, action: "change the sender name your agents use", href: "/app/settings/messaging#messaging" }] : []),
+      { when: `If \u201c${other}\u201d is right,`, action: "change your public business name", href: "/app/agents/sales/booking-forms?panel=rules" },
+    ],
+  };
+}
+
+/** Beside the switch, while it isn't on yet: which name is right is easier to settle before the first customer reads one. */
+export function NameWarning({ identity }: { identity: Overview["identity"] }) {
+  const found = nameMismatch(identity);
+  if (!found) return null;
+  return (
+    <div role="note" aria-label={found.title} className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-strong">
+      <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+      <div className="grid min-w-0 gap-1.5">
+        <p className="font-medium">{found.title}</p>
+        <p>{found.words}</p>
+        <ul className="grid gap-1">
+          {found.fixes.map((fix) => (
+            <li key={fix.href}>
+              {fix.when}{" "}
+              <Link href={fix.href} className="font-medium underline underline-offset-2 hover:no-underline">
+                {fix.action}
+              </Link>
+              .
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">You can turn notices on either way. Nothing here changes a name by itself.</p>
+      </div>
+    </div>
+  );
+}
+
 /** Whether any of it runs at all. The Owner's switch, with the pause a Manager can reach for. */
 function RunPanel({ data }: { data: Overview }) {
   const { companyId } = useCompany();
@@ -147,6 +190,7 @@ function RunPanel({ data }: { data: Overview }) {
             Paused by {data.paused.by}.{data.paused.reason ? ` ${data.paused.reason}` : ""} Nothing goes until they are resumed.
           </div>
         ) : null}
+        {data.state !== "on" ? <NameWarning identity={data.identity} /> : null}
         <RadioGroup
           aria-label="Automatic notices"
           value={data.state}
@@ -197,10 +241,11 @@ function IdentityPanel({ data }: { data: Overview }) {
           </p>
         </div>
       )}
-      {identity.textingName && identity.name && identity.textingName !== identity.name ? (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Your texting registration uses “{identity.textingName}”. These notices say “{identity.name}”; replies your agents write still use the registered name.
-        </p>
+      {/* Before they are on, this stands beside the switch. */}
+      {data.state === "on" && nameMismatch(identity) ? (
+        <div className="mt-4">
+          <NameWarning identity={identity} />
+        </div>
       ) : null}
     </Panel>
   );

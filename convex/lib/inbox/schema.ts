@@ -87,7 +87,8 @@ export const inboxTables = {
     .index("by_company", ["companyId", "at"])
     .index("by_storage", ["storageId"])
     .index("by_message", ["messageId"])
-    .index("by_inbound", ["inboundId"]),
+    .index("by_inbound", ["inboundId"])
+    .index("by_state_at", ["state", "at"]),
 
   /** AI help a person asked for in a conversation: a reply suggestion, a rewrite of their draft, or a summary. */
   inboxAssists: defineTable({

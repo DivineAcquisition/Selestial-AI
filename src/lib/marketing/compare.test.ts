@@ -8,7 +8,7 @@ import { CompareDetailView, CompareHubView } from "@/components/marketing/compar
 
 import { SOURCE_CARDS } from "../../../convex/lib/migration/sources";
 import { PUBLIC_PAGES } from "../seo/public-pages";
-import { AT_A_GLANCE, CHECKED_ON, COMPARE_DISCLOSURE, COMPARE_IDS, COMPARE_PATH, COMPETITORS, GLANCE_COLUMNS, GLANCE_MOVING, SELESTIAL, compareFaq, comparePath, moving } from "./compare";
+import { AT_A_GLANCE, CHECKED_ON, COMPARE_DISCLOSURE, COMPARE_IDS, COMPARE_PATH, COMPETITORS, GLANCE_COLUMNS, GLANCE_MOVING, OWNER_QUESTIONS, SELESTIAL_LIMITS, SELESTIAL_WORK, compareFaq, comparePath, moving, selestialPrice } from "./compare";
 
 const OWN_DOMAIN: Record<string, string> = { jobber: "getjobber.com", "housecall-pro": "housecallpro.com", bookingkoala: "bookingkoala.com" };
 
@@ -36,6 +36,34 @@ describe("comparison pages", () => {
     }
   });
 
+  it("answers every owner question for every product, each from its maker's own pages", () => {
+    for (const id of COMPARE_IDS) {
+      const c = COMPETITORS[id];
+      expect(c.work.map((item) => item.id), id).toEqual(Object.keys(OWNER_QUESTIONS));
+      for (const item of c.work) {
+        expect(item.sources.length, `${id}: ${item.id}`).toBeGreaterThan(0);
+        for (const source of item.sources) {
+          const host = new URL(source.url).hostname;
+          expect(source.url.startsWith("https://") && (host === OWN_DOMAIN[id] || host.endsWith(`.${OWN_DOMAIN[id]}`)), source.url).toBe(true);
+        }
+        // Silence is only ever "not described on the pages we read", and nobody is called better.
+        expect(item.them, `${id}: ${item.id}`).not.toMatch(/\b(doesn.t|does not|can.t|cannot|won.t|no way to|lacks|missing)\b|\b(best|better than|#1|leading|outperform)/i);
+        // A listed price is only in the cost answer, beside the pricing page it came from.
+        expect(/\$\s?\d/.test(item.them), `${id}: ${item.id}`).toBe(item.id === "cost");
+        if (item.id === "cost") expect(item.sources.some((source) => /\/pricing\/?$/.test(source.url)), id).toBe(true);
+      }
+      const html = renderToStaticMarkup(CompareDetailView({ c }));
+      for (const question of Object.values(OWNER_QUESTIONS)) expect(html, `${id}: ${question}`).toContain(question);
+      for (const href of ["/agents/recruiter", "/agents/dispatch"]) expect(html, id).toContain(`href="${href}"`);
+    }
+  });
+
+  it("says what Selestial doesn't do, and promises no replacement", () => {
+    expect(SELESTIAL_LIMITS.join(" ")).toMatch(/phone calls[\s\S]*background checks[\s\S]*can’t promise a replacement/);
+    expect(SELESTIAL_WORK.cover).toMatch(/If nobody accepts, the visit comes back to you/);
+    expect(Object.values(SELESTIAL_WORK).join(" ")).not.toMatch(/guarantee|always covered|\d+%/i);
+  });
+
   it("never presents another product as an integration", () => {
     for (const id of COMPARE_IDS) {
       const html = renderToStaticMarkup(CompareDetailView({ c: COMPETITORS[id] }));
@@ -59,7 +87,7 @@ describe("comparison pages", () => {
   });
 
   it("states Selestial's price from the catalog", () => {
-    expect(compareFaq("jobber").find((item) => item.q === "What does Selestial cost?")?.a).toContain(SELESTIAL.price);
+    expect(compareFaq("jobber").find((item) => item.q === "What does Selestial cost?")?.a).toContain(selestialPrice());
   });
 
   it("lists every comparison in the sitemap, dated from when the pages were read", () => {

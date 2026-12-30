@@ -6,6 +6,9 @@
 import { ConvexHttpClient } from "convex/browser";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { api, internal } from "../../convex/_generated/api";
 import { pendingBinding } from "../../convex/financeSquare";
@@ -14,13 +17,19 @@ import type { Definition } from "../../convex/lib/booking/definition";
 import type { PaymentPolicy } from "../../convex/lib/booking/schema";
 import { tokenFor } from "../../convex/lib/dispatch/links";
 import { hashToken, randomToken, seal } from "../../convex/lib/recruiter/secrets";
+import { IN_TURN_MS } from "../../src/lib/app/turned-away";
 import { flatSpec } from "../offerHarness";
 import { HOLD, QUARTER } from "../protectionHarness";
 
-const KEY = process.env.CONVEX_DEV_DEPLOY_KEY ?? "";
+/**
+ * Or Convex's own backend on this machine (`CONVEX_AGENT_MODE=anonymous npx convex dev`), for work that shouldn't disturb the
+ * others on development: HOLDS_LOCAL names the folder it runs in.
+ */
+const LOCAL = process.env.HOLDS_LOCAL;
+const KEY = LOCAL ? (JSON.parse(readFileSync(path.join(LOCAL, ".convex/local/default/config.json"), "utf8")) as { adminKey: string }).adminKey : (process.env.CONVEX_DEV_DEPLOY_KEY ?? "");
 const NAME = "terrific-avocet-835";
-export const ready = KEY.startsWith(`dev:${NAME}|`);
-export const URL_ = `https://${NAME}.convex.cloud`;
+export const ready = Boolean(LOCAL) || KEY.startsWith(`dev:${NAME}|`);
+export const URL_ = LOCAL ? "http://127.0.0.1:3210" : `https://${NAME}.convex.cloud`;
 export const OWNER = "holds-test-owner";
 export const RUN = process.env.HOLDS_RUN ?? `h${Date.now().toString(36)}`;
 
@@ -34,6 +43,8 @@ function client(as?: string | true): Client {
 }
 /** How often the deployment gave up on a customer's press because others changed the same records, by step. The press is made again. */
 export const busy: Record<string, number> = {};
+/** As the page does when a time is chosen. */
+const AGAIN = IN_TURN_MS;
 export function anyone(): Client {
   const c = client();
   const again = async <R>(f: unknown, run: () => Promise<R>): Promise<R> => {
@@ -41,10 +52,10 @@ export function anyone(): Client {
       try {
         return await run();
       } catch (e) {
-        if (!/OptimisticConcurrencyControlFailure/.test(String((e as Error).message)) || i >= 8) throw e;
+        if (!/OptimisticConcurrencyControlFailure/.test(String((e as Error).message)) || i >= AGAIN.length) throw e;
         const name = getFunctionName(f as never);
         busy[name] = (busy[name] ?? 0) + 1;
-        await new Promise((r) => setTimeout(r, 300 + Math.random() * 1200));
+        await new Promise((r) => setTimeout(r, AGAIN[i]! * (0.75 + Math.random() * 0.5)));
       }
     }
   };
@@ -58,7 +69,7 @@ export const owner = () => client(OWNER);
 export function tool(args: string[], input?: string): Promise<string> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CONVEX_|VITEST)/.test(name)));
   return new Promise((resolve, reject) => {
-    const run = spawn("npx", ["convex", ...args], { env: { ...env, CONVEX_DEPLOY_KEY: KEY } as unknown as NodeJS.ProcessEnv });
+    const run = spawn("npx", ["convex", ...args], { ...(LOCAL ? { cwd: LOCAL } : {}), env: { ...env, ...(LOCAL ? { CONVEX_AGENT_MODE: "anonymous" } : { CONVEX_DEPLOY_KEY: KEY }) } as unknown as NodeJS.ProcessEnv });
     let out = "", bad = "";
     run.stdout.on("data", (d) => (out += d));
     run.stderr.on("data", (d) => (bad += d));
@@ -67,6 +78,13 @@ export function tool(args: string[], input?: string): Promise<string> {
     run.stdin.end();
   });
 }
+/** Adds rows of this run's own to a table. Never replaces one. */
+export async function append(table: string, rows: object[]) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "holds-")), `${table}.jsonl`);
+  writeFileSync(file, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  await tool(["import", "--table", table, "--append", file, "--yes"]);
+}
+
 /** Reads the deployment's records, by the same read-only route as `convex run --inline-query`. */
 export async function read<R>(source: string): Promise<R> {
   if (!ready) throw new Error("CONVEX_DEV_DEPLOY_KEY isn't the development deployment's.");

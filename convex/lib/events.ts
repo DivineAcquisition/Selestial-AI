@@ -47,7 +47,7 @@ const OBJECTIVE_EVENTS: Record<string, string> = {
 };
 export async function recordEvent(
   ctx: MutationCtx,
-  event: { companyId: Id<"companies">; type: string; actor: Actor; subject: Subject; data?: EventData; /** A stranger's own click: the agent's run starts right after it, not in it (agents/triggers/events.ts). */ runAfter?: boolean },
+  event: { companyId: Id<"companies">; type: string; actor: Actor; subject: Subject; data?: EventData; /** A stranger's own click: the agent's run starts right after it, not in it (agents/triggers/events.ts). */ runAfter?: boolean | "caller" },
 ): Promise<Id<"events">> {
   const id = await ctx.db.insert("events", {
     companyId: event.companyId,
@@ -83,7 +83,8 @@ export async function recordEvent(
   await trackShared(ctx, { id, companyId: event.companyId, type: event.type, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   await noticeSubscriptions(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // Where the Owner turned the agent runtime on, an event in an agent's lane starts or joins its run (convex/agents/triggers/events.ts).
-  if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject }, event.runAfter ?? STARTS_AFTER.has(event.type));
+  // "caller": whoever records it starts the run itself, in a step of its own (dispatch.ts coverNew).
+  if (event.type in EVENT_TRIGGERS && event.runAfter !== "caller") await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject }, event.runAfter ?? STARTS_AFTER.has(event.type));
   // The company's own published workflows start on, and listen to, what happens to their records (lib/workflows/custom/runner.ts).
   await noticeCustomWorkflows(ctx, { id, companyId: event.companyId, type: event.type, subject: event.subject, data: event.data });
   // A change in what an objective measures checks its active objectives now rather than at the sweep (convex/objectives.ts).

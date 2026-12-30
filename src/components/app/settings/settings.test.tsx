@@ -423,7 +423,7 @@ describe("the Messaging tab", () => {
       catalog: {
         plans: [
           { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: false, features: ["Creative Studio"] } },
-          { id: "recruiter", name: "Recruiter", monthlyCents: 4900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
+          { id: "recruiter", name: "Recruiter", monthlyCents: 6900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
         ],
         bothInclude: [],
         agents: [agent("sales", "Sales", false), agent("recruiter", "Recruiter", true), agent("dispatch", "Dispatch", false)],

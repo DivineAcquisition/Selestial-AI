@@ -3,7 +3,7 @@
 set -e; mkdir -p "$1"; D=$(realpath "$1"); OUT=$(realpath -m "$2"); cd "$(dirname "$0")"; i=0; : > "$D/list"
 while read -r acts from to; do
   i=$((i + 1)); echo "file '$i.mp4'" >> "$D/list"; [ -s "$D/$i.done" ] && continue
-  node ../intro/render.mjs "$D/$i.mp4" --film ../demo --query "acts=$acts${CUT:+&cut=$CUT}" --from "$from" --to "$to" --jobs "${JOBS:-4}" --crf 10 < /dev/null; echo ok > "$D/$i.done"
+  node ../intro/render.mjs "$D/$i.mp4" --film ../demo --query "?acts=$acts${CUT:+&cut=$CUT}" --from "$from" --to "$to" --jobs "${JOBS:-4}" --crf 10 < /dev/null; echo ok > "$D/$i.done"
 done <<< "$([ "$CUT" = 2 ] && echo "1 0 66.6
 1,2 66.6 69.8
 2 69.8 126.6

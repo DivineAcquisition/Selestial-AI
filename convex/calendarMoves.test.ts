@@ -107,7 +107,7 @@ describe("Calendar: moving a visit", () => {
     await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the booking form." });
     const preview = await s.as.query(api.calendarMoves.previewVisit, { companyId: s.companyId, jobId: a.jobId, ...to });
     expect(preview.customerNotice.ready).toBe(true);
-    expect(preview.customerNotice.words).toBe("A text to Dana Whitfield: “Hi Dana, Alpha Cleaning here. Your standard visit has moved from Tuesday, March 2, at 10 AM to Tuesday, March 2, at 12 PM. If that doesn't work, tell us here: [their private link]”");
+    expect(preview.customerNotice.words).toBe("A text to Dana Whitfield: “Hi Dana, Alpha Cleaning here. Your standard visit has moved from Tuesday, March 2, at 10 AM to Tuesday, March 2, at 12 PM. If that doesn't work, tell us here: [their private link] Reply STOP to opt out.”");
     const result = await s.as.mutation(api.calendarMoves.moveVisit, { companyId: s.companyId, jobId: a.jobId, ...to, version: preview.plan.version, notifyCustomer: true, quiet: [] });
     expect(result.customerNotice.status).toBe("queued");
     const notices = (await s.t.run(async (ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "visit_notice");

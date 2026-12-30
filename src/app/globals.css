@@ -3371,6 +3371,12 @@ textarea.bk-input {
   }
 }
 
+/* A page the person made the whole window (Calendar's "Expand"): the sidebar and the header step aside until they leave it. */
+[data-operator]:has([data-whole-window]) > aside,
+[data-operator]:has([data-whole-window]) [data-app-chrome] {
+  display: none;
+}
+
 /*
  * Overlay layers, lowest first. Every floating thing takes one of these instead of its own number, so
  * a collision is fixed by choosing the right layer, never by a bigger z-index.

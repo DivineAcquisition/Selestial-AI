@@ -67,6 +67,6 @@ describe("campaign results in Marketing's chat", () => {
   it("draws nothing when no campaign has launched", async () => {
     const step = await ask(start(), "owner-a", async () => undefined);
     expect(step.display).toEqual([]);
-    expect(step.output).toContain("No campaign has launched yet");
+    expect(step.words?.detail).toContain("No campaign has launched yet");
   });
 });

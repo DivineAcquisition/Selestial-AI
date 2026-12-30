@@ -214,6 +214,7 @@ describe("paid bookings with no active cleaner", () => {
     expect(await refusal(confirm(rival, mine._id, row.confirmTime!.date, 600))).not.toBeNull();
     const { jobId } = await confirm(c, mine._id, row.confirmTime!.date, 15 * 60);
     expect(await refusal(confirm(c, mine._id, row.confirmTime!.date, 15 * 60))).toContain("no time waiting");
+    await soon(t);
 
     const got = await records(t, c.companyId);
     const job = got.jobs.find((j) => j._id === jobId)!;

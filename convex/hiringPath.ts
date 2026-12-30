@@ -11,7 +11,8 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { steady } from "./agents/runtime/steady";
 import { owned } from "./lib/access";
 import { authorityFor } from "./lib/authority";
 import { agentVerdict } from "./lib/billing/access";
@@ -338,6 +339,27 @@ export const check = internalMutation({
   args: { applicationId: v.id("applications") },
   handler: async (ctx, args) => {
     await advance(ctx, args.applicationId);
+    return null;
+  },
+});
+
+/** Whether a look that was asked for has happened. Every look says when it was made (route.ts `put`), so one that is older than the asking was lost. */
+export const follow = internalMutation({
+  args: { applicationId: v.id("applications"), asked: v.number() },
+  handler: async (ctx, args): Promise<boolean> => {
+    const route = await routeOf(ctx, args.applicationId);
+    if (!route || !isLive(route) || route.checkedAt > args.asked) return false;
+    await ctx.scheduler.runAfter(0, internal.hiringPath.insist, { applicationId: args.applicationId });
+    return true;
+  },
+});
+
+/** One look, or the next in line, asked for until it is taken: a few times over half a minute (agents/runtime/steady.ts). After that it is the sweep's. */
+export const insist = internalAction({
+  args: { applicationId: v.optional(v.id("applications")), needId: v.optional(v.id("hiringNeeds")) },
+  handler: async (ctx, { applicationId, needId }): Promise<null> => {
+    if (applicationId) await steady(() => ctx.runMutation(internal.hiringPath.check, { applicationId }));
+    if (needId) await steady(() => ctx.runMutation(internal.hiringPath.fill, { needId }));
     return null;
   },
 });

@@ -692,7 +692,7 @@ http.route({ path: HL_LEGACY_CALLBACK_PATH, method: "GET", handler: highLevelRet
  * the exact body (lib/highlevel/client.ts); the location in the event names the company (convex/highlevelSync.ts).
  */
 const highLevelEvents = providerWebhook({
-  verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature")),
+  verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature"), request.headers.get("x-ghl-signature-kid")),
   handler: async (ctx, body) => {
     await ctx.runMutation(internal.highlevelSync.webhook, { body });
   },

@@ -43,7 +43,7 @@ const foundingNotices = (t: T, companyId: Id<"companies">) => t.run(async (ctx) 
 
 describe("the founding offer, as data", () => {
   it("is the billing rule's own terms, not new ones", () => {
-    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 199_00, foundingMonths: 12, renewalMonthlyCents: 349_00, trial: true });
+    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early_249", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 249_00, foundingMonths: 12, renewalMonthlyCents: 349_00, trial: true });
     expect(FOUNDING_OFFER.capacity).toBe(EARLY_OFFER.places);
     expect(FOUNDING_OFFER.bonusAgents).toEqual(["quality"]);
   });
@@ -176,12 +176,12 @@ describe("founding enrollment", () => {
     const customer = billing.customerFor(`company_${a.companyId}`);
     expect(customer.invoices).toEqual([]);
     const ends = customer.trialEndsAt!;
-    expect((await a.as.query(api.founding.mine, { companyId: a.companyId })).step).toEqual({ kind: "trial", startsAt: ends });
+    expect((await a.as.query(api.founding.mine, { companyId: a.companyId })).step).toEqual({ kind: "trial", startsAt: ends, monthlyCents: 249_00 });
     expect((await t.query(api.founding.status, {})).joined).toBe(0);
     // The trial ends and Autumn takes the first payment.
     vi.setSystemTime(ends + 60_000);
     customer.trialEndsAt = null;
-    customer.invoices.push({ id: "inv_first", plan_ids: ["operate_early"], status: "paid", total: 199, currency: "usd", created_at: ends, hosted_invoice_url: null });
+    customer.invoices.push({ id: "inv_first", plan_ids: ["operate_early_249"], status: "paid", total: 249, currency: "usd", created_at: ends, hosted_invoice_url: null });
     await sync(t, a.companyId);
     await settle(t);
     const row = (await t.query(internal.founding.offerRowOf, { companyId: a.companyId, env: "sandbox" }))!;
@@ -206,7 +206,7 @@ describe("founding enrollment", () => {
     vi.setSystemTime(ends + 5 * 60_000);
     for (const c of [a, b]) {
       record(c).trialEndsAt = null;
-      record(c).invoices.push({ id: `inv_${c.companyId}`, plan_ids: ["operate_early"], status: "draft", total: 199, currency: "usd", created_at: ends, hosted_invoice_url: null });
+      record(c).invoices.push({ id: `inv_${c.companyId}`, plan_ids: ["operate_early_249"], status: "draft", total: 249, currency: "usd", created_at: ends, hosted_invoice_url: null });
       await sync(t, c.companyId);
       expect((await offer(c)).state).toBe("reserved");
       expect(await foundingNotices(t, c.companyId)).toHaveLength(0);
@@ -283,7 +283,7 @@ describe("founding enrollment", () => {
     const intentId = await a.as.mutation(api.billing.startPlanChange, { companyId: a.companyId, plan: "operate" });
     await settle(t);
     expect(await a.as.query(api.billing.intent, { companyId: a.companyId, intentId })).toMatchObject({ offer: "early" });
-    // …and confirmed after it: nothing is sent at $199; the full price is shown again before any charge.
+    // …and confirmed after it: nothing is sent at the early-user price; the full price is shown again before any charge.
     vi.setSystemTime(enrollmentEndsAt + 60_000);
     await a.as.mutation(api.billing.confirmIntent, { companyId: a.companyId, intentId });
     await settle(t);

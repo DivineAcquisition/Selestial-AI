@@ -63,7 +63,7 @@ const no = {};
  * `night`: whether a change was made when texts wait for morning. An email doesn't wait, so whoever has one hears by email
  * at once; a phone alone hears in the morning.
  */
-export function expected(script: Script, reach: Reach, level: Level, facts: { reportBeforeMorning: boolean }): Told {
+export function expected(script: Script, reach: Reach, level: Level, facts: { reportBeforeMorning: boolean; /** The backend checks a text whose answer was lost with the provider, by itself, and learns that it went. */ lostAnswersSettled?: boolean }): Told {
   const { tail, email } = REACH[reach];
   // What Selestial knows about texting them. A carrier's opt-out is learned on the first try, which sends nothing and tries
   // no other way; after that they are someone who takes email only.
@@ -85,12 +85,12 @@ export function expected(script: Script, reach: Reach, level: Level, facts: { re
   const client: Told["client"] = {};
   const told = (rule: string, what: { sms?: Range; email?: Range }) => void (client[rule] = what);
   /** Nobody could be told, or nobody knows whether they were. */
-  const unmet = (what: { sms?: Range; email?: Range }) => (!what.sms && !what.email) || (what.sms !== undefined && tail === "0006");
+  const unmet = (what: { sms?: Range; email?: Range }) => (!what.sms && !what.email) || (what.sms !== undefined && tail === "0006" && !facts.lostAnswersSettled);
 
   told("reminder_day_before", script === "race" ? sent("sms,email", maybe) : sent("sms,email"));
   const first = client.reminder_day_before!;
   // Known to have arrived before the morning: an email is delivered at once, a text unless its report is late or its answer was lost.
-  const heard = first.email !== undefined || (first.sms !== undefined && (tail === null || (tail === "0004" && facts.reportBeforeMorning)));
+  const heard = first.email !== undefined || (first.sms !== undefined && (tail === null || (tail === "0004" && facts.reportBeforeMorning) || (tail === "0006" && facts.lostAnswersSettled === true)));
 
   if (script === "plain" || script === "late" || script === "lateTwice" || script === "lateThenArrives") {
     told("reminder_morning", heard ? no : sent("sms,email"));

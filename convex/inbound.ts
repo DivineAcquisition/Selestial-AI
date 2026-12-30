@@ -206,7 +206,7 @@ export type ReceiveSms = {
    * take it; the others' share becomes a task for a person. HighLevel's own phone system answers STOP, HELP and START,
    * so Selestial records them but sends no keyword reply of its own.
    */
-  highlevel?: { connectionId: Id<"highlevelConnections">; contactId?: string; providerConversationId?: string; providerMessageId: string; agents: readonly string[] };
+  highlevel?: { connectionId: Id<"highlevelConnections">; contactId?: string; providerConversationId?: string; providerMessageId: string; agents: readonly string[]; /** Who the HighLevel contact is, when known: they may text from a number their record doesn't have. */ person?: RecipientRecord };
   /** Pictures that came with it (Telnyx MMS). Kept with the conversation in the Inbox (convex/inboxMedia.ts). */
   media?: InboundMedia[];
   /** The provider already answered this STOP, START or HELP itself (Telnyx `autoresponse_type`). Its state is still recorded here. */
@@ -276,7 +276,9 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       // always went: a task for a person.
       // A number that is only a client's contact (on no record of its own) is the client's conversation, never a new inquiry.
       const contactOnly = known.length === 0 && clients.length > 0;
-      if (!contactOnly && allowed("sales") && (await salesInboundSms(ctx, { companyId, from, body: args.body, receivedAt: args.receivedAt, known, providerId: args.providerId }))) {
+      // Someone on record texting from a number their record doesn't have: a person answers them, never a new inquiry.
+      const linked = known.length === 0 && clients.length === 0 ? args.highlevel?.person : undefined;
+      if (!contactOnly && !linked && allowed("sales") && (await salesInboundSms(ctx, { companyId, from, body: args.body, receivedAt: args.receivedAt, known, providerId: args.providerId }))) {
         if (clients.length > 0) await fileClientText(ctx, { companyId, from, excerpt: excerpt(args.body) ?? "", kind: "message", at: args.receivedAt }, clients);
         return { kind: "ignored", replied: false };
       }
@@ -291,7 +293,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
         }
       }
       // A client's contact is on no record the sending policy reads, so their text is filed under the client.
-      const people: RecipientRecord[] = known.length > 0 ? known : await contactSenders(ctx, clients, from);
+      const people: RecipientRecord[] = known.length > 0 ? known : linked ? [linked] : await contactSenders(ctx, clients, from);
       if (people.length > 0) await replyTask(ctx, companyId, from, people, args.body, args.receivedAt, allowed("dispatch"));
       // A text from someone on no record, that Sales didn't take: the review queue, with a person and a next step.
       else await unknownSender(ctx, companyId, from, args.body, args.receivedAt, conversation);

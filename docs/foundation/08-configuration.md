@@ -226,6 +226,7 @@ the code has a safe default.
 | `NEXT_PUBLIC_META_PIXEL_ID` | Meta Pixel on allowed public pages, after consent | Vercel | Public | Prod |
 | `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `"1"` keeps campaign attribution in a first-party cookie | Vercel | Public | Prod |
 | `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | Analytics tools, each only after consent (`src/lib/consent/tools.ts`) | Vercel | Public | Prod, optional (none set today) |
+| `NEXT_PUBLIC_GHL_CHAT_WIDGET` | The public marketing chat widget. On unless set to `off` (`src/lib/marketing/ghl-chat.ts`) | Vercel | Public | Optional; unset means on |
 | `NEXT_PUBLIC_TUTORIAL_DEMO` | Tutorial recording mode | Laptop | Public | Dev only |
 | `CONVEX_DEPLOY_KEY` | Lets the production build deploy the live backend (`scripts/build.mjs`) | Vercel | Secret | **Prod only** |
 | `VERCEL_ENV`, `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` | Set by Vercel | Vercel (system) | Config | Automatic |
@@ -290,8 +291,9 @@ the code has a safe default.
 |---|---|---|---|
 | `STRIPE_SECRET_KEY` | Selestial's Stripe platform key (Connect) | Secret | Prod `sk_live_`; test backend `sk_test_` (live keys are ignored there) |
 | `STRIPE_PUBLISHABLE_KEY` | Served by Convex to the pay page | Public | Prod; test `pk_test_` |
-| `CONNECT_PAY_KEY` | Contractor pay's own Stripe account (docs/finance/connect-pay.md). Never the key above, and live only from a different Stripe account | Secret | Unset: off |
+| `CONNECT_PAY_KEY` | Contractor pay's own Stripe account (docs/finance/connect-pay.md). Never the key above itself | Secret | Unset: off |
 | `CONNECT_PAY_COMPANIES`, `CONNECT_PAY_SEND`, `CONNECT_PAY_LIVE_URL`, `CONNECT_PAY_MAX_RUN_CENTS` | Who contractor pay is open to, its on switch, the one deployment for real money, and the most one run can charge | Setting | Unset: off |
+| `COMPANY_STRIPE_PAY`, `COMPANY_STRIPE_PAY_SEND`, `COMPANY_STRIPE_PAY_MAX_RUN_CENTS` | Contractor pay from a company's own Stripe account (docs/finance/own-stripe-pay.md): who it is open to (IDs, or `all`), its on switch (`live` on production, `test` elsewhere), and the most one run can pay | Setting | Unset: off |
 | `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` | Verify Stripe webhooks | Secret | Per backend |
 | `BOOKING_AUTOMATIC_CHARGES` | `live` lets companies' live Stripe accounts save and charge a customer's card with their permission (docs/booking/00-architecture.md, section 13). Anything else: test accounts only | Setting | Optional; unset until it was checked against Stripe |
 | `PAYMENT_HOLDS` | Card holds before a visit (docs/finance/payment-protection.md). `test`: companies on Stripe test accounts. `live`: live accounts too, and only with `BOOKING_AUTOMATIC_CHARGES=live`. Unset: off everywhere | Setting | Optional; unset until the sandbox step in that document is done |

@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { plannedCatalog } from "../billing/catalog.plan";
-import { addMember, company, NOW, person, refusal, start, staffWith, type T } from "../tests/harness";
+import { addMember, company, loseJob, NOW, person, refusal, start, staffWith, sweepAfter, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -58,6 +58,20 @@ describe("Enterprise contracts", () => {
     vi.setSystemTime(NOW);
   });
   afterEach(() => vi.useRealTimers());
+
+  it.each([["soon", 25, "offered", 1], ["a day later", 25 * 60, "draft", 0]] as const)("an offer whose job was lost, found %s (%i minutes), ends as %s", async (_name, minutes, state, plans) => {
+    const s = await setup();
+    const contractId = await s.admin.mutation(api.enterprise.saveDraft, { companyId: s.companyId, ...TERMS });
+    await s.admin.mutation(api.enterprise.offer, { contractId });
+    await loseJob(s.t, "enterprise:createInAutumn");
+    const made = () => billing.state.calls.filter((call) => call.path === "/v1/plans.create").length;
+    const before = made();
+    await sweepAfter(s.t, minutes * 60_000);
+    expect((await contractOf(s.t, contractId))!.state).toBe(state);
+    expect(made() - before).toBe(plans);
+    // One that never finished can be offered again.
+    if (state === "draft") await s.admin.mutation(api.enterprise.offer, { contractId });
+  });
 
   it("are written by staff admins only, never below Expand", async () => {
     const s = await setup();

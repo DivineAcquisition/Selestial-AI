@@ -144,7 +144,7 @@ describe("billing allowances and purchase returns", () => {
       expect(preview.body.success_url).toBe(`https://app.selestial.io/app/recruiter-start?billing=returned&purchase=${intentId}&checkout=returned&company=${w.companyId}`);
       const intent = await w.as.query(api.billing.intent, { companyId: w.companyId, intentId });
       // What the Owner agrees to is shown before paying.
-      expect(intent?.terms).toMatchObject({ planName: "Recruiter", regularMonthlyCents: 4900, includedCredits: 300, agents: ["Recruiter"] });
+      expect(intent?.terms).toMatchObject({ planName: "Recruiter", regularMonthlyCents: 6900, includedCredits: 300, agents: ["Recruiter"] });
       await w.as.mutation(api.billing.confirmIntent, { companyId: w.companyId, intentId });
       await settle(w.t);
       // Sent to the payment page: the redirect back alone proves nothing.
@@ -230,7 +230,7 @@ describe("billing allowances and purchase returns", () => {
 
     it("builds Recruiter and the credit packs from the approved values only", () => {
       const planned = plannedCatalog(env);
-      expect(planned.plans.map((row) => row.id)).toEqual(["essentials", "operate", "operate_early", "expand", "operate_founding_partner", "recruiter", "recruiter_intro", "recruiter_free", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
+      expect(planned.plans.map((row) => row.id)).toEqual(["essentials", "operate", "operate_early_249", "operate_early", "expand", "operate_founding_partner", "recruiter", "recruiter_intro", "recruiter_free", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
       const credits = (id: string) => planned.plans.find((row) => row.id === id)!.items.find((item) => item.featureId === "selestial_credits");
       expect(credits("recruiter")).toMatchObject({ included: 500, reset: "month" });
       expect(credits("recruiter_intro")).toMatchObject({ included: 500 });

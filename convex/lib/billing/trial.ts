@@ -30,7 +30,7 @@ export function publicTrialDays(plan: PlanId): number | null {
   return freeTrialOn() && FREE_TRIAL.plans.includes(plan) ? FREE_TRIAL.days : null;
 }
 
-const FULL_AUTUMN_PLANS: readonly string[] = [AUTUMN.plans.essentials, AUTUMN.plans.operate, AUTUMN.plans.expand, AUTUMN.earlyPlan];
+const FULL_AUTUMN_PLANS: readonly string[] = [AUTUMN.plans.essentials, AUTUMN.plans.operate, AUTUMN.plans.expand, AUTUMN.earlyPlan, AUTUMN.earlyPlan199];
 
 export type TrialVerdict = { eligible: true; days: number } | { eligible: false; why: "off" | "on_full_plan" | "paying_recruiter" | "paid_before" | "used" };
 

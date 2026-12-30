@@ -250,7 +250,7 @@ export const decide = internalMutation({
     if (!clear || !option) {
       await ctx.db.patch(reading._id, { status: "unclear", reader: args.answer.reader, intent: args.answer.intent, reason: args.answer.reason.slice(0, 300), decidedAt: now });
       if (task && task.status === "needs_decision") {
-        const why = !sameList ? "Their visits changed while the text was being read." : (heldFor ?? args.answer.reason);
+        const why = args.answer.reader === "none" ? args.answer.reason : !sameList ? "Their visits changed while the text was being read." : (heldFor ?? args.answer.reason);
         await setTaskState(ctx, task, "needs_decision", { openQuestion: `${name} texted: "${reading.excerpt}". Dispatch could not tell for certain what to do (${why}). Nothing was changed. Reply to them, or record what they meant on the visit.`.slice(0, 1000), dueAt: task.dueAt }, DISPATCH, { sameStatus: true });
       }
       return null;

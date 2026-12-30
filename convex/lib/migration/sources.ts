@@ -42,7 +42,7 @@ export const DATASET_INFO: Record<Dataset, { label: string; kinds: FileKind[]; l
     label: "Clients",
     kinds: ["customers"],
     level: "imports",
-    imports: "Imported as clients. Possible duplicates are shown with the reason and wait for your choice. Opt-outs are kept; no permission to text or email is created.",
+    imports: "Imported as clients. Certain duplicates are matched for you; the rest are shown with the reason and wait for your choice. Opt-outs are kept; no permission to text or email is created.",
     manual: null,
   },
   properties: {

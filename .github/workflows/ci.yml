@@ -315,10 +315,13 @@ jobs:
       # refused to refresh, the browser was never installed and main's 0006a81e missed production. Chromium's system
       # packages all come from Ubuntu's own sources, so that one source is dropped before apt runs. With the browser
       # restored from the cache, Playwright skips the download and installs only the system packages.
+      # That takes about 20 seconds. On 30 Dec 2026 Ubuntu's mirror took 8 minutes, the job ran out of time and main's
+      # d8bf06ba missed production. The runner already has what Chromium needs to start (the packages are fonts and newer
+      # versions), so after two minutes the job goes on without them. A browser that can't start still fails the job.
       - name: Install the browser
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          npx playwright install --with-deps chromium
+          timeout 120 npx playwright install --with-deps chromium || { echo "::warning::Ubuntu's packages took too long or failed. Going on with the runner's own."; timeout 120 npx playwright install chromium; }
         if: steps.scope.outputs.run == 'true'
       # Real screens over fixtures, mutations recorded instead of sent: no backend, no sign-in, no keys.
       - name: Keyboard, Back, dialogs, saving, phone width

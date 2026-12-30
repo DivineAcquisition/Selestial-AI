@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
+import { momentary, steady } from "./agents/runtime/steady";
 import { customerIdFor } from "./lib/billing/access";
 import { finalizeMessaging, lockMessaging, trackMessaging } from "./lib/billing/autumn";
 import { recordEvent } from "./lib/events";
@@ -35,21 +36,38 @@ export const lockAnswered = internalMutation({
  * A degraded 202, a timeout or an error is never treated as a hold: any hold it may have made is released.
  */
 export async function reserveCharge(ctx: ActionCtx, chargeId: Id<"messagingCharges">): Promise<"reserved" | "denied" | "unavailable"> {
-  const info = await ctx.runQuery(internal.messagingBilling.lockInfo, { chargeId });
+  const info = await steady(() => ctx.runQuery(internal.messagingBilling.lockInfo, { chargeId }));
   if (!info) return "reserved";
+  /**
+   * Writes Autumn's answer down. Every message of a company meets on its one balance here, and by now the message says it is
+   * being sent: given up on at the first collision, it stayed that way with nothing sent. False: still busy after half a minute.
+   */
+  const kept = async (outcome: "reserved" | "denied" | "unavailable", remaining?: number): Promise<boolean> => {
+    try {
+      await steady(() => ctx.runMutation(internal.messagingBilling.lockAnswered, { chargeId, outcome, remaining }));
+      return true;
+    } catch (error) {
+      if (!momentary(error)) throw error;
+      return false;
+    }
+  };
+  const release = () => finalizeMessaging({ customerId: info.customerId, lockId: info.lockId, action: "release" });
   const answer = await lockMessaging({ customerId: info.customerId, lockId: info.lockId, amount: info.amount, expiresAt: info.expiresAt, properties: { charge_id: chargeId, kind: info.kind, agent: info.agent, rate_card: info.rateCard } });
   if (answer.kind === "ok" && answer.data.customer_id === info.customerId) {
     const remaining = typeof answer.data.balance?.remaining === "number" ? Math.round(answer.data.balance.remaining) : undefined;
     const outcome = answer.data.allowed ? "reserved" : "denied";
-    await ctx.runMutation(internal.messagingBilling.lockAnswered, { chargeId, outcome, remaining });
-    return outcome;
+    if ((await kept(outcome, remaining)) || outcome === "denied") return outcome;
+    // Held at Autumn and not written down: let go, since the next try asks for a hold of its own. The message waits, unsent.
+    await release();
+    return "unavailable";
   }
   if (answer.kind === "replayed") {
-    await ctx.runMutation(internal.messagingBilling.lockAnswered, { chargeId, outcome: "reserved" });
-    return "reserved";
+    if (await kept("reserved")) return "reserved";
+    await release();
+    return "unavailable";
   }
-  await finalizeMessaging({ customerId: info.customerId, lockId: info.lockId, action: "release" });
-  await ctx.runMutation(internal.messagingBilling.lockAnswered, { chargeId, outcome: "unavailable" });
+  await release();
+  await kept("unavailable");
   return "unavailable";
 }
 

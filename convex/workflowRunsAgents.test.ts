@@ -97,7 +97,7 @@ describe("Own workflows: Care, Quality, Retention and Marketing", { timeout: 30_
     await until(s.t, WEDNESDAY_10);
     const sent = await s.w.messages();
     expect(sent, await s.told()).toHaveLength(1);
-    expect(sent[0].body).toBe("Hi Dana, it's Alpha Cleaning. Still good for your standard visit Wed, Mar 3, arriving at 10:00 AM? Will someone be home, or is there another way for us to get in?");
+    expect(sent[0].body).toBe("Hi Dana, it's Alpha Cleaning. Still good for your standard visit Wed, Mar 3, arriving at 10:00 AM? Will someone be home, or is there another way for us to get in? Reply STOP to opt out.");
     expect(s.texts().filter((body) => body.includes("Still good for"))).toHaveLength(1);
   });
 

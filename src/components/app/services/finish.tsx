@@ -1,368 +1,244 @@
 "use client";
 
-import { messageOf } from "@/lib/app/request-error";
-import { useMemo, useState, useSyncExternalStore } from "react";
+/**
+ * Finishing a draft: only what is missing, numbered, each done right here. The price and what only the company can say are the
+ * person's; the words and lists can be Selestial's, which writes only what is ticked and never an amount.
+ */
+import Link from "next/link";
+import { useMemo, useState, type ReactNode } from "react";
 
+import { TRACE } from "@/components/app/agreements/look";
+import { Row } from "@/components/app/buildings/look";
+import { Box, Small } from "@/components/app/clients/look";
 import { FormError } from "@/components/app/form";
-import { AlertTriangle, Check, Sparkles, XIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog";
-import { sectionOf, type EditorSection } from "@/lib/app/services";
+import { buttonClasses } from "@/components/ui/button-variants";
+import { Checkbox, Switch } from "@/components/ui/selection";
+import { messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
 import { suggestPricing } from "../../../../convex/lib/configure/pricing";
-import { checkSpec, priceSummary } from "../../../../convex/lib/services/engine";
-import type { Costs } from "../../../../convex/lib/services/profit";
-import type { Spec } from "../../../../convex/lib/services/spec";
-import { hasPrice, type KeptAmount } from "../../../../convex/lib/services/store";
-import { formatCents, Toggle } from "./shared";
-import { PricingStep, type StepProps } from "./steps";
+import { shortCents, shortPrice, usualJob } from "../../../../convex/lib/services/card";
+import { quote } from "../../../../convex/lib/services/engine";
+import { profitability } from "../../../../convex/lib/services/profit";
+import { hasPrice } from "../../../../convex/lib/services/store";
+import { useAsk } from "./assistant";
+import { useDesk } from "./desk";
+import { finishRequest, gapsOf, type Gap } from "./gaps";
+import { Sel, SelLine, Tick } from "./look";
+import { Amounts } from "./price";
 
-/**
- * What a draft still needs, split by who can do it:
- *  - selestial: words and lists Selestial can draft from what is already on the service (a description,
- *    what's included and not, the questions a price needs). Never an amount.
- *  - price: the price itself. Only the person sets it, here, or (for the Owner) from their own costs.
- *  - confirm: what only the company can say: that example prices fit its market, that it has what the
- *    work requires.
- *  - fix: anything else a check found, with the section where it is fixed.
- */
-export type Gap = { id: string; kind: "selestial" | "price" | "confirm" | "fix"; label: string; detail: string; section: EditorSection | "review"; ask?: string };
+const Card = ({ n, title, detail, done, first, right, children }: { n: number; title: string; detail?: ReactNode; done?: boolean; first?: boolean; right?: ReactNode; children?: ReactNode }) => (
+  <Box label={title} trace={first} className="grid gap-4">
+    <div className="flex items-center gap-3.5">
+      {done ? <Tick className="size-9" /> : <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full font-semibold", first ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-[#4a20c8] dark:bg-[#33285c] dark:text-brand-100")}>{n}</span>}
+      <div className="min-w-0 flex-1 leading-tight">
+        <h2 className="font-semibold tracking-[-0.02em] text-strong">
+          {title}
+          {done ? <span className="sr-only">, done</span> : null}
+        </h2>
+        {detail ? <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p> : null}
+      </div>
+      {right}
+    </div>
+    {children}
+  </Box>
+);
 
-export function gapsOf(spec: Spec): Gap[] {
-  const gaps: Gap[] = [];
-  if (!spec.summary.trim()) gaps.push({ id: "summary", kind: "selestial", label: "Customer description", detail: "A short description customers read before they book.", section: "service", ask: "Write a short, plain customer description (what the visit covers, not how it's priced)." });
-  if (spec.included.length === 0) gaps.push({ id: "included", kind: "selestial", label: "What's included", detail: "The tasks the crew does, grouped by room or area.", section: "service", ask: "Suggest the included tasks, grouped by room or area, as they'd appear on the crew's checklist." });
-  if (spec.excluded.length === 0) gaps.push({ id: "excluded", kind: "selestial", label: "What's not included", detail: "Saying what isn't included prevents most disagreements.", section: "service", ask: "Suggest what is not included, so customers know before they book." });
-  if (spec.questions.length === 0 && spec.pricing.method !== "fixed") gaps.push({ id: "questions", kind: "selestial", label: "Questions a price needs", detail: "What to ask a customer before quoting.", section: "booking", ask: "Suggest the few questions a customer should answer before a price, and when an answer means a walkthrough first." });
-  const problems = checkSpec(spec);
-  const pricingBlocked = problems.some((p) => p.severity === "blocker" && p.field.startsWith("pricing"));
-  if (!hasPrice(spec) || pricingBlocked) gaps.push({ id: "price", kind: "price", label: "The price", detail: "Every amount with its unit. Only you set prices.", section: "price" });
-  if (spec.illustrative) gaps.push({ id: "illustrative", kind: "confirm", label: "Example prices", detail: "Amounts from a template or an import stay examples until you confirm or replace them.", section: "review" });
-  for (const r of spec.requirements.filter((x) => !x.confirmed)) gaps.push({ id: `req-${r.id}`, kind: "confirm", label: r.label, detail: "Confirm only what is true for your company today.", section: "review" });
-  const covered = new Set(["summary", "included", "excluded", "illustrative"]);
-  for (const p of problems) {
-    if (p.severity !== "blocker" || covered.has(p.field) || p.field.startsWith("pricing") || p.field.startsWith("requirements")) continue;
-    if (gaps.some((g) => g.kind === "fix" && g.detail === p.message)) continue;
-    gaps.push({ id: `fix-${p.field}-${gaps.length}`, kind: "fix", label: "Needs a fix", detail: p.message, section: sectionOf(p.field) });
-  }
-  return gaps;
-}
-
-/** The request for Selestial, built only from what the person ticked. */
-export function finishRequest(gaps: Gap[]): string {
-  const asks = gaps.filter((g) => g.kind === "selestial" && g.ask).map((g, i) => `${i + 1}. ${g.ask}`);
-  return ["Help me finish this service's draft:", ...asks, "Use only what's already on the service and what I've told you. Don't change any price or amount, and don't submit or publish. When you're done, tell me in one line what's still missing."].join("\n");
-}
-
-/**
- * The Finish draft pop-up. Everything the draft still needs, in one place: tick what Selestial should
- * draft, set the price right here, confirm what only you can. Edits made here are the same edits as in the
- * editor (saved, versioned, conflict-checked); Selestial's are listed beside the editor with Undo.
- */
-export function FinishDialog({
-  open,
-  onClose,
-  spec,
-  edit,
-  disabled,
-  kept,
-  costs,
-  canPublish,
-  onAsk,
-  onGoTo,
-}: {
-  open: boolean;
-  onClose: () => void;
-  spec: Spec;
-  edit: StepProps["edit"];
-  disabled: boolean;
-  kept: KeptAmount[];
-  costs: Costs | null;
-  canPublish: boolean;
-  onAsk: (request: string) => Promise<void>;
-  onGoTo: (section: EditorSection | "review") => void;
-}) {
+/** 9.20 */
+export function FinishBody() {
+  const { spec, edit, editing, gaps, kept, view, costs, href } = useDesk();
+  // What was missing when the page opened stays on it, ticked off as it is done.
+  const [first] = useState<Gap[]>(() => gapsOf(spec));
+  const open = new Set(gaps.map((gap) => gap.id));
+  const listed = [...first, ...gaps.filter((gap) => !first.some((row) => row.id === gap.id))].filter((gap) => gap.kind !== "selestial" && (gap.kind !== "fix" || open.has(gap.id)));
+  const off = !editing;
+  const next = listed.find((gap) => open.has(gap.id));
+  const priced = hasPrice(spec);
+  const fromCosts = useMemo(() => (view.canPublish && costs ? suggestPricing(spec, costs) : null), [costs, spec, view.canPublish]);
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogPopup className="bg-card sm:max-w-2xl">
-        {open ? <FinishBody spec={spec} edit={edit} disabled={disabled} kept={kept} costs={costs} canPublish={canPublish} onAsk={onAsk} onGoTo={onGoTo} onClose={onClose} /> : null}
-      </DialogPopup>
-    </Dialog>
-  );
-}
-
-export function FinishBody({ spec, edit, disabled, kept, costs, canPublish, onAsk, onGoTo, onClose }: { spec: Spec; edit: StepProps["edit"]; disabled: boolean; kept: KeptAmount[]; costs: Costs | null; canPublish: boolean; onAsk: (request: string) => Promise<void>; onGoTo: (section: EditorSection | "review") => void; onClose: () => void }) {
-  const gaps = gapsOf(spec);
-  // What was missing when the pop-up opened stays listed, ticked off as it is done.
-  const [first] = useState(() => gapsOf(spec));
-  const open = new Set(gaps.map((g) => g.id));
-  const drafts = first.filter((g) => g.kind === "selestial");
-  const [skip, setSkip] = useState<string[]>([]);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const picked = drafts.filter((g) => open.has(g.id) && !skip.includes(g.id));
-  const fromCosts = useMemo(() => (canPublish && costs ? suggestPricing(spec, costs) : null), [canPublish, costs, spec]);
-  const left = gaps.filter((g) => g.kind !== "selestial").length;
-  const finish = async () => {
-    if (!picked.length) return onClose();
-    setError(null);
-    setSending(true);
-    try {
-      await onAsk(finishRequest(picked));
-      onClose();
-    } catch (caught) {
-      setError(messageOf(caught));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Finish {spec.name || "this service"}</DialogTitle>
-        <DialogDescription>{gaps.length ? `${gaps.length} thing${gaps.length === 1 ? "" : "s"} left before it can be ${canPublish ? "published" : "submitted"}.` : "Nothing left: it's ready for review."}</DialogDescription>
-      </DialogHeader>
-      <DialogPanel className="grid gap-5">
-        {drafts.length ? (
-          <section aria-labelledby="finish-selestial" className="grid gap-2">
-            <h3 id="finish-selestial" className="flex items-center gap-1.5 text-sm font-semibold text-strong">
-              <Sparkles aria-hidden className="size-4 text-brand-600" /> Selestial can draft these
-            </h3>
-            <ul className="grid gap-1.5">
-              {drafts.map((g) => {
-                const done = !open.has(g.id);
-                const id = `finish-${g.id}`;
-                return (
-                  <li key={g.id} className={cn("flex items-start gap-3 rounded-xl border px-3 py-2.5", done ? "border-border bg-muted/40" : "border-border bg-card")}>
-                    {done ? (
-                      <span className="mt-0.5 grid size-4 place-items-center rounded-full bg-success text-white dark:text-background">
-                        <Check aria-hidden className="size-3" />
-                      </span>
-                    ) : (
-                      <input id={id} type="checkbox" className="mt-1 size-4 accent-brand-500" checked={!skip.includes(g.id)} onChange={(event) => setSkip((list) => (event.target.checked ? list.filter((x) => x !== g.id) : [...list, g.id]))} />
-                    )}
-                    <label htmlFor={done ? undefined : id} className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-strong">
-                        {g.label}
-                        {done ? <span className="sr-only">, done</span> : null}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">{done ? "Done." : g.detail}</span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="text-xs text-muted-foreground">Selestial writes from what&apos;s already on the service and never sets an amount. You see each change beside the editor and can undo it. One request uses one Chat credit.</p>
-          </section>
-        ) : null}
-
-        {first.some((g) => g.kind === "price") ? (
-          <section aria-labelledby="finish-price" className="grid gap-3">
-            <h3 id="finish-price" className="flex items-center gap-2 text-sm font-semibold text-strong">
-              The price {open.has("price") ? null : <DoneTag />}
-            </h3>
-            {fromCosts?.basis === "costs" && open.has("price") ? <CostSuggestion spec={spec} suggestion={fromCosts} edit={edit} disabled={disabled} /> : null}
-            <div className="rounded-xl border border-border p-3 sm:p-4">
-              <PricingStep spec={spec} edit={edit} disabled={disabled} />
-            </div>
-          </section>
-        ) : null}
-
-        {first.some((g) => g.kind === "confirm") ? (
-          <section aria-labelledby="finish-confirm" className="grid gap-3 rounded-xl border border-warning/40 bg-warning/[0.07] p-3 sm:p-4">
-            <h3 id="finish-confirm" className="text-sm font-semibold text-strong">
-              Only you can confirm these
-            </h3>
-            {spec.illustrative ? (
-              <>
-                {kept.length ? (
-                  <ul aria-label="Prices still the template's examples" className="flex flex-wrap gap-1.5">
-                    {kept.map((k) => (
-                      <li key={k.key} className="rounded-full border border-border bg-card px-2.5 py-0.5 text-xs text-strong">
-                        {k.label} <span className="tabular-nums text-muted-foreground">{k.value}</span>
+    <div className="grid items-start gap-4 @4xl/main:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="grid gap-3">
+        {listed.map((gap, i) => {
+          const done = !open.has(gap.id);
+          const shared = { n: i + 1, done, first: gap === next };
+          if (gap.kind === "price")
+            return (
+              <Card
+                key={gap.id}
+                {...shared}
+                title="What does it cost?"
+                right={
+                  <Link href={href("finish", "method")} scroll={false} className={buttonClasses({ variant: "ghost" })}>
+                    Another way
+                  </Link>
+                }
+              >
+                <Amounts spec={spec} edit={edit} off={off} />
+                {priced ? <Leaves /> : null}
+                {fromCosts?.basis === "costs" && !done ? <FromCosts suggestion={fromCosts} /> : null}
+              </Card>
+            );
+          if (gap.id === "illustrative")
+            return (
+              <Card key={gap.id} {...shared} title={done ? "Your prices" : "Are these your prices?"} detail={done ? "You said yes" : "They came from an example or your list"} right={<Switch checked={done} disabled={off || done} label="These are my prices" onChange={(on) => on && edit((s) => ({ ...s, illustrative: false }))} />}>
+                {!done && kept.length ? (
+                  <ul aria-label="Still the example’s" className="flex flex-wrap gap-1.5">
+                    {kept.map((row) => (
+                      <li key={row.key} className="rounded-full bg-brand-500/[.07] px-3 py-1 text-sm text-strong dark:bg-brand-500/20">
+                        {row.label} <span className="font-semibold tabular-nums">{row.value}</span>
                       </li>
                     ))}
                   </ul>
                 ) : null}
-                {fromCosts?.basis === "costs" && !first.some((g) => g.kind === "price") ? <CostSuggestion spec={spec} suggestion={fromCosts} edit={edit} disabled={disabled} /> : null}
-                <Toggle label={kept.length ? "These prices are right for my market" : "I've replaced or confirmed every amount for my market"} tip="Confirming is recorded with this version." checked={false} disabled={disabled} onChange={(on) => on && edit((s) => ({ ...s, illustrative: false }))} />
-              </>
-            ) : first.some((g) => g.id === "illustrative") ? (
-              <p className="flex items-center gap-2 text-sm text-strong">
-                Example prices confirmed <DoneTag />
-              </p>
-            ) : null}
-            {spec.requirements.map((r) => (
-              <Toggle key={r.id} label={`My company has: ${r.label}`} description="Confirm only what is true today." checked={r.confirmed} disabled={disabled || r.confirmed} onChange={(on) => on && edit((s) => ({ ...s, requirements: s.requirements.map((x) => (x.id === r.id ? { ...x, confirmed: true } : x)) }))} />
-            ))}
-          </section>
+                {!done ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Link href={href("price")} className={buttonClasses({ variant: "outline" })}>
+                      Change them
+                    </Link>
+                  </div>
+                ) : null}
+                {fromCosts?.basis === "costs" && !done && !first.some((row) => row.kind === "price") ? <FromCosts suggestion={fromCosts} /> : null}
+              </Card>
+            );
+          if (gap.kind === "confirm") {
+            const id = gap.id.replace(/^req-/, "");
+            return <Card key={gap.id} {...shared} title={gap.label} detail={done ? "You have it" : "Do you have it? Say yes only if it’s true today"} right={<Switch checked={done} disabled={off || done} label={`We have it: ${gap.label}`} onChange={(on) => on && edit((s) => ({ ...s, requirements: s.requirements.map((row) => (row.id === id ? { ...row, confirmed: true } : row)) }))} />} />;
+          }
+          return (
+            <Card
+              key={gap.id}
+              {...shared}
+              title={gap.label}
+              right={
+                gap.place ? (
+                  <Link href={href(gap.place.part, gap.place.open)} className={buttonClasses({ variant: "outline" })}>
+                    Fix it
+                  </Link>
+                ) : null
+              }
+            />
+          );
+        })}
+        {!gaps.length ? (
+          <Row
+            trace
+            stack
+            picture={<Sel className="size-10" />}
+            title="That’s everything"
+            detail={view.canPublish ? "Check it, then publish" : `Check it, then send it to ${view.owner ?? "the Owner"}`}
+            right={
+              <Link href={href("finish", "review")} scroll={false} className={buttonClasses({ variant: "primary" })}>
+                Check it
+              </Link>
+            }
+          />
         ) : null}
-
-        {gaps.some((g) => g.kind === "fix") ? (
-          <section aria-labelledby="finish-fix" className="grid gap-2">
-            <h3 id="finish-fix" className="text-sm font-semibold text-strong">
-              Also needs a fix
-            </h3>
-            <ul className="grid gap-1.5">
-              {gaps
-                .filter((g) => g.kind === "fix")
-                .map((g) => (
-                  <li key={g.id} className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/[0.05] px-3 py-1.5 text-sm text-strong">
-                    <span className="flex items-start gap-1.5">
-                      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-                      {g.detail}
-                    </span>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => {
-                        onClose();
-                        onGoTo(g.section);
-                      }}
-                    >
-                      Fix
-                    </Button>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ) : null}
-        <FormError message={error} />
-      </DialogPanel>
-      <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
-          {picked.length ? "Not now" : "Close"}
-        </Button>
-        <Button variant="primary" loading={sending} disabled={disabled} onClick={() => void finish()}>
-          {picked.length ? (
-            <>
-              <Sparkles aria-hidden /> Ask Selestial to draft {picked.length}
-            </>
-          ) : left ? (
-            "Done for now"
-          ) : (
-            "Done"
-          )}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-function DoneTag() {
-  return (
-    <Badge variant="success" size="sm">
-      Done
-    </Badge>
-  );
-}
-
-/** The Owner's own costs, worked into prices by the same arithmetic as onboarding, with every assumption shown. */
-function CostSuggestion({ spec, suggestion, edit, disabled }: { spec: Spec; suggestion: ReturnType<typeof suggestPricing>; edit: StepProps["edit"]; disabled: boolean }) {
-  const [shown, setShown] = useState(false);
-  const before = priceSummary(spec);
-  const after = priceSummary(suggestion.spec);
-  if (before === after && !spec.illustrative) return null;
-  return (
-    <div className="grid gap-2 rounded-xl border border-brand-500/30 bg-card p-3">
-      <p className="text-sm font-medium text-strong">Work it out from your costs</p>
-      <p className="text-sm text-muted-foreground">
-        {suggestion.typical ? (
-          <>
-            {suggestion.typical.label}: <span className="font-medium tabular-nums text-strong">{formatCents(suggestion.typical.priceCents)}</span>
-            {suggestion.typical.marginPercent !== null ? ` at about ${Math.round(suggestion.typical.marginPercent)}% after direct costs` : ""}. The service becomes {after.charAt(0).toLowerCase() + after.slice(1)}.
-          </>
-        ) : (
-          `The service becomes ${after.charAt(0).toLowerCase() + after.slice(1)}.`
-        )}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="xs" variant="secondary" disabled={disabled} onClick={() => edit((s) => ({ ...s, pricing: suggestion.spec.pricing, addOns: suggestion.spec.addOns, modifiers: { ...s.modifiers, minimumCents: suggestion.spec.modifiers.minimumCents }, illustrative: false }))}>
-          Use these prices
-        </Button>
-        <Button size="xs" variant="ghost" aria-expanded={shown} onClick={() => setShown((v) => !v)}>
-          {shown ? "Hide how" : "How it was worked out"}
-        </Button>
       </div>
-      {shown ? (
-        <ul className="grid gap-0.5 text-xs text-muted-foreground">
-          {suggestion.assumptions.map((a) => (
-            <li key={a}>• {a}</li>
-          ))}
-        </ul>
-      ) : null}
+      <Written />
     </div>
   );
 }
 
-// ── The pop-up prompt ───────────────────────────────────────────────────────────────────────────────
-
-const KEY = (serviceId: string) => `selestial:finish-dismissed:${serviceId}`;
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-function readDismissed(serviceId: string): boolean {
-  try {
-    return window.sessionStorage.getItem(KEY(serviceId)) === "1";
-  } catch {
-    return false;
-  }
+/** What this price leaves on a usual job, for the Owner. */
+function Leaves() {
+  const { spec, costs, view } = useDesk();
+  const job = usualJob(spec);
+  const profit = view.canPublish && costs?.pay ? profitability(quote(spec, job.input), costs) : null;
+  const price = shortPrice(spec);
+  if (!profit || profit.contributionMarginPercent === null || !price.amount) return null;
+  return <Row picture={<Sel className="size-9" />} title={`${price.amount} keeps about ${Math.round(profit.contributionMarginPercent)}%`} detail={`${job.label}. From your own costs`} />;
 }
 
-/**
- * A small prompt that pops up when a draft is opened with things left, offering to finish it. Not modal:
- * it never blocks the editor. "Not now" hides it for this browser session.
- */
-export function FinishPrompt({ serviceId, gaps, hidden, onOpen }: { serviceId: string; gaps: Gap[]; hidden: boolean; onOpen: () => void }) {
-  const dismissed = useSyncExternalStore(
-    subscribe,
-    () => readDismissed(serviceId),
-    () => true,
-  );
-  if (dismissed || hidden || gaps.length === 0) return null;
-  const dismiss = () => {
-    try {
-      window.sessionStorage.setItem(KEY(serviceId), "1");
-    } catch {
-      // Private windows may refuse storage: it simply shows again next time.
-    }
-    listeners.forEach((l) => l());
-  };
-  const byYou = gaps.filter((g) => g.kind !== "selestial").length;
-  const bySelestial = gaps.length - byYou;
+/** The Owner's own costs worked into prices, with every assumption a press away. Never put in by itself. */
+function FromCosts({ suggestion }: { suggestion: ReturnType<typeof suggestPricing> }) {
+  const { edit, editing } = useDesk();
+  const price = shortPrice(suggestion.spec);
+  const typical = suggestion.typical;
+  if (!price.amount) return null;
   return (
-    <aside aria-label="Finish this draft" className="fixed right-4 bottom-20 z-floating w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-brand-500/30 bg-card p-4 shadow-[0_18px_50px_-20px_rgba(15,10,40,0.45)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 lg:bottom-6">
-      <div className="flex items-start gap-3">
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-500/10 text-brand-600">
-          <Sparkles className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-strong">
-            {gaps.length} thing{gaps.length === 1 ? "" : "s"} left on this draft
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {bySelestial ? `Selestial can draft ${bySelestial}` : ""}
-            {bySelestial && byYou ? "; " : ""}
-            {byYou ? `${byYou} need${byYou === 1 ? "s" : ""} you` : ""}.
-          </p>
-        </div>
-        <button type="button" aria-label="Not now" onClick={dismiss} className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500/50">
-          <XIcon aria-hidden className="size-4" />
-        </button>
-      </div>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="primary" className="flex-1" onClick={onOpen}>
-          Finish this draft
-        </Button>
-        <Button size="sm" variant="ghost" onClick={dismiss}>
-          Not now
-        </Button>
-      </div>
-    </aside>
+    <div className="grid gap-2 rounded-2xl bg-brand-500/[.06] p-3.5 dark:bg-brand-500/15">
+      <p className="text-[0.95rem] leading-snug text-strong">
+        From your costs: <strong className="font-semibold">{price.amount} {price.unit}</strong>
+        {typical ? `. ${typical.label} is ${shortCents(typical.priceCents)}${typical.marginPercent !== null ? `, and you keep about ${Math.round(typical.marginPercent)}%` : ""}` : ""}
+      </p>
+      <Button variant="outline" className="justify-self-start" disabled={!editing} onClick={() => edit((s) => ({ ...s, pricing: suggestion.spec.pricing, addOns: suggestion.spec.addOns, modifiers: { ...s.modifiers, minimumCents: suggestion.spec.modifiers.minimumCents }, illustrative: false }))}>
+        Use these
+      </Button>
+      <details className="text-sm text-muted-foreground">
+        <summary className="w-fit cursor-pointer rounded-md font-medium text-brand-700 dark:text-brand-300">How it got there</summary>
+        <ul className="mt-1 grid gap-1">
+          {suggestion.assumptions.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+/** What Selestial has written, and what it can still write. One request, and only what is ticked. */
+function Written() {
+  const { spec, gaps, view, go, href } = useDesk();
+  const ask = useAsk();
+  const [skip, setSkip] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const missing = gaps.filter((gap) => gap.kind === "selestial");
+  const picked = missing.filter((gap) => !skip.includes(gap.id));
+  const done = [
+    spec.summary.trim() ? { id: "summary", label: "What customers read", to: href("included", "words") } : null,
+    spec.included.length ? { id: "included", label: `${spec.included.length} ${spec.included.length === 1 ? "task" : "tasks"}`, to: href("included") } : null,
+    spec.excluded.length ? { id: "excluded", label: "What’s not included", to: href("included") } : null,
+    spec.questions.length ? { id: "questions", label: "What to ask first", to: href("booking") } : null,
+  ].filter((row): row is { id: string; label: string; to: string } => row !== null);
+  const write = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await ask(finishRequest(picked));
+      go("finish", "assistant");
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Box label="The words" className={cn("grid gap-4", missing.length && !gaps.some((gap) => gap.kind !== "selestial") && TRACE)}>
+      <SelLine title={missing.length ? `Can write ${missing.length === 1 ? "this" : `these ${missing.length}`}` : view.prepared ? "Wrote the rest" : "The rest is there"} state={missing.length ? undefined : `${done.length} done`} tone="wait" />
+      {missing.length ? (
+        <>
+          <ul className="grid gap-1">
+            {missing.map((gap) => (
+              <li key={gap.id}>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-strong">
+                  <Checkbox checked={!skip.includes(gap.id)} onCheckedChange={(on) => setSkip((now) => (on ? now.filter((id) => id !== gap.id) : [...now, gap.id]))} />
+                  {gap.label}
+                </label>
+              </li>
+            ))}
+          </ul>
+          <Button variant={gaps.some((gap) => gap.kind !== "selestial") ? "outline" : "primary"} loading={busy} disabled={!picked.length} onClick={() => void write()}>
+            Write {picked.length === 1 ? "it" : "them"} for me
+          </Button>
+          <FormError message={error} />
+          <Small>It never puts in an amount, and you can undo it. Uses 1 credit.</Small>
+        </>
+      ) : null}
+      {done.length ? (
+        <ul>
+          {done.map((row) => (
+            <li key={row.id} className="flex min-h-12 items-center gap-3 border-t border-[rgb(33_26_53/.07)] first:border-0 dark:border-white/10">
+              <Tick />
+              <span className="min-w-0 flex-1 text-strong">{row.label}</span>
+              <Link href={row.to} className={buttonClasses({ variant: "ghost" })}>
+                See it<span className="sr-only">: {row.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Box>
   );
 }

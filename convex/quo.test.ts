@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, refusal, start, workTextsAllowed, type T } from "../tests/harness";
+import { addMember, company, loseJob, refusal, start, sweepAfter, workTextsAllowed, type T } from "../tests/harness";
 import { fakeQuo, QUO_NUMBER } from "../tests/fakeQuo";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -111,6 +111,28 @@ describe("Quo: connecting the company's own phone account", () => {
     expect(view.readiness.agents.find((a) => a.agent === "dispatch")!.words).toBe("Dispatch is ready to prepare texts for your approval through +15125550100.");
     expect(view.readiness.agents.find((a) => a.agent === "sales")!.words).toContain("isn't allowed");
   }, 20_000);
+
+  it.each([["soon", 25, 1], ["a day later", 25 * 60, 0]] as const)("Quo is still told which numbers to report on when that job was lost, found %s (%i minutes), or the connection says it wasn't", async (_name, minutes, webhooks) => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await as.mutation(api.quo.connect, { companyId, apiKey: quo.state.key });
+    await settle(t);
+    await as.mutation(api.quo.selectNumbers, { companyId, numberIds: [QUO_NUMBER.id] });
+    await loseJob(t, "quo:askWebhook");
+    await sweepAfter(t, minutes * 60_000);
+    await sweepAfter(t, 25 * 60_000);
+    expect(quo.webhooks).toHaveLength(webhooks);
+    const connection = (await t.run((ctx) => ctx.db.query("quoConnections").first()))!;
+    expect(connection.webhookDue).toBeUndefined();
+    if (!webhooks) {
+      expect(connection.errors.at(-1)!.words).toContain("replies may not arrive");
+      expect(connection.status).toBe("setup_incomplete");
+      // Checking the connection again tells Quo.
+      await as.mutation(api.quo.recheck, { companyId });
+      await settle(t);
+      expect(quo.webhooks).toHaveLength(1);
+    }
+  });
 
   it("an agent's reminder goes through Quo: accepted is not delivered, the delivery event settles it, and repeated or late events change nothing", async () => {
     const t = start();

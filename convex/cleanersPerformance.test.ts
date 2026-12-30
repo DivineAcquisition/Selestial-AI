@@ -431,11 +431,13 @@ describe("Cleaners: performance, coaching and check-ins", () => {
       expect(step.preview!.lines.some((line) => line.startsWith("Mia Chen:"))).toBe(true);
       expect((await s.as.query(api.approvals.list, { companyId: s.companyId })).filter((row) => row.action === "recruiter.onboarding_reminder")).toHaveLength(0);
       await s.as.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: step.stepId, approve: true });
+      await settle(s);
       expect((await s.as.query(api.approvals.list, { companyId: s.companyId })).filter((row) => row.action === "recruiter.onboarding_reminder")).toHaveLength(1);
       // Asked again, nobody gets a second reminder.
       mockChat.script = [{ toolCalls: [{ name: "prepare_onboarding_reminders", input: {} }] }];
       const again = (await ask(s.as, "Prepare reminders again")).steps[0];
       await s.as.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: again.stepId, approve: true });
+      await settle(s);
       expect((await s.as.query(api.approvals.list, { companyId: s.companyId })).filter((row) => row.action === "recruiter.onboarding_reminder")).toHaveLength(1);
 
       // Office is not offered performance, coaching or reminders at all.

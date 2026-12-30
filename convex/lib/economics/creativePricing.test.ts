@@ -130,7 +130,7 @@ describe("the simulator", () => {
   it("covers 10 to 150 companies with whole companies, and keeps overhead out of gross margin", () => {
     const rows = simulateRates(input);
     expect(rows.map((row) => row.companies)).toEqual([...SIMULATED_COMPANIES]);
-    expect(rows[0].revenueCents).toBe(7 * 34_900 + 3 * 19_900);
+    expect(rows[0].revenueCents).toBe(7 * 34_900 + 3 * 24_900);
     for (const row of rows) {
       expect(row.grossProfitCents).toBe(row.revenueCents - row.feesCents - row.nonCreditCents - row.creativeCents - row.otherCents);
       expect(row.operatingResultCents).toBe(row.grossProfitCents - 500_000);

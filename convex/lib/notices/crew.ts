@@ -3,11 +3,11 @@
  * and one when it is approved or their payment is recorded. Dispatch goes on sending everything it did.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { expectedFinish } from "../dispatch/focusLinks";
 import type { Actor } from "../events";
 import { sender } from "../finance/stripeAch";
-import { connectOpenTo, connectPlatform } from "../finance/stripeConnectPay";
+import { payPlace } from "../finance/ownStripe";
 import { greetingName } from "../greeting";
 import { usableName } from "../messaging/identity";
 import { atLocalMinute, startOfDate } from "../time";
@@ -87,10 +87,10 @@ export async function visitReviewed(ctx: MutationCtx, company: Doc<"companies">,
  * Whether a real payout provider can carry this company's payments, so that one that failed is known (docs/finance/connect-pay.md,
  * docs/finance/company-ach.md). Both are off until an operator sets them up for a company. Test money tells nobody anything.
  */
-export function payoutsConnected(companyId: Id<"companies">): boolean {
+export async function payoutsConnected(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<boolean> {
   if (sender(companyId)?.mode === "live") return true;
-  const connect = connectOpenTo(companyId) ? connectPlatform() : null;
-  return connect?.ok === true && connect.platform.mode === "live";
+  const place = await payPlace(ctx, companyId);
+  return place.ok && place.platform.mode === "live";
 }
 
 const testMoney = (provider: Doc<"teamPayments">["provider"]) => provider !== undefined && (provider.adapter === "test" || provider.connect?.mode === "test" || provider.ach?.mode === "test");

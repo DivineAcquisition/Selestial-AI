@@ -13,7 +13,7 @@
 import { FREE_TRIAL } from "../../../convex/lib/billing/publicCatalog";
 import { FOUNDING_OFFER } from "../../../convex/lib/founding/offer";
 
-const whole = (cents: number) => `$${Math.round(cents / 100)}`;
+export const whole = (cents: number) => `$${Math.round(cents / 100)}`;
 export const FOUNDING_PRICE = whole(FOUNDING_OFFER.billing.foundingMonthlyCents);
 export const RENEWAL_PRICE = whole(FOUNDING_OFFER.billing.renewalMonthlyCents);
 export const FOUNDING_MONTHS = FOUNDING_OFFER.billing.foundingMonths;

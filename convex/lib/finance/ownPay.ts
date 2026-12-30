@@ -5,6 +5,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { bankDaysAfter } from "./bankDays";
 import { expectedDates } from "./connectRuns";
 import { paymentStage, type PaymentStage } from "./paymentStage";
 import { localDateKey, startOfLocalDate } from "./settings";
@@ -15,7 +16,7 @@ const DAY = 86_400_000;
 export type OwnPayState = "reviewing" | "approved" | "on_the_way" | "paid";
 
 /** About when a run paid by bank transfer reaches them: its own date once the money cleared, an estimate before that. */
-const arrivesAt = (batch: Doc<"payReleaseBatches"> | null): number | null => (batch?.collection ? batch.collection.payFrom ?? expectedDates(batch.collection.askedAt ?? batch.scheduledFor).pays : null);
+const arrivesAt = (batch: Doc<"payReleaseBatches"> | null): number | null => (batch?.collection ? batch.collection.own ? bankDaysAfter(batch.startedAt ?? batch.scheduledFor, 2) : batch.collection.payFrom ?? expectedDates(batch.collection.askedAt ?? batch.scheduledFor).pays : null);
 
 /** What a payment's own stage means to the person waiting for it. Approved and scheduled isn't on its way, and one that needs a look isn't either. */
 function reach(stage: PaymentStage): OwnPayState {

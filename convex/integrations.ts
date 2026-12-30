@@ -142,7 +142,7 @@ export const overview = companyQuery({
       square: squareCard,
       gmail: { state: gmailState, detail: brokenGmail ? "Reconnect needed" : gmail ? gmail.address : null, reason: { connected: "connected", in_progress: "reconnect", ready: "not_connected", not_set_up: "not_offered" }[gmailState] as Reason },
       "google-drive": googleCard("drive", ["drive_source", "drive_output"]),
-      "google-calendar": googleCard("calendar", ["calendar_sync", "calendar_busy"]),
+      "google-calendar": googleCard("calendar", ["calendar_sync", "calendar_busy", "calendar_show"]),
       "google-business-profile": googleCard("business_profile", ["business_location"]),
       "google-ads": googleCard("ads", ["ads_account"]),
       "google-local-services-ads": googleCard("ads", ["ads_account"]),

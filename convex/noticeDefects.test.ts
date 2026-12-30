@@ -11,12 +11,17 @@
  *  5. A client moved back to a time they had once been told heard nothing about the last change.
  *  6. A cleaner was told an offer was withdrawn when the offer itself never reached them.
  *  7. A draft telling the client their cleaner is late stayed open after the cleaner arrived, or after they were replaced.
+ *
+ * And one the front-to-end run on a real backend found (tests/backend/notices):
+ *
+ *  8. A message in the company's public name opened a page headed with the account's legal name.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ALPHA, BOOKING_ENV, bookingCompany, editForm, giveDetails, records, startBooking, toAccepted } from "../tests/bookingHarness";
+import { ALPHA, BOOKING_ENV, bookingCompany, editForm, giveDetails, records, saveRules, startBooking, toAccepted } from "../tests/bookingHarness";
 import { accepted, dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
 import { company, dispatchCleaner, dispatchJob, HOUR, JOB_START, NOW, readyMessaging, start, type T } from "../tests/harness";
+import { CLIENT_EMAIL, look, visit } from "../tests/noticesHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -293,5 +298,34 @@ describe("4. The private link in a booking's messages", () => {
     const links = [...mockEmails, ...mockEmailOutbox].flatMap((row) => [...((row as { text: string }).text ?? "").matchAll(/\/b\/resume#(bk_[A-Za-z0-9_-]+)/g)].map((match) => match[1]));
     expect(new Set(links).size).toBe(2);
     for (const link of links) expect((await t.run((ctx) => sessionForToken(ctx, link)))?.open).toBe(true);
+  });
+});
+
+describe("8. The page a message opens", () => {
+  let restore: () => void;
+  beforeEach(() => {
+    restore = dispatchTestEnv();
+    process.env.EMAIL_PROVIDER = "mock";
+    process.env.LINK_ORIGIN = "https://link.selestial.test";
+    mockEmails.length = 0;
+  });
+  afterEach(() => {
+    restore();
+    delete process.env.EMAIL_PROVIDER;
+    delete process.env.LINK_ORIGIN;
+  });
+
+  it("is from the same business as the message, not from the account's legal name", async () => {
+    const s = await visit({ phone: null, email: CLIENT_EMAIL, rules: { reminder_day_before: { enabled: true } } });
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { name: "Alpha Holdings LLC" }));
+    await saveRules(s, { handle: "alpha-home", profile: { displayName: "Alpha Home Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", brandColor: "#1f5fbf", accentColor: "#1f5fbf" } });
+    await look(s, s.jobId, s.startsAt - 24 * HOUR);
+    const sent = mockEmails.filter((row) => row.to === CLIENT_EMAIL);
+    expect(sent).toHaveLength(1);
+    expect(`${sent[0].subject} ${sent[0].text}`).toContain("Alpha Home Cleaning");
+    const token = /\/c\/care\/([\w.-]+)/.exec(`${sent[0].text} ${sent[0].html}`)![1];
+    const page = (await s.t.query(api.retentionCare.view, { token }))!;
+    expect(page.company.name).toBe("Alpha Home Cleaning");
+    expect(JSON.stringify(page)).not.toContain("Alpha Holdings LLC");
   });
 });

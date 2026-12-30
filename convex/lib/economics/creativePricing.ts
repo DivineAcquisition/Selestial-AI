@@ -10,7 +10,7 @@
  * This is for designing a rate. A customer's quote always uses the published rate card: the same work costs the same
  * credits whatever a company's own balance or margin is. Nothing here changes a rate, a plan or anyone's access.
  */
-import { CREDIT_PACKS, EARLY_OFFER, APPROVED_INCLUDED_CREDITS, FOUNDING_PARTNER, PLANS } from "../billing/catalog";
+import { APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, earlyCentsOf, FOUNDING_PARTNER, PLANS } from "../billing/catalog";
 import type { Task } from "../billing/rateCards";
 import { FORMATS, type Format } from "../creative/spec";
 import { feeCents, marginBps, marginStatus, TARGETS, weakest, type Label } from "./margin";
@@ -107,6 +107,8 @@ export function fundingSources(): FundingSource[] {
   return [
     plan("operate", "Operate", PLANS.operate.monthlyCents, APPROVED_INCLUDED_CREDITS.operate),
     plan("operate_early", "Operate, early-user price", EARLY_OFFER.monthlyCents, APPROVED_INCLUDED_CREDITS.operate),
+    // Still a source while companies that bought it are in their 12 months: a rate must hold for the least any company pays.
+    plan("operate_early_199", "Operate, early-user price before December 30, 2026", earlyCentsOf(AUTUMN.earlyPlan199), APPROVED_INCLUDED_CREDITS.operate),
     plan("expand", "Expand", PLANS.expand.monthlyCents, APPROVED_INCLUDED_CREDITS.expand),
     plan("founding_partner", `Founding Partner (free ${FOUNDING_PARTNER.months} months)`, 0, APPROVED_INCLUDED_CREDITS.operate),
     ...CREDIT_PACKS.map((pack): FundingSource => ({ id: pack.planId, name: `$${pack.priceCents / 100} pack`, revenueCents: pack.priceCents, credits: pack.credits, feesCents: feeCents(pack.priceCents, PAYMENT_FEES), nonCreditCents: 0 })),

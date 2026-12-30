@@ -90,7 +90,7 @@ export function usePaginatedQuery(ref: Ref, args?: unknown) {
   return { results, status: "Exhausted" as const, isLoading: false, loadMore: () => undefined };
 }
 export function useConvex() {
-  return { query: async (ref: Ref) => answer(ref), mutation: (ref: Ref, args: unknown) => call(ref)(args), action: (ref: Ref, args: unknown) => call(ref)(args) };
+  return { query: async (ref: Ref, args?: unknown) => answer(ref, args), mutation: (ref: Ref, args: unknown) => call(ref)(args), action: (ref: Ref, args: unknown) => call(ref)(args) };
 }
 export function useConvexAuth() {
   return { isLoading: false, isAuthenticated: true };

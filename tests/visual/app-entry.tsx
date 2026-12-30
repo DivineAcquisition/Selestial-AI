@@ -72,6 +72,7 @@ import { OnboardingHome } from "@/components/app/cleaners/onboarding-home";
 import { CalendarScreen } from "@/components/app/calendar/screen";
 import { FinanceScreen } from "@/components/app/finance/finance-screen";
 import { InterviewsScreen } from "@/components/app/screens/recruiter/interviews";
+import { StaffingRequestsScreen } from "@/components/app/screens/recruiter/staffing";
 import { SettingsLayout } from "@/components/app/settings/layout";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
@@ -128,6 +129,8 @@ import { QualityInsightsScreen } from "@/components/app/screens/quality/insights
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
 import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, teamState, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { buildingAnswers, buildingCalls, buildingIds } from "./buildings-fixture";
+import { serviceAnswers, serviceCalls, ServicesApp, softLinks } from "./services-fixture";
 import { clientAnswers, clientCalls, clientIds } from "./clients-fixture";
 import { agreementAnswers, agreementCalls, agreementIds, agreementTemplates, signingAnswer } from "./agreements-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
@@ -156,13 +159,13 @@ import contractAnswers from "../fixtures/contractScreens.json";
 import expandAnswers from "../fixtures/expandScreens.json";
 import branchAnswers from "../fixtures/branchScreens.json";
 import { PeopleAccess } from "@/components/app/settings/people";
-import { ContractsScreen } from "@/components/app/clients/contracts";
+import { ContractsScreen } from "@/components/app/buildings/contracts";
 import { PortfolioScreen } from "@/components/app/clients/portfolio";
 import { SuppliesScreen } from "@/components/app/clients/supplies";
 import { FacilityPage } from "@/components/public/facility-page";
 import { SupervisorWorkspace } from "@/components/app/supervisor";
 import { BranchSwitch } from "@/components/app/branch-switch";
-import { BuildingsScreen } from "@/components/app/clients/buildings";
+import { BuildingsScreen } from "@/components/app/buildings/front";
 import { HomeScreen } from "@/components/app/screens/home";
 import { Onboarding } from "@/components/app/gate";
 
@@ -255,7 +258,7 @@ if (screen === "plan-tab") {
   const base = { ...planMomentsData, env: "live", problem: null, rateCard: null, usage: [], recent: [], topUps: { packs: [], validity: "", consumption: "" }, pendingIntent: null, launchTrialDays: null, holidayOffer: null, operateOffer: null };
   Object.assign((window as HarnessWindow).__answers!, {
     "billing:planAndUsage": shown === "none" ? { ...base, plan: null, account: null, moves: [], moveDownBlocked: null } : shown === "launch" ? { ...base, account: { ...account, plan: "essentials" }, moves: [{ plan: "operate", when: "now" }], moveDownBlocked: null } : { ...base, plan: "operate", catalog: { ...planMomentsData.catalog, ...operateMoves.catalog }, account, moves: operateMoves.moves, moveDownBlocked: null },
-    "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 19_900, fullCents: 34_900 } : { kind: "none" },
+    "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 34_900 } : { kind: "none" },
     "subscriptions:teamOnPlan": (planChangeScreens["plan-team"] as Record<string, unknown>)["subscriptions:teamOnPlan"],
     "enterprise:mine": null, "cancellation:status": null, "billingIntents:open": [],
   });
@@ -329,44 +332,8 @@ if (screen === "booking-steps") {
 }
 if (COMMERCIAL_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, commercialAnswers[COMMERCIAL_STAGES[screen]] as Record<string, unknown>);
 if (screen === "commercial-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialBids:list": { allowed: false, why: "Commercial bid estimates isn't part of the Launch plan.", appliedId: null, visitsPerWeek: 3, walkthrough: null, bids: [] }, "sales:draft": { ...commercialAnswers.proposal["sales:draft"], commercial: { scope: false, bids: true } } });
-/** The recorded board with more buildings on it, made up here: a full week, a place asked for, two still open, a second shift in a day. */
-function buildingsWeek(board: { days: string[]; rows: { week: object[] }[] }) {
-  const [north, harbor] = board.rows;
-  const at = (day: number, hour: number) => Date.parse(`${board.days[day]}T00:00:00-06:00`) + hour * 3_600_000;
-  const shift = (day: number, from: number, to: number, who: string, required = 0) => {
-    const people = who.split(",").filter(Boolean).map((name) => ({ cleanerId: name, name: name.replace("?", ""), stage: name.endsWith("?") ? "offered" : "accepted" }));
-    const on = people.filter((row) => row.stage === "accepted").length;
-    const places = Math.max(required, people.length);
-    return { jobId: `${who}${day}${from}`, date: board.days[day], startsAt: at(day, from), endsAt: at(day, to), required: places, open: places - on, offersOut: people.length - on, people };
-  };
-  const building = (from: object, name: string, id: string, week: ReturnType<typeof shift>[]) => {
-    const short = week.filter((row) => row.open > row.offersOut);
-    return { ...from, name, propertyId: id, week, shifts: week.length, covered: week.filter((row) => row.open === 0).length, waiting: week.filter((row) => row.open > 0 && row.open <= row.offersOut).length, short: short.length, firstShort: short[0]?.startsAt ?? null, next: week[0] ? { startsAt: week[0].startsAt, endsAt: week[0].endsAt } : null };
-  };
-  return {
-    ...board,
-    rows: [
-      building(north, "Northwind HQ", "b1", [shift(0, 18, 20, "Lena Voss,Rosa Mendez"), shift(1, 18, 20, "Lena Voss", 2), shift(2, 18, 20, "Lena Voss,Rosa Mendez"), shift(4, 18, 20.67, "", 2)]),
-      building(harbor, "Harbor Clinic", "b2", [shift(0, 19, 22, "Rosa Mendez,Ana Ruiz"), shift(2, 19, 22, "Rosa Mendez,Ana Ruiz"), shift(4, 19, 22, "Rosa Mendez,Mia Kerr?")]),
-      building(harbor, "Pulse Gym", "b3", [0, 1, 2, 3].map((day) => shift(day, 21, 24, "Bea Thompson"))),
-      building(harbor, "First Mutual", "b4", [shift(1, 18.5, 21, "Mia Kerr"), shift(3, 6, 8, "Mia Kerr"), shift(3, 18.5, 21, "Mia Kerr"), shift(5, 9, 12, "Mia Kerr")]),
-      building(harbor, "Lakeside School District Office", "b5", [0, 1, 2, 3, 4].map((day) => shift(day, 24, 28, "Jo Park"))),
-    ],
-  };
-}
-
-// Buildings, from convex/commercialFacilities.test.ts with FACILITY_SCREENS_OUT.
-if (screen.startsWith("commercial-building")) Object.assign((window as HarnessWindow).__answers!, facilityAnswers as Record<string, unknown>);
 // A contract's money, report, renewal and inspections, from convex/commercialMoney.test.ts with CONTRACT_SCREENS_OUT.
 if (screen === "commercial-money" || screen === "commercial-contracts") Object.assign((window as HarnessWindow).__answers!, contractAnswers as Record<string, unknown>);
-if (screen === "commercial-building") {
-  Object.assign((window as HarnessWindow).__answers!, { "commercialInspections:forProperty": contractAnswers["commercialInspections:forProperty"], "commercialInspections:forJob": contractAnswers["commercialInspections:forJob"] });
-  // The contract behind it, so its tasks and calendar are the ones the contract test recorded.
-  const answers = (window as HarnessWindow).__answers!;
-  Object.assign(answers, commercialAnswers.contract);
-  Object.assign(answers, { "commercialFacilities:view": { ...facilityAnswers["commercialFacilities:view"], contract: { setupId: commercialAnswers.setupId, siteKey: "hq", title: "Nightly cleaning, Northwind HQ", status: "active" } } });
-}
-if (screen === "commercial-buildings") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:board": buildingsWeek(facilityAnswers["commercialFacilities:board"] as never) });
 // Branches and the Supervisor's workspace, from convex/branches.test.ts with BRANCH_SCREENS_OUT.
 if (screen.startsWith("branch-")) Object.assign((window as HarnessWindow).__answers!, branchAnswers as Record<string, unknown>, screen.startsWith("branch-supervisor") ? branchAnswers.supervisor : {});
 // Expand's unreleased commercial screens, from convex/commercialExpand.test.ts with EXPAND_SCREENS_OUT.
@@ -374,7 +341,6 @@ if (screen.startsWith("expand-")) {
   const base = screen === "expand-commitments" ? contractAnswers : screen === "expand-site" || screen === "expand-portal-access" ? facilityAnswers : {};
   Object.assign((window as HarnessWindow).__answers!, base, expandAnswers as Record<string, unknown>, { "commercialSupplies:forPlace": expandAnswers.places[screen === "expand-site" ? "place:hq" : "place:store"] });
 }
-if (screen === "commercial-building-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:view": { allowed: false, why: "Building crews and shift coverage isn't part of the Launch plan." } });
 const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
 // Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
 // that has it: the band above the page title, the readiness and knowledge cards under it, in the page's column.
@@ -495,12 +461,12 @@ function PlanMomentsScreen() {
       <PageHeader title="Plan & usage" />
       <ContinueAfterUpgrade />
       <CurrentPlan data={planMomentsData as never} onIntent={() => undefined} />
-      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 19_900, fullCents: 34_900 } as never} />
+      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 34_900 } as never} />
     </div>
   );
 }
 
-const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 49_00, credits: 500 } };
+const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 69_00, credits: 500 } };
 
 const controlRow = (agent: string, responsibility: string, levels: { execute: number; execute_and_report: number; propose: number; off: number }) => ({
   agent, responsibility, levels, paused: false, plan: { ok: true, words: "" }, setupRequired: 0, limitReached: 0, unavailable: 0, awaitingApproval: 1,
@@ -528,6 +494,19 @@ function AgentArtScreen() {
 
 // Clients, as the test backend answered them (./clients-fixture.ts).
 if (screen.startsWith("client")) Object.assign((window as HarnessWindow).__answers!, clientAnswers(role, params));
+// Buildings, as the test backend answered them (./buildings-fixture.ts).
+if (screen.startsWith("building")) Object.assign((window as HarnessWindow).__answers!, buildingAnswers(role, params));
+const buildingPlace = buildingIds.places[params.get("place") ?? ""] ?? buildingIds.propertyId;
+// Services, as the test backend answered them (./services-fixture.tsx).
+if (screen === "services") {
+  Object.assign((window as HarnessWindow).__answers!, serviceAnswers(role, params));
+  softLinks();
+}
+// The Supervisor's workspace shows the same buildings, as a Supervisor is answered.
+if (screen.startsWith("branch-supervisor")) {
+  const read = buildingAnswers("office", new URLSearchParams("at=supervisor"));
+  Object.assign((window as HarnessWindow).__answers!, Object.fromEntries(Object.entries(read).filter(([name]) => /^commercial(Facilities|Inspections|Contracts):/.test(name))));
+}
 // Agreements, as the test backend answered them (./agreements-fixture.ts).
 if (screen.startsWith("agreement")) Object.assign((window as HarnessWindow).__answers!, agreementAnswers(role, params), { "sign:view": signingAnswer(params) });
 const inAgreements = (page: React.ReactNode) => <AgreementsLayout>{page}</AgreementsLayout>;
@@ -629,9 +608,6 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "expand-commitments": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
   "expand-site": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
   "expand-portal-access": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="details" propertyId={null} />,
-  "commercial-buildings": () => <BuildingsScreen />,
-  "commercial-building": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
-  "commercial-building-launch": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
   "commercial-contract": () => <SetupDetail setupId={commercialAnswers.setupId as never} />,
   "prospector-first": () => <ProspectorHome />,
   "prospector-today": () => <ProspectorHome />,
@@ -678,6 +654,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   calendar: () => <CalendarScreen />,
   finance: () => <FinanceScreen />,
   "recruiter-interviews": () => <InterviewsScreen />,
+  "recruiter-staffing": () => <StaffingRequestsScreen />,
   "settings-notifications": () => (
     <SettingsLayout>
       <SectionPage id="notifications">
@@ -719,6 +696,10 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
   "clients-all": () => <EveryoneScreen />,
+  "services": () => <ServicesApp />,
+  "buildings": () => <BuildingsScreen />,
+  "buildings-contracts": () => <ContractsScreen />,
+  "building": () => <ClientProfileScreen customerId={buildingIds.customerId} tab="properties" propertyId={buildingPlace} />,
   "client-new": () => <NewClientScreen />,
   // One client: `who` whose page, `part` which part of it (services, conversations, documents, billing, properties, details).
   "client-profile": () => {
@@ -802,6 +783,8 @@ function SiteButtons() {
 (window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = {
   ...(screen.startsWith("agreement") ? agreementCalls : {}),
   ...(screen.startsWith("client") ? clientCalls : {}),
+  ...(screen.startsWith("building") ? buildingCalls : {}),
+  ...(screen === "services" ? serviceCalls : {}),
   "bookingExperiences:startTest": () => ({ token: null }),
   "prospectorTouches:record": (_answers: unknown, args: { outcome: string }) => ({ opportunityId: args.outcome === "walkthrough" ? "opp1" : null, againAt: null }),
 };
@@ -820,7 +803,7 @@ createRoot(document.getElementById("root")!).render(
   screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
   screen === "commercial-client" ? <ProposalPage token="visual" /> :
   screen === "expand-portal" ? <FacilityPage token="visual" /> :
-  screen.startsWith("branch-supervisor") ? <SupervisorWorkspace companyId={"company_visual" as never} userId="visual" businesses={[]} onSwitch={() => undefined} onSignOut={() => undefined} loading={null} /> :
+  screen.startsWith("branch-supervisor") || params.get("as") === "supervisor" ? <SupervisorWorkspace companyId={"company_visual" as never} userId="visual" businesses={[]} onSwitch={() => undefined} onSignOut={() => undefined} loading={null} /> :
   screen === "prospector-visit" ? <VisitPage token="visual" /> :
   screen === "prospector-manage" ? <ManagePage token="visual" /> :
   <MotionPreferences>

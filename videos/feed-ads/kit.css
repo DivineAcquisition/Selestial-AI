@@ -1,0 +1,17 @@
+@font-face{font-family:I;src:url(../../src/fonts/InterVariable.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0;padding:0}html,body{background:#fcfbfd;overflow:hidden}
+body{font-family:I;color:#100b1f;-webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss03";letter-spacing:-.018em}
+#stage{position:absolute;left:0;top:0;width:1080px;overflow:hidden;background:#fcfbfd}
+.abs{position:absolute}#panel{position:absolute;overflow:hidden;will-change:transform}#panel canvas{position:absolute}
+.g{position:absolute;left:540px;width:0;height:0;transform-style:preserve-3d}
+.hl{position:absolute;left:64px;width:960px;font-weight:590;letter-spacing:-.05em;line-height:1.03;white-space:nowrap}.hl span{display:inline-block;padding:.02em .05em .14em 0;margin-bottom:-.12em;will-change:transform}
+.k{position:absolute;background:#fff;border-radius:36px;box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 0 3px rgba(40,15,100,.06),0 16px 30px -18px rgba(20,5,70,.35),0 40px 60px -28px rgba(20,5,70,.5);overflow:hidden}
+.hd{height:170px;position:absolute;left:0;right:0;top:0;background-size:cover;-webkit-mask-image:linear-gradient(#000 35%,transparent)}
+.av{border-radius:50%;border:6px solid #fff;display:block;background:#fff}
+.m{color:#6a627f}.r{display:flex;align-items:center}.pill{display:inline-block;padding:9px 19px;border-radius:13px;font-size:26px;font-weight:480;white-space:nowrap}
+.v{background:#efe9ff;color:#4f26c6}.gr{background:#ddf6ea;color:#0b6a50}.rd{background:#ffe6e6;color:#a92b38}
+.t1{font-size:36px;font-weight:540;letter-spacing:-.03em}.t2{font-size:27px;letter-spacing:-.02em}
+.ob{display:flex;align-items:center;justify-content:center;gap:13px;height:74px;border-radius:19px;box-shadow:inset 0 0 0 2px #e6e1f0;font-size:28px;font-weight:490}
+.bub{position:absolute;border-radius:34px;padding:24px 32px;font-size:32px;line-height:1.28;font-weight:460;white-space:nowrap;box-shadow:0 24px 44px -24px rgba(20,5,70,.5)}
+.big{position:absolute;color:#fff;font-weight:560;letter-spacing:-.065em;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center}
+.go{position:absolute;display:flex;align-items:center;justify-content:center;height:104px;padding:0 54px;border-radius:52px;background:linear-gradient(180deg,#6f43f0,#4f22cc);color:#fff;font-size:40px;font-weight:530;letter-spacing:-.025em;overflow:hidden;box-shadow:0 26px 44px -20px rgba(80,35,205,.7)}

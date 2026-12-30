@@ -384,6 +384,8 @@ export const bookingTables = {
     .index("by_company_status_updated", ["companyId", "status", "updatedAt"])
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_status_updated", ["status", "updatedAt"])
+    /** Paid and not booked yet: looked at again until it is (bookingOps.sweep). */
+    .index("by_status_payment_updated", ["status", "paymentState", "updatedAt"])
     .index("by_company_invoice", ["companyId", "invoiceId"]),
 
   /**

@@ -17,7 +17,7 @@
  * Pure functions only. convex/billing.ts and convex/billingHosted.ts call them.
  */
 import type { AttachData, AutumnEnv, PreviewData } from "./autumn";
-import { AUTUMN, isNoChargeAutumnPlan, PLAN_IDS, type PlanId } from "./catalog";
+import { AUTUMN, earlyPlanOf, isNoChargeAutumnPlan, PLAN_IDS, type PlanId } from "./catalog";
 import type { RawCheckoutSession } from "../finance/stripe";
 import { isUpgrade } from "../subscriptions/plans";
 
@@ -40,13 +40,13 @@ export function hostedKinds(env: Record<string, string | undefined> = process.en
   return new Set(HOSTED_KINDS.filter((kind) => named.includes(kind)));
 }
 
-type Purchase = { kind: string; planId?: string; offer?: string; automatic?: boolean };
+type Purchase = { kind: string; planId?: string; offer?: string; offerPlanId?: string; automatic?: boolean };
 
 /** Autumn's own plan for a purchase: the app's plan, unless an offer has a plan of its own. */
 export function targetPlanOf(intent: Purchase): string {
   switch (intent.offer) {
     case "early":
-      return AUTUMN.earlyPlan;
+      return earlyPlanOf(intent);
     case "recruiter_intro":
       return AUTUMN.recruiterIntroPlan;
     case "recruiter_free":

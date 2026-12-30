@@ -122,7 +122,7 @@ describe("a scheduled job reaches what is behind rows that keep their place in i
   });
   afterEach(() => vi.useRealTimers());
 
-  it("asks for the move to $49 past the companies whose move is confirmed and whose first month still runs", async () => {
+  it("asks for the move to $69 past the companies whose move is confirmed and whose first month still runs", async () => {
     const t = start();
     const [done, late] = [await company(t, "owner-a", "Alpha Cleaning"), await company(t, "owner-b", "Bravo Cleaning")];
     await t.action(internal.billing.syncCompany, { companyId: late.companyId });

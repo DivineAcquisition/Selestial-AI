@@ -1,7 +1,7 @@
 "use client";
 
 import { agentTint } from "@/components/app/agent-panel";
-import { BookOpen, BroomIcon, BuildingsIcon, ChatIcon, CircleDashed, DashboardIcon, FileText, GearIcon, GiftIcon, Hand, HouseIcon, InsightsIcon, LifeBuoy, LightningIcon, PriceTagIcon, ScheduleIcon, Search, SirenIcon, Sparkles, Wallet, Workflow, type LucideIcon } from "@/components/icons";
+import { BookOpen, BroomIcon, BuildingsIcon, ChatIcon, CircleDashed, DashboardIcon, FileText, GearIcon, GiftIcon, Hand, HouseIcon, InsightsIcon, LifeBuoy, LightningIcon, PriceTagIcon, ScheduleIcon, SirenIcon, Sparkles, Wallet, Workflow, type LucideIcon } from "@/components/icons";
 import { NAV_GROUPS, type AgentNav, type Badge, type NavGroupId, type NavItem, type NavItemId } from "@/lib/app/navigation";
 import { hrefFor } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,6 @@ export const ITEM_ICON: Record<NavItemId, LucideIcon> = {
   approvals: Hand,
   calendar: ScheduleIcon,
   inbox: ChatIcon,
-  search: Search,
   chat: Sparkles,
   services: PriceTagIcon,
   customers: HouseIcon,

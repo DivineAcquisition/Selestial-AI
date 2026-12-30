@@ -1,5 +1,5 @@
 /** Shared by the Convex tests. Kept outside convex/ so it is never bundled into a deployment. */
-import { onTestFinished } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../convex/lib/growth/policy";
 import { convexTest } from "convex-test";
 import type { FunctionReference } from "convex/server";
@@ -334,4 +334,11 @@ export async function loseJob(t: T, name: string): Promise<void> {
     return rows.length;
   });
   if (!lost) throw new Error(`${name} wasn't scheduled, so it can't be lost`);
+}
+
+/** `ms` passes, then the sweep for work whose job was lost looks (convex/stuckWork.ts), with everything it starts. Needs a fake clock. */
+export async function sweepAfter(t: T, ms: number): Promise<void> {
+  vi.setSystemTime(Date.now() + ms);
+  await t.mutation(internal.stuckWork.sweep, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
 }

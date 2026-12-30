@@ -12,7 +12,6 @@ import { ShowMore } from "@/components/app/agentic/more";
 import { QuestionHeading } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
-import { useDetail } from "@/components/app/detail-panel";
 import { TextInput } from "@/components/app/form";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { TodayObjectives } from "@/components/app/objectives/today";
@@ -80,7 +79,6 @@ export function RecruiterOverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const router = useRouter();
-  const open = useDetail();
   const overview = useQuery(api.recruiter.overview, { companyId });
   const overviewRow = overview;
   const applications = useQuery(api.applications.list, { companyId });
@@ -106,6 +104,7 @@ export function RecruiterOverviewScreen() {
       tools={[
         { label: "Applicants", href: "/app/agents/recruiter/applicants" },
         { label: "Interviews", href: "/app/agents/recruiter/interviews" },
+        { label: "Staffing requests", href: "/app/agents/recruiter/staffing" },
         { label: "Application forms", href: "/app/agents/recruiter/forms" },
         { label: "Hiring setup", href: "/app/agents/recruiter/hiring-setup" },
         ...(role !== "office" ? [{ label: "Guided setup", href: "/app/agents/recruiter/setup" }] : []),
@@ -203,13 +202,13 @@ export function RecruiterOverviewScreen() {
                   const due = until(row.dueAt, now);
                   return (
                     <li key={row.taskId}>
-                      <button type="button" onClick={() => open({ kind: "task", id: row.taskId })} className="grid w-full gap-0.5 rounded-xl border border-border bg-background px-3 py-2.5 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                      <Link href={`/app/agents/recruiter/staffing?task=${row.taskId}`} className="grid w-full gap-0.5 rounded-xl border border-border bg-background px-3 py-2.5 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
                         <span className="font-medium text-strong">
                           {row.title} {row.kind === "urgent_hire" ? <Badge variant="error" size="sm">Urgent</Badge> : null}
                         </span>
                         {row.what ? <span className="text-xs text-muted-foreground">{row.what}</span> : null}
                         <span className={cn("text-xs", due.late ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>Due {whenLabel(row.dueAt, now, timezone)} · {due.text}</span>
-                      </button>
+                      </Link>
                     </li>
                   );
                 })}

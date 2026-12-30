@@ -83,7 +83,7 @@ describe("moving to a smaller plan", () => {
     expect((await page(s)).moves).toEqual([{ plan: "essentials", when: "renewal" }]);
   });
 
-  it.each([["essentials", 14_900], ["recruiter", 4_900]] as const)("Operate to %s: nothing today, the plan kept to the end of the period, then the smaller one at its price", async (to, cents) => {
+  it.each([["essentials", 14_900], ["recruiter", 6_900]] as const)("Operate to %s: nothing today, the plan kept to the end of the period, then the smaller one at its price", async (to, cents) => {
     const s = await on("operate");
     await launchPublic(s);
     const intentId = await ask(s, to);

@@ -60,7 +60,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     expect(usage).toMatchObject({ operateTrialDays: 7, launchTrialDays: 7, operateOffer: { offer: "early", trialDays: 7, firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, regularMonthlyCents: 349_00, promo: null, teamSetup: false } });
     expect(intent).toMatchObject({ offer: "early", trialDays: 7, promo: null, preview: { dueNowCents: 0 } });
     expect(intent.terms).toMatchObject({ firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, trialDays: 7 });
-    expect(sent).toMatchObject({ plan_id: "operate_early", free_trial: { duration_length: 7, duration_type: "day", card_required: true, on_end: "bill" } });
+    expect(sent).toMatchObject({ plan_id: "operate_early_249", free_trial: { duration_length: 7, duration_type: "day", card_required: true, on_end: "bill" } });
     // Nothing is paid yet, so the place is held through the trial, not claimed.
     expect(await t.query(internal.earlyOffer.offerOf, { companyId: a.companyId, env: "sandbox" })).toMatchObject({ state: "reserved" });
   });
@@ -153,7 +153,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
     expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: "early", trialDays: null } });
     expect(intent).toMatchObject({ offer: "early", trialDays: null });
-    expect(sent).toMatchObject({ plan_id: "operate_early" });
+    expect(sent).toMatchObject({ plan_id: "operate_early_249" });
     expect(sent).not.toHaveProperty("free_trial");
   });
 
@@ -183,7 +183,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     expect(await a.as.query(api.billing.planAndUsage, { companyId: a.companyId })).toMatchObject({ plan: "recruiter", operateTrialDays: null, launchTrialDays: null });
   });
 
-  it("two companies racing for the last early place: one gets it, the other is shown the full price first and is never charged $199", async () => {
+  it("two companies racing for the last early place: one gets it, the other is shown the full price first and is never charged $249", async () => {
     const t = start();
     await t.run(async (ctx) => {
       for (let i = 0; i < EARLY_OFFER.places - 1; i += 1) {
@@ -200,7 +200,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     await b.as.mutation(api.billing.confirmIntent, { companyId: b.companyId, intentId: ib });
     await settle(t);
     expect(attaches()).toHaveLength(1);
-    expect(attaches()[0].body).toMatchObject({ plan_id: "operate_early" });
+    expect(attaches()[0].body).toMatchObject({ plan_id: "operate_early_249" });
     const second = (await b.as.query(api.billing.intent, { companyId: b.companyId, intentId: ib }))!;
     expect(second).toMatchObject({ stage: "awaiting_confirmation", offer: null });
     expect(second.problem).toMatch(/Nothing was charged/);

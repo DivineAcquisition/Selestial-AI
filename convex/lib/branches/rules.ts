@@ -227,7 +227,7 @@ export const CUSTOM = ["agreements", "cleaners", "crews", "customers", "properti
 export const READABLE = [
   "acquisitionJourneys", "activationTasks", "activations", "agentDailyUsage", "agreementAcceptances", "allowanceDays", "billingAccounts",
   "billingAllowances", "billingDunning", "connectorConnections", "controlChanges", "costGovernorMonths", "earlyOffers", "enterpriseContracts",
-  "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleTravel", "highlevelConnections", "inboxSavedReplies",
+  "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleEvents", "googleTravel", "highlevelConnections", "inboxSavedReplies",
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
   "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
   "prospectorSettings", "qualityConnections", "quickbooksConnections", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",
@@ -273,7 +273,7 @@ export const HIDDEN = [
   "marketingReviews", "marketingRuns", "marketingTouches", "mcpCalls", "mediaJobs", "messagingAttention", "messagingCharges", "metaEvents",
   "migrationFiles", "migrationImportRuns", "migrationLinks", "migrationRecords", "migrationRows", "migrationRuns", "migrationSourceReports",
   "numberSearches", "oauthStates", "objectiveDeliverables", "objectiveEvents", "objectiveRevisions", "objectiveStepStates", "outcomeRecords",
-  "partnerCommissions", "partnerReferrals", "achBalances", "achLanes", "connectBanks", "payAutopayAuthorizations", "payAutopayRuns", "payAutopays", "payProviderEvents", "payReleaseReminders", "playbookVersions", "portalCodes", "presenterOutbox",
+  "partnerCommissions", "partnerReferrals", "achBalances", "achLanes", "connectBanks", "companyStripes", "payAutopayAuthorizations", "payAutopayRuns", "payAutopays", "payProviderEvents", "payReleaseReminders", "playbookVersions", "portalCodes", "presenterOutbox",
   "presenterRuns", "presenterScenarios", "prospectorContacts", "prospectorDrafts", "prospectorEnrollments", "prospectorExclusions",
   "prospectorFacts", "prospectorLinks", "prospectorLocations", "prospectorMessages", "prospectorOAuthStates", "prospectorProviderCredentials",
   "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorSpotted", "prospectorTouches", "prospectorWatches", "providerChecks", "publicResearchRuns",

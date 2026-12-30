@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY_STATE, hoursFor, parsePreferences, parseState, placeInDay, rangeFor, stepDate, writeState } from "./calendar";
+import { EMPTY_STATE, hoursFor, parsePreferences, parseState, placeInDay, rangeFor, serializePreferences, stepDate, writeState } from "./calendar";
 
 const TZ = "America/Chicago";
 const HOUR = 3_600_000;
@@ -50,6 +50,12 @@ describe("Calendar address", () => {
 
   it("reads remembered choices safely", () => {
     expect(parsePreferences('{"view":"team","layers":["jobs","x"]}')).toEqual({ view: "team", layers: ["jobs"] });
+    // Google calendars joined the usual view on December 30, 2026: a browser that only remembered the old one gets them.
+    const before = ["jobs", "hiring", "sales", "quality", "availability", "business"] as const;
+    expect(parsePreferences(JSON.stringify({ view: "week", layers: before })).layers).toEqual([...before, "external"]);
+    // Someone who turned them off since, or had chosen their own set, keeps what they chose.
+    expect(parsePreferences(serializePreferences("week", before)).layers).toEqual(before);
+    expect(parsePreferences('{"view":"week","layers":["jobs"]}').layers).toEqual(["jobs"]);
     expect(parsePreferences("not json")).toEqual({ view: null, layers: null });
   });
 });

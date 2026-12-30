@@ -87,13 +87,13 @@ describe("workload simulator", () => {
     expect(month.cost.complete).toBe(true);
   });
 
-  it("keeps the $199 early-user price visible and shows referral commission apart from gross margin", () => {
+  it("keeps the $249 early-user price visible and shows referral commission apart from gross margin", () => {
     const month = simulate("operate", "normal", "routed");
-    const early = economics(month, 199);
+    const early = economics(month, 249);
     const list = economics(month, 299);
     expect(early.grossMargin).toBeLessThan(list.grossMargin);
     expect(early.contributionAfterReferral).toBeLessThan(early.grossMargin);
-    expect(renderReport()).toContain("Operate (early-user $199)");
+    expect(renderReport()).toContain("Operate (early-user $249)");
   });
 
   it("measures against the Owner's 75–80% target and counts support and delivery in the margin", () => {

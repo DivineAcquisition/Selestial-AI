@@ -142,6 +142,15 @@ const nextConfig: NextConfig = {
         source: "/b/:handle/:slug/embed",
         headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }],
       },
+      // The booked-call demo video: cid in the query is a contact id, so the page is never cached, indexed or sent on.
+      {
+        source: "/demo",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
       // Public application pages: what any visitor sees. Starting one hands the applicant to their private
       // link under /c, so nothing here is a credential; they are still kept out of search results and referrers.
       {

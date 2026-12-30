@@ -23,11 +23,11 @@ import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
 import { canSendTo, queueCleanerStatement } from "./lib/finance/cleanerOutbox";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
-import { payeeRow } from "./lib/finance/connectRuns";
+import { livesHere, payeeRow } from "./lib/finance/connectRuns";
 import { payeeCanFinish, payeeWords } from "./lib/finance/connectWords";
 import { localDateKey } from "./lib/finance/settings";
 import { issueStatementLink, liveStatementLink, statementLinksConfigured } from "./lib/finance/statementLinks";
-import { connectOpenTo } from "./lib/finance/stripeConnectPay";
+import { payOpenTo, payPlace, placeWords } from "./lib/finance/ownStripe";
 
 const { ownerMutation, ownerQuery } = areaBuilders("finance");
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
@@ -45,8 +45,11 @@ async function plan(ctx: Ctx, to: About): Promise<{ cleaner: Doc<"cleaners">; pa
   if (to.kind === "bank") {
     const cleaner = await owned(ctx, to.cleanerId);
     const first = cleaner.name.trim().split(/\s+/)[0];
+    const place = await payPlace(ctx, ctx.companyId);
     const row = await payeeRow(ctx, ctx.companyId, cleaner._id);
-    const problem = cleaner.status === "ended" ? "This engagement has ended." : cleaner.engagement !== "contractor" ? "Only a contractor sets up a bank for bank transfers." : !connectOpenTo(ctx.companyId) ? "Bank transfers aren't open to your company yet." : row?.status === "ready" ? `${first} has already set up their bank.` : !payeeCanFinish(row?.code) ? `${payeeWords(row!.code!).words} ${payeeWords(row!.code!).next ?? ""}`.trim() : !portalLinksConfigured() ? "Private links aren't switched on for this deployment yet." : null;
+    // One made in another Stripe account can't be paid from here, so they set it up again.
+    const theirs = row && place.ok && livesHere(row, place.platform) ? row : null;
+    const problem = cleaner.status === "ended" ? "This engagement has ended." : cleaner.engagement !== "contractor" ? "Only a contractor sets up a bank for bank transfers." : !payOpenTo(ctx.companyId) ? "Bank transfers aren't open to your company yet." : !place.ok ? `${placeWords(place.problem).words} ${placeWords(place.problem).next}` : theirs?.status === "ready" ? `${first} has already set up their bank.` : !payeeCanFinish(theirs?.code) ? `${payeeWords(theirs!.code!).words} ${payeeWords(theirs!.code!).next ?? ""}`.trim() : !portalLinksConfigured() ? "Private links aren't switched on for this deployment yet." : null;
     return {
       cleaner, payment: null, problem,
       sms: `${company}: Hi ${first}, we can pay you straight to your bank. Add it here, under Pay: {link} Stripe keeps the number private. We never see it. Reply STOP to stop texts.`,

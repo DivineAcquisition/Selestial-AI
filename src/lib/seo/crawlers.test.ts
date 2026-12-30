@@ -82,6 +82,8 @@ const PRIVATE_SAMPLES = [
   "/webhooks/crm",
   "/api/address",
   "/api/founding/status",
+  "/demo",
+  "/demo?cid=abc12345",
   "/demo/confirmed",
   "/demo/confirmation",
   "/quickbooks/disconnected",

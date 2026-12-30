@@ -1,7 +1,12 @@
 /*
  * Chat (src/components/app/chat/hub), on Violet Glass's tokens (violet-glass.css). Two lit surfaces: the history rail and
  * the rim of the message box. Everything read or decided on (messages, records, charts, approvals) is opaque, nothing here
- * has a filter, and nothing moves.
+ * has a filter.
+ *
+ * What moves (the Owner's decision of December 30, 2026; until then nothing here did): something that arrives steps in
+ * once, a reply is written out as its words come, and while work is really running a light goes round its face and passes
+ * over its words. When the work ends, all of it stops. Calm keeps short fades and none of the rest; reduced motion keeps
+ * nothing.
  */
 @layer components {
   .chat-hub {
@@ -59,19 +64,126 @@
     color: #f6f4ff;
   }
 
-  /* Work is said in words here. A page of conversations never shimmers, breathes or turns. */
-  .chat-hub [data-reading] *,
-  .chat-hub [data-reading] *::before,
-  .chat-hub [data-reading] *::after {
-    animation: none !important;
+  /* Sending gives under the finger, and the arrow and the stop square take each other's place. */
+  .chat-send {
+    transition: transform var(--duration-fast) var(--ease-standard), opacity var(--duration-fast) var(--ease-standard);
   }
-  .chat-hub .live-shimmer-text {
-    background-image: none;
-    -webkit-text-fill-color: currentColor;
+  .chat-send:active:not(:disabled) {
+    transform: scale(0.92);
   }
-  .chat-hub .live-pulse {
-    display: none;
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes chat-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--chat-from-y, 8px)) scale(var(--chat-from-scale, 1));
   }
+}
+@keyframes chat-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes chat-pen {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* A message, a step or a card that came after the conversation was opened (components/motion/arrive.tsx). */
+.chat-enter {
+  animation: chat-enter var(--duration-slow) var(--ease-enter) var(--chat-wait, 0ms) backwards;
+}
+/* What a person sent rises out of the box it was typed in. */
+.chat-from-me.chat-enter {
+  --chat-from-y: 18px;
+  --chat-from-scale: 0.97;
+  transform-origin: 100% 100%;
+}
+/* A step's mark, each time its state changes. */
+.chat-mark.chat-enter {
+  --chat-from-y: 0;
+  --chat-from-scale: 0.5;
+}
+.chat-pop {
+  --chat-from-y: 0;
+  --chat-from-scale: 0.6;
+  animation: chat-enter var(--duration-normal) var(--ease-enter) backwards;
+}
+/* A paragraph that begins while the reply is being written. Its words are already coming one by one, so it only fades. */
+.chat-block {
+  animation: chat-fade var(--duration-normal) var(--ease-enter) backwards;
+}
+/* Menus over the message box open at the speed of a press. */
+.chat-hub .live-enter {
+  --chat-from-y: 4px;
+  --chat-from-scale: 0.98;
+  animation: chat-enter var(--duration-normal) var(--ease-enter) backwards;
+}
+
+/* The pen: where the next word will be, while there may be one. */
+.chat-writing > :last-child > :is(p, h3, h4, h5, blockquote)::after,
+.chat-writing > :last-child > :is(ul, ol) > li:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.375rem;
+  height: 1em;
+  margin-left: 0.1875rem;
+  border-radius: 0.125rem;
+  vertical-align: -0.125em;
+  background: color-mix(in srgb, var(--color-brand-500) 70%, transparent);
+  animation: chat-pen 1s ease-in-out infinite;
+}
+
+/* Work that is really running, for as long as it runs. */
+.chat-face {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  border-radius: 999px;
+}
+.chat-face::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(from var(--orb-angle, 0deg), #6838ef, #b39eff, #52d6a4, #6838ef);
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+.chat-face[data-activity="working"]::before {
+  opacity: 1;
+}
+.chat-face[data-activity="working"]::before,
+[data-reading] .agent-orb[data-activity="working"]::before {
+  animation: agent-orb-turn 1.4s linear infinite;
+}
+[data-reading] .agent-orb[data-activity="working"]::after {
+  animation: app-breathe 1.8s ease-in-out infinite;
+}
+[data-reading] .live-shimmer-text {
+  animation: live-shimmer 1.8s linear infinite;
+}
+[data-reading] .live-pulse {
+  animation-duration: 1.6s;
+}
+
+/* Calm: a short fade where something arrives, and nothing that goes on. The words say it is still working. */
+html[data-calm="true"] :is(.chat-enter, .chat-pop) {
+  animation-name: chat-fade;
+}
+html[data-calm="true"] .chat-block,
+html[data-calm="true"] .chat-writing *::after,
+html[data-calm="true"] .chat-face::before {
+  animation: none;
+}
+html[data-calm="true"] .chat-send:active {
+  transform: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {

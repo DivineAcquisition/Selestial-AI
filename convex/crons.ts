@@ -41,7 +41,7 @@ crons.interval("finance works out team earnings", { minutes: 15 }, internal.team
 
 // A text whose send started and never finished is marked unconfirmed, never quietly sent again.
 crons.interval("find sends that never finished", { minutes: 5 }, internal.messaging.sweepStuck, {});
-// Work whose job died (convex/stuckWork.ts): cancellations, ad pauses, posts, top-ups and purchases are asked again or handed to a person.
+// Work whose job died (convex/stuckWork.ts): each is asked for again while it is still wanted, or closed with a reason and handed to a person.
 crons.interval("find work whose job stopped part way", { minutes: 10 }, internal.stuckWork.sweep, {});
 // A message still waiting long past its time lost the job that was to send it: tried again within the hour, never later.
 crons.interval("find messages whose send was lost", { minutes: 5 }, internal.messaging.sweepWaiting, {});
@@ -146,6 +146,7 @@ crons.interval("release notes: check what is approved, draft digests, settle sen
 crons.daily("release notes: delete old delivery addresses", { hourUTC: 8, minuteUTC: 53 }, internal.releaseWorker.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghlTracking.sweep, {});
+crons.interval("gohighlevel demo video watch progress", { minutes: 5 }, internal.demoVideo.sweep, {});
 // Prospector's watches (docs/prospector/07-watches.md): the ones an Owner turned on, when their next look is due.
 crons.interval("prospector watches take their next look", { hours: 1 }, internal.prospectorWatches.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
@@ -175,7 +176,7 @@ crons.interval("plan payments: check processing and unconfirmed payments with St
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $349 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});
-crons.interval("Recruiter introductory month: abandoned checkouts and the move to $49", { hours: 1 }, internal.recruiterOffer.sweep, {});
+crons.interval("Recruiter introductory month: abandoned checkouts and the move to $69", { hours: 1 }, internal.recruiterOffer.sweep, {});
 // A partner payout whose answer never came, or whose send was cut off: looked up at Stripe, and sent once if it never was.
 crons.interval("partner payouts: finish the ones left part way", { hours: 1 }, internal.partners.sweepPayouts, {});
 // Founding Partner grants: the one reminder 30 days before the complimentary months end, and ending the plan at the end (no charge).

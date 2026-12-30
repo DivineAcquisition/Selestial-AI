@@ -28,6 +28,9 @@ export type StateInput = {
   messaging: { smsNumber?: string; senderName?: string; registration: { status: string } };
   company: Pick<Doc<"companies">, "suspendedAt" | "messagingPause" | "pausedAgents">;
   quo: Pick<Doc<"quoConnections">, "status" | "useForNew" | "selected" | "agents"> | null;
+  /** What carries a text to someone new (lib/quo/route.ts newTextRoute), and the HighLevel sub-account when it is that. */
+  carries?: "native" | "quo" | "highlevel";
+  highlevel?: { number: string | null; agents: readonly string[]; problem: string | null } | null;
   /** Metering on and the company's messaging balance can't pay for a text. */
   outOfFunds: boolean;
 };
@@ -39,14 +42,20 @@ function nativeReady(input: StateInput): boolean {
 }
 
 function quoReady(input: StateInput): boolean {
-  return input.quo !== null && input.quo.status === "ready" && input.quo.useForNew && input.quo.selected.length > 0;
+  return input.quo !== null && input.quo.status === "ready" && (input.quo.useForNew || input.carries === "quo") && input.quo.selected.length > 0;
+}
+
+function highlevelReady(input: StateInput): boolean {
+  return input.carries === "highlevel" && !!input.highlevel && input.highlevel.problem === null;
 }
 
 export function blockersOf(input: StateInput): Blocker[] {
   const out: Blocker[] = [];
   if (input.company.suspendedAt !== undefined) out.push({ key: "suspended", words: "Selestial suspended sending for your company. Nothing is sent until Selestial lifts it.", action: { label: "Contact support", href: "mailto:support@selestial.io" }, severity: "blocks" });
   if (input.company.messagingPause) out.push({ key: "paused", words: "You paused all texting. Messages are waiting and go out when you resume.", action: null, severity: "blocks" });
-  if (input.outOfFunds) out.push({ key: "funds", words: "Your messaging balance is empty. Texts wait with their words kept until you add funds.", action: { label: "Add funds to continue", href: "/app/settings/billing?tab=messaging" }, severity: "blocks" });
+  if (input.carries === "highlevel" && input.highlevel?.problem) out.push({ key: "highlevel", words: input.highlevel.problem, action: { label: "Open HighLevel settings", href: "/app/settings/integrations/highlevel" }, severity: "blocks" });
+  // Texts through the company's own Quo or HighLevel account are paid for there, not from this balance.
+  if (input.outOfFunds && (input.carries === undefined || input.carries === "native")) out.push({ key: "funds", words: "Your messaging balance is empty. Texts wait with their words kept until you add funds.", action: { label: "Add funds to continue", href: "/app/settings/billing?tab=messaging" }, severity: "blocks" });
   if (input.request?.status === "interrupted") out.push({ key: "interrupted", words: "The carriers paused your registration. Texts from your number wait until it's resolved.", action: { label: "See what's happening", href: SETUP_HREF }, severity: "blocks" });
   if (input.quo && input.quo.useForNew && input.quo.status !== "ready" && input.quo.status !== "disconnected") out.push({ key: "quo", words: "Your Quo connection has a problem, so texts through it wait.", action: { label: "Open Quo settings", href: "/app/settings/integrations/quo" }, severity: nativeReady(input) ? "partial" : "blocks" });
   // Marketing and Prospector never text, so their pauses say nothing about texting.
@@ -59,7 +68,7 @@ export function blockersOf(input: StateInput): Blocker[] {
 export const AGENT_NAMES: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing", prospector: "Prospector" };
 
 export function stateOf(input: StateInput): BusinessState {
-  const sendable = nativeReady(input) || quoReady(input);
+  const sendable = nativeReady(input) || quoReady(input) || input.carries === "highlevel";
   if (sendable) return blockersOf(input).some((row) => row.severity === "blocks") ? "sending_unavailable" : "ready";
   const request = input.request;
   if (!request) return input.setupStarted ? "setup_in_progress" : "not_configured";
@@ -106,11 +115,12 @@ export function nextActionOf(state: BusinessState, blockers: Blocker[]): { label
 }
 
 /** Which connection carries each agent's new texts, or none, and whether the agent is paused. */
-export function workflowRoutes(input: StateInput): { agent: Agent; name: string; via: "quo" | "selestial" | "none"; paused: boolean }[] {
+export function workflowRoutes(input: StateInput): { agent: Agent; name: string; via: "quo" | "highlevel" | "selestial" | "none"; paused: boolean }[] {
   // Marketing prepares campaigns and never texts anyone; Prospector writes by email only. Neither has a route.
   return AGENTS.filter((agent) => agent !== "marketing" && agent !== "prospector").map((agent) => {
     const viaQuo = quoReady(input) && (input.quo!.agents as readonly string[]).includes(agent);
-    const via = viaQuo ? "quo" : nativeReady(input) ? "selestial" : "none";
+    const viaHighLevel = highlevelReady(input) && input.highlevel!.agents.includes(agent);
+    const via = viaQuo ? "quo" : viaHighLevel ? "highlevel" : nativeReady(input) && (input.carries === undefined || input.carries === "native") ? "selestial" : "none";
     return { agent, name: AGENT_NAMES[agent], via, paused: input.company.pausedAgents.includes(agent) };
   });
 }
