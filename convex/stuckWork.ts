@@ -6,7 +6,7 @@
  *   - Asked again only as the same request: the same key at the provider, or its own record is read first. Never a second
  *     charge, cancellation, refund or post.
  *   - A choice someone has since replaced is not carried out.
- *   - Something old is never acted on by itself. It is closed, says so, and a person decides.
+ *   - Something old is never acted on by itself. It is closed, says so, and a person decides. A charge is old within hours.
  *   - Nothing happens while a restored backup is being checked (convex/restoration.ts).
  *
  * Each pass reads a bounded number of rows and gives each one a step of its own, so one bad row never holds up the others.
@@ -14,11 +14,13 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { planRequestReplaced, UNKNOWN_RETRY } from "./billing";
 import { continuePurchase, RETRY as CARD_RETRY, UNVERIFIED_WORDS } from "./billingCardCheck";
 import { noticeInApp } from "./lib/activation/notices";
 import { accountFor, billingState } from "./lib/billing/access";
+import { logged } from "./lib/foundingPartners/grants";
 import { recordTarget, settle, SPENDS } from "./lib/marketing/execution";
 
 const MINUTE = 60_000;
@@ -168,41 +170,50 @@ async function topUpOff(ctx: MutationCtx, id: string, now: number) {
 
 // ── A purchase or a plan change on its way to billing (convex/billing.ts runIntent) ──────────────
 
-const LOST = "We couldn’t confirm whether this went through. Check your invoices on the Billing tab before trying again. If you were charged, it will show here once billing reports it; if it doesn’t, contact Selestial support.";
-const TRIES = 3;
+/**
+ * Anything that charges is sent again only soon after it was asked for: a card charged hours after "Buy" is a surprise, and
+ * billing forgets a request's key after 24 hours, when the same request would be a second charge. Both are counted, since each
+ * try writes the row again.
+ */
+const CHARGE_AGAIN = HOUR;
+const CHARGE_AT_ALL = 6 * HOUR;
 
 async function purchase(ctx: MutationCtx, id: string, now: number) {
   const intent = await ctx.db.get(id as Id<"billingIntents">);
   if (!intent || intent.stage !== "submitting" || intent.updatedAt >= now - QUIET) return;
   const fail = (problem: string) => ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage: "failed", problem });
-  const old = now - intent.updatedAt > DAY;
   // A page nobody is waiting for any more.
   if (intent.kind === "portal" || intent.kind === "payment_method") return void (await fail("That page didn’t open. Try again."));
+  const tries = intent.attempts ?? 0;
   if (intent.kind === "cancel" || intent.kind === "uncancel") {
     const account = await accountFor(ctx, intent.companyId, intent.env);
     const ending = !!account?.subscription.endsAt;
     // Billing's own record already says so.
     if (intent.kind === "cancel" ? !account?.plan || ending : !ending && !account?.subscription.scheduledPlan) return void (await ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage: "done" }));
-    const since = await ctx.db.query("billingIntents").withIndex("by_company_created", (q) => q.eq("companyId", intent.companyId).gt("createdAt", intent.createdAt)).take(100);
-    const replaced = since.some((row) => row.env === intent.env && row.stage !== "failed" && (row.kind === "cancel" || row.kind === "uncancel" || (row.kind === "plan_change" && row.stage !== "previewing" && row.stage !== "awaiting_confirmation")));
-    if (replaced) return void (await fail("You made another change to your plan after this one, so this one wasn’t sent."));
-    const tries = intent.attempts ?? 0;
-    if (!old && tries < TRIES) {
+    if (await planRequestReplaced(ctx, intent)) return void (await fail("You made another change to your plan after this one, so this one wasn’t sent."));
+    if (now - intent.createdAt <= DAY && tries < UNKNOWN_RETRY.length) {
       await ctx.db.patch(intent._id, { attempts: tries + 1, updatedAt: now });
       return void (await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id }));
     }
-    await fail(intent.kind === "cancel" ? "Billing never confirmed this, so your plan is not set to end. Cancel it again if you still want to." : "Billing never confirmed this, so your plan is still set to end. Ask to keep it again if you still want to.");
-    await noticeInApp(ctx, { companyId: intent.companyId, kind: "needs_information", headline: intent.kind === "cancel" ? "Your plan is not set to end" : "Your plan is still set to end", summary: intent.kind === "cancel" ? "You asked to cancel it and billing never confirmed that. Cancel it again under Settings › Billing if you still want to." : "You asked to keep it and billing never confirmed that. Ask again under Settings › Billing if you still want to.", key: `plan_request_lost:${intent._id}` });
-    return;
+  } else if (now - intent.updatedAt <= CHARGE_AGAIN && now - intent.createdAt <= CHARGE_AT_ALL) {
+    // The same purchase again, as after any lost answer.
+    if (await ctx.runMutation(internal.billing.intentUnknown, { intentId: intent._id })) return;
+    return lostPurchase(ctx, intent, now);
   }
-  // The same purchase again, as after any lost answer: the same key at billing, a few times, then "not confirmed".
-  const going = old ? false : await ctx.runMutation(internal.billing.intentUnknown, { intentId: intent._id });
-  if (going) return;
-  if (old) {
-    await fail(LOST);
-    await ctx.db.patch(intent._id, { unconfirmed: true });
-  }
-  if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, problem: LOST });
+  // Nothing more is sent. It ends as billing's own lost answers do: not known, so nothing it reserved is given back, the Owner
+  // isn't told that nothing was charged, and another automatic purchase waits.
+  await ctx.db.patch(intent._id, { attempts: Math.max(tries, UNKNOWN_RETRY.length) });
+  await ctx.runMutation(internal.billing.intentUnknown, { intentId: intent._id });
+  await lostPurchase(ctx, intent, now);
+}
+
+/** What else follows a purchase that ended unconfirmed. */
+async function lostPurchase(ctx: MutationCtx, intent: Doc<"billingIntents">, now: number) {
+  if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, problem: "We couldn’t confirm whether this went through. Check your invoices on the Billing tab before trying again." });
+  if (intent.offer !== "founding_partner") return;
+  // The link isn't given back while the plan may have started: staff look, and revoke it to invite again if it didn't.
+  const grant = (await ctx.db.query("foundingPartnerGrants").withIndex("by_company", (q) => q.eq("companyId", intent.companyId)).take(5)).find((row) => row.intentId === intent._id && row.state === "activating");
+  if (grant) await ctx.db.patch(grant._id, { log: logged(grant, now, "Billing never confirmed the activation. Look in Autumn: if the plan isn't there, revoke this and invite them again."), updatedAt: now });
 }
 
 /** The $1.00 check before a plan starts, stopped part way: read again with its own key, or the plan isn't started. */
@@ -211,7 +222,8 @@ async function cardCheck(ctx: MutationCtx, id: string, now: number) {
   if (!intent || intent.stage !== "checking_card" || intent.updatedAt >= now - QUIET) return;
   const refuse = () => ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage: "failed", problem: UNVERIFIED_WORDS });
   const check = intent.cardCheckId ? await ctx.db.get(intent.cardCheckId) : null;
-  if (!check || now - check.createdAt > DAY) return void (await refuse());
+  // A plan is not started, or charged for, hours after someone pressed the button.
+  if (!check || now - check.createdAt > CHARGE_AT_ALL) return void (await refuse());
   if (check.status === "authenticating") {
     if (now > (check.authExpiresAt ?? check.updatedAt) + QUIET) await ctx.scheduler.runAfter(0, internal.billingCardCheck.authenticationEnded, { checkId: check._id });
     return;

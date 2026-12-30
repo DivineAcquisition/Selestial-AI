@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { plannedCatalog } from "../billing/catalog.plan";
-import { company, NOW, person, refusal, start, staffWith, TEST_LINK_SECRET, type T } from "../tests/harness";
+import { company, loseJob, NOW, person, refusal, staffWith, start, type T, TEST_LINK_SECRET } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -236,6 +236,29 @@ describe("Founding Partners", () => {
     expect(partner).toMatchObject({ status: "active", rateBps: FOUNDING_PARTNER.partnerRateBps, foundingGrantId: grantId, source: "customer", termsVersion: 1 });
     expect(list.grants[0].partner).toEqual({ code: partner.code, status: "active", rateBps: 2500 });
     expect(await t.run((ctx) => ctx.db.query("partners").collect())).toHaveLength(1);
+  });
+
+  // convex/stuckWork.ts: before, the grant said "activating" for good and pressing the link again answered the same.
+  it.each([["soon", 25, "active"], ["days later", 3 * 24 * 60, "activating"]] as const)("an activation whose job died, found %s, is never handed out twice", async (_name, minutes, state) => {
+    const t = start();
+    const { grantId, token } = await invited(t);
+    const made = await owner(t);
+    expect(await made.as.mutation(api.foundingPartners.activate, { companyId: made.companyId, token } as never)).toMatchObject({ status: "activating" });
+    await loseJob(t, "billing:runIntent");
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    await t.mutation(internal.stuckWork.sweep, {});
+    // A few minutes, as they pass: running every timer at once would jump over the hour in which it may still be sent.
+    for (let i = 0; i < 8; i += 1) {
+      vi.advanceTimersByTime(30_000);
+      await t.finishInProgressScheduledFunctions();
+    }
+    const grant = await grantOf(t, grantId);
+    expect(grant.state).toBe(state);
+    if (state === "active") return;
+    // Not known, so the link isn't free again; staff are told what to look at.
+    expect(await t.run(async (ctx) => (await ctx.db.get(grant.intentId!))!)).toMatchObject({ stage: "failed", unconfirmed: true });
+    expect(JSON.stringify(grant.log)).toMatch(/Billing never confirmed the activation/);
+    expect(billing.state.calls.filter((call) => call.path === "/v1/billing.attach")).toHaveLength(0);
   });
 
   it("makes an applicant's existing partner account active at the Founding Partner rate, keeping its code", async () => {

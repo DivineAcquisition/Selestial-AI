@@ -34,7 +34,10 @@ let seq = 0;
 
 /** One delivery, posted twice byte for byte, as a provider does when an answer is slow. */
 async function twice(t: T, path: string, body: string, headers: Record<string, string>) {
+  // The second comes right after the first, with the same signature: what waits for hours in between is run, and the clock set back.
+  const at = Date.now();
   for (let i = 0; i < 2; i += 1) {
+    vi.setSystemTime(at);
     expect((await t.fetch(path, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body })).status).toBe(200);
     await settle(t);
   }

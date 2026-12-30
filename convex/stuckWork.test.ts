@@ -92,14 +92,29 @@ describe("a plan request whose job died", () => {
     expect((await s.account()).subscription.endsAt).toEqual(expect.any(Number));
   });
 
-  it("is never carried out days late: it is closed and the Owner is told the plan still renews", async () => {
+  it.each([["billing can't be reached", "server"], ["billing refuses it", null]] as const)("tells the Owner their plan may still renew when %s on the later tries too", async (_name, outage) => {
+    const s = await onPlan();
+    const id = await s.as.mutation(api.billing.cancelPlan, { companyId: s.companyId });
+    await kill(s.t, "billing:runIntent");
+    if (outage) billing.state.outage = outage;
+    else billing.state.refuseOnce.push("/v1/billing.update");
+    await after(s.t, 25 * MINUTE);
+    for (let i = 0; i < 4; i += 1) await after(s.t, HOUR);
+    const ended = await s.intent(id);
+    expect(ended.stage).toBe("failed");
+    expect(ended.problem).not.toMatch(/invoices/);
+    expect(await s.notices()).toEqual(["Your plan may still renew"]);
+    expect((await s.account()).subscription.endsAt).toBeNull();
+  });
+
+  it("is never carried out days late: it is closed and the Owner is told the plan may still renew", async () => {
     const s = await onPlan();
     const id = await s.as.mutation(api.billing.cancelPlan, { companyId: s.companyId });
     await kill(s.t, "billing:runIntent");
     await after(s.t, 3 * DAY);
     expect(updates()).toHaveLength(0);
-    expect(await s.intent(id)).toMatchObject({ stage: "failed", problem: expect.stringMatching(/your plan is not set to end/) });
-    expect(await s.notices()).toEqual(["Your plan is not set to end"]);
+    expect(await s.intent(id)).toMatchObject({ stage: "failed", problem: expect.stringMatching(/your plan may still renew/) });
+    expect(await s.notices()).toEqual(["Your plan may still renew"]);
     await after(s.t, HOUR);
     expect(await s.notices()).toHaveLength(1);
   });
@@ -140,9 +155,21 @@ describe("a purchase whose job died", () => {
     expect(attaches()).toHaveLength(1);
   });
 
-  it("is never charged days late: it says it isn't known", async () => {
+  // Each try writes the row again, so "an hour since the last one" alone could go on past the 24 hours billing remembers a key,
+  // when the same request is a second charge. What counts is when it was made.
+  it.each([[5, 1], [7, 0], [23, 0]] as const)("made %i hours ago and last tried minutes ago, it is sent %i more time(s)", async (hours, times) => {
     const s = await confirmed();
-    await after(s.t, 3 * DAY);
+    await s.t.run((ctx) => ctx.db.patch(s.id, { createdAt: Date.now() - hours * HOUR, attempts: 1 }));
+    await after(s.t, 25 * MINUTE);
+    expect(attaches()).toHaveLength(times);
+    if (!times) expect(await s.intent(s.id)).toMatchObject({ stage: "failed", unconfirmed: true });
+    await after(s.t, 2 * HOUR);
+    expect(attaches()).toHaveLength(times);
+  });
+
+  it.each([[2, "two hours after it was pressed"], [23, "most of a day later"], [72, "days later"]] as const)("is not charged %i hours on (%s): it says it isn't known", async (hours) => {
+    const s = await confirmed();
+    await after(s.t, hours * HOUR);
     expect(attaches()).toHaveLength(0);
     expect(await s.intent(s.id)).toMatchObject({ stage: "failed", unconfirmed: true });
   });
@@ -264,9 +291,9 @@ describe("the $1.00 card check, stopped part way", () => {
     expect((await s.intent(s.intentId)).stage).not.toBe("checking_card");
   });
 
-  it("a day later the plan isn't started, nothing is charged, and it can be chosen again", async () => {
+  it("hours later the plan isn't started, nothing is charged, and it can be chosen again", async () => {
     const s = await checking();
-    await after(s.t, 2 * DAY);
+    await after(s.t, 7 * HOUR);
     expect(await s.intent(s.intentId)).toMatchObject({ stage: "failed", problem: expect.stringMatching(/Nothing was charged/) });
     expect(calls("/v1/billing.attach")).toHaveLength(0);
   });

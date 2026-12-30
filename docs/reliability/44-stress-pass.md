@@ -407,9 +407,9 @@ Convex runs a scheduled action once. If it throws, loses its last write or its m
 | What was stuck | What it meant | Asked again | After that |
 | --- | --- | --- | --- |
 | Ending an Enterprise contract | Autumn went on billing | 1 day | Staff check it in Autumn |
-| Cancelling or keeping a plan | The plan renewed, or ended | 1 day, 3 tries, unless the Owner has since chosen otherwise | The Owner is told |
-| A purchase or plan start | Blocked the next one | 1 day, same key at billing | "Not confirmed" |
-| The $1.00 card check | "Checking your card" for a day | 1 day, same hold | Not started, nothing charged |
+| Cancelling or keeping a plan | The plan renewed, or ended | 1 day, 3 tries, unless the Owner has since chosen otherwise | The Owner is told, also when billing refuses or can't be reached |
+| A purchase or plan start | Blocked the next one | 1 hour since the last try and 6 since it was made, same key (billing forgets a key after 24 hours) | "May or may not have been charged"; what it reserved stays reserved |
+| The $1.00 card check | "Checking your card" for a day | 6 hours, same hold | Not started, nothing charged |
 | Turning messaging top-up off | The card could still be charged | 1 day | "Still on", for the Owner to turn off |
 | Pausing a Meta campaign | It went on spending | 1 day | The Owner is asked to check it |
 | Turning on, or raising a budget, in Meta | Stuck | 1 hour | Dropped, nothing changed |
