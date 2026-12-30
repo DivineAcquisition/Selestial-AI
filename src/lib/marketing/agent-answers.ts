@@ -110,7 +110,7 @@ export const ANSWERS: Partial<Record<AgentPageId, Answers>> = {
         title: "Who decides what",
         items: [
           { term: "Messages to applicants", detail: "They start on Ask me first, so they wait for your yes. You can let routine ones go out on their own, one kind at a time." },
-          { term: "Turning someone down", detail: "You, whenever it’s a judgment. If someone misses a fixed requirement you published, Recruiter proposes the decline; you can let it send those itself." },
+          { term: "Turning someone down", detail: "You, whenever it’s a judgment. If someone misses a fixed requirement you published, Recruiter proposes the decline and waits for you." },
           { term: "Pay and offers", detail: "The owner sets what a role pays. An offer goes out only once it’s approved." },
           { term: "What it doesn’t do", detail: "Find applicants for you, check ID or work eligibility, or run background checks. If you use a background check, that decision stays with a person." },
         ],
