@@ -167,7 +167,7 @@ describe("a purchase whose job died", () => {
     expect(attaches()).toHaveLength(times);
   });
 
-  it.each([[2, "two hours after it was pressed"], [23, "most of a day later"], [72, "days later"]] as const)("is not charged %i hours on (%s): it says it isn't known", async (hours) => {
+  it.each([2, 23, 72])("is not charged %i hours after it was pressed: it says it isn't known", async (hours) => {
     const s = await confirmed();
     await after(s.t, hours * HOUR);
     expect(attaches()).toHaveLength(0);
@@ -304,7 +304,7 @@ describe("a contractor's certified tax form whose document was never made", () =
     const s = await onPlan();
     const { cleanerId } = await s.as.mutation(api.workforce.add, { companyId: s.companyId, person: { name: "Rosa Diaz", engagement: "contractor", phone: "+15125550101", email: "rosa@example.com", serviceAreas: ["78701"] } } as never);
     vi.stubEnv("TAX_ID_KEY", btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 7))));
-    const tinSealed = await sealTin("123456789", cleanerId);
+    const tinSealed = (await sealTin("123456789", cleanerId))!;
     const docId = await s.t.run(async (ctx) => {
       const memberId = (await ctx.db.query("members").first())!._id;
       const linkId = await ctx.db.insert("portalLinks", { companyId: s.companyId, publicId: "tax-form-test", holder: "cleaner", cleanerId, purpose: "portal", allowed: ["view"], expiresAt: Date.now() + DAY, issuedAt: Date.now(), issuedBy: { kind: "member", memberId } });
