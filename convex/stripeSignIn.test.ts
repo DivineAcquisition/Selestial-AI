@@ -150,6 +150,15 @@ describe("signing in", () => {
     expect(await rows(t)).toEqual([]);
   });
 
+  it("ends on the test backend when it began there, though that backend passes older addresses on to the live one", async () => {
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://terrific-avocet-835.convex.cloud");
+    vi.stubEnv("MOVED_TO", "https://stoic-gazelle-731.convex.site");
+    const { t, c } = await alpha();
+    theirAccount();
+    const token = await signIn(t, c);
+    expect(await say(c, token)).toEqual({ result: "connected" });
+  });
+
   it("isn't there without Selestial's client ID, and what companies have now stays as it is", async () => {
     vi.stubEnv("STRIPE_CONNECT_CLIENT_ID", "");
     const { t, c } = await alpha();

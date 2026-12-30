@@ -45,7 +45,9 @@ A sign-in that is refused, cancelled or left for 15 minutes ends Selestial's acc
 Selestial's Owner does the first three in Stripe, once in test mode and once in live mode:
 
 1. Connect › Settings › Onboarding options › OAuth: turn it on.
-2. Register the address `https://<the deployment's .convex.site>/oauth/stripe/callback`.
+2. Register the return address. Test: `https://terrific-avocet-835.convex.site/oauth/stripe/callback`. Live:
+   `https://stoic-gazelle-731.convex.site/oauth/stripe/callback`. The test backend passes older addresses on to production
+   (`MOVED_TO`), and answers this one itself.
 3. Copy the client ID (`ca_…`) into Convex as `STRIPE_CONNECT_CLIENT_ID`. Test and live have different ones.
 4. If `STRIPE_SECRET_KEY` is a restricted key, it needs "Connect OAuth: Write".
 

@@ -459,7 +459,7 @@ http.route({
 http.route({
   path: STRIPE_CALLBACK_PATH,
   method: "GET",
-  handler: oauthCallback({ handler: (ctx, params) => stripeCallback(ctx, params) }),
+  handler: oauthCallback({ neverMoved: true, handler: (ctx, params) => stripeCallback(ctx, params) }),
 });
 
 /**
