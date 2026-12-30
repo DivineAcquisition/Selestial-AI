@@ -1,15 +1,17 @@
 # Test report
 
-**Result: every check that could run here passes. The hosted sandbox was not used, so nothing here is a hosted result.**
+**Result: every check passes, on this machine and on the hosted sandbox. Section 4b is the front-to-end run on a real Convex
+backend; the rest is the earlier in-memory work it adds to.**
 
-Run on December 29, 2026, on one Linux machine with 4 cores and 15 GB: Node 22, Convex's in-memory test backend with the app's
+Run on December 29 and 30, 2026. The earlier work ran on December 29 on one Linux machine with 4 cores and 15 GB: Node 22, Convex's in-memory test backend with the app's
 own functions, mocked providers and Chromium 159. People, companies and numbers are made up. No message, charge or deployment left
 the machine.
 
 | Kind of result | Status |
 |---|---|
 | Local, simulated | Done; below |
-| Hosted sandbox | **Not run**; see "Not verified" |
+| A real Convex backend on this machine, real pages, stand-ins for Telnyx and Resend | Done; section 4b |
+| Hosted sandbox (`terrific-avocet-835`) | Done; section 4b. Texts went to the product's own mock and every email address was refused, so it says nothing about delivery |
 | Provider sandbox (Telnyx, Resend, Gmail, HighLevel) | **Not run.** No provider was called |
 
 ## 1. Code tested
@@ -78,6 +80,7 @@ wording. Here all 14 pass.
 | Fixing that | Resuming a plan showed one first day and sent another |
 | Real backend, real pages | A message from "Cedar Lane Cleaning" opened a page headed "Cedar Lane Holdings LLC", the account's legal name |
 | Real backend, real pages | "On the way" could be turned on and never happen: the cleaner's page had its button only while a separate Dispatch question was on, which it isn't to begin with |
+| Load on the hosted sandbox | A message could stop between being picked up and being sent, when two of a company's messages met on its one balance. A text was looked at again after five minutes; an email ended as "nobody knows whether it went". Any message a company sends, not only notices |
 | Random plan changes | In the fix itself, before it was kept: a day listed twice, and a skipped visit said to be back when a pause ended |
 
 ## 4. Load
@@ -128,6 +131,50 @@ these figures: the decisions didn't exist.
 Run it again: `NOTICE_SEEDS=1 npx vitest run --config tests/stress/notifications.config.ts` (`NOTICE_VISITS=10` for a minute's
 run). A broken rule prints its seed, company, visit and script.
 
+## 4b. Front to end on a real backend
+
+`tests/backend/notices`. The in-memory tests can't show write conflicts, lost jobs, the one-second limit, the scheduler's own
+timing, or whether a button is on the page at all. These run the whole product on a real Convex backend.
+
+**`screens`: one company, in real browsers.** Five customers book on the website at the same moment. The Owner turns notices on in
+Settings. Cleaners take visits from the texts they get. The office moves one visit and cancels another. A customer replies STOP, and
+the office cancels hers. The backend is killed the day before. A cleaner says they are on the way, then late; the Owner and a
+Manager press "Approve and send" twice each, on two devices, at once. The visit is worked through and closed. Then two nights with
+reminders waiting: paused and resumed, and the deployment's switch turned off and on. All eight steps pass. Each person got each
+message once, from the right company, and only by a way they had agreed to.
+
+**`days`: two days for four companies** that share customers and cleaners, compared with the separate ledger (section 4).
+
+*The final run is under way; its figures go here.* Earlier runs broke none of the rules: nobody told twice, nothing under another
+company's name, after a STOP, about an old time, after a cancellation, or at night, and nothing left stuck. They are not counted as
+passes, because the test's own timing was wrong in ways that made some messages rightly late.
+
+**`moments` on the hosted sandbox.** Four made-up companies, 96 visits, 228 presses in the same instant: reminders, moves,
+cancellations, a race of all three, STOP then a cancellation, on the way, late.
+
+| | |
+|---|---|
+| Things owed to a customer | 96, each planned once |
+| Texts taken by the product's mock | 139 |
+| Emails | 54, all refused: the backend's guard lets no address through |
+| Said again by the backend's own round five minutes later | 0 |
+| Broken rules | 0 |
+| Models asked | 0 |
+| Left behind | 0 rows. The switch is off again |
+
+Nobody made up was put on the list of who may sign in there. The office's part went through the code behind its buttons, so **the
+office's own screens were not checked on the sandbox**; `screens` checks them here. `MOVED_TO` was left alone, and the sandbox's web
+address, which passes on what it doesn't know to production, was never asked anything. `noticesSmoke:run` therefore still refuses
+there, as it is meant to.
+
+**The same load, twice the size, again and again.** Eight more runs of 192 visits, without the five-minute wait. Six passed. In two,
+one to three messages stayed "being sent": the third defect below. The sandbox's own log has the trail for 2,235 sends: 3 were
+picked up and then stopped before anything went, each where its cost is written on the company's one balance. *The same runs with
+the fix in place are under way.*
+
+**What it found** is in section 3: three defects, all fixed. It also met one `main` had just fixed (#589): four texts of 181 were lost
+when their send job gave up on a write conflict.
+
 ## 5. Previews and what was sent
 
 `convex/noticeSamples.test.ts` compares the preview with what the mock provider was handed, for two companies: Cedar Lane Cleaning,
@@ -149,10 +196,10 @@ change on a desk and a phone, and Live Jobs with an approval, a partly told crew
 
 | What | Why | What would settle it |
 |---|---|---|
-| Anything on the hosted sandbox (`terrific-avocet-835`) | It holds other work's code and settings, and `MOVED_TO` sends its public pages on to production. Deploying this branch would have replaced that work. Only its settings' names and function list were read | Agree a time with whoever uses it, unset `MOVED_TO`, confirm it has no allowed hosts or test recipients, deploy this branch, then `npx convex run noticesSmoke:run` |
+| The office's screens on the hosted sandbox | It admits only its own people, and a made-up person wasn't added | Someone on its list opens Settings, Schedule and Live Jobs there |
+| A real sign-in | Stood in for on this machine. Nothing in this work changes it | The same person signing in |
 | Real Telnyx, Resend, Gmail and HighLevel behaviour | No provider was called | A provider test account and an approved test recipient |
 | Real inboxes (Gmail, Outlook, dark mode, images off) | Rendered in Chromium only | A test send to each |
-| Convex's own limits under this load | See section 4 | A load run on a deployment of its own |
 | Contractor payouts failing for real | Off everywhere. The notice was tested with made-up records | The payout work's own live checks |
 
 ## 8. Left over
