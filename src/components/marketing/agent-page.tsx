@@ -114,7 +114,8 @@ export function AgentPageView({ agent, sale }: { agent: AgentPage; sale?: Sale }
   const free = resourcesForAgent(agent.id);
   return (
     <>
-      <section className={cn(marketingPageGutter, "relative overflow-hidden pt-10 pb-14 sm:pt-16 sm:pb-20")}>
+      {/* A page with a heading of its own is tighter on a phone: the first button stays above the cookie choice. */}
+      <section className={cn(marketingPageGutter, "relative overflow-hidden pb-14 sm:pt-16 sm:pb-20", agent.heading ? "pt-6" : "pt-10")}>
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px] bg-[radial-gradient(55%_60%_at_100%_0%,rgba(156,125,255,0.28),transparent_70%),radial-gradient(35%_40%_at_0%_100%,rgba(201,184,255,0.2),transparent_75%)]" />
         <div className={cn(shell, "grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_38%] lg:gap-0")}>
           <div className="min-w-0 lg:pr-12 lg:pb-10">
@@ -125,12 +126,12 @@ export function AgentPageView({ agent, sale }: { agent: AgentPage; sale?: Sale }
               <span aria-hidden> / </span>
               <span className="text-strong">{agent.name}</span>
             </nav>
-            <div className="mt-5 flex flex-wrap items-center gap-2">
+            <div className={cn("flex flex-wrap items-center gap-2 sm:mt-5", agent.heading ? "mt-3" : "mt-5")}>
               <StatusPill id={agent.id} sale={sale} />
-              <span className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">{agent.heading ? `${agent.name} · ${agent.department}` : agent.department}</span>
+              <span className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">{agent.heading ? agent.name : agent.department}</span>
             </div>
             {agent.heading ? (
-              <h1 className={cn(marketingHeroTitle, "mt-4 text-balance")}>{agentHeading(agent)}</h1>
+              <h1 className={cn(marketingHeroTitle, "mt-3 text-balance max-sm:text-[2rem] sm:mt-4")}>{agentHeading(agent)}</h1>
             ) : (
               <>
                 <h1 className={cn(marketingDisplayTitle, "mt-4")}>{agentHeading(agent)}</h1>
@@ -138,7 +139,7 @@ export function AgentPageView({ agent, sale }: { agent: AgentPage; sale?: Sale }
               </>
             )}
             <p className={cn(marketingLead, "mt-4")}>{agent.intro ?? agent.pitch}</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className={cn("flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-start", agent.heading ? "mt-6" : "mt-8")}>
               <div className="flex flex-col gap-1.5">
                 <EarlyAccessLink position={`agent-${agent.id}`} href={live ? undefined : BOOK_CALL_PATH}>{live ? PRIMARY_CTA.label : `Ask about ${agent.name}`}</EarlyAccessLink>
                 <p className="text-center text-xs text-muted-foreground sm:text-left">{live ? PRIMARY_CTA.note : "Book a call with our team."}</p>

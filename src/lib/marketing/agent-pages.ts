@@ -72,7 +72,7 @@ const LIVE: AgentPage[] = [
     status: "live",
     headline: "Build the team your schedule needs.",
     heading: "Screen cleaner applicants and schedule interviews",
-    intro: "Selestial reviews applications against your requirements, follows up for missing details and schedules interviews using your availability. You approve offers and decide when a cleaner is ready for work.",
+    intro: "Selestial checks applications against your requirements, follows up on missing details and books interviews in your open times. You approve offers and decide who is ready to work.",
     search: {
       title: "Cleaner hiring and onboarding software",
       description: "Screen cleaner applications against your requirements, follow up on missing answers, schedule interviews and track onboarding. You approve the offers.",
@@ -105,7 +105,7 @@ const LIVE: AgentPage[] = [
     headline: "Give every job a clear plan.",
     pitch: "Matches booked work with the cleaners who can do it, texts offers they accept from their phone, looks for a replacement when someone drops, and follows each visit live until it's done.",
     heading: "Find a replacement when a cleaner calls out",
-    intro: "When a cleaner drops a visit, Selestial checks who is available and qualified, then texts them a job offer once you approve it. They accept from their phone. You see who accepted and which visits still need coverage.",
+    intro: "A cleaner drops a visit. Selestial checks who is free and qualified, then texts them the job once you approve. They accept from their phone, and you see what’s still open.",
     search: {
       title: "Cleaner call-out coverage and dispatch software",
       description: "A cleaner calls out. Dispatch finds who is free and qualified and texts them the job. If someone accepts, it’s covered. If nobody does, it comes back to you.",
