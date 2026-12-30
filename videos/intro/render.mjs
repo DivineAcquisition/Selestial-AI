@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
  * Renders a film. Frames are pure functions of time, so workers draw short segments in parallel.
- *   node render.mjs <out.mp4> [--film ../vsl] [--scale 1|2] [--jobs 4] [--from s --to s] [--draft] [--reel] [--crf 16] [--resume <folder>]
+ *   node render.mjs <out.mp4> [--film ../vsl] [--scale 1|2] [--jobs 4] [--from s --to s] [--draft] [--reel] [--crf 16] [--resume <folder>] [--query acts=2]
  * --film is the folder of the film, from here: its page may set window.DURATION and window.FAST. The default is this one.
  * --resume takes the film-* folder a stopped render left in the temp folder and draws only what is missing (same options, unchanged film).
  * Fast passages are drawn at SUB samples a frame over a half-frame shutter and averaged: real motion blur.
  */
 import { createRequire } from "node:module"; import { spawn, spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
-const { chromium } = createRequire(import.meta.url)("playwright");
+const { chromium } = createRequire(process.env.PW ?? import.meta.url)("playwright");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : Number(process.argv[i + 1]); };
 const out = process.argv[2], scale = arg("scale", 1), jobs = arg("jobs", 4), FPS = 60, draft = process.argv.includes("--draft"), reel = process.argv.includes("--reel");
-const film = process.argv.includes("--film") ? process.argv[process.argv.indexOf("--film") + 1] + "/" : "", here = (f) => fileURLToPath(new URL(film + f, import.meta.url)), url = "file://" + here("index.html") + (reel ? "?format=reel" : "");
+const film = process.argv.includes("--film") ? process.argv[process.argv.indexOf("--film") + 1] + "/" : "", here = (f) => fileURLToPath(new URL(film + f, import.meta.url)), url = "file://" + here("index.html") + (reel ? "?format=reel" : process.argv.includes("--query") ? "?" + process.argv[process.argv.indexOf("--query") + 1] : "");
 const launch = () => chromium.launch({ executablePath: process.env.CHROMIUM, args: ["--allow-file-access-from-files", "--font-render-hinting=none", "--disable-lcd-text", "--force-color-profile=srgb", `--force-device-scale-factor=${scale}`] }); // raw captures follow this flag, not deviceScaleFactor alone
 const about = await launch().then(async (b) => { const p = await b.newPage(); await p.goto(url); const a = await p.evaluate(() => ({ d: window.DURATION, fast: window.FAST })); await b.close(); return a; });
 const F0 = Math.round(arg("from", 0) * FPS), F1 = Math.round(arg("to", about.d) * FPS), SUB = draft ? 1 : 4;
