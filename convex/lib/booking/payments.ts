@@ -43,6 +43,8 @@ const MINUTE = 60_000;
 const PAID_HOLD = 24 * 60 * MINUTE;
 /** How long after a payment the office is told that its details are still missing. */
 const DETAILS_CHASE = 30 * MINUTE;
+/** A paid booking whose step was lost is finished this long after. */
+const FINISH_AGAIN = 20_000;
 
 const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> = { residential: "home", recurring: "home", campaign: "home", commercial: "commercial", short_term_rental: "short_term_rental" };
 
@@ -333,6 +335,9 @@ export async function bookingPaymentChanged(ctx: MutationCtx, payment: Doc<"paym
       await recordEvent(ctx, { companyId: session.companyId, type: "booking.payment_received", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { amountCents: payment.amountCents } });
     }
     await ctx.scheduler.runAfter(0, internal.bookingOps.finalize, { sessionId: session._id });
+    // Convex runs a step again when others were in its way, and not when it was stopped: somebody who paid is waiting, so it is
+    // asked once more soon, and by the sweep after that. One that is booked, or waits for a person, is left as it is.
+    await ctx.scheduler.runAfter(FINISH_AGAIN, internal.bookingOps.finalize, { sessionId: session._id });
     await ctx.scheduler.runAfter(DETAILS_CHASE, internal.bookingOps.paidWithoutDetails, { sessionId: session._id });
   } else if (session.paymentId === payment._id && session.status === "active") {
     const state = payment.status === "processing" ? "processing" : payment.status === "failed" || payment.status === "canceled" ? "failed" : session.paymentState === "processing" ? "started" : session.paymentState;

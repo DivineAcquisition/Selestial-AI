@@ -10,7 +10,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { releaseHolds } from "./lib/booking/capacity";
 import { closeUnpaidCheckout } from "./lib/booking/checkout";
-import { commitBooking, needsAttention } from "./lib/booking/handoff";
+import { commitBooking, needsAttention, tellBooked as tellEverybodyBooked } from "./lib/booking/handoff";
 import { releaseCredit } from "./lib/booking/credit";
 import { bookingPaymentChanged } from "./lib/booking/payments";
 import { settleReferral } from "./lib/booking/referral";
@@ -39,6 +39,12 @@ export const finalize = internalMutation({
     if (session.status !== "active") return { outcome: "skipped" as const };
     return { outcome: await commitBooking(ctx, args.sessionId) };
   },
+});
+
+/** Everybody is told about a booking that was just made (lib/booking/handoff.ts makeVisit). */
+export const tellBooked = internalMutation({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: (ctx, args) => tellEverybodyBooked(ctx, args.sessionId),
 });
 
 /** The Owner recorded money for a booking's invoice themselves, or took that record back (finance.recordPayment, voidPayment). */
@@ -157,6 +163,13 @@ export const sweep = internalMutation({
       }
     }
     await markStale(ctx, now, null);
+    // Paid, with its details, and still not booked a minute later: the step that books it was lost (lib/booking/payments.ts).
+    const paid = await ctx.db
+      .query("bookingSessions")
+      .withIndex("by_status_payment_updated", (q) => q.eq("status", "active").eq("paymentState", "succeeded").lt("updatedAt", now - 60_000))
+      .order("desc")
+      .take(200);
+    for (const session of paid) if (!session.test && !session.jobId && session.answersState === "complete") await ctx.scheduler.runAfter(0, internal.bookingOps.finalize, { sessionId: session._id });
     // Companies that let Selestial remind people to finish: each in its own step (convex/notices.ts).
     if (noticesReleased()) await ctx.scheduler.runAfter(0, internal.notices.remindUnfinishedBookings, { now });
   },

@@ -24,3 +24,9 @@ it("never asks again after a refusal, or when the connection was lost and nobody
     expect(run).toHaveBeenCalledTimes(1);
   }
 });
+
+it("asks again when two changes met, in the words Convex uses for it", async () => {
+  const met = new Error('[CONVEX M(bookingSessions:chooseTime)] Documents read from or written to the "bookingHolds" table changed while this mutation was being run and on every subsequent retry.');
+  const run = vi.fn().mockRejectedValueOnce(met).mockResolvedValue({ ok: true });
+  expect(await askedAgain(run, [1, 1])).toEqual({ ok: true });
+});
