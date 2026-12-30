@@ -263,8 +263,11 @@ describe("every moment of a visit at once", () => {
         });
     }
     const began = Date.now();
+    // NOTICE_CROWD=on: each company's one balance is written over and over while its messages go (seed.ts), so they collide there.
+    const crowd = process.env.NOTICE_CROWD === "on" ? Promise.all(companies.map((c) => w.inside<number>("action", "crowdBalance", { companyId: c.id, forMs: 75_000 }))) : null;
     await Promise.all(all.map((one) => one()));
     const pressedFor = Date.now() - began;
+    const crowded = (await crowd)?.reduce((sum, one) => sum + one, 0) ?? 0;
     await atRest();
     // The backend's own round comes by every five minutes: it must find nothing left to say.
     const said = async () => (await Promise.all(companies.map((c) => w.rows(c.id, "messages")))).flat();
@@ -320,7 +323,7 @@ describe("every moment of a visit at once", () => {
     const after = everything.filter((row) => row.customerId).length;
     const purposes = everything.reduce<Record<string, number>>((sum, row) => ({ ...sum, [row.purpose]: (sum[row.purpose] ?? 0) + 1 }), {});
     const share = (list: number[], p: number) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * p))];
-    const measured = JSON.stringify({ where: hosted ? "sandbox" : "this machine", companies: companies.length, visits: visits.length, presses: all.length, owed, pressedForMs: pressedFor, toClients: before, toClientsAfterTheNextRound: after, went, purposes, dropped: line.dropped, busy: line.busy, ms: Object.fromEntries(Object.entries(spent).map(([what, list]) => [what, { n: list.length, p50: share(list, 0.5), p95: share(list, 0.95), max: Math.max(...list) }])), broken: bad.length });
+    const measured = JSON.stringify({ where: hosted ? "sandbox" : "this machine", companies: companies.length, visits: visits.length, presses: all.length, owed, pressedForMs: pressedFor, crowded, toClients: before, toClientsAfterTheNextRound: after, went, purposes, dropped: line.dropped, busy: line.busy, ms: Object.fromEntries(Object.entries(spent).map(([what, list]) => [what, { n: list.length, p50: share(list, 0.5), p95: share(list, 0.95), max: Math.max(...list) }])), broken: bad.length });
     console.log(measured);
     if (process.env.NOTICE_REPORT) writeFileSync(path.join(process.env.NOTICE_REPORT, `moments-${hosted ? "sandbox" : "local"}.json`), JSON.stringify({ measured: JSON.parse(measured), bad }, null, 1));
     expect(bad).toEqual([]);

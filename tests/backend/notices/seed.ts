@@ -4,10 +4,11 @@
  * without a registration, many made-up visits at once, and reading the run's own rows back to check them. Every function
  * works on one company this run made, and refuses production.
  */
+import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../convex/_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../convex/_generated/server";
 import { applyPermission } from "../../../convex/permissions";
 import { companyIndex } from "../../../convex/companyDeletion";
 import { DELETION_PLAN } from "../../../convex/lib/trust/companyDeletion";
@@ -22,6 +23,7 @@ import { tellCancelled, tellMoved } from "../../../convex/lib/notices/visitChang
 import { liveAiSwitch } from "../../../convex/lib/presenter/sandboxAi";
 import { sandboxAllowedHosts } from "../../../convex/lib/presenter/sandboxIntegrations";
 import { linkToken } from "../../../convex/lib/sales/links";
+import { AGENTS } from "../../../convex/lib/statuses";
 import { publishPage } from "../../../convex/lib/texting/pages";
 
 /** Whoever this run signs in as. Nobody else's company is ever read or written. */
@@ -48,7 +50,44 @@ export const prepare = internalMutation({
     if (profile) await ctx.db.patch(profile._id, { messaging, updatedAt: now });
     else await ctx.db.insert("complianceProfiles", { companyId: company._id, identity: {}, messaging, updatedAt: now });
     for (const row of await ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", company._id)).collect()) await ctx.db.delete(row._id);
+    // Every agent switched off, as an Owner does it. On the sandbox a model can answer and costs money: Dispatch looked into this
+    // run's cancelled visits by itself once, and only that day's spent budget turned it down. The work here is never an agent's.
+    for (const agent of AGENTS) {
+      const settings = await ctx.db.query("agentRuntimeSettings").withIndex("by_company_agent", (q) => q.eq("companyId", company._id).eq("agent", agent)).first();
+      const off = { enabled: false, switchedOff: true, updatedAt: now };
+      if (settings) await ctx.db.patch(settings._id, off);
+      else await ctx.db.insert("agentRuntimeSettings", { companyId: company._id, agent, ...off });
+    }
     return null;
+  },
+});
+
+// ── Everybody at the one balance ────────────────────────────────────────────
+//
+// Every message a company sends is written against its one balance. Two landing there at the same instant is rare enough that a
+// whole run can pass without it, so here the same row is written, unchanged, again and again while the messages go: a few seconds
+// on, a few off. A message has to be tried again, and none may stop part way.
+
+export const touchBalance = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    for (const row of await ctx.db.query("billingAccounts").withIndex("by_company_env", (q) => q.eq("companyId", args.companyId)).collect()) await ctx.db.patch(row._id, { syncedAt: row.syncedAt });
+    return null;
+  },
+});
+export const crowdBalance = internalAction({
+  args: { companyId: v.id("companies"), forMs: v.number() },
+  handler: async (ctx, args) => {
+    throwaway();
+    const touch = makeFunctionReference<"mutation">("noticesStress:touchBalance") as never;
+    const began = Date.now();
+    let written = 0;
+    while (Date.now() - began < Math.min(args.forMs, 90_000)) {
+      if ((Date.now() - began) % 7_000 < 3_000) written += (await Promise.allSettled([1, 2, 3].map(() => ctx.runMutation(touch, { companyId: args.companyId } as never)))).filter((one) => one.status === "fulfilled").length;
+      else await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return written;
   },
 });
 
