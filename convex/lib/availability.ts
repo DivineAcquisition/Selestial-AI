@@ -16,18 +16,30 @@ export function isTimezone(timezone: string): boolean {
   }
 }
 
+/** One formatter per timezone, kept: making one takes about fifteen times as long as using it. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+function clockOf(timezone: string): Intl.DateTimeFormat {
+  let clock = clocks.get(timezone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hourCycle: "h23",
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    clocks.set(timezone, clock);
+  }
+  return clock;
+}
+
 /** The weekday (0 is Sunday), minute of the day and calendar day of an instant, on the company's clock. */
 export function localParts(at: number, timezone: string): { weekday: number; minute: number; day: string } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    hourCycle: "h23",
-    weekday: "short",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(new Date(at));
+  const parts = clockOf(timezone).formatToParts(new Date(at));
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return {
     weekday: WEEKDAYS.indexOf(get("weekday")),

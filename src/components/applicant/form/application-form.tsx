@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { knockedOut } from "../../../../convex/lib/recruiter/formDefinition";
 import { missingRequired, visibleFields, type Field, type Section } from "../../../../convex/lib/recruiter/form";
-import { answerText, FieldInput, type Answer, type Answers, type FileControls } from "./fields";
+import { answerText, FieldInput, fitsBeside, type Answer, type Answers, type FileControls } from "./fields";
 
 export type Look = {
   display: "one_at_a_time" | "sections";
@@ -216,10 +216,10 @@ export function ApplicationForm(props: {
             {shown
               .filter((field) => field.kind !== "statement" && field.key !== "smsConsent")
               .map((field) =>
-                field.label.length > 48 ? (
+                !fitsBeside(field.label, answerText(field, answers[field.key])) ? (
                   <div key={field.key} className="flex flex-col gap-0.5 text-sm">
                     <span className="text-muted-foreground">{field.label}</span>
-                    <span className="font-medium" data-testid={`review-${field.key}`}>
+                    <span className="font-medium break-words" data-testid={`review-${field.key}`}>
                       {answerText(field, answers[field.key])}
                     </span>
                   </div>

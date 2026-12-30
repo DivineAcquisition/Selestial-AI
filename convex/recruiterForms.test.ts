@@ -247,6 +247,8 @@ describe("Recruiter: application forms", () => {
     // people, marked, and a person is asked to check.
     await s.receive(indeedApplication({ id: "ind-relay", text: "Sam Ortiz applied to House Cleaner.\nEmail: sam-ortiz-9x2@indeedemail.com\nApplication ID: IND-60002" }));
     expect(await start({ name: "Sam Ortiz", email: "sam.ortiz@example.test", visitorKey: "v-sam" })).toHaveProperty("token");
+    // The name is looked for right after the start, so many people can start at once.
+    await flush(s.t);
     const applicants = await s.t.run(async (ctx) => (await ctx.db.query("applicants").collect()).filter((a) => a.companyId === s.companyId && a.name === "Sam Ortiz"));
     expect(applicants).toHaveLength(2);
     const fresh = applicants.find((a) => a.email === "sam.ortiz@example.test")!;

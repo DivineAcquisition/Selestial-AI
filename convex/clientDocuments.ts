@@ -11,6 +11,7 @@ import type { QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { mayRead } from "./lib/agreements/access";
 import { DOC_TYPE_BY_KEY } from "./lib/agreements/catalog";
+import { money, standingFor } from "./lib/agreements/facts";
 import { lifecycleStatus } from "./lib/agreements/store";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { propertiesOf } from "./lib/clients/directory";
@@ -61,6 +62,7 @@ async function describeAgreement(ctx: Ctx, agreement: Doc<"agreements">, propert
     .withIndex("by_company_agreement", (q) => q.eq("companyId", ctx.companyId).eq("agreementId", agreement._id))
     .order("desc")
     .first();
+  const open = request && ["queued", "sent", "partially_signed"].includes(request.status) ? request : undefined;
   const type = DOC_TYPE_BY_KEY.get(agreement.docType);
   const lifecycle = lifecycleStatus(agreement, today);
   const signed = agreement.workflow === "signed";
@@ -86,6 +88,11 @@ async function describeAgreement(ctx: Ctx, agreement: Doc<"agreements">, propert
     archived: agreement.archivedAt !== undefined,
     supersededBy: agreement.lifecycle.supersededBy ?? null,
     updatedAt: agreement.updatedAt,
+    /** For the paper it is drawn as: its price, who it is between, and whose turn it is for the person asking. */
+    money: money(agreement),
+    parties: agreement.parties.map((party) => ({ role: party.role, name: party.name })),
+    standing: standingFor(ctx.role, agreement, today, open),
+    signers: (open?.signers ?? []).map((signer) => ({ role: signer.role, name: signer.name, status: signer.status })),
   };
 }
 

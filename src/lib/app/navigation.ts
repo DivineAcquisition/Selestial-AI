@@ -373,14 +373,14 @@ export const DEVELOPER_PAGES: readonly { path: string; label: string; purpose: s
 
 /** Pages inside Agreements. The first six are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
 export const AGREEMENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/agreements/all`, label: "All Agreements", purpose: "Every agreement the person may read, searchable and filterable." },
+  { path: `${APP_ROOT}/agreements/all`, label: "Every agreement", purpose: "Every agreement the person may read, searchable and filterable." },
   { path: `${APP_ROOT}/agreements/templates`, label: "Templates", purpose: "Selestial's starting texts and the company's own approved templates." },
   { path: `${APP_ROOT}/agreements/templates/[id]`, label: "Template", purpose: "One company template: its clauses, versions, review and defaults." },
-  { path: `${APP_ROOT}/agreements/awaiting-signatures`, label: "Awaiting Signatures", purpose: "Documents out for signature, with each signer's status." },
-  { path: `${APP_ROOT}/agreements/renewals`, label: "Renewals & Changes", purpose: "Agreements approaching renewal or expiry, and amendments in progress." },
-  { path: `${APP_ROOT}/agreements/archive`, label: "Archive", purpose: "Agreements set aside. They are kept, not deleted." },
-  { path: `${APP_ROOT}/agreements/new`, label: "New agreement", purpose: "Build with Selestial, use a template, or upload an agreement." },
-  { path: `${APP_ROOT}/agreements/[id]`, label: "Agreement", purpose: "One agreement: its document, parties, terms, versions, review and signatures, and activity." },
+  { path: `${APP_ROOT}/agreements/awaiting-signatures`, label: "Out to sign", purpose: "Documents out for signature, with each signer's status." },
+  { path: `${APP_ROOT}/agreements/renewals`, label: "Ending or renewing", purpose: "Agreements approaching renewal or expiry, and amendments in progress." },
+  { path: `${APP_ROOT}/agreements/archive`, label: "Put away", purpose: "Agreements set aside. They are kept, not deleted." },
+  { path: `${APP_ROOT}/agreements/new`, label: "New agreement", purpose: "Start one for a client or a cleaner, have Selestial write it, or bring one in." },
+  { path: `${APP_ROOT}/agreements/[id]`, label: "Agreement", purpose: "One agreement: where it is, what to press next, its paper, and its answers, signers, dates, notes and history." },
 ];
 
 /** Which Sales tab the shared workspace belongs to, by what the draft is for. */

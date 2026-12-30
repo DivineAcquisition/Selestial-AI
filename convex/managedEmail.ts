@@ -29,6 +29,7 @@ import { addressLine } from "./lib/prospector/settings";
 import { allow } from "./lib/rateLimit";
 import { isManager } from "./lib/roles";
 import { replyDomain } from "./lib/sales/replyAddress";
+import { dueIn } from "./lib/messaging/planning";
 import { isEmail } from "./lib/text";
 
 const HOUR = 60 * 60 * 1000;
@@ -460,7 +461,7 @@ export const returnToAgents = companyMutation({
         await ctx.db.patch(message._id, { status: "not_sent", problem: "It waited more than 3 days for a person to read the conversation, so it wasn't sent." });
         continue;
       }
-      await ctx.db.patch(message._id, { status: "queued", refusal: undefined, problem: undefined });
+      await ctx.db.patch(message._id, { status: "queued", refusal: undefined, problem: undefined, ...dueIn(i * 1000) });
       await ctx.scheduler.runAfter(i * 1000, internal.messaging.deliver, { messageId: message._id });
     }
     return null;

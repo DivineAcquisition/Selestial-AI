@@ -25,3 +25,9 @@ export function startingState(input: { problem: string | null; code: string | nu
   if (status === "not_sent") return { status, fields: code ? { refusal: code } : {} };
   return { status, fields: { ...(code ? { refusal: code } : {}), ...(code === "messaging_paused" ? { holdReason: "messaging_paused" as const, heldAt: input.now } : {}) } };
 }
+
+/**
+ * For a message put back in the queue with a job of its own in `ms`: its time is that job's, not the one it had before it was
+ * held. Without it, a message that had been tried before would look long lost the moment it was let go (messaging.ts sweepWaiting).
+ */
+export const dueIn = (ms: number) => ({ nextTryAt: Date.now() + ms, pickedUpAt: undefined });

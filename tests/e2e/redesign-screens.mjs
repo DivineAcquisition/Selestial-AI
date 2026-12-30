@@ -342,7 +342,7 @@ try {
     { name: "Quality Cases", path: "/app/agents/quality/cases", search: "Search cases", q: "oven", view: "Closed" },
     { name: "Retention Recovery", path: "/app/agents/retention/recovery", search: "Search recovery cases", q: "Dana", view: "Closed in the last 90 days" },
     { name: "Care Requests", path: "/app/agents/customer-care/requests", search: "Search requests", q: "Dana", view: "All closed" },
-    { name: "Agreements › All", path: "/app/agreements/all", search: "Search agreements", q: "Dana", view: "Drafts", add: "New agreement", items: ["Build with Selestial", "Use a template", "Upload an agreement"] },
+    { name: "Agreements › All", path: "/app/agreements/all", search: "Search agreements", q: "Dana", view: "Signed" },
     { name: "Revenue › Invoices", path: "/app/finance?tab=invoices", search: "Search invoices", q: "Dana", view: "Overdue" },
   ];
   const join = (path, query) => `${BASE}${path}${path.includes("?") ? "&" : "?"}${query}`;

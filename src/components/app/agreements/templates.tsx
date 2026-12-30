@@ -1,242 +1,185 @@
 "use client";
 
+/**
+ * Templates: the company's own as papers, and Selestial's starting texts on shelves beside them. One template is its parts on the
+ * left and the part that is open on the right, with its blanks shown where they are (template.tsx).
+ */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Answer, FOCUS, IconTile, plainText, PRESS, Side, TRACE } from "@/components/app/agreements/look";
+import { KindList } from "@/components/app/agreements/new";
+import { SmallPaper } from "@/components/app/agreements/paper";
+import type { Catalog } from "@/components/app/agreements/types";
 import { useCompany } from "@/components/app/company";
-import { Notice, ReadinessBadge, ToneBadge } from "@/components/app/agreements/shared";
-import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { Select } from "@/components/ui/selection";
-import { Panel } from "@/components/app/shell";
+import { Field, FormError, TextInput, useRun } from "@/components/app/form";
+import { BriefcaseBusiness, Building2, HandshakeIcon, HardHatIcon, HomeLineIcon, KeyIcon, Paperclip, Plus, TeamIcon, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/app/agentic";
-import { agreementPath, CATEGORY, READINESS, templatePath, when } from "@/lib/app/agreements";
+import { agreementPath, AGREEMENTS_ROOT, READINESS, templatePath } from "@/lib/app/agreements";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { StickyBar } from "@/components/app/layout";
-import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 
-const STATUS: Record<string, { label: string; tone: "neutral" | "info" | "success" }> = { draft: { label: "Draft", tone: "neutral" }, in_review: { label: "In review", tone: "info" }, approved: { label: "Approved", tone: "success" }, archived: { label: "Archived", tone: "neutral" } };
+/** The catalog's families in this trade's words. One it doesn't name keeps its own. */
+const SHELF: Record<string, { name: string; icon: LucideIcon }> = {
+  "Customer service": { name: "Homes", icon: HomeLineIcon },
+  Commercial: { name: "Offices", icon: Building2 },
+  "Short-term rental": { name: "Rentals", icon: KeyIcon },
+  Specialty: { name: "Special jobs", icon: HardHatIcon },
+  Workforce: { name: "Your team", icon: TeamIcon },
+  Supporting: { name: "Add-ons", icon: Paperclip },
+  "Business relationships": { name: "Partners", icon: HandshakeIcon },
+};
+
+type Own = Catalog["templates"][number];
+export const templateSays = (template: Pick<Own, "status" | "approvedVersion">) => (template.status === "archived" ? "Put away" : template.status === "approved" ? "Ready to use" : "Draft, needs a yes");
+const TILT = [-2, 1.6] as const;
 
 export function Templates() {
-  const { companyId, timezone } = useCompany();
+  const { companyId } = useCompany();
   const router = useRouter();
   const catalog = useQuery(api.companyAgreements.catalog, { companyId });
-  const create = useMutation(api.agreementTemplates.create);
-  const makeAgreement = useMutation(api.companyAgreements.create);
+  const start = useMutation(api.companyAgreements.create);
   const { busy, error, run } = useRun();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: "", docType: "", fromCatalog: "yes" });
-  if (!catalog) return <Skeleton className="h-64 rounded-2xl" />;
+  const [shelf, setShelf] = useState<string | null>(null);
+  const [last, setLast] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
+  if (shelf && shelf !== last) setLast(shelf);
+  if (!catalog) return <Skeleton className="h-80 rounded-3xl" aria-busy />;
   const canEdit = catalog.capabilities.includes("editTemplates");
-  const families = [...catalog.types.reduce((acc, t) => acc.set(t.family, [...(acc.get(t.family) ?? []), t]), new Map<string, typeof catalog.types>())];
+  const families = [...catalog.types.reduce((all, type) => all.set(type.family, [...(all.get(type.family) ?? []), type]), new Map<string, Catalog["types"]>())];
+  const own = catalog.templates.filter((template) => template.status !== "archived");
+  const away = catalog.templates.filter((template) => template.status === "archived");
+  const label = (template: Own) => catalog.types.find((type) => type.key === template.docType)?.label ?? template.docType;
+  const at = shelf ?? last;
   return (
-    <div className="grid gap-6">
-      <Notice>
-        Every starting text is a draft from Selestial&apos;s clause library, not legal advice, and none has recorded legal review. Your own template shows &quot;reviewed&quot; only when someone records who reviewed that exact version.
-      </Notice>
-      <section>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-heading text-lg tracking-tight text-strong">Your templates</h2>
-          {canEdit ? <Button size="sm" variant="primary" onClick={() => setOpen((v) => !v)}>Create a company template</Button> : null}
-        </div>
-        {open && canEdit ? (
-          <form
-            className="mb-3 grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run(async () => {
-                const id = await create({ companyId, title: form.title, docType: form.docType, fromCatalog: form.fromCatalog === "yes" });
-                router.push(templatePath(id));
-              });
-            }}
-          >
-            <Field label="Name"><TextInput value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required /></Field>
-            <Field label="Kind of document">
-              <Select value={form.docType} onValueChange={(next) => setForm({ ...form, docType: next ?? "" })} options={catalog.types.filter((t) => t.canDraft).map((t) => ({ value: t.key, label: t.label }))} emptyLabel="Choose…" placeholder="Choose…" required searchable="auto" />
-            </Field>
-            <Field label="Start from"><Select value={form.fromCatalog} onValueChange={(next) => setForm({ ...form, fromCatalog: next ?? "" })} options={[{ value: "yes", label: "Selestial's text" }, { value: "no", label: "Selestial's text, then rewrite" }]} /></Field>
-            <Button type="submit" variant="primary" size="sm" loading={busy}>Create</Button>
-            <div className="sm:col-span-4"><FormError message={error} /></div>
-          </form>
-        ) : null}
-        {catalog.templates.length === 0 ? (
-          <EmptyState title="No company templates yet" detail={<>Start from one of Selestial&apos;s starting texts below, edit the clauses to match how you work, have it reviewed and approve it. Agreements you make from it keep their own copy.</>} />
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {catalog.templates.map((t) => (
-              <li key={t.id}>
-                <Link href={templatePath(t.id)} className="block rounded-xl border border-border bg-card p-3 hover:border-brand-500/40">
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="min-w-0"><span className="block truncate text-sm font-semibold text-strong">{t.title}</span><span className="text-xs text-muted-foreground">{catalog.types.find((x) => x.key === t.docType)?.label ?? t.docType} · version {t.currentVersion} · {when(t.updatedAt, timezone)}</span></span>
-                    <ToneBadge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</ToneBadge>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      <Answer back={{ href: AGREEMENTS_ROOT, label: "Agreements" }} title={own.length ? `${own.length} of your own.` : "None of your own yet."} />
+      <FormError message={shelf ? null : error} />
+      <div className="grid items-start gap-6 @4xl/main:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-4">
+          <ul aria-label="Your templates" className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3">
+            {own.map((template, index) => (
+              <li key={template.id} className="min-w-0">
+                <Link href={templatePath(template.id)} className={cn("flex h-full min-w-0 flex-col gap-4 rounded-3xl p-3.5 @2xl/main:p-4.5", PRESS)}>
+                  <span className="grid flex-1 place-items-center py-2">
+                    <SmallPaper tilt={TILT[index % TILT.length]} over={`Version ${template.currentVersion}`} figure={SHELF[catalog.types.find((type) => type.key === template.docType)?.family ?? ""]?.name.replace(/s$/, "") ?? "Yours"} />
                   </span>
-                  <span className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-                    {t.review ? <ToneBadge tone="success" title={`Reviewed on ${t.review.reviewedOn}`}>Reviewed by {t.review.reviewer}</ToneBadge> : <span>No recorded legal review</span>}
-                    {t.defaultFor.length ? <span>Default for {t.defaultFor.join(", ")}</span> : null}
+                  <span className="min-w-0">
+                    <span className="line-clamp-2 text-base leading-tight font-semibold tracking-[-0.025em] text-strong">{template.title}</span>
+                    <span className="mt-1 block text-sm leading-snug text-muted-foreground">
+                      {templateSays(template)}
+                      {template.review ? `. Reviewed by ${template.review.reviewer}` : ""}
+                      {template.defaultFor.length ? `. Used for ${template.defaultFor.join(", ")}` : ""}
+                    </span>
+                    {template.title === label(template) ? null : <span className="sr-only">{label(template)}</span>}
                   </span>
                 </Link>
               </li>
             ))}
-          </ul>
-        )}
-      </section>
-      <section className="grid gap-5">
-        <div>
-          <h2 className="font-heading text-lg tracking-tight text-strong">Selestial&apos;s starting texts</h2>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            {Object.entries(READINESS).map(([key, look]) => <li key={key}><strong className="text-strong">{look.label}:</strong> {look.meaning}</li>)}
-          </ul>
-        </div>
-        {families.map(([family, rows]) => (
-          <div key={family}>
-            <h3 className="mb-2 text-sm font-semibold text-strong">{family}</h3>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {rows.map((t) => (
-                <li key={t.key} className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-card p-3">
-                  <span>
-                    <span className="block text-sm font-medium text-strong">{t.label}</span>
-                    <span className="mt-1 flex flex-wrap gap-1.5"><ReadinessBadge readiness={t.readiness} /><ToneBadge tone="neutral">{CATEGORY[t.category]}</ToneBadge></span>
-                    {t.note ? <span className="mt-1 block text-xs text-muted-foreground">{t.note}</span> : null}
+            {canEdit ? (
+              <li className="min-w-0">
+                <button type="button" onClick={() => setMaking(true)} className={cn("flex h-full w-full min-w-0 flex-col gap-4 rounded-3xl p-3.5 text-left @2xl/main:p-4.5", PRESS, own.length === 0 && TRACE)}>
+                  <span aria-hidden className="grid flex-1 place-items-center py-2">
+                    <span className="grid h-36 w-[8.6rem] place-items-center rounded-xl border-2 border-dashed border-[#a78bfa] text-brand-500 dark:text-brand-300">
+                      <Plus className="size-7" />
+                    </span>
                   </span>
-                  {t.canDraft ? (
-                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => router.push(agreementPath(await makeAgreement({ companyId, docType: t.key }))))}>Start an agreement</Button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">Your role cannot start this.</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </section>
+                  <span>
+                    <span className="block text-base leading-tight font-semibold tracking-[-0.025em] text-strong">Make your own</span>
+                    <span className="mt-1 block text-sm leading-snug text-muted-foreground">From any starting text</span>
+                  </span>
+                </button>
+              </li>
+            ) : null}
+          </ul>
+          {own.length === 0 && !canEdit ? <p className={plainText}>An Owner or Manager can make one.</p> : null}
+          {away.length ? (
+            <details className="text-sm">
+              <summary className={cn("min-h-9 cursor-pointer font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300", FOCUS)}>{away.length} put away</summary>
+              <ul className="mt-1 grid gap-1">
+                {away.map((template) => (
+                  <li key={template.id}>
+                    <Link href={templatePath(template.id)} className="inline-flex min-h-9 items-center text-strong underline-offset-2 hover:underline">
+                      {template.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          <p className={plainText}>Every starting text is a draft from Selestial&apos;s clause library, not legal advice, and none has recorded legal review. Your own template shows &ldquo;reviewed&rdquo; only when someone records who reviewed that exact version.</p>
+        </div>
+        <section aria-label="Selestial's starting texts" className="grid min-w-0 gap-2">
+          <h2 className="px-1 text-lg font-semibold tracking-[-0.03em] text-strong">Starting texts</h2>
+          <ul className="grid gap-2 @2xl/main:grid-cols-2 @4xl/main:grid-cols-1">
+            {families.map(([family, rows]) => (
+              <li key={family}>
+                <button type="button" onClick={() => setShelf(family)} className={cn("flex w-full items-center gap-3.5 rounded-2xl px-3.5 py-2.5 text-left", PRESS)}>
+                  <IconTile icon={SHELF[family]?.icon ?? BriefcaseBusiness} />
+                  <span className="min-w-0 flex-1 truncate font-semibold tracking-[-0.02em] text-strong">{SHELF[family]?.name ?? family}</span>
+                  <span className="pr-1 text-base font-semibold text-brand-700 tabular-nums dark:text-brand-300">
+                    {rows.length}
+                    <span className="sr-only"> texts</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+      <Side open={shelf !== null} onClose={() => setShelf(null)} title={at ? (SHELF[at]?.name ?? at) : "Starting texts"} lead="Start one, or read it first by making it your own." wide>
+        <div className="grid gap-5">
+          <FormError message={error} />
+          <KindList types={catalog.types.filter((type) => type.family === at)} busy={busy} onStart={(key) => void run(async () => router.push(agreementPath(await start({ companyId, docType: key }))))} />
+          <dl className="grid gap-2 border-t border-border pt-4 text-sm">
+            {Object.entries(READINESS).map(([key, look]) => (
+              <div key={key}>
+                <dt className="inline font-medium text-strong">{look.label}. </dt>
+                <dd className="inline text-muted-foreground">{look.meaning}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </Side>
+      <Side open={making} onClose={() => setMaking(false)} title="Make your own">
+        <MakeOne types={catalog.types} onMade={(id) => router.push(templatePath(id))} />
+      </Side>
     </div>
   );
 }
 
-type Clause = { key: string; version: number; title: string; body: string; flags?: string[]; when?: string; unless?: string; replacedBy?: string };
-type Extra = { key: string; label: string; type: "text" | "longtext" | "money" | "date" | "int" | "bool" | "choice" | "list"; group: string; ask: string; choices?: string[] };
-
-/** One company template: its clauses, variables, versions, approval, review evidence and defaults. */
-export function TemplateEditor({ templateId }: { templateId: string }) {
+function MakeOne({ types, onMade }: { types: Catalog["types"]; onMade: (id: string) => void }) {
   const { companyId } = useCompany();
-  const template = useQuery(api.agreementTemplates.get, { companyId, templateId });
-  // The version saved from this form, kept above it: the new version restarts the form.
-  const [savedVersion, setSavedVersion] = useState<number | null>(null);
-  if (!template) return <Skeleton className="h-64 rounded-2xl" />;
-  // Re-keyed on the version, so a new saved version replaces the form instead of being copied into it by an effect.
-  return <TemplateForm key={`${template.id}:${template.currentVersion}`} template={template} templateId={templateId} savedHere={savedVersion === template.currentVersion} onSaved={setSavedVersion} />;
-}
-
-type TemplateData = NonNullable<ReturnType<typeof useQuery<typeof api.agreementTemplates.get>>>;
-
-function TemplateForm({ template, templateId, savedHere, onSaved }: { template: TemplateData; templateId: string; savedHere: boolean; onSaved: (version: number) => void }) {
-  const { companyId, timezone } = useCompany();
-  const save = useMutation(api.agreementTemplates.save);
-  const approve = useMutation(api.agreementTemplates.approve);
-  const archive = useMutation(api.agreementTemplates.archive);
-  const defaults = useMutation(api.agreementTemplates.defaults);
-  const review = useMutation(api.agreementTemplates.review);
+  const create = useMutation(api.agreementTemplates.create);
   const { busy, error, run } = useRun();
-  const [clauses, setClauses] = useState<Clause[]>(() => template.shown.clauses.map((c) => ({ ...c, flags: c.flags ?? undefined })));
-  const [extra, setExtra] = useState<Extra[]>(() => template.shown.extra as Extra[]);
-  const [note, setNote] = useState("");
-  const [defaultFor, setDefaultFor] = useState(() => template.defaultFor.join(", "));
-  const [rev, setRev] = useState({ reviewer: "", reviewedOn: "", note: "" });
-  const editable = template.canEdit && template.status !== "archived";
-  const dirty = JSON.stringify(clauses) !== JSON.stringify(template.shown.clauses.map((c) => ({ ...c, flags: c.flags ?? undefined }))) || JSON.stringify(extra) !== JSON.stringify(template.shown.extra);
-  const edit = (index: number, patch: Partial<Clause>) => setClauses((current) => current.map((c, i) => (i === index ? { ...c, ...patch } : c)));
-  const leave = useUnsavedWarning(editable && dirty, undefined, "the template's clauses");
+  const [title, setTitle] = useState("");
+  const [docType, setDocType] = useState("");
   return (
-    <div className="grid gap-4">
-      {leave}
-      <div>
-        <Link href="/app/agreements/templates" className="text-xs text-muted-foreground hover:underline">‹ Templates</Link>
-        <h2 className="mt-1 font-heading text-xl tracking-tight text-strong">{template.title}</h2>
-        <p className="text-sm text-muted-foreground">{template.typeLabel} · version {template.currentVersion} · {template.agreementsMade} agreement{template.agreementsMade === 1 ? "" : "s"} made from it</p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          <ToneBadge tone={STATUS[template.status].tone}>{STATUS[template.status].label}</ToneBadge>
-          {template.approvedVersion ? <ToneBadge tone="info">Version {template.approvedVersion} approved for use</ToneBadge> : null}
-          {template.review ? <ToneBadge tone="success">Reviewed by {template.review.reviewer}, {template.review.reviewedOn}</ToneBadge> : <ToneBadge tone="neutral">No recorded legal review of this version</ToneBadge>}
-        </div>
-      </div>
-      <Notice>Editing makes a new version and clears its approval. Agreements already made from this template keep the clauses they were made with.</Notice>
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void run(async () => onMade(await create({ companyId, title, docType, fromCatalog: true })));
+      }}
+    >
+      <Field label="Start from">
+        <Select value={docType} onValueChange={(next) => (setDocType(next ?? ""), setTitle((now) => now || (types.find((type) => type.key === next)?.label ?? "")))} options={types.filter((type) => type.canDraft).map((type) => ({ value: type.key, label: type.label }))} emptyLabel="Pick a starting text" placeholder="Pick a starting text" required searchable="auto" />
+      </Field>
+      <Field label="Its name">
+        <TextInput value={title} onChange={(event) => setTitle(event.target.value)} required />
+      </Field>
       <FormError message={error} />
-      <Panel title="Clauses">
-        <ol className="grid gap-4">
-          {clauses.map((clause, index) => (
-            <li key={clause.key} className="grid gap-2 rounded-xl border border-border p-3">
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-                <Field label={`Clause ${index + 1}`}><TextInput value={clause.title} disabled={!editable} onChange={(event) => edit(index, { title: event.target.value })} /></Field>
-                {editable ? (
-                  <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => setClauses((c) => { const n = [...c]; [n[index - 1], n[index]] = [n[index], n[index - 1]]; return n; })}>Up</Button>
-                    <Button size="sm" variant="ghost" disabled={index === clauses.length - 1} onClick={() => setClauses((c) => { const n = [...c]; [n[index + 1], n[index]] = [n[index], n[index + 1]]; return n; })}>Down</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setClauses((c) => c.filter((_, i) => i !== index))}>Remove</Button>
-                  </div>
-                ) : null}
-              </div>
-              <TextArea aria-label={`Text of ${clause.title}`} rows={4} value={clause.body} disabled={!editable} onChange={(event) => edit(index, { body: event.target.value })} />
-              <p className="text-xs text-muted-foreground">Key {clause.key} · clause version {clause.version}{clause.when ? ` · only when ${clause.when} is set` : ""}{clause.unless ? ` · only when ${clause.unless} is no` : ""}{clause.replacedBy ? ` · left out when ${clause.replacedBy} is set` : ""}. Use {"{{field}}"} to insert an answer.</p>
-            </li>
-          ))}
-        </ol>
-        {editable ? <div className="mt-3"><Button size="sm" variant="secondary" onClick={() => setClauses((c) => [...c, { key: `clause_${c.length + 1}_${Math.random().toString(36).slice(2, 5)}`, version: 1, title: "New clause", body: "" }])}>Add a clause</Button></div> : null}
-      </Panel>
-      <Panel title="Your own fields">
-        <p className="mb-2 text-sm text-muted-foreground">Define a reusable question (its key starts with x_) and use it in clauses as {"{{x_name}}"}.</p>
-        {extra.map((e, index) => (
-          <div key={e.key} className="mb-2 grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-4">
-            <Field label="Key"><TextInput value={e.key} disabled={!editable} onChange={(event) => setExtra((c) => c.map((x, i) => (i === index ? { ...x, key: event.target.value } : x)))} /></Field>
-            <Field label="Label"><TextInput value={e.label} disabled={!editable} onChange={(event) => setExtra((c) => c.map((x, i) => (i === index ? { ...x, label: event.target.value } : x)))} /></Field>
-            <Field label="Kind"><Select value={e.type} onValueChange={(next) => setExtra((c) => c.map((x, i) => (i === index ? { ...x, type: (next ?? "") as Extra["type"] } : x)))} options={["text", "longtext", "money", "date", "int", "bool", "list"].map((t) => ({ value: t, label: t }))} disabled={!editable} /></Field>
-            <Field label="Question"><TextInput value={e.ask} disabled={!editable} onChange={(event) => setExtra((c) => c.map((x, i) => (i === index ? { ...x, ask: event.target.value } : x)))} /></Field>
-          </div>
-        ))}
-        {editable ? <Button size="sm" variant="secondary" onClick={() => setExtra((c) => [...c, { key: "x_", label: "", type: "text", group: "scope", ask: "" }])}>Add a field</Button> : null}
-      </Panel>
-      {editable ? (
-        <StickyBar className="grid gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
-          <Field label="What changed (optional)"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="primary" loading={busy} disabled={!dirty} onClick={() => void run(async () => { await save({ companyId, templateId, baseVersion: template.currentVersion, clauses: clauses as never, extra: extra as never, note: note || undefined }); setNote(""); onSaved(template.currentVersion + 1); })}>Save as version {template.currentVersion + 1}</Button>
-            {!dirty && template.status !== "approved" ? <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(() => approve({ companyId, templateId, version: template.currentVersion }))}>Approve version {template.currentVersion} for use</Button> : null}
-            <Button size="sm" variant="ghost" onClick={() => void run(() => archive({ companyId, templateId, archived: true }))}>Archive</Button>
-            <span role="status" aria-live="polite" className="self-center text-xs text-muted-foreground">
-              {busy ? "Saving…" : error && dirty ? "Not saved. Your changes are still here." : dirty ? "You have unsaved changes." : savedHere ? `Saved as version ${template.currentVersion}.` : ""}
-            </span>
-          </div>
-        </StickyBar>
-      ) : template.status === "archived" && template.canEdit ? (
-        <div><Button size="sm" variant="secondary" onClick={() => void run(() => archive({ companyId, templateId, archived: false }))}>Restore this template</Button></div>
-      ) : null}
-      {template.canEdit ? (
-        <Panel title="Defaults and review">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Field label="Default for these services or engagements" hint="Separate with commas. Only an approved template can be a default."><TextInput value={defaultFor} onChange={(event) => setDefaultFor(event.target.value)} /></Field>
-              <div><Button size="sm" variant="secondary" disabled={template.status !== "approved" || busy} onClick={() => void run(() => defaults({ companyId, templateId, defaultFor: defaultFor.split(",").map((s) => s.trim()).filter(Boolean) }))}>Save defaults</Button></div>
-            </div>
-            <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run(() => review({ companyId, templateId, version: template.currentVersion, reviewer: rev.reviewer, reviewedOn: rev.reviewedOn, note: rev.note || undefined })); }}>
-              <p className="text-sm font-medium text-strong">Record that this version was reviewed</p>
-              <p className="text-xs text-muted-foreground">Only if a lawyer or specialist actually reviewed version {template.currentVersion}. Selestial never records this itself.</p>
-              <Field label="Reviewed by"><TextInput value={rev.reviewer} onChange={(event) => setRev({ ...rev, reviewer: event.target.value })} required /></Field>
-              <Field label="Date reviewed"><TextInput type="date" value={rev.reviewedOn} onChange={(event) => setRev({ ...rev, reviewedOn: event.target.value })} required /></Field>
-              <Field label="Note (optional)"><TextInput value={rev.note} onChange={(event) => setRev({ ...rev, note: event.target.value })} /></Field>
-              <div><Button type="submit" size="sm" variant="secondary" disabled={busy}>Record the review</Button></div>
-            </form>
-          </div>
-        </Panel>
-      ) : null}
-      <Panel title="Versions">
-        <ul className="divide-y divide-border text-sm">
-          {template.versions.map((v) => <li key={v.version} className="py-2"><span className="font-medium text-strong">Version {v.version}</span> <span className="text-xs text-muted-foreground">{when(v.createdAt, timezone)} · {v.note ?? "No note"}</span></li>)}
-        </ul>
-        {template.staleReview ? <p className="mt-2 text-xs text-muted-foreground">The last recorded review ({template.staleReview.reviewer}, {template.staleReview.reviewedOn}) was of version {template.staleReview.version}, an earlier version.</p> : null}
-      </Panel>
-    </div>
+      <div>
+        <Button type="submit" variant="primary" size="lg" loading={busy} disabled={!docType || !title.trim()}>
+          Make it
+        </Button>
+      </div>
+      <p className={plainText}>You get your own copy of the words. Change any part, have it reviewed, then approve it. Agreements made from it keep the words they were made with.</p>
+    </form>
   );
 }

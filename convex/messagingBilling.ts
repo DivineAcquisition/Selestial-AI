@@ -10,6 +10,7 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx } from 
 import { customerIdFor } from "./lib/billing/access";
 import { finalizeMessaging, lockMessaging, trackMessaging } from "./lib/billing/autumn";
 import { recordEvent } from "./lib/events";
+import { dueIn } from "./lib/messaging/planning";
 import { heldNotice, HOLD_MS, releaseCharge, reserveAnswered, STALE_HOLD_MS } from "./lib/messagingBilling/ledger";
 
 const MINUTE = 60_000;
@@ -252,7 +253,7 @@ export const releaseHeld = internalMutation({
           stale += 1;
           continue;
         }
-        await ctx.db.patch(message._id, { status: "queued", holdReason: undefined });
+        await ctx.db.patch(message._id, { status: "queued", holdReason: undefined, ...dueIn(released * 200) });
         await ctx.scheduler.runAfter(released * 200, internal.messaging.deliver, { messageId: message._id });
         released += 1;
       }
