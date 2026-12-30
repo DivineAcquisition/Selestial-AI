@@ -6,7 +6,7 @@
  * again by itself, because nobody knows whether the first one went.
  */
 import { mediaUrlsFor } from "./lib/inbox/media";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -852,6 +852,32 @@ async function sendThroughMailbox(
 
 const claimFor = (ctx: ActionCtx, args: { messageId: Id<"messages">; code?: string }) => ctx.runMutation(internal.messaging.claim, { messageId: args.messageId, code: args.code });
 
+/**
+ * Writes down how a send went. Every message of a company meets on its one balance here, so when many go at once this can be
+ * turned away for longer than an action waits. By now the provider has answered, and nobody else has that answer: given up on, the
+ * message said it was being sent until the sweep called it unknown, and an email stayed that way for good. So the answer is left
+ * with the scheduler, which runs a write until it is kept. Settling twice changes nothing.
+ */
+async function settled(ctx: ActionCtx, args: { messageId: Id<"messages">; result: Infer<typeof resultValidator>; breaker?: string }): Promise<void> {
+  try {
+    await steady(() => ctx.runMutation(internal.messaging.settle, args));
+  } catch (error) {
+    if (!momentary(error)) throw error;
+    await ctx.scheduler.runAfter(10_000, internal.messaging.settle, args);
+  }
+}
+
+/** Whether this message may go to the provider now. Never learned, for being busy: nothing went, so it is tried again shortly. */
+async function admitted(ctx: ActionCtx, messageId: Id<"messages">, provider: string): Promise<boolean> {
+  try {
+    return await steady(() => ctx.runMutation(internal.messaging.admitSend, { messageId, provider }));
+  } catch (error) {
+    if (!momentary(error)) throw error;
+    await settled(ctx, { messageId, result: { ok: false, retryable: true, problem: "Selestial was busy when this was due to go, so nothing was sent yet. It will be tried again." } });
+    return false;
+  }
+}
+
 export const deliver = internalAction({
   args: { messageId: v.id("messages"), code: v.optional(v.string()) },
   handler: async (ctx, args): Promise<null> => {
@@ -874,63 +900,64 @@ export const deliver = internalAction({
       const result = isPresenterDemo()
         ? await ctx.runMutation(internal.presenter.simulateDelivery, { messageId: args.messageId, address: claimed.to ?? "", channel: claimed.channel === "email" ? "email" : "sms", subject: claimed.channel === "email" ? claimed.subject || undefined : undefined, body: claimed.channel === "email" ? (claimed.email?.text ?? claimed.body) : claimed.body })
         : ({ ok: false, retryable: false, problem: DEMO_UNSAFE } as const);
-      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
+      await settled(ctx, { messageId: args.messageId, result });
       return null;
     }
     if (claimed.billing?.needsLock) {
       // The estimate is held in Autumn before the provider is asked. Not held: the message waits, unsent.
       const held = await reserveCharge(ctx, claimed.billing.chargeId);
       if (held !== "reserved") {
-        await ctx.runMutation(internal.messagingBilling.holdMessage, {
+        const hold = {
           messageId: args.messageId,
-          reason: held === "denied" ? "messaging_balance" : "billing_unavailable",
+          reason: held === "denied" ? ("messaging_balance" as const) : ("billing_unavailable" as const),
           words: held === "denied" ? "The messaging balance doesn't cover this message, so it is waiting with its content kept. Add funds to send it." : "Messaging billing could not be checked, so this message is waiting. It will be tried again; nothing was charged.",
-        });
+        };
+        await steady(() => ctx.runMutation(internal.messagingBilling.holdMessage, hold));
         return null;
       }
     }
     if ("highlevel" in claimed && claimed.highlevel) {
       // Through the company's own HighLevel sub-account (lib/highlevel/send.ts): rechecks the conversation, then sends once. A text or an email.
       const result = await sendThroughHighLevel(ctx, args.messageId, { ...claimed.highlevel, to: claimed.to ?? "", body: claimed.body });
-      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
+      await settled(ctx, { messageId: args.messageId, result });
       if (!result.ok && result.uncertain) await ctx.scheduler.runAfter(60_000, internal.highlevelSend.reconcile, { messageId: args.messageId });
       return null;
     }
     if (claimed.channel === "email" && claimed.via) {
       const result = await sendThroughMailbox(ctx, args.messageId, claimed.via, claimed);
-      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
+      await settled(ctx, { messageId: args.messageId, result });
       return null;
     }
     if (claimed.channel === "email") {
       const email = claimed.notice ? noticeEmailProvider() : emailProvider();
       if (!email) {
-        await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Email is not connected." } }));
+        await settled(ctx, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Email is not connected." } });
         return null;
       }
       // Paused for everyone (lib/providerBreaker.ts): it waits, held, and comes back by itself.
-      if (!(await steady(() => ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: email.name })))) return null;
+      if (!(await admitted(ctx, args.messageId, email.name))) return null;
       // As with a text: if this throws, the message stays "sending" and the sweep marks it unconfirmed. It is not sent again.
       const framed = claimed.email;
       const sent = await email.send({ to: claimed.to, fromName: claimed.fromName, replyTo: claimed.replyTo, subject: claimed.subject, text: framed?.text ?? claimed.body, idempotencyKey: args.messageId, attempt: claimed.attempt, ...(framed ? { from: framed.from, html: framed.html, headers: framed.headers, ...("verifiedCustomDomain" in framed && framed.verifiedCustomDomain ? { verifiedCustomDomain: framed.verifiedCustomDomain } : {}) } : {}) });
-      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: sent, breaker: email.name }));
+      await settled(ctx, { messageId: args.messageId, result: sent, breaker: email.name });
       return null;
     }
     if (claimed.quo) {
       // Through the company's own Quo account (lib/quo/send.ts): rechecks the conversation, then sends once.
       const result = await sendThroughQuo(ctx, args.messageId, { ...claimed.quo, to: claimed.to ?? "", body: claimed.body });
-      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result }));
+      await settled(ctx, { messageId: args.messageId, result });
       if (!result.ok && result.uncertain) await ctx.scheduler.runAfter(60_000, internal.quoSend.reconcile, { messageId: args.messageId });
       return null;
     }
     const provider = messagingProvider();
     if (!provider) {
-      await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Text messaging is not connected." } }));
+      await settled(ctx, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Text messaging is not connected." } });
       return null;
     }
-    if (!(await steady(() => ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: provider.name })))) return null;
+    if (!(await admitted(ctx, args.messageId, provider.name))) return null;
     // If this throws, nobody knows whether the text went. The message stays "sending" and the sweep marks it unconfirmed.
     const result = await provider.send({ to: claimed.to, from: claimed.from || undefined, ...(claimed.messagingProfileId ? { messagingProfileId: claimed.messagingProfileId } : {}), body: claimed.body, ...(claimed.mediaUrls.length ? { mediaUrls: claimed.mediaUrls } : {}), idempotencyKey: args.messageId, attempt: claimed.attempt });
-    await steady(() => ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result, breaker: provider.name }));
+    await settled(ctx, { messageId: args.messageId, result, breaker: provider.name });
     return null;
   },
 });
