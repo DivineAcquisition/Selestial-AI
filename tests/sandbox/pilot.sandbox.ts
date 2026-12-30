@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";
