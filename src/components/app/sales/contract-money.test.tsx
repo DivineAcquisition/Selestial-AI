@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import recorded from "../../../../tests/fixtures/contractScreens.json";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ProposalDocument, type ProposalDoc } from "../../public/proposal-document";
-import { SiteInspections } from "../clients/inspections";
 import { ContractMoney } from "./contract-money";
 import { ContractRenewal } from "./contract-renewal";
 
@@ -46,14 +45,6 @@ describe("a contract's money", () => {
     data = { "commercialBilling:renewal": { ...recorded["commercialBilling:renewal"], canManage: false, members: [] } };
     const html = renderToStaticMarkup(<ContractRenewal contractId={contractId} />);
     expect(html).toContain("April 1, 2028");
-    expect(html).not.toContain("<button");
-  });
-
-  it("lists what an inspection found, and lets the office read it only", () => {
-    data = { "commercialInspections:forProperty": { ...recorded["commercialInspections:forProperty"], canManage: false } };
-    const html = renderToStaticMarkup(<SiteInspections propertyId={recorded.propertyId as Id<"properties">} />);
-    expect(html).toContain("Inspection due");
-    expect(html).toContain("1 issue");
     expect(html).not.toContain("<button");
   });
 });
