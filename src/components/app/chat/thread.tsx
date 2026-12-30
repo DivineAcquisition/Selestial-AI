@@ -577,6 +577,14 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
   );
 }
 
+/** Whether the box this sits at the foot of is scrolled to about its end. */
+function nearEnd(foot: HTMLElement): boolean {
+  let box = foot.parentElement;
+  while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  const page = box ?? document.documentElement;
+  return page.scrollHeight - page.clientHeight - page.scrollTop < 160;
+}
+
 // ── The thread ───────────────────────────────────────────────────────────────────────────────────
 
 /** `hub`: in Chat itself, which keeps its own place on the page (hub/reading.tsx). In an editor's panel it follows the end. */
@@ -590,9 +598,10 @@ export function ConversationBody({ conversationId, compact, hub, onChoice }: { c
   useEffect(() => {
     if (!hub) end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [hub, lastSignature]);
-  // The words follow the record by a moment, so in a panel the end is kept in view as they come out too.
+  // The words follow the record by a moment, so in a panel the end is kept in view as they come out too: for someone who is
+  // there, not someone reading further up.
   const onGrow = useCallback(() => {
-    if (!hub) end.current?.scrollIntoView({ block: "end" });
+    if (!hub && end.current && nearEnd(end.current)) end.current.scrollIntoView({ block: "end" });
   }, [hub]);
   if (thread === undefined) {
     return (

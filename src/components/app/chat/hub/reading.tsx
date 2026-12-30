@@ -105,6 +105,8 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
             return;
           }
           stay();
+          // From here on, up is above where they are now, not above where the page was last put.
+          put.current = box.scrollTop;
           const near = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
           drafts.scroll.set(slot, near ? "end" : box.scrollTop);
           setAway(!near);
