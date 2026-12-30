@@ -74,8 +74,8 @@ export async function live() {
   /** What the scheduler has due, everywhere, and when its next thing is. */
   async function pending() {
     let time = 0;
-    // A slower write can land with a slightly earlier time than one already read.
-    since = Math.max(0, since - 5000);
+    // A slow write lands with the time it began: on a busy machine, well before one already read.
+    since = Math.max(0, since - 60_000);
     for (let more = true; more; ) {
       const ids = [...known.keys()];
       const page: { now: number; since: number; more: boolean; open: { id: string; at: number }[]; failed: string[] } = await inside("query", "pending", { since, known: ids.slice(0, 2000) });
@@ -110,11 +110,14 @@ export async function live() {
    */
   async function until(at: number, options: { kill?: boolean } = {}) {
     if (hosted) throw new Error("The sandbox's clock is everybody's.");
+    // Whatever was just done has its next few minutes first, as it would: the backend's own rounds come by every five, and pick
+    // up a lost answer or a lost send while it is fresh.
+    let fresh = 2;
     for (;;) {
       const { next } = await settled();
       if (now() >= at) return;
       // A few minutes after the next thing, so that what falls due together runs together.
-      const stop = Math.min(at, now() + 3 * HOUR, Math.max(now() + MINUTE, (next ?? Infinity) + (at - now() > HOUR ? 12 : 2) * MINUTE));
+      const stop = Math.min(at, now() + (fresh-- > 0 ? 6 * MINUTE : 3 * HOUR), Math.max(now() + MINUTE, (next ?? Infinity) + (at - now() > HOUR ? 12 : 2) * MINUTE));
       jumps.n += 1;
       if (options.kill) jumps.killed += 1;
       await restartAt(stop, options.kill ? "kill" : "stop");

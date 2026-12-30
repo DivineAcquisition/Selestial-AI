@@ -17,6 +17,23 @@ import { mockEmailOutbox } from "./lib/email/provider";
 import { mockOutbox } from "./lib/messaging/provider";
 import { HOLD_MS, OVERDRAFT_FLOOR, refundCharge } from "./lib/messagingBilling/ledger";
 
+/**
+ * What Convex says when many messages of one company meet on its one balance: the write is undone, and has to be asked again.
+ * The in-memory database has no such conflicts, so they are made here. Seen on the hosted sandbox: three of 450 sends.
+ */
+const busy = vi.hoisted(() => ({ times: 0 }));
+vi.mock("./lib/messagingBilling/ledger", async (original) => {
+  const real = await original<typeof import("./lib/messagingBilling/ledger")>();
+  const reserveAnswered: typeof real.reserveAnswered = async (...args) => {
+    if (busy.times > 0) {
+      busy.times -= 1;
+      throw new Error('Documents read from or written to the "billingAccounts" table changed while this mutation was being run and on every subsequent retry. See https://docs.convex.dev/error#1');
+    }
+    return real.reserveAnswered(...args);
+  };
+  return { ...real, reserveAnswered };
+});
+
 const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 /** 10:00 in Chicago, outside quiet hours. */
@@ -67,6 +84,7 @@ describe("Messaging billing", () => {
     // Whatever the test did, the balance Selestial shows the Owner agrees with Autumn's.
     if (lastS) expect(await shown(lastS)).toBe(autumnLeft(lastS));
     lastS = null;
+    busy.times = 0;
     undo();
     delete process.env.MESSAGING_BILLING;
   });
@@ -96,6 +114,37 @@ describe("Messaging billing", () => {
     expect(rows.find((c) => c.messageId === emoji._id)).toMatchObject({ count: 2, amount: 500, state: "captured" });
     expect(rows.find((c) => c.messageId === extra._id)).toMatchObject({ estimatedCount: 1, count: 2, reserved: 250, amount: 500, extraTracked: true, settlement: "tracked" });
     expect(left(s)).toBe(250_000 - 1000);
+  });
+
+  it("asks again when the balance is busy: the text goes once, and is charged once", async () => {
+    const s = await billed(250_000);
+    busy.times = 3;
+    const sent = await text(s, "busy");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await flush(s.t);
+    expect(busy.times).toBe(0);
+    expect(await message(s, sent._id)).toMatchObject({ status: "delivered", attempts: 1 });
+    expect(mockOutbox).toHaveLength(1);
+    expect((await charges(s)).map((row) => [row.state, row.amount])).toEqual([["captured", 250]]);
+    expect(left(s)).toBe(250_000 - 250);
+  });
+
+  it("still busy after half a minute, the text waits instead of saying it is being sent, and goes by itself later", async () => {
+    const s = await billed(250_000);
+    busy.times = 1_000;
+    const sent = await text(s, "very busy");
+    await vi.advanceTimersByTimeAsync(40_000);
+    await flush(s.t);
+    // Nothing went, nothing is held at Autumn for it, and it says why it waits.
+    expect(await message(s, sent._id)).toMatchObject({ status: "held", holdReason: "billing_unavailable", attempts: 0 });
+    expect(mockOutbox).toHaveLength(0);
+    expect(billing.held(`company_${s.companyId}`, "messaging_balance")).toBe(0);
+    busy.times = 0;
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    await flush(s.t);
+    expect(await message(s, sent._id)).toMatchObject({ status: "delivered" });
+    expect(mockOutbox).toHaveLength(1);
+    expect(left(s)).toBe(250_000 - 250);
   });
 
   it("never overspends: two texts against a balance that covers one", async () => {

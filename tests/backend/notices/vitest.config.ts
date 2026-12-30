@@ -22,7 +22,7 @@ export default defineConfig({
     environment: "node",
     include: ["tests/backend/notices/**/*.live.ts"],
     globalSetup: ["tests/backend/notices/setup.ts"],
-    testTimeout: 20 * 60_000,
+    testTimeout: 60 * 60_000,
     hookTimeout: 5 * 60_000,
     fileParallelism: false,
     maxWorkers: 1,

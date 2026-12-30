@@ -881,11 +881,12 @@ export const deliver = internalAction({
       // The estimate is held in Autumn before the provider is asked. Not held: the message waits, unsent.
       const held = await reserveCharge(ctx, claimed.billing.chargeId);
       if (held !== "reserved") {
-        await ctx.runMutation(internal.messagingBilling.holdMessage, {
+        const hold = {
           messageId: args.messageId,
-          reason: held === "denied" ? "messaging_balance" : "billing_unavailable",
+          reason: held === "denied" ? ("messaging_balance" as const) : ("billing_unavailable" as const),
           words: held === "denied" ? "The messaging balance doesn't cover this message, so it is waiting with its content kept. Add funds to send it." : "Messaging billing could not be checked, so this message is waiting. It will be tried again; nothing was charged.",
-        });
+        };
+        await steady(() => ctx.runMutation(internal.messagingBilling.holdMessage, hold));
         return null;
       }
     }

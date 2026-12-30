@@ -224,8 +224,8 @@ function plan(w: Live, visits: Visit[], roll: ReturnType<typeof dice>, count: { 
 
 async function run(w: Live, seed: number) {
   const began = Date.now();
-  // The visits are at one moment everywhere: 2 PM in New York, 11 AM in Los Angeles, two days on.
-  const S = Math.ceil(w.now() / (24 * HOUR)) * 24 * HOUR + 24 * HOUR + 19 * HOUR;
+  // The visits are at one moment everywhere: 3 PM in New York, noon in Los Angeles, two days on. Four hours before is morning in both.
+  const S = Math.ceil(w.now() / (24 * HOUR)) * 24 * HOUR + 24 * HOUR + 20 * HOUR;
   const { companies, visits, roll } = await world(w, seed, S);
   await w.allow([...new Set(visits.flatMap((visit) => [visit.phone, visit.email, visit.crewPhone]).filter((one) => one !== null))]);
   const count = { asked: 0, duplicates: 0 };

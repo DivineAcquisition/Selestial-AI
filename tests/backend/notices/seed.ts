@@ -8,10 +8,17 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../convex/_generated/server";
+import { applyPermission } from "../../../convex/permissions";
 import { companyIndex } from "../../../convex/companyDeletion";
 import { DELETION_PLAN } from "../../../convex/lib/trust/companyDeletion";
 import { issueLink, tokenFor } from "../../../convex/lib/dispatch/links";
+import { commitMove, planMove } from "../../../convex/lib/dispatch/reschedule";
 import { deploymentName, environment } from "../../../convex/lib/environment";
+import { userError } from "../../../convex/lib/errors";
+import { byMember } from "../../../convex/lib/events";
+import { cancelVisit } from "../../../convex/lib/jobs/visits";
+import { approveDraft, markTold } from "../../../convex/lib/notices/engine";
+import { tellCancelled, tellMoved } from "../../../convex/lib/notices/visitChange";
 import { liveAiSwitch } from "../../../convex/lib/presenter/sandboxAi";
 import { sandboxAllowedHosts } from "../../../convex/lib/presenter/sandboxIntegrations";
 import { linkToken } from "../../../convex/lib/sales/links";
@@ -41,6 +48,88 @@ export const prepare = internalMutation({
     if (profile) await ctx.db.patch(profile._id, { messaging, updatedAt: now });
     else await ctx.db.insert("complianceProfiles", { companyId: company._id, identity: {}, messaging, updatedAt: now });
     for (const row of await ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", company._id)).collect()) await ctx.db.delete(row._id);
+    return null;
+  },
+});
+
+// ── Where nobody may sign in ───────────────────────────────────────────────────────────
+//
+// The sandbox admits only the people on its own list, and a made-up person isn't put on it. There, a company is made here
+// and the office's buttons are pressed from behind: each of these does what the button's own function does after it has
+// checked who is asking (convex/jobs.ts cancel and reschedule, convex/notices.ts approve and markContacted), by the same code.
+
+export const found = internalMutation({
+  args: { subject: v.string(), name: v.string(), timezone: v.string() },
+  handler: async (ctx, args) => {
+    throwaway();
+    if (!MADE_BY.test(args.subject)) throw new Error("Only this run's own people.");
+    const now = Date.now();
+    const companyId = await ctx.db.insert("companies", { name: args.name, timezone: args.timezone, pausedAgents: [], createdBy: args.subject, createdAt: now, excludeFromCounts: true });
+    await ctx.db.insert("members", { companyId, name: "Robin Owner", email: `${args.subject}@example.com`, role: "owner", status: "active", createdAt: now } as never);
+    return companyId;
+  },
+});
+export const join = internalMutation({
+  args: { companyId: v.id("companies"), name: v.string(), email: v.string(), role: v.union(v.literal("manager"), v.literal("office")) },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    await ctx.db.insert("members", { companyId: args.companyId, name: args.name, email: args.email, role: args.role, status: "active", createdAt: Date.now() } as never);
+    return null;
+  },
+});
+const somebody = async (ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, role: "owner" | "manager") => {
+  const company = await mine(ctx, companyId);
+  const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).collect()).find((row) => row.role === role)!;
+  return { company, member, companyId };
+};
+const visitOf = async (ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, jobId: Id<"jobs">) => {
+  const job = await ctx.db.get(jobId);
+  if (!job || job.companyId !== companyId) throw new Error("Another company's visit.");
+  return job;
+};
+export const officeLook = internalQuery({
+  args: { companyId: v.id("companies"), jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number() },
+  handler: async (ctx, args) => {
+    const company = await mine(ctx, args.companyId);
+    return { version: (await planMove(ctx, company, await visitOf(ctx, args.companyId, args.jobId), { startsAt: args.startsAt, endsAt: args.endsAt })).plan.version };
+  },
+});
+export const officeMove = internalMutation({
+  args: { companyId: v.id("companies"), role: v.union(v.literal("owner"), v.literal("manager")), jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), version: v.string() },
+  handler: async (ctx, args) => {
+    const who = await somebody(ctx, args.companyId, args.role);
+    const job = await visitOf(ctx, args.companyId, args.jobId);
+    await commitMove({ ...ctx, ...who } as never, who.company, job, { startsAt: args.startsAt, endsAt: args.endsAt }, args.version, byMember(who));
+    await tellMoved(ctx, who.company, (await ctx.db.get(job._id))!, job.startsAt, { actor: byMember(who), member: who.member, choice: "notify" });
+    return null;
+  },
+});
+export const officeCancel = internalMutation({
+  args: { companyId: v.id("companies"), role: v.union(v.literal("owner"), v.literal("manager")), jobId: v.id("jobs") },
+  handler: async (ctx, args) => {
+    const who = await somebody(ctx, args.companyId, args.role);
+    const job = await visitOf(ctx, args.companyId, args.jobId);
+    await cancelVisit({ ...ctx, companyId: args.companyId } as never, job, "Client asked", byMember(who));
+    await tellCancelled(ctx, who.company, (await ctx.db.get(job._id))!, { actor: byMember(who), member: who.member, choice: "notify" });
+    return null;
+  },
+});
+export const officeDecide = internalMutation({
+  args: { companyId: v.id("companies"), role: v.union(v.literal("owner"), v.literal("manager")), obligationId: v.id("noticeObligations"), seen: v.optional(v.number()), told: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const who = await somebody(ctx, args.companyId, args.role);
+    const row = await ctx.db.get(args.obligationId);
+    if (!row || row.companyId !== args.companyId) throw new Error("Another company's notice.");
+    if (args.told !== undefined) return void (await markTold(ctx, row, who.member, args.told));
+    const result = await approveDraft(ctx, row, who.member, args.seen!);
+    if (!result.ok) throw userError(result.why, "conflict");
+  },
+});
+export const officeLevel = internalMutation({
+  args: { companyId: v.id("companies"), action: v.string(), level: v.union(v.literal("off"), v.literal("propose"), v.literal("execute_and_report"), v.literal("execute")) },
+  handler: async (ctx, args) => {
+    const who = await somebody(ctx, args.companyId, "owner");
+    await applyPermission({ ...ctx, ...who } as never, { action: args.action, level: args.level });
     return null;
   },
 });
@@ -151,16 +240,26 @@ export const pending = internalQuery({
   },
 });
 
-/** Everything one company of this run made, a table at a time. `left` is counted again afterwards, in a step of its own. */
+/** Everything one company of this run made. Answers with the tables that still had some, to be asked again. */
 export const clear = internalMutation({
-  args: { companyId: v.id("companies"), table: v.string() },
+  args: { companyId: v.id("companies"), tables: v.array(v.string()) },
   handler: async (ctx, args) => {
     await mine(ctx, args.companyId);
-    const index = companyIndex(args.table);
-    if (!index) return { gone: 0, more: false };
-    const found = await ctx.db.query(args.table as "tasks").withIndex(index as "by_company_key", (q) => q.eq("companyId", args.companyId)).take(200);
-    for (const row of found) await ctx.db.delete(row._id);
-    return { gone: found.length, more: found.length === 200 };
+    let gone = 0;
+    const again: string[] = [];
+    for (const table of args.tables) {
+      const index = companyIndex(table);
+      if (!index) continue;
+      if (gone >= 1500) {
+        again.push(table);
+        continue;
+      }
+      const found = await ctx.db.query(table as "tasks").withIndex(index as "by_company_key", (q) => q.eq("companyId", args.companyId)).take(300);
+      for (const row of found) await ctx.db.delete(row._id);
+      gone += found.length;
+      if (found.length) again.push(table);
+    }
+    return { gone, again };
   },
 });
 export const clearCompany = internalMutation({
@@ -169,6 +268,16 @@ export const clearCompany = internalMutation({
     const company = await mine(ctx, args.companyId);
     await ctx.db.delete(company._id);
     return null;
+  },
+});
+/** The texts that came in from this run's own people, which are kept by their event and not by company. */
+export const clearReceipts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    throwaway();
+    const rows = await ctx.db.query("providerReceipts").withIndex("by_provider_event", (q) => q.eq("provider", "telnyx").gte("eventId", "nstress-").lt("eventId", "nstress.")).take(500);
+    for (const row of rows) await ctx.db.delete(row._id);
+    return rows.length;
   },
 });
 /** Every table with rows of one company, by its own schema. */
