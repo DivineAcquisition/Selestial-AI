@@ -65,6 +65,8 @@ export function providers(keys: Saved, now: () => number) {
   async function answer(host: string, url: string, headers: Record<string, string | undefined>, raw: string): Promise<Answer> {
     await wait(state.slowMs[0] + Math.random() * (state.slowMs[1] - state.slowMs[0]));
     const text = host.startsWith("api.telnyx.com") && url === "/v2/messages";
+    // Selestial's own hourly look at its account.
+    if (host.startsWith("api.telnyx.com") && url === "/v2/balance") return { status: state.down ? 503 : 200, body: { data: { record_type: "balance", balance: "500.00", available_credit: "500.00", credit_limit: "0.00", currency: "USD" } } };
     if (!text && !(host.startsWith("api.resend.com") && url === "/emails")) {
       unread.push(`${host}${url}`);
       return { status: 404, body: { message: "Not stood in for." } };

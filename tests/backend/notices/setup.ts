@@ -4,6 +4,7 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import buildSite, { SITE_ENV } from "../../booking/build";
 import buildScreens from "../../journey/build";
 import { deployed, removed, savedBackend, type Saved } from "./container";
+import { hosted } from "./target";
 
 /** Monday, March 1, 2027, 10 AM in New York. */
 export const START = Date.UTC(2027, 2, 1, 15, 0);
@@ -16,6 +17,8 @@ export default async function setup() {
     buildSite();
     await buildScreens();
   }
+  // The sandbox is deployed to by hand, by whoever holds it (docs/notifications/02-rollout.md); this only uses it.
+  if (hosted) return;
   const found = keep ? savedBackend() : null;
   if (!found) {
     const pair = generateKeyPairSync("ed25519");
@@ -46,6 +49,7 @@ export const settings = (keys: Omit<Saved, "key">): Record<string, string> => ({
   RESEND_API_KEY: "re_stand_in",
   RESEND_WEBHOOK_SECRET: keys.emailSecret,
   EMAIL_FROM: "Selestial <notices@mail.selestial.test>",
+  COMPANY_EMAIL_FROM: "messages@mail.selestial.test",
   VISIT_NOTICES: "on",
   AGENT_EVENTS_DEFAULT: "off",
 });

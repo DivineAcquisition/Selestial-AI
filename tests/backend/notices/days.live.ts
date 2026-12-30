@@ -103,7 +103,7 @@ async function world(w: Live, seed: number, S: number) {
     const made: { jobId: Id<"jobs">; assignmentId: Id<"assignments">; token: string }[] = [];
     for (let i = 0; i < rows.length; i += 15)
       made.push(...(await w.inside<typeof made>("mutation", "visits", { companyId: c.id, place: { region: PLACES[place]!.region, postal: PLACES[place]!.postal }, rows: rows.slice(i, i + 15).map((row) => ({ n: row.n, name: `Maya ${String.fromCharCode(65 + (row.n % 26))}. ${row.n}`, phone: row.phone, email: row.email, crewPhone: row.crewPhone, startsAt: S })) })));
-    rows.forEach((row, i) => visits.push({ company: c, ...made[i]!, n: row.n, crewPhone: row.crewPhone, phone: row.phone, email: row.email, script: row.script, reach: row.reach, reportBeforeMorning: row.reportBeforeMorning, times: [{ from: 0, to: 0, startsAt: S }], cancelled: null, stopped: null, arrived: null, told: expected(row.script, row.reach, c.level, row) }));
+    rows.forEach((row, i) => visits.push({ company: c, ...made[i]!, n: row.n, crewPhone: row.crewPhone, phone: row.phone, email: row.email, script: row.script, reach: row.reach, reportBeforeMorning: row.reportBeforeMorning, times: [{ from: 0, to: 0, startsAt: S }], cancelled: null, stopped: null, arrived: null, told: expected(row.script, row.reach, c.level, { ...row, lostAnswersSettled: true }) }));
   }));
   return { companies, visits, roll };
 }

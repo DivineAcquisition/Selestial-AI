@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../convex/_generated/server";
 import { companyIndex } from "../../../convex/companyDeletion";
+import { DELETION_PLAN } from "../../../convex/lib/trust/companyDeletion";
 import { issueLink, tokenFor } from "../../../convex/lib/dispatch/links";
 import { deploymentName, environment } from "../../../convex/lib/environment";
 
@@ -31,7 +32,7 @@ export const prepare = internalMutation({
     const company = await mine(ctx, args.companyId);
     const now = Date.now();
     await ctx.db.patch(company._id, { plan: "expand", timezone: args.timezone });
-    const messaging = { senderName: args.senderName, smsNumber: args.smsNumber, registration: { status: "approved" as const, updatedAt: now, updatedBy: "staff" as const }, quietHours: { start: "21:00", end: "08:00", appliesToOperational: false }, frequency: { marketingPerWeek: 2, recruitingPerWeek: 7 } };
+    const messaging = { senderName: args.senderName, emailFromAddress: "messages@mail.selestial.test", smsNumber: args.smsNumber, registration: { status: "approved" as const, updatedAt: now, updatedBy: "staff" as const }, quietHours: { start: "21:00", end: "08:00", appliesToOperational: false }, frequency: { marketingPerWeek: 2, recruitingPerWeek: 7 } };
     const profile = await ctx.db.query("complianceProfiles").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
     if (profile) await ctx.db.patch(profile._id, { messaging, updatedAt: now });
     else await ctx.db.insert("complianceProfiles", { companyId: company._id, identity: {}, messaging, updatedAt: now });
@@ -132,6 +133,42 @@ export const pending = internalQuery({
       open: rows.flatMap((row) => (row.state.kind === "inProgress" || row.state.kind === "pending" ? [{ id: row._id, at: row.state.kind === "inProgress" ? 0 : row.scheduledTime }] : [])),
       failed: rows.flatMap((row) => (row.state.kind === "failed" ? [`${row.name}: ${row.state.error.slice(0, 160)}`] : [])),
     };
+  },
+});
+
+/** Everything one company of this run made, a table at a time. `left` is counted again afterwards, in a step of its own. */
+export const clear = internalMutation({
+  args: { companyId: v.id("companies"), table: v.string() },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    const index = companyIndex(args.table);
+    if (!index) return { gone: 0, more: false };
+    const found = await ctx.db.query(args.table as "tasks").withIndex(index as "by_company", (q) => q.eq("companyId", args.companyId)).take(200);
+    for (const row of found) await ctx.db.delete(row._id);
+    return { gone: found.length, more: found.length === 200 };
+  },
+});
+export const clearCompany = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const company = await mine(ctx, args.companyId);
+    await ctx.db.delete(company._id);
+    return null;
+  },
+});
+/** Every table with rows of one company, by its own schema. */
+export const tables = internalQuery({ args: {}, handler: async () => DELETION_PLAN.map((plan) => plan.table).filter((table) => companyIndex(table) !== null) });
+/** Companies a run left behind: made by it, and by nobody else. */
+export const leftBehind = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    throwaway();
+    const out: { id: Id<"companies">; name: string }[] = [];
+    for await (const row of ctx.db.query("companies").order("desc")) {
+      if (MADE_BY.test(row.createdBy)) out.push({ id: row._id, name: row.name });
+      if (out.length >= 100) break;
+    }
+    return out;
   },
 });
 

@@ -5,8 +5,9 @@ import { getFunctionName, makeFunctionReference, type FunctionReference } from "
 import type { Doc, Id, TableNames } from "../../../convex/_generated/dataModel";
 import { person, TERMS, type T } from "../../harness";
 import { api } from "../../../convex/_generated/api";
-import { ahead, configure, restartAt, savedBackend, SITE_URL_, URL_ } from "./container";
+import { ahead, configure, restartAt, savedBackend } from "./container";
 import { providers, type Providers } from "./providers";
+import { hosted, target } from "./target";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -20,8 +21,8 @@ const DROPPED = /fetch failed|ECONNREFUSED|ECONNRESET|socket|other side closed|\
 const BUSY = /OptimisticConcurrency|TooManyConcurrent|ServiceUnavailable|InternalServerError|couldn't be completed|changed while this mutation|timed out/i;
 
 function client(as?: string) {
-  const key = savedBackend()!.key;
-  const http = new ConvexHttpClient(URL_, { logger: false });
+  const { key, url } = target();
+  const http = new ConvexHttpClient(url, { logger: false });
   const signedIn = http as unknown as { setAdminAuth: (key: string, as?: object) => void };
   if (as) signedIn.setAdminAuth(key, person(as));
   else signedIn.setAdminAuth(key);
@@ -42,11 +43,13 @@ function client(as?: string) {
   };
 }
 
+const NOBODY = { handed: [], owed: [], unread: [], state: {}, quiet: () => true, to: () => [], start: async () => undefined, stop: async () => undefined } as unknown as Providers;
+
 export async function live() {
-  const keys = savedBackend();
-  if (!keys) throw new Error("The backend isn't running (setup.ts starts it).");
-  const now = () => Date.now() + ahead();
-  const out: Providers = providers(keys, now);
+  target();
+  const now = () => Date.now() + (hosted ? 0 : ahead());
+  // On the sandbox nobody stands in for a provider: its own are the product's mock, and its guard refuses every address first.
+  const out: Providers = hosted ? NOBODY : providers(savedBackend()!, now);
   await out.start();
   const staff = client();
   const inside = <R>(kind: Kind, name: string, args: object = {}) => staff(kind, makeFunctionReference<Kind>(`noticesStress:${name}`) as never, args) as Promise<R>;
@@ -58,7 +61,7 @@ export async function live() {
   const t = {
     ...as(),
     withIdentity: (who: { subject?: string }) => as(who.subject),
-    fetch: (at: string, init?: RequestInit) => fetch(`${SITE_URL_}${at}`, init),
+    fetch: (at: string, init?: RequestInit) => fetch(`${target().site}${at}`, init),
     run: () => Promise.reject(new Error("A real backend has no direct door to its tables.")),
     finishInProgressScheduledFunctions: () => settled(),
   } as unknown as T;
@@ -105,6 +108,7 @@ export async function live() {
    * held until eight goes at eight. Each stop is a real restart: what was due runs because the backend remembers it.
    */
   async function until(at: number, options: { kill?: boolean } = {}) {
+    if (hosted) throw new Error("The sandbox's clock is everybody's.");
     for (;;) {
       const { next } = await settled();
       if (now() >= at) return;
@@ -144,9 +148,9 @@ export async function live() {
     return joined;
   }
   /** Who this backend may send to. Only made-up numbers and addresses, and the providers they would go through are here too. */
-  const allow = (people: string[]) => configure(URL_, keys.key, { TEST_RECIPIENTS: people.join(",") });
+  const allow = (people: string[]) => configure(target().url, target().key, { TEST_RECIPIENTS: people.join(",") });
   /** The deployment's own switch for these notices. */
-  const release = (on: boolean) => configure(URL_, keys.key, { VISIT_NOTICES: on ? "on" : null });
+  const release = (on: boolean) => configure(target().url, target().key, { VISIT_NOTICES: on ? "on" : null });
   return { t, out, now, allow, release, inside, pending, settled, until, rows, company, member, jumps, name: getFunctionName, close: () => out.stop() };
 }
 export type Live = Awaited<ReturnType<typeof live>>;
