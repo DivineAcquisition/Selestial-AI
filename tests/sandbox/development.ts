@@ -6,6 +6,8 @@
 import { ConvexHttpClient } from "convex/browser";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import { api, internal } from "../../convex/_generated/api";
 import { pendingBinding } from "../../convex/financeSquare";
@@ -17,10 +19,15 @@ import { hashToken, randomToken, seal } from "../../convex/lib/recruiter/secrets
 import { flatSpec } from "../offerHarness";
 import { HOLD, QUARTER } from "../protectionHarness";
 
-const KEY = process.env.CONVEX_DEV_DEPLOY_KEY ?? "";
+/**
+ * Or Convex's own backend on this machine (`CONVEX_AGENT_MODE=anonymous npx convex dev`), for work that shouldn't disturb the
+ * others on development: HOLDS_LOCAL names the folder it runs in.
+ */
+const LOCAL = process.env.HOLDS_LOCAL;
+const KEY = LOCAL ? (JSON.parse(readFileSync(path.join(LOCAL, ".convex/local/default/config.json"), "utf8")) as { adminKey: string }).adminKey : (process.env.CONVEX_DEV_DEPLOY_KEY ?? "");
 const NAME = "terrific-avocet-835";
-export const ready = KEY.startsWith(`dev:${NAME}|`);
-export const URL_ = `https://${NAME}.convex.cloud`;
+export const ready = Boolean(LOCAL) || KEY.startsWith(`dev:${NAME}|`);
+export const URL_ = LOCAL ? "http://127.0.0.1:3210" : `https://${NAME}.convex.cloud`;
 export const OWNER = "holds-test-owner";
 export const RUN = process.env.HOLDS_RUN ?? `h${Date.now().toString(36)}`;
 
@@ -58,7 +65,7 @@ export const owner = () => client(OWNER);
 export function tool(args: string[], input?: string): Promise<string> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CONVEX_|VITEST)/.test(name)));
   return new Promise((resolve, reject) => {
-    const run = spawn("npx", ["convex", ...args], { env: { ...env, CONVEX_DEPLOY_KEY: KEY } as unknown as NodeJS.ProcessEnv });
+    const run = spawn("npx", ["convex", ...args], { ...(LOCAL ? { cwd: LOCAL } : {}), env: { ...env, ...(LOCAL ? { CONVEX_AGENT_MODE: "anonymous" } : { CONVEX_DEPLOY_KEY: KEY }) } as unknown as NodeJS.ProcessEnv });
     let out = "", bad = "";
     run.stdout.on("data", (d) => (out += d));
     run.stderr.on("data", (d) => (bad += d));

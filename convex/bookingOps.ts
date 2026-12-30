@@ -163,6 +163,13 @@ export const sweep = internalMutation({
       }
     }
     await markStale(ctx, now, null);
+    // Paid, with its details, and still not booked a minute later: the step that books it was lost (lib/booking/payments.ts).
+    const paid = await ctx.db
+      .query("bookingSessions")
+      .withIndex("by_status_payment_updated", (q) => q.eq("status", "active").eq("paymentState", "succeeded").lt("updatedAt", now - 60_000))
+      .order("desc")
+      .take(200);
+    for (const session of paid) if (!session.test && !session.jobId && session.answersState === "complete") await ctx.scheduler.runAfter(0, internal.bookingOps.finalize, { sessionId: session._id });
     // Companies that let Selestial remind people to finish: each in its own step (convex/notices.ts).
     if (noticesReleased()) await ctx.scheduler.runAfter(0, internal.notices.remindUnfinishedBookings, { now });
   },
