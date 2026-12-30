@@ -10,7 +10,7 @@ ACTS.push(() => {
   opener("retention", 110.1, 111.95, 121.95); say(112.05, 113.85, "Then, *growth.*", { y: 440, size: 200, at: [112.05, 113.0] });
   pass(retWin, 113.95, 116.85, { ay: 650, z: 1.36 }); say(114.2, 116.7, "Look after who *you_already_have.*", { x: 150, y: 58, size: 84, at: [114.4, 114.7, 115.0, 115.5] });
   pass(planWin, 116.95, 121.6, { ay: 440, z: 1.5, out: { ay: 1900 } }); say(117.0, 118.85, "Plans *keep_running.*", { x: 100, y: 58, size: 92, at: [117.8, 118.2] });
-  drop(sms("out", "Hi Joy! We’d love to have you back. Your old Friday spot is open.", "Retention drafted this"), 760, 830, 118.95, 121.6, { from: { y: 260, r: -4 } }); drop(chip("Waits for your yes", "hand-palm"), 1330, 850, 119.9, 121.6, { from: { x: 260 }, ph: 2 }); say(118.95, 121.6, "Past clients, *invited_back.*", { x: 100, y: 58, size: 92, at: [120.3, 120.8, 121.0] });
+  drop(sms("out", "Hi Joy! We’d love to have you back. Your old Friday spot is open.", "Retention drafted this"), 760, 830, alt(118.95, 119.3), 121.6, { from: { y: 260, r: -4 } }); drop(chip("Waits for your yes", "hand-palm"), 1330, 850, alt(119.9, 119.5), 121.6, { from: { x: 260 }, ph: 2 }); say(118.95, 121.6, "Past clients, *invited_back.*", { x: 100, y: 58, size: 92, at: [120.3, 120.8, 121.0] });
   /* 124–134 · marketing */
   opener("marketing", 122.2, 123.75, 134.35); during(mktWin.plane, 123.8, 130.3); mktWin.cam.go(123.9, 1.1, { ay: 640, z: 1.4, rx: 5 }, "expo"); mktWin.cam.go(125.9, 1.0, { fx: 590, fy: 396, z: 2.35, ay: 540, rx: 0 }); mktWin.cam.go(128.55, .9, { fx: 1100, fy: 430, z: 2.1 }); mktWin.cam.go(129.9, .45, { ay: -1600 }, "in");
   say(124.3, 125.8, "It watches *your_calendar.*", { x: 130, y: 52, size: 88, at: [124.35, 124.45, 124.9] });

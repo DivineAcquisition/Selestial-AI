@@ -3,6 +3,8 @@
 const AG = { sales: ["Sales", "#9a78ff"], dispatch: ["Dispatch", "#ffae35"], recruiter: ["Recruiter", "#3ec98f"], retention: ["Retention", "#ee82d2"], "customer-care": ["Care", "#d08fd0"], marketing: ["Marketing", "#ff8a6b"], quality: ["Quality", "#4fb4ff"], prospector: ["Prospector", "#7f95ff"] };
 /** When the nth `text` is said in section k. */
 const w = (k, text, n = 0) => { const f = VO[k].w.filter((x) => x[2].toLowerCase().replace(/[^a-z0-9']/g, "") === text)[n]; if (!f) throw new Error(`${k} never says ${text}`); return f[0]; }, S0 = (k) => VO[k].t, S1 = (k) => VO[k].t + VO[k].d;
+/** The second cut (?cut=2, cut2.js): `alt(a, b)` is a in the first cut and b in this one. */
+const CUT2 = window.CUT2, alt = (a, b) => (CUT2 ? b : a);
 const CX = W / 2, CY = H / 2, sky = ["l", "v", "n"].map((c) => add(`<div class="sky ${c}"></div>`)), blobs = [["139,99,251", 300, 200, .2], ["238,130,210", 1500, 900, .13], ["127,149,255", 1200, 100, .16]].map(([c, x, y, a], i) => { const e = add(`<div class="blob" style="left:-550px;top:-550px;background:radial-gradient(closest-side, rgba(${c},${a}), transparent)"></div>`); hook((t) => { e.style.transform = `translate(${x + 260 * Math.sin(t * .13 + i * 2)}px,${y + 160 * Math.cos(t * .11 + i)}px)`; }); return e; });
 set(sky[0], { o: 1 }); set(sky[1], { o: 0 }); set(sky[2], { o: 0 });
 /** The sky turns light "l", violet "v" or night "n". */
@@ -12,7 +14,8 @@ const STAR = "M0-1C.14-.2.2-.14 1 0 .2.14.14.2 0 1-.14.2-.2.14-1 0-.2-.14-.14-.2
 const back = add(`<div class="layer"></div>`), mid = add(`<div class="layer"></div>`), top_ = add(`<div class="layer"></div>`);
 /** Words come into focus one by one: lines split by |, *violet*. `at` gives each word's second, or its first `at.length` words'. */
 function say(t0, t1, text, { x = 0, y, size = 110, align = "center", white, wide = W, at: when = [], step = .07, parent = top_, out = "up" } = {}) {
-  let n = 0; const el = add(`<div class="t abs ${white ? "w" : ""}" style="left:${x}px;top:${y}px;width:${wide}px;text-align:${align};font-size:${size}px">${text.split("|").map((l) => `<div>${l.split(" ").map((q) => `<i class="${q[0] === "*" ? "p" : ""}">${q.replaceAll("*", "").replaceAll("_", "&nbsp;")}</i>`).join(" ")}</div>`).join("")}</div>`, parent);
+  if (REMAP && text in CUT2.lines) { const l = CUT2.lines[text]; if (l) raw(() => say(l.from, l.to, l.text ?? text, { x, y, size, align, white, wide, step, parent, out, ...l })); return; }
+  const el = add(`<div class="t abs ${white ? "w" : ""}" style="left:${x}px;top:${y}px;width:${wide}px;text-align:${align};font-size:${size}px">${text.split("|").map((l) => `<div>${l.split(" ").map((q) => `<i class="${q[0] === "*" ? "p" : ""}">${q.replaceAll("*", "").replaceAll("_", "&nbsp;")}</i>`).join(" ")}</div>`).join("")}</div>`, parent);
   let last = t0; $$("i", el).forEach((e, i) => { const t = when[i] ?? Math.max(t0, last + (i ? step : 0)); last = t; if (t0 < 0) { set(e, { o: 1, y: 0, b: 0 }); } else { set(e, { o: 0, y: size * .42, b: 14 }); to(e, t, .28, { o: 1 }, "linear"); to(e, t, .75, { y: 0 }, "expo"); to(e, t, .4, { b: 0 }, "out"); } });
   set(el, { o: 1, y: 0, s: 1 }); to(el, t1, .32, { o: 0 }, "linear"); to(el, t1, .36, out === "up" ? { y: -70 } : { s: .9 }, "in"); during(el, Math.max(-1, t0 - .1), t1 + .45); return el;
 }
@@ -23,6 +26,7 @@ function thread(d, c, t0, dur, t1, { width = 14, parent = back, ease = "soft", c
 }
 /** Something small arrives, hangs with a little life, and leaves. x, y: its middle. */
 function drop(html, x, y, t0, t1, { from = {}, out = { y: -60, s: .9 }, ph = 0, parent = top_, r = 0, dur = .7, ease = "pop", alive = 1 } = {}) {
+  if (REMAP) for (const [a, b] of CUT2.words) html = html.replace(a, b);
   const e = add(html, parent); e.style.position = "absolute"; const box = add(`<div class="abs" style="left:${x}px;top:${y}px"></div>`, parent); box.append(e); e.style.left = -e.offsetWidth / 2 + "px"; e.style.top = -e.offsetHeight / 2 + "px";
   set(e, { persp: 1600, o: 0, x: 0, y: 40, s: .7, rx: 0, ry: 0, r, ...from }); to(e, t0, .14, { o: 1 }, "linear"); to(e, t0, dur, { x: 0, y: 0, s: 1, rx: 0, ry: 0, r }, ease); to(e, t1, .32, out, "in"); to(e, t1 + .12, .2, { o: 0 }, "linear"); during(box, t0 - .05, t1 + .4); if (alive) hook((t) => { if (t >= t0 && t < t1 + .4) box.style.transform = `translate(${(3 * alive * Math.sin(t * .9 + ph)).toFixed(2)}px,${(6 * alive * Math.sin(t * 1.2 + ph * 1.7)).toFixed(2)}px)`; }); return e;
 }
@@ -47,4 +51,5 @@ function lever(a, hit, b) {
   Object.keys(AG).forEach((k, i) => { const f = add(face(k, 104), bar); f.classList.add("abs"); f.style.left = 890 + (i % 4) * 112 + "px"; f.style.top = -114 - (i >> 2) * 116 + "px"; set(f, { y: 0 }); to(f, hit, .42, { y: -90 - 26 * (i % 4) }, "out"); to(f, hit + .42, .4, { y: 0 }, "in"); });
   to(bar, hit, .9, { r: 8 }, "spring"); for (const e of [bar, foot]) { to(e, b, .35, { y: 700 }, "in"); during(e, a - .15, b + .5); }
 }
-const ACTS = [], FASTS = [], fast = (...l) => FASTS.push(...l);
+const ACTS = [], FASTS = [], fast = (...l) => FASTS.push(...(REMAP ? l.map(([a, b]) => [REMAP(a), Math.max(REMAP(b), REMAP(a) + .7)]) : l));
+if (CUT2) REMAP = CUT2.map;
