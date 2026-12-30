@@ -65,10 +65,10 @@ minute a cleaner accepts (that report is one recap a day).
 Left out because it isn't proven: reading Indeed or ZipRecruiter emails. The code has patterns for them, marked as never
 checked against real mail.
 
-## Needs a decision or another system
+## Decisions, and what needs another system
 
-1. **"The first agentic AI platform for cleaning companies"** on the homepage is the Owner's line of December 25, and a
-   claim nobody can check. It was left as it is.
+1. **"The first agentic AI platform for cleaning companies"** on the homepage stays: the Owner's decision of December 25,
+   confirmed December 30, 2026. Change it in `HERO.pill` if it stops being true.
 2. **Terms, security and privacy pages** still use the old permission names. They are dated legal versions, so changing them
    means publishing a new version.
 3. **The security claim on the homepage** is a record in the backend once it has been seeded. This change fixes the words a new
