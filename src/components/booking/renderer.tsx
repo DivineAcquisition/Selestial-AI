@@ -9,7 +9,7 @@
  */
 import { useMutation } from "convex/react";
 import { failureKind, messageOf } from "@/lib/app/request-error";
-import { askedAgain } from "@/lib/app/turned-away";
+import { askedAgain, IN_TURN_MS } from "@/lib/app/turned-away";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -145,7 +145,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return r.ok ? { ok: true, needs: (r.value as { needs?: string[] } | null)?.needs ?? [] } : r;
       },
       chooseTime: async (startsAt, visit) => {
-        const r = await attempt(() => askedAgain(() => chooseTime({ token: t, startsAt, ...(visit === 2 ? { visit } : {}) })));
+        const r = await attempt(() => askedAgain(() => chooseTime({ token: t, startsAt, ...(visit === 2 ? { visit } : {}) }), IN_TURN_MS));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "That time can't be held." } : { ok: true };
