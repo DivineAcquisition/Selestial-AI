@@ -25,10 +25,12 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
   const [away, setAway] = useState(false);
 
   const calm = useCalm();
-  /** The glide under way: its frame, and where it last put the page. */
-  const glide = useRef<{ frame: number; at: number } | null>(null);
+  /** The next frame of the glide under way. */
+  const glide = useRef<number | null>(null);
+  /** Where this last put the page itself. Only a page above it was moved by the person. */
+  const put = useRef(0);
   const stay = useCallback(() => {
-    if (glide.current) cancelAnimationFrame(glide.current.frame);
+    if (glide.current !== null) cancelAnimationFrame(glide.current);
     glide.current = null;
   }, []);
   const toEnd = useCallback(() => {
@@ -36,26 +38,30 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
     if (!box) return;
     stay();
     box.scrollTop = box.scrollHeight;
+    put.current = box.scrollTop;
   }, [stay]);
   const follow = useCallback(() => {
     const box = scroller.current;
-    if (!box || glide.current) return;
+    if (!box || glide.current !== null) return;
     const left = () => box.scrollHeight - box.clientHeight - box.scrollTop;
+    const land = () => {
+      toEnd();
+      drafts.scroll.set(slot, "end");
+      setAway(false);
+    };
     // Nobody sees a page in the background move, and a long way is a jump, not a ride.
-    if (calm || document.hidden || left() > box.clientHeight * 1.5) return toEnd();
+    if (calm || document.hidden || left() > box.clientHeight * 1.5) return land();
     let before = performance.now();
     const step = (now: number) => {
       const rest = left();
-      if (rest <= 1) {
-        toEnd();
-        drafts.scroll.set(slot, "end");
-        return setAway(false);
-      }
+      if (rest <= 1) return land();
       box.scrollTop += Math.max(1, rest * (1 - Math.exp(-Math.max(0, now - before) / GLIDE)));
+      put.current = box.scrollTop;
       before = now;
-      glide.current = { frame: requestAnimationFrame(step), at: box.scrollTop };
+      glide.current = requestAnimationFrame(step);
     };
-    glide.current = { frame: requestAnimationFrame(step), at: box.scrollTop };
+    put.current = box.scrollTop;
+    glide.current = requestAnimationFrame(step);
   }, [calm, drafts, slot, toEnd]);
   useEffect(() => stay, [stay]);
   useLayoutEffect(() => {
@@ -91,11 +97,14 @@ export function Reading({ slot, ready, banner, onBanner, children }: { slot: str
         onScroll={(event) => {
           if (!placed.current) return;
           const box = event.currentTarget;
-          // The glide's own steps are not the person scrolling. Going back up is, and ends it.
-          if (glide.current) {
-            if (box.scrollTop >= glide.current.at - 1) return;
-            stay();
+          // Following moves the page too, and more words may have come before the browser says so: only going back up is the
+          // person leaving the end, and it ends the glide.
+          const following = typeof drafts.scroll.get(slot) !== "number";
+          if ((glide.current !== null || following) && box.scrollTop >= put.current - 1) {
+            if (following) drafts.scroll.set(slot, "end");
+            return;
           }
+          stay();
           const near = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
           drafts.scroll.set(slot, near ? "end" : box.scrollTop);
           setAway(!near);

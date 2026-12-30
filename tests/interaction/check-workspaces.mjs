@@ -290,6 +290,18 @@ export async function checkWorkspaces({ check, base, shots }) {
         }
         await page.getByText("Line 24.").waitFor();
         await page.waitForFunction(() => { const box = document.querySelector("[data-reading]"); return box.scrollHeight - box.clientHeight - box.scrollTop < 2; });
+        // Words can come again before the browser has said where the page now is. That is not the person leaving the end.
+        await page.evaluate(async (longer) => {
+          const thread = window.__answers["chat:thread"];
+          for (const text of longer) {
+            const messages = thread.messages.map((message) => ({ ...message, parts: message.parts.map((part) => (part.kind === "text" && message.messageId === "a2" ? { ...part, text } : part)) }));
+            window.__answers["chat:thread"] = { ...thread, messages };
+            window.__notify();
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+        }, Array.from({ length: 30 }, (_, i) => long(24 + (i + 1) * 6)));
+        await page.getByText("Line 204.").waitFor();
+        await page.waitForFunction(() => { const box = document.querySelector("[data-reading]"); return box.scrollHeight - box.clientHeight - box.scrollTop < 2; });
         assert.equal(await page.getByRole("button", { name: "Latest" }).count(), 0);
         // Reading back while it writes: the page stays where the person put it.
         await page.locator("[data-reading]").hover();
@@ -297,14 +309,14 @@ export async function checkWorkspaces({ check, base, shots }) {
         await page.getByRole("button", { name: "Latest" }).waitFor();
         await page.waitForTimeout(300);
         const place = await page.locator("[data-reading]").evaluate((box) => box.scrollTop);
-        await show("running", [...work, { kind: "text", text: long(30) }], steps);
-        await page.getByText("Line 30.").waitFor({ state: "attached" });
+        await show("running", [...work, { kind: "text", text: long(210) }], steps);
+        await page.getByText("Line 210.").waitFor({ state: "attached" });
         assert.equal(await page.locator("[data-reading]").evaluate((box) => box.scrollTop), place);
         await page.getByRole("button", { name: "Latest" }).click();
         await page.getByRole("button", { name: "Latest" }).waitFor({ state: "detached" });
         assert.ok((await rest()) < 2);
 
-        await show("completed", [...work, { kind: "text", text: long(30) }], steps);
+        await show("completed", [...work, { kind: "text", text: long(210) }], steps);
         await page.getByRole("button", { name: "Copy" }).last().waitFor();
         await stops(page);
         await capture(page, "chat-done" + (still ? "-still" : ""));
