@@ -273,7 +273,7 @@ describe("the Usage tab", () => {
   it("says 'Updating usage' instead of showing an unverified zero", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: true, syncedAt: null, available: null, usedThisCycle: null, reserved: 0, nextResetAt: null, monthly: null, purchased: null, plan: "operate", zero: false } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: true, syncedAt: null, available: null, usedThisCycle: null, reserved: 0, nextResetAt: null, monthly: null, purchased: null, plan: "operate", zero: false, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     expect(html).toContain("Updating usage");
     expect(html).not.toContain("No credits left");
@@ -283,7 +283,7 @@ describe("the Usage tab", () => {
   it("shows the balance, where credits went, the work delivered, activity, the price list and texts apart from credits", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 4994, usedThisCycle: 6, reserved: 2, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 4994 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: false } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 4994, usedThisCycle: 6, reserved: 2, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 4994 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: false, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     for (const text of ["Available", "4,994", "credits left", "Used this cycle", "Reserved", "Resets", "Monthly credits", "Purchased credits", "Buy credits", "Manage spending", "Usage over time", "Agents at work", "Company Chat", "Recruiter", "Work delivered", "Activity and credit history", "Recruiting workflow", "Spending controls", "Hard limits", "What costs credits?", "From 200 credits", "Texts, email and calls"]) expect(html, text).toContain(text);
     // Credits and money are never added together.
@@ -294,7 +294,7 @@ describe("the Usage tab", () => {
   it("at zero credits says what pauses and what keeps working", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 0, usedThisCycle: 5000, reserved: 0, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 0 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: true } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 0, usedThisCycle: 5000, reserved: 0, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 0 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: true, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     expect(html).toContain("No credits left. New AI work is paused.");
     expect(html).toContain("cleaner text-message links");

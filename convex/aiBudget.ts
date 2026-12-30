@@ -12,10 +12,12 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { compareMonth, countBefore, workspacesOf } from "./lib/aiBudget/backfill";
-import { claim as claimOnce, hasRoom, leave as leaveOpen, limitFor, ownerOf, periodOf, raise, release as letGo, reserve as setAside, settle as count, sweepLeases, type Reserved } from "./lib/aiBudget/ledger";
+import { claim as claimOnce, hasRoom, leave as leaveOpen, limitFor, OFFER_SCOPES, ownerOf, periodOf, raise, release as letGo, reserve as setAside, settle as count, sweepLeases, type Reserved } from "./lib/aiBudget/ledger";
 import { effectiveLimit, exposureOf, forecastExhaustion, HARD_LIMIT_MICROS, monthBounds, monthOf, OPERATING_LIMIT_MICROS, PLATFORM_LIMITS_MICROS, type PlatformWork } from "./lib/aiBudget/policy";
 import { expiringTariffs, isFresh, TOKEN_TARIFFS, UNIT_TARIFFS } from "./lib/aiBudget/tariffs";
 import { staffMutation, staffQuery } from "./lib/builders";
+import { DELIVERY, deliveryMargin, supportUsd, USAGE_USD } from "./lib/economics/delivery";
+import { planRevenueCents } from "./lib/economics/governorStore";
 import { userError } from "./lib/errors";
 import { requireAdmin } from "./economics";
 
@@ -151,6 +153,7 @@ export const daily = internalMutation({
     if (!args.cursor) {
       const old = await ctx.db.query("aiBudgetDenials").withIndex("by_month", (q) => q.lt("month", monthOf(now - KEEP_DENIALS_MS))).take(1_000);
       for (const row of old) await ctx.db.delete(row._id);
+      await closeOver(ctx, month, now);
       for (const row of expiringTariffs(now)) {
         const late = row.staleAt <= now;
         await raise(ctx, { kind: "stale_rate", owner: "everyone", month, condition: row.id, severity: late ? "urgent" : "warning", title: late ? `The price on record for ${row.id} is out of date` : `The price on record for ${row.id} runs out on ${new Date(row.staleAt).toISOString().slice(0, 10)}`, detail: late ? "Work that needs it is refused until the price is read again." : "Work that needs it is refused after that day.", next: "Read the provider's price again and write a new version of lib/aiBudget/tariffs.ts." }, now);
@@ -166,7 +169,31 @@ export const daily = internalMutation({
   },
 });
 
+/** Closes what is no longer so: warnings about a month that has ended, a price that was read again, unknown costs since found. */
+async function closeOver(ctx: Parameters<typeof raise>[0], month: string, now: number): Promise<void> {
+  const expiring = new Set(expiringTariffs(now).map((row) => row.id));
+  const rows = await ctx.db.query("aiBudgetIncidents").withIndex("by_state_last", (q) => q.eq("state", "open")).take(500);
+  for (const row of rows) {
+    const ended = row.month < month && ["stage", "denied", "forecast", "margin"].includes(row.kind);
+    const read = row.kind === "stale_rate" && ![...expiring].some((id) => row.key.endsWith(`:${id}`));
+    const known = row.kind === "unresolved" && ((await periodOf(ctx, row.owner, row.month))?.unresolvedMicros ?? 0) === 0;
+    if (ended || read || known) await ctx.db.patch(row._id, { state: "resolved", resolvedAt: now, resolvedBy: "system", resolution: ended ? "That month has ended." : read ? "The price was read again." : "Every call's cost is known now." });
+  }
+}
+
 const COMPARE_PAGE = 2_000;
+/** A paying company whose month already costs more than its price can carry at 65%. On the plan's own price, not money collected. */
+async function watchMargin(ctx: Parameters<typeof raise>[0], period: Doc<"aiBudgetPeriods">, now: number): Promise<void> {
+  const root = period.companyId ? await ctx.db.get(period.companyId) : null;
+  const cents = planRevenueCents(root);
+  if (!root?.plan || !cents) return;
+  const offerId = root.plan === "essentials" ? "launch" : root.plan;
+  const revenue = cents / 100;
+  const margin = deliveryMargin({ revenue, ai: exposureOf(period) / 1_000_000, support: supportUsd(offerId).value, usage: USAGE_USD, shared: 0 });
+  if (margin === null || margin >= DELIVERY.floor) return;
+  await raise(ctx, { kind: "margin", owner: period.owner, companyId: period.companyId, month: period.month, condition: "floor", severity: "warning", title: "This company costs more than its plan can carry", detail: `At its plan's price it is under ${DELIVERY.floor * 100}% before shared bills are counted.`, next: "Open the company in Platform Economics, look at its most expensive work, and check for anything repeating.", amountMicros: exposureOf(period) }, now);
+}
+
 export const compare = internalMutation({
   args: { periodId: v.id("aiBudgetPeriods"), at: v.optional(v.object({ company: v.number(), cursor: v.union(v.string(), v.null()), micros: v.number() })) },
   handler: async (ctx, args): Promise<null> => {
@@ -188,6 +215,7 @@ export const compare = internalMutation({
       if (runsOut !== null && runsOut > now) {
         await raise(ctx, { kind: "forecast", owner: period.owner, companyId: period.companyId, month: period.month, condition: "pace", severity: "warning", title: "This company is on pace to use its month's AI room early", detail: `At the pace so far it runs out on ${new Date(runsOut).toISOString().slice(0, 10)}.`, next: "Open the company in Platform Economics, look at its most expensive work, and check for anything repeating.", amountMicros: exposureOf(period) }, now);
       }
+      await watchMargin(ctx, period, now);
       return null;
     }
     const page = await ctx.db
@@ -346,14 +374,14 @@ export const setLimit = staffMutation({
   args: { scope: v.string(), limitMicros: v.number(), rolling: v.optional(v.boolean()), note: v.string() },
   adminOnly: true,
   handler: async (ctx, args) => {
-    if (!/^(plan:[a-z_]{2,30}|company:[a-z0-9]{10,64})$/i.test(args.scope)) throw userError("Choose a company or a plan.");
+    if (!/^(plan:[a-z_]{2,30}|company:[a-z0-9]{10,64})$/i.test(args.scope) && !(OFFER_SCOPES as readonly string[]).includes(args.scope)) throw userError("Choose a company, a plan or an offer.");
     if (!Number.isSafeInteger(args.limitMicros) || args.limitMicros < 0 || args.limitMicros > effectiveLimit([])) throw userError(`A limit is from $0 to $${OPERATING_LIMIT_MICROS / 1_000_000}. The ceiling itself can't be raised.`);
     const row = await ctx.db
       .query("aiBudgetLimits")
       .withIndex("by_scope", (q) => q.eq("scope", args.scope))
       .unique();
     const facts = { limitMicros: args.limitMicros, rolling: args.rolling === true, note: reasonOf(args.note), setBy: ctx.staff._id, at: Date.now() };
-    if (row) await ctx.db.patch(row._id, facts);
+    if (row) await ctx.db.patch(row._id, { ...facts, before: [...(row.before ?? []), { limitMicros: row.limitMicros, note: row.note, setBy: row.setBy, at: row.at }].slice(-20) });
     else await ctx.db.insert("aiBudgetLimits", { scope: args.scope, ...facts });
     return null;
   },

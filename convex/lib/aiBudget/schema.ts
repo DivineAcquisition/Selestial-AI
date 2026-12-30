@@ -118,8 +118,20 @@ export const aiBudgetTables = {
     .index("by_owner_month", ["owner", "month"])
     .index("by_month", ["month"]),
 
-  /** Approved lower limits: for one company ("company:<id>") or everyone on a plan ("plan:operate"). A row can only lower the ceiling. */
-  aiBudgetLimits: defineTable({ scope: v.string(), limitMicros: v.number(), rolling: v.optional(v.boolean()), note: v.string(), setBy: v.id("staff"), at: v.number() }).index("by_scope", ["scope"]),
+  /**
+   * Approved lower limits: for one company ("company:<id>"), everyone on a plan ("plan:operate"), or everyone who isn't
+   * paying yet ("offer:trial", "offer:free", "offer:partner"). The lowest that applies holds. A row can only lower the ceiling.
+   */
+  aiBudgetLimits: defineTable({
+    scope: v.string(),
+    limitMicros: v.number(),
+    rolling: v.optional(v.boolean()),
+    note: v.string(),
+    setBy: v.id("staff"),
+    at: v.number(),
+    /** What it was before, newest last. */
+    before: v.optional(v.array(v.object({ limitMicros: v.number(), note: v.string(), setBy: v.id("staff"), at: v.number() }))),
+  }).index("by_scope", ["scope"]),
 
   /** The emergency stop. scope: "all", "provider:<name>", "model:<provider>:<model>" or "company:<id>". On while `endedAt` is absent. */
   aiBudgetStops: defineTable({

@@ -1671,12 +1671,46 @@ const usageCost: Detector = {
       severity: over ? "high" : "medium",
       state: "needs_staff",
       title: over ? `AI cost is past this month's budget (${bpsText(usedBps)})` : `AI cost is at ${bpsText(usedBps)} of this month's budget`,
-      impact: `This company's AI cost so far in ${row.month} is ${centsText(spentCents)} against a budget of ${centsText(row.budgetCents)}, what its plan price allows at a 75% gross margin.${unknown} Nothing is limited and the company has not been told.`,
+      impact: `This company's AI cost so far in ${row.month} is ${centsText(spentCents)} against a budget of ${centsText(row.budgetCents)}, what its plan price allows at a 75% gross margin.${unknown} The monthly AI limit still stops it before $50, whatever it pays, and the company has not been told.`,
       nextAction:
-        "Review the account in Staff › Platform economics. If the use is real and expected, suggest a credit pack or a larger plan to the Owner. If agents or automation repeat the same work, check their schedules. Close this with a note once reviewed; it opens again if the cost crosses a higher threshold.",
+        "Review the account in Staff › Platform economics. If the use is real and expected, suggest a larger plan to the Owner. Extra credits don't raise the monthly AI limit. If agents or automation repeat the same work, check their schedules. Close this with a note once reviewed; it opens again if the cost crosses a higher threshold.",
       diagnostics: `month ${row.month}, ${row.knownMicros} micros known, ${row.unknownCalls} unknown-cost calls, plan revenue ${row.revenueCents ?? "none"} cents, governor threshold ${row.highestThresholdBps ?? "none"} bps. ESTIMATED: list price, discounts not seen.`,
       source,
       since,
+      attempts: 0,
+    };
+  },
+};
+
+/**
+ * What the monthly AI ceiling wants someone to see (convex/aiBudget.ts): an open row there is an incident here, once for each
+ * company, month and condition, and it closes when that row does. The page to act on it is Staff › Platform economics.
+ */
+const aiCeiling: Detector = {
+  check: "ai_ceiling",
+  everyMinutes: 15,
+  async scan(ctx) {
+    const rows = await ctx.db.query("aiBudgetIncidents").withIndex("by_state_last", (q) => q.eq("state", "open")).order("desc").take(200);
+    return rows.filter((row) => row.severity !== "info").map((row) => ref("aiBudgetIncidents", row._id));
+  },
+  async evaluate(ctx, source) {
+    const row = await load(ctx, "aiBudgetIncidents", source);
+    if (!row || row.state !== "open" || row.severity === "info") return null;
+    if (row.companyId && (await isInternalCompany(ctx, row.companyId))) return null;
+    const stops = row.kind === "overrun" || row.kind === "blocked_adapter" || row.kind === "uncertain_start" || row.kind === "stale_rate";
+    return {
+      key: `ai_ceiling:${row._id}`,
+      kind: "ai_ceiling_alert",
+      area: "billing",
+      ...(row.companyId ? { companyId: row.companyId } : {}),
+      severity: row.severity === "urgent" ? "high" : "medium",
+      state: "needs_staff",
+      title: row.title,
+      impact: `${row.detail} ${stops ? "That AI work doesn't run until this is settled." : ""}`.trim(),
+      nextAction: `${row.next} Then mark it as handled in Staff › Platform economics.`,
+      diagnostics: `${row.kind}, ${row.month}${row.amountMicros !== undefined ? `, ${centsText(microsToCents(row.amountMicros))}` : ""}, seen ${row.count}`,
+      source,
+      since: row.firstAt,
       attempts: 0,
     };
   },
@@ -1771,6 +1805,7 @@ export const DETECTORS: readonly Detector[] = [
   fileChecks,
   scheduledFunctions,
   usageCost,
+  aiCeiling,
   formVerification,
 ];
 

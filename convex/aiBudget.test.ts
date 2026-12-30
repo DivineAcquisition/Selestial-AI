@@ -290,10 +290,29 @@ describe("what was spent before the ceiling began", () => {
     await before(30_000_000);
     await before(null, "error");
     vi.setSystemTime(Date.now() + MINUTE);
-    expect(await t.mutation(internal.aiBudget.reserve, { payer: { companyId: one.companyId }, key: "a", task: "a", claim: true, agent: "chat", what: "x", work: "customer", provider: "anthropic", model: "m", fingerprint: "", tariff: "t", boundMicros: 1, leaseMs: 1 })).toMatchObject({ ok: false, reason: "reconciling", detail: "counting" });
     expect(await why(reserve(t, one.companyId, 15_000_001))).toBe("too_large");
     expect(await why(reserve(t, one.companyId, 15_000_000))).toBe("ok");
     expect(await period(t, one.companyId)).toMatchObject({ broughtMicros: 30_000_000, settledMicros: 30_000_000, state: "open" });
+  });
+
+  test("is counted a page at a time when there is a lot of it, and nothing starts meanwhile", async () => {
+    await t.run(async (ctx) => {
+      for (let n = 0; n < 210; n += 1) await recordUsage(ctx, { companyId: one.companyId, feature: "agent_work", capability: "chat", model: REGISTRY.chat.primary, units: {}, estimatedMicros: 100_000, outcome: "ok" });
+    });
+    vi.setSystemTime(Date.now() + MINUTE);
+    const ask = { payer: { companyId: one.companyId }, key: "a", task: "a", claim: true, agent: "chat", what: "x", work: "customer" as const, provider: "anthropic", model: "m", fingerprint: "", tariff: "t", boundMicros: 1, leaseMs: 1 };
+    expect(await t.mutation(internal.aiBudget.reserve, ask)).toMatchObject({ ok: false, reason: "reconciling", detail: "counting" });
+    expect(await why(reserve(t, one.companyId, 24_000_001))).toBe("too_large");
+    expect(await period(t, one.companyId)).toMatchObject({ broughtMicros: 21_000_000, state: "open" });
+  });
+
+  test.each([[true, "ok"], [undefined, "reconciling"]] as const)("a picture being made when the ceiling begins: asked for under it %s, so the month is %s", async (underCeiling, answer) => {
+    await t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").first())!;
+      await ctx.db.insert("mediaJobs", { companyId: one.companyId, requestedBy: member._id, kind: "image_generate", capability: "image_generate", provider: "openai", model: "m", prompt: "x", promptVersion: 1, params: "{}", sources: [], state: "running", attempts: 1, reserved: { images: 1, videos: 0 }, settled: false, outputs: [], heartbeatAt: Date.now(), createdAt: Date.now(), ...(underCeiling ? { underCeiling } : {}) } as never);
+    });
+    vi.setSystemTime(Date.now() + MINUTE);
+    expect(await why(reserve(t, one.companyId, 1))).toBe(answer);
   });
 
   test("with a cost nobody knows holds the company for staff, and says so", async () => {

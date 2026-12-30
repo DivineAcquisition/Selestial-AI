@@ -16,6 +16,7 @@ import { v } from "convex/values";
 import { deniedWords } from "./lib/aiBudget/policy";
 import { release, reserve } from "./lib/aiBudget/ledger";
 import { boundQuoted } from "./lib/aiBudget/bounds";
+import { openMonth } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
@@ -74,7 +75,7 @@ export const begin = internalMutation({
       await ctx.db.patch(job._id, { heartbeatAt: Date.now() });
       return "wait";
     }
-    await ctx.db.patch(job._id, { state: "running", attempts: job.attempts + 1, heartbeatAt: Date.now() });
+    await ctx.db.patch(job._id, { state: "running", underCeiling: job.attempts === 0 || job.underCeiling, attempts: job.attempts + 1, heartbeatAt: Date.now() });
     return "go";
   },
 });
@@ -256,6 +257,7 @@ export const step = internalAction({
         if (Math.max(fresh.micros, fresh.regularMicros ?? 0) > (job.ceilingMicros ?? 0)) return end("refused", "What this takes to make changed since you approved it, so it wasn't sent. Nothing was charged. Check the new price to try again.");
       }
     }
+    await openMonth(ctx, { companyId: job.companyId });
     const sending = await ctx.runMutation(internal.higgsfieldJobs.sending, args);
     if (!sending) return job.request.sent === "unknown" ? end("unknown", "We lost track of one piece of this ad, so it was stopped. Nothing was charged.") : end("canceled", STOPPED);
     if (sending.denied !== undefined) return end("refused", sending.denied);

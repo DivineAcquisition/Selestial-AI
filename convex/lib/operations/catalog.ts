@@ -63,6 +63,7 @@ export const CHECKS = [
   "file_checks",
   "scheduled_functions",
   "usage_cost",
+  "ai_ceiling",
   "form_verification",
 ] as const;
 export type Check = (typeof CHECKS)[number];
@@ -112,6 +113,7 @@ export const KINDS = [
   "billing_dispute",
   // A company's AI cost this month near or past its margin budget (lib/economics/governor.ts). Staff only.
   "usage_cost_high",
+  "ai_ceiling_alert",
   // Paying Selestial's own invoices from the billing workspace (convex/billingWorkspace.ts).
   "plan_payment_unconfirmed",
   // A credit pack or messaging funds whose paid invoice could belong to an identical purchase (convex/billing.ts closePaidIntents).
@@ -202,6 +204,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   early_offer_switch: "Early-user price not moved to $349",
   billing_dispute: "Payment to Selestial disputed",
   usage_cost_high: "Company's AI cost near or past its budget",
+  ai_ceiling_alert: "The monthly AI limit needs someone to look",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
   provider_paused: "Sends paused: provider not answering",

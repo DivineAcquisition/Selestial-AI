@@ -230,6 +230,8 @@ export const aiTables = {
     cost: v.optional(jobCostValidator),
     /** What the monthly AI ceiling set aside for this request (lib/aiBudget/ledger.ts). A repeat under the same key uses it again. */
     spendId: v.optional(v.id("aiSpendAttempts")),
+    /** Taken up by code that asks the monthly AI ceiling before it sends, so the ledger knows its cost and the count of earlier work leaves it out. */
+    underCeiling: v.optional(v.boolean()),
     usageId: v.optional(v.id("aiUsage")),
     heartbeatAt: v.number(),
     createdAt: v.number(),

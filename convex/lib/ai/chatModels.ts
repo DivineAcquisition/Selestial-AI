@@ -39,8 +39,9 @@ export type ChatModelOption = {
 };
 
 /**
- * Every listed model reads what a person uploads: PDFs, images and text files. Text files travel as
- * text; images and PDFs as files. OpenAI, Gemini and Grok read PDFs natively. DeepSeek and Kimi take
+ * Every listed model can read what a person uploads: PDFs, images and text files. Text files travel as
+ * text. Images and PDFs go to Claude's models only (readsFiles), because no other maker publishes the most one can
+ * cost; a message with one is answered by Claude, and says so. OpenAI, Gemini and Grok read PDFs natively. DeepSeek and Kimi take
  * images but not PDFs, so OpenRouter's own text extraction ("pdf-text", which sends nothing to another
  * company) reads a PDF's text layer for them.
  */
@@ -69,6 +70,9 @@ export const CHAT_MODELS: readonly ChatModelOption[] = [
 export function chatModelOption(key: string | null | undefined): ChatModelOption | null {
   return CHAT_MODELS.find((row) => row.key === (key ?? DEFAULT_CHAT_MODEL)) ?? null;
 }
+
+/** Whether a picture or a PDF may go to this model. What one can cost is only published for Claude's (lib/aiBudget/tariffs.ts). */
+export const readsFiles = (key: string | null | undefined): boolean => chatModelOption(key)?.maker === "anthropic";
 
 /** The catalog entry behind a model ID that answered, for pricing usage. Covers the outage stand-in too. */
 export function chatEntryFor(provider: string, model: string): ModelEntry | null {

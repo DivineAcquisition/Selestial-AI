@@ -24,17 +24,24 @@ export async function workspacesOf(ctx: QueryCtx | MutationCtx, rootId: Id<"comp
   return [rootId, ...others.map((row) => row._id).filter((id) => id !== rootId)];
 }
 
+/** Named as providers in the usage record, and billed by nobody: Selestial's own video renderer, and prepared answers. */
+const FREE: ReadonlySet<string> = new Set(["worker", "mock"]);
+/** Rows of one record read in one go. More than this and the record is counted a page at a time instead. */
+const AT_ONCE = 200;
+type Read = { cursor: string | null } | "at_once";
 type Page = { rows: { agent: string; provider: string; at: number; micros: number | null }[]; cursor: string | null };
 
-async function page(ctx: MutationCtx, source: (typeof SOURCES)[number], companyId: Id<"companies">, from: number, until: number, cursor: string | null): Promise<Page> {
-  const options = { cursor, numItems: PAGE };
+async function page(ctx: MutationCtx, source: (typeof SOURCES)[number], companyId: Id<"companies">, from: number, until: number, how: Read): Promise<Page | null> {
+  // A mutation may page through one record only, so a small month is read with plain limits instead.
+  const get = async <Row,>(query: { take: (n: number) => Promise<Row[]>; paginate: (options: { cursor: string | null; numItems: number }) => Promise<{ page: Row[]; isDone: boolean; continueCursor: string }> }) => {
+    if (how !== "at_once") return query.paginate({ cursor: how.cursor, numItems: PAGE });
+    const rows = await query.take(AT_ONCE + 1);
+    return { page: rows, isDone: rows.length <= AT_ONCE, continueCursor: "" };
+  };
   if (source === "aiUsage") {
-    const read = await ctx.db
-      .query("aiUsage")
-      .withIndex("by_company_at", (q) => q.eq("companyId", companyId).gte("at", from).lt("at", until))
-      .paginate(options);
+    const read = await get(ctx.db.query("aiUsage").withIndex("by_company_at", (q) => q.eq("companyId", companyId).gte("at", from).lt("at", until)));
     return {
-      rows: read.page.map((row) => ({ agent: agentOfUsage(row), provider: row.provider, at: row.at, micros: row.reconciledMicros ?? row.estimatedMicros ?? (row.outcome === "error" ? 0 : null) })),
+      rows: read.page.map((row) => ({ agent: agentOfUsage(row), provider: row.provider, at: row.at, micros: row.reconciledMicros ?? row.estimatedMicros ?? (row.outcome === "error" || FREE.has(row.provider) ? 0 : null) })),
       cursor: read.isDone ? null : read.continueCursor,
     };
   }
@@ -46,19 +53,52 @@ async function page(ctx: MutationCtx, source: (typeof SOURCES)[number], companyI
     return { rows: rows.map((row) => ({ agent: "support", provider: "anthropic", at: Math.max(from, Date.parse(`${row.day}T00:00:00Z`)), micros: row.micros })), cursor: null };
   }
   if (source === "publicResearchRuns") {
-    const read = await ctx.db
-      .query("publicResearchRuns")
-      .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gte("createdAt", from).lt("createdAt", until))
-      .paginate(options);
+    const read = await get(ctx.db.query("publicResearchRuns").withIndex("by_company_created", (q) => q.eq("companyId", companyId).gte("createdAt", from).lt("createdAt", until)));
     // A look that failed after it was sent may still have been billed, and says no cost.
-    return { rows: read.page.filter((row) => row.attempts > 0).map((row) => ({ agent: row.agent, provider: "xai", at: row.createdAt, micros: row.providerCostMicros ?? null })), cursor: read.isDone ? null : read.continueCursor };
+    return { rows: read.page.filter((row) => row.attempts > 0 && !row.underCeiling).map((row) => ({ agent: row.agent, provider: "xai", at: row.createdAt, micros: row.providerCostMicros ?? null })), cursor: read.isDone ? null : read.continueCursor };
   }
-  const read = await ctx.db
-    .query("mediaJobs")
-    .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gte("createdAt", from).lt("createdAt", until))
-    .paginate(options);
-  // Finished ones are in aiUsage. One still running, or whose outcome is uncertain, may bill an amount nobody has written down.
-  return { rows: read.page.filter((row) => row.provider !== "worker" && (row.state === "running" || row.state === "cancel_requested")).map((row) => ({ agent: "studio", provider: row.provider, at: row.createdAt, micros: row.ceilingMicros ?? null })), cursor: read.isDone ? null : read.continueCursor };
+  const read = await get(ctx.db.query("mediaJobs").withIndex("by_company_created", (q) => q.eq("companyId", companyId).gte("createdAt", from).lt("createdAt", until)));
+  // One first taken up under the ceiling asks for its own room, so it isn't earlier work: counting it would hold the very
+  // month it is asking for. Finished ones are in aiUsage. One still running, or whose outcome is uncertain, may bill an amount nobody has written down.
+  return { rows: read.page.filter((row) => row.provider !== "worker" && !row.underCeiling && (row.state === "running" || row.state === "cancel_requested")).map((row) => ({ agent: "studio", provider: row.provider, at: row.createdAt, micros: row.ceilingMicros ?? null })), cursor: read.isDone ? null : read.continueCursor };
+}
+
+/** A month with these earlier calls in it, and how many of them nobody knows the cost of. */
+function added(period: Doc<"aiBudgetPeriods">, rows: Page["rows"]) {
+  const next = { byAgent: { ...period.byAgent }, byProvider: { ...period.byProvider }, byDay: { ...period.byDay } };
+  let total = 0;
+  let unknown = 0;
+  for (const row of rows) {
+    if (row.micros === null) {
+      unknown += 1;
+      continue;
+    }
+    const micros = Math.max(0, Math.ceil(row.micros));
+    if (micros === 0) continue;
+    total += micros;
+    for (const [map, key] of [[next.byAgent, row.agent], [next.byProvider, row.provider], [next.byDay, dayOf(row.at)]] as const) map[key] = (map[key] ?? 0) + micros;
+  }
+  return { next, total, unknown };
+}
+
+/** Counts a whole small month in the step that opens it, so most companies never wait. Leaves a bigger one to the pages. */
+export async function countAtOnce(ctx: MutationCtx, period: Doc<"aiBudgetPeriods">, now: number): Promise<Doc<"aiBudgetPeriods">> {
+  if (!period.counting || !period.companyId) return period;
+  const { from } = monthBounds(period.month);
+  const companies = await workspacesOf(ctx, period.companyId);
+  if (companies.length > 5) return period;
+  const rows: Page["rows"] = [];
+  for (const companyId of companies) {
+    for (const source of SOURCES) {
+      const read = await page(ctx, source, companyId, from, period.counting.until, "at_once");
+      if (!read || read.cursor !== null) return period;
+      rows.push(...read.rows);
+    }
+  }
+  const { next, total, unknown } = added(period, rows);
+  await ctx.db.patch(period._id, { ...next, settledMicros: period.settledMicros + total, broughtMicros: period.broughtMicros + total, counting: { ...period.counting, unknown } });
+  await finish(ctx, (await ctx.db.get(period._id))!, now);
+  return (await ctx.db.get(period._id))!;
 }
 
 /** Adds up one page. Returns whether the month is still being counted. */
@@ -71,20 +111,8 @@ export async function countBefore(ctx: MutationCtx, periodId: Id<"aiBudgetPeriod
   const companyId = companies[Math.floor(at / SOURCES.length)];
   if (companyId === undefined) return finish(ctx, period, now);
 
-  const read = await page(ctx, SOURCES[at % SOURCES.length]!, companyId, from, period.counting.until, period.counting.cursor);
-  const next: Partial<Doc<"aiBudgetPeriods">> = { byAgent: { ...period.byAgent }, byProvider: { ...period.byProvider }, byDay: { ...period.byDay } };
-  let total = 0;
-  let unknown = 0;
-  for (const row of read.rows) {
-    if (row.micros === null) {
-      unknown += 1;
-      continue;
-    }
-    const micros = Math.max(0, Math.ceil(row.micros));
-    if (micros === 0) continue;
-    total += micros;
-    for (const [map, key] of [[next.byAgent!, row.agent], [next.byProvider!, row.provider], [next.byDay!, dayOf(row.at)]] as const) map[key] = (map[key] ?? 0) + micros;
-  }
+  const read = (await page(ctx, SOURCES[at % SOURCES.length]!, companyId, from, period.counting.until, { cursor: period.counting.cursor }))!;
+  const { next, total, unknown } = added(period, read.rows);
   const counting = { ...period.counting, source: read.cursor === null ? at + 1 : at, cursor: read.cursor, unknown: period.counting.unknown + unknown };
   await ctx.db.patch(period._id, { ...next, settledMicros: period.settledMicros + total, broughtMicros: period.broughtMicros + total, counting, updatedAt: now });
   return "counting";

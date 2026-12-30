@@ -801,6 +801,7 @@ export const COMPANY_TOMBSTONE_KEEPS: Readonly<Record<string, string>> = {
   excludeFromCounts: "Keeps a test or demo company out of public counts. Not personal.",
   servicesMigratedAt: "Marks the one-time services migration done, so it never runs on the tombstone.",
   createdAt: "Required. When the company was created. Not personal.",
+  budgetRootId: "Which company's monthly AI limit this one counted towards, so deleting a workspace never gives a business a second one. An id only.",
 };
 
 // ── Scrubbing a row against its validator ─────────────────────────────────────────────────────────

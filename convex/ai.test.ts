@@ -221,12 +221,12 @@ describe("the AI layer", () => {
       expect((await as.query(api.ai.overview, { companyId })).features.otherChatModels).toBe(false);
     });
 
-    it("sends uploaded PDFs and images to every model, using OpenRouter's own text reader only where a model has no PDF input", async () => {
+    it("answers a message with a PDF or a picture with Claude when the chosen model's cost for files isn't known, and says so", async () => {
       const { t, as, companyId } = await setup();
       delete process.env.CHAT_MODEL;
       process.env.OPENROUTER_API_KEY = "test";
       process.env.ANTHROPIC_API_KEY = "test";
-      respond = (call) => (call.url === "https://openrouter.ai/api/v1/chat/completions" ? json(200, { choices: [{ finish_reason: "stop", message: { content: "I read it." } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) : new Response("{}", { status: 404 }));
+      respond = (call) => (call.url.includes("api.anthropic.com") && call.url.endsWith("/count_tokens") ? json(200, { input_tokens: 900 }) : new Response("{}", { status: 404 }));
       const member = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!);
       const upload = async (bytes: BlobPart, type: string) =>
         t.run(async (ctx) => {
@@ -239,21 +239,20 @@ describe("the AI layer", () => {
         calls = [];
         const pdf = await upload("%PDF-1.4 terms", "application/pdf");
         const photo = await upload(png, "image/png");
-        await as.mutation(api.chat.send, { companyId, text: "What do these say?", clientKey: key(), model, attachments: [{ storageId: pdf, name: "terms.pdf" }, { storageId: photo, name: "kitchen.png" }] });
-        await settle(t);
-        return JSON.parse(calls[0].body);
+        const sent = await as.mutation(api.chat.send, { companyId, text: "What do these say?", clientKey: key(), model, attachments: [{ storageId: pdf, name: "terms.pdf" }, { storageId: photo, name: "kitchen.png" }] });
+        await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(100));
+        const { conversationId } = sent;
+        return { messages: calls.filter((call) => /\/v1\/messages(\?|$)/.test(call.url)).map((call) => JSON.parse(call.body)), others: calls.filter((call) => call.url.includes("openrouter.ai")).map((call) => JSON.parse(call.body)), view: await as.query(api.chat.thread, { companyId, conversationId }) };
       };
-      // GPT reads the PDF natively: the file goes as a file, with no parser asked for.
-      const gpt = await sentTo("gpt-6.1-sol");
-      const gptParts = gpt.messages.find((row: { role: string; content: unknown }) => row.role === "user" && Array.isArray(row.content)).content;
-      expect(gptParts.map((part: { type: string }) => part.type)).toEqual(["file", "image_url", "text"]);
-      expect(gptParts[0].file).toMatchObject({ filename: "terms.pdf", file_data: expect.stringMatching(/^data:application\/pdf;base64,/) });
-      expect(gptParts[1].image_url.url).toMatch(/^data:image\/png;base64,/);
-      expect(gpt.plugins).toBeUndefined();
-      // DeepSeek has no PDF input: OpenRouter's own text reader is named, never an outside OCR service.
-      const deepseek = await sentTo("deepseek-v4.1-flash");
-      expect(deepseek.plugins).toEqual([{ id: "file-parser", pdf: { engine: "pdf-text" } }]);
-      expect(JSON.stringify(deepseek.messages)).toContain("data:image/png;base64,");
+      for (const model of ["gpt-6.1-sol", "deepseek-v4.1-flash"]) {
+        const { messages, others, view } = await sentTo(model);
+        expect(messages[0].model).toBe("claude-sonnet-5-5");
+        const parts = messages[0].messages.find((row: { role: string; content: unknown }) => row.role === "user" && Array.isArray(row.content)).content;
+        expect(parts.map((part: { type: string }) => part.type)).toEqual(["document", "image", "text"]);
+        // The chosen model's maker never gets the file.
+        expect(others.every((body: { model: string }) => body.model.startsWith("anthropic/"))).toBe(true);
+        expect(JSON.stringify(view.messages.at(-1))).toContain("Claude Sonnet 5.5 answered this, because the model you chose can't open files here.");
+      }
 
       // An unsupported file type is still refused with a reason.
       const zip = await upload("PK", "application/zip");

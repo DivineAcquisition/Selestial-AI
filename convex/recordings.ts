@@ -7,6 +7,8 @@ import { v } from "convex/values";
 import { ALL_FORMATS, Input, UrlSource } from "mediabunny";
 
 import { internalAction } from "./_generated/server";
+// The backend's one network rule, which every function file loads.
+import "./lib/presenter/identity";
 
 /** Seconds, or null when the file can't be read as sound or its length can't be told. */
 export const measure = internalAction({

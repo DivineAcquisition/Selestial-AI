@@ -58,7 +58,7 @@ export const claim = internalMutation({
       return null;
     }
     if (job.state !== "queued") return null;
-    await ctx.db.patch(job._id, { state: "running", attempts: job.attempts + 1, heartbeatAt: Date.now() });
+    await ctx.db.patch(job._id, { state: "running", underCeiling: job.attempts === 0 || job.underCeiling, attempts: job.attempts + 1, heartbeatAt: Date.now() });
     const company = await ctx.db.get(job.companyId);
     const sources = [];
     for (const sourceId of job.sources) {

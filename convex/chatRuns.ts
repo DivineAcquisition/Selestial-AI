@@ -18,7 +18,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { settingFor } from "./lib/ai/media";
 import { readStoredFile } from "./lib/files/read";
-import { chatEntryFor, chatModelOption, chatModelState, DEFAULT_CHAT_MODEL } from "./lib/ai/chatModels";
+import { chatEntryFor, chatModelOption, chatModelState, DEFAULT_CHAT_MODEL, readsFiles } from "./lib/ai/chatModels";
 import { REGISTRY, type Override } from "./lib/ai/registry";
 import { bytesToBase64 } from "./lib/ai/http";
 import { recordUsage } from "./lib/ai/usage";
@@ -453,7 +453,8 @@ export const execute = internalAction({
     const loaded: Loaded | null = await ctx.runQuery(internal.chatRuns.load, { runId: args.runId });
     if (!loaded) return finish("failed", "This chat or your membership is no longer available, so nothing was answered.");
     if (loaded.modelUnavailable) return finish("failed", loaded.modelUnavailable);
-    const choice = chatModel(loaded.chatSetting, loaded.modelKey, paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "chat", what: "chat.answer", leaseMs: 6 * 60_000 }));
+    const spend = paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "chat", what: "chat.answer", leaseMs: 6 * 60_000 });
+    const choice = chatModel(loaded.chatSetting, loaded.modelKey, spend);
     if (!choice.model) return finish("failed", choice.why);
     // Credits are held before the model is called. Without a verified hold, nothing is answered.
     if (!started.executionId) return finish("failed", "This answer has no credit hold, so it was not started. Nothing was charged.");
@@ -490,6 +491,16 @@ export const execute = internalAction({
           return { storageId: file.storageId, state: read.text === null ? ("unreadable" as const) : ("read" as const), note: read.note };
         }),
       });
+    }
+
+    // What a picture or a PDF costs is only known for Claude's models, so no other is sent one (lib/aiBudget/tariffs.ts).
+    // Claude reads it instead, and the person is told, rather than their question being refused.
+    if (current?.attachments.some((file) => files.get(file.storageId)?.binary) && !readsFiles(loaded.modelKey)) {
+      const reader = chatModel(loaded.chatSetting, DEFAULT_CHAT_MODEL, spend);
+      if (!reader.model) return finish("failed", reader.why);
+      model = reader.model;
+      label = reader.label;
+      await ctx.runMutation(internal.chatRuns.addNotice, { runId: args.runId, text: `${chatModelOption(DEFAULT_CHAT_MODEL)!.label} answered this, because the model you chose can't open files here.` });
     }
 
     const messages: ModelMessage[] = loaded.history.map((message) => {

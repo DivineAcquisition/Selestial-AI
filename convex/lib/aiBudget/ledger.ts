@@ -11,6 +11,9 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { countAtOnce } from "./backfill";
+import { accountFor, billingState } from "../billing/access";
+import { isComplimentaryAutumnPlan, isFreeAutumnPlan } from "../billing/catalog";
 import type { Used } from "./settle";
 import type { AttemptState, IncidentKind } from "./schema";
 import { admit, dayOf, deniedWords, effectiveLimit, exposureOf, forecastExhaustion, LEAST_USEFUL_MICROS, liableMonths, monthBounds, monthOf, discretionaryAllowance, PLATFORM_LIMITS_MICROS, resumesOn, rollingSettled, stageOf, type DenyReason, type PlatformWork, type RoomState, type WorkClass } from "./policy";
@@ -65,7 +68,24 @@ export async function limitFor(ctx: QueryCtx | MutationCtx, owner: Owner): Promi
   if (owner.owner.startsWith("platform:")) return { micros: effectiveLimit([PLATFORM_LIMITS_MICROS[owner.owner.slice(9) as PlatformWork] ?? 0]), rolling: false };
   const own = await limitRow(ctx, owner.owner);
   const plan = owner.plan ? await limitRow(ctx, `plan:${owner.plan}`) : null;
-  return { micros: effectiveLimit([own?.limitMicros, plan?.limitMicros]), rolling: own?.rolling === true || plan?.rolling === true };
+  const offer = owner.companyId ? await offerLimit(ctx, owner.companyId) : null;
+  return { micros: effectiveLimit([own?.limitMicros, plan?.limitMicros, offer?.limitMicros]), rolling: own?.rolling === true || plan?.rolling === true || offer?.rolling === true };
+}
+
+export const OFFER_SCOPES = ["offer:trial", "offer:free", "offer:partner"] as const;
+/**
+ * The limit for months that bring in nothing: a trial, Recruiter Free, Founding Partner. When the company starts to pay, only
+ * the limit changes. What it has used stays counted, so a trial never hands over a fresh month.
+ */
+async function offerLimit(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Doc<"aiBudgetLimits"> | null> {
+  const [trial, free, partner] = await Promise.all(OFFER_SCOPES.map((scope) => limitRow(ctx, scope)));
+  if (!trial && !free && !partner) return null;
+  const billing = billingState();
+  const account = billing.connected ? await accountFor(ctx, companyId, billing.env) : null;
+  if (!account) return null;
+  if ((account.subscription.trialEndsAt ?? 0) > Date.now()) return trial ?? null;
+  if (isFreeAutumnPlan(account.autumnPlanId)) return free ?? null;
+  return isComplimentaryAutumnPlan(account.autumnPlanId) ? (partner ?? null) : null;
 }
 
 /** The stop in force for this call, if there is one. */
@@ -122,7 +142,8 @@ async function openPeriod(ctx: MutationCtx, owner: Owner, month: string, now: nu
     openedAt: now,
     updatedAt: now,
   });
-  return (await ctx.db.get(id))!;
+  const period = (await ctx.db.get(id))!;
+  return before ? countAtOnce(ctx, period, now) : period;
 }
 
 // ── Incidents ───────────────────────────────────────────────────────────────────────────────────
@@ -419,9 +440,27 @@ export async function roomFor(ctx: QueryCtx | MutationCtx, companyId: Id<"compan
   return { state: "low", words: `This company has used most of its AI work for the month. When it runs out, new AI work waits until ${day}. More credits don't change this limit.`, resumesOn: day };
 }
 
-/** Why a credit pack isn't sold now, or null when it may be. Credits that can't be spent this month aren't sold, by hand or by themselves. */
-export async function packsHeld(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number): Promise<string | null> {
+/**
+ * What one credit's work costs at the least, on an ordinary mix with every efficiency change on (lib/economics). SIMULATED.
+ * Used only to refuse a pack that plainly couldn't be spent, so it leans low.
+ */
+export const CREDIT_COSTS_AT_LEAST_MICROS = 10_000;
+
+/**
+ * Why a credit pack isn't sold now, or null when it may be. Credits that can't be spent this month aren't sold, by hand or
+ * by themselves: not when the month is used or nearly, and not when the credits a company already holds and this pack
+ * together need more room than is left.
+ */
+export async function packsHeld(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number, credits = 0): Promise<string | null> {
   const room = await roomFor(ctx, companyId, now);
-  if (room.state === "open") return null;
+  if (room.state === "open") {
+    if (credits <= 0) return null;
+    const owner = await ownerOf(ctx, { companyId });
+    if (!owner) return null;
+    const period = await periodOf(ctx, owner.owner, monthOf(now));
+    const left = (await limitFor(ctx, owner)).micros - (period ? exposureOf(period) : 0);
+    if (credits * CREDIT_COSTS_AT_LEAST_MICROS <= left) return null;
+    return `This company can't use ${credits.toLocaleString("en-US")} more credits before ${room.resumesOn}, because a month includes a set amount of AI work. Choose a smaller amount, or buy this one then. Nothing was charged.`;
+  }
   return `Extra credits couldn't be used right now, so they aren't for sale until ${room.resumesOn}. ${room.state === "low" ? "This company has used most of its AI work for the month." : room.state === "used" ? "This company has used its AI work for the month." : "AI work is paused while Selestial checks something."} Nothing was charged, and credits you already have are kept.`;
 }

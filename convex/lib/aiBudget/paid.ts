@@ -86,6 +86,14 @@ export type PaidWork = {
 };
 
 type Runner = Pick<ActionCtx, "runMutation">;
+/**
+ * Opens a company's month and counts what came before the ceiling, for the one adapter that sets its room aside inside its
+ * own mutation (convex/higgsfieldJobs.ts). `paidAi` does this by itself.
+ */
+export async function openMonth(ctx: Runner, payer: { companyId: Id<"companies"> }): Promise<void> {
+  let state: string = await ctx.runMutation(internal.aiBudget.openMonth, payer);
+  while (state === "counting") state = await ctx.runMutation(internal.aiBudget.countStep, { payer });
+}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function urlOf(input: Parameters<typeof fetch>[0]): string {

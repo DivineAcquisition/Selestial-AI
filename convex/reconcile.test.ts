@@ -243,6 +243,9 @@ describe("Every company function is bound to the support session", () => {
     outsideWorkspace.add("./agentCollabWork.ts:staffStatus");
     // Staff console: switching Selestial Workflows on or off for one company (convex/workflows.ts). Staff admin only, audited.
     outsideWorkspace.add("./workflows.ts:setEnabled");
+    // Staff console: one company's month against the AI ceiling, and which company's room a workspace uses (convex/aiBudget.ts). Staff admins only.
+    outsideWorkspace.add("./aiBudget.ts:company");
+    outsideWorkspace.add("./aiBudget.ts:shareBudget");
     // Staff console: outside assistants (MCP) for one company, the release switch (admin only, with a reason, audited) and counts (convex/mcpStaff.ts).
     outsideWorkspace.add("./mcpStaff.ts:status");
     outsideWorkspace.add("./mcpStaff.ts:setOpen");

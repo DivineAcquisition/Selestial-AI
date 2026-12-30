@@ -52,7 +52,7 @@ export const mark = internalMutation({
     const run = await ctx.db.get(args.researchId);
     if (!run) return;
     const ended = args.state !== "running";
-    await ctx.db.patch(run._id, { state: args.state, ...(args.why ? { why: args.why.slice(0, 400) } : {}), attempts: run.attempts + (args.state === "running" ? 1 : 0), ...(ended ? { finishedAt: Date.now() } : {}) });
+    await ctx.db.patch(run._id, { state: args.state, ...(args.why ? { why: args.why.slice(0, 400) } : {}), attempts: run.attempts + (args.state === "running" ? 1 : 0), ...(args.state === "running" && run.attempts === 0 ? { underCeiling: true } : {}), ...(ended ? { finishedAt: Date.now() } : {}) });
     if (ended && run.receiptId) await settleCharge(ctx, run.receiptId, { done: false, note: args.why });
     else if (ended && run.executionId) await finishExecution(ctx, run.executionId, { ended: "failed" });
     if (ended && run.watch) await lookFailed(ctx, run);
