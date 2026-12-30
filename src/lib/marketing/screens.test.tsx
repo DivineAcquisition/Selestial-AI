@@ -87,11 +87,11 @@ describe("the screens continue the homepage's one job", () => {
     expect(`${COVER_TEXTS.offerText} {link}`).toBe(sms);
   });
 
-  it("the owner's note is the email an agent on Act and notify me sends", () => {
-    expect(EVENT_INFO.agent_acted.when).toContain("Act and notify me");
+  it("the owner's note is what Activity shows, because an agent on Act and notify me emails one recap a day", () => {
+    expect(EVENT_INFO.agent_acted.when).toMatch(/Act and notify me[\s\S]*One recap a day/);
     expect(LEVEL_WORDS.execute_and_report.label).toBe("Act and notify me");
     expect(COVER_TEXTS.ownerBody).toContain("Act and notify me");
-    expect(COVER_TEXTS.ownerChannel).toBe("Email");
+    expect(COVER_TEXTS.ownerChannel).toBe("Activity");
   });
 
   it("Erin's quote is the walkthrough's: $185, Friday at 9 AM or 1 PM", () => {

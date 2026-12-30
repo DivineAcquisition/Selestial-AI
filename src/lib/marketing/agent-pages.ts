@@ -7,7 +7,6 @@
  */
 import type { MockKind, SceneSpec } from "@/components/agents/scene";
 import { COMING_SOON } from "@/lib/app/coming-soon";
-import { planLine, type AgentId } from "@/lib/marketing/catalog";
 
 export const AGENT_PAGE_IDS = ["sales", "recruiter", "dispatch", "retention", "marketing", "prospector", "quality", "customer-care"] as const;
 export type AgentPageId = (typeof AGENT_PAGE_IDS)[number];
@@ -17,25 +16,33 @@ export type AgentPage = {
   name: string;
   department: "Growth" | "Operations" | "Team";
   status: "live" | "coming_soon";
-  /** Short line for cards and the page title. */
+  /** Short line for cards, and under the name on a page without a heading of its own. */
   headline: string;
   pitch: string;
+  /**
+   * The page's own main heading and introduction, for a page people reach by asking a question its short name doesn't
+   * answer. The name stays what it is in navigation, cards, breadcrumbs and labels.
+   */
+  heading?: string;
+  intro?: string;
+  /** Search result words: a title before the site's " · Selestial", and a description short enough to be shown whole. */
+  search: { title?: string; description: string };
   scene: SceneSpec;
   capabilities: { title: string; detail: string; mock: MockKind }[];
   /** What it always brings back to a person instead of deciding itself. */
   bringsToYou: string[];
   /** Agents it hands work to or takes work from. */
   handoffs: { agent: AgentPageId; what: string }[];
-  plan: string;
 };
 
-const LIVE: Omit<AgentPage, "plan">[] = [
+const LIVE: AgentPage[] = [
   {
     id: "sales",
     name: "Sales",
     department: "Growth",
     status: "live",
     headline: "Keep the next booking moving.",
+    search: { description: "Answers new cleaning inquiries by text and email, quotes from your own prices, follows up and books the job around the team you have." },
     pitch: "Answers new inquiries by text and email, asks only what your price needs, quotes from your own services, follows up until there's an answer, and books the time the customer chooses around your capacity.",
     scene: {
       trigger: { title: "Text from a new customer", detail: "“How much for a 3 bed, 2 bath clean? We're in 78701.”" },
@@ -64,6 +71,12 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Team",
     status: "live",
     headline: "Build the team your schedule needs.",
+    heading: "Screen cleaner applicants and schedule interviews",
+    intro: "Selestial reviews applications against your requirements, follows up for missing details and schedules interviews using your availability. You approve offers and decide when a cleaner is ready for work.",
+    search: {
+      title: "Cleaner hiring and onboarding software",
+      description: "Screen cleaner applications against your requirements, follow up on missing answers, schedule interviews and track onboarding. You approve the offers.",
+    },
     pitch: "Works your hiring inbox: reads applications against your requirements, invites good fits to finish applying, schedules interviews from your open times, prepares offers for your approval, and sees each new cleaner through onboarding until you approve them as ready.",
     scene: {
       trigger: { title: "New application in your hiring inbox", detail: "Maria · 3 years residential experience" },
@@ -76,8 +89,8 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     },
     capabilities: [
       { title: "A hiring inbox that sorts itself", detail: "Applications from email and your apply page land in one place, read and filed.", mock: "list" },
-      { title: "Screening against your requirements", detail: "Experience, availability, area and documents, checked the same way for everyone.", mock: "checklist" },
-      { title: "Interviews scheduled for you", detail: "Applicants pick from your open times; reminders go out so fewer people miss them.", mock: "week" },
+      { title: "Screening against your requirements", detail: "Experience, days, hours, area and your own questions, checked the same way for everyone.", mock: "checklist" },
+      { title: "Interviews scheduled for you", detail: "You choose who to meet. They pick from your open times and get a reminder the day before.", mock: "week" },
       { title: "Offers and agreements", detail: "Prepared from your terms, sent only once you approve, and tracked to signature.", mock: "progress" },
       { title: "Onboarding to ready", detail: "Your onboarding checklist for each new cleaner, what's received and what's approved, and a readiness summary for you to approve.", mock: "checklist" },
     ],
@@ -90,23 +103,29 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Operations",
     status: "live",
     headline: "Give every job a clear plan.",
-    pitch: "Matches booked work with the cleaners who can do it, texts offers they accept from their phone, finds a replacement when someone drops, and follows each visit live until it's done.",
+    pitch: "Matches booked work with the cleaners who can do it, texts offers they accept from their phone, looks for a replacement when someone drops, and follows each visit live until it's done.",
+    heading: "Find a replacement when a cleaner calls out",
+    intro: "When a cleaner drops a visit, Selestial checks who is available and qualified, then texts them a job offer once you approve it. They accept from their phone. You see who accepted and which visits still need coverage.",
+    search: {
+      title: "Cleaner call-out coverage and dispatch software",
+      description: "A cleaner calls out. Dispatch finds who is free and qualified and texts them the job. If someone accepts, it’s covered. If nobody does, it comes back to you.",
+    },
     scene: {
       trigger: { title: "Tomorrow's 9am has no cleaner", detail: "14 Oak Ave · 3 hours · recurring" },
       work: ["Ranks available cleaners by your rules", "Texts the best match an offer with a link", "Moves to the next if there's no answer in time"],
       outcomes: [
-        { title: "Rosa accepted from her phone", detail: "One tap on the link" },
+        { title: "Rosa accepted by phone", detail: "From the link in the text" },
         { title: "Visit covered", detail: "The schedule updates itself" },
         { title: "Followed live tomorrow", detail: "Check-in, photos, done" },
       ],
     },
     capabilities: [
-      { title: "Offers in the right order", detail: "Distance, skills, hours and your preferences decide who is asked first.", mock: "rank" },
+      { title: "Offers in the right order", detail: "Only cleaners who are free, qualified and cover the area. The customer's usual cleaner comes first, or set your own order.", mock: "rank" },
       { title: "Accepted from a text", detail: "Cleaners accept, decline or report a delay from a link. No app to install.", mock: "chat" },
-      { title: "Coverage you can trust", detail: "Gaps are found early and filled before they become a customer's problem.", mock: "calendar" },
+      { title: "Gaps you can see", detail: "A visit without a cleaner stays in view until someone accepts it or you decide what to do.", mock: "calendar" },
       { title: "Live jobs", detail: "See who is on the way, on site and finished, with exceptions raised to you.", mock: "progress" },
     ],
-    bringsToYou: ["Pay above the limits you set", "A gap it can't fill in time", "Anything that changes what a customer was promised"],
+    bringsToYou: ["Offers to cleaners, until you let them go out on their own", "A visit nobody can or will take", "Moving a cleaner who already confirmed"],
     handoffs: [
       { agent: "sales", what: "Takes confirmed bookings from Sales" },
       { agent: "retention", what: "Correction visits Retention arranges" },
@@ -118,6 +137,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Growth",
     status: "live",
     headline: "Give customers a reason to stay.",
+    search: { description: "Follows each customer concern to an outcome they confirm, keeps recurring plans running, and reconnects with customers who’ve gone quiet." },
     pitch: "Notices when a customer relationship needs attention, follows a concern through to an outcome the customer confirms, keeps recurring plans running, and reconnects with customers who've gone quiet.",
     scene: {
       trigger: { title: "Customer reply after a clean", detail: "“The shower wasn't cleaned.”" },
@@ -146,6 +166,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Operations",
     status: "live",
     headline: "Make your service promise measurable.",
+    search: { description: "Reviews each finished clean against the standard you set, asks the cleaner once for anything missing, and checks corrections afterwards." },
     pitch: "Reviews every finished visit against the standard you set, asks the crew for anything missing, investigates concerns from the evidence, scopes corrections and checks the work afterwards, and proposes changes that stop the same problem coming back.",
     scene: {
       trigger: { title: "Visit reported done at 12 Elm St", detail: "Checklist complete · 1 of 2 after photos" },
@@ -174,6 +195,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Operations",
     status: "live",
     headline: "A reply sent is not a request resolved.",
+    search: { description: "Answers clients’ texts and emails from their real visits, plans and invoices, and sees each change through with the agent that owns it." },
     pitch: "Reads each client's text or email against their real visits, plans and invoices, asks only what is missing, has the work done by the agent that owns it, and keeps the client informed until it is actually done.",
     scene: {
       trigger: { title: "Text from Dana", detail: "“Can we move Friday to Monday?”" },
@@ -204,6 +226,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Growth",
     status: "live",
     headline: "Campaigns you launch yourself, built from your own records.",
+    search: { description: "Plans campaigns from your open days, services and reviews, writes the ads and offer, and hands you a package to launch on Meta or Google." },
     pitch: "Plans campaigns from your open capacity, services, service area and reviews, writes the ads and the offer inside the limits you set, and hands you a launch package for Meta or Google. You approve everything. Nothing is published or spent unless you allow it, and ads spend only inside an ad-spend authorization you give.",
     scene: {
       trigger: { title: "Room on next week's schedule", detail: "Several days with a crew free" },
@@ -234,6 +257,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Growth",
     status: "live",
     headline: "Commercial conversations for the capacity you have.",
+    search: { description: "Finds businesses in your service area that fit the work you can take on, learns who buys their cleaning, and prepares a first email from your mailbox." },
     pitch: "Turns the cleaning capacity you have into qualified commercial conversations. It finds suitable businesses inside your service area, works out who buys cleaning there and writes to them from your own mailbox, within the targets, limits and permission you confirm. Interested replies go to Sales with the whole conversation. Verified-address lookups and sending switch on as Selestial's provider approvals complete; until then it checks fit and reads businesses' own websites, and each account says what it is waiting for.",
     scene: {
       trigger: { title: "Room for more commercial work", detail: "Two crews free on weekday evenings" },
@@ -262,7 +286,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
 const SOON_EXTRAS: Partial<Record<AgentPageId, Pick<AgentPage, "headline" | "bringsToYou" | "handoffs">>> = {};
 
 /** Agents not released yet use the words of their in-app coming-soon page (src/lib/app/coming-soon.ts). */
-const SOON: Omit<AgentPage, "plan">[] = Object.values(COMING_SOON)
+const SOON: AgentPage[] = Object.values(COMING_SOON)
   .filter((soon): soon is NonNullable<typeof soon> => Boolean(soon) && (AGENT_PAGE_IDS as readonly string[]).includes(soon!.id))
   .map((soon) => ({
     id: soon.id as AgentPageId,
@@ -271,6 +295,7 @@ const SOON: Omit<AgentPage, "plan">[] = Object.values(COMING_SOON)
     status: "coming_soon" as const,
     headline: soon.capabilities[0].title,
     pitch: soon.pitch,
+    search: { description: soon.pitch },
     scene: soon.scene,
     capabilities: soon.capabilities.map(({ title, detail, mock }) => ({ title, detail, mock })),
     bringsToYou: ["Anything outside the permissions you set", "Every decision that costs you money"],
@@ -278,10 +303,19 @@ const SOON: Omit<AgentPage, "plan">[] = Object.values(COMING_SOON)
     ...SOON_EXTRAS[soon.id as AgentPageId],
   }));
 
-/** Whether a company gets the agent comes from the billing catalog (src/lib/marketing/catalog.ts), never from page copy. */
-export const AGENT_PAGES: Record<AgentPageId, AgentPage> = Object.fromEntries([...LIVE, ...SOON].map((page) => [page.id, { ...page, plan: planLine(page.id as AgentId) }])) as Record<AgentPageId, AgentPage>;
+/** Whether a company gets the agent is decided by the plans on sale (src/lib/marketing/catalog.ts planLine), never by page copy. */
+export const AGENT_PAGES: Record<AgentPageId, AgentPage> = Object.fromEntries([...LIVE, ...SOON].map((page) => [page.id, page])) as Record<AgentPageId, AgentPage>;
 
 export const agentPagePath = (id: AgentPageId) => `/agents/${id}`;
+
+/** The page's one main heading: its own, or the agent's name. */
+export const agentHeading = (page: AgentPage): string => page.heading ?? page.name;
+
+/** The search result title, before the site's own " · Selestial" (src/app/layout.tsx). An agent not released yet says so. */
+export function agentSearchTitle(page: AgentPage): string {
+  const soon = page.status === "coming_soon" ? " (coming soon)" : "";
+  return page.search.title ? `${page.search.title}${soon}` : `${page.name}${soon} · AI agent for cleaning companies`;
+}
 
 export function agentPage(id: string): AgentPage | null {
   return (AGENT_PAGE_IDS as readonly string[]).includes(id) ? AGENT_PAGES[id as AgentPageId] : null;

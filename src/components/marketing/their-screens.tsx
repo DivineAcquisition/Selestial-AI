@@ -28,7 +28,7 @@ import { exampleQuote } from "@/components/marketing/scenario-outputs";
 import { BrowserWindow, Phone } from "@/components/marketing/phone";
 import { Face } from "@/components/marketing/showcase";
 import { QuotePreview } from "@/components/sales/quote-preview";
-import { Check, Mail } from "@/components/icons";
+import { Check, ListChecks } from "@/components/icons";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type BookingStep, type SeenTab } from "@/lib/marketing/screens";
@@ -117,12 +117,12 @@ export function OfferScreen({ company = EXAMPLE_COMPANY }: { company?: string })
   );
 }
 
-function OwnerEmail() {
+function OwnerActivity() {
   return (
     <div className="flex h-full flex-col bg-[#F7F6FA]">
       <p className="flex items-center justify-center gap-1.5 border-b border-border bg-background px-4 pt-3 pb-2.5 text-[13px] font-semibold">
-        <Mail className="size-3.5" aria-hidden />
-        Inbox
+        <ListChecks className="size-3.5" aria-hidden />
+        {COVER_TEXTS.ownerChannel}
       </p>
       <div className="m-3 rounded-2xl bg-background p-4 shadow-sm ring-1 ring-black/5">
         <div className="flex items-center gap-2.5">
@@ -130,7 +130,7 @@ function OwnerEmail() {
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-semibold">{COVER_TEXTS.ownerFrom}</p>
             <p className="text-[11px] text-muted-foreground">
-              {COVER_TEXTS.ownerChannel} · {COVER_TEXTS.ownerWhen}
+              {COVER_TEXTS.ownerWhen}
             </p>
           </div>
         </div>
@@ -571,7 +571,7 @@ function screensFor(tab: SeenTab): Screen[] {
       return [
         { key: "text", label: "The text", caption: `The text Priya gets from ${EXAMPLE_COMPANY}, with a link to the offer.`, node: <PriyaThread />, height: 420 },
         { key: "offer", label: "The offer", caption: "The offer page: when, the place, her role and the pay. She accepts or declines with one tap.", node: <OfferScreen /> },
-        { key: "owner", label: "Your email", caption: "Your email once she accepts: the visit is covered, and which setting let Dispatch act.", node: <OwnerEmail />, height: 420 },
+        { key: "owner", label: "What you see", caption: "Your Activity once Priya accepts: the visit is covered, and which setting let Dispatch act.", node: <OwnerActivity />, height: 420 },
       ];
     case "quote":
       return [

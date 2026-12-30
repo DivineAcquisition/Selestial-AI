@@ -5,12 +5,11 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { PublicPage } from "@/components/trust/public-page";
 import { SITE_ORIGIN } from "@/lib/constants";
 import { hostMap } from "@/lib/hosts";
-import { DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
-import { FOOTER } from "@/lib/marketing/content";
+import { loadSale } from "@/lib/pricing/load";
 import { webPage } from "@/lib/seo/structured-data";
 import { loadPublicTrust } from "@/lib/trust/public";
 
-const AGENTS_DESCRIPTION = `Selestial\u2019s AI agents for cleaning companies, by department: ${DEPARTMENT_VIEWS.map((department) => `${department.name} (${department.agents.map((agent) => agent.name).join(", ")})`).join("; ")}. ${FOOTER.availability}`;
+const AGENTS_DESCRIPTION = "AI agents for cleaning companies: quotes and booking, hiring, dispatch and call-outs, customer care, quality and retention. You set what each may do.";
 
 export const metadata: Metadata = {
   title: "The agents",
@@ -21,12 +20,12 @@ export const metadata: Metadata = {
 export const revalidate = 300;
 
 export default async function AgentsPage() {
-  const trust = await loadPublicTrust();
+  const [trust, sale] = await Promise.all([loadPublicTrust(), loadSale()]);
   const origin = hostMap(process.env).public ?? SITE_ORIGIN;
   return (
-    <PublicPage trust={trust}>
+    <PublicPage trust={trust} sale={sale}>
       <JsonLd graph={[webPage(`${origin}/agents`, origin, { name: "Selestial's AI agents for cleaning companies", description: AGENTS_DESCRIPTION })]} />
-      <AgentsIndex />
+      <AgentsIndex sale={sale} />
     </PublicPage>
   );
 }

@@ -6,12 +6,14 @@ import { AgentJourney, AgentLoop, EightSignatures } from "@/components/art/marke
 import { ArrowRight, CheckCircle2, Hand, Sparkles } from "@/components/icons";
 import { AgentPreview, BigScreens } from "@/components/marketing/agent-preview";
 import { BookCallLine, EarlyAccessLink } from "@/components/marketing/chrome";
+import { AgentAnswers } from "@/components/marketing/agent-answers";
 import { Disclosure } from "@/components/marketing/disclosure";
 import { RelatedCard } from "@/components/resources/related-card";
-import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
+import { ANSWERS } from "@/lib/marketing/agent-answers";
+import { AGENT_PAGE_IDS, AGENT_PAGES, agentHeading, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
 import { PREVIEW_EXAMPLE, PREVIEWS } from "@/lib/marketing/agent-previews";
-import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
-import { AGENT_CARDS, BOOK_CALL_PATH, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
+import { availabilityOf, DEPARTMENT_VIEWS, includesLine, planLine, type Sale } from "@/lib/marketing/catalog";
+import { AGENT_CARDS, BOOK_CALL_PATH, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingHeroTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
 import { resourcesForAgent } from "@/lib/resources/content";
 import { sectionLabel } from "@/lib/ui";
@@ -19,12 +21,12 @@ import { cn } from "@/lib/utils";
 
 const shell = "mx-auto w-full max-w-6xl";
 
-/** Whether a company gets the agent today, from the billing catalog: included, early-user bonus, or not yet. */
-export function StatusPill({ id }: { id: AgentPageId }) {
-  const availability = availabilityOf(id);
+/** Whether a company gets the agent today, from the plans on sale: included, early-user bonus, or not yet. */
+export function StatusPill({ id, sale }: { id: AgentPageId; sale?: Sale }) {
+  const availability = availabilityOf(id, sale);
   if (availability.kind === "included")
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success-foreground">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/5 px-2.5 py-0.5 text-xs font-medium text-success-foreground">
         <span className="size-1.5 rounded-full bg-success" aria-hidden />
         {availability.label}
       </span>
@@ -102,9 +104,13 @@ function Planned({ agent }: { agent: AgentPage }) {
   );
 }
 
-/** One agent's public page: what it does, watching it work, what it handles, what stays with you, and who it works with. */
-export function AgentPageView({ agent }: { agent: AgentPage }) {
+/**
+ * One agent's public page: what it does, the questions it answers in full, watching it work, what it handles, what stays
+ * with you, and who it works with. `sale` is the plans on sale now (src/lib/pricing/load.ts loadSale).
+ */
+export function AgentPageView({ agent, sale }: { agent: AgentPage; sale?: Sale }) {
   const live = agent.status === "live";
+  const answers = ANSWERS[agent.id];
   const free = resourcesForAgent(agent.id);
   return (
     <>
@@ -120,12 +126,18 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
               <span className="text-strong">{agent.name}</span>
             </nav>
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <StatusPill id={agent.id} />
-              <span className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">{agent.department}</span>
+              <StatusPill id={agent.id} sale={sale} />
+              <span className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">{agent.heading ? `${agent.name} · ${agent.department}` : agent.department}</span>
             </div>
-            <h1 className={cn(marketingDisplayTitle, "mt-4")}>{agent.name}</h1>
-            <p className="mt-3 font-heading text-xl tracking-tight text-strong sm:text-2xl">{agent.headline}</p>
-            <p className={cn(marketingLead, "mt-4")}>{agent.pitch}</p>
+            {agent.heading ? (
+              <h1 className={cn(marketingHeroTitle, "mt-4 text-balance")}>{agentHeading(agent)}</h1>
+            ) : (
+              <>
+                <h1 className={cn(marketingDisplayTitle, "mt-4")}>{agentHeading(agent)}</h1>
+                <p className="mt-3 font-heading text-xl tracking-tight text-strong sm:text-2xl">{agent.headline}</p>
+              </>
+            )}
+            <p className={cn(marketingLead, "mt-4")}>{agent.intro ?? agent.pitch}</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="flex flex-col gap-1.5">
                 <EarlyAccessLink position={`agent-${agent.id}`} href={live ? undefined : BOOK_CALL_PATH}>{live ? PRIMARY_CTA.label : `Ask about ${agent.name}`}</EarlyAccessLink>
@@ -136,7 +148,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
                 <ArrowRight className="size-4" aria-hidden />
               </a>
             </div>
-            <p className="mt-4 text-sm text-muted-foreground">{agent.plan}</p>
+            <p className="mt-4 text-sm text-muted-foreground">{planLine(agent.id, sale)}</p>
           </div>
           <div className="relative lg:self-end">
             <AgentLoop agent={agent.id} />
@@ -149,6 +161,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
         </div>
       </section>
 
+      {answers ? <AgentAnswers agent={agent.id} answers={answers} sale={sale} /> : null}
       {live ? <Previews agent={agent} /> : <Planned agent={agent} />}
 
       <section className={cn(marketingPageGutter, "border-t border-border py-16 sm:py-24")}>
@@ -204,7 +217,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
             </div>
           ) : null}
           <p className={cn(sectionLabel, "mb-3")}>The rest of the team</p>
-          <AgentStrip except={agent.id} />
+          <AgentStrip except={agent.id} sale={sale} />
           <div className="mt-14 grid justify-items-center gap-4 glass-card rounded-2xl px-6 py-12 text-center">
             <h2 className={cn(marketingSectionTitle, "max-w-2xl")}>Find out what your cleaning business can delegate.</h2>
             <p className={cn(marketingLead, "mx-auto")}>Try {agent.name} and the rest of the team your plan includes with your own jobs and customers.</p>
@@ -219,7 +232,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
 }
 
 /** Every agent as a small card, linking to its page. */
-export function AgentStrip({ except }: { except?: AgentPageId }) {
+export function AgentStrip({ except, sale }: { except?: AgentPageId; sale?: Sale }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {AGENT_PAGE_IDS.filter((id) => id !== except).map((id) => {
@@ -230,7 +243,7 @@ export function AgentStrip({ except }: { except?: AgentPageId }) {
               <Portrait id={id} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-strong">{agent.name}</span>
-                <span className="block text-xs text-muted-foreground">{availabilityOf(id).label}</span>
+                <span className="block text-xs text-muted-foreground">{availabilityOf(id, sale).label}</span>
               </span>
               <ArrowRight className="size-4 shrink-0 text-[#5126c7] transition-transform group-hover:translate-x-0.5" aria-hidden />
             </Link>
@@ -242,7 +255,7 @@ export function AgentStrip({ except }: { except?: AgentPageId }) {
 }
 
 /** /agents: every agent by department, each with whether a company gets it today. */
-export function AgentsIndex() {
+export function AgentsIndex({ sale }: { sale?: Sale }) {
   return (
     <section className={cn(marketingPageGutter, "pt-10 pb-20 sm:pt-16 sm:pb-28")}>
       <div className={shell}>
@@ -250,7 +263,7 @@ export function AgentsIndex() {
           <p className={cn(sectionLabel, "mb-3")}>The agents</p>
           <h1 className={marketingHeroTitle}>Agents organized the way your business already is.</h1>
           <p className={cn(marketingLead, "mx-auto mt-4")}>Each agent owns one part of the business, works within the permissions you set, and hands work to the agent that owns the next step. Open any of them to watch it work.</p>
-          <p className="mt-3 text-sm text-muted-foreground">{FOOTER.availability}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{includesLine(sale)}</p>
         </div>
         <EightSignatures className="mt-12 mb-20" />
         {DEPARTMENT_VIEWS.map((department) => (
@@ -267,11 +280,11 @@ export function AgentsIndex() {
                     <Link href={agentPagePath(id)} className="group flex h-full flex-col glass-card rounded-2xl p-5 transition-colors hover:border-[#6838ef]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Portrait id={id} size={56} />
-                        <StatusPill id={id} />
+                        <StatusPill id={id} sale={sale} />
                       </div>
                       <p className="mt-4 font-heading text-xl tracking-tight text-strong">{agent.name}</p>
                       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{agent.headline}</p>
-                      <p className="mt-3 text-xs text-muted-foreground">{agent.plan}</p>
+                      <p className="mt-3 text-xs text-muted-foreground">{planLine(id, sale)}</p>
                       <span className="mt-auto inline-flex items-center gap-1.5 pt-5 text-sm font-medium text-[#5126c7]">
                         {agent.status === "live" ? "Watch it work" : "See what\u2019s coming"}
                         <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />

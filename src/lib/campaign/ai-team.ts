@@ -280,7 +280,7 @@ export const CONTROL = {
   /** Each is a control the product has (permissionCatalog.ts ceilings, sales discount band, messaging monthly limit, Retention's per-action and per-day limits). */
   points: [
     { title: "Your standards", body: "Prices, service areas, cleaner requirements and the rules for customer changes." },
-    { title: "Your approval rules", body: "Off, propose for approval, act and tell you, or act. No hiring offer goes out that you haven’t approved." },
+    { title: "Your approval rules", body: "Off, Ask me first, Act and notify me, or Act automatically. No hiring offer goes out that you haven’t approved." },
     { title: "Your spending limits", body: "Discount bands, a monthly messaging limit, and limits on what Retention may offer." },
     { title: "Your decisions on exceptions", body: "Anything outside your rules comes to you with the reason and what has already been done." },
   ],
@@ -326,7 +326,7 @@ export const FAQ = {
   items: [
     {
       q: "What can the agents do independently?",
-      a: "Only what you allow. Each action has its own permission: off, propose it for your approval, act and tell you, or act on its own. A new workspace starts with agents proposing, and allowing a reminder never allows a discount or a change to an assignment. Anything beyond the limits you set waits for you.",
+      a: "Only what you allow. Each action has its own permission: Off, Ask me first, Act and notify me, or Act automatically. A new workspace starts with agents asking first, and allowing a reminder never allows a discount or a change to an assignment. Anything beyond the limits you set waits for you.",
     },
     {
       q: "What information do I need to provide?",

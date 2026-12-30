@@ -339,7 +339,7 @@ const claims: TrustClaimData[] = [
   {
     key: "permissions-per-action",
     area: "permissions",
-    text: "Each agent's actions are limited to what the business owner allows, action by action: Off, Propose, Execute and report, or Execute.",
+    text: "Each agent's actions are limited to what the business owner allows, action by action: Off, Ask me first, Act and notify me, or Act automatically.",
     evidence: "convex/lib/permissionCatalog.ts (levels and ceilings), convex/authority.test.ts (granular, capped levels; silence is never approval).",
     status: "implemented_verified",
     reviewedOn: SEED_REVIEWED_ON,

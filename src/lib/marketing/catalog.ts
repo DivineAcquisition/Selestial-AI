@@ -10,7 +10,7 @@
  * what still needs verification), so availability here only ever says what the code releases and sells.
  */
 import { AGENT_PROFILES, DEPARTMENTS, type DepartmentId } from "../../../convex/lib/departments";
-import { AGENT_CATALOG, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, agentReleased, planOnSale, type AgentId, type PublicPricedPlan } from "../../../convex/lib/billing/publicCatalog";
+import { AGENT_CATALOG, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, agentReleased, type AgentId, type PublicPricedPlan } from "../../../convex/lib/billing/publicCatalog";
 import { PLAN_NAMES } from "../../../convex/lib/subscriptions/names";
 
 export type { AgentId, DepartmentId };
@@ -25,14 +25,31 @@ export type Availability =
   | { kind: "not_on_sale"; label: string }
   | { kind: "not_released"; label: string };
 
-const onSale = PLANS_ON_SALE.map((plan) => PLAN_NAMES[plan]);
-const saleName = onSale.join(" or ");
+/** A price as the site writes it. */
+function dollars(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
 
-export function availabilityOf(agent: AgentId): Availability {
+/**
+ * A plan a company can buy now, as the pricing page shows it. Which plans are on sale is a staff release setting in the
+ * backend (convex/lib/subscriptions/release.ts), not a line of code: Launch opened that way. So a page that names a plan
+ * or a price reads them from the pricing page's own view (src/lib/pricing/sale.ts) and passes them here. Without them
+ * (the backend unreachable, or a page that doesn't ask) the answer is the code default, which has no plan opened since.
+ */
+export type SalePlan = { id: PublicPricedPlan; name: string; price: string; trialDays: number | null; early: { price: string; months: number; places: number } | null };
+export type Sale = readonly SalePlan[];
+
+export const DEFAULT_SALE: Sale = PLANS_ON_SALE.map((id) => {
+  const plan = id as PublicPricedPlan;
+  const early = plan === EARLY_OFFER.plan ? { price: dollars(EARLY_OFFER.monthlyCents), months: EARLY_OFFER.months, places: EARLY_OFFER.places } : null;
+  return { id: plan, name: PLAN_NAMES[plan], price: dollars(PUBLIC_MONTHLY_CENTS[plan]), trialDays: null, early };
+});
+
+export function availabilityOf(agent: AgentId, sale: Sale = DEFAULT_SALE): Availability {
   if (!agentReleased(agent)) return { kind: "not_released", label: "Not available yet" };
-  const plans = AGENT_CATALOG[agent].plans;
-  if (plans.some(planOnSale)) return { kind: "included", plan: saleName, label: `Included in ${saleName}` };
-  if ((EARLY_BONUS_AGENTS as readonly string[]).includes(agent)) return { kind: "early_bonus", plan: saleName, label: "Early-user bonus" };
+  const plans = sale.filter((plan) => AGENT_CATALOG[agent].plans.includes(plan.id)).map((plan) => plan.name);
+  if (plans.length > 0) return { kind: "included", plan: listNames(plans), label: `Included in ${listNames(plans)}` };
+  if ((EARLY_BONUS_AGENTS as readonly string[]).includes(agent)) return { kind: "early_bonus", plan: listNames(sale.map((plan) => plan.name)), label: "Early-user bonus" };
   return { kind: "not_on_sale", label: "Not in the current plan" };
 }
 
@@ -56,8 +73,6 @@ export const ALL_AGENTS: readonly AgentId[] = DEPARTMENT_VIEWS.flatMap((departme
 /** Agents included in the plan on sale, and the bonus agents an early-user place adds. */
 export const INCLUDED_AGENTS: readonly AgentId[] = ALL_AGENTS.filter((id) => availabilityOf(id).kind === "included");
 export const BONUS_AGENTS: readonly AgentId[] = ALL_AGENTS.filter((id) => availabilityOf(id).kind === "early_bonus");
-
-const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
 /** The one plan on sale and its approved early-user price, as the pricing section writes them. */
 export const PLAN_FACTS = (() => {
@@ -84,9 +99,29 @@ export function listNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+/** "Launch includes Sales, Dispatch and Recruiter. Operate includes ...": each plan on sale with its released agents. */
+export function includesLine(sale: Sale = DEFAULT_SALE): string {
+  const agentsIn = (plan: SalePlan) => ALL_AGENTS.filter((id) => agentReleased(id) && AGENT_CATALOG[id].plans.includes(plan.id)).map(agentDisplayName);
+  return sale.map((plan) => `${plan.name} includes ${listNames(agentsIn(plan))}.`).join(" ");
+}
+
+/** "Launch is $149 a month. Operate is $349 a month; the first 25 companies pay $199 a month for their first 12 months." */
+export function pricesLine(sale: Sale = DEFAULT_SALE): string {
+  return sale.map((plan) => `${plan.name} is ${plan.price} a month${plan.early ? `; the first ${plan.early.places} companies pay ${plan.early.price} a month for their first ${plan.early.months} months` : ""}.`).join(" ");
+}
+
+/** "New companies can try Launch or Operate free for 7 days. A card is required." Null while no trial is offered. */
+export function trialLine(sale: Sale = DEFAULT_SALE): string | null {
+  const trials = sale.filter((plan) => plan.trialDays);
+  if (trials.length === 0) return null;
+  const same = trials.every((plan) => plan.trialDays === trials[0].trialDays);
+  const which = same ? `${trials.map((plan) => plan.name).join(" or ")} free for ${trials[0].trialDays} days` : listNames(trials.map((plan) => `${plan.name} free for ${plan.trialDays} days`));
+  return `New companies can try ${which}. A card is required.`;
+}
+
 /** One line on whether and how a company gets the agent today, for agent pages and cards. */
-export function planLine(agent: AgentId): string {
-  const availability = availabilityOf(agent);
+export function planLine(agent: AgentId, sale: Sale = DEFAULT_SALE): string {
+  const availability = availabilityOf(agent, sale);
   switch (availability.kind) {
     case "included":
       return `Included in ${availability.plan}.`;

@@ -377,9 +377,9 @@ export const PERMISSIONS = {
   note: "An example of the setting, not your account. Messages always follow your sending hours, and anything above your setting waits for you.",
   levels: [
     { id: "off", label: "Off", body: "Recruiter doesn’t do this. It stays a task for your team." },
-    { id: "propose", label: "Propose", body: "Recruiter prepares it and waits. Nothing happens until you approve." },
-    { id: "execute_and_report", label: "Act & report", body: "Recruiter does it within your sending hours and tells you each time." },
-    { id: "execute", label: "Act", body: "Recruiter does it within your sending hours and records it in the applicant’s history." },
+    { id: "propose", label: "Ask me first", body: "Recruiter prepares it and waits. Nothing happens until you approve." },
+    { id: "execute_and_report", label: "Act and notify me", body: "Recruiter does it within your sending hours and tells you each time." },
+    { id: "execute", label: "Act automatically", body: "Recruiter does it within your sending hours and records it in the applicant’s history." },
   ],
   actions: [
     { id: "send_invitation", label: "Email an applicant the application link", ceiling: "execute" },
