@@ -179,7 +179,10 @@ describe("Company Chat", () => {
     expect(queue[0].proposal).toMatchObject({ kind: "offer_assignment", jobId, cleanerId: rosa });
     view = await thread(as, companyId, conversationId);
     expect(steps(view)[0]).toMatchObject({ status: "proposed" });
-    expect(view.conversation.state).toBe("completed");
+    // Nobody has to say "continue": the rest of what they asked for goes on.
+    expect(view.conversation.state).toBe("working");
+    await settle(t);
+    expect((await thread(as, companyId, conversationId)).conversation.state).toBe("completed");
     // An approved action is not asked for, or carried out, again.
     expect(await refusal(as.mutation(api.chat.decideStep, { companyId, stepId: step.stepId, approve: true }))).toMatch(/already approved/);
     expect(await as.query(api.approvals.list, { companyId })).toHaveLength(1);

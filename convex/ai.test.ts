@@ -110,7 +110,7 @@ describe("the AI layer", () => {
       const view = await as.query(api.chat.thread, { companyId, conversationId: sent.conversationId });
       expect(view.run?.status).toBe("completed");
       const words = JSON.stringify(view.messages.at(-1)!.parts);
-      expect(words).toContain("a backup model (mock-fallback) continued this answer");
+      expect(words).toContain("a backup model continued this answer");
       expect(words).toContain("The task is in place.");
       // The backup saw the completed tool result, and the task exists once.
       expect(JSON.stringify(mockChat.fallbackSeen[0].messages)).toContain("Created the task");

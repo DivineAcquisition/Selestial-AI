@@ -72,7 +72,12 @@ async function callTool(s: S, who: As, tool: string, input: Record<string, unkno
   return { conversationId: sent.conversationId, step: steps.filter((row) => row.tool === tool).at(-1)! };
 }
 
-const decide = (s: S, who: As, stepId: Id<"chatActionSteps">, approve = true) => who.mutation(api.chat.decideStep, { companyId: s.companyId, stepId, approve });
+/** Decides, and lets the answer go on as it does by itself afterwards. */
+async function decide(s: S, who: As, stepId: Id<"chatActionSteps">, approve = true) {
+  const decided = await who.mutation(api.chat.decideStep, { companyId: s.companyId, stepId, approve });
+  await settle(s.t);
+  return decided;
+}
 const serviceView = (s: S, serviceId: Id<"services">) => s.as.query(api.services.service, { companyId: s.companyId, serviceId });
 const resultOf = (s: S, stepId: Id<"chatActionSteps">) => s.t.run(async (ctx) => JSON.parse((await ctx.db.get(stepId))!.result ?? "null") as Record<string, unknown> | null);
 

@@ -103,10 +103,38 @@ Until this date nothing in a conversation moved. The Owner asked for a faster, l
 Settings › Motion decides how much: Calm keeps short fades only, Reduced (or the device's own setting) keeps nothing. This is
 how the reply is shown, not how soon the model starts to answer.
 
+## Nothing internal is shown, and nothing is a dead end (December 30, 2026)
+
+The Owner's direction: a chat never shows a field, an id, JSON or code, and nothing in it stops someone from getting a job done.
+
+**Shown.** The prompts say it (`convex/lib/chat/prompt.ts`, `convex/agents/runtime/prompt.ts`), and `convex/lib/chat/plain.ts`
+makes it so whatever a model writes: every reply, step, notice and error passes through it on the way out of the server, in old
+conversations too, and while a reply is still being written. The record keeps the original words. What a tool was given and what
+it returned is no longer sent to a chat at all; staff and Agent activity still have it. **The exact text a person approves is
+never changed**, so what they approve is what is sent.
+
+**Carried on** (`convex/lib/chat/start.ts`):
+
+| Before | Now |
+|---|---|
+| After Approve, the answer had ended; the person had to ask again | The rest goes on by itself. A decline ends it. If the thing had changed, the new preview is put up |
+| An answer stopped after 8 steps or 4 minutes | 24 steps or 7 minutes, then the next run goes on, twice at most (`MAX_CARRIED`) |
+| A step refused once answered with the same refusal, even after what was missing was added | It is tried again, up to 4 times for one message |
+| No message could be sent while an answer was being written | It is kept, and answered next |
+| An answer cut off at its length limit, or a step that broke, ended it | It goes on where it stopped; a broken step is undone and another way is found |
+| A chosen model that isn't available gave no answer | The usual model answers, and says so |
+| Marketing's chat refused anything else | It does whatever Chat does, where the plan has Company Chat |
+
+Going on is part of the answer already paid for: it holds no more credits. It costs Selestial model time, bounded by a person's
+own press or by `MAX_CARRIED`.
+
+**What still stops something, on purpose:** the Owner's say over what is theirs, consent and STOP, quiet hours, ad spend, the
+plan and its credits, and the "Stop all agents" switch. Recruiter's free setup chat stays with hiring.
+
 ## Checks
 
 ```
-npx vitest run convex/chatHistory.test.ts convex/lib/chat/links.test.ts src/lib/app/chat
+npx vitest run convex/chatHistory.test.ts convex/chatCarriesOn.test.ts convex/lib/chat src/lib/app/chat
 npx vitest run --config tests/journey/vitest.config.ts tests/journey/chat.journey.ts
 JOURNEY_SHOTS=<dir>    keeps the pictures; JOURNEY_WIDTHS=390,1440 narrows them
 ```

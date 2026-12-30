@@ -82,7 +82,7 @@ still in the prompt after 44 more messages have pushed it out of the history.
 8. A cron (`chatRuns.sweep`, every 2 minutes) closes runs whose worker stopped reporting for 3 minutes,
    with "interrupted; retry to continue". A late worker cannot reopen a closed run.
 
-Limits per run: 8 tool steps, 4 minutes, 16,000 output tokens per model call, 12,000 characters of
+Limits per run (`LIMITS` in `convex/lib/chat/start.ts`; the next run goes on after them): 24 tool steps, 7 minutes, 16,000 output tokens per model call, 12,000 characters of
 tool output returned to the model, 60,000 characters per attached file.
 
 ## Tools and the execution ladder
@@ -169,7 +169,7 @@ files (batched), cancels approvals still waiting in that chat, and keeps the con
 Each answer counts against the company's monthly allowance (UTC month): 300 on Growth and 1,000 on
 Scale. The plan is `companies.plan`, set by Selestial staff admins; an unset plan is Growth.
 `CHAT_MONTHLY_RUNS` on the deployment overrides every plan, as an emergency cap. Tokens are recorded
-per run and per month. The composer shows "N of M answers used this month". A per-person limit of 20
+per run and per month. The composer shows "N of M answers used this month". A per-person limit of 100
 sends per 10 minutes protects against loops.
 
 ## The model

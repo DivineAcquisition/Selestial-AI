@@ -25,7 +25,7 @@ const MINUTE = 60_000;
 export const DEFAULT_LIMITS = { maxSteps: 12, maxCostMicros: 500_000, timeoutMs: 8 * MINUTE } as const;
 
 /** Steps for work a person asked for, and the asks and follow-ups that come from it, as an agent chat gets. */
-export const PERSON_STEPS = 24;
+export const PERSON_STEPS = 60;
 /**
  * Model spend and time for work a person asked for (the Owner's decision of December 11, 2026): long requests with
  * photos and several actions finish instead of stopping at the event budget. The company's $20 a day still applies.

@@ -116,8 +116,8 @@ export function openRouterChatModel(entry: ModelEntry): ChatModel {
         return reply;
       } catch (error) {
         if (error instanceof ModelError) throw error;
-        if (error instanceof AiError) throw new ModelError(error.kind === "cancelled" ? "Stopped." : `${entry.model} could not answer: ${error.words}`, error.fallbackEligible);
-        throw new ModelError(`${entry.model} could not answer.`, true);
+        if (error instanceof AiError) throw new ModelError(error.kind === "cancelled" ? "Stopped." : `The model you chose could not answer: ${error.words}`, error.fallbackEligible);
+        throw new ModelError("The model you chose could not answer. Try again, or choose another.", true);
       }
     },
     toolResults(results) {

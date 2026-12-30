@@ -523,10 +523,37 @@ describe("agent runtime", () => {
       expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Sent it." });
     });
 
-    it("says so when an answer reached its length limit", async () => {
+    it("goes on where an answer reached its length limit, and keeps it whole", async () => {
       const s = await setup();
       await s.enable("recruiter");
-      mockAgentLLM.script = [{ text: "Here is the first half of a long", stop: "max_tokens" }];
+      const long = "A long answer. ".repeat(400);
+      mockAgentLLM.script = [{ text: long, stop: "max_tokens" }, { text: "And its end." }];
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-3");
+      await settle(s.t);
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: `${long}And its end.` });
+    });
+
+    it("hands long work to a new action before the one it is in is stopped, and does nothing twice", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      const ids = ["a1", "a2", "a3"];
+      mockAgentLLM.script = [...ids.map((id) => ({ toolCalls: [{ name: "t_read", input: { id } }] })), { text: "Read all three." }];
+      const began = Date.now();
+      let asked = 0;
+      const time = vi.spyOn(Date, "now").mockImplementation(() => began + mockAgentLLM.seen.length * 4 * 60_000 + (asked += 1));
+      const queued = await s.enqueue("recruiter", "applications:1", "long-1");
+      await settle(s.t);
+      time.mockRestore();
+      expect(executed.filter((line) => line.startsWith("read:"))).toEqual(ids.map((id) => `read:${id}`));
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Read all three." });
+      const handed = await s.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name.includes("runtime/loop") && row.name.endsWith("run")));
+      expect(handed.length).toBeGreaterThan(1);
+    });
+
+    it("says so when an answer is still going after that", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      mockAgentLLM.script = Array.from({ length: 5 }, () => ({ text: "Here is the first half of a long", stop: "max_tokens" as const }));
       const queued = await s.enqueue("recruiter", "applications:1", "cut-2");
       await settle(s.t);
       expect((await s.runOf(queued!.runId)).result).toMatch(/first half of a long[\s\S]*reached its length limit/);

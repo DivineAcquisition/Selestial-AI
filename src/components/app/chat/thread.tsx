@@ -50,7 +50,7 @@ import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 type Thread = FunctionReturnType<typeof api.chat.thread>;
 type Message = Thread["messages"][number];
 type Part = Message["parts"][number];
-type Step = { stepId: string; tool: string; agent: string | null; status: StepStatus; summary: string | null; preview: { summary: string; lines: string[] } | null; link: { href: string; label: string } | null; record: { kind: "job" | "approval" | "task"; id: string } | null; result: string | null; mine: boolean };
+type Step = { stepId: string; tool: string; title: string; agent: string | null; status: StepStatus; summary: string | null; preview: { summary: string; lines: string[] } | null; link: { href: string; label: string } | null; record: { kind: "job" | "approval" | "task"; id: string } | null; result: string | null; mine: boolean };
 type AgreementCardData = { agreementId: string; title: string; workflow: string; currentVersion: number; typeLabel: string };
 type Artifact = { artifactId: string; title: string; kind: string; state: string; currentVersion: number };
 
@@ -141,8 +141,8 @@ function PricingResult({ raw }: { raw: string }) {
         </table>
       </div>
       <details className="group text-xs text-muted-foreground">
-        <summary className="cursor-pointer select-none font-medium text-brand-300 hover:text-brand-200">Show the formulas and assumptions</summary>
-        <ul className="mt-1.5 grid gap-0.5 font-mono text-2xs leading-relaxed">
+        <summary className="cursor-pointer select-none font-medium text-brand-300 hover:text-brand-200">How this was worked out</summary>
+        <ul className="mt-1.5 grid gap-0.5 text-2xs leading-relaxed">
           {parsed.scenarios.flatMap((row) => [...row.formulas, ...row.assumptions.map((line) => `Assumed: ${line}`)].map((line, index) => <li key={`${row.name}-${index}`}>{line}</li>))}
         </ul>
       </details>
@@ -197,15 +197,21 @@ function ApprovalCard({ step }: { step: Step }) {
           <Button variant="ghost" size="sm" loading={busy === "decline"} disabled={busy !== null} onClick={() => void answer(false)}>
             Decline
           </Button>
-          <span className="text-2xs text-muted-foreground">Checked again when you approve. If anything changed, nothing is done.</span>
+          <span className="text-2xs text-muted-foreground">Checked again when you approve: if anything changed, nothing is done. Then I carry on.</span>
         </div>
       ) : null}
     </div>
   );
 }
 
+/** A step that couldn't be done and then was, in the same answer, is shown once: as it ended. */
+function asEnded(steps: Step[]): Step[] {
+  return steps.filter((step, index) => !((step.status === "refused" || step.status === "unavailable") && steps.slice(index + 1).some((later) => later.tool === step.tool && later.status !== "refused" && later.status !== "unavailable")));
+}
+
 /** The work the assistant did for one reply, step by step, from the record. */
-function WorkLog({ steps }: { steps: Step[] }) {
+function WorkLog({ steps: all }: { steps: Step[] }) {
+  const steps = asEnded(all);
   const open = useDetail();
   const working = steps.some((step) => step.status === "running");
   const waiting = steps.some((step) => step.status === "awaiting_approval");
@@ -221,7 +227,7 @@ function WorkLog({ steps }: { steps: Step[] }) {
       <button type="button" onClick={() => setExpanded(!shown)} aria-expanded={shown} className={cn("flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-brand-500", shown && "border-b border-border")}>
         <Sparkles className="size-3.5 text-brand-300" aria-hidden />
         <span className={cn("font-medium text-strong", working && "live-shimmer-text")}>{working ? "Working" : `${steps.length} step${steps.length === 1 ? "" : "s"}`}</span>
-        {specialists.length ? <span className="min-w-0 flex-1 truncate text-muted-foreground">· with {specialists.map((agent) => SPECIALIST_NAMES[agent] ?? agent).join(", ")}</span> : <span className="flex-1" />}
+        {specialists.length ? <span className="min-w-0 flex-1 truncate text-muted-foreground">· with {specialists.map((agent) => SPECIALIST_NAMES[agent] ?? "Selestial").join(", ")}</span> : <span className="flex-1" />}
         <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", shown && "rotate-180")} aria-hidden />
       </button>
       <Fold open={shown}>
@@ -232,8 +238,8 @@ function WorkLog({ steps }: { steps: Step[] }) {
             <StepMark key={step.status} status={step.status} />
             <div className="min-w-0 flex-1 pt-0.5">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                <span className={cn("font-medium text-strong", step.status === "running" && "live-shimmer-text")}>{toolWords(step.tool, step.status)}</span>
-                {step.agent ? <span className="rounded-full border border-brand-500/30 bg-brand-500/10 px-1.5 py-px text-2xs font-semibold text-brand-300">{SPECIALIST_NAMES[step.agent] ?? step.agent}</span> : null}
+                <span className={cn("font-medium text-strong", step.status === "running" && "live-shimmer-text")}>{toolWords(step.tool, step.status, step.title)}</span>
+                {step.agent ? <span className="rounded-full border border-brand-500/30 bg-brand-500/10 px-1.5 py-px text-2xs font-semibold text-brand-300">{SPECIALIST_NAMES[step.agent] ?? "Selestial"}</span> : null}
                 <span className="text-xs text-muted-foreground">{STEP_WORDS[step.status]}</span>
               </p>
               {step.summary && step.status !== "awaiting_approval" ? <p className={cn("mt-0.5 text-xs leading-relaxed", step.status === "refused" || step.status === "unavailable" || step.status === "expired" ? "text-strong" : "text-muted-foreground")}>{step.summary}</p> : null}
@@ -337,7 +343,7 @@ function AgreementCard({ agreement, version }: { agreement: AgreementCardData | 
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-strong">{agreement.title}</span>
         <span className="block text-xs text-muted-foreground">
-          {agreement.typeLabel} · {WORKFLOW[agreement.workflow]?.label ?? agreement.workflow} · version {version}
+          {agreement.typeLabel} · {WORKFLOW[agreement.workflow]?.label ?? "In progress"} · version {version}
           {agreement.currentVersion > version ? ` (now at ${agreement.currentVersion})` : ""}
         </span>
       </span>
@@ -359,7 +365,7 @@ function ArtifactCard({ artifact, version }: { artifact: Artifact | undefined; v
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-strong">{artifact.title}</span>
         <span className="block text-xs text-muted-foreground">
-          {ARTIFACT_STATE[artifact.state] ?? artifact.state} · version {version}
+          {ARTIFACT_STATE[artifact.state] ?? "Draft"} · version {version}
           {artifact.currentVersion > version ? ` (now at ${artifact.currentVersion})` : ""}
         </span>
       </span>

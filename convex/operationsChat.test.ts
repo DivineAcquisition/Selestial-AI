@@ -38,7 +38,12 @@ async function callTool(s: S, who: As, tool: string, input: Record<string, unkno
   const thread = await who.query(api.chat.thread, { companyId: s.companyId, conversationId: sent.conversationId });
   return { conversationId: sent.conversationId, step: (Object.values(thread.steps) as ShownStep[]).filter((row) => row.tool === tool).at(-1)! };
 }
-const decide = (s: S, who: As, stepId: Id<"chatActionSteps">) => who.mutation(api.chat.decideStep, { companyId: s.companyId, stepId, approve: true });
+/** Decides, and lets the answer go on as it does by itself afterwards. */
+async function decide(s: S, who: As, stepId: Id<"chatActionSteps">) {
+  const decided = await who.mutation(api.chat.decideStep, { companyId: s.companyId, stepId, approve: true });
+  await settle(s.t);
+  return decided;
+}
 const companyRow = (s: S) => s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
 const eventsOf = (s: S, prefix: string) => s.t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.companyId === s.companyId && row.type.startsWith(prefix)));
 

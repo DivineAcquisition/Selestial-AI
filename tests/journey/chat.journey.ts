@@ -308,7 +308,7 @@ describe("one Chat for the whole team", () => {
     await j.t.run((ctx) => ctx.db.patch(owner.companyId, { pausedAgents: ["dispatch"] }));
     const { page } = await j.open("owner-a");
     await page.goto(`/app/chat/agent/${kept}`);
-    await page.getByText("This agent is paused.").first().waitFor({ timeout: 20_000 });
+    await page.getByText("Dispatch is paused.").first().waitFor({ timeout: 20_000 });
     await box(page).fill("Hello?");
     expect(await sendButton(page).isDisabled()).toBe(true);
     await to(page).click();
@@ -562,6 +562,44 @@ describe("one Chat for the whole team", () => {
     await j.t.run((ctx) => ctx.db.insert("messages", { companyId: owner.companyId, purpose: "payment_reminder", channel: "email", customerId, to: "dana@example.com", body: "Dana, you owe $240.00", dedupeKey: "inv-1", status: "sent", attempts: 1, queuedAt: Date.now() }));
     expect((await owner.as.query(api.chatHistory.search, { companyId: owner.companyId, query: "Dana", shelf: "active" })).rows).toEqual([]);
     await expect.poll(() => page.locator("[data-conversation]").count()).toBe(1);
+    expect(j.problems).toEqual([]);
+  });
+
+  it("shows nothing of how it works inside, and carries on by itself once a step is approved", async () => {
+    const inner = "k57abcdefghijklmnopqrstuvwx1234";
+    mockChat.script = [
+      { toolCalls: [{ name: "list_services", input: {} }, { name: "set_messaging_rules", input: { marketingPerWeek: 1 } }] },
+      { toolCalls: [{ name: "create_task", input: { agent: "retention", title: "Call the Parks", nextAction: "Call", due: "2027-03-04", completionCondition: "Called" } }] },
+      { text: `[Step here: Saved the messaging rules: done.]\nBoth are done. I ran \`set_messaging_rules\` (id: ${inner}) and set marketingPerWeek.\n\n\`\`\`json\n{"customerId":"${inner}","weekly_limit":1,"nextTask":"Call the Parks"}\n\`\`\`\n\nAnything else?` },
+      { text: "Yes: Maria is free on Friday." },
+    ];
+    const { page } = await j.open("owner-a");
+    await page.goto("/app/chat");
+    await box(page).fill("Limit marketing texts to one a week, then remind me to call the Parks.");
+    await sendButton(page).click();
+    await page.getByRole("button", { name: "Approve" }).click({ timeout: 20_000 });
+    // Nothing more is asked of them: the rest is done, and the answer comes.
+    await page.getByText("Anything else?").waitFor({ timeout: 20_000 });
+    const seen = await page.locator("main").innerText();
+    expect(seen).toContain("Weekly limit: 1");
+    expect(seen).toContain("Next task: Call the Parks");
+    expect(seen).not.toMatch(/[a-z]_[a-z]|[{}]|```|marketingPerWeek|k57abc|Step here|technical details/);
+    expect(await page.locator("main pre, main code").count()).toBe(0);
+    await shot(page, "chat-nothing-inside");
+    // The next thing can be asked while it is still answering, and is answered in its turn.
+    let free = () => {};
+    mockChat.onRespond = () => new Promise<void>((resolve) => (free = resolve));
+    mockChat.script = [{ text: "Four visits on Friday." }, { text: "Maria is free on Friday." }];
+    await box(page).fill("What is on for Friday?");
+    await sendButton(page).click();
+    await page.getByRole("button", { name: /^Stop/ }).waitFor();
+    await box(page).fill("And who is free?");
+    await sendButton(page).click();
+    await page.getByText("And who is free?").last().waitFor();
+    mockChat.onRespond = null;
+    free();
+    await page.getByText("Maria is free on Friday.").waitFor({ timeout: 20_000 });
+    expect(await page.getByText("Four visits on Friday.").count()).toBe(1);
     expect(j.problems).toEqual([]);
   });
 

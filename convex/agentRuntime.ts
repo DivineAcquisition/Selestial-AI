@@ -22,7 +22,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { AGENTS, agentValidator, literals, type Agent } from "./lib/statuses";
 import { isOwner } from "./lib/roles";
 import { mayUse } from "./agents/chat/start";
-import { stepWords } from "./agents/runtime/stepWords";
+import { stepFacts, stepWords } from "./agents/runtime/stepWords";
 import { authorizesFor } from "./agents/runtime/tool";
 
 /** Admin area, as Agent Controls: every company function here is refused to a member whose areas leave it out. */
@@ -30,6 +30,9 @@ const { managerQuery, managerMutation, ownerQuery, ownerMutation } = areaBuilder
 
 const DAY = 24 * 60 * 60 * 1000;
 const dollars = (micros: number) => Math.round(micros / 10_000) / 100;
+
+/** A step in the activity log: its words, and the few readable facts that back them up. */
+const logWords = (step: Parameters<typeof stepWords>[0]) => ({ ...stepWords(step), ...stepFacts(step) });
 
 // ── Settings and the kill switch ─────────────────────────────────────────────────────────────────
 
@@ -230,7 +233,7 @@ export const run = managerQuery({
         costDollars: step.costMicros !== undefined ? dollars(step.costMicros) : null,
         at: step.at,
         // The step in plain words; without its input when the run is hidden from this person.
-        words: step.kind === "tool" ? stepWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: hidden ? null : (step.input ?? null), output: hidden ? null : (step.output ?? null) }) : null,
+        words: step.kind === "tool" ? logWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: hidden ? null : (step.input ?? null), output: hidden ? null : (step.output ?? null) }) : null,
       })),
     };
   },
