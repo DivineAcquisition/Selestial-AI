@@ -306,6 +306,7 @@ export async function sendClientMessage(ctx: MutationCtx & MemberAccess, args: C
       status,
       attempts: 0,
       provider: provider?.name,
+      ...(sendAt !== undefined ? { nextTryAt: sendAt } : {}),
       // Why it waits, kept as every other message keeps it, so resuming texting finds what the pause held.
       ...(!args.sendAt && !answer.ok ? { problem: answer.words, ...startingState({ problem: answer.words, code: answer.code, retryAt: answer.retryAt, now }).fields } : {}),
       queuedAt: now,
