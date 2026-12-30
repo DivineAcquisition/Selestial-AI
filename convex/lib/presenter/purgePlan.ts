@@ -26,7 +26,6 @@ export const LEFT_IN_PLACE: Readonly<Record<string, string>> = {
   googleOAuthStates: "As oauthStates: Google is never reached from the demo.",
   quickbooksStates: "As oauthStates: QuickBooks is never reached from the demo.",
   connectorStates: "As oauthStates: connectors are never reached from the demo.",
-  stripeSignIns: "As oauthStates: Stripe's sign-in is never reached from the demo.",
   squareOAuthStates: "As oauthStates: Square is never reached from the demo.",
   highlevelLocationChoices: "A HighLevel install hand-off, which needs HighLevel to call in. Never happens on the demo; each choice expires.",
   billingWebhooks: "Written only when Stripe calls in. Billing on the demo is simulated, so Stripe never calls it.",
