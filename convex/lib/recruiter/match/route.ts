@@ -58,9 +58,22 @@ export async function routeOf(ctx: Ctx, applicationId: Id<"applications">): Prom
 }
 export const isLive = (route: Pick<Route, "state"> | null): boolean => route !== null && LIVE_ROUTE.includes(route.state);
 
-/** Looks at this application again a moment from now, in a change of its own. For places that only noticed something moved. */
+/** How long after a look was asked for it is checked that it happened. Spread out, so what met once doesn't meet again. */
+const followIn = () => 10_000 + Math.random() * 10_000;
+
+/**
+ * A look a moment from now, in a change of its own. When many people apply, accept and sign at once, a look can meet others'
+ * changes every time it is tried, and the database then gives it up; so shortly after, one small step sees whether it happened
+ * and insists if it didn't (convex/hiringPath.ts follow). Before, the next to notice was the five-minute sweep.
+ */
+export async function lookSoon(ctx: MutationCtx, applicationId: Id<"applications">): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.hiringPath.check, { applicationId });
+  await ctx.scheduler.runAfter(followIn(), internal.hiringPath.follow, { applicationId, asked: Date.now() });
+}
+
+/** Looks at this application again. For places that only noticed something moved. */
 export async function lookAgain(ctx: MutationCtx, applicationId: Id<"applications">): Promise<void> {
-  if (isLive(await routeOf(ctx, applicationId))) await ctx.scheduler.runAfter(0, internal.hiringPath.check, { applicationId });
+  if (isLive(await routeOf(ctx, applicationId))) await lookSoon(ctx, applicationId);
 }
 
 /** The same, for a worker whose onboarding moved: their record knows the application they were hired from. */
@@ -135,7 +148,7 @@ export async function enroll(ctx: MutationCtx, application: Doc<"applications">,
   if (!policy || !coveredBy(policy, application, await sessionOf(ctx, application))) return false;
   const now = Date.now();
   await ctx.db.insert("hiringRoutes", { companyId: application.companyId, needId: need._id, applicationId: application._id, policyId: policy._id, policyVersion: policy.version, state: "checking", what: "Checking the application against what the role requires.", who: "recruiter", checkedAt: now, nextCheckAt: now, createdAt: now, updatedAt: now });
-  await ctx.scheduler.runAfter(0, internal.hiringPath.check, { applicationId: application._id });
+  await lookSoon(ctx, application._id);
   return true;
 }
 
@@ -496,9 +509,13 @@ export async function settlePath(ctx: MutationCtx, need: Pick<Doc<"hiringNeeds">
 
 // ── The line for an opening ──────────────────────────────────────────────────────────────────────
 
-/** An opening may have come free: whoever is first in line is looked at, in a change of their own. */
+/**
+ * An opening may have come free: whoever is first in line is looked at, in a change of their own. And once more shortly
+ * after, insisting: nothing on a record would show that this one was lost, and the line would wait for its next look.
+ */
 export async function fillSoon(ctx: MutationCtx, needId: Id<"hiringNeeds">): Promise<void> {
   await ctx.scheduler.runAfter(0, internal.hiringPath.fill, { needId });
+  await ctx.scheduler.runAfter(followIn(), internal.hiringPath.insist, { needId });
 }
 
 /** Everyone still on a role's path is looked at again: something about the role, its permission or the company's switch changed. */

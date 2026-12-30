@@ -33,7 +33,7 @@ import { useCompany } from "../company";
 import { Modal } from "../modal";
 import { NewInquiryButton } from "../screens/sales-agent/new-inquiry";
 import { ViewWorkflows } from "../workflows/view-workflows";
-import { RecruiterBrief } from "./briefing";
+import { RecruiterHome } from "../screens/recruiter/home";
 import { domains } from "./domains";
 
 const ChooseApplication = lazy(() => import("./application").then((m) => ({ default: m.ChooseApplication })));
@@ -119,8 +119,8 @@ function Desk({ agent, root, records }: { records: boolean; agent: Released; roo
   const Domain = agent === "recruiter" ? null : domains[agent];
   const composer = <AskBox agent={agent} name={info.name} waiting={drafts.waiting(`new:${agent}`)} blocked={info.available ? null : info.why} />;
   const props = { agent, activity: info.activity, composer, ask, create: () => setChoosing(true), operations };
-  // Sales, Marketing and Retention open on their own headline (screens/sales-agent/home.tsx, marketing/home.tsx, screens/retention/home.tsx), with the same status and buttons beside it.
-  const ownHome = !records && (agent === "sales" || agent === "marketing" || agent === "retention");
+  // Sales, Marketing, Retention and Recruiter open on their own headline (screens/sales-agent/home.tsx, marketing/home.tsx, screens/retention/home.tsx, screens/recruiter/home.tsx), with the same status and buttons beside it.
+  const ownHome = agent === "recruiter" || (!records && (agent === "sales" || agent === "marketing" || agent === "retention"));
   const state = (
     <span role="status">
       <LiveStatus value={status}>
@@ -180,7 +180,8 @@ function Desk({ agent, root, records }: { records: boolean; agent: Released; roo
           Offline. What you see may be out of date.
         </p>
       )}
-      {info.why || (readiness && readiness.status !== "ready") ? (
+      {/* On Recruiter's own page, asking first is a choice the Owner made, not a problem: the word beside its name is enough. */}
+      {info.why || (readiness && readiness.status !== "ready" && !(agent === "recruiter" && readiness.status === "limited")) ? (
         <p role="status" className="mt-2 rounded-lg bg-warning/10 p-3 text-sm">
           {info.why || readiness?.headline}{" "}
           <Link className="underline" href={controlsHref(root)}>
@@ -208,7 +209,7 @@ function Desk({ agent, root, records }: { records: boolean; agent: Released; roo
           }
         />
       ) : (
-        <RecruiterBrief {...props} />
+        <RecruiterHome state={state} unread={info.unread} create={props.create} operations={operations} />
       )}
       <Modal open={choosing} onClose={() => setChoosing(false)} title="Create application">
         {choosing && (

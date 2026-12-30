@@ -32,8 +32,8 @@ export async function recordHostedSignature(
   r: HostedSigner,
   input: { typedName: string; hash: string; agreed: boolean; userAgent?: string; via: "signing_link" | "worker_portal" },
 ): Promise<{ signed: true; already: boolean; completed: boolean }> {
-  // Signing twice from two tabs records one signature.
-  if (r.link.signature) return { signed: true, already: true, completed: false };
+  // Signing twice from two tabs, or a second tap, records one signature and says how it stands: signed by everyone, or not yet.
+  if (r.link.signature) return { signed: true, already: true, completed: r.request.status === "completed" };
   const now = signerState(r);
   if (now !== "open") throw userError(now === "expired" ? "This signing request has expired. Ask the company for a new one." : "This document can no longer be signed here.");
   if (!input.agreed) throw userError("Check the box to agree before signing.");

@@ -46,14 +46,15 @@ export function HoldInputs({ value, onChange, lockKind = false }: { value: HoldF
   );
 }
 
-export function HoldForm({ applicationId, onDone }: { applicationId: Id<"applications">; onDone: () => void }) {
+/** `plain` is a company that doesn't screen by rules: a reason, and nothing else, as Hold has always been for it. */
+export function HoldForm({ applicationId, onDone, plain = false }: { applicationId: Id<"applications">; onDone: () => void; plain?: boolean }) {
   const { companyId } = useCompany();
   const decide = useMutation(api.applications.decide);
   const { busy, error, run } = useRun();
   const [fields, setFields] = useState(EMPTY_HOLD);
   return (
-    <form className="grid gap-3 rounded-xl border border-border bg-background p-3" onSubmit={(event) => { event.preventDefault(); void run(async () => { await decide({ companyId, applicationId, decision: "hold", reason: fields.reason, hold: { ...holdArgs(fields), ...(fields.kind === "waitlist" ? { waitlist: { scope: fields.scope, mayReconnect: fields.again, ...(fields.area.trim() ? { area: fields.area.trim() } : {}) } } : {}) } }); onDone(); }); }}>
-      <HoldInputs value={fields} onChange={setFields} />
+    <form className="grid gap-3 rounded-xl border border-border bg-background p-3" onSubmit={(event) => { event.preventDefault(); void run(async () => { await decide({ companyId, applicationId, decision: "hold", reason: fields.reason, ...(plain ? {} : { hold: { ...holdArgs(fields), ...(fields.kind === "waitlist" ? { waitlist: { scope: fields.scope, mayReconnect: fields.again, ...(fields.area.trim() ? { area: fields.area.trim() } : {}) } } : {}) } }) }); onDone(); }); }}>
+      {plain ? <Field label="Reason" required><TextInput value={fields.reason} onChange={(event) => setFields({ ...fields, reason: event.target.value })} maxLength={300} data-testid="hold-reason" /></Field> : <HoldInputs value={fields} onChange={setFields} />}
       <p className="text-xs text-muted-foreground">Nothing is sent. They stop getting reminders and staffing messages until you take them off.</p>
       <div className="flex gap-2">
         <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!fields.reason.trim() || (fields.kind === "waitlist" && fields.scope === "area" && !fields.area.trim())} data-testid="hold-save">{fields.kind === "hold" ? "Hold" : "Add to the waitlist"}</Button>
@@ -64,16 +65,16 @@ export function HoldForm({ applicationId, onDone }: { applicationId: Id<"applica
   );
 }
 
-export function HoldCard({ applicationId, hold, canChange, now, timezone }: { applicationId: Id<"applications">; hold: NonNullable<ApplicationDetail["hold"]>; canChange: boolean; now: number; timezone: string }) {
+export function HoldCard({ applicationId, hold, canChange, now, timezone, inside }: { /** In a box that already says what it is and until when. */ inside?: boolean; applicationId: Id<"applications">; hold: NonNullable<ApplicationDetail["hold"]>; canChange: boolean; now: number; timezone: string }) {
   const { companyId } = useCompany();
   const release = useMutation(api.applications.releaseHold);
   const { busy, error, run } = useRun();
   return (
-    <section aria-label="Hold" className="grid gap-1.5 rounded-2xl border border-warning/50 bg-warning/5 p-4 text-sm" data-testid="hold-card">
-      <p className="flex flex-wrap items-center gap-1.5 font-medium text-strong"><Clock aria-hidden className="size-4" />{hold.kind === "waitlist" ? `On the waitlist${hold.scope === "area" && hold.area ? ` for ${hold.area}` : hold.scope === "capacity" ? " for an opening" : ""}` : "On hold"} · {until(hold.dueAt, now).text}</p>
+    <section aria-label="Hold" className={inside ? "flex flex-1 flex-col gap-2 text-sm" : "grid gap-1.5 rounded-2xl border border-brand-500/25 bg-brand-500/[.05] p-4 text-sm"} data-testid="hold-card">
+      <p className={inside ? "sr-only" : "flex flex-wrap items-center gap-1.5 font-medium text-strong"}><Clock aria-hidden className="size-4" />{hold.kind === "waitlist" ? `On the waitlist${hold.scope === "area" && hold.area ? ` for ${hold.area}` : hold.scope === "capacity" ? " for an opening" : ""}` : "On hold"} · {until(hold.dueAt, now).text}</p>
       <p className="text-strong">{hold.reason}{hold.missing ? ` Waiting for: ${hold.missing}.` : ""}</p>
       <p className="text-xs text-muted-foreground">{hold.assignee ? `${hold.assignee} looks at it ` : "To look at "}{whenLabel(hold.dueAt, now, timezone)}.{hold.kind === "waitlist" ? (hold.mayReconnect ? " They said you may get back in touch." : " They haven't said you may get back in touch, so ask first.") : ""}</p>
-      {canChange ? <div><Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => release({ companyId, applicationId }))}>Take off {hold.kind === "waitlist" ? "the waitlist" : "hold"}</Button></div> : null}
+      {canChange ? <div className={inside ? "mt-auto pt-3" : undefined}><Button size={inside ? "lg" : "xs"} variant="outline" loading={busy} onClick={() => void run(() => release({ companyId, applicationId }))}>Take off {hold.kind === "waitlist" ? "the waitlist" : "hold"}</Button></div> : null}
       <FormError message={error} />
     </section>
   );

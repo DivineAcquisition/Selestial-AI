@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { company, refusal, start } from "../tests/harness";
 import { sandboxForEachTest } from "../tests/sandboxSampleHarness";
-import { internal } from "./_generated/api";
+import { buildSearch, FITS, hiringCompany, screened } from "../tests/screeningHarness";
+import { api, internal } from "./_generated/api";
 import { hiringLoadRefusals } from "./hiringLoad";
 import { NOT_FOUND } from "./lib/errors";
 import schema from "./schema";
@@ -30,6 +31,19 @@ describe("on the sandbox", () => {
     expect(await refusal(t.query(internal.hiringLoad.facts, { companyId: real, table: "applications", cursor: null }))).toBe(NOT_FOUND);
     expect(await refusal(t.mutation(internal.hiringLoad.tidy, { companyId: real, from: 0 }))).toBe(NOT_FOUND);
     expect(await t.run((ctx) => ctx.db.get(real))).not.toBeNull();
+  });
+
+  it("puts the earlier applicants it makes in the list people search, so a fast list is a list with people in it", async () => {
+    closed();
+    vi.stubEnv("RECRUITER_SCREENING", "on");
+    const s = await hiringCompany(start(), { subject: "owner-s" });
+    await screened(s);
+    await buildSearch(s);
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { createdBy: "hiring-load:x" }));
+    await s.t.mutation(internal.hiringLoad.earlier, { companyId: s.companyId, needId: s.needId, from: 0, people: [{ name: "Earlier 0", answers: { ...FITS, jobsPerWeek: 4 } }, { name: "Earlier 1", answers: { ...FITS, jobsPerWeek: 1 } }] });
+    const count = (filter: { open: boolean; jobsMin?: number }) => s.as.query(api.applicantSearch.count, { companyId: s.companyId, filter });
+    expect(await count({ open: true })).toMatchObject({ matched: 2, looked: 2 });
+    expect(await count({ open: true, jobsMin: 3 })).toMatchObject({ matched: 1, looked: 2 });
   });
 
   it("takes away everything it made, and only that", async () => {
