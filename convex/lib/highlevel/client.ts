@@ -310,11 +310,18 @@ export type HighLevelMessage = {
   userId?: string;
 };
 
+/** HighLevel's own name for a message's type ("TYPE_RCS", "SMS"), for the logs: never what the message says. */
+export function highLevelType(raw: unknown): string {
+  const m = (raw ?? {}) as Record<string, unknown>;
+  return String(m.messageTypeString ?? m.messageType ?? "none").replace(/[^A-Za-z_]/g, "").slice(0, 60) || "none";
+}
+
 function kindOf(raw: Record<string, unknown>): HighLevelMessage["kind"] {
   const t = String(raw.messageTypeString ?? raw.messageType ?? "").toUpperCase();
   if (t.includes("VOICEMAIL")) return "voicemail";
   if (t.includes("CALL")) return "call";
-  if (t.includes("SMS")) return "sms";
+  // RCS is a text between the same two phone numbers, only sent over data: newer phones use it without saying so.
+  if (t.includes("SMS") || t.includes("RCS")) return "sms";
   if (t.includes("EMAIL")) return "email";
   return "other";
 }
@@ -542,6 +549,9 @@ export function highLevelClient(accessToken: string, version: string | null, fet
       if (options.cursor) q.set("cursor", options.cursor);
       const data = (await get(`/conversations/messages/export?${q.toString()}`)) as { messages?: unknown[]; nextCursor?: string | null };
       const messages = (data.messages ?? []).map(parseHighLevelMessage).filter((m): m is HighLevelMessage => m !== null);
+      // A kind Selestial doesn't read is named in the logs, so a message missing from the agents' work can be explained.
+      const unread = new Set((data.messages ?? []).filter((m) => (parseHighLevelMessage(m)?.kind ?? "other") === "other").map(highLevelType));
+      if (unread.size) console.warn(`highlevel messages not read, by type: ${[...unread].sort().join(", ")}`);
       return { messages, next: messages.length && typeof data.nextCursor === "string" && data.nextCursor ? data.nextCursor : null };
     },
     async transcription(locationId, messageId) {
