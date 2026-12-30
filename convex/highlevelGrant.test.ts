@@ -218,6 +218,26 @@ describe("A text from a number on no record", () => {
     expect(await kept(s, "HL-U2")).toMatchObject({ processing: "held_for_review" });
   });
 
+  it("is read when the phone sent it as RCS", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s);
+    const before = (await deals(s)).length;
+    await send(s, text("HL-R1", undefined, { messageType: "RCS", messageTypeString: "TYPE_RCS" }));
+    expect((await deals(s)).length).toBe(before + 1);
+  });
+
+  it("a kind that isn't read is named in the logs, without its words", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await send(s, text("HL-F1", "my secret", { messageType: "FB", messageTypeString: "TYPE_FACEBOOK" }));
+    const said = warn.mock.calls.flat().join(" ");
+    expect(said).toContain("TYPE_FACEBOOK");
+    expect(said).not.toContain("my secret");
+  });
+
   it("STOP is honoured and starts nothing", async () => {
     const s = await qualitySetup();
     fakeHighLevel();

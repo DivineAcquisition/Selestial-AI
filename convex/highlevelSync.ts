@@ -11,7 +11,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
 import { endConnection, forgetAgency, highLevelAccess, mirrorToQuality } from "./highlevel";
-import { highLevelApp, highLevelClient, HighLevelError, parseHighLevelMessage, type HighLevelApi, type HighLevelMessage } from "./lib/highlevel/client";
+import { highLevelApp, highLevelClient, HighLevelError, highLevelType, parseHighLevelMessage, type HighLevelApi, type HighLevelMessage } from "./lib/highlevel/client";
 import { applyTranscript, recordMessage } from "./lib/highlevel/ingest";
 import { applyHighLevelTranscription, markUnavailable } from "./lib/quality/comms/ingest";
 
@@ -101,8 +101,12 @@ export const webhook = internalMutation({
     if (connection.status === "reconnect_required") return "reconnect required";
     if (connection.capabilities.webhooks !== "available") await ctx.db.patch(connection._id, { capabilities: { ...connection.capabilities, webhooks: "available" } });
     const message = parseHighLevelMessage(payload);
-    if (!message) return "unreadable";
+    if (!message) {
+      console.warn(`highlevel notice not read: ${type} of type ${highLevelType(payload)} has no message id. The next sync reads it.`);
+      return "unreadable";
+    }
     const recorded = await recordMessage(ctx, connection, message);
+    if (!recorded && connection.setup.activatedAt !== undefined) console.warn(`highlevel notice not read: ${type} of type ${highLevelType(payload)}.`);
     return recorded ? (recorded.created ? message.kind : "duplicate message") : "not read";
   },
 });
