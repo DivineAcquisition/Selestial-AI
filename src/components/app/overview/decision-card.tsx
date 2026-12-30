@@ -136,7 +136,7 @@ export function DecisionCard({
             <ShieldCheck className="size-3.5" aria-hidden />
             Approving authorizes
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-strong">{decision.authorizes ?? `${decision.agentName} to carry out the proposal above. Nothing else.`}</p>
+          <p className="mt-1 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] text-strong">{decision.authorizes ?? `${decision.agentName} to carry out the proposal above. Nothing else.`}</p>
         </div>
       ) : null}
 

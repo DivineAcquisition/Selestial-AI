@@ -1,7 +1,7 @@
 /**
  * Company Chat over Finance (docs/finance/00-plan.md, phase 2). The Owner only, like Finance itself.
- * Chat reads invoices and payments and prepares reminder drafts; it never sends, charges, refunds or
- * writes anything off. Every result links to the record it came from, so the conversation and the
+ * These tools read invoices and payments and prepare reminder drafts; none sends, charges, refunds or writes anything
+ * off. Writing and sending invoices and reminders, once the Owner approves the words, is moneyTools.ts. Every result links to the record it came from, so the conversation and the
  * Finance screens work on the same invoices.
  */
 import { internal } from "../../_generated/api";
@@ -18,9 +18,9 @@ import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const DAY = 86_400_000;
 const refused = (why: string): Outcome => ({ status: "refused", why });
-const invoiceLink = (id: Id<"invoices">, number: string | undefined) => ({ href: `/app/finance?tab=invoices&invoice=${id}`, label: `Open ${number ?? "the invoice"}` });
+export const invoiceLink = (id: Id<"invoices">, number: string | undefined) => ({ href: `/app/finance?tab=invoices&invoice=${id}`, label: `Open ${number ?? "the invoice"}` });
 
-async function invoiceByRef(ctx: ToolCtx, value: unknown): Promise<Doc<"invoices"> | null> {
+export async function invoiceByRef(ctx: ToolCtx, value: unknown): Promise<Doc<"invoices"> | null> {
   if (typeof value !== "string" || !value.trim()) return null;
   const id = ctx.db.normalizeId("invoices", value.trim());
   if (id) {
@@ -187,6 +187,7 @@ export const FINANCE_TOOLS: ChatTool[] = [
         summary: `${invoice.number ?? "Draft"} for ${await customerName(ctx, invoice.customerId)}: ${STATE_WORDS[state].toLowerCase()}, ${dollars(Math.max(0, invoice.totals.balanceCents))} owed`,
         link: invoiceLink(invoice._id, invoice.number),
         data: {
+          invoiceId: invoice._id,
           number: invoice.number ?? "Draft (not issued)",
           state: STATE_WORDS[state],
           issued: invoice.issuedAt ? localDateKey(invoice.issuedAt, tz) : null,
@@ -202,6 +203,7 @@ export const FINANCE_TOOLS: ChatTool[] = [
             .map((p) => {
               const fee = p.stripe?.feeCents ?? p.square?.feeCents;
               return {
+                paymentId: p._id,
                 amount: dollars(p.amountCents),
                 status: p.status === "succeeded" ? "received" : p.status,
                 through: p.source === "stripe" ? "Stripe" : p.source === "square" ? "Square" : "recorded by hand",
@@ -253,7 +255,7 @@ export const FINANCE_TOOLS: ChatTool[] = [
     name: "prepare_payment_reminders",
     label: "Preparing reminders",
     description:
-      "Prepare payment reminder drafts for open invoices, for the Owner to review, edit and approve in Revenue. It never sends anything. Give invoice ids or numbers, or overdueOnly to prepare one for every overdue invoice. Returns each draft with its status and a link to review.",
+      "Prepare payment reminder drafts for open invoices, for the Owner to review, edit and approve in Revenue. It never sends anything: when the Owner wants them sent now, use send_payment_reminders. Give invoice ids or numbers, or overdueOnly to prepare one for every overdue invoice. Returns each draft with its status and a link to review.",
     kind: "draft",
     minimumRole: "owner",
     input: {

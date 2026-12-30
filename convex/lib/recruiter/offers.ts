@@ -48,7 +48,7 @@ export async function prepareOffer(ctx: MutationCtx, application: Doc<"applicati
   if (decisions[0]?.decision !== "offer" || !decisions[0].decidedBy) return { ok: false, why: "No person has decided to make this applicant an offer." };
   const need = application.needId ? await ctx.db.get(application.needId) : null;
   if (!need) return { ok: false, why: "The application is not matched to a role." };
-  if (!need.compensation) return { ok: false, why: "The Owner has not approved pay for this role. Recruiter does not set or change pay." };
+  if (!need.compensation) return { ok: false, why: "The Owner has not approved pay for this role. Recruiter does not set or change pay: the Owner says what it pays, and set_role_pay records it here." };
   const existing = await liveOffer(ctx, application);
   if (existing) return { ok: true, offerId: existing._id };
   const offerId = await ctx.db.insert("hiringOffers", {

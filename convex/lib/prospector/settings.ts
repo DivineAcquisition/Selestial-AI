@@ -121,6 +121,24 @@ export async function suggestionsFor(ctx: Ctx, company: Doc<"companies">): Promi
   };
 }
 
+/**
+ * The services Prospector may offer: the ones chosen, while they are still published commercial services. When none is
+ * (they were set before one existed, or have since been archived), every published commercial service. A company that
+ * runs Prospector without campaigns keeps exactly what its Owner confirmed.
+ */
+export async function servicesToOffer(ctx: Ctx, companyId: Id<"companies">, settings: Pick<Settings, "serviceIds" | "status" | "campaignsAt"> | null): Promise<Id<"services">[]> {
+  const live: Id<"services">[] = [];
+  for (const id of settings?.serviceIds ?? []) {
+    const row = await ctx.db.get(id);
+    if (row && row.companyId === companyId && row.status === "active" && (COMMERCIAL_CATEGORIES as readonly string[]).includes(row.category)) live.push(id);
+  }
+  if (live.length || (settings?.status === "active" && settings.campaignsAt === undefined)) return live;
+  return (await publishedCatalog(ctx as QueryCtx, companyId)).filter(({ service }) => (COMMERCIAL_CATEGORIES as readonly string[]).includes(service.category)).map(({ service }) => service._id);
+}
+
+/** Said wherever a search or a campaign stops for want of one. */
+export const NO_SERVICE = "No commercial service is published yet, and Prospector only offers your published services. Ask in chat and it drafts one with you, or publish one in Services.";
+
 // ── Words ─────────────────────────────────────────────────────────────────────────────────────────────
 
 export function targetLabel(target: string, custom: readonly CustomSegment[]): string {

@@ -22,6 +22,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { highLevelAccess, liveConnection, markReconnect } from "./highlevel";
 import { companyQuery, ownerMutation } from "./lib/builders";
+import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { HighLevelError, highLevelApp, highLevelClient, type HighLevelApi, type HighLevelAppointment, type HighLevelOpportunity, type HighLevelWrite } from "./lib/highlevel/client";
@@ -328,9 +329,27 @@ export const loadChoices = internalAction({
     }
     const api = highLevelClient(found.token, app.version);
     const problems: string[] = [];
+    // The numbers are read apart: an install that may not list them still texts, from HighLevel's default number.
+    const numbers = await api.phoneNumbers(found.locationId).catch(() => null);
+    if (numbers) await ctx.runMutation(internal.highlevelMirror.numbersLoaded, { connectionId: args.connectionId, numbers });
     const pipelines = await api.pipelines(found.locationId).catch(() => (problems.push("HighLevel didn't list the pipelines."), []));
     const calendars = await api.calendars(found.locationId).catch(() => (problems.push("HighLevel didn't list the calendars."), []));
     await ctx.runMutation(internal.highlevelMirror.choicesLoaded, { connectionId: args.connectionId, pipelines, calendars, ...(problems.length ? { problem: `${problems.join(" ")} If the app was installed before these were allowed, install it again.` } : {}) });
+    return null;
+  },
+});
+
+/** The sub-account's numbers that can text, in the one form numbers are kept in. */
+export const numbersLoaded = internalMutation({
+  args: { connectionId: v.id("highlevelConnections"), numbers: v.array(v.object({ number: v.string(), name: v.optional(v.string()), main: v.boolean() })) },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    if (!connection || connection.status === "disconnected") return null;
+    const numbers = args.numbers.flatMap((n) => {
+      const number = normalAddress("sms", n.number);
+      return number ? [{ ...n, number }] : [];
+    });
+    await ctx.db.patch(connection._id, { numbers });
     return null;
   },
 });

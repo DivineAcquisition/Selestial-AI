@@ -275,7 +275,7 @@ describe("A migration, end to end", () => {
     expect(await refusal(as.mutation(api.migration.addFile, { companyId, storageId: stale, name: "late.csv" }))).toBe("That upload was not found. Try again.");
   });
 
-  it("flags duplicates, groups commercial sites for review, and imports only what the owner settled, without starting any agent work", async () => {
+  it("settles certain duplicates and groups commercial sites by itself, and imports only what is settled, without starting any agent work", async () => {
     const { t, as, companyId } = await prepared();
     // Services: one matched by name, two by the owner.
     const view = (await as.query(api.migration.view, { companyId }))!;
@@ -289,25 +289,23 @@ describe("A migration, end to end", () => {
     const by = (id: string) => customers.find((r) => r.values.externalId === id)!;
     expect(by("101")).toMatchObject({ state: "ready", category: { value: "residential_recurring" } });
     expect(by("102")).toMatchObject({ state: "ready", category: { value: "commercial" } });
-    expect(by("103").state).toBe("review");
-    expect(by("103").notes.join(" ")).toContain("I've grouped them under one commercial account for your review");
-    // Sam is already a client: matched, never merged.
-    expect(by("104").state).toBe("duplicate");
+    // Harbor's second site joins the first, with nobody clicking.
+    expect(by("103")).toMatchObject({ state: "ready", parent: { rowId: by("102").id } });
+    // Sam is already a client, by name, email and address: matched, and kept as is.
+    expect(by("104")).toMatchObject({ state: "duplicate", decision: null, auto: { choice: "keep_existing" } });
     expect(by("104").matches[0].why).toMatch(/Same email.*name|Same name/);
     expect(by("106")).toMatchObject({ state: "error", problems: ["It has no customer or company name."] });
 
-    // The owner decides.
-    const group = (await as.query(api.migration.view, { companyId }))!.migration.groups[0];
-    expect(group).toMatchObject({ name: "Harbor Dental", properties: 2, accepted: null });
-    await as.mutation(api.migration.decideGroup, { companyId, key: group.key, accepted: true });
-    await settle(t);
+    const checked = (await as.query(api.migration.view, { companyId }))!.migration;
+    expect(checked.groups[0]).toMatchObject({ name: "Harbor Dental", properties: 2, accepted: null, auto: true });
+    expect(checked.summary.customers).toMatchObject({ duplicate: 1, settled: 1, awaiting: 0 });
+    expect(checked.outdated).toBe(false);
     // Once grouped, Harbor Dental has two sites;  the recurring row gives no address: Selestial doesn't pick one.
     let recurring = await rowsOf(as, companyId, "recurring");
     const r2 = recurring.find((r) => r.values.externalId === "R2")!;
     expect(r2.state).toBe("review");
     expect(r2.parent?.propertyRowId ?? r2.parent?.propertyId).toBeUndefined();
 
-    await as.mutation(api.migration.decide, { companyId, rowIds: [by("104").id], choice: "keep_existing" });
     await as.mutation(api.migration.decide, { companyId, rowIds: [by("106").id], choice: "skip" });
     await as.mutation(api.migration.edit, { companyId, rowIds: [r2.id], field: "line1", value: "400 Congress Ave" });
     await as.mutation(api.migration.edit, { companyId, rowIds: [r2.id], field: "line2", value: "Suite 200" });
@@ -649,6 +647,115 @@ describe("Assisted migration", () => {
     await owner.mutation(api.migration.decide, { companyId, rowIds: [sam.id], choice: "skip" });
     await settle(t);
     expect((await owner.query(api.migration.rows, { companyId, kind: "customers", filter: "questions", offset: 0, limit: 20 })).total).toBe(0);
+  });
+});
+
+// ── Certain duplicates are settled without a click ───────────────────────────────────────────────────
+
+describe("Certain duplicates are settled without a click", () => {
+  const none = { customers: [], contacts: [], properties: [], plans: [], jobs: [], links: [], services: [{ id: "s1", name: "Standard" }] };
+  const context = { today: "2027-03-01", dateOrder: null, serviceMap: [], groups: [] };
+  const home = { line1: "1 Elm St", city: "Austin", region: "TX", postalCode: "78701" };
+  const second = { line1: "2 Oak St", city: "Austin", region: "TX", postalCode: "78702" };
+  const customer = (id: string, index: number, values: Record<string, string>, more: Partial<RowIn> = {}): RowIn => ({ id, kind: "customers", index, values, ...more });
+  const check = (rows: RowIn[], existing: Partial<Parameters<typeof analyze>[0]["existing"]> = {}, groups: { key: string; accepted: boolean | null }[] = []) => {
+    const result = analyze({ rows, existing: { ...none, ...existing }, context: { ...context, groups } });
+    return { ...result, row: (id: string) => result.rows.find((r) => r.id === id)! };
+  };
+
+  it("joins the same person given twice, and points their bookings at the one customer", () => {
+    const pat = { name: "Pat Lee", email: "pat@example.com" };
+    const visit: RowIn = { id: "b1", kind: "bookings", index: 0, values: { customerName: "Pat Lee", ...second, service: "Standard", date: "2027-03-05", time: "9:00 AM" } };
+    const rows = [customer("c1", 0, { ...pat, ...home }), customer("c2", 1, { ...pat, ...second }), visit];
+    const result = check(rows);
+    expect(result.row("c2")).toMatchObject({ state: "duplicate", auto: { choice: "group" }, parent: { rowId: "c1" } });
+    expect(result.row("b1")).toMatchObject({ state: "ready", parent: { rowId: "c1", propertyRowId: "c2" } });
+    // The owner's own choice wins, whichever it is.
+    for (const choice of ["separate", "review"]) expect(check([rows[0], { ...rows[1], decision: { choice } }]).row("c2").auto).toBeUndefined();
+    // Nothing joins a row that isn't coming over.
+    expect(check([{ ...rows[0], decision: { choice: "skip" } }, rows[1]]).row("c2").auto).toBeUndefined();
+  });
+
+  it("still asks when a match isn't certain", () => {
+    // One name and nothing else.
+    expect(check([customer("c1", 0, { name: "Pat Lee" }), customer("c2", 1, { name: "Pat Lee" })]).row("c2")).toMatchObject({ state: "duplicate" });
+    expect(check([customer("c1", 0, { name: "Pat Lee" }), customer("c2", 1, { name: "Pat Lee" })]).row("c2").auto).toBeUndefined();
+    const existing = { customers: [{ id: "x1", name: "Pat Lee", email: "pat@example.com" }], properties: [{ id: "p1", customerId: "x1", line1: "1 Elm St", postalCode: "78701" }] };
+    expect(check([customer("c1", 0, { name: "Pat Lee", email: "pat@example.com", ...home })], existing).row("c1").auto).toEqual({ choice: "keep_existing", targetId: "x1" });
+    // A shared email under another name, the name alone, and an address Selestial doesn't have.
+    for (const values of [{ name: "Sam Lee", email: "pat@example.com" }, { name: "Pat Lee", email: "other@example.com" }, { name: "Pat Lee", email: "pat@example.com", ...second }]) expect(check([customer("c1", 0, values)], existing).row("c1").auto).toBeUndefined();
+    // Two clients who both fit.
+    expect(check([customer("c1", 0, { name: "Pat Lee", email: "pat@example.com" })], { customers: [...existing.customers, { id: "x2", name: "Pat Lee", email: "pat@example.com" }] }).row("c1").auto).toBeUndefined();
+  });
+
+  it("groups one business's sites, but not rows that share a filler company or have contacts of their own", () => {
+    const site = (id: string, index: number, address: Record<string, string>, more: Record<string, string>) => customer(id, index, { company: "Harbor Dental", ...address, ...more });
+    const same = check([site("c1", 0, home, { email: "desk@harbor.example" }), site("c2", 1, second, { email: "desk@harbor.example" })]);
+    expect(same.groups[0]).toMatchObject({ name: "Harbor Dental", auto: true });
+    expect(same.row("c2")).toMatchObject({ state: "ready", parent: { rowId: "c1" } });
+    const other = [site("c1", 0, home, { email: "a@one.example" }), site("c2", 1, second, { email: "b@two.example" })];
+    expect(check(other).groups[0].auto).toBe(false);
+    expect(check(other).row("c2").state).toBe("review");
+    expect(check(other, {}, [{ key: "harbor dental", accepted: true }]).row("c2").parent).toEqual({ rowId: "c1" });
+    for (const company of ["N/A", "None", "Residential", "Home"]) {
+      const result = check([customer("c1", 0, { name: "Pat Lee", company, ...home }), customer("c2", 1, { name: "Sam Roe", company, ...second })]);
+      expect(result.groups, company).toEqual([]);
+      expect(result.row("c2").state, company).toBe("ready");
+    }
+  });
+
+  it("leaves out only a line that is repeated exactly", () => {
+    const pat = customer("c1", 0, { name: "Pat Lee", ...home });
+    const plan = (id: string, index: number, nextVisit: string): RowIn => ({ id, kind: "recurring", index, values: { customerName: "Pat Lee", service: "Standard", frequency: "Weekly", nextVisit, time: "9:00 AM" } });
+    expect(check([pat, plan("r1", 0, "2027-03-05"), plan("r2", 1, "2027-03-05")]).row("r2").auto).toEqual({ choice: "skip" });
+    // Twice a week is written as two weekly lines: both may be real.
+    expect(check([pat, plan("r1", 0, "2027-03-05"), plan("r2", 1, "2027-03-02")]).row("r2")).toMatchObject({ state: "duplicate" });
+    expect(check([pat, plan("r1", 0, "2027-03-05"), plan("r2", 1, "2027-03-02")]).row("r2").auto).toBeUndefined();
+  });
+});
+
+describe("Certain duplicates, imported", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("makes one client with every address, door code and opt-out the repeated rows give, with no choice made", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-d", "Delta Cleaning");
+    await as.mutation(api.migration.open, { companyId });
+    await as.mutation(api.migration.save, { companyId, revision: 1, source: "jobber" });
+    const header = CUSTOMERS.split("\n")[0];
+    const pat = (id: string, street: string, zip: string, stop = "") => `${id},Pat Lee,,Pat,Lee,Residential,512-555-0141,pat@example.com,${street},,Austin,TX,${zip},${stop}`;
+    await upload(t, as, companyId, "clients.csv", `${[header, pat("1", "12 Elm St", "78701"), pat("2", "12 Elm St", "78701", "Yes"), pat("3", "9 Oak St", "78702")].join("\n")}\n`);
+    await upload(t, as, companyId, "properties.csv", "Property ID,Customer ID,Street,City,State,ZIP,Access notes,Bedrooms\nP1,2,12 Elm St,Austin,TX,78701,Door code 4411,3\n");
+    const view = (await as.query(api.migration.view, { companyId }))!;
+    expect(view.files.map((f) => f.kind)).toEqual(["customers", "properties"]);
+    expect(Object.values(view.migration.summary).reduce((n, s) => n + s.awaiting + s.error, 0)).toBe(0);
+    await confirmColumns(t, as, companyId);
+    await as.mutation(api.migration.startImport, { companyId });
+    await settle(t);
+    const report = (await as.query(api.migration.report, { companyId }))!;
+    expect(report.problems).toEqual([]);
+    const all = await t.run(async (ctx) => ({ customers: await ctx.db.query("customers").collect(), properties: await ctx.db.query("properties").collect(), stops: await ctx.db.query("suppressions").collect() }));
+    expect(all.customers.map((c) => c.name)).toEqual(["Pat Lee"]);
+    expect(all.properties.map((p) => p.address.line1).sort()).toEqual(["12 Elm St", "9 Oak St"]);
+    expect(all.properties.find((p) => p.address.line1 === "12 Elm St")).toMatchObject({ accessInstructions: "Door code 4411", details: { bedrooms: 3 } });
+    expect(all.stops.map((s) => s.channel).sort()).toEqual(["email", "sms"]);
+    // Undone as one: nothing the import made is left behind.
+    await as.mutation(api.migration.undo, { companyId, confirm: true, kinds: ["customers", "properties"] });
+    await settle(t);
+    expect(await t.run(async (ctx) => [(await ctx.db.query("customers").collect()).length, (await ctx.db.query("properties").collect()).length])).toEqual([0, 0]);
+  });
+
+  it("asks for one fresh check of a migration checked before this, and only one", async () => {
+    const { t, as, companyId, migrationId } = await prepared();
+    await t.run((ctx) => ctx.db.patch(migrationId, { checkRules: undefined }));
+    expect((await as.query(api.migration.view, { companyId }))!.migration.outdated).toBe(true);
+    await as.mutation(api.migration.recheck, { companyId });
+    await settle(t);
+    expect((await as.query(api.migration.view, { companyId }))!.migration.outdated).toBe(false);
   });
 });
 

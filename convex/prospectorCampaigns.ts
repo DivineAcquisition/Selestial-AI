@@ -55,7 +55,7 @@ import { offerOf } from "./lib/prospector/outreach";
 import { optOutUrl } from "./lib/prospector/optout";
 import { readinessOf, type Readiness } from "./lib/prospector/readiness";
 import { enqueueRun, wakeBlocked } from "./lib/prospector/runs";
-import { cleanLimits, cleanTargets, draftRow, settingsOf, strategyHash, strategySentence, targetLabel, type Scope } from "./lib/prospector/settings";
+import { cleanLimits, cleanTargets, draftRow, NO_SERVICE, servicesToOffer, settingsOf, strategyHash, strategySentence, targetLabel, type Scope } from "./lib/prospector/settings";
 import { CAMPAIGN_ASKS, CEILINGS, GENERAL_RELEASE_AT, ROLE_WORDS, ROLES, roleValidator, SEGMENT_DEFS, SEGMENTS, type Role } from "./lib/prospector/spec";
 import { OUTREACH_ACTIONS, serviceNames } from "./lib/prospector/strategy";
 import { renderEmail, validateParts, wordCount } from "./lib/prospector/write";
@@ -444,7 +444,13 @@ async function resultsOf(ctx: Ctx, campaign: Campaign): Promise<Metric[]> {
 
 async function ensureSettings(ctx: MutationCtx & { company: Doc<"companies"> }, now: number): Promise<Doc<"prospectorSettings">> {
   const existing = await settingsOf(ctx, ctx.company._id);
-  if (existing) return existing;
+  if (existing) {
+    // A commercial service published since these were set is offered, rather than nothing.
+    const serviceIds = await servicesToOffer(ctx, ctx.company._id, existing);
+    if (!serviceIds.length || serviceIds.some((id) => existing.serviceIds.includes(id))) return existing;
+    await ctx.db.patch(existing._id, { serviceIds, updatedAt: now });
+    return { ...existing, serviceIds, updatedAt: now };
+  }
   const id = await ctx.db.insert("prospectorSettings", await draftRow(ctx, ctx.company, now));
   return (await ctx.db.get(id))!;
 }
@@ -565,7 +571,7 @@ export async function searchPlan(ctx: Acting, args: { id: Id<"prospectorCampaign
   const targets = cleanTargets([...new Set([...settings.targets, ...row.targets])], settings.customSegments);
   const roles = row.roles.length ? [...new Set([...settings.roles, ...row.roles])].slice(0, 6) : settings.roles;
   const names = await serviceNames(ctx, ctx.companyId, settings.serviceIds);
-  if (!names.length) throw userError("Publish at least one commercial service first; Prospector only offers your published services.", "not_allowed");
+  if (!names.length) throw userError(NO_SERVICE, "not_allowed");
   if (!settings.senderName || (settings.postalAddress?.length ?? 0) < 10) throw userError("Add your business name and postal address in Prospector's strategy first.", "not_allowed");
   const limits = cleanLimits({ ...settings.limits, monthlyCreditCap: Math.max(settings.limits.monthlyCreditCap, row.schedule.monthlyCreditCap) });
   const scope: Scope = { mode: settings.mode, targets, limits, excludedPostalCodes: settings.excludedPostalCodes, serviceIds: settings.serviceIds, claims: settings.claims, minEmployees: settings.minEmployees, maxEmployees: settings.maxEmployees };
@@ -838,7 +844,7 @@ export async function launchAs(ctx: Acting, args: { id: Id<"prospectorCampaigns"
   if (review.hash !== args.hash) throw userError("Something changed since you opened this review. Read it again before approving.", "conflict");
   if (review.blockers.length) throw userError(review.blockers.join(" "));
   const names = await serviceNames(ctx, ctx.companyId, settings.serviceIds);
-  if (!names.length) throw userError("Publish at least one commercial service first; Prospector only offers your published services.", "not_allowed");
+  if (!names.length) throw userError(NO_SERVICE, "not_allowed");
 
   const targets = cleanTargets([...new Set([...settings.targets, ...row.targets])], settings.customSegments);
   const limits = cleanLimits({ ...settings.limits, dailyNew: row.schedule.dailyNew, dailyNewAfterRamp: row.schedule.dailyNew, followUps: row.schedule.followUps, followUpDays: row.schedule.followUpDays, sendStartHour: row.schedule.sendStartHour, sendEndHour: row.schedule.sendEndHour, monthlyCreditCap: row.schedule.monthlyCreditCap });

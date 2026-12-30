@@ -55,7 +55,8 @@ export function deliveryState(message: Doc<"messages"> | null): { state: "schedu
   }
 }
 
-async function factsFor(draft: Doc<"financeMessages">, invoice: Doc<"invoices">, customer: Doc<"customers">, now: number) {
+/** What approving a draft is bound to. Chat approves the words it showed the same way (convex/chatScreens.ts). */
+export async function factsFor(draft: Doc<"financeMessages">, invoice: Doc<"invoices">, customer: Doc<"customers">, now: number) {
   const basis = basisOf(invoice, now);
   return {
     draft: draft._id,

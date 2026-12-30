@@ -264,7 +264,7 @@ describe("Selestial AI's chat", { timeout: 30_000 }, () => {
       const answer = await tool.preview!({ ...ctx, company, member, role: "owner", conversationId: undefined, runId: undefined, idempotencyKey: "k" } as unknown as ToolCtx, { jobId: s.jobId, cleanerId: s.cleaners.Lena });
       return answer.status === "refused" ? answer.why : answer.status;
     });
-    expect(why).toBe("Dispatch does this in its own work now, so nothing was done here. Ask Dispatch in its own chat, or offer the visit yourself on the Dispatch Board.");
+    expect(why).toBe("Dispatch does this in its own work now, so nothing was done here. Offer it yourself with change_visit_crew.");
   });
 });
 

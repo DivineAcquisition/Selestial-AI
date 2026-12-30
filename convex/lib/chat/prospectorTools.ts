@@ -24,16 +24,23 @@ import { spendOf } from "../prospector/credits";
 import { offeredMailboxOf } from "../prospector/mailbox";
 import { walkthroughsBooked } from "../prospector/outcomes";
 import { readinessOf, type Readiness } from "../prospector/readiness";
-import { settingsOf, targetLabel } from "../prospector/settings";
+import { ANSWERS, BUILDINGS, HOURS, knownFor, openDraft, PRICES, pricingFor, questionsFor, specFor, type Answer, type Building, type Choices, type Hours, type Price } from "../prospector/service";
+import { servicesToOffer, settingsOf, targetLabel } from "../prospector/settings";
 import { CAMPAIGN_ASKS, MODE_WORDS, SEGMENTS } from "../prospector/spec";
 import { adjustStrategyAs, findMoreAs, previewStrategy, strategyOf, type StrategyArgs } from "../prospector/strategy";
 import { accountRecord, excludeAccountAs, handToSalesAs, listAccounts, pauseAccountAs, resumeAccountAs, VIEWS, writeToReferredAs, type View, type Who } from "../prospector/workspace";
+import type { MutationCtx } from "../../_generated/server";
+import type { MemberAccess } from "../builders";
+import { checkSpec, priceSummary } from "../services/engine";
+import { recordEdit } from "../services/edits";
+import { canonical, normalizeSpec } from "../services/store";
+import { createDraft, writeDraft } from "../services/workflow";
 import { stableHash, type Field } from "./fields";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const PATH = "/app/agents/prospector";
 const ID = (description: string): Field => ({ type: "string", description, max: 64 });
-const refused = (why: string): Outcome => ({ status: "refused", why });
+const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, ...(data ? { data } : {}) });
 const say = (error: unknown, fallback: string) => (error as { data?: { message?: string } }).data?.message ?? fallback;
 /** The member chatting, as the workspace functions take a person acting. */
 const acting = (ctx: ToolCtx): ToolCtx & Who => Object.assign(ctx, { companyId: ctx.company._id });
@@ -71,6 +78,10 @@ async function campaignFrom(ctx: ToolCtx, value: unknown): Promise<Campaign | nu
   return rows.find((row) => row.status === "active") ?? rows.find((row) => row.status === "paused") ?? rows[0] ?? null;
 }
 
+/** Said when a search is asked for and there is nothing Prospector may offer. The way forward is in this chat. */
+const SERVICE_FIRST = "No commercial service is published yet, and Prospector only offers your published services. One can be set up here in chat first: a draft from your records, a few questions, then the Owner's approval.";
+const SERVICE_NEXT = "Call prospector_commercial_service: it drafts the service from the company's records and says what to ask.";
+
 /** What starting a campaign rests on: whether it can send, and what the Owner would approve. */
 async function campaignReview(ctx: ToolCtx, campaign: Campaign) {
   const settings = await settingsOf(ctx, ctx.company._id);
@@ -95,6 +106,7 @@ async function campaignState(ctx: ToolCtx, campaign: Campaign) {
   const { run, searching } = await searchOf(ctx, campaign);
   const ready = rows.filter((row) => row.bucket === "ready" && row.enrollment === null);
   const near = ready.filter((row) => row.inPlaces).length;
+  const offers = (await servicesToOffer(ctx, ctx.company._id, settings)).length > 0;
   const next =
     campaign.status === "archived"
       ? "Archived. Draft a new campaign."
@@ -102,6 +114,8 @@ async function campaignState(ctx: ToolCtx, campaign: Campaign) {
         ? "It is sending within its limits. Nothing to do."
         : campaign.status === "paused" && approvalCurrent(campaign)
           ? "Paused. Resume it on the campaign's page."
+          : !offers
+            ? `No commercial service is published yet, so there is nothing to offer. ${SERVICE_NEXT}`
           : searching
             ? "The search is running. Its businesses can be prepared when it finishes."
             : review.recipients && review.draft
@@ -252,6 +266,95 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
     },
   },
   {
+    name: "prospector_commercial_service",
+    label: "Setting up a commercial service",
+    description: "Set up the commercial service Prospector offers, in this chat. Call it with nothing to draft one from the company's own records (what its campaign targets, the buildings and hours the Owner confirmed); it returns the draft and the questions still to ask. Ask them one at a time with their choices, and call it again with each answer: it updates the same draft. Amounts only as the person gave them; without one, the price is quoted after a walkthrough. Nothing is live until the Owner approves publish_service.",
+    kind: "draft",
+    minimumRole: "manager",
+    specialist: "prospector",
+    input: {
+      type: "object",
+      properties: {
+        answered: { type: "array", items: { type: "string", enum: [...ANSWERS] }, maxItems: ANSWERS.length, optional: true, description: "Every question the person has settled so far in this conversation, earlier ones included, so it isn't asked again (\"looks right\" settles tasks)." },
+        name: { type: "string", max: 80, optional: true },
+        buildings: { type: "array", items: { type: "string", enum: [...BUILDINGS] }, maxItems: BUILDINGS.length, optional: true, description: "What it cleans, all of them each time it changes. Replaces the standard task list; tasks the person added stay. shared_areas: lobbies and halls. community_areas: apartment clubhouses and gyms. vacant_units: units between tenants." },
+        hours: { type: "array", items: { type: "string", enum: [...HOURS] }, maxItems: HOURS.length, optional: true, description: "When crews can do it." },
+        price: { type: "string", enum: [...PRICES], optional: true },
+        amount: { type: "number", min: 0, max: 1_000_000, optional: true, description: "In dollars, exactly as the person said, with price: the starting price a visit, the rate per cleaner-hour, or the rate per square foot. Never your own suggestion." },
+        minimumHours: { type: "number", min: 0, max: 24, optional: true, description: "With hourly_per_cleaner: the least cleaner-hours billed for one visit, as the person said." },
+        addTasks: { type: "array", items: { type: "string", max: 200 }, maxItems: 30, optional: true },
+        removeTasks: { type: "array", items: { type: "string", max: 200 }, maxItems: 40, optional: true, description: "Tasks to take off, worded as they are in the draft." },
+        crewSize: { type: "number", integer: true, min: 1, max: 12, optional: true },
+        requirementsConfirmed: { type: "boolean", optional: true, description: "True only when the person said the company has what the work needs. If they said no, leave that building out instead." },
+      },
+    },
+    run: async (ctx, args) => {
+      const campaign = await campaignFrom(ctx, undefined);
+      const settings = await settingsOf(ctx, ctx.company._id);
+      const open = await openDraft(ctx, ctx.company._id);
+      const offered = await servicesToOffer(ctx, ctx.company._id, settings);
+      if (offered.length && !open) {
+        const names = [];
+        for (const id of offered) names.push((await ctx.db.get(id))!.name);
+        return { status: "done", summary: `Prospector can already offer ${names.join(", ")}`, data: { published: names, next: "Nothing to set up: carry on with the campaign. To add another service, use start_service_draft; to change one, edit_service_draft." }, link: { href: "/app/services", label: "Open Services" } };
+      }
+      const choices = args as Choices;
+      const known = await knownFor(ctx, ctx.company._id, campaign?.targets ?? settings?.targets ?? []);
+      const settled = new Set<Answer>((args.answered as Answer[] | undefined) ?? []);
+      if (choices.buildings?.length || known.buildings) settled.add("buildings");
+      if (choices.hours?.length || known.hours) settled.add("hours");
+      if (choices.price) settled.add("price");
+      if (choices.addTasks?.length || choices.removeTasks?.length) settled.add("tasks");
+
+      const priced = pricingFor(choices);
+      const buildings = (choices.buildings?.length ? choices.buildings : open ? null : (known.buildings?.value ?? ["other"])) as Building[] | null;
+      const hours = (choices.hours?.length ? choices.hours : open ? undefined : known.hours?.value) as Hours[] | undefined;
+      const pricing = "needs" in priced ? null : choices.price || !open ? priced.pricing : null;
+      const built = specFor(open?.draft.spec ?? null, { ...choices, price: choices.price as Price | undefined, hours }, buildings, pricing ?? (open ? null : { method: "custom_quote", fromCents: null, laborMinutes: null }));
+      const access = { ...ctx, companyId: ctx.company._id } as unknown as MutationCtx & MemberAccess;
+      const actor = { kind: "member" as const, memberId: ctx.member._id };
+      try {
+        const spec = normalizeSpec(built.spec);
+        let serviceId = open?.service._id;
+        if (!open) serviceId = (await createDraft(access, { category: spec.category, spec, origin: "chat", via: "chat", actor })).serviceId;
+        else if (canonical(open.draft.spec) !== canonical(spec)) {
+          const saved = await writeDraft(access, open.service, open.draft, spec, open.draft.step, actor, "chat");
+          await recordEdit(ctx, { companyId: ctx.company._id, serviceId: open.service._id, before: open.draft.spec, after: spec, fromRevision: open.draft.revision, toRevision: saved.revision, actor, conversationId: ctx.conversationId, runId: ctx.runId });
+        }
+        const ask = questionsFor(spec, settled, "needs" in priced ? priced.needs : null);
+        const blockers = checkSpec(spec).filter((problem) => problem.severity === "blocker").map((problem) => problem.message);
+        const from = open ? [] : [
+          known.buildings && !choices.buildings?.length ? `What it cleans comes from ${known.buildings.from}.` : null,
+          known.hours && !choices.hours?.length ? `The hours come from ${known.hours.from}.` : null,
+          "The tasks are Selestial's usual list for that work.",
+          choices.price ? null : "No price is set: it says it is quoted after a walkthrough.",
+        ].filter((line) => line !== null);
+        return {
+          status: "done",
+          summary: `${open ? "Updated" : "Drafted"} ${spec.name}. It isn't live.`,
+          data: {
+            serviceId,
+            draft: { name: spec.name, category: spec.category, customersRead: spec.summary, price: priceSummary(spec), includes: spec.included.map((item) => item.label), notIncluded: spec.excluded, crew: spec.team.crewSize },
+            ...(from.length ? { whereItCameFrom: from } : {}),
+            ...(built.notFound.length ? { notOnTheList: built.notFound } : {}),
+            ask: ask[0] ?? null,
+            stillToAskAfter: ask.slice(1).map((question) => question.key),
+            next: ask.length
+              ? "Say in a sentence what you drafted and where it came from, then ask this one question with its choices (ask_followup where you have it). Don't ask the others yet. The person can also say to publish it as it is."
+              : blockers.length
+                ? `Before it can be published: ${blockers.join(" ")}`
+                : ctx.role === "owner"
+                  ? "Everything is settled: call publish_service with this service so the Owner approves it, then carry on with the search they asked for."
+                  : "Everything is settled: call submit_service_for_review. Only the Owner publishes.",
+          },
+          link: { href: `/app/services/${serviceId}`, label: "Open the draft" },
+        };
+      } catch (error) {
+        return refused(say(error, "The service couldn't be drafted."));
+      }
+    },
+  },
+  {
     name: "prospector_find_businesses",
     label: "Preparing a campaign's search",
     description: "Find businesses for a campaign: search its kinds of business in its places, check they fit, find who buys cleaning there and verify the address. The Owner approves how many and the most credits it may use. The first one also sets Prospector up. Writes to no one.",
@@ -271,6 +374,7 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
       const campaign = await campaignFrom(ctx, args.campaignId);
       if (!campaign) return NO_CAMPAIGN;
       if ((await searchOf(ctx, campaign)).searching) return refused("A search for this campaign is already running.");
+      if (!(await servicesToOffer(ctx, ctx.company._id, await settingsOf(ctx, ctx.company._id))).length) return refused(SERVICE_FIRST, { next: SERVICE_NEXT });
       try {
         const plan = await searchPlan(acting(ctx), searchInput(campaign, args));
         return {
@@ -344,10 +448,9 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
     minimumRole: "owner",
     specialist: "prospector",
     confirm: true,
+    wholePreview: true,
     input: { type: "object", properties: { campaignId: CAMPAIGN_ID } },
     preview: async (ctx, args) => {
-      // An agent's approval card is cut short, and this approval is of the whole email (agents/tools/appActions.ts).
-      if (ctx.agentRun) return refused("Starting a campaign is approved in Selestial AI's chat or on the campaign's page, where the whole first email is shown.");
       const campaign = await campaignFrom(ctx, args.campaignId);
       if (!campaign) return NO_CAMPAIGN;
       if (approvalCurrent(campaign)) return refused(campaign.status === "active" ? "This campaign is already sending." : "This campaign is already approved. Resume it on the campaign's page.");

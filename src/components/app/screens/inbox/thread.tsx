@@ -8,7 +8,7 @@ import { AGENT_NAME, AgentAvatar, type AgentId } from "@/components/app/agent";
 import { agentWash } from "@/components/app/agent-panel";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { ArrowDown, ArrowLeft, BotIcon, BriefcaseBusiness, CalendarIcon, CheckCircle2, Clock, ExternalLink, FileImage, FileText, LinkIcon, Lock, PanelLeftIcon, ReceiptIcon, RotateCcw, SparklesIcon, Trash, TriangleAlert, X, type LucideIcon } from "@/components/icons";
+import { ArrowDown, ArrowLeft, BotIcon, BriefcaseBusiness, CalendarIcon, CheckCircle2, Clock, ExternalLink, FileImage, FileText, LinkIcon, Lock, PanelLeftIcon, Phone, ReceiptIcon, RotateCcw, SparklesIcon, Trash, TriangleAlert, X, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -342,7 +342,8 @@ function Bubble({ item, conversationId, startsRun, endsRun }: { item: TextItem; 
           )}
         >
           <p className="whitespace-pre-wrap">
-            <span className="sr-only">{incoming ? "They wrote: " : `${agent ? `${item.by} agent` : item.by} sent: `}</span>
+            {item.call ? <Phone aria-hidden className="mr-1.5 inline size-3.5 align-[-0.15em]" /> : null}
+            <span className="sr-only">{item.call ? "Phone call: " : incoming ? "They wrote: " : `${agent ? `${item.by} agent` : item.by} sent: `}</span>
             {item.body}
           </p>
           {/* The time sits inside the bubble, at its foot, as a messaging app shows it; a delivery that went wrong says so outside. */}

@@ -396,6 +396,13 @@ export function customerNameOf(values: Record<string, string>): string {
   return (values.name || person || values.company || "").slice(0, 160);
 }
 
+/**
+ * What people type in a company column when there is no company. Rows that share one of these are not one business,
+ * so they are never read as sites of the same account.
+ */
+const NO_COMPANY = /^(n a|na|none|no|nil|null|unknown|tbd|test|self|same|home|house|private|personal|individual|residential|residence|resident|homeowner|home owner|owner|customer|client|company|business|commercial|office|other|misc|x+|0+)$/;
+export const isPlaceholderCompany = (name: string | undefined) => NO_COMPANY.test(nameKey(name));
+
 export const phoneKey = (phone: string | undefined) => {
   const digits = (phone ?? "").replace(/\D/g, "");
   return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
