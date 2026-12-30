@@ -42,6 +42,7 @@ was decided is the ledger, `12-subscription-architecture-ledger.md`.
 | Dec 28 | Workflows (`feature_advanced_workflows`) added to `operate`, `operate_early` and `operate_founding_partner` (in place, prices and credits unchanged; no migration; customers' records identical before and after) | `catalog.update` after `catalog.preview_update`, at the Owner's request |
 | Dec 28 | Quality (`agent_quality`) added to `operate` and `operate_founding_partner` (in place, prices and credits unchanged; no migration; customers' records identical before and after) | `catalog.update` after `catalog.preview_update`, at the Owner's request |
 | Dec 30 | `operate_early_249` created: Operate's early-user price at $249 for new companies; `operate_early` stays at $199 for the three companies in trial on it | `plans.create`, at the Owner's request |
+| Dec 30 | Recruiter $49 → $69 (in place, no subscribers; 500 credits and the $39 first month unchanged) | `plans.update`, after #638 was live |
 | Dec 30 | Descriptions added to the seven live Stripe products Autumn made; no price or subscription changed | Stripe product update, at the Owner's request |
 
 Nothing else in Autumn or Stripe was changed. Stripe prices for the new versions are created by Autumn at the first checkout.
