@@ -17,6 +17,10 @@ checkout or grant reads the proposal (`convex/lib/economics/proposals.ts`); a te
 
 "Ready" means the numbers work on paper. It doesn't mean measured.
 
+A limit is set for a whole plan, or for all trials together, not for each price of a plan. So the limits to approve are: Operate $45,
+Launch $39, Recruiter $9.50 (the $49 figure, which covers an ordinary month at either price), trials $12, Recruiter Free $2 and new
+Founding Partners $25. Anyone who needs their own is given it by name.
+
 ## Things approving this would not do
 
 - No existing subscription moves. A new price is a new plan id, and the old plan stays as it is for whoever has it.
