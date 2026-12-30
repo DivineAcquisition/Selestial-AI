@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { plannedCatalog } from "../billing/catalog.plan";
-import { company, loseJob, NOW, person, refusal, staffWith, start, type T, TEST_LINK_SECRET } from "../tests/harness";
+import { company, loseJob, NOW, person, refusal, staffWith, start, sweepAfter, type T, TEST_LINK_SECRET } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -148,6 +148,19 @@ describe("Founding Partners", () => {
     expect(JSON.stringify(grant)).not.toContain(token);
   }, 20_000);
 
+  it.each([["soon", 25, "sent", 1], ["a day later", 25 * 60, "failed", 0]] as const)("an invitation whose job was lost, found %s (%i minutes), ends as %s", async (_name, minutes, state, emails) => {
+    const t = start();
+    const ops = await staff(t);
+    const grantId = await ops.mutation(api.foundingPartners.invite, { ...INVITE, confirmVersion: FOUNDING_PARTNER.version });
+    await loseJob(t, "foundingPartners:deliver");
+    await sweepAfter(t, minutes * 60_000);
+    await sweepAfter(t, 25 * 60_000);
+    expect((await grantOf(t, grantId)).delivery.state).toBe(state);
+    expect(mockEmailOutbox.filter((row) => row.to === INVITE.email)).toHaveLength(emails);
+    // One that never went can be sent again by staff.
+    if (!emails) await ops.mutation(api.foundingPartners.retryDelivery, { grantId });
+  });
+
   it("never invites the same address twice, and can't send an email that already went again", async () => {
     const t = start();
     const { ops, grantId } = await invited(t);
@@ -239,7 +252,7 @@ describe("Founding Partners", () => {
   });
 
   // convex/stuckWork.ts: before, the grant said "activating" for good and pressing the link again answered the same.
-  it.each([["soon", 25, "active"], ["days later", 3 * 24 * 60, "activating"]] as const)("an activation whose job died, found %s, is never handed out twice", async (_name, minutes, state) => {
+  it.each([["soon", 25, "active"], ["days later", 3 * 24 * 60, "activating"]] as const)("an activation whose job died, found %s (%i minutes), is never handed out twice", async (_name, minutes, state) => {
     const t = start();
     const { grantId, token } = await invited(t);
     const made = await owner(t);

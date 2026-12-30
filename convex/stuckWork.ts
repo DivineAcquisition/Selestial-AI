@@ -19,10 +19,12 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { planRequestReplaced, UNKNOWN_RETRY } from "./billing";
 import { continuePurchase, RETRY as CARD_RETRY, UNVERIFIED_WORDS } from "./billingCardCheck";
 import { noticeInApp } from "./lib/activation/notices";
+import { carryOn } from "./jobberActions";
 import { accountFor, billingState } from "./lib/billing/access";
 import { logged } from "./lib/foundingPartners/grants";
 import { recordTarget, settle, SPENDS } from "./lib/marketing/execution";
 import { restoredAt } from "./lib/operations/restored";
+import { literals } from "./lib/statuses";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -31,8 +33,8 @@ const DAY = 24 * HOUR;
 const QUIET = 20 * MINUTE;
 const AT_ONCE = 50;
 
-const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads"] as const;
-const passValidator = v.union(v.literal("contracts"), v.literal("ads"), v.literal("posts"), v.literal("topUps"), v.literal("purchases"), v.literal("cardChecks"), v.literal("taxForms"), v.literal("texts"), v.literal("leads"));
+const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads", "topUpsOn", "offers", "jobber", "notices", "invitations", "photos", "quo", "replies", "marketing", "drafting", "receipts", "deletions", "requests", "briefs", "looks", "demos", "readings", "starts"] as const;
+const passValidator = literals(PASSES);
 type Pass = (typeof PASSES)[number];
 
 /** How long ago, for deciding what is old. What waited in a restored backup may have been done since the backup, so it is old whatever its age. */
@@ -90,7 +92,46 @@ const FIND: Record<Pass, (ctx: MutationCtx, now: number) => Promise<string[]>> =
   taxForms: async (ctx, now) => (await ctx.db.query("taxDocuments").withIndex("by_status_updated", (q) => q.eq("status", "preparing").lt("updatedAt", now - QUIET)).take(AT_ONCE)).map((row) => row._id),
   texts: async (ctx, now) => (await ctx.db.query("providerReceipts").withIndex("by_waiting", (q) => q.gt("waiting.lookAt", 0).lte("waiting.lookAt", now)).take(AT_ONCE)).map((row) => row._id),
   leads: async (ctx, now) => (await ctx.db.query("googleLeads").withIndex("by_filing", (q) => q.gt("filing.lookAt", 0).lte("filing.lookAt", now)).take(AT_ONCE)).map((row) => row._id),
+  topUpsOn: async (ctx, now) => ids(await ctx.db.query("billingAccounts").withIndex("by_turning_on", (q) => q.gt("messagingControls.autoTopUp.turningOnAt", 0).lte("messagingControls.autoTopUp.turningOnAt", now - QUIET)).take(AT_ONCE)),
+  offers: async (ctx, now) => ids(await ctx.db.query("enterpriseContracts").withIndex("by_state_cancel", (q) => q.eq("state", "creating").eq("cancelState", undefined).lt("updatedAt", now - QUIET)).take(AT_ONCE)),
+  jobber: async (ctx, now) => {
+    const at = (status: "queued" | "sending" | "unconfirmed") => ctx.db.query("jobberActions").withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - QUIET)).take(200);
+    // A follow-up whose message is written waits with the message, which has its own checks.
+    return ids([...(await at("queued")), ...(await at("sending")), ...(await at("unconfirmed"))].filter((row) => !row.messageId).slice(0, AT_ONCE));
+  },
+  notices: async (ctx, now) => {
+    const at = (status: "queued" | "sending") => ctx.db.query("platformMessages").withIndex("by_status_queued", (q) => q.eq("status", status).lt("queuedAt", now - QUIET)).take(200);
+    return ids([...(await at("queued")), ...(await at("sending"))].filter((row) => noticeAt(row) < now - QUIET).slice(0, AT_ONCE));
+  },
+  invitations: async (ctx, now) => ids(await ctx.db.query("foundingPartnerGrants").withIndex("by_delivery", (q) => q.eq("delivery.state", "queued").lt("delivery.at", now - QUIET)).take(AT_ONCE)),
+  photos: async (ctx, now) => ids(await ctx.db.query("inboxMedia").withIndex("by_state_at", (q) => q.eq("state", "fetching").lt("at", now - QUIET)).take(AT_ONCE)),
+  quo: async (ctx, now) => ids(await ctx.db.query("quoConnections").withIndex("by_webhook_due", (q) => q.gt("webhookDue", 0).lt("webhookDue", now - QUIET)).take(AT_ONCE)),
+  replies: async (ctx, now) => {
+    const at = (state: "queued" | "working") => ctx.db.query("growthAiRuns").withIndex("by_state", (q) => q.eq("state", state).lt("createdAt", now - QUIET)).take(AT_ONCE);
+    return ids([...(await at("queued")), ...(await at("working"))]);
+  },
+  marketing: async (ctx, now) => {
+    const at = (state: "queued" | "running") => ctx.db.query("marketingRuns").withIndex("by_state_queued", (q) => q.eq("state", state).lt("queuedAt", now - QUIET)).take(200);
+    return ids([...(await at("queued")), ...(await at("running"))].filter((row) => marketingStopped(row, now)).slice(0, AT_ONCE));
+  },
+  drafting: async (ctx, now) => ids(await ctx.db.query("knowledgeExtractions").withIndex("by_drafting", (q) => q.eq("drafting", true).lt("updatedAt", now - QUIET)).take(AT_ONCE)),
+  receipts: async (ctx, now) => ids(await ctx.db.query("expenseReceipts").withIndex("by_reading", (q) => q.eq("reading.state", "pending").lt("createdAt", now - QUIET)).take(AT_ONCE)),
+  deletions: async (ctx, now) => ids((await ctx.db.query("companyDeletions").withIndex("by_status", (q) => q.eq("status", "running")).take(200)).filter((row) => deletionStopped(row, now))),
+  requests: async (ctx, now) => ids((await ctx.db.query("trustRequests").withIndex("by_notify", (q) => q.eq("notify.state", "pending").lt("receivedAt", now - QUIET)).take(200)).filter((row) => (row.notify.lastAt ?? 0) < now - QUIET).slice(0, AT_ONCE)),
+  briefs: async (ctx, now) => {
+    const at = (state: "queued" | "running") => ctx.db.query("researchBriefs").withIndex("by_state", (q) => q.eq("state", state).lt("createdAt", now - QUIET)).take(AT_ONCE);
+    return ids([...(await at("queued")), ...(await at("running"))]);
+  },
+  looks: async (ctx, now) => {
+    const at = (state: "queued" | "running") => ctx.db.query("publicResearchRuns").withIndex("by_state", (q) => q.eq("state", state).lt("createdAt", now - QUIET)).take(AT_ONCE);
+    return ids([...(await at("queued")), ...(await at("running"))]);
+  },
+  demos: async (ctx, now) => ids((await ctx.db.query("demoResearch").withIndex("by_at", (q) => q.gt("at", now - 7 * DAY).lt("at", now - QUIET)).take(200)).filter((row) => row.state === "queued" || row.state === "running")),
+  starts: startsFailed,
+  readings: async (ctx, now) => ids(await ctx.db.query("replyReadings").withIndex("by_status_received", (q) => q.eq("status", "reading").lt("receivedAt", now - QUIET)).take(AT_ONCE)),
 };
+
+const ids = (rows: { _id: string }[]): string[] => rows.map((row) => row._id);
 
 async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card", now: number): Promise<string[]> {
   const state = billingState();
@@ -99,7 +140,7 @@ async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card"
   return rows.map((row) => row._id);
 }
 
-const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead };
+const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead, topUpsOn: topUpOn, offers: offer, jobber: jobberAction, notices: notice, invitations: invitation, photos: photo, quo: quoWebhook, replies: growthReply, marketing: marketingRun, drafting: knowledgeDraft, receipts: receiptReading, deletions: deletion, requests: requestEmail, briefs: brief, looks: publicLook, demos: demoLook, readings: cleanerReading, starts: agentStart };
 
 // ── An ended Enterprise contract Autumn may still be billing (convex/enterprise.ts) ─────────────
 
@@ -275,4 +316,171 @@ async function lead(ctx: MutationCtx, id: string, now: number, restored: number)
   await ctx.db.patch(row._id, { filing });
   if (filing.lookAt === undefined) return void (await ctx.scheduler.runAfter(0, internal.googleAds.leadUnfiled, { leadId: row._id }));
   await ctx.scheduler.runAfter(0, internal.googleAds.fileKept, { leadId: row._id, late: ago(now, filing.since, restored) > DAY });
+}
+
+// ── The rest: carried on while that is still what the person wants, and closed with a reason after ─────────────
+
+/** A few hours is still the same errand. What waited in a restored backup never is (`ago`). */
+const SAME_ERRAND = 3 * HOUR;
+
+/** The Owner's choice to top up. The setting is sent again, never a charge; later it is turned off in Autumn too and they choose again. */
+async function topUpOn(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const account = await ctx.db.get(id as Id<"billingAccounts">);
+  const since = account?.messagingControls?.autoTopUp.turningOnAt;
+  if (!account || since === undefined || since > now - QUIET || !billingState().connected) return;
+  if (ago(now, since, restored) > SAME_ERRAND) await ctx.scheduler.runAfter(0, internal.messagingFunds.autoTopUpNeverOn, { companyId: account.companyId, version: since });
+  else await ctx.scheduler.runAfter(0, internal.messagingFunds.applyAutoTopUp, { companyId: account.companyId, version: now });
+}
+
+/** Making a contract's plan in Autumn is one request under one key, and nothing is charged by it. */
+async function offer(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"enterpriseContracts">);
+  if (!row || row.state !== "creating" || row.updatedAt >= now - QUIET) return;
+  if (ago(now, row.updatedAt, restored) > SAME_ERRAND) await ctx.runMutation(internal.enterprise.afterCreate, { contractId: row._id, ok: false, problem: "Making the plan never finished. Offer it again." });
+  else await ctx.scheduler.runAfter(0, internal.enterprise.createInAutumn, { contractId: row._id });
+}
+
+async function jobberAction(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"jobberActions">);
+  if (row && row.updatedAt < now - QUIET && (row.leaseUntil ?? 0) <= now) await carryOn(ctx, row._id, ago(now, row.updatedAt, restored) <= SAME_ERRAND);
+}
+
+/** When one of Selestial's own texts was to go. One written before that was kept may have waited for someone's quiet hours, a day at most. */
+const noticeAt = (row: Doc<"platformMessages">) => row.sendAt ?? row.queuedAt + DAY;
+
+/** One never handed over goes now, or not at all once it is old news; a code never does. One that was handed over may have gone. */
+async function notice(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"platformMessages">);
+  if (!row || (row.status !== "queued" && row.status !== "sending") || noticeAt(row) >= now - QUIET) return;
+  const close = (problem: string, uncertain: boolean) => ctx.runMutation(internal.platformSms.settle, { id: row._id, provider: "none", result: { ok: false, retryable: false, problem, ...(uncertain ? { uncertain } : {}) } });
+  if (row.status === "sending") return void (await close("The job sending it stopped, so it isn't known whether the text went. It was not sent again.", true));
+  if (row.kind === "auth_code" || !row.body || ago(now, noticeAt(row), restored) > SAME_ERRAND) return void (await close("The job sending it stopped before it went. It was not sent.", false));
+  await ctx.scheduler.runAfter(0, internal.platformSms.deliverNotice, { id: row._id });
+}
+
+/** The email service keeps a send's key for a day, so within half of one the same send can't arrive twice. */
+async function invitation(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"foundingPartnerGrants">);
+  if (!row || row.delivery.state !== "queued" || row.delivery.at >= now - QUIET) return;
+  const send = { grantId: row._id, sendNumber: row.delivery.sendNumber };
+  if (ago(now, row.delivery.at, restored) <= 12 * HOUR) await ctx.scheduler.runAfter(0, internal.foundingPartners.deliver, send);
+  else await ctx.runMutation(internal.foundingPartners.settleDelivery, { ...send, outcome: { kind: "failed", retryable: false, problem: "It never finished, so it isn't known whether the email went. Check the email service before sending again." } });
+}
+
+async function photo(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"inboxMedia">);
+  if (!row || row.state !== "fetching" || row.at >= now - QUIET) return;
+  if (ago(now, row.at, restored) <= SAME_ERRAND) await ctx.scheduler.runAfter(0, internal.inboxMedia.fetchInbound, { mediaId: row._id });
+  else await ctx.runMutation(internal.inboxMedia.settle, { mediaId: row._id, outcome: { ok: false, reason: "The picture was never fetched. Ask them to send it again." } });
+}
+
+/** Quo is told which numbers to report on: the same words however often. Until it is, replies to them don't arrive, so it is tried for a day, and then the connection says so. */
+async function quoWebhook(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"quoConnections">);
+  if (!row?.webhookDue || row.webhookDue >= now - QUIET) return;
+  if (row.status !== "disconnected" && ago(now, row.webhookDue, restored) <= DAY) return void (await ctx.scheduler.runAfter(0, internal.quo.askWebhook, { connectionId: row._id, due: row.webhookDue }));
+  await ctx.db.patch(row._id, { webhookDue: undefined });
+  await ctx.runMutation(internal.quo.recordProblem, { connectionId: row._id, failure: { kind: "webhook", words: "Selestial never finished telling Quo which numbers to report on, so replies may not arrive. Check the connection again." } });
+}
+
+/** Someone who wrote to Selestial about buying it. Within the hour the reply is written again; nothing was sent. Later a person answers. */
+async function growthReply(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const run = await ctx.db.get(id as Id<"growthAiRuns">);
+  if (!run || (run.state !== "queued" && run.state !== "working") || run.createdAt >= now - QUIET) return;
+  if (ago(now, run.createdAt, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.growthAi.assess, { runId: run._id }));
+  const source = run.sourceMessageId ? await ctx.db.get(run.sourceMessageId) : null;
+  const why = "The AI never finished, so a person answers";
+  await ctx.runMutation(internal.growthAi.finish, { runId: run._id, decision: run.trigger === "staff_draft" ? "draft" : "escalate", channel: source?.channel === "email" ? "email" : "sms", escalation: why, rules: [], references: [], error: "It stopped part way" });
+}
+
+/** The last moment a run moved. Keyword ideas wait for Google, which may take hours. */
+function marketingStopped(run: Doc<"marketingRuns">, now: number): boolean {
+  if (run.state !== "queued" && run.state !== "running") return false;
+  const moved = Math.max(run.queuedAt, run.startedAt ?? 0, ...run.steps.map((step) => step.at));
+  return moved < now - (run.key.startsWith("keyword_ideas:") ? DAY : QUIET);
+}
+
+/** Nothing it made was kept, so nothing is charged, and the person starts it again if they still want it. */
+async function marketingRun(ctx: MutationCtx, id: string, now: number) {
+  const run = await ctx.db.get(id as Id<"marketingRuns">);
+  if (run && marketingStopped(run, now)) await ctx.runMutation(internal.marketingWork.endRun, { runId: run._id, reason: "It stopped part way, and nothing was charged. Start it again." });
+}
+
+async function knowledgeDraft(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"knowledgeExtractions">);
+  if (row?.drafting && row.updatedAt < now - QUIET) await ctx.runMutation(internal.knowledgeSources.organizeEnded, { extractionId: row._id, note: "Drafting stopped part way, and nothing was charged. Try again." });
+}
+
+async function receiptReading(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"expenseReceipts">);
+  if (!row || row.reading.state !== "pending" || row.createdAt >= now - QUIET) return;
+  if (ago(now, row.createdAt, restored) <= SAME_ERRAND) await ctx.scheduler.runAfter(0, internal.expenseReading.read, { receiptId: row._id });
+  else await ctx.runMutation(internal.expenseReading.done, { receiptId: row._id, state: "failed", note: "The receipt was never read. The file is kept: enter the details yourself." });
+}
+
+const deletionStopped = (row: Doc<"companyDeletions">, now: number) => row.status === "running" && (row.leaseUntil ?? 0) <= now && (row.lastProgressAt ?? row.startedAt ?? now) < now - QUIET;
+
+/** Staff started it and nobody stopped it, so it goes on from its last step. After a restore it is theirs to start again. */
+async function deletion(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"companyDeletions">);
+  if (row && deletionStopped(row, now) && (row.lastProgressAt ?? row.startedAt ?? 0) > restored) await ctx.scheduler.runAfter(0, internal.companyDeletion.run, { deletionId: row._id });
+}
+
+/** The email to Selestial's own inbox about a privacy or security request: one key for every try. The request itself is in the queue. */
+async function requestEmail(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"trustRequests">);
+  if (!row || row.notify.state !== "pending" || Math.max(row.receivedAt, row.notify.lastAt ?? 0) >= now - QUIET) return;
+  const attempt = row.notify.attempts + 1;
+  if (ago(now, row.receivedAt, restored) <= 12 * HOUR) await ctx.scheduler.runAfter(0, internal.requests.notify, { requestId: row._id, attempt });
+  else await ctx.runMutation(internal.requests.settleNotify, { requestId: row._id, attempt, outcome: { kind: "failed", retryable: false, problem: "The email never went. The request is in the queue." } });
+}
+
+async function brief(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"researchBriefs">);
+  if (row && (row.state === "queued" || row.state === "running") && row.createdAt < now - QUIET) await ctx.runMutation(internal.servicesResearch.endWithout, { briefId: row._id, reason: "The search stopped part way, and nothing was charged.", failed: true });
+}
+
+async function publicLook(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"publicResearchRuns">);
+  if (row && (row.state === "queued" || row.state === "running") && row.createdAt < now - QUIET) await ctx.runMutation(internal.grokResearch.mark, { researchId: row._id, state: "failed", why: "The research stopped part way. Nothing was charged." });
+}
+
+/** Research before a demo is a help, never needed: without it the demo goes ahead as planned. */
+async function demoLook(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"demoResearch">);
+  if (row && (row.state === "queued" || row.state === "running") && row.at < now - QUIET) await ctx.db.patch(row._id, { state: "nothing", fallback: "It stopped part way", finishedAt: now });
+}
+
+/** A cleaner's text nobody finished reading. The person's to-do says so: they have the words already. */
+async function cleanerReading(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"replyReadings">);
+  if (row && row.status === "reading" && row.receivedAt < now - QUIET) await ctx.runMutation(internal.dispatchReplies.decide, { readingId: row._id, options: [], answer: { intent: "other", ref: null, etaMinutes: null, clear: false, reason: "the reading never finished", reader: "none" } });
+}
+
+// ── An agent's run whose start failed (convex/agents/triggers/after.ts) ─────────────────────────
+
+const START = "agents/triggers/after:start";
+/** Tries in all. Failing this often has operations told already (lib/operations/detectors.ts, scheduled_functions). */
+const STARTS = 3;
+const JOBS_READ = 1000;
+
+/**
+ * An event with no run proves nothing: the agent may be off, or a person may have the work. So this reads Convex's own record of
+ * jobs for the start itself, and only one whose every try failed. The last minute is left out: jobs are still being added to it.
+ */
+async function startsFailed(ctx: MutationCtx, now: number): Promise<string[]> {
+  const jobs = await ctx.db.system.query("_scheduled_functions").withIndex("by_creation_time", (q) => q.gt("_creationTime", now - SAME_ERRAND).lt("_creationTime", now - MINUTE)).order("desc").take(JOBS_READ);
+  const tries = new Map<string, number>();
+  for (const job of jobs) {
+    if (job.name.replace(".js:", ":") !== START) continue;
+    const { eventId } = job.args[0] as { eventId: string };
+    tries.set(eventId, (tries.get(eventId) ?? 0) + (job.state.kind === "failed" ? 1 : STARTS));
+  }
+  return [...tries].filter(([, failed]) => failed < STARTS).map(([eventId]) => eventId).slice(0, AT_ONCE);
+}
+
+/** Its run is keyed by the event, so starting it twice makes one. */
+async function agentStart(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const event = await ctx.db.get(id as Id<"events">);
+  if (event && ago(now, event._creationTime, restored) <= SAME_ERRAND) await ctx.scheduler.runAfter(0, internal.agents.triggers.after.start, { eventId: event._id });
 }

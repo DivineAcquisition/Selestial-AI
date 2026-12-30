@@ -33,7 +33,7 @@ import { qualitySettings } from "./lib/quality/settings";
 import { onConcern, reviewVisit } from "./lib/quality/workflow";
 import { addEntry } from "./lib/quality/cases";
 import { DAY, MINUTE, QUALITY, SYSTEM } from "./lib/quality/words";
-import { keyFor } from "./quo";
+import { keyFor, matchWebhook } from "./quo";
 
 const { managerMutation, managerQuery, ownerMutation } = entitledBuilders({ agent: "quality" });
 
@@ -67,7 +67,7 @@ export const startQuoReading = ownerMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_connection.added", actor: byMember(ctx), subject: { table: "qualityConnections", id: connectionId }, data: { provider: "quo" } });
     await ctx.scheduler.runAfter(0, internal.qualityComms.check, { connectionId });
     // The shared webhook now also brings call events.
-    await ctx.scheduler.runAfter(0, internal.quo.syncWebhook, { connectionId: quo._id });
+    await matchWebhook(ctx, quo._id);
     return { connectionId };
   },
 });
@@ -80,7 +80,7 @@ export const stopReading = ownerMutation({
     const connection = await owned(ctx, args.connectionId);
     if (connection.status === "disconnected") return null;
     await ctx.db.patch(connection._id, { status: "disconnected", disconnectedAt: Date.now(), problem: undefined, leaseUntil: undefined });
-    if (connection.quoConnectionId) await ctx.scheduler.runAfter(0, internal.quo.syncWebhook, { connectionId: connection.quoConnectionId });
+    if (connection.quoConnectionId) await matchWebhook(ctx, connection.quoConnectionId);
     // HighLevel stays connected for the other agents; Quality is only taken off the agents allowed to read it.
     const shared = connection.highlevelConnectionId ? await ctx.db.get(connection.highlevelConnectionId) : null;
     if (shared) await ctx.db.patch(shared._id, { setup: { ...shared.setup, agents: shared.setup.agents.filter((a) => a !== "quality") } });
