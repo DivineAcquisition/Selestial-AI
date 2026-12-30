@@ -52,14 +52,23 @@ Selestial's Owner does the first three in Stripe, once in test mode and once in 
 4. On the test backend, add `connect.stripe.com` to `SANDBOX_ALLOWED_HOSTS`. Without it the sign-in can't be finished there.
 5. If `STRIPE_SECRET_KEY` is a restricted key, it needs "Connect OAuth: Write".
 
+## What real Stripe showed (test mode, December 30, 2026)
+
+On the test backend with the deployed code, signing in at Stripe's own page:
+
+- The whole trip works: the code is exchanged once, nothing is connected before the yes, and "Continue in Stripe" opens Stripe's page.
+- After "Not this one", Selestial can't reach that account any more. The same after a sign-in that is left alone.
+- **An account the business already had keeps control of itself** (`controller.type` is `account`). Selestial's Owner signed in with one of
+  theirs. So the rule that stops Selestial-opened accounts from paying others doesn't apply to it.
+- **An account made on the way through the sign-in is controlled by Selestial** (`controller.type` is `application`), like the ones
+  Selestial opens. It can take payments and can't pay contractors. The page says so before the Owner agrees.
+
 ## Not proven yet
 
-Tests use a stand-in for Stripe. These need a real sign-in in test mode before a company is moved:
+- That a company's existing account then really pays a contractor. That needs a restricted test key from such an account
+  (docs/finance/own-stripe-pay.md). Selestial can't see from its side whether an account uses Connect.
+- That an account another platform controls is refused. Stripe says it sends the person to open a new one instead, and a new one can't
+  pay contractors.
+- That the account set up for BookingKoala is one the company controls. Only signing in with it, or its Stripe Dashboard, shows that.
 
-- That an account which already uses Connect (as one set up for BookingKoala may) can sign in. Stripe says a platform can't connect to
-  an account another platform controls, and sends the person to open a new one instead.
-- That the account can still turn on Connect, or keep it, afterwards. Selestial's own Stripe has one older account connected this way,
-  and Stripe reports that it still controls itself. That is a good sign and not proof.
-
-If Stripe reports a platform in control of the account, the page says before the Owner agrees that it can't pay contractors, and the
-key for contractor pay is refused.
+If Stripe reports a platform in control of the account, the key for contractor pay is refused.

@@ -184,7 +184,7 @@ export const pendingSignIn = ownerQuery({
       /** Moving from another account: how many customers have a card saved there, who will pay by link instead. */
       moving: live && live.accountId !== row.pending.accountId ? { from: live.businessName ?? "your current Stripe account", savedCards: await savedCards(ctx, ctx.companyId, live.accountId!) } : null,
       held: await holding(ctx, ctx.companyId),
-      /** Stripe says the account belongs to the platform that opened it: it can take payments and can't pay contractors. */
+      /** Stripe says a platform controls the account, as Selestial does one made on the way through this sign-in: it can take payments and can't pay contractors. */
       cannotPay: row.pending.facts.controlled === true,
     };
   },

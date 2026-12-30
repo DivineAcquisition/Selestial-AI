@@ -106,7 +106,7 @@ function ConfirmAccount({ token, onDone }: { token: string; onDone: () => void }
           <li>New customer payments go to this account.</li>
           {pending.moving ? <li>Payments already made stay in {pending.moving.from}. You can still refund them here.</li> : null}
           {pending.moving?.savedCards ? <li>{people(pending.moving.savedCards)} saved in {pending.moving.from}. A saved card can’t move, so they pay by link until they save one again.</li> : null}
-          {pending.cannotPay ? <li>Another platform opened this account, so Stripe won’t let it pay contractors. It can take customer payments.</li> : null}
+          {pending.cannotPay ? <li>This account wasn’t opened by your company itself, so Stripe won’t let it pay contractors. It can take customer payments.</li> : null}
         </ul>
       )}
       <FormError message={error} />
