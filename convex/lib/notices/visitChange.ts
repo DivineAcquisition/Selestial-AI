@@ -17,7 +17,9 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Actor } from "../events";
 import { greetingName } from "../greeting";
+import { normalAddress } from "../compliance/recipients";
 import { publicIdentity, NO_PUBLIC_NAME } from "../messaging/identity";
+import { toldHowToStop, withStopLine } from "../messaging/outbox";
 import { RULES, type NoticeChannel, type RuleKey } from "./catalog";
 import { askOffice, obligationByKey, obligationKey, owe, supersede, wayFor, type Obligation } from "./engine";
 import { serviceOf, visitPageLink, visitVars, whenOf } from "./facts";
@@ -54,8 +56,9 @@ export async function previewNotice(ctx: Ctx, company: Doc<"companies">, custome
   const reasons: string[] = [];
   const as = (channel: NoticeChannel, words: string): ClientNotice => {
     const filled = compose(template.words, channel, vars);
-    return { ready: true, channel, words, message: { subject: filled.subject ?? null, body: shown(filled.body) } };
+    return { ready: true, channel, words, message: { subject: filled.subject ?? null, body: shown(channel === "sms" && !told ? withStopLine(filled.body) : filled.body) } };
   };
+  const told = await toldHowToStop(ctx, company._id, normalAddress("sms", customer.phone));
   let later: ClientNotice | null = null;
   for (const channel of wanted) {
     const way = await wayFor(ctx, company, { customer }, channel, actor);
