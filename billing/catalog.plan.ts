@@ -39,8 +39,11 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, AUTUMN_FEA
  * 2026-12-28.1: the Owner's decision of December 28, 2026 puts "feature_advanced_workflows" on "operate" (and so on its
  *   early-user and Founding Partner variants). No price, allowance or other plan changes.
  *   Made in live Autumn the same day (docs/billing/09-catalog-process.md).
+ * 2026-12-30.1: the Owner's decision of December 30, 2026: "recruiter" $69 (was $49). Its 500 credits and the $39
+ *   introductory month don't change. **Planned only** until plans.update sets it in live Autumn, which decides what a
+ *   customer pays (docs/billing/09-catalog-process.md, "Next run").
  */
-export const CATALOG_VERSION = "2026-12-28.1";
+export const CATALOG_VERSION = "2026-12-30.1";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };

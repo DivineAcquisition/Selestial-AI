@@ -11,7 +11,7 @@ the app's own plan-to-agent mapping (`convex/lib/billing/catalog.ts`). `autumn.c
 `atmn`.
 
 Every commercial value is approved and in code: plan prices, included credits (Essentials 1,500, Operate 5,000,
-Expand 10,000, Recruiter 650) and the four credit packs. The sandbox may override included credits through the environment
+Expand 7,500, Recruiter 500) and the four credit packs. The sandbox may override included credits through the environment
 (`billing/sandbox.env.example`). A pack's price is never edited in place: a new price is a new plan id.
 
 Retired items that still exist live stay listed: `agent_team_coordinator`, and the `agent_quality` bonus on
@@ -39,12 +39,25 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 To retire a live plan or feature, archive it in Autumn's dashboard after checking that no subscription or invoice
 names it. Then remove it from `catalog.plan.ts`.
 
-## Next run (approved December 13, 2026)
+## Next run (Recruiter $69, decided December 30, 2026)
 
-Catalog `2026-12-13.1` adds the `essentials` plan ($129 a month, 1,500 `selestial_credits`, Sales, Recruiter and Dispatch) and
-the `feature_client_triage` flag on Essentials, Operate and Expand. Nothing is changed or removed. The Owner approved the
-**sandbox** push on December 13; production follows only after a sandbox test checkout of Essentials passes. After production,
-staff move Essentials to `public` in Staff › Subscriptions › Releases (it needs "checkout verified").
+Catalog `2026-12-30.1` changes one price: `recruiter` from $49 to $69 a month. Its 500 credits, and the $39 introductory
+month (`recruiter_intro`), stay as they are. Autumn decides what a customer pays, so set the price there at the same time
+as this code goes live. Until then the site says $69 while checkout charges whatever Autumn holds.
+
+1. **Before:** in live Autumn, count the customers on `recruiter` and on `recruiter_intro`.
+   - Nobody on `recruiter`: Autumn updates the plan in place.
+   - Someone on `recruiter`: Autumn makes a new version and leaves them on the old one at $49. HQ's revenue figures read
+     the plan's list price, so they would count that company at $69.
+   - Someone on `recruiter_intro`: they were told "$39, then $49". Their move to `recruiter` follows the live price, so
+     decide what they pay before the change.
+2. **Merge** this code and wait for the production release.
+3. **Set the price** with `plans.update` for `recruiter` only: price 69, its items unchanged. Never a push: the drift check
+   refuses an in-place price edit.
+4. **Check:** the drift check reports no price difference, and `billing.preview_attach` shows $69 for a company with no
+   plan. Then move this section to "Last run".
+
+To undo: set `recruiter` back to $49 the same way, and revert the code.
 
 ## Last run
 

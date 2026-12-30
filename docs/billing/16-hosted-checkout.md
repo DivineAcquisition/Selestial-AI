@@ -220,7 +220,7 @@ subscription count at three moments: **before opening the page, after leaving it
 6. No card → first plan: card page, one $1.00 hold, released, then the page. The card is typed once.
 7. Pack and funds, with and without a card. Two identical packs. `checkout_session_params` honoured (closing time, Back link).
 8. 4000 0025 0000 3155 (bank step), 4000 0000 0000 9995 (declined), then a good card.
-9. Early-user price: $199 for 12 paid months on the page. Recruiter: $39, then $49.
+9. Early-user price: $199 for 12 paid months on the page. Recruiter: $39, then $69.
 10. `npx convex run billingHosted:monitor '{"days":1}'` shows `chargedEarly: 0`, `attemptedEarly: 0`.
 
 ## 10. Rollout

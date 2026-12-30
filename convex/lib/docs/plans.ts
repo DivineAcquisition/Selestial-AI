@@ -24,5 +24,5 @@ export function agentsOn(plan: PlanId): string {
 
 const PRICED = ["essentials", "operate", "recruiter"] as const;
 
-/** "Launch is $149 a month. Operate is $349 a month. Recruiter is $49 a month." */
+/** "Launch is $149 a month. Operate is $349 a month. Recruiter is $69 a month." */
 export const PLAN_PRICES: string = PRICED.map((plan) => `${PLAN_NAMES[plan]} is $${PUBLIC_MONTHLY_CENTS[plan] / 100} a month.`).join(" ");

@@ -464,7 +464,7 @@ function PlanMomentsScreen() {
   );
 }
 
-const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 49_00, credits: 500 } };
+const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 69_00, credits: 500 } };
 
 const controlRow = (agent: string, responsibility: string, levels: { execute: number; execute_and_report: number; propose: number; off: number }) => ({
   agent, responsibility, levels, paused: false, plan: { ok: true, words: "" }, setupRequired: 0, limitReached: 0, unavailable: 0, awaitingApproval: 1,

@@ -27,7 +27,7 @@ export const AUTUMN = {
   /**
    * The booked-demo introductory price of Recruiter: its own Autumn plan, $39 for the first month, same group
    * and items as "recruiter". The app reads it as Recruiter for every entitlement; only the price differs. A
-   * company is moved to "recruiter" ($49) at the end of its first paid period (convex/recruiterOffer.ts),
+   * company is moved to "recruiter" ($69) at the end of its first paid period (convex/recruiterOffer.ts),
    * exactly as operate_early moves to operate.
    */
   recruiterIntroPlan: "recruiter_intro",
@@ -41,7 +41,7 @@ export const AUTUMN = {
    * Recruiter Free: $0, the Recruiter agent and a small monthly credit allowance (RECRUITER_FREE), same group and
    * items as "recruiter". The self-serve start for a company that signs up on its own. The app reads it as
    * Recruiter for every entitlement; only the price and the allowance differ. Credit packs are not sold on it:
-   * at the cap the Owner upgrades to Recruiter ($49) or starts a trial of Launch or Operate.
+   * at the cap the Owner upgrades to Recruiter ($69) or starts a trial of Launch or Operate.
    */
   recruiterFreePlan: "recruiter_free",
   /**
@@ -56,10 +56,10 @@ export const AUTUMN = {
 
 /** The early-user offer: the first 25 companies whose first plan payment succeeds pay $199 a month for 12 months (raised from 15 by the Owner on November 22, 2026). */
 /**
- * The booked-demo introductory Recruiter offer: $39 for the first month, then $49 a month (December 18, 2026; $29 then $39 before), for companies with a
+ * The booked-demo introductory Recruiter offer: $39 for the first month, then $69 a month (December 30, 2026; $39 then $49 from December 18, $29 then $39 before), for companies with a
  * verified Selestial demo booking that never had Recruiter before. One introductory redemption per company.
  */
-export const RECRUITER_INTRO = { firstMonthCents: 39_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-12-18.1" } as const;
+export const RECRUITER_INTRO = { firstMonthCents: 39_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-12-30.1" } as const;
 
 /**
  * Recruiter Free (the Owner's decision of December 10, 2026: Recruiter free with a monthly credit cap, about 100 to 150
@@ -177,8 +177,8 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
 
 /**
  * Monthly Selestial Credits included in each plan, as approved by the Owner: Launch 1,500 at $149 and Operate 5,000 at
- * $349 (kept December 17, 2026); Recruiter 500 at $49 and Expand 7,500 at $699 (December 18, 2026, from the Owner's
- * Scenario B; before that Recruiter 650 at $39 and Expand 10,000 at $499). Expand's allowance is kept provisionally until
+ * $349 (kept December 17, 2026); Recruiter 500 at $69 (December 30, 2026; $49 from December 18, and 650 at
+ * $39 before) and Expand 7,500 at $699 (December 18, 2026, from the Owner's Scenario B; before that 10,000 at $499). Expand's allowance is kept provisionally until
  * its consumption costs are validated (docs/billing/07-plan-simulation.md). Shown before payment; Autumn's balance
  * remains the authority on what a company actually holds.
  */

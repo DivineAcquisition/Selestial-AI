@@ -19,7 +19,7 @@ const NOW = Date.UTC(2026, 11, 19, 20, 0);
 const companyId = "company_harbor" as Id<"companies">;
 const intentId = "intent_1" as Id<"billingIntents">;
 
-const terms = { freeCredits: 150, monthlyCents: 4900, firstMonthCents: 3900, credits: 500 };
+const terms = { freeCredits: 150, monthlyCents: 6900, firstMonthCents: 3900, credits: 500 };
 const offerState = { plan: null, active: false, free: false, freeAvailable: true, startingFree: false, freeIntentId: null, eligibility: "not_eligible", processing: false, openIntentId: null, introMonth: false, terms, regular: true, booking: null, progress: null };
 const preview = { dueNowCents: 0, lines: [{ label: "Recruiter Free", cents: 0 }], currency: "usd", effectiveAt: null, nextCycleCents: null, nextCycleAt: null, lostAgents: [], lostFeatures: [] };
 const baseIntent = { id: intentId, checkout: { hosted: null }, kind: "plan_change", planId: "recruiter", quantity: null, preview, url: null, problem: null, offer: "recruiter_free", trialDays: null, promo: null, terms: { planName: "Recruiter Free", regularMonthlyCents: 0, agents: ["Recruiter"], includedCredits: 150 }, change: { fromName: null, fromMonthlyCents: null, toName: "Recruiter", toMonthlyCents: 0, gains: [] }, card: { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2030 } }, cardCheck: null, cardCheckDisclosure: true, payInvoiceId: null };

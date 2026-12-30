@@ -73,8 +73,10 @@ checked against real mail.
    means publishing a new version.
 3. **The security claim on the homepage** is a record in the backend once it has been seeded. This change fixes the words a new
    record starts with. The live one is edited in Staff › Trust (`permissions-per-action`).
-4. **The standalone Recruiter offer** (`access.selestial.io/recruiter`) states no paid price and says its credits aren't
-   published, while the docs say $49 a month. Which is right, and whether to list it in the sitemap, is the Owner's call.
+4. **The standalone Recruiter offer** (`access.selestial.io/recruiter`): the Owner set the paid price at $69 a month on December
+   30, 2026. The page states it in the cost answer while Recruiter Free is the offer, and as the headline price once the free
+   places are gone. Live Autumn has to match (docs/billing/09-catalog-process.md, "Next run"). The film on the page still says
+   $49 aloud. Whether to list the page in the sitemap is still the Owner's call.
 5. **Old titles for `app.selestial.io`** stay in search results because that host's robots.txt keeps crawlers from fetching
    the pages, so they never see the `noindex` on them. The quick fix is a removal request in Search Console and Bing
    Webmaster Tools. Opening `/forgot-password` and `/login` to crawlers so they can read the `noindex` is the lasting one.

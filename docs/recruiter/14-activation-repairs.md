@@ -44,11 +44,11 @@ the value said briefly. `/app/recruiter-start` now shows, for a company that can
 (`src/components/app/recruiter/free-paywall.tsx`):
 
 - the paywall art (`PaywallArt`): eyebrow "Recruiter Free", "The art of hiring before you're short.", and the price
-  line "Free, then $49/month only if you upgrade";
+  line "Free, then $69/month only if you upgrade";
 - three short value lines: screens every applicant and books the interviews; prepares the application form and the
   agreement or offer letter for each role; 150 Selestial Credits a month for its AI work;
 - the order summary, laid out like the in-place credit checkout (PR #373's `checkout/parts.tsx`): "Recruiter Free
-  $0.00/month", "Recruiter upgrade, only if you choose it later $49.00/month", "Total due today (USD) $0.00";
+  $0.00/month", "Recruiter upgrade, only if you choose it later $69.00/month", "Total due today (USD) $0.00";
 - the payment method, the same way as that checkout:
   - a valid card on file (Owner only: brand, last four and expiry, from `recruiterOffer.state.card`) is shown and is
     the card checked. Its "Change" first says that billing charges the default card and that a new card becomes the
@@ -67,8 +67,8 @@ PR #373 merged, the order summary, status and wording are its shared parts (`bil
 `checkout/format.ts`). The payment method step stays the paywall's own, because a saved card here goes straight on
 to the free start and its card check, where `PaymentMethodRow` only saves the card.
 
-The plan is Recruiter Free ($0, 150 credits). Recruiter's $49 a month (500 credits) is the upgrade the Owner chooses
-later: nothing on this page starts or schedules a paid plan, and there is no trial that turns into $49 (there has been
+The plan is Recruiter Free ($0, 150 credits). Recruiter's $69 a month (500 credits) is the upgrade the Owner chooses
+later: nothing on this page starts or schedules a paid plan, and there is no trial that turns into $69 (there has been
 no trial on any plan since the catalog of December 18, `billing/catalog.plan.ts` 2026-12-18.2).
 
 What the button does, in order: the card on file is used, or the new card is saved with a SetupIntent (`billingCardUpdate`); the free start is created
