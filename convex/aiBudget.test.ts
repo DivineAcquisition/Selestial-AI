@@ -407,7 +407,8 @@ describe("a Claude client", () => {
   });
 
   test("holds everything when an answer doesn't say what it used", async () => {
-    const { usage: _usage, ...silent } = message();
+    const silent: Partial<ReturnType<typeof message>> = message();
+    delete silent.usage;
     const { client: claude } = client(t, one.companyId, () => json(silent));
     await claude.messages.create(ask);
     expect(await attempts(t)).toEqual([expect.objectContaining({ state: "unresolved", evidence: "no_usage_reported" })]);

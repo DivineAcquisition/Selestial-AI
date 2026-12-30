@@ -105,7 +105,7 @@ export const noteDenied = internalMutation({
     const owner = await ownerOf(ctx, args.payer);
     if (!owner) return null;
     const month = monthOf(now);
-    const { payer: _payer, ...facts } = args;
+    const facts = { reason: args.reason, agent: args.agent, what: args.what, provider: args.provider, model: args.model, boundMicros: args.boundMicros, ...(args.detail ? { detail: args.detail } : {}) };
     await ctx.db.insert("aiBudgetDenials", { owner: owner.owner, ...(owner.companyId ? { companyId: owner.companyId } : {}), month, ...facts, at: now });
     const title = REASON_TITLES[args.reason];
     if (title) {

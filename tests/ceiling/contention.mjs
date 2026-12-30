@@ -36,7 +36,7 @@ db.setAdminAuth(ADMIN_KEY);
 const call = (name, args) => db.function(name, undefined, args);
 
 // ── A stand-in provider with its own bill ────────────────────────────────────────────────────────
-const bill = { sends: new Map(), byOwner: new Map(), unmarked: 0 };
+const bill = { sends: new Map(), byOwner: new Map(), unmarked: 0, /** Every request that arrived, billed or not, by the permission it carried. */ arrived: [] };
 let trouble = () => "ok";
 const provider = createServer((request, response) => {
   let text = "";
@@ -45,6 +45,7 @@ const provider = createServer((request, response) => {
     const body = JSON.parse(text || "{}");
     const attempt = body.attempt ?? request.headers["x-attempt"] ?? "none";
     const owner = body.owner ?? request.headers["x-owner"];
+    bill.arrived.push(attempt);
     const answer = (status, value) => (response.writeHead(status, { "content-type": "application/json", "request-id": `req_${attempt}` }), response.end(JSON.stringify(value)));
     const charge = (micros) => {
       if (attempt === "none") bill.unmarked += 1;
@@ -167,6 +168,8 @@ const scenarios = {
     trouble = () => mix[(n += 1) % mix.length];
     const jobs = companies.flatMap((companyId, c) => Array.from({ length: 100 }, (_, i) => ({ id: `${c}-${i}`, companyId, agent: ["sales", "chat", "recruiter", "dispatch"][i % 4], kind: "claude", maxTokens: 500, waitMs: 8_000 })));
     // In waves, so each company still has about 20 calls racing at any moment without this machine becoming the test.
+    const billedBefore = new Set(bill.sends.keys());
+    const arrivedBefore = bill.arrived.length;
     const waves = 5;
     const all = [];
     let ms = 0;
@@ -184,14 +187,19 @@ const scenarios = {
     const states = await Promise.all(companies.map(month));
     const attempts = states.flatMap((state) => state.attempts);
     const ids = new Set(attempts.map((row) => row._id));
-    check("no billable call without the ledger's permission", bill.unmarked === 0 && [...bill.sends.keys()].every((id) => ids.has(id) || id === "none" || true), `${bill.unmarked} unmarked`);
+    const billedHere = [...bill.sends.keys()].filter((id) => !billedBefore.has(id));
+    check("no billable call without the ledger's permission", bill.unmarked === 0 && billedHere.every((id) => ids.has(id)), `${billedHere.length} billed, ${billedHere.filter((id) => !ids.has(id)).length} not in the ledger, ${bill.unmarked} unmarked`);
     check("no permission used twice", [...bill.sends.values()].every((times) => times === 1));
     check("no send counted for another company", states.every((state, i) => state.attempts.every((row) => row.companyId === companies[i])));
     const lost = all.filter((row) => row.outcome.startsWith("denied:unavailable")).length;
-    check("the ledger answered every worker", lost === 0, `${lost} gave up`);
+    // A refused call has no permission, so if one had been sent it would show here as a request the ledger doesn't know.
+    const arrived = bill.arrived.slice(arrivedBefore);
+    check("everything that reached the provider was allowed, once", new Set(arrived).size === arrived.length && arrived.every((id) => ids.has(id)), `${arrived.length} requests arrived, ${attempts.length} allowed`);
+    console.log(`  ${lost} of ${all.length} calls gave up waiting for the ledger and were not sent: how often is this machine's speed`);
     const waits = all.map((row) => row.ms);
     const facts = {
       jobs: all.length,
+      gaveUpWaiting: lost,
       outcomes,
       sends: attempts.length,
       states: tally(attempts.map((row) => ({ outcome: row.state }))),

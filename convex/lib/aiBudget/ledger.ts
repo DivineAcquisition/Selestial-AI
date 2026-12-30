@@ -157,7 +157,8 @@ export async function raise(ctx: MutationCtx, input: NewIncident, now: number): 
     .query("aiBudgetIncidents")
     .withIndex("by_key", (q) => q.eq("key", key))
     .unique();
-  const { condition: _condition, ...facts } = input;
+  const { kind, owner, companyId, month, severity, title, detail, next, amountMicros } = input;
+  const facts = { kind, owner, ...(companyId ? { companyId } : {}), month, severity, title, detail, next, ...(amountMicros !== undefined ? { amountMicros } : {}) };
   if (row) {
     await ctx.db.patch(row._id, { count: row.count + 1, lastAt: now, detail: facts.detail, severity: facts.severity, ...(facts.amountMicros !== undefined ? { amountMicros: facts.amountMicros } : {}), ...(row.state === "resolved" ? { state: "open" as const, resolvedAt: undefined, resolvedBy: undefined, resolution: undefined } : {}) });
     return;
