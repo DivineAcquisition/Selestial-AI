@@ -122,7 +122,7 @@ export function NextVisit({ profile, visit, actions, panel }: { profile: Profile
         <IconTile icon={main?.href ? HomeLineIcon : CalendarIcon} />
         <span className="min-w-0 flex-1">
           <span className="block text-base leading-tight font-semibold tracking-[-0.02em] text-strong">{main?.label ?? "Nothing booked"}</span>
-          <span className="mt-0.5 block text-sm text-muted-foreground">{main?.href ? "Visits need an address." : "Nothing booked yet."}</span>
+          {main ? <span className="mt-0.5 block text-sm text-muted-foreground">{main.href ? "Visits need an address" : "Nothing booked yet"}</span> : null}
         </span>
         {main ? <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-300" /> : null}
       </>

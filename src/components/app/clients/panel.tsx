@@ -8,6 +8,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 
 import { Who } from "@/components/app/agreements/look";
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { useCompany } from "@/components/app/company";
 import { buttonClasses } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -77,6 +78,7 @@ function Open({ profile }: { profile: Profile }) {
         </div>
       ) : null}
       <Doors profile={profile} waiting={latest?.waiting} narrow />
+      <ConversationsOnRecord table="customers" id={profile.id} />
       <Link href={clientPath(profile.id)} onClick={rememberScroll} className={buttonClasses({ variant: "outline", size: "lg" })}>
         Open the whole page
       </Link>

@@ -30,7 +30,7 @@ export function clientAnswers(role: string, params: URLSearchParams): Record<str
   const overview = role === "office" ? all.officeOverview : all.overview;
   const of = (args: Args) => {
     const one = (role === "office" ? all.office[args.customerId] : null) ?? all.clients[args.customerId] ?? all.clients[clientIds.hannah];
-    if (state === "away") return { ...one, profile: { ...one.profile, status: "archived", relationship: "former", archivedAt: all.now - 11 * 86_400_000, archivedReason: "Moved to Denver" }, summary: { ...one.summary, nextVisit: null, upcoming: [], attention: [] } };
+    if (state === "away") return { ...one, profile: { ...one.profile, status: "archived", relationship: "former", archivedAt: all.now - 11 * 86_400_000, archivedReason: "Moved to Denver" }, year: { ...one.year, nextAt: null }, summary: { ...one.summary, nextVisit: null, upcoming: [], attention: [] } };
     if (state === "held") return { ...one, thread: { ...one.thread, held: { by: "Dana Cruz", since: all.now - 5 * 3_600_000, mine: false } } };
     if (state === "late") return { ...one, billing: { ...one.billing, amounts: { ...one.billing.amounts, overdueCents: 16500, dueCents: 0 }, invoices: one.billing.invoices.map((row: { balanceCents: number }) => (row.balanceCents ? { ...row, state: "overdue", stateWords: "Overdue" } : row)) } };
     if (state === "paused") return { ...one, plans: { ...one.plans, plans: one.plans.plans.map((row: object) => ({ ...row, state: "paused", pausedFrom: "2026-12-10", pausedUntil: "2027-01-11" })) } };
