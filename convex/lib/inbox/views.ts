@@ -11,7 +11,7 @@ export const VIEW_WORDS: Record<View, string> = {
   mine: "Mine",
   agents: "Agents handling",
   review: "Needs review",
-  external: "Answered in Quo",
+  external: "Answered outside Selestial",
   snoozed: "Snoozed",
   done: "Done",
   opted_out: "Opted out",

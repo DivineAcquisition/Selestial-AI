@@ -412,7 +412,16 @@ export interface HighLevelApi {
    * and is reconciled against the conversation, never resent (convex/highlevelSend.ts). `toNumber` is the number
    * Selestial checked consent, STOP and quiet hours for; without it HighLevel picks one of the contact's numbers.
    */
-  sendText(contactId: string, body: string, toNumber?: string): Promise<HighLevelSend>;
+  sendText(contactId: string, body: string, toNumber?: string, fromNumber?: string): Promise<HighLevelSend>;
+  /** The contact with this phone number, or null (GET /contacts/search/duplicate). */
+  findContact(locationId: string, phone: string): Promise<string | null>;
+  /**
+   * Adds a contact so a first text can go to them (POST /contacts/upsert: one already there with the number is used, so
+   * asking twice adds nobody twice). Null when HighLevel gives no id.
+   */
+  addContact(locationId: string, contact: { phone: string; name?: string }): Promise<string | null>;
+  /** The sub-account's active numbers that can send texts (GET /phone-system/numbers/location/{id}, scope phonenumbers.read). */
+  phoneNumbers(locationId: string): Promise<HighLevelNumber[]>;
   /**
    * POST /conversations/messages with type "Email": through the sub-account's own email, in the thread of the email
    * it answers (replyMessageId). Sent once, like a text.
@@ -441,6 +450,7 @@ export interface HighLevelApi {
 }
 
 export type HighLevelEmail = { subject: string; html: string; text: string; emailTo: string; replyMessageId?: string };
+export type HighLevelNumber = { number: string; name?: string; main: boolean };
 export type HighLevelPipeline = { id: string; name: string; stages: { id: string; name: string }[] };
 export type HighLevelOpportunity = { pipelineId: string; pipelineStageId?: string; name: string; status: "open" | "won" | "lost"; monetaryValue?: number };
 export type HighLevelAppointment = { calendarId: string; title: string; description: string; startTime: string; endTime: string; appointmentStatus: "confirmed" | "cancelled" };
@@ -585,9 +595,26 @@ export function highLevelClient(accessToken: string, version: string | null, fet
         throw error;
       }
     },
-    async sendText(contactId, body, toNumber) {
+    async sendText(contactId, body, toNumber, fromNumber) {
       // HighLevel documents toNumber as the recipient's number; live behaviour is unverified until the Marketplace app's keys are available.
-      return post({ type: "SMS", contactId, message: body, ...(toNumber ? { toNumber } : {}) }, "text");
+      return post({ type: "SMS", contactId, message: body, ...(toNumber ? { toNumber } : {}), ...(fromNumber ? { fromNumber } : {}) }, "text");
+    },
+    async findContact(locationId, phone) {
+      const data = (await get(`/contacts/search/duplicate?locationId=${encodeURIComponent(locationId)}&number=${encodeURIComponent(phone)}`)) as { contact?: { id?: unknown } | null };
+      return typeof data.contact?.id === "string" ? data.contact.id : null;
+    },
+    async addContact(locationId, contact) {
+      const added = await write("POST", "/contacts/upsert", { locationId, phone: contact.phone, ...(contact.name ? { name: contact.name } : {}), source: "Selestial" }, (d) => (d.contact as Record<string, unknown> | undefined)?.id);
+      if (added.ok) return added.id;
+      throw new HighLevelError(added.kind === "unauthorized" ? "unauthorized" : added.kind === "refused" || added.kind === "not_found" ? "invalid" : added.kind === "rate_limited" ? "rate_limited" : "unavailable", added.words);
+    },
+    async phoneNumbers(locationId) {
+      const raw = (await get(`/phone-system/numbers/location/${encodeURIComponent(locationId)}`)) as { numbers?: unknown; data?: { numbers?: unknown } };
+      const list = Array.isArray(raw.data?.numbers) ? raw.data.numbers : Array.isArray(raw.numbers) ? raw.numbers : [];
+      return (list as Record<string, unknown>[])
+        .filter((n) => typeof n?.phoneNumber === "string" && (n.capabilities as Record<string, unknown> | undefined)?.sms !== false)
+        .slice(0, 100)
+        .map((n) => ({ number: String(n.phoneNumber), ...(typeof n.friendlyName === "string" && n.friendlyName.trim() ? { name: n.friendlyName.trim().slice(0, 80) } : {}), main: n.isDefaultNumber === true }));
     },
     async sendEmail(contactId, email) {
       return post({ type: "Email", contactId, subject: email.subject, html: email.html, message: email.text, emailTo: email.emailTo, ...(email.replyMessageId ? { replyMessageId: email.replyMessageId } : {}) }, "email");

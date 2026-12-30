@@ -23,6 +23,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installedLocations, installUrlFor, locationTokenFrom, refreshTokens, type HighLevelApp, type HighLevelTokens } from "./lib/highlevel/client";
 import { DEFAULT_SETUP, HIGHLEVEL_AGENTS, HISTORY_CHOICES, UNKNOWN_CAPABILITIES, type HighLevelCapabilities } from "./lib/highlevel/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
+import { highlevelNumber, newTextRoute, pinToOwnNumber, quoConnectionOf } from "./lib/quo/route";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 import { literals } from "./lib/statuses";
 
@@ -600,7 +601,7 @@ export const checked = internalMutation({
     if (connection.status !== "connected") await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.connected", actor: SYSTEM, subject: { table: "highlevelConnections", id: connection._id }, data: { locationName: args.locationName ?? connection.locationName ?? "" } });
     await mirrorToQuality(ctx, connection._id);
     // The pipelines and calendars the Owner can choose from, when the install allows reading them. Reads only.
-    if (connection.scopes.includes("opportunities.readonly") || connection.scopes.includes("calendars.readonly")) await ctx.scheduler.runAfter(0, internal.highlevelMirror.loadChoices, { connectionId: connection._id });
+    if (connection.scopes.includes("opportunities.readonly") || connection.scopes.includes("calendars.readonly") || connection.scopes.includes("phonenumbers.read")) await ctx.scheduler.runAfter(0, internal.highlevelMirror.loadChoices, { connectionId: connection._id });
     return null;
   },
 });
@@ -760,6 +761,28 @@ export const activate = ownerMutation({
   },
 });
 
+/**
+ * How Selestial texts people it has no conversation with through HighLevel: which of the sub-account's numbers, and
+ * whether HighLevel comes before the company's own Selestial number. Conversations that exist keep their number.
+ */
+export const setTexting = ownerMutation({
+  args: { newTexts: v.boolean(), textFrom: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const connection = await liveConnection(ctx, ctx.companyId);
+    if (!connection) throw userError("Connect HighLevel first.");
+    if (args.textFrom !== undefined && !connection.numbers?.some((n) => n.number === args.textFrom)) throw userError("Choose a number HighLevel listed. Check again if it's new.");
+    await ctx.db.patch(connection._id, { setup: { ...connection.setup, newTexts: args.newTexts || undefined, textFrom: args.textFrom } });
+    if (args.newTexts && !connection.setup.newTexts) {
+      await pinToOwnNumber(ctx, ctx.companyId);
+      // One connection carries new conversations at a time.
+      const quo = await quoConnectionOf(ctx, ctx.companyId);
+      if (quo?.useForNew) await ctx.db.patch(quo._id, { useForNew: false, updatedAt: Date.now() });
+    }
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "highlevel.texting_changed", actor: byMember(ctx), subject: { table: "highlevelConnections", id: connection._id }, data: { newTexts: args.newTexts } });
+    return null;
+  },
+});
+
 // ── Disconnecting ────────────────────────────────────────────────────────────────────────────────
 
 /** Ends the connection: the tokens are forgotten at once, so no background work can use them afterwards. */
@@ -888,6 +911,8 @@ export const overview = companyQuery({
         lastSuccessAt: connection.lastSuccessAt ?? null,
         history: connection.history ? { state: connection.history.state, read: connection.history.read } : null,
         contactsToReview: review.length,
+        /** The sub-account's numbers that can text, the one new conversations use, and what carries them now. */
+        texting: { numbers: connection.numbers ?? null, from: highlevelNumber(connection).replace(/^highlevel:.*$/, "") || null, textFrom: connection.setup.textFrom ?? null, always: connection.setup.newTexts === true, carries: (await newTextRoute(ctx, ctx.companyId)).kind },
         /** An install moved from Quality's own read-only one: writing needs the app installed again. */
         readOnlyGrant: !connection.scopes.some((scope) => scope.endsWith(".write") && !scope.startsWith("oauth.")),
       },

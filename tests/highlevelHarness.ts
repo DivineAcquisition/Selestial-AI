@@ -57,6 +57,12 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     pageSize: 100,
     /** Texts sent through it. Nothing leaves the test. */
     sent: [] as { contactId: string; body: string; messageId: string }[],
+    /** The number each of those texts went to, and from when Selestial named one. */
+    sentNumbers: [] as { to?: string; from?: string }[],
+    /** Contacts HighLevel finds by number, and those added to it. */
+    known: new Map<string, string>(),
+    added: [] as { phone: string; name?: string }[],
+    numbers: [] as { number: string; name?: string; main: boolean }[],
     /** Emails sent through it. Nothing leaves the test. */
     emails: [] as { contactId: string; subject: string; html: string; text: string; emailTo: string; replyMessageId?: string; messageId: string }[],
     /** The next sends' answers, in order; otherwise each send is accepted. */
@@ -102,12 +108,29 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
       guard();
       return { messages: state.conversation, next: null };
     },
-    async sendText(contactId, body) {
+    async findContact(_location, phone) {
+      guard();
+      return state.known.get(phone) ?? null;
+    },
+    async addContact(_location, contact) {
+      guard();
+      state.added.push(contact);
+      state.known.set(contact.phone, `NEW-${state.added.length}`);
+      return `NEW-${state.added.length}`;
+    },
+    async phoneNumbers() {
+      guard();
+      return state.numbers;
+    },
+    async sendText(contactId, body, to, from) {
       guard();
       const answer = state.sendAnswers.shift();
       // An uncertain answer still sends: HighLevel took it, but its answer never came back.
       const messageId = `sent-${state.sent.length + 1}`;
-      if (!answer || answer === "uncertain") state.sent.push({ contactId, body, messageId });
+      if (!answer || answer === "uncertain") {
+        state.sent.push({ contactId, body, messageId });
+        state.sentNumbers.push({ to, from });
+      }
       if (answer) return { ok: false, kind: answer, words: `fake: ${answer}` };
       return { ok: true, messageId, conversationId: "CV1" };
     },

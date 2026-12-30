@@ -66,6 +66,11 @@ export const setupValidator = v.object({
   pipeline: v.optional(v.object({ id: v.string(), stages: v.object({ new: v.string(), qualifying: v.string(), quoting: v.string() }), since: v.number() })),
   /** The calendar Selestial's visits are shown on. Selestial stays the schedule; HighLevel's copy is never read back. */
   calendarId: v.optional(v.string()),
+  // ── Texting people HighLevel hasn't heard from yet (lib/quo/route.ts newTextRoute) ──
+  /** New conversations use HighLevel even when the company has its own Selestial number. Without it, only when it has none. */
+  newTexts: v.optional(v.boolean()),
+  /** Which of the sub-account's numbers new conversations use. Without one, HighLevel's default number. */
+  textFrom: v.optional(v.string()),
 });
 export type HighLevelSetup = typeof setupValidator.type;
 
@@ -119,6 +124,8 @@ export const highlevelTables = {
     disconnectedAt: v.optional(v.number()),
     /** The pipelines and calendars the Owner can choose from, as HighLevel last listed them. */
     choices: v.optional(v.object({ pipelines: v.array(v.object({ id: v.string(), name: v.string(), stages: v.array(v.object({ id: v.string(), name: v.string() })) })), calendars: v.array(v.object({ id: v.string(), name: v.string() })), at: v.number(), problem: v.optional(v.string()) })),
+    /** The sub-account's own phone numbers that can text, as HighLevel last listed them (scope phonenumbers.read). */
+    numbers: v.optional(v.array(v.object({ number: v.string(), name: v.optional(v.string()), main: v.boolean() }))),
     /** One mirror run at a time (convex/highlevelMirror.ts). */
     mirrorLeaseUntil: v.optional(v.number()),
     lastMirrorAt: v.optional(v.number()),

@@ -250,7 +250,7 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
       );
     }
 
-    const permission = input.requestedCode ? null : await permissionAnswer(ctx, input, address);
+    const permission = input.requestedCode || (await personsOwnReply(ctx, input, address, route?.kind ?? null)) ? null : await permissionAnswer(ctx, input, address);
     if (permission) return permission;
   }
 
@@ -318,6 +318,18 @@ export async function marketingAddress(ctx: Ctx, companyId: Id<"companies">): Pr
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
     .first();
   return row?.profile.mailingAddress?.trim() || null;
+}
+
+/**
+ * A person on the team answering, themselves, in a conversation that is already in the company's own Quo or HighLevel
+ * account, with someone who is on no record here. Selestial holds no permission for them because it doesn't know them; the
+ * person could send the same words from Quo or HighLevel. An agent never writes to someone it doesn't know, a stranger with
+ * no conversation can't be texted this way, and a STOP was checked before this.
+ */
+async function personsOwnReply(ctx: Ctx, input: PolicyInput, address: string, via: "native" | "quo" | "highlevel" | null): Promise<boolean> {
+  if (input.origin !== "manual" || input.category !== "operational" || input.agent || input.recipient || (via !== "quo" && via !== "highlevel")) return false;
+  if (!(await conversationAt(ctx, input.companyId, address))) return false;
+  return (await recipientsAt(ctx, input.companyId, "sms", address)).length === 0;
 }
 
 async function permissionAnswer(ctx: Ctx, input: PolicyInput, address: string): Promise<PolicyAnswer | null> {

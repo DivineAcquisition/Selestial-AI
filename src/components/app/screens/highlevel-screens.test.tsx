@@ -30,7 +30,7 @@ const agents = [
   { agent: "recruiter", name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
 ];
 const capabilities = { messages: "available", calls: "available", transcripts: "unknown", contacts: "available", opportunities: "not_used", appointments: "not_used", webhooks: "unknown", send: "not_used" };
-const connection = (fields: Record<string, unknown> = {}) => ({ status: "connected", problem: null, locationName: "Sparkle Cleaning", capabilities, setup: { opportunities: false, appointments: false, history: "30_days", agents: ["sales", "quality"] }, connectedAt: T, lastSuccessAt: T, history: null, contactsToReview: 0, readOnlyGrant: false, canRecheck: true, ...fields });
+const connection = (fields: Record<string, unknown> = {}) => ({ status: "connected", problem: null, locationName: "Sparkle Cleaning", capabilities, setup: { opportunities: false, appointments: false, history: "30_days", agents: ["sales", "quality"] }, connectedAt: T, lastSuccessAt: T, history: null, contactsToReview: 0, readOnlyGrant: false, canRecheck: true, texting: { numbers: [{ number: "+15125550150", name: "Main line", main: true }, { number: "+15125550151", main: false }], from: "+15125550150", textFrom: null, always: false, carries: "highlevel" }, ...fields });
 
 describe("HighLevel setup screen", () => {
   it("before connecting: the three steps, and only the Owner can connect", () => {
@@ -111,6 +111,17 @@ describe("HighLevel setup screen", () => {
     expect(html()).toContain("This install link has expired or was already used.");
     search = "";
   });
+  it("texting: which number new people are texted from, and why not when it can't", () => {
+    search = "";
+    const texting = { ...capabilities, send: "available" };
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ capabilities: texting, setup: { opportunities: false, appointments: false, history: "none", agents: ["sales"], activatedAt: T } }) };
+    const on = html();
+    for (const text of ["New conversations go through HighLevel, from (512) 555-0150.", "Text new people from", "Always use HighLevel for new conversations", "is added there as a contact when they&#x27;re first texted"]) expect(on, text).toContain(text);
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ capabilities: texting, texting: { numbers: [], from: null, textFrom: null, always: false, carries: "native" } }) };
+    expect(html()).toContain("no number on this sub-account that can text");
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ capabilities: { ...capabilities, send: "unavailable" } }) };
+    expect(html()).toContain("This install doesn&#x27;t allow sending.");
+  });
   it("what Selestial writes: chosen from HighLevel's own lists, with the workflow and calendar cautions said plainly", () => {
     search = "";
     data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ setup: { opportunities: true, appointments: true, history: "none", agents: ["sales", "dispatch"], activatedAt: T, pipeline: { id: "PL1", stages: { new: "S1", qualifying: "S2", quoting: "S3" }, since: T }, calendarId: "CAL1" } }) };
@@ -125,7 +136,7 @@ describe("HighLevel setup screen", () => {
     };
     const page = html();
     keep("highlevel-writes", page);
-    for (const text of ["What Selestial writes into HighLevel", "never creates HighLevel contacts, never deletes anything there", "A tag can start a HighLevel workflow", "Pipeline for Sales&#x27;", "Calendar for visits", "calendar&#x27;s own confirmation and reminder settings may still message clients", "doesn&#x27;t allow writing appointments", "Written so far: 5 visits, 2 deals, 0 tagged contacts.", "Save what Selestial writes"]) expect(page, text).toContain(text);
+    for (const text of ["What Selestial writes into HighLevel", "never adds a contact, deletes anything there or sends a message", "A tag can start a HighLevel workflow", "Pipeline for Sales&#x27;", "Calendar for visits", "calendar&#x27;s own confirmation and reminder settings may still message clients", "doesn&#x27;t allow writing appointments", "Written so far: 5 visits, 2 deals, 0 tagged contacts.", "Save what Selestial writes"]) expect(page, text).toContain(text);
     data["highlevel:overview"] = { available: true, canManage: false, agents, connection: connection() };
     expect(html("manager")).toContain("Only the Owner can change what Selestial writes.");
     delete data["highlevelMirror:writes"];

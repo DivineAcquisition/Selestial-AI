@@ -93,6 +93,9 @@ go by email; nothing here adds a text. A reply Selestial didn't write (Quo's aut
 
 ## Conversation ownership (`convex/smsConversations.ts`, Inbox)
 
+With no Selestial number that can text, a ready Quo connection carries new conversations even when "use for new" is off
+(`newTextRoute`; docs/integrations/highlevel.md, "Texting new people").
+
 Owner: the agents (each in its own workflow), a person, someone in the Quo app, or the review queue. **Take over**,
 **Pause agent replies**, **Assign** (managers), **Return to agent**, each with its reason. An outgoing Quo text that
 isn't Selestial's (from its delivery event, or found by the pre-send recheck) sets the owner to "someone in the Quo

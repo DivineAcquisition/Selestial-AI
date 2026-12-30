@@ -539,9 +539,9 @@ export const claim = internalMutation({
     // A text goes by its conversation's route (lib/quo/route.ts): the company's own Selestial number or its Quo account.
     const route = channel === "sms" ? await smsRouteFor(ctx, message.companyId, message.to ?? "") : null;
     const quo = route?.kind === "quo" && route.connection ? { connectionId: route.connection._id, senderId: route.senderId, sender: route.sender } : null;
-    // Or the company's HighLevel sub-account, for a conversation that began there (lib/highlevel/send.ts).
+    // Or the company's HighLevel sub-account (lib/highlevel/send.ts). A contact it doesn't know yet is found, or added, as it sends.
     const conversationRow = route?.kind === "highlevel" ? await conversationAt(ctx, message.companyId, message.to ?? "") : null;
-    const hl = route?.kind === "highlevel" && route.connection && route.contactId ? { connectionId: route.connection._id, contactId: route.contactId, sender: route.sender, conversationId: conversationRow?.providerConversationId ?? null } : null;
+    const hl = route?.kind === "highlevel" && route.connection ? { connectionId: route.connection._id, contactId: route.contactId, sender: route.sender, fromNumber: route.connection.numbers?.some((n) => n.number === route.sender) ? route.sender : null, conversationId: conversationRow?.providerConversationId ?? null } : null;
     // A text through the company's own Quo or HighLevel account is paid for there: recorded once, on this row, and never charged as a Selestial text.
     const billed = await planOutbound(ctx, message, { body, viaGmail: via !== null, viaQuo: quo !== null || hl !== null || hlEmail !== null, agent: message.agent ?? sendIntent.agent, memberId: message.authorId, origin: sendIntent.origin });
     if (billed.kind === "refuse") {
@@ -624,6 +624,7 @@ export const claim = internalMutation({
     const from = channel === "sms" ? (quo ? quo.sender : hl ? hl.sender : (messagingSetup?.smsNumber ?? "")) : "";
     const messagingProfileId = messagingSetup?.messagingProfileId ?? "";
     // The conversation's route is fixed by its first text, so a later change of default doesn't move it.
+    if (hl && message.to && !conversationRow) await ensureConversation(ctx, message.companyId, message.to, { provider: "highlevel", sender: hl.sender, highlevelConnectionId: hl.connectionId, ...(hl.contactId ? { highlevelContactId: hl.contactId } : {}) });
     if (channel === "sms" && message.to && from && !hl) await ensureConversation(ctx, message.companyId, message.to, quo ? { provider: "quo", sender: quo.sender, connectionId: quo.connectionId, senderId: quo.senderId } : { provider: "native", sender: from });
     const agentWritten = sendIntent.agent !== undefined && sendIntent.origin !== "integration" && sendIntent.origin !== "manual";
     // A picture a person attached in the Inbox goes as MMS, from Selestial's own number only, by a URL Telnyx fetches.
@@ -636,7 +637,7 @@ export const claim = internalMutation({
       if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The photo could not be sent, so the text was not sent.");
       return null;
     }
-    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, listHeaders: optOut?.headers ?? {}, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: standardized } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: standardized } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: standardized } : null };
+    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, listHeaders: optOut?.headers ?? {}, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: standardized } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, fromNumber: hl.fromNumber, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: standardized } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: standardized } : null };
   },
 });
 

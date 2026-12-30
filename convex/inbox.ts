@@ -38,6 +38,7 @@ import { rateCardAt } from "./lib/messagingBilling/rates";
 import { countSegments } from "./lib/messagingBilling/segments";
 import { notifyMembers } from "./lib/notify/route";
 import { quoConnectionOf } from "./lib/quo/route";
+import { callOutcome } from "./lib/highlevel/ingest";
 import { allow } from "./lib/rateLimit";
 import { isManager } from "./lib/roles";
 import { freshUpload } from "./lib/uploads";
@@ -93,6 +94,25 @@ function aiState(): { available: boolean; why: string | null } {
   const card = activeRateCard();
   if (!card || priceOf(card, "inbox_reply_assist", 1) === null) return { available: false, why: "Writing help isn't priced yet. It turns on once the Owner approves its price." };
   return { available: true, why: null };
+}
+
+/** What HighLevel recorded with this number, newest first: texts and calls, leaving out Selestial's own sends. */
+async function highlevelAt(ctx: QueryCtx, companyId: Id<"companies">, address: string, limit: number): Promise<Doc<"highlevelMessages">[]> {
+  const rows = await ctx.db
+    .query("highlevelMessages")
+    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", address))
+    .order("desc")
+    .take(limit + 20);
+  return rows.filter((m) => m.origin !== "selestial" && m.channel !== "email").slice(0, limit);
+}
+
+/** A HighLevel call in words: what happened, how long, and what a voicemail said when HighLevel wrote it out. */
+function callWords(m: Doc<"highlevelMessages">): string {
+  const outcome = callOutcome(m);
+  const minutes = m.callDurationSec ? ` · ${m.callDurationSec < 60 ? `${Math.round(m.callDurationSec)} sec` : `${Math.round(m.callDurationSec / 60)} min`}` : "";
+  if (outcome === "voicemail") return m.direction === "incoming" ? `Left a voicemail${m.transcriptText ? `: “${m.transcriptText.slice(0, 600)}”` : ""}` : "Called and left a voicemail";
+  if (outcome === "answered") return `${m.direction === "incoming" ? "Called in" : "Called them"}${minutes}`;
+  return m.direction === "incoming" ? "Missed call" : "Called them, no answer";
 }
 
 function displayName(people: RecipientRecord[], address: string): string {
@@ -176,7 +196,10 @@ export const overview = companyQuery({
         .order("desc")
         .first();
       const outAt = lastOut ? (lastOut.attemptedAt ?? lastOut.queuedAt) : 0;
-      const preview = lastIn && lastIn.receivedAt >= outAt ? { direction: "in" as const, text: lastIn.body, at: lastIn.receivedAt } : lastOut && (lastOut.channel ?? "sms") === "sms" ? { direction: "out" as const, text: lastOut.body ?? "", at: outAt, failed: ["failed", "not_sent"].includes(lastOut.status) } : null;
+      let preview: { direction: "in" | "out"; text: string; at: number; failed?: boolean } | null = lastIn && lastIn.receivedAt >= outAt ? { direction: "in" as const, text: lastIn.body, at: lastIn.receivedAt } : lastOut && (lastOut.channel ?? "sms") === "sms" ? { direction: "out" as const, text: lastOut.body ?? "", at: outAt, failed: ["failed", "not_sent"].includes(lastOut.status) } : null;
+      // The newest thing said through HighLevel itself (someone on the team, a workflow, a call), when that is newer.
+      const relayed = row.provider === "highlevel" ? (await highlevelAt(ctx, ctx.companyId, row.address, 1))[0] : undefined;
+      if (relayed && relayed.occurredAt > (preview?.at ?? 0)) preview = { direction: relayed.direction === "incoming" ? "in" : "out", text: relayed.channel === "sms" ? (relayed.body ?? "") : callWords(relayed), at: relayed.occurredAt };
       out.push({
         conversationId: row._id,
         address: row.address,
@@ -240,6 +263,8 @@ type ThreadItem =
       status: { key: string; label: string; tone: string } | null;
       problem: string | null;
       retry: boolean;
+      /** A phone call in HighLevel, said in words; not something anyone wrote. */
+      call?: boolean;
       card: Card | null;
       photos: { id: string; url: string | null; state: string; reason: string | null }[];
     }
@@ -413,6 +438,19 @@ export const thread = companyQuery({
       .order("desc")
       .take(THREAD_LIMIT);
     for (const m of inbound) items.push({ kind: "text", id: m._id, direction: "in", at: m.receivedAt, body: m.body, by: null, byKind: null, mine: false, status: null, problem: null, retry: false, card: null, photos: await photosOf("inboundId", m._id) });
+
+    // What was said through the company's HighLevel that Selestial didn't send or take in itself: the team's own texts,
+    // its workflows', calls, the 30 days before it was turned on, and texts still waiting for a person.
+    const shown = new Set([...inbound.map((m) => m.providerMessageId), ...outbound.map((m) => m.providerMessageId)]);
+    for (const m of await highlevelAt(ctx, ctx.companyId, row.address, THREAD_LIMIT)) {
+      if (shown.has(m.messageId)) continue;
+      const isCall = m.channel !== "sms";
+      const out = m.direction === "outgoing";
+      const body = isCall ? callWords(m) : (m.body ?? "");
+      if (!body.trim()) continue;
+      const workflow = m.origin === "highlevel_automation";
+      items.push({ kind: "text", id: m._id, direction: out ? "out" : "in", at: m.occurredAt, body, by: out ? (workflow ? "HighLevel workflow" : "Your team, in HighLevel") : null, byKind: out ? (workflow ? "system" : "member") : null, mine: false, status: null, problem: null, retry: false, ...(isCall ? { call: true } : {}), card: null, photos: [] });
+    }
 
     const notes = await ctx.db
       .query("inboxNotes")

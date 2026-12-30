@@ -20,8 +20,9 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
 import { classify } from "./inbound";
-import { decideMatch, laterChoice, personHas, RELEASE_ROUTE_MS, routeCall, routeEmail, routeText } from "./lib/highlevel/ingest";
+import { decideMatch, laterChoice, personHas, RELEASE_ROUTE_MS, relayText, routeCall, routeEmail, routeText } from "./lib/highlevel/ingest";
 import { recipientsAt } from "./lib/compliance/recipients";
+import { conversationAt } from "./lib/quo/route";
 import { salesSettings } from "./lib/sales/settings";
 
 export const toReview = managerQuery({
@@ -114,7 +115,28 @@ export const learned = internalMutation({
     const match = decideMatch(found);
     await ctx.db.patch(row._id, { name: args.name?.slice(0, 120) ?? row.name, phones, emails, state: match.state, customerId: match.customerId, applicantId: match.applicantId, cleanerId: match.cleanerId, why: match.why, method: match.state === "matched" ? "matched_address" : undefined, updatedAt: Date.now() });
     if (match.state === "matched") await release(ctx, (await ctx.db.get(row._id))!, "received");
-    else if (found.length === 0) await offerToSales(ctx, (await ctx.db.get(row._id))!);
+    else {
+      if (found.length === 0) await offerToSales(ctx, (await ctx.db.get(row._id))!);
+      await toInbox(ctx, row);
+    }
+    return null;
+  },
+});
+
+/** Whatever this contact wrote in the last day that no agent took is shown in the Inbox, for a person. */
+async function toInbox(ctx: MutationCtx, contact: Doc<"highlevelContacts">) {
+  const connection = await ctx.db.get(contact.connectionId);
+  if (!connection || connection.status === "disconnected") return;
+  const recent = await ctx.db.query("highlevelMessages").withIndex("by_company_contact", (q) => q.eq("companyId", contact.companyId).eq("contactId", contact.contactId).gt("occurredAt", Date.now() - RELEASE_ROUTE_MS)).order("desc").take(50);
+  for (const m of recent.reverse()) await relayText(ctx, connection, m);
+}
+
+/** HighLevel couldn't be asked about the contact: their texts still reach the Inbox. */
+export const unasked = internalMutation({
+  args: { contact: v.id("highlevelContacts") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.contact);
+    if (row && row.state === "review") await toInbox(ctx, row);
     return null;
   },
 });
@@ -137,6 +159,9 @@ async function offerToSales(ctx: MutationCtx, contact: Doc<"highlevelContacts">)
   if (!first?.counterpart) return;
   // A number that is only a client's contact is that client's conversation, never a new inquiry.
   if ((await clientsAtPhone(ctx, contact.companyId, first.counterpart)).length > 0 || (await personHas(ctx, contact.companyId, first.counterpart))) return;
+  // Waiting in the review queue only because nobody knew them: Sales takes it from there.
+  const waiting = await conversationAt(ctx, contact.companyId, first.counterpart);
+  if (waiting?.owner.kind === "review") await ctx.db.patch(waiting._id, { owner: { kind: "agents" }, ownerReason: "A new inquiry: Sales answers.", ownerChangedAt: Date.now() });
   await ctx.db.patch(first._id, { processing: "received" });
   await routeText(ctx, connection, (await ctx.db.get(first._id))!);
   // Sales put them on record: the contact is theirs now, and anything else they sent goes the usual way.
@@ -159,6 +184,7 @@ export const lookup = internalAction({
     } catch (error) {
       // Not knowing more is fine: the contact simply waits for a person.
       if (!(error instanceof HighLevelError)) throw error;
+      await ctx.runMutation(internal.highlevelContacts.unasked, { contact: args.contact });
     }
     return null;
   },

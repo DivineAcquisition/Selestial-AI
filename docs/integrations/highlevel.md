@@ -216,6 +216,27 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
 
 Emails, calls, notices and the weekly summary are built (next sections).
 
+## Texting new people through HighLevel, and the Inbox
+
+The Owner's decision, December 30, 2026: a company with no Selestial number texts from the Quo or HighLevel account it
+connected, and sees everything said there in Selestial's Inbox.
+
+- **Which provider carries a new conversation** (`newTextRoute` in `lib/quo/route.ts`): the connection the Owner chose for
+  new conversations (Quo's "use for new", or HighLevel's `setup.newTexts`); then the company's own approved Selestial
+  number; then, with none that can text, a ready Quo connection, then HighLevel. Conversations that exist keep their
+  number. A registration the carriers rejected or suspended is never worked around this way.
+- **Which number**: the sub-account's numbers that can text are read with the pipelines and calendars
+  (`GET /phone-system/numbers/location/{id}`, scope `phonenumbers.read`). The Owner picks one, or the main one is used and
+  named as `fromNumber`. Without that list, HighLevel's own default number is used.
+- **Someone HighLevel doesn't have**: found by number (`/contacts/search/duplicate`), otherwise added (`/contacts/upsert`,
+  scope `contacts.write`), only as a text is about to go to them. An existing contact's name is never changed.
+- **Permission is unchanged for agents**: consent on record, STOP, quiet hours, the Owner's agent choices and approval
+  levels. A person on the team may also answer someone on no record, only in a conversation that already exists in Quo or
+  HighLevel (`personsOwnReply` in `lib/messaging/policy.ts`), and never after STOP.
+- **The Inbox** shows the conversation as HighLevel has it: texts the team or a workflow sent there, calls, voicemails, the
+  30 days before it was turned on, and texts no agent takes (`relayText`), which open in Needs review. They are read from
+  `highlevelMessages`, so nothing is kept twice and Selestial's own sends show once.
+
 ## Emails through HighLevel: what was built
 
 The rule: if a person's latest email to the company came through HighLevel (in the last 30 days), every email
