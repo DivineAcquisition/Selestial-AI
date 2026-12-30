@@ -1,0 +1,138 @@
+/**
+ * Copied into convex/ as `noticesStress.ts` on the backend being tested only (container.ts, which also points its imports
+ * there), never deployed with the product. What the product has no screen for: a plan without a purchase, a texting number
+ * without a registration, many made-up visits at once, and reading the run's own rows back to check them. Every function
+ * works on one company this run made, and refuses production.
+ */
+import { v } from "convex/values";
+
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../convex/_generated/server";
+import { companyIndex } from "../../../convex/companyDeletion";
+import { issueLink, tokenFor } from "../../../convex/lib/dispatch/links";
+import { deploymentName, environment } from "../../../convex/lib/environment";
+
+/** Whoever this run signs in as. Nobody else's company is ever read or written. */
+const MADE_BY = /^nstress-/;
+function throwaway() {
+  if (environment() === "production") throw new Error("Synthetic data is never written to production.");
+  if (!/^http:\/\/127\.0\.0\.1:|^terrific-avocet-835$/.test(deploymentName() ?? "")) throw new Error("Only a backend on this machine, or the sandbox.");
+}
+async function mine(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Doc<"companies">> {
+  throwaway();
+  const company = await ctx.db.get(companyId);
+  if (!company || !MADE_BY.test(company.createdBy)) throw new Error("That company isn't one this run made.");
+  return company;
+}
+
+export const prepare = internalMutation({
+  args: { companyId: v.id("companies"), smsNumber: v.string(), senderName: v.string(), timezone: v.string() },
+  handler: async (ctx, args) => {
+    const company = await mine(ctx, args.companyId);
+    const now = Date.now();
+    await ctx.db.patch(company._id, { plan: "expand", timezone: args.timezone });
+    const messaging = { senderName: args.senderName, smsNumber: args.smsNumber, registration: { status: "approved" as const, updatedAt: now, updatedBy: "staff" as const }, quietHours: { start: "21:00", end: "08:00", appliesToOperational: false }, frequency: { marketingPerWeek: 2, recruitingPerWeek: 7 } };
+    const profile = await ctx.db.query("complianceProfiles").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
+    if (profile) await ctx.db.patch(profile._id, { messaging, updatedAt: now });
+    else await ctx.db.insert("complianceProfiles", { companyId: company._id, identity: {}, messaging, updatedAt: now });
+    for (const row of await ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", company._id)).collect()) await ctx.db.delete(row._id);
+    return null;
+  },
+});
+
+export const choose = internalMutation({
+  args: { companyId: v.id("companies"), state: v.union(v.literal("off"), v.literal("preview"), v.literal("on")), rules: v.any() },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", args.companyId)).first())!;
+    const now = await ctx.db.query("noticeSettings").withIndex("by_company", (q) => q.eq("companyId", args.companyId)).first();
+    if (now) await ctx.db.patch(now._id, { state: args.state, rules: args.rules, revision: now.revision + 1 });
+    else await ctx.db.insert("noticeSettings", { companyId: args.companyId, state: args.state, rules: args.rules, revision: 1, updatedAt: Date.now(), updatedBy: member._id });
+    return null;
+  },
+});
+
+/** Clients who agreed, each with a visit a cleaner has accepted and that cleaner's private link. */
+export const visits = internalMutation({
+  args: {
+    companyId: v.id("companies"),
+    place: v.object({ region: v.string(), postal: v.string() }),
+    rows: v.array(v.object({ n: v.number(), name: v.string(), phone: v.union(v.string(), v.null()), email: v.union(v.string(), v.null()), crewPhone: v.string(), startsAt: v.number() })),
+  },
+  handler: async (ctx, args) => {
+    const { _id: companyId } = await mine(ctx, args.companyId);
+    const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first())!;
+    const by = { kind: "member", memberId: member._id } as const;
+    const now = Date.now();
+    const branches = await ctx.db.query("branches").withIndex("by_company", (q) => q.eq("companyId", companyId)).collect();
+    const out: { jobId: Id<"jobs">; assignmentId: Id<"assignments">; customerId: Id<"customers">; token: string }[] = [];
+    for (const row of args.rows) {
+      const branchId = branches[row.n % Math.max(1, branches.length)]?._id;
+      const customerId = await ctx.db.insert("customers", { companyId, name: row.name, kind: "home", status: "active", ...(branchId ? { branchId } : {}), ...(row.phone ? { phone: row.phone } : {}), ...(row.email ? { email: row.email } : {}), createdAt: now } as never) as Id<"customers">;
+      for (const channel of ["sms", "email"] as const) if (channel === "sms" ? row.phone : row.email) await ctx.db.insert("contactPermissions", { companyId, recipient: { kind: "customer", id: customerId }, channel, category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the booking form.", recordedBy: by, at: now } as never);
+      const propertyId = await ctx.db.insert("properties", { companyId, customerId, kind: "home", status: "active", ...(branchId ? { branchId } : {}), address: { line1: `${100 + row.n} Juniper Ave`, city: "Fernhollow", region: args.place.region, postalCode: args.place.postal }, accessInstructions: `Gate code ${7000 + row.n}`, createdAt: now } as never) as Id<"properties">;
+      const cleanerId = await ctx.db.insert("cleaners", { companyId, name: `Alex ${row.n}`, engagement: "contractor", status: "ready", phone: row.crewPhone, skills: [], serviceAreas: [args.place.postal], createdAt: now } as never) as Id<"cleaners">;
+      await ctx.db.insert("contactPermissions", { companyId, recipient: { kind: "cleaner", id: cleanerId }, channel: "sms", category: "operational", status: "granted", source: "onboarding", evidence: "Signed onboarding form.", recordedBy: by, at: now } as never);
+      const jobId = await ctx.db.insert("jobs", { companyId, customerId, propertyId, serviceType: "Standard clean", scope: "As booked", requiredSkills: [], startsAt: row.startsAt, endsAt: row.startsAt + 2 * 3_600_000, arrivalWindowMinutes: 30, priceCents: 18_000, status: "scheduled", createdAt: now });
+      const assignmentId = await ctx.db.insert("assignments", { companyId, jobId, cleanerId, status: "accepted", scope: "As booked", payCents: 9100, offeredAt: now, respondBy: now, respondedAt: now, role: "lead", jobStartsAt: row.startsAt });
+      const link = await issueLink(ctx, { assignment: (await ctx.db.get(assignmentId))!, purpose: "job", expiresAt: row.startsAt + 48 * 3_600_000, actor: by });
+      out.push({ jobId, assignmentId, customerId, token: (link && (await tokenFor(link))) ?? "" });
+    }
+    return out;
+  },
+});
+export const branches = internalMutation({
+  args: { companyId: v.id("companies"), names: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", args.companyId)).first())!;
+    for (const [i, name] of args.names.entries()) await ctx.db.insert("branches", { companyId: args.companyId, name, nameKey: name.toLowerCase(), main: i === 0, status: "active", createdBy: member._id, createdAt: Date.now(), updatedAt: Date.now() });
+    return null;
+  },
+});
+
+/** "Pay after the visit" on a form's draft, and the address before the end, as the booking tests' own companies have it. */
+export const payAfter = internalMutation({
+  args: { companyId: v.id("companies"), experienceId: v.id("bookingExperiences"), policyId: v.string() },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    const row = (await ctx.db.get(args.experienceId))!;
+    if (row.companyId !== args.companyId) throw new Error("Another company's form.");
+    await ctx.db.patch(row._id, { draft: { ...row.draft, behavior: { ...row.draft.behavior, paymentPolicyId: args.policyId, detailsTiming: "before_payment" } } });
+    return null;
+  },
+});
+
+/** The company's own rows of one table, a page at a time. */
+export const rows = internalQuery({
+  args: { companyId: v.id("companies"), table: v.string(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    await mine(ctx, args.companyId);
+    const index = companyIndex(args.table);
+    if (!index) throw new Error(`${args.table} can't be read by company.`);
+    const out = await ctx.db.query(args.table as "tasks").withIndex(index as "by_company", (q) => q.eq("companyId", args.companyId)).paginate({ cursor: args.cursor, numItems: 400 });
+    return { rows: out.page, cursor: out.isDone ? null : out.continueCursor };
+  },
+});
+
+/**
+ * What the backend's scheduler still has to do: the ones made since `since`, and what became of the ones already known. A long
+ * run makes a hundred thousand of them, so nobody reads them all each time.
+ */
+export const pending = internalQuery({
+  args: { since: v.number(), known: v.array(v.id("_scheduled_functions")) },
+  handler: async (ctx, args) => {
+    throwaway();
+    const made = await (ctx.db.system.query("_scheduled_functions") as unknown as { withIndex: (name: string, range: (q: { gt: (field: string, value: number) => unknown }) => unknown) => { take: (n: number) => Promise<Doc<"_scheduled_functions">[]> } }).withIndex("by_creation_time", (q) => q.gt("_creationTime", args.since)).take(3000);
+    const rows = [...made, ...(await Promise.all(args.known.map((id) => ctx.db.system.get(id)))).filter((row) => row !== null)];
+    return {
+      now: Date.now(),
+      since: made.at(-1)?._creationTime ?? args.since,
+      more: made.length === 3000,
+      open: rows.flatMap((row) => (row.state.kind === "inProgress" || row.state.kind === "pending" ? [{ id: row._id, at: row.state.kind === "inProgress" ? 0 : row.scheduledTime }] : [])),
+      failed: rows.flatMap((row) => (row.state.kind === "failed" ? [`${row.name}: ${row.state.error.slice(0, 160)}`] : [])),
+    };
+  },
+});
+
+export const clock = internalQuery({ args: {}, handler: async () => Date.now() });
