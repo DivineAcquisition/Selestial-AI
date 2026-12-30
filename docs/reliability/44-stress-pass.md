@@ -434,6 +434,7 @@ the test machine, sealed from the internet and without keys, one connection per 
 | 20 pay pages opened; 20 payments landing together, each reported twice | all; each invoice paid once | no change needed |
 | 50 people text one company, some of them STOP | 32 of 50; the rest answered with an error | 50 of 50; every STOP holds at once |
 | One person sends 12 texts in a burst | 7 to 11 of 12 | 12 of 12 |
+| 40 people send STOP then START, and half of them STOP again, before any of it is handled | not run | every last word kept, 40 of 40 |
 | 20 Google leads to one company; then 50 | 18 of 20 | 50 of 50 |
 | All of the texts and leads delivered a second time | | none taken twice |
 
