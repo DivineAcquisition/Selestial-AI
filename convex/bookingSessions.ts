@@ -14,7 +14,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { localParts } from "./lib/availability";
 import { bookingMutation, bookingQuery } from "./lib/builders";
-import { CALENDAR_VISIT_READ, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply, holdLive } from "./lib/booking/capacity";
+import { CALENDAR_VISIT_READ, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply, hasTeam, holdLive } from "./lib/booking/capacity";
 import { holdTimes, needOf } from "./lib/booking/holding";
 import { inWindow, secondDays } from "./lib/booking/pairQuote";
 import { daysWords } from "./lib/booking/pairs";
@@ -433,8 +433,7 @@ export const chooseTime = bookingMutation({
     if (!starts.includes(args.startsAt) || args.startsAt >= until) throw userError("That time can't be booked. Please choose another.");
     const span = { startsAt: args.startsAt, endsAt: args.startsAt + n.elapsedMinutes * 60_000 };
     if (isBusy(await calendarBusy(ctx, ctx.companyId, span.startsAt, span.endsAt), span)) return { ok: false, why: "That time was just taken. Please choose another." };
-    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR, { openTeam: openTeamFor(L, ctx.session), need: n }) : null;
-    const counting = Boolean(supply && hasSupply(supply)) && requestReason(wanted, L, quote) === null;
+    const counting = L.settings.scheduling.mode === "capacity" && requestReason(wanted, L, quote) === null && (await hasTeam(ctx, ctx.companyId, n, openTeamFor(L, ctx.session)));
     // Nobody to keep today for: it isn't sold as a request, with or without its charge.
     if (!counting && from?.sameDay) return { ok: false, why: "Today can't be reserved. Please choose another day." };
     if (!counting) {

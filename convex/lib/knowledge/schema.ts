@@ -323,6 +323,7 @@ export const knowledgeTables = {
     updatedAt: v.number(),
   })
     .index("by_company_source", ["companyId", "sourceId", "createdAt"])
+    .index("by_drafting", ["drafting", "updatedAt"])
     .index("by_company_status", ["companyId", "status"]),
 
   knowledgeReviews: defineTable({

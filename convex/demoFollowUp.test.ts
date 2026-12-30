@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bookings, cal, calBooking, chains, COMPANY, DAY, emailReply, flush, FORM_SECRET, HOUR, JORDAN, mailTo, MINUTE, on, openTasks, sequenceEnv, stepOf, steps, subjects, TUESDAY_10AM, turnOn, until, wait, type Staff } from "../tests/demoSequenceHarness";
 import { fakeWeb, HARBOR_PINE, page, type Site } from "../tests/fakeWeb";
-import { person, refusal, start, type T } from "../tests/harness";
+import { person, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { mockEmails } from "./lib/messaging/email";
 
@@ -66,6 +66,15 @@ describe("the staff side of a sales call's messages", () => {
       const founder = mailTo().filter((row) => row.from?.includes("Malik @"));
       expect(founder.map((row) => row.subject)).toEqual(["Evening shifts at Harbor Pine Cleaning"]);
     }, LONG);
+
+    it("lets go of research that stopped part way", async () => {
+      vi.stubGlobal("fetch", fakeWeb(HARBOR_PINE).go);
+      const { t } = await researched("review");
+      const [row] = await t.run((ctx) => ctx.db.query("demoResearch").collect());
+      await t.run((ctx) => ctx.db.patch(row._id, { state: "running", at: Date.now() }));
+      await sweepAfter(t, 25 * MINUTE);
+      expect(await t.run((ctx) => ctx.db.get(row._id))).toMatchObject({ state: "nothing", fallback: "It stopped part way" });
+    });
 
     it("falls back to the booking answers when nobody approves it in time", async () => {
       const { t, as } = await researched("review");

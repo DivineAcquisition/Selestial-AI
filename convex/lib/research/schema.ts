@@ -63,6 +63,7 @@ export const researchTables = {
     createdAt: v.number(),
     finishedAt: v.optional(v.number()),
   })
+    .index("by_state", ["state", "createdAt"])
     .index("by_company_key", ["companyId", "cacheKey", "createdAt"])
     .index("by_company_created", ["companyId", "createdAt"]),
 };

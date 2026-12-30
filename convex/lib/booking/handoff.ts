@@ -12,6 +12,7 @@
  * picked for the customer.
  */
 import { locateIfNeeded } from "../locate";
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { sha256 } from "../agreements/hash";
@@ -19,7 +20,6 @@ import { refreshClient, visitBooked } from "../clients/directory";
 import { setPermission } from "../compliance/permissions";
 import { signupVersion } from "../texting/pages";
 import { applyTemplate } from "../dispatch/templates";
-import { coverJob } from "../dispatch/workflow";
 import { localParts } from "../availability";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
@@ -423,15 +423,27 @@ async function makeVisit(ctx: MutationCtx, session: Doc<"bookingSessions">, L: L
     ? (await ctx.db.query("customers").withIndex("by_company_phone_key", (q) => q.eq("companyId", session.companyId).eq("phoneKey", phoneKey)).take(20)).filter((row) => sameLine(row.name, customerName(session)))
     : [];
   await bookedAnotherWay(ctx, { companyId: session.companyId, customerIds: [customerId, ...alike.map((row) => row._id)], words: `${customerName(session) || "The customer"} booked a visit for ${dayName(first.startsAt, L.company.timezone)} at ${clock(first.startsAt, L.company.timezone)} on the booking page`, actor: SYSTEM });
-  // Dispatch looks at each new visit in this same step, as it does for any visit.
-  await coverJob(ctx, jobId);
-  if (second) await coverJob(ctx, second._id);
-  await queueBookingMessage(ctx, { sessionId, purpose: "booking_confirmation", dedupeKey: `booking:${sessionId}:confirmation` });
-  // A text beside the email and word to the office, for a company that turned them on. Each is owed once for the booking.
-  const received = invoice ? ((await ctx.db.get(invoice._id))?.totals ?? invoice.totals) : null;
-  await textConfirmed(ctx, L.company, { customerId, jobIds: second ? [jobId, second._id] : [jobId], sessionId, paidCents: received ? received.paidCents - received.refundedCents : 0, totalCents: quote.grandTotalCents ?? null });
-  await tellOfficeOfBooking(ctx, session);
+  // Dispatch looks at each new visit, and everybody is told, right after this step and each in one of its own. They read what
+  // every message of the company changes, and Convex makes the whole step again when it does: a customer who had paid waited up
+  // to a minute for "Booking confirmed" (docs/reliability/02-retry-policy.md). What is scheduled here runs exactly when this holds.
+  for (const id of second ? [jobId, second._id] : [jobId]) await ctx.scheduler.runAfter(0, internal.dispatch.cover, { jobId: id });
+  await ctx.scheduler.runAfter(0, internal.bookingOps.tellBooked, { sessionId });
   return jobId;
+}
+
+/** One confirmation, the text beside it and word to the office, for a booking that was just made. Each is owed once, by its key. */
+export async function tellBooked(ctx: MutationCtx, sessionId: Id<"bookingSessions">): Promise<void> {
+  const session = await ctx.db.get(sessionId);
+  // Undone in the moment between: whoever undid it says so.
+  if (!session?.jobId || session.status !== "confirmed") return;
+  const job = await ctx.db.get(session.jobId);
+  const company = await ctx.db.get(session.companyId);
+  if (!job || job.status === "cancelled" || !company) return;
+  await queueBookingMessage(ctx, { sessionId, purpose: "booking_confirmation", dedupeKey: `booking:${sessionId}:confirmation` });
+  // A text beside the email and word to the office, for a company that turned them on.
+  const totals = session.invoiceId ? (await ctx.db.get(session.invoiceId))?.totals : null;
+  await textConfirmed(ctx, company, { customerId: job.customerId, jobIds: session.followUpJobId ? [job._id, session.followUpJobId] : [job._id], sessionId, paidCents: totals ? totals.paidCents - totals.refundedCents : 0, totalCents: session.quote?.grandTotalCents ?? null });
+  await tellOfficeOfBooking(ctx, session);
 }
 
 const longDay = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(at));

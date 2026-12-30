@@ -64,6 +64,8 @@ export const quoTables = {
       confirmedAt: v.optional(v.number()),
     }),
     webhook: v.optional(v.object({ id: v.string(), createdAt: v.number(), events: v.array(v.string()), lastEventAt: v.optional(v.number()) })),
+    /** Quo is still to be told which numbers and events its webhook is for, since then. Taken off once it was asked. */
+    webhookDue: v.optional(v.number()),
     /** The Owner's explicit test text, and the reply that proves texts come back to Selestial. */
     test: v.optional(v.object({ to: v.string(), fromNumberId: v.string(), sentAt: v.number(), providerMessageId: v.optional(v.string()), problem: v.optional(v.string()), replyAt: v.optional(v.number()) })),
     replyVerifiedAt: v.optional(v.number()),
@@ -80,7 +82,8 @@ export const quoTables = {
   })
     .index("by_company", ["companyId"])
     // Which numbers other companies hold: only connections that aren't disconnected (section 34).
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_webhook_due", ["webhookDue"]),
 
   /** The connection's secrets, sealed (AES-GCM, bound to the connection). Read only by internal functions. */
   quoSecrets: defineTable({

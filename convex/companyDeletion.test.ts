@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
-import { company, refusal, seedVisit, staffWith, start, withLinkSecret, type T } from "../tests/harness";
+import { company, loseJob, refusal, seedVisit, staffWith, start, sweepAfter, withLinkSecret, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { companyIndex, pagingIndex } from "./companyDeletion";
@@ -313,6 +313,21 @@ describe("the deletion run", { timeout: 20_000 }, () => {
     expect(row("jobs").anonymized).toBe(a.jobs.length);
     // The dead run's token does nothing any more.
     expect(await t.mutation(internal.companyDeletion.batch, { deletionId, token })).toBe("stopped");
+  });
+
+  it("goes on by itself when the run that held it stopped, and not while a run still works", async () => {
+    const t = start();
+    const a = await seeded(t, "owner-a", "Alpha Cleaning");
+    const requestId = await requested(a, t);
+    await staffWith(t, DESTROYER, ["records.destroy"]);
+    const { deletionId } = await t.withIdentity(DESTROYER).mutation(api.companyDeletion.start, { requestId, confirmName: "Alpha Cleaning" });
+    await loseJob(t, "companyDeletion:run");
+    expect(await t.mutation(internal.companyDeletion.claim, { deletionId, token: "stopped-run" })).toBe(true);
+    await t.mutation(internal.companyDeletion.batch, { deletionId, token: "stopped-run" });
+    await sweepAfter(t, 60_000);
+    expect((await t.run((ctx) => ctx.db.get(deletionId)))!.status).toBe("running");
+    await sweepAfter(t, 30 * 60_000);
+    expect((await t.run((ctx) => ctx.db.get(deletionId)))!.status).toBe("completed");
   });
 
   it("records a failure, stops after its attempts, and resumes from where it stopped", async () => {

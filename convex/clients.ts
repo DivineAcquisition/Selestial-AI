@@ -172,8 +172,12 @@ export const needYou = companyQuery({
     const view = args.view ?? "all";
     const found = await needRows(ctx, ctx.company, isManager(ctx.role), view);
     const limit = Math.min(Math.max(1, args.limit ?? 25), 100);
-    const rows: (DirectoryRow & { need: Need })[] = [];
-    for (const { row, need } of found.slice(0, limit)) rows.push({ ...(await directoryRow(ctx, row, view)), need });
+    const rows: (DirectoryRow & { need: Need })[] = await Promise.all(
+      found.slice(0, limit).map(async ({ row, need }) => {
+        const shown = await directoryRow(ctx, row, view);
+        return { ...shown, need: need.kind === "setup" && shown.properties.count === 0 ? { ...need, text: "No address yet" } : need };
+      }),
+    );
     return { total: found.length, rows };
   },
 });

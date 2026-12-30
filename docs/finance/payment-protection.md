@@ -239,5 +239,9 @@ The in-memory backend runs one mutation at a time. How a deployment behaves when
 Development needs `PAYMENT_HOLDS=test`, `api.stripe.com,connect.squareupsandbox.com` in `SANDBOX_ALLOWED_HOSTS`, and the made-up owner on
 its access list. A person can make five companies a day.
 
+It also runs on Convex's own backend on one machine (`CONVEX_AGENT_MODE=anonymous npx convex dev`, then `HOLDS_LOCAL=<its folder>`), which
+disturbs nobody. With a relay in front of Stripe that drops answers, that is where a lost answer while collecting was checked, and a refund
+of what a hold collected, a hundred repeated notices and a hold that ended at Stripe by itself.
+
 **Not checked anywhere yet:** a company's real sign-in to Square, webhooks delivered over the internet (development passes its own on to
 production, `MOVED_TO`), Stripe's own approval window for a bank that asks the customer, and any live card.

@@ -417,11 +417,23 @@ Convex runs a scheduled action once. If it throws, loses its last write or its m
 | A contractor's tax form | Held up their pay | 2 hours | The office has "Try again" |
 | A Meta lead (`marketingLeadDelivery.sweep`) | Never reached Sales | 1 day | In the list that needs someone |
 | Stripe's "invoice paid" (`acquisition.ts`) | A partner earned nothing | 2 and 26 hours later | Not found by itself |
+| Turning messaging top-up on | Shown as on, and billing never heard | 3 hours | Turned off in billing too, and the Owner is asked to choose again |
+| Offering an Enterprise contract | "Creating" for good | 3 hours, same key | A draft again, to offer again |
+| A Jobber follow-up, or a change to a visit | "Sending" for good | 3 hours; a change Jobber may have is read back first | "Before anything was sent", or "Look at the visit in Jobber" |
+| Selestial's own text alerts | Never sent | 3 hours after it was due; one handed over is never sent twice | Not sent, and says so |
+| A Founding Partner invitation | Staff couldn't send it again | 12 hours, same key | Failed, with "Send again" |
+| A photo a customer texted | "Fetching" for good | 3 hours | "Ask them to send it again" |
+| Quo's webhook for the chosen numbers | Replies never arrived | 1 day | The connection says so |
+| An answer to someone writing to Selestial's sales number | Nobody answered | 1 hour | A person's task |
+| A receipt to read | "Reading" for good | 3 hours | "Enter the details yourself" |
+| Deleting a company | Stopped part way; staff couldn't resume it | Until done, from its last step | After a restore, staff start it again |
+| The email about a privacy or security request | The inbox never heard | 12 hours, same key | Failed; the request is in the queue |
+| An agent's run whose start failed | The event had no run | 3 tries in 3 hours | Operations has been told |
+| Marketing drafts, Knowledge drafting, research, a cleaner's text being read | "Working" for good | Not again by itself | Ended: nothing charged, start it again (a cleaner's text goes to the person) |
 
-It does nothing while a restored backup is being checked. Each has a test that kills the job; all of them fail without the sweep.
-Messages left "queued" or "held" are fixed separately, in `convex/messaging.ts`. Still open, in order: agreements that were never sent
-for signature, Jobber follow-ups and changes, Selestial's own text alerts, Founding Partner invitations, a customer's photo, a newly added Quo
-number, and screens that go on saying "working" (Marketing drafts, Knowledge drafting, receipts, company deletion).
+It does nothing while a restored backup is being checked, and what waited in one counts as old. Each has a test that kills the job; all
+of them fail without the sweep. Messages left "queued" or "held", agreements never sent for signature and recruiter drafts are fixed
+separately. Nothing on the list of 26 is left. A one-off notice inside the app whose job is lost is still not sent again.
 
 ### Busy moments on a real backend (December 30, 2026)
 

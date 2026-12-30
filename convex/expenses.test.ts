@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchJob, dispatchPlace, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, dispatchJob, dispatchPlace, loseJob, NOW, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ReceiptReading } from "./lib/ai/anthropic";
@@ -76,6 +76,17 @@ describe("receipts", () => {
     const done = await s.as.mutation(api.expenses.recordMany, { companyId: s.companyId, items: o.readyToRecord });
     expect(done.recorded).toBe(1);
     expect(await get(s, added.expenseId!)).toMatchObject({ status: "recorded", category: { id: "supplies", by: "person" }, recordedWords: "Recorded by You" });
+  });
+
+  it.each([["soon", 25, "read", 1], ["a day later", 25 * 60, "failed", 0]] as const)("a receipt nobody read, found %s (%i minutes), ends as %s", async (_name, minutes, state, reads) => {
+    const s = await setup();
+    readings = [receipt("Costco", "2027-02-27", 20)];
+    const storageId = await s.t.run(async (ctx) => ctx.storage.store(new Blob([JPEG(1) as BlobPart], { type: "image/jpeg" })));
+    await s.as.mutation(api.expenses.addReceipts, { companyId: s.companyId, files: [{ storageId, name: "receipt.jpg" }] });
+    await loseJob(s.t, "expenseReading:read");
+    await sweepAfter(s.t, minutes * 60_000);
+    expect((await s.t.run((ctx) => ctx.db.query("expenseReceipts").first()))!.reading.state).toBe(state);
+    expect(calls).toBe(reads);
   });
 
   it("marks what it couldn't read clearly, keeps what the Owner typed, and notices the same file twice", async () => {

@@ -4,12 +4,14 @@
  * Selestial's own texts (docs/sms/00-architecture.md §4.6): sign-in codes Clerk asks Selestial to deliver,
  * and replies to Selestial's no-reply numbers. All against the mock provider; nothing is sent.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
+import { loseJob, sweepAfter } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { mockOutbox } from "./lib/messaging/provider";
 import { queueMessage } from "./lib/messaging/outbox";
+import { queueNoticeIn } from "./platformSms";
 
 const SECRET = `whsec_${btoa("clerk-test-signing-key-0123456789")}`;
 const CODES_FROM = "+18885550100";
@@ -244,6 +246,30 @@ describe("Platform SMS: urgent alerts to staff", () => {
     // Removing the phone stops alert texts.
     await staff.mutation(api.staffAlerts.removePhone, {});
     expect(await s.t.mutation(internal.staffAlerts.textCritical, { key: "batch-2", lines: [{ title: "x", reference: "INC-2" }] })).toEqual({ queued: 0 });
+  });
+
+  it.each([["soon", 25, 1, "sent"], ["a day later", 25 * 60, 0, "failed"]] as const)("an alert whose job was lost, found %s (%i minutes), goes at most once", async (_name, minutes, texts, status) => {
+    const s = await setup(["Lena"]);
+    const staff = s.t.withIdentity(STAFF);
+    await staff.mutation(api.staffAlerts.startPhone, { phone: "(512) 555-0188" });
+    await flush(s.t);
+    const code = /(\d{6})/.exec(mockOutbox.filter((row) => row.to === "+15125550188")[0].body)![1];
+    await staff.mutation(api.staffAlerts.confirmPhone, { code });
+    await s.t.mutation(internal.staffAlerts.textCritical, { key: "batch-1", lines: [{ title: "Telnyx refuses Selestial's API key", reference: "INC-1A2B" }] });
+    await loseJob(s.t, "platformSms:deliverNotice");
+    await sweepAfter(s.t, minutes * 60_000);
+    await sweepAfter(s.t, 25 * 60_000);
+    expect(mockOutbox.filter((row) => row.to === "+15125550188" && row.body.startsWith("Selestial critical"))).toHaveLength(texts);
+    const alert = (await platformRows(s)).find((row) => row.body?.startsWith("Selestial critical"))!;
+    expect(["delivered", status]).toContain(alert.status);
+  });
+
+  it("one waiting for someone's quiet hours isn't taken for lost", async () => {
+    const s = await setup(["Lena"]);
+    const wait = 10 * 60 * 60_000;
+    await s.t.run((ctx) => queueNoticeIn(ctx, { kind: "account_notice", reason: "test", dedupeKey: "quiet", to: "+15125550188", body: "Good morning", notBefore: Date.now() + wait }));
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    expect(await s.t.mutation(internal.stuckWork.look, { pass: "notices" })).toBe(0);
   });
 
   it("is staff-only", async () => {
