@@ -77,11 +77,9 @@ limit (300 new applicants a role an hour, there before this) refusing the rest i
 | Sent in, screened and in the list (budget: under 5,000) | 393 | 507 / 1,249 / 1,492 | 13,451 / 25,564 / 27,093 | 27,043 / 33,501 / 35,221 |
 | Opening an applicant | | 69 / 472 / 1,388 | 71 / 5,817 / 6,362 | 74 / 13,285 / 15,122 |
 
-**Both budgets hold one at a time and with 10 people, and neither holds here with 50 or 100** (they do on a real backend,
-[below](#the-load-on-a-real-backend-december-30-2026))**.** Everything shares one thread,
+**Both budgets hold one at a time and with 10 people, and neither holds here with 50 or 100.** Everything shares one thread,
 and the in-memory database reads whole tables where Convex uses an index, so past about 10 people the time is spent waiting
-in line. This says nothing either way about a deployment: the budgets for 50 and 100 people are unproven until the same mix
-runs on a development deployment.
+in line. On a real backend both hold with 100 people: [the load there](#the-load-on-a-real-backend-december-30-2026).
 
 ### What this doesn't prove
 
