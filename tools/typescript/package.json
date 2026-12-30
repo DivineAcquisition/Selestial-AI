@@ -1,0 +1,8 @@
+{
+  "name": "selestial-type-check",
+  "private": true,
+  "description": "The compiler CI type-checks with (docs/foundation/10-delivery-pipeline.md). Apart from the site's own dependencies, which keep the TypeScript that Next.js, ESLint and Convex are built for.",
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

@@ -128,7 +128,7 @@ describe("journey state", () => {
 describe("the workflow and the gate agree", () => {
   it("names the required jobs as the workflow does, and the gate requires only the aggregate", () => {
     for (const [id, name] of Object.entries(REQUIRED_JOBS)) {
-      if (id === "tests") expect(job(id)).toContain("name: Tests (${{ matrix.shard }}/4)");
+      if (id === "tests") expect(job(id)).toContain("name: Tests (${{ matrix.shard }}/8)");
       else expect(job(id), id).toContain(`name: ${name}`);
     }
     expect(job("readiness")).toContain(`name: \${{ github.event_name == 'pull_request' && 'Pull request readiness' || '${AGGREGATE_CHECK}' }}`);
@@ -169,7 +169,7 @@ describe("the workflow and the gate agree", () => {
     expect(job("tests")).toContain("name: vitest-report-${{ matrix.shard }}");
     const evidence = job("test-evidence");
     expect(evidence).toContain("needs: tests");
-    expect(evidence).toContain("node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json");
+    expect(evidence).toContain("node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json vitest-report-5.json vitest-report-6.json vitest-report-7.json vitest-report-8.json");
   });
 
   it("scopes each required job itself and reports whether it ran", () => {
