@@ -226,7 +226,7 @@ const AGENT_PAGES: DocPage[] = [
     availability: { status: "available" },
     plans: "Operate and Expand",
     who: "The Owner confirms Prospector's strategy, its permission to write and its monthly credit limit. Owners and Managers can narrow the strategy; only the Owner can widen it.",
-    prerequisites: ["A service area in Settings › Business.", "At least one published commercial service.", "Your business name and postal address, carried in every prospecting email.", "A company Gmail inbox connected for Outreach, before any email is sent. Research works without one."],
+    prerequisites: ["A service area in Settings › Business.", "At least one published commercial service.", "Your business name and postal address, carried in every prospecting email.", "A company Gmail connected with permission to send, before any email is sent. One your other agents already use works: approving a campaign turns on Outreach for it. Research works without one."],
     visual: { kind: "workflow", agent: "prospector" },
     steps: [
       "Open Prospector. Its onboarding is filled in from your records: check the industries, the services it may offer and who signs the emails.",
@@ -247,7 +247,7 @@ const AGENT_PAGES: DocPage[] = [
     verify: ["The Overview shows the batch's steps with what each found, set aside or is waiting for.", "Credits used and held this month stay within the limit you set."],
     problems: [
       { problem: "The first batch is waiting with \"No data source\".", fix: "Upload a list of businesses, or turn on a data source in the Playbook once it shows Available or Connected." },
-      { problem: "Nothing is being sent.", fix: "Prospector sends only from a company inbox connected for Outreach. Connect one in Settings › Connected apps › Gmail; until then emails are prepared and wait." },
+      { problem: "Nothing is being sent.", fix: "Prospector sends only from your own Gmail, once you approve a campaign. If Gmail isn't connected, connect it in Settings › Connected apps › Gmail. If it is, check that it may send and that Outreach is on for it; until then emails are prepared and wait." },
       { problem: "A data source says Awaiting access or Not configured.", fix: "That provider hasn't approved Selestial's use yet, or isn't set up on this deployment. Nothing is called until it is; uploaded lists work meanwhile." },
     ],
     openIn: { label: "Open Prospector", href: "/app/agents/prospector" },

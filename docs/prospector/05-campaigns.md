@@ -130,9 +130,28 @@ has no approved rate. Edits (`editDraft`) are held to the same checks. Follow-up
 
 ### 2.7 Chat (`convex/lib/chat/prospectorTools.ts`)
 
-`prospector_draft_campaign` creates a draft only, after the person approves its preview, and links to it. It can't
-search, choose, approve or launch. Once a company is in campaign mode, `prospector_find_more` refuses and points to
-the campaign, so chat never authorizes paid work there.
+Chat takes a campaign from an idea to its first email (decision 19), through the functions the screens use:
+
+| Tool | Who | What |
+| --- | --- | --- |
+| `prospector_campaign` | anyone in the office | Where a campaign stands, what blocks it and the next step |
+| `prospector_draft_campaign` | manager, approved preview | A draft. Nothing searched, spent or sent |
+| `prospector_find_businesses` | Owner, approved preview | One search within a credit ceiling (`findBusinessesAs`). The first one also sets Prospector up |
+| `prospector_prepare_campaign` | manager | Chooses the ready businesses in the campaign's places and writes the first emails. Sends and approves nothing |
+| `prospector_start_campaign` | Owner, approved preview | `launchAs`. The preview is the whole first email, its sender, the businesses and the limits, bound to `reviewOf`'s fingerprint |
+
+`prospector_start_campaign` is refused to an agent's run: its approval card is cut to 900 characters, which would cut the
+email. `prospector_find_more` still refuses in campaign mode, because a search belongs to its campaign.
+
+A search looks in the towns the campaign names (`placesFor`); ZIP codes and counties aren't towns a source can search, so
+a campaign that names only those looks everywhere the company works.
+
+### 2.7b The Gmail already connected (`convex/lib/prospector/mailbox.ts`)
+
+`outreachMailboxOf` (an inbox with the Outreach purpose) is what sends and reads replies. `offeredMailboxOf` is what
+readiness, the review and the launch use: that inbox, or a working Gmail connected for other agents that may send.
+Launching adds Outreach to it (`inboxes.setPurposesAs`). It isn't offered when a campaign is already approved (the Owner
+may have taken Outreach off on purpose), or to a company that runs Prospector without campaigns.
 
 ### 2.8 Screenshots
 

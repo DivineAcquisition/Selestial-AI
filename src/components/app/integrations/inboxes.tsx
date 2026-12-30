@@ -49,6 +49,9 @@ const PURPOSES: { id: Purpose; label: string; agent: "sales" | "recruiter" | "re
   { id: "outreach", label: "Outreach", agent: "prospector", does: "Prospector's emails to commercial businesses go from this address, and only from it. Ideally a dedicated address on your business domain." },
 ];
 
+/** One connection for every agent: a new inbox starts with all of them on, and the Owner takes off what it isn't for. */
+const OFFERED = PURPOSES.filter((p) => !comingSoonAgent(p.agent));
+
 const HISTORY = [
   { days: 0, label: "From now on" },
   { days: 7, label: "Last 7 days" },
@@ -93,7 +96,7 @@ function PurposePicker({ value, onChange, disabled }: { value: Purpose[]; onChan
 
 function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: { purposes: Purpose[]; label: string | null; canSend: boolean } }) {
   const { start } = useActions();
-  const [purposes, setPurposes] = useState<Purpose[]>(initial?.purposes ?? ["sales"]);
+  const [purposes, setPurposes] = useState<Purpose[]>(initial?.purposes ?? OFFERED.map((p) => p.id));
   const [label, setLabel] = useState(initial?.label ?? "");
   const [history, setHistory] = useState(initial ? 0 : 30);
   const [canSend, setCanSend] = useState(initial?.canSend ?? true);

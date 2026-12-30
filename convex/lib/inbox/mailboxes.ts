@@ -41,6 +41,24 @@ export function agentsOf(purposes: readonly InboxPurpose[]): Agent[] {
   return [...new Set(purposes.map((p) => PURPOSE_INFO[p].agent).filter((a): a is Agent => a !== null))];
 }
 
+/** The company's inboxes as every agent is told about them: connected ones and ones that need reconnecting. */
+export async function inboxesOf(ctx: Pick<QueryCtx, "db">, companyId: Id<"companies">): Promise<Doc<"mailboxConnections">[]> {
+  return (
+    await ctx.db
+      .query("mailboxConnections")
+      .withIndex("by_company", (q) => q.eq("companyId", companyId))
+      .take(20)
+  ).filter((row) => row.status !== "disconnected" && (row.provider !== "mock" || process.env.EMAIL_PROVIDER === "mock"));
+}
+
+/** One inbox in a sentence, so no agent says Gmail isn't connected when it is, or that it may use one it may not. */
+export function inboxWords(row: Pick<Doc<"mailboxConnections">, "address" | "provider" | "status" | "canSend" | "purposes">): string {
+  const name = row.provider === "microsoft" ? "Microsoft 365" : "Gmail";
+  if (row.status !== "connected") return `${name} ${row.address} is connected but needs reconnecting before any agent can use it.`;
+  const used = purposesOf(row).map((p) => PURPOSE_INFO[p].label).join(", ");
+  return `${name} ${row.address} is connected for ${used}${row.canSend ? " and may send" : ", for reading only"}.`;
+}
+
 /** Which purpose a message would go out under, or null for mail that always uses Selestial's shared sender. */
 export function inboxPurposeOf(message: Pick<Doc<"messages">, "purpose" | "applicationId" | "salesLinks" | "opportunityId" | "invoiceId" | "bookingSessionId" | "channel" | "careRequestId">): InboxPurpose | null {
   if ((message.channel ?? "sms") !== "email") return null;

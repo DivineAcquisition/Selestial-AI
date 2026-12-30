@@ -178,7 +178,8 @@ function ApprovalCard({ step }: { step: Step }) {
           {step.preview.lines.map((line) => (
             <li key={line} className="flex gap-2">
               <ArrowRight className="mt-1 size-3 shrink-0 text-brand-300" aria-hidden />
-              {line}
+              {/* An email or a message is approved as it will be read, so its own line breaks stay. */}
+              <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{line}</span>
             </li>
           ))}
         </ul>
