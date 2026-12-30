@@ -336,7 +336,7 @@ try {
 
   // ── List toolbars: one row (views, then search, then layout), one Add menu, ?q= kept across views ──────
   const LISTS = [
-    { name: "Clients", path: "/app/clients", search: "Search clients", q: run, view: "Residential", add: "Add", items: ["Add a client by hand"], hasRows: true },
+    { name: "Clients", path: "/app/clients", search: "Search clients", q: run, view: "Homes", hasRows: true },
     { name: "Cleaners", path: "/app/cleaners", search: "Search cleaners", q: "Robin", add: "Add cleaners", items: ["Add one by hand", "Import from a file"], hasRows: true },
     { name: "Sales Pipeline", path: "/app/agents/sales/pipeline", search: "Search deals", q: "Sample", view: "Commercial", add: "Add", items: ["A deal by hand", "An inquiry for the Sales agent", "Import open prospects"], hasRows: Boolean(records.deal) },
     { name: "Quality Cases", path: "/app/agents/quality/cases", search: "Search cases", q: "oven", view: "Closed" },
@@ -392,7 +392,8 @@ try {
   // One look (workstream 4): the screens whose empty states and status badges moved to EmptyState and
   // StatusPill load at every width without scrolling sideways, and a status badge is an icon and words.
   const LOOKS = [
-    { name: "Clients", path: "/app/clients", statuses: ["Prospect", "Active", "Paused", "Former"] },
+    { name: "Clients", path: "/app/clients" },
+    { name: "Everyone", path: "/app/clients/all" },
     { name: "Cleaners", path: "/app/cleaners?view=table", statuses: ["Onboarding", "Active", "Paused", "Ready", "Not ready", "Not taking work"] },
     { name: "Services", path: "/app/services" },
     { name: "Agreements", path: "/app/agreements/all" },

@@ -165,10 +165,13 @@ export async function recordCheckoutOpened(ctx: MutationCtx, intent: Doc<"billin
 
 // ── Verified payments (Stripe's signed events, /webhooks/stripe-billing) ────────────────────────
 
+/** When a paid invoice that still has no record is read again: the job that reads it can stop part way, and Stripe says it once. */
+const LOOK_AGAIN = [2, 24].map((hours) => hours * 60 * MINUTE);
+
 /** A verified invoice.paid. Only says "look": the invoice itself is read back from Stripe. */
 export const invoicePaidSeen = internalMutation({
-  args: { eventId: v.string(), invoiceId: v.string(), stripeCustomerId: v.union(v.string(), v.null()), customerHint: v.union(v.string(), v.null()) },
-  handler: async (ctx, args) => {
+  args: { eventId: v.string(), invoiceId: v.string(), stripeCustomerId: v.union(v.string(), v.null()), customerHint: v.union(v.string(), v.null()), look: v.optional(v.number()) },
+  handler: async (ctx, { look = 0, ...args }): Promise<void> => {
     const state = billingState();
     if (!state.connected) return;
     const seen = await ctx.db
@@ -177,6 +180,7 @@ export const invoicePaidSeen = internalMutation({
       .first();
     if (seen) return;
     await ctx.scheduler.runAfter(0, internal.acquisition.invoicePaid, { ...args, attempt: 0 });
+    if (look < LOOK_AGAIN.length) await ctx.scheduler.runAfter(LOOK_AGAIN[look], internal.acquisition.invoicePaidSeen, { ...args, look: look + 1 });
   },
 });
 

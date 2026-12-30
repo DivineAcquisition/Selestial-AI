@@ -133,7 +133,8 @@ re-sends a restored `queued` or `held` message: it may have gone after the backu
 hours or days late is worse than not sending it.
 
 On an ordinary day `messaging:sweepWaiting` gives a `queued` message that lost its timer another try within the hour, and
-closes it after that. It does nothing while a lock-down is open, and after `restoration:release` it still leaves alone every
+closes it after that. It has a `held` one looked at again once its own time has passed (`docs/sms/held-messages.md`).
+`agreementSigning:sweepWaiting` does the same for an agreement that was never handed over for signing. Each does nothing while a lock-down is open, and after `restoration:release` it still leaves alone every
 message that was due before the release. So lock down first, before the restored deployment's own schedule runs (it runs every
 five minutes), and settle these rows by hand whether before or after releasing:
 

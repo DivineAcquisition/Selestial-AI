@@ -8,7 +8,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
-import { CLIENTS_PATH, DIRECTORY_VIEWS, isRecordId, isTab, type DirectoryView, type TabId } from "@/lib/app/clients";
+import { CLIENTS_PATH, DIRECTORY_VIEWS, EVERYONE_PATH, isRecordId, isTab, type DirectoryView, type TabId } from "@/lib/app/clients";
 
 export const FILTER_KEYS = ["view", "q", "rel", "owner", "attention", "sort"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
@@ -17,9 +17,10 @@ export type DirectoryState = Partial<Record<FilterKey, string>> & { client?: str
 const LAST = "selestial.clients.directory";
 const SCROLL = "selestial.clients.scroll";
 
-export function rememberDirectory(search: string) {
+/** The list last looked at: its page and what it was narrowed to. */
+export function rememberDirectory(address: string) {
   try {
-    sessionStorage.setItem(LAST, search);
+    sessionStorage.setItem(LAST, address);
   } catch {
     // Private windows may refuse storage; the link then opens the plain directory.
   }
@@ -27,6 +28,10 @@ export function rememberDirectory(search: string) {
 
 export function rememberScroll() {
   try {
+    // The page it is left from, however it was narrowed, so "back" returns to this list and not the other one.
+    const here = new URL(window.location.href);
+    for (const key of ["client", "open", "tab"]) here.searchParams.delete(key);
+    rememberDirectory(`${here.pathname}${here.search}`);
     sessionStorage.setItem(SCROLL, String(window.scrollY));
   } catch {
     // As above.
@@ -47,7 +52,8 @@ export function takeScroll(): number | null {
 export function directoryHref(): string {
   try {
     const saved = sessionStorage.getItem(LAST);
-    return saved ? `${CLIENTS_PATH}${saved}` : CLIENTS_PATH;
+    // Kept by this browser, but only ever followed inside Clients.
+    return saved && (saved === CLIENTS_PATH || saved.startsWith(`${CLIENTS_PATH}?`) || saved === EVERYONE_PATH || saved.startsWith(`${EVERYONE_PATH}?`)) ? saved : CLIENTS_PATH;
   } catch {
     return CLIENTS_PATH;
   }
@@ -89,7 +95,7 @@ export function useDirectoryState(): [DirectoryState, (next: Partial<DirectorySt
         filtersOnly.delete("open");
         filtersOnly.delete("tab");
         const rest = filtersOnly.toString();
-        rememberDirectory(rest ? `?${rest}` : "");
+        rememberDirectory(`${url.pathname}${rest ? `?${rest}` : ""}`);
       }
     },
     [pathname],

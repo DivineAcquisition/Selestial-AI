@@ -17,8 +17,15 @@ const OPEN_TASK = new Set(["open", "waiting", "needs_decision"]);
 
 export type ClientIds = { customerId: Id<"customers">; propertyIds: Id<"properties">[] };
 
+/** The names of who said yes, for a face each. Nothing else about a cleaner is on a client's page. */
+async function namesOf(ctx: QueryCtx, assignments: Doc<"assignments">[]) {
+  const names: string[] = [];
+  for (const row of assignments) if (row.status === "accepted") names.push((await ctx.db.get(row.cleanerId))?.name ?? "A cleaner");
+  return names;
+}
+
 /** A visit as the client's pages show it: when, where, what, and the crew, without the crew's private details. */
-export async function visitSummary(ctx: QueryCtx, company: Doc<"companies">, job: Doc<"jobs">, propertyName: (id: Id<"properties">) => string) {
+export async function visitSummary(ctx: QueryCtx, company: Doc<"companies">, job: Doc<"jobs">, propertyName: (id: Id<"properties">) => string, withNames = true) {
   const assignments = await ctx.db
     .query("assignments")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -66,7 +73,8 @@ export async function visitSummary(ctx: QueryCtx, company: Doc<"companies">, job
     skipped: job.skipped === true,
     cancelReason: job.cancelReason ?? null,
     planId: job.planId ?? null,
-    staffing: job.status === "scheduled" || job.status === "in_progress" ? { state: crew.state, words: staffingWords, handling } : null,
+    staffing: job.status === "scheduled" || job.status === "in_progress" ? { state: crew.state, words: staffingWords, handling, required: crew.required, accepted: crew.accepted, open: crew.open, offersOut: crew.offersOut } : null,
+    crew: withNames && job.status !== "cancelled" ? await namesOf(ctx, assignments) : [],
     priceCents: job.priceCents ?? null,
   };
 }

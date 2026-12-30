@@ -8,8 +8,8 @@
  * customer will see. Opening a saved link resumes at the first step still to do.
  */
 import { useMutation } from "convex/react";
-import { again } from "@/lib/app/again";
 import { failureKind, messageOf } from "@/lib/app/request-error";
+import { askedAgain } from "@/lib/app/turned-away";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -132,48 +132,48 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return r.ok ? { ok: true } : r;
       },
       setLocation: async (postalCode) => {
-        const r = await attempt(() => again(() => setLocation({ token: t, postalCode })));
+        const r = await attempt(() => askedAgain(() => setLocation({ token: t, postalCode })));
         return r.ok ? { ok: true, inArea: (r.value as { inArea?: boolean }).inArea } : r;
       },
-      setContact: async (c) => ok(await attempt(() => again(() => setContact({ token: t, ...c })))),
+      setContact: async (c) => ok(await attempt(() => askedAgain(() => setContact({ token: t, ...c })))),
       setHome: async (facts) => {
-        const r = await attempt(() => again(() => setHome({ token: t, ...facts })));
+        const r = await attempt(() => askedAgain(() => setHome({ token: t, ...facts })));
         return r.ok ? { ok: true, oversize: (r.value as { oversize?: boolean } | null)?.oversize === true } : r;
       },
       selectService: async (sel) => {
-        const r = await attempt(() => again(() => selectService({ token: t, ...sel })));
+        const r = await attempt(() => askedAgain(() => selectService({ token: t, ...sel })));
         return r.ok ? { ok: true, needs: (r.value as { needs?: string[] } | null)?.needs ?? [] } : r;
       },
       chooseTime: async (startsAt, visit) => {
-        const r = await attempt(() => again(() => chooseTime({ token: t, startsAt, ...(visit === 2 ? { visit } : {}) })));
+        const r = await attempt(() => askedAgain(() => chooseTime({ token: t, startsAt, ...(visit === 2 ? { visit } : {}) })));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "That time can't be held." } : { ok: true };
       },
       acceptQuote: async (shown, startsAt, more) => {
-        const r = await attempt(() => again(() => acceptQuote({ token: t, inputHash: shown.inputHash, grandTotalCents: shown.grandTotalCents, dueNowCents: shown.dueNowCents, ...(shown.termsHash ? { termsHash: shown.termsHash } : {}), ...(startsAt !== undefined ? { startsAt } : {}), ...(more?.followUpStartsAt !== undefined ? { followUpStartsAt: more.followUpStartsAt } : {}), ...(more?.sameDayVersion !== undefined ? { sameDayVersion: more.sameDayVersion } : {}) })));
+        const r = await attempt(() => askedAgain(() => acceptQuote({ token: t, inputHash: shown.inputHash, grandTotalCents: shown.grandTotalCents, dueNowCents: shown.dueNowCents, ...(shown.termsHash ? { termsHash: shown.termsHash } : {}), ...(startsAt !== undefined ? { startsAt } : {}), ...(more?.followUpStartsAt !== undefined ? { followUpStartsAt: more.followUpStartsAt } : {}), ...(more?.sameDayVersion !== undefined ? { sameDayVersion: more.sameDayVersion } : {}) })));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "The price changed." } : { ok: true };
       },
       setDetails: async (address, answers) => {
-        const r = await attempt(() => again(() => setDetails({ token: t, address, answers })));
+        const r = await attempt(() => askedAgain(() => setDetails({ token: t, address, answers })));
         const v = r.ok ? (r.value as { complete?: boolean; outOfArea?: boolean }) : null;
         return r.ok ? { ok: true, complete: v?.complete, outOfArea: v?.outOfArea } : r;
       },
       sign: async (signerName, drawn, contentHash) => server.sign({ token: t, signerName, drawn, contentHash }).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) })),
       sendRequest: async () => ok(await attempt(() => sendRequest({ token: t }), failed)),
       askForQuote: async (ask) => ok(await attempt(() => askForQuote({ token: t, ...ask }), failed)),
-      acknowledgePolicies: async (ids) => ok(await attempt(() => again(() => acknowledgePolicies({ token: t, ids })))),
+      acknowledgePolicies: async (ids) => ok(await attempt(() => askedAgain(() => acknowledgePolicies({ token: t, ids })))),
       joinWaitlist: async (email) => ok(await attempt(() => joinWaitlist({ token: t, email }))),
-      allowAutopay: async (allow, hash) => ok(await attempt(() => again(() => allowAutopay({ token: t, allow, hash })))),
-      agreeHold: async (allow, hash) => ok(await attempt(() => again(() => agreeHold({ token: t, allow, hash })))),
+      allowAutopay: async (allow, hash) => ok(await attempt(() => askedAgain(() => allowAutopay({ token: t, allow, hash })))),
+      agreeHold: async (allow, hash) => ok(await attempt(() => askedAgain(() => agreeHold({ token: t, allow, hash })))),
       arrangePayment: async (on) => ok(await attempt(() => arrangePayment({ token: t, on }))),
       startCardForm: async (key) => opened(await attempt(() => startCardForm({ token: t, clientKey: key }), failed)),
       openHoldCard: async (key) => opened(await attempt(() => openHoldCard({ token: t, clientKey: key }), failed)),
       cardReturned: async (formId) => void (await attempt(() => cardReturned({ token: t, formId: formId as Id<"cardForms"> }))),
       confirm: async () => {
-        const r = await attempt(() => confirm({ token: t }), failed);
+        const r = await attempt(() => askedAgain(() => confirm({ token: t })), failed);
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; blockers?: string[] };
         return v.ok === false ? { ok: false, why: (v.blockers ?? []).join(" ") || "The booking can't be confirmed yet." } : { ok: true };
@@ -207,7 +207,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const v = r.value as { blockers?: string[] };
         return v.blockers?.length ? { ok: false, why: v.blockers.join(" ") } : { ok: true };
       },
-      updateAccess: async (notes) => ok(await attempt(() => updateAccess({ token: t, notes }))),
+      updateAccess: async (notes) => ok(await attempt(() => askedAgain(() => updateAccess({ token: t, notes })))),
       askCreditCode: async () => {
         const r = await attempt(() => askCreditCode({ token: t }));
         return r.ok ? answered(r.value) : r;
@@ -226,7 +226,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return r.ok ? { ok: true, code: (r.value as { code?: string | null }).code ?? null } : r;
       },
       stopCard: async () => ok(await attempt(() => stopCard({ token: t }))),
-      requestChange: async (kind, message) => ok(await attempt(() => requestChange({ token: t, kind, message }))),
+      requestChange: async (kind, message) => ok(await attempt(() => askedAgain(() => requestChange({ token: t, kind, message })))),
     };
   }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, agreeHold, arrangePayment, startCardForm, openHoldCard, cardReturned, cardEntered, confirm, startPayment, checkPayment, paySquareCard, paymentReturned, simulatePayment, updateAccess, requestChange, askCreditCode, enterCreditCode, applyCredit, enterReferral, shareCode, stopCard]);
 }

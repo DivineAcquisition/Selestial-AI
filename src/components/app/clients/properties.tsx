@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * A client's properties, and each property in depth at its own address. What a property is like adapts
- * to its kind; what the client sees, what the crew is told and what stays in the office are kept apart.
- * Access instructions show only to Owners and Managers. Changing an address shows what it affects first.
+ * Where a client is cleaned: which page a place opens, the form that adds or edits one, moving one to a new address, and a
+ * building's own detail. A home or a rental is drawn by ./home.tsx. What the client sees, what the crew is told and what stays in
+ * the office are kept apart; access instructions show only to Owners and Managers. A move shows what it affects first.
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -17,10 +17,9 @@ import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/
 import { Modal } from "@/components/app/modal";
 import { NewVisitForm } from "@/components/app/screens/forms";
 import { QualityOnProperty } from "@/components/app/screens/quality/context";
-import { ArrowLeft, Lock, MapPin, Plus } from "@/components/icons";
+import { ArrowLeft, Lock, MapPin } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/app/agentic";
 import { clientPath, PROPERTY_KIND_LABELS, CADENCE_LABELS } from "@/lib/app/clients";
 
 import { api } from "../../../../convex/_generated/api";
@@ -31,8 +30,9 @@ import { BuildingPage } from "./building";
 import { FacilityLoading, FacilityLocked, useFacility } from "./facility";
 import { SiteInspections } from "./inspections";
 import { SiteSupplies } from "./supplies";
+import { PlacePage, Places } from "./home";
 import { ActionMenu } from "./menu";
-import { AgentCard, PropertyCard, VisitRow, type PropertyRow } from "./parts";
+import { AgentCard, VisitRow, type PropertyRow } from "./parts";
 import type { Profile } from "./profile";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { useConfirm } from "@/components/ui/fields/confirm";
@@ -40,50 +40,33 @@ import { AssistedTextArea, NumberField, organizeIntoSteps, type WritingAction } 
 
 const STEPS: WritingAction[] = [{ id: "steps", label: "Organize into steps", kind: "template", run: organizeIntoSteps }];
 
-type Detail = NonNullable<ReturnType<typeof useQuery<typeof api.clientProperties.detail>>>;
+export type Detail = NonNullable<ReturnType<typeof useQuery<typeof api.clientProperties.detail>>>;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function PropertiesTab({ profile, propertyId }: { profile: Profile; propertyId: string | null }) {
-  const { timezone } = useCompany();
   const params = useSearchParams();
   const [adding, setAdding] = useState(params.get("add") === "1");
-  if (propertyId) return <PropertyDetail profile={profile} propertyId={propertyId} />;
-  const active = profile.properties.filter((p) => p.status === "active");
-  const archived = profile.properties.filter((p) => p.status !== "active");
+  const close = () => setAdding(false);
+  const property = propertyId ? profile.properties.find((row) => row.id === propertyId) : null;
+  // A building has pages of its own (./building.tsx): it names its client itself, and its own way back.
+  if (property && (property.kind === "office" || property.kind === "commercial")) return <PropertyDetail profile={profile} propertyId={property.id} />;
+  const add = (
+    <Modal open={adding} onClose={close} title="Add a place" description="Its address and what it is like. An Owner or Manager can add how to get in.">
+      <PropertyForm profile={profile} property={null} onDone={close} />
+    </Modal>
+  );
+  if (propertyId)
+    return (
+      <>
+        <PlacePage profile={profile} propertyId={propertyId} onAdd={() => setAdding(true)} />
+        {add}
+      </>
+    );
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          {active.length} propert{active.length === 1 ? "y" : "ies"}
-          {archived.length ? `, ${archived.length} archived` : ""}
-        </p>
-        <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-          <Plus aria-hidden /> Add a property
-        </Button>
-      </div>
-      {active.length ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {active.map((p) => (
-            <PropertyCard key={p.id} property={p} customerId={profile.id} timezone={timezone} />
-          ))}
-        </div>
-      ) : (
-        <EmptyState art="home" title="No property yet" action={<Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus aria-hidden /> Add a property</Button>} detail="Visits need a property. Add the address the client wants cleaned." />
-      )}
-      {archived.length ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground hover:text-strong">{archived.length} archived</summary>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {archived.map((p) => (
-              <PropertyCard key={p.id} property={p} customerId={profile.id} timezone={timezone} />
-            ))}
-          </div>
-        </details>
-      ) : null}
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add a property" description="Its address and what it is like. Access codes can be added by an Owner or Manager.">
-        <PropertyForm profile={profile} property={null} onDone={() => setAdding(false)} />
-      </Modal>
-    </div>
+    <>
+      <Places profile={profile} onAdd={() => setAdding(true)} />
+      {add}
+    </>
   );
 }
 
@@ -92,7 +75,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
   const detail = useQuery(api.clientProperties.detail, { companyId, propertyId: propertyId as Id<"properties"> });
   const [dialog, setDialog] = useState<"edit" | "address" | "book" | null>(null);
   const archive = useMutation(api.clientProperties.archive);
-  const { busy, error, run } = useRun();
+  const { busy, error } = useRun();
   const { ask, element: confirmDialog } = useConfirm();
   const router = useRouter();
   const facility = useFacility(propertyId as Id<"properties">, detail?.property.kind === "office" || detail?.property.kind === "commercial");
@@ -393,7 +376,7 @@ function Fact({ label, value, wide }: { label: string; value: unknown; wide?: bo
 const num = (value: string) => (value.trim() === "" ? undefined : Number(value));
 
 /** Adds a property, or edits everything about one but its address. */
-function PropertyForm({ profile, property, onDone }: { profile: Profile; property: PropertyRow | null; onDone: () => void }) {
+export function PropertyForm({ profile, property, onDone }: { profile: Profile; property: PropertyRow | null; onDone: () => void }) {
   const { companyId } = useCompany();
   const save = useMutation(api.clientProperties.save);
   const { busy, error, run } = useRun();
@@ -539,7 +522,7 @@ function PropertyForm({ profile, property, onDone }: { profile: Profile; propert
 }
 
 /** A new address, with what it affects shown before saving: booked visits, plans and the service area. */
-function AddressChange({ detail, onDone }: { detail: Detail; onDone: () => void }) {
+export function AddressChange({ detail, onDone }: { detail: Detail; onDone: () => void }) {
   const { companyId, timezone } = useCompany();
   const change = useMutation(api.clientProperties.changeAddress);
   const { busy, error, run } = useRun();
@@ -564,7 +547,7 @@ function AddressChange({ detail, onDone }: { detail: Detail; onDone: () => void 
       <AddressInputs value={address} onChange={setAddress} label="New address" required />
       {impact ? (
         <div className="grid gap-2 rounded-xl border border-border bg-muted/30 p-3 text-sm">
-          <p className={impact.inArea ? "text-strong" : "font-medium text-warning-foreground"}>{impact.areaWords}</p>
+          <p className={impact.inArea ? "text-strong" : "font-semibold text-strong"}>{impact.areaWords}</p>
           <p className="text-strong">
             {impact.upcoming.length ? `${impact.upcoming.length} booked visit${impact.upcoming.length === 1 ? "" : "s"} will go to the new address, at the price ${impact.upcoming.length === 1 ? "it was" : "they were"} booked with. Dispatch is asked to recheck ${impact.upcoming.length === 1 ? "its crew" : "their crews"} and travel.` : "No booked visit is affected."}
             {impact.plans ? ` ${impact.plans} plan${impact.plans === 1 ? "" : "s"} here will book the new address from now on.` : ""}

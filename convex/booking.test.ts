@@ -1045,6 +1045,15 @@ describe("private links", () => {
     expect(closed.blockers).toContain("This booking page has been closed. Please contact the company.");
   });
 
+  it("keeps a page's shared ceiling in several rows, so people who start in the same moment don't undo each other", async () => {
+    const s = await setup();
+    await publish(s.as, s.companyId, s.experienceId);
+    for (let i = 0; i < 24; i += 1) await begin(s, `rush-${i}`);
+    const rows = (await s.t.run((ctx) => ctx.db.query("rateLimits").collect())).filter((row) => row.key.startsWith("booking-start-page:"));
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.reduce((sum, row) => sum + row.count, 0)).toBe(24);
+  });
+
   it("starts only through Selestial's server, and limits how many a visitor can start", async () => {
     const s = await setup();
     await publish(s.as, s.companyId, s.experienceId);

@@ -9,7 +9,6 @@ of operation, never globally, so nothing with an outside effect is repeated by a
 | `status_check` | 8 | 15 s → 2 min | 10 min | Waiting on an outcome: a payment confirming, a purchase settling |
 | `page_load` | 2 | short | short | A page's first data |
 | `auth_refresh` | 2 | short | short | Getting a fresh sign-in token |
-| `own_choice` | 3 | 0.6 s → 2.5 s | 12 s | A visitor's own choice on a booking page, saved as a value, when the server gave up on it (`src/lib/app/again.ts`). It wrote nothing |
 | `side_effect` | **0** | none | none | Payments, messages, agent actions, purchases |
 | `validation` | **0** | none | none | The person changes something first |
 | `permission` | **0** | none | none | Retrying cannot help |

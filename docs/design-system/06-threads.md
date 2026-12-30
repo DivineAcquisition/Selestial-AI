@@ -19,7 +19,7 @@ and each picture made of those lines shows something that really happens.
 | `/agents` | `EightSignatures` | Each agent draws what it is for; together they are one line. |
 | Homepage, "One text. Three jobs." | `OneText` | One client message with three requests. A test reads it with the product's reader (`clientCare/read.ts`), so it can't show a split Care doesn't make. |
 | Home's header, all day | `TeamArc` | On a morning after the agents worked, what they did from 6 PM to 7 AM (`overview.night`). Later, the last thing each did today, up to four. Before anything has happened, the team, with nothing claimed. |
-| A client's Overview | `ClientYearCard` | Completed visits in the last 12 months (`clients.year`), and breaks against that client's own rhythm, which needs three visits to know. A dotted ring before there are visits to join. Retention is named only when its return offer was sent during the break. |
+| A client's page | `YearLine` in `clients/year-line.tsx` | Completed visits in the last 12 months (`clients.year`), and breaks against that client's own rhythm, which needs three visits to know, with the next visit as an open ring. A dotted line before there are visits to join. Retention is named only when its return offer was sent during the break. |
 | Setup, "What's your website?" | `Lines` in `setup/website.tsx` | A line from the address to each fact its pages stated. Dotted while the site is still being read. |
 | Setup, "What do you clean?" | `KindDrawing` | Six kinds of cleaning as one line each. |
 | Setup, each question | `Signature` with `drawn` | The agent's own line, drawn as far as its questions are answered. |

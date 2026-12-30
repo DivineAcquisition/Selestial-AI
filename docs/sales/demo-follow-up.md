@@ -154,7 +154,8 @@ received email.
 
 On December 24, 2026 production got the event, host, Malik's address, the reply domain, and the test and alert inbox
 (both `malik@selestial.io`). `DEMO_SEQUENCE_SENDING` is unset, so nothing can be sent. Cal.com's deliveries had all been refused
-until that day because its webhook had no secret at all; it now has the one in `CAL_WEBHOOK_SECRET`.
+until that day because its webhook had no secret at all; it now has the one in `CAL_WEBHOOK_SECRET`,
+and a booking made and canceled that day each reached production within seconds.
 
 1. In Cal.com, check the webhook sends Booking Created, Requested, Rescheduled, Cancelled and Rejected. Add
    **Booking Location Updated** if offered, so a link added later is picked up.

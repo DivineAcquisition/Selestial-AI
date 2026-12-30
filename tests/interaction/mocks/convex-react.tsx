@@ -86,7 +86,7 @@ export function useAction(ref: Ref) {
   return callFor(ref);
 }
 export function usePaginatedQuery(ref: Ref, args?: unknown) {
-  const results = args === "skip" ? [] : ((answer(ref) as unknown[] | undefined) ?? []);
+  const results = args === "skip" ? [] : ((answer(ref, args) as unknown[] | undefined) ?? []);
   return { results, status: "Exhausted" as const, isLoading: false, loadMore: () => undefined };
 }
 export function useConvex() {
@@ -95,6 +95,8 @@ export function useConvex() {
 export function useConvexAuth() {
   return { isLoading: false, isAuthenticated: true };
 }
+/** The cleaner pages make their own client. Nothing here connects anywhere. */
+export class ConvexReactClient {}
 export function ConvexProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }

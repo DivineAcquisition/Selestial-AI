@@ -27,7 +27,7 @@ import { requireFinance } from "./lib/finance/authority";
 import { bankDaysAfter } from "./lib/finance/bankDays";
 import { addFeesDue, bankRow, countMonth, expectedDates, feesOf, HOLD_BANK_DAYS, monthCovered, payeeRow, payoutMonth, sameSetup, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
 import { REFUSED_CENTS, TAKEN_BACK_CENTS } from "./lib/finance/connectFees";
-import { bankIsStopped, bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./lib/finance/connectWords";
+import { bankIsStopped, bankWords, bounceWords, payeeCanFinish, payeeWords, PLATFORM_WORDS } from "./lib/finance/connectWords";
 import { AchError } from "./lib/finance/stripeAch";
 import * as stripe from "./lib/finance/stripeConnectPay";
 import { appOrigin } from "./lib/invitations";
@@ -62,7 +62,7 @@ export const setup = ownerQuery({
     for (const cleaner of cleaners) {
       const own = await payeeRow(ctx, ctx.companyId, cleaner._id);
       const payee = usablePayee(cleaner, own, mode);
-      contractors.push({ cleanerId: cleaner._id, name: cleaner.name, ready: payee.ok, /** Their $2 for the month a run now would pay in is still to come. */ firstThisMonth: !(await monthCovered(ctx, own, month, args.asOf)), bank: payee.ok ? `Bank ending ${payee.last4}` : null, ...(payee.ok ? { words: "Set up by them on Stripe.", next: null } : payeeWords(payee.code)) });
+      contractors.push({ cleanerId: cleaner._id, name: cleaner.name, ready: payee.ok, /** Their $2 for the month a run now would pay in is still to come. */ firstThisMonth: !(await monthCovered(ctx, own, month, args.asOf)), bank: payee.ok ? `Bank ending ${payee.last4}` : null, /** Their link would help: they aren't ready, and can finish it themselves. */ canFinish: !payee.ok && payeeCanFinish(payee.code), ...(payee.ok ? { words: "Set up by them on Stripe.", next: null } : payeeWords(payee.code)) });
     }
     contractors.sort((a, b) => Number(a.ready) - Number(b.ready) || a.name.localeCompare(b.name));
     return {

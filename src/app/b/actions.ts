@@ -6,13 +6,13 @@ import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import { headers } from "next/headers";
 
-import { again } from "@/lib/app/again";
 import { failureKind } from "@/lib/app/request-error";
 import { serverBackendUrl } from "@/lib/app/server-backend";
 import { VERIFY_MESSAGE } from "@/lib/turnstile/gate";
 import { checkTurnstile, recordTurnstile } from "@/lib/turnstile/server";
 
 import { api } from "../../../convex/_generated/api";
+import { steady } from "../../../convex/agents/runtime/steady";
 import { WATCHED_KINDS } from "../../../convex/lib/failures";
 
 /**
@@ -53,6 +53,9 @@ function why(error: unknown): string {
   return "That didn't go through. Please try again.";
 }
 
+/** Before each further try when the database turned one away for a moment, with nothing kept. Together about four seconds: the visitor is waiting. */
+const AGAIN_MS = [250, 700, 1_500, 2_000];
+
 export type Attribution = { source: string; medium: string; campaign: string; referrer: string; landing: string; content?: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid"; platformId?: string };
 
 /** What a link to the page named. Only these words are ever read from an address, and the server checks each one. */
@@ -63,7 +66,8 @@ export async function startBooking(input: { handle: string; slug: string; postal
   if (!c) return { ok: false, why: "Online booking isn't available right now. Please contact the company." };
   try {
     const { key } = await visitor(c.secret);
-    const result = await again(() => c.client.mutation(api.bookingPublic.start, { secret: c.secret, handle: input.handle, slug: input.slug, postalCode: input.postalCode, attribution: input.attribution, visitorKey: key, ...(input.wanted ? { wanted: input.wanted } : {}) }));
+    const asked = { secret: c.secret, handle: input.handle, slug: input.slug, postalCode: input.postalCode, attribution: input.attribution, visitorKey: key, ...(input.wanted ? { wanted: input.wanted } : {}) };
+    const result = await steady(() => c.client.mutation(api.bookingPublic.start, asked, { skipQueue: true }), AGAIN_MS);
     if ("refused" in result) return { ok: false, why: result.refused as string };
     return { ok: true, token: result.token };
   } catch (error) {
@@ -85,7 +89,8 @@ export async function signBookingAgreement(input: { token: string; signerName: s
   if (!c) return { ok: false, why: "Signing isn't available right now. Please contact the company." };
   try {
     const { key, userAgent } = await visitor(c.secret);
-    const result = await c.client.mutation(api.bookingPublic.sign, { secret: c.secret, token: input.token, signerName: input.signerName, drawn: input.drawn, contentHash: input.contentHash, visitorKey: key, userAgent });
+    const signed = { secret: c.secret, token: input.token, signerName: input.signerName, drawn: input.drawn, contentHash: input.contentHash, visitorKey: key, userAgent };
+    const result = await steady(() => c.client.mutation(api.bookingPublic.sign, signed, { skipQueue: true }), AGAIN_MS);
     if ("refused" in result) return { ok: false, why: result.refused as string };
     return { ok: true };
   } catch (error) {
@@ -126,7 +131,8 @@ export async function signUpForTexts(input: { handle: string; version: number; n
   }
   try {
     const { key } = await visitor(c.secret);
-    const result = await c.client.mutation(api.textingPublic.signup, { secret: c.secret, handle: input.handle.slice(0, 60), version: input.version, name: input.name.slice(0, 120), phone: input.phone.slice(0, 40), texts: input.texts === true, marketing: input.marketing === true, visitorKey: key });
+    const agreed = { secret: c.secret, handle: input.handle.slice(0, 60), version: input.version, name: input.name.slice(0, 120), phone: input.phone.slice(0, 40), texts: input.texts === true, marketing: input.marketing === true, visitorKey: key };
+    const result = await steady(() => c.client.mutation(api.textingPublic.signup, agreed, { skipQueue: true }), AGAIN_MS);
     recordTurnstile("texts", gate, "refused" in result ? "invalid" : "saved");
     if ("refused" in result) return { ok: false, why: result.refused };
     return { ok: true, words: result.words };

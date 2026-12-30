@@ -120,6 +120,40 @@ export const thread = companyQuery({
 });
 
 /**
+ * The last thing said either way, and how many of the client's messages came after our last one, for the front of their
+ * page. Billing messages are the Owner's here too, and one that never went is not something we said.
+ */
+export const latest = companyQuery({
+  args: { customerId: v.id("customers") },
+  handler: async (ctx, args) => {
+    const customer = await owned(ctx, args.customerId);
+    const sent = (
+      await ctx.db
+        .query("messages")
+        .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+        .order("desc")
+        .take(40)
+    ).filter((m) => (ctx.role === "owner" || !BILLING_PURPOSES.includes(m.purpose)) && m.sentAt !== undefined);
+    const received = (
+      await ctx.db
+        .query("inboundMessages")
+        .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+        .order("desc")
+        .take(40)
+    ).filter((m) => m.kind === "message");
+    const out = sent.sort((a, b) => b.sentAt! - a.sentAt!)[0];
+    const heard = received.sort((a, b) => b.receivedAt - a.receivedAt)[0];
+    const waiting = received.filter((m) => !out || m.receivedAt > out.sentAt!).length;
+    if (heard && waiting) {
+      const contact = heard.contactId ? await ctx.db.get(heard.contactId) : null;
+      return { waiting, last: { from: "client" as const, name: contact?.name ?? customer.name, body: heard.body, at: heard.receivedAt } };
+    }
+    if (out) return { waiting: 0, last: { from: "us" as const, name: out.authorId ? ((await ctx.db.get(out.authorId))?.name ?? "A team member") : "Selestial", body: wholeBody(out).slice(0, 300), at: out.sentAt! } };
+    return { waiting: 0, last: null };
+  },
+});
+
+/**
  * Who a message can go to and what the sending policy says now for each, on each channel; and the records a
  * message can be about. For the composer: the person sees the recipient, the address and any refusal before
  * writing.
@@ -272,6 +306,7 @@ export async function sendClientMessage(ctx: MutationCtx & MemberAccess, args: C
       status,
       attempts: 0,
       provider: provider?.name,
+      ...(sendAt !== undefined ? { nextTryAt: sendAt } : {}),
       // Why it waits, kept as every other message keeps it, so resuming texting finds what the pause held.
       ...(!args.sendAt && !answer.ok ? { problem: answer.words, ...startingState({ problem: answer.words, code: answer.code, retryAt: answer.retryAt, now }).fields } : {}),
       queuedAt: now,

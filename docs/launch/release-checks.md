@@ -10,10 +10,10 @@ Every job runs in parallel (timings and caches: `docs/foundation/10-delivery-pip
 |---|---|
 | Change scope | Classifies the change (`scripts/change-scope.mjs`): docs, frontend, backend or critical. Unknown is critical. |
 | Lint | `npx eslint --max-warnings 50` |
-| Type-check the app | `npm run typecheck` |
-| Type-check the Convex backend | `npx tsc --noEmit -p convex` (with saved incremental state) |
-| Tests (1/4) … Tests (4/4) | `npx vitest run --shard=N/4` with its JSON report; shards balanced by recorded file times (`scripts/test-shards.mjs`) |
-| Every test file ran | `scripts/test-evidence.mjs` on all four shards' reports together: every test file in the repository ran and passed something, nothing is focused with `.only`, and the total is not far below the suite's size |
+| Type-check the app | `next typegen`, then TypeScript 7 (`tools/typescript`). `npm run typecheck` is the same check with the site's own TypeScript 5, slower |
+| Type-check the Convex backend | TypeScript 7, `tsc --noEmit -p convex` |
+| Tests (1/8) … Tests (8/8) | `npx vitest run --shard=N/8` with its JSON report; shards balanced by recorded file times (`scripts/test-shards.mjs`) |
+| Every test file ran | `scripts/test-evidence.mjs` on all eight shards' reports together: every test file in the repository ran and passed something, nothing is focused with `.only`, and the total is not far below the suite's size |
 | Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys (its type check is the job above) · starts the built site and runs `tests/e2e/smoke.mjs`, which fails if fewer than its 55 checks ran or it found no script to scan for secrets |
 | Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`). Fails if fewer checks ran than the file defines; the fixture probe is refused in CI |
 | Backend journeys: configuration | Decides whether the journeys can run: `ready` (the development key is offered to this run), `missing_configuration` (a trusted run without the `CLERK_SECRET_KEY` secret) or `untrusted` (a fork's pull request: development credentials are never offered to it). Reads whether the secret is set, never its value |

@@ -3,8 +3,12 @@
  *
  * A message whose sending job was lost (messaging.ts sweepWaiting). Found on a real backend on December 29, 2026: the job of
  * an offer email lost a write race each time it asked, ended, and the email read "queued" for good while its offer read "sent".
- * It is given another try within the hour. Later than that it never goes, and what was waiting on it is told.
+ * It is given another try within the hour. Later than that it never goes, and what was waiting on it is told. The same for one
+ * on hold (quiet hours, a pause), whose look was lost.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DAY, emailsTo, HOUR } from "../tests/recruiterHarness";
@@ -31,6 +35,8 @@ async function lost(minutes: number, more: (now: number) => Partial<Doc<"message
   await s.settle();
   const offer = (await messages(s)).find((row) => row.purpose === "hiring_offer")!;
   await s.t.run((ctx) => ctx.db.patch(offer._id, { status: "queued", queuedAt: Date.now(), attempts: 0, scheduledFor: undefined, attemptedAt: undefined, firstAttemptedAt: undefined, sentAt: undefined, deliveredAt: undefined, providerMessageId: undefined }));
+  // Only this one: notices to the Owner wait for a time of their own.
+  await s.t.run(async (ctx) => { for (const row of await ctx.db.query("messages").collect()) if (row.purpose === "member_notice") await ctx.db.delete(row._id); });
   // The clock alone: nothing that was planned for the time between runs.
   vi.setSystemTime(Date.now() + minutes * MINUTE);
   await s.t.run((ctx) => ctx.db.patch(offer._id, more(Date.now())));
@@ -149,5 +155,67 @@ describe("a message nobody is sending", () => {
     expect((await s.t.run((ctx) => ctx.db.get(last)))!.status).not.toBe("queued");
     expect((await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.dedupeKey.startsWith("later:") && row.status === "queued")).toHaveLength(1_200);
     expect(await read()).toBeNull();
+  });
+});
+
+describe("a message on hold whose time has come, and no job to look at it", () => {
+  /** An offer email put on hold for its company's pause, and the pause over before its look; `minutes` past that look. */
+  const lostHold = async (minutes: number, more: (now: number) => Partial<Doc<"messages">> = () => ({})) =>
+    lost(5 * 60, (now) => ({ status: "held", problem: "Waiting for Recruiter's sending hours.", heldAt: now - 5 * HOUR, nextTryAt: now - minutes * MINUTE, ...more(now) }));
+
+  it("is looked at again, goes once, and its offer can be accepted", async () => {
+    const { s, email, read } = await lostHold(15);
+    expect(await sweep(s)).toBe(1);
+    expect(emailsTo(email)).toHaveLength(1);
+    expect(["sent", "delivered"]).toContain((await read())!.status);
+    expect(await sweep(s)).toBe(0);
+    expect(emailsTo(email)).toHaveLength(1);
+    expect(await accept(s, email)).toBeTruthy();
+  });
+
+  it("is left alone before its time, just after it, and when something else ends the wait", async () => {
+    for (const more of [(now: number) => ({ nextTryAt: now + HOUR }), (now: number) => ({ nextTryAt: now - 5 * MINUTE }), () => ({ nextTryAt: undefined, refusal: "inbox_disconnected" })]) {
+      const { s, email, read } = await lostHold(15, more);
+      expect(await sweep(s)).toBe(0);
+      expect((await read())!.status).toBe("held");
+      expect(emailsTo(email)).toEqual([]);
+    }
+  });
+
+  it("closes days late instead of going, and its opening and a person hear of it", async () => {
+    const { s, applicationId, email, read } = await lost((4 * DAY) / MINUTE, (now) => ({ status: "held", heldAt: now - 4 * DAY, nextTryAt: now - 3 * DAY }));
+    await sweep(s);
+    expect(await read()).toMatchObject({ status: "not_sent", refusal: "too_late" });
+    expect(emailsTo(email)).toEqual([]);
+    expect(await routeState(s, applicationId)).toMatchObject({ state: "exception", code: "delivery" });
+  });
+
+  it("stays for a person when it was due before a restore was settled", async () => {
+    const { s, email, read } = await lostHold(30);
+    const lockdownId = await s.t.run((ctx) => ctx.db.insert("lockdowns", { reason: "Restored from the 03:00 backup", startedAt: Date.now() }));
+    expect(await sweep(s)).toBe(0);
+    await s.t.run((ctx) => ctx.db.patch(lockdownId, { releasedAt: Date.now() }));
+    vi.setSystemTime(Date.now() + HOUR);
+    expect(await sweep(s)).toBe(0);
+    expect((await read())!.status).toBe("held");
+    expect(emailsTo(email)).toEqual([]);
+  });
+
+  it("keeps the time of its next look when it is held, wherever that happens", async () => {
+    const { s, messageId, email, read } = await lost(1);
+    await s.t.run(async (ctx) => { const owner = (await ctx.db.query("members").first())!; await ctx.db.patch(s.companyId, { messagingPause: { at: Date.now(), by: owner._id } }); });
+    expect(await s.t.mutation(internal.messaging.claim, { messageId })).toBeNull();
+    const held = (await read())!;
+    expect(held).toMatchObject({ status: "held", holdReason: "messaging_paused" });
+    expect(held.nextTryAt).toBeGreaterThan(Date.now());
+    // Its look is lost. The pause is over by then, so it goes at the next sweep.
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { messagingPause: undefined }));
+    await s.t.run(async (ctx) => { for (const job of await ctx.db.system.query("_scheduled_functions").collect()) if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id); });
+    vi.setSystemTime(held.nextTryAt! + 11 * MINUTE);
+    expect(await sweep(s)).toBe(1);
+    expect(emailsTo(email)).toHaveLength(1);
+
+    // Every place that holds a message says when it is looked at next, or that something else ends the wait.
+    for (const file of ["./messaging.ts", "./messagingBilling.ts"]) expect(readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8"), file).not.toMatch(/status: "held"/);
   });
 });
