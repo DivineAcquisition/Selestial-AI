@@ -202,7 +202,7 @@ export const QUALITY_TOOLS: AgentTool[] = [
       const row = await caseOf(ctx, input.caseId);
       if (!row || !row.jobId || !row.customerId) return refuse(summary, "There is no open Quality case on a visit with that id.");
       if (row.serious || row.heldBy) return refuse(summary, "A person is handling this case.");
-      if (!row.retentionCaseId) return refuse(summary, "No Retention case carries this customer's conversation yet.");
+      if (!row.retentionCaseId) return refuse(summary, "No Retention case carries this customer's conversation yet. For the person asking, write to them with use_app_action send_customer_message.");
       for (const q of questionsOf(input)) {
         const problem = wordingProblem(q);
         if (problem) return refuse(summary, problem);

@@ -108,6 +108,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/approvalsBulk.test.ts",
     "convex/authority.test.ts",
     "convex/controls.test.ts",
+    "convex/screenTools.test.ts",
     "convex/support.test.ts"
   ],
   "retention.request_feedback": [
@@ -154,6 +155,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "retention.reactivation_offer": [
     "convex/objectivesTeam.test.ts",
     "convex/retentionComplaintHold.test.ts",
+    "convex/screenTools.test.ts",
     "convex/workflowsHoldStop.test.ts",
     "convex/workflowsRetention.test.ts"
   ],
