@@ -242,7 +242,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       "Open Settings › Import & Migration. Under Where is your data now?, choose the software you use, or Other software or CSV.",
       "Drop your CSV files on the page, or download a template to fill in.",
       "In Organize your information, check each Selestial field against the column in your file and its first values. Choose Not in my file where it isn't. Say how your files write dates, confirm your time zone and match your services.",
-      "In Review & fix, work through possible duplicates, records that need your review and records that need correction. You can keep a duplicate as is, create it as a separate record, import anyway, skip, or undo your choice.",
+      "In Review & fix, certain duplicates are already matched for you. Work through the ones that still ask, records that need your review and records that need correction. You can keep a duplicate as is, create it as a separate record, import anyway, skip, or undo your choice.",
       "Choose Start the import. Rows still flagged are left out, not imported wrongly. Importing contacts no one.",
       "In Activation review, read what each workflow would do, tick the confirmation and turn them on. Undo imported records is here too.",
     ],

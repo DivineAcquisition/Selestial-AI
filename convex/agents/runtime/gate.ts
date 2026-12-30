@@ -36,7 +36,7 @@ import type { Agent } from "../../lib/statuses";
 import { personStopReason } from "./person";
 import { bumpUsage, dayOf, forPerson, settingsOf, stopReason } from "./settings";
 import { objectiveStopReason } from "../../lib/objectives/guard";
-import { MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
+import { authorizesFor, MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
 
 const HOUR = 60 * 60_000;
 /** How long a proposal waits for a decision. Urgent ones are for work happening soon. */
@@ -427,7 +427,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
       action: tool.action!,
       summary: review.summary.slice(0, 1000),
       reason: `${why} ${lastReasoning(run)}`.trim().slice(0, 2000),
-      authorizes: `Exactly this, once: ${review.summary}`.slice(0, 2000),
+      authorizes: authorizesFor(review),
       ifWaiting: "Nothing happens until someone decides. If nobody decides in time, it does not happen.",
       decideBy: now + (review.urgent ? URGENT_DECIDE_WITHIN_MS : DECIDE_WITHIN_MS),
       proposal: { kind: "agent_runtime", runId: run._id, stepId, tool: tool.name, ...(review.urgent ? { urgent: true } : {}), ...(review.ownerOnly || tool.risk === "money" ? { ownerOnly: true } : {}) },

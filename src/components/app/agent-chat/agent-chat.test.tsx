@@ -43,7 +43,7 @@ const RUN: Run = {
       ],
     }),
     step({ kind: "model", text: "", asked: ["Sending a check-in"] }),
-    step({ tool: "send_check_in", decision: "proposed", why: "Ask me first", words: { title: "Sending a check-in", detail: "Waiting for your approval", inputFacts: [], resultFacts: [] }, approval: { id: "a1" as never, status: "pending", carriedOut: null, summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
+    step({ tool: "send_check_in", decision: "proposed", why: "Ask me first", words: { title: "Sending a check-in", detail: "Waiting for your approval", inputFacts: [], resultFacts: [] }, approval: { id: "a1" as never, status: "pending", carriedOut: null, whole: null, summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
   ],
 };
 

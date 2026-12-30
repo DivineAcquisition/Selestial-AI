@@ -213,20 +213,18 @@ export function TimeAwayDialog({ cleanerId, firstName, onClose }: { cleanerId: s
             });
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="From">
-              <span className="flex gap-1.5">
-                <TextInput type="date" value={form.fromDate} onChange={set("fromDate")} aria-label="From date" required />
-                <TextInput type="time" value={form.fromTime} onChange={set("fromTime")} aria-label="From time" className="w-28" />
-              </span>
-            </Field>
-            <Field label="Until">
-              <span className="flex gap-1.5">
-                <TextInput type="date" value={form.toDate} min={form.fromDate || undefined} onChange={set("toDate")} aria-label="Until date" required />
-                <TextInput type="time" value={form.toTime} onChange={set("toTime")} aria-label="Until time" className="w-28" />
-              </span>
-            </Field>
-          </div>
+          <Field label="From">
+            <span className="flex gap-1.5">
+              <TextInput type="date" value={form.fromDate} onChange={set("fromDate")} aria-label="From date" className="min-w-0 flex-1" required />
+              <TextInput type="time" value={form.fromTime} onChange={set("fromTime")} aria-label="From time" className="w-32 shrink-0" />
+            </span>
+          </Field>
+          <Field label="Until">
+            <span className="flex gap-1.5">
+              <TextInput type="date" value={form.toDate} min={form.fromDate || undefined} onChange={set("toDate")} aria-label="Until date" className="min-w-0 flex-1" required />
+              <TextInput type="time" value={form.toTime} onChange={set("toTime")} aria-label="Until time" className="w-32 shrink-0" />
+            </span>
+          </Field>
           <Field label="Note (optional)" hint="Only the office sees this.">
             <TextInput value={form.note} onChange={set("note")} maxLength={300} />
           </Field>

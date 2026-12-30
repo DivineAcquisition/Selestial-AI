@@ -57,13 +57,28 @@ const PERSON_HAS_MS = 30 * 24 * 60 * MINUTE;
  */
 export async function personHas(ctx: MutationCtx, companyId: Id<"companies">, address: string): Promise<boolean> {
   const conversation = await conversationAt(ctx, companyId, address);
-  if (conversation) return conversation.owner.kind !== "agents" || conversation.agentsPausedAt !== undefined;
+  if (conversation && (conversation.owner.kind === "member" || conversation.owner.kind === "external" || conversation.agentsPausedAt !== undefined)) return true;
+  if (conversation?.owner.kind === "agents") return false;
   const recent = await ctx.db
     .query("highlevelMessages")
     .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", address).gt("occurredAt", Date.now() - PERSON_HAS_MS))
     .order("desc")
     .take(200);
   return recent.some((m) => m.direction === "outgoing" && (m.origin === "highlevel_user" || m.origin === "unknown") && (m.channel === "sms" || (m.channel === "call" && callOutcome(m) === "answered")));
+}
+
+/**
+ * Puts an incoming text no agent takes in Selestial's Inbox, for a person: a contact on no record, or on several. The
+ * words themselves are read from HighLevel's record (convex/inbox.ts), so nothing is kept twice. A conversation someone
+ * already has only learns that they wrote.
+ */
+export async function relayText(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">): Promise<void> {
+  if (row.channel !== "sms" || row.direction !== "incoming" || row.historical || row.processing !== "held_for_review" || !row.counterpart) return;
+  const conversation = await ensureConversation(ctx, connection.companyId, row.counterpart, { provider: "highlevel", sender: connection.locationPhone ?? `highlevel:${connection.locationId}`, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
+  await ctx.db.patch(conversation._id, {
+    lastInboundAt: Math.max(conversation.lastInboundAt ?? 0, row.occurredAt),
+    ...(conversation.owner.kind === "agents" ? { owner: { kind: "review" as const }, ownerReason: "A HighLevel text from someone Selestial can't match to one record. A person decides who it is and who answers.", ownerChangedAt: Date.now() } : {}),
+  });
 }
 
 /** Workflow, bulk action and campaign sends are automation; a named user or the app is a person. Never guessed. */
@@ -244,6 +259,8 @@ export async function recordMessage(ctx: MutationCtx, current: Connection, messa
     else if (origin === "highlevel_user" || origin === "unknown") await stepBack(ctx, connection, row);
     // Still nobody's: HighLevel is asked for their other numbers, and if that settles nothing either, a text goes to
     // Sales as a new inquiry (convex/highlevelContacts.ts offerToSales).
+    // With no contact named there is nobody to ask about: straight to the Inbox.
+    if (!message.contactId) await relayText(ctx, connection, row);
     if (seenBefore && message.direction === "incoming" && row.processing === "held_for_review" && contact?.state === "review") await ctx.scheduler.runAfter(0, internal.highlevelContacts.lookup, { contact: contact._id, connectionId: connection._id, contactId: contact.contactId });
   }
   if (!historical && channel === "email" && message.direction === "incoming") await routeEmail(ctx, connection, row);
@@ -338,6 +355,11 @@ export async function routeText(ctx: MutationCtx, connection: Connection, row: D
   if (!to) return;
   const who = row.customerId ? { kind: "customer" as const, id: row.customerId } : row.applicantId ? { kind: "applicant" as const, id: row.applicantId } : row.cleanerId ? { kind: "cleaner" as const, id: row.cleanerId } : null;
   const person = who ? await recipientRecord(ctx, connection.companyId, who) : null;
+  if (person) {
+    // It waited for a person only to learn who this is. Now that is known, the agents answer again.
+    const waiting = await conversationAt(ctx, connection.companyId, row.counterpart);
+    if (waiting?.provider === "highlevel" && waiting.owner.kind === "review") await ctx.db.patch(waiting._id, { owner: { kind: "agents" }, ownerReason: `Matched to ${person.name}: agents answer in their own workflows.`, ownerChangedAt: Date.now() });
+  }
   await receiveSms(ctx, {
     companyId: connection.companyId,
     provider: "highlevel",
@@ -600,9 +622,9 @@ async function stepBack(ctx: MutationCtx, connection: Connection, row: Doc<"high
   const conversation = await ensureConversation(ctx, connection.companyId, row.counterpart, { provider: "highlevel", sender, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
   const now = Date.now();
   if (conversation.owner.kind !== "member") {
-    await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: "Someone answered from HighLevel, so agents stepped back until a person returns the conversation to them.", ownerChangedAt: now, lastExternalAt: now });
+    await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: "Someone answered from HighLevel, so agents stepped back until a person returns the conversation to them.", ownerChangedAt: now, lastExternalAt: now, lastOutboundAt: Math.max(conversation.lastOutboundAt ?? 0, row.occurredAt) });
   } else {
-    await ctx.db.patch(conversation._id, { lastExternalAt: now });
+    await ctx.db.patch(conversation._id, { lastExternalAt: now, lastOutboundAt: Math.max(conversation.lastOutboundAt ?? 0, row.occurredAt) });
   }
   await salesStepsBack(ctx, connection.companyId, row.counterpart);
   await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.external_reply", actor: SYSTEM, subject: { table: "highlevelMessages", id: row._id } });

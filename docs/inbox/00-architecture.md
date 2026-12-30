@@ -64,7 +64,7 @@ A conversation's views come from facts already on the record, worked out the sam
 | Mine | Owned by you. |
 | Agents handling | Owned by the agents (paused or not). |
 | Needs review | In the review queue. |
-| Answered in Quo | Someone answered in the Quo app, so agents stepped back. |
+| Answered outside Selestial | Someone answered in the Quo app or HighLevel, so agents stepped back. |
 | Snoozed | Snoozed until a time not yet reached. |
 | Done | Marked done, with nothing new since. |
 | Opted out | The number texted STOP. |

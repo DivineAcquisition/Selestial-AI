@@ -28,7 +28,7 @@ import { dueIn } from "./lib/messaging/planning";
 import { emailGapsOf, senderGaps } from "./lib/messaging/policy";
 import { rateCardAt } from "./lib/messagingBilling/rates";
 import { readProfile } from "./lib/compliance/profile";
-import { textingProvider } from "./lib/quo/route";
+import { newConversationGaps, textingProvider } from "./lib/quo/route";
 import { MANAGED, NOTICE_AUDIENCES, RULE_KEYS, RULES, ruleKeyValidator, VARIABLES, type NoticeChannel, type RuleKey, type Words } from "./lib/notices/catalog";
 import { payoutsConnected } from "./lib/notices/crew";
 import { EARLY_FROM_MS, EARLY_TO_MS, remindClient, reviewOverdue } from "./lib/notices/dayOf";
@@ -69,7 +69,7 @@ async function clientWorkflows(ctx: Member): Promise<{ id: Id<"customWorkflows">
 /** What still stops each channel, in words, before anything is turned on. Empty: it can send. */
 async function channelGaps(ctx: Member): Promise<Record<NoticeChannel, string | null>> {
   const { messaging } = await readProfile(ctx, ctx.companyId);
-  const sms = (await textingProvider(ctx, ctx.companyId, null)) ? senderGaps(messaging, "sms").map((gap) => gap.words) : ["Texting isn't connected."];
+  const sms = (await textingProvider(ctx, ctx.companyId, null)) ? (await newConversationGaps(ctx, ctx.companyId, senderGaps(messaging, "sms"))).map((gap) => gap.words) : ["Texting isn't connected."];
   const email = emailProvider() ? (await emailGapsOf(ctx, ctx.companyId, messaging)).map((gap) => gap.words) : ["Email isn't connected."];
   return { sms: sms[0] ?? null, email: email[0] ?? null };
 }

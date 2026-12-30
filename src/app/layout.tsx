@@ -4,6 +4,7 @@ import { APP_NAME, SITE_ORIGIN } from "@/lib/constants";
 import { geistMono, interDisplay } from "@/lib/fonts";
 import { SITE_DESCRIPTION, TAGLINE } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
+import { GhlChatWidget } from "@/components/marketing/ghl-chat-widget";
 import { THEME_SCRIPT } from "@/components/theme/script";
 
 import "./globals.css";
@@ -37,7 +38,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased">{children}</body>
+      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+        {children}
+        {/* Public marketing pages only. Remove this line, or set NEXT_PUBLIC_GHL_CHAT_WIDGET=off, to take the chat widget off. */}
+        <GhlChatWidget />
+      </body>
     </html>
   );
 }

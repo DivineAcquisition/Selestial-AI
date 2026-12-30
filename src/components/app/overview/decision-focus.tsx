@@ -129,7 +129,7 @@ function Focus({ decision, now, timezone, busy, error, onApprove, onSkip, onOpen
         ) : null}
       </div>
       {proposal ? (
-        <p data-authorizes className="mt-3 max-w-lg text-sm text-pretty text-muted-foreground">
+        <p data-authorizes className="mt-3 max-w-lg whitespace-pre-line [overflow-wrap:anywhere] text-sm text-pretty text-muted-foreground">
           <span className="font-medium text-strong">A yes means:</span> {decision.authorizes ?? `${decision.agentName} carries out this proposal, and nothing else.`}
         </p>
       ) : null}
