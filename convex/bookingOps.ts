@@ -10,7 +10,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { releaseHolds } from "./lib/booking/capacity";
 import { closeUnpaidCheckout } from "./lib/booking/checkout";
-import { commitBooking, needsAttention } from "./lib/booking/handoff";
+import { commitBooking, needsAttention, tellBooked as tellEverybodyBooked } from "./lib/booking/handoff";
 import { releaseCredit } from "./lib/booking/credit";
 import { bookingPaymentChanged } from "./lib/booking/payments";
 import { settleReferral } from "./lib/booking/referral";
@@ -39,6 +39,12 @@ export const finalize = internalMutation({
     if (session.status !== "active") return { outcome: "skipped" as const };
     return { outcome: await commitBooking(ctx, args.sessionId) };
   },
+});
+
+/** Everybody is told about a booking that was just made (lib/booking/handoff.ts makeVisit). */
+export const tellBooked = internalMutation({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: (ctx, args) => tellEverybodyBooked(ctx, args.sessionId),
 });
 
 /** The Owner recorded money for a booking's invoice themselves, or took that record back (finance.recordPayment, voidPayment). */

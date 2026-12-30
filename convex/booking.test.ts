@@ -530,6 +530,9 @@ describe("a residential booking with no payment", () => {
       const token = await begin(s, "new-customer");
       await throughDetails(s, token);
       expect(await s.t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
+      // Everybody is told in the step right after the booking's own (lib/booking/handoff.ts tellBooked).
+      vi.advanceTimersByTime(1);
+      await s.t.finishInProgressScheduledFunctions();
       const records = await s.t.run(async (ctx) => ({ customers: await ctx.db.query("customers").collect(), messages: await ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")), permissions: await ctx.db.query("contactPermissions").collect() }));
       expect(records.permissions.filter((p) => p.recipient.kind === "customer")).toEqual([expect.objectContaining({ recipient: { kind: "customer", id: records.customers[0]._id }, channel: "email", category: "operational", status: "granted", source: "web_form", disclosureText: "Alpha Cleaning will email your booking details, confirmation and updates to this address.", recordedBy: { kind: "recipient" } })]);
       expect(records.messages).toEqual([expect.objectContaining({ purpose: "booking_confirmation", status: "queued", to: "dana@example.com" })]);
@@ -544,6 +547,8 @@ describe("a residential booking with no payment", () => {
       const second = await begin(s, "existing-customer");
       await throughDetails(s, second, { email: "lee@example.com" });
       expect(await s.t.mutation(api.bookingSessions.confirm, { token: second })).toMatchObject({ ok: true });
+      vi.advanceTimersByTime(1);
+      await s.t.finishInProgressScheduledFunctions();
       const after = await s.t.run(async (ctx) => ({ messages: await ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")), permissions: await ctx.db.query("contactPermissions").collect() }));
       expect(after.permissions.filter((p) => p.recipient.id === existing)).toHaveLength(0);
       expect(after.messages.find((m) => m.customerId === existing)).toMatchObject({ status: "not_sent" });

@@ -6,6 +6,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import { headers } from "next/headers";
 
+import { again } from "@/lib/app/again";
 import { failureKind } from "@/lib/app/request-error";
 import { serverBackendUrl } from "@/lib/app/server-backend";
 import { VERIFY_MESSAGE } from "@/lib/turnstile/gate";
@@ -62,7 +63,7 @@ export async function startBooking(input: { handle: string; slug: string; postal
   if (!c) return { ok: false, why: "Online booking isn't available right now. Please contact the company." };
   try {
     const { key } = await visitor(c.secret);
-    const result = await c.client.mutation(api.bookingPublic.start, { secret: c.secret, handle: input.handle, slug: input.slug, postalCode: input.postalCode, attribution: input.attribution, visitorKey: key, ...(input.wanted ? { wanted: input.wanted } : {}) });
+    const result = await again(() => c.client.mutation(api.bookingPublic.start, { secret: c.secret, handle: input.handle, slug: input.slug, postalCode: input.postalCode, attribution: input.attribution, visitorKey: key, ...(input.wanted ? { wanted: input.wanted } : {}) }));
     if ("refused" in result) return { ok: false, why: result.refused as string };
     return { ok: true, token: result.token };
   } catch (error) {

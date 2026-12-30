@@ -7,13 +7,15 @@
  *  - a connection that dropped: Convex reconnects by itself, so nothing here retries on top of it;
  *  - anything that could have an outside effect (a payment, a message, an agent action): never retried
  *    automatically. It is checked (the same request read again), never sent again with a new key.
+ *  - a visitor's own choice, saved as a value (a time, their details): asked again a few times when the server gave up on it.
+ *    A mutation that failed there wrote nothing, and saving the same value twice is saving it once (src/lib/app/again.ts);
  *  - validation and permission refusals: never retried; the person changes something first.
  *
  * Convex already retries a mutation that never reached the server, with the same request, so a second layer
  * here would stack retries. These policies cover what happens after the server answered, or for polling.
  */
 
-export type OperationKind = "read" | "status_check" | "page_load" | "auth_refresh" | "side_effect" | "validation" | "permission";
+export type OperationKind = "read" | "status_check" | "page_load" | "auth_refresh" | "own_choice" | "side_effect" | "validation" | "permission";
 
 export type RetryRule = {
   /** Attempts after the first. 0: never retried automatically. */
@@ -30,6 +32,8 @@ export const RETRY_RULES: Record<OperationKind, RetryRule> = {
   status_check: { retries: 8, baseMs: 15_000, maxMs: 120_000, budgetMs: 10 * 60_000 },
   page_load: { retries: 2, baseMs: 1_500, maxMs: 6_000, budgetMs: 20_000 },
   auth_refresh: { retries: 2, baseMs: 2_000, maxMs: 8_000, budgetMs: 20_000 },
+  // Somebody is looking at the button: soon, and not for long.
+  own_choice: { retries: 3, baseMs: 600, maxMs: 2_500, budgetMs: 12_000 },
   side_effect: { retries: 0, baseMs: 0, maxMs: 0, budgetMs: 0 },
   validation: { retries: 0, baseMs: 0, maxMs: 0, budgetMs: 0 },
   permission: { retries: 0, baseMs: 0, maxMs: 0, budgetMs: 0 },
