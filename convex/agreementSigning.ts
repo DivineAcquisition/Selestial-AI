@@ -14,12 +14,13 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { companyMutation, companyQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { mayRead } from "./lib/agreements/access";
+import { can, mayRead } from "./lib/agreements/access";
 import { signingProvider, signingStatus } from "./lib/agreements/signing";
 import { sha256Bytes } from "./lib/agreements/hash";
 import { load, versionRow } from "./lib/agreements/store";
-import { applyEvent, expireDue, markDispatchFailed, markDispatched, remind, sendBlockers, startRequest, withdraw } from "./lib/agreements/signingStore";
+import { applyEvent, expireDue, markDispatchFailed, markDispatched, openRequest, remind, sendBlockers, startRequest, withdraw } from "./lib/agreements/signingStore";
 import { eventSchema } from "./lib/agreements/eventSchema";
+import { isEmailAddress } from "./lib/agreements/validators";
 import { copyToDrive } from "./googleDrive";
 import { fileUrl } from "./lib/files/intake";
 
@@ -164,6 +165,37 @@ export const replace = companyMutation({
     const fresh = await load(ctx, args.agreementId);
     await ctx.db.patch(fresh._id, { workflow: fresh.approvedVersion === fresh.currentVersion && fresh.approvedHash ? "approved" : "draft" });
     const requestId = await startRequest(ctx, (await load(ctx, args.agreementId)), { expiresInDays: args.expiresInDays });
+    if (old) await ctx.db.patch(old._id, { replacedBy: requestId });
+    await ctx.scheduler.runAfter(0, internal.agreementSigning.dispatch, { requestId });
+    return requestId;
+  },
+});
+
+/**
+ * A signer's email never arrived: their address is corrected, the same text is approved again and new links go out, in one
+ * press. Who signs is part of what was approved, so the person pressing approves it again and must be allowed to. Everyone
+ * signs the new request, including anyone who had signed the old one.
+ */
+export const fixAddress = companyMutation({
+  args: { agreementId: v.string(), wrong: v.string(), right: v.string(), expiresInDays: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const agreement = await load(ctx, args.agreementId);
+    if (!can(ctx.role, "approve") || (agreement.access === "restricted" && ctx.role !== "owner")) throw userError("Your role cannot approve this document.", "not_allowed");
+    if (agreement.requiresSecondApproval) throw userError("This one needs two people to approve it. Change the address under Who signs, then approve and send it again.");
+    const wrong = args.wrong.trim().toLowerCase();
+    const right = args.right.trim().toLowerCase();
+    if (!isEmailAddress(right)) throw userError("That isn't a full email address.");
+    if (right === wrong) throw userError("That is the address that didn't work.");
+    const request = await openRequest(ctx, agreement);
+    const signer = request?.signers.find((row) => row.email === wrong);
+    if (!request || !signer) throw userError("This request has changed since you opened it. Look again before sending.");
+    if (signer.status !== "bounced") throw userError(`${signer.name}'s email isn't known to have failed, so nothing was changed.`);
+    const old = await withdraw(ctx, agreement, `${signer.name}'s address was wrong`);
+    if (old?.providerRequestId) await ctx.scheduler.runAfter(0, internal.agreementSigning.withdrawAtProvider, { requestId: old._id });
+    const now = Date.now();
+    await ctx.db.patch(agreement._id, { parties: agreement.parties.map((party) => (party.signer && party.email?.trim().toLowerCase() === wrong ? { ...party, email: right } : party)), approvedBy: ctx.member._id, approvedAt: now, updatedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "agreement.address_fixed", actor: byMember(ctx), subject: { table: "agreements", id: agreement._id }, data: { version: agreement.currentVersion } });
+    const requestId = await startRequest(ctx, await load(ctx, args.agreementId), { expiresInDays: args.expiresInDays });
     if (old) await ctx.db.patch(old._id, { replacedBy: requestId });
     await ctx.scheduler.runAfter(0, internal.agreementSigning.dispatch, { requestId });
     return requestId;

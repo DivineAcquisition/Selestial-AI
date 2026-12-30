@@ -27,6 +27,9 @@ export default defineConfig({
     server: { deps: { inline: ["convex-test"] } },
     setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts", "tests/setupReplyPace.ts"],
     sequence: { sequencer: BalancedSequencer },
+    // Only to stop a test that hangs. A file's first test also loads every backend module, which takes 5 to 8 seconds on a
+    // busy machine: under Vitest's own 5 seconds, that alone stopped a release (b0a0026, 29 December 2026).
+    testTimeout: 30_000,
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

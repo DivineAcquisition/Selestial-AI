@@ -219,6 +219,42 @@ describe("from application to active cleaner", () => {
     expect(await routeState(s, trains.applicationId)).toMatchObject({ state: "awaiting_acceptance" });
   });
 
+  it("asks for it itself while Recruiter works in its own runs, and the runs leave that person alone", async () => {
+    vi.stubEnv("AGENT_EVENTS_DEFAULT", "on");
+    vi.stubEnv("AGENT_LLM_PROVIDER", "mock");
+    const s = await ready();
+    await s.as.mutation(api.permissions.set, { companyId: s.companyId, action: "recruiter.acknowledge_and_collect", level: "execute" });
+    // The only required answer that can be left out on this form would stop them submitting, so it is asked through a rule on a question the form doesn't insist on.
+    const shown = await s.as.query(api.screeningRules.forRole, { companyId: s.companyId, needId: s.needId });
+    const rules = shown.rubric!.draft.rules.flatMap((rule) => (rule.key === "more_jobs" ? [{ ...rule, key: "jobs", use: "required" as const, weight: 0, label: "Can take at least 2 jobs a week", test: { kind: "at_least" as const, value: 2 } }] : [rule.key === "more_hours" ? { ...rule, weight: 60 } : rule]));
+    expect(await s.as.mutation(api.screeningRules.save, { companyId: s.companyId, needId: s.needId, rubric: { ...shown.rubric!.draft, rules }, expectedRevision: shown.rubric!.draftRevision })).toMatchObject({ ok: true, problems: [] });
+    await approveScreening(s);
+    await approvePath(s);
+    const { applicationId, email } = await s.apply("runs@example.test", {}, { without: ["jobsPerWeek"] });
+    await s.settle();
+    expect(await routeState(s, applicationId)).toMatchObject({ state: "needs_information", who: "applicant" });
+    expect(await offers(s)).toEqual([]);
+    // Recruiter's own run for them started after their click on the page, not in it, and only once.
+    const runs = await s.t.run((ctx) => ctx.db.query("agentRuns").collect());
+    expect(runs.filter((run) => run.entityKey === `applications:${applicationId}` && run.trigger.name === "application.received")).toHaveLength(1);
+    // Asked to write to them as well, a run is told whose they are, and writes nothing.
+    const { RECRUITER_TOOLS } = await import("./agents/tools/recruiter");
+    const tool = RECRUITER_TOOLS.find((row) => row.name === "send_screening_question")!;
+    const answer = await s.t.run(async (ctx) => tool.review!({ ...ctx, company: (await ctx.db.get(s.companyId))!, companyId: s.companyId, run: { companyId: s.companyId, entityKey: `applications:${applicationId}` } } as never, { applicationId, question: "How many jobs a week would you like?" }));
+    expect(JSON.stringify(answer)).toContain("the role's hiring path, which writes to them itself");
+    expect(emailsTo(email).filter((message) => message.text.includes("/c/clarify/"))).toHaveLength(1);
+    // It counts toward Recruiter's daily limit, like anything it sends in its own runs.
+    const used = async () => (await s.t.run((ctx) => ctx.db.query("agentDailyUsage").collect())).filter((row) => row.agent === "recruiter").reduce((sum, row) => sum + row.sends, 0);
+    expect(await used()).toBe(1);
+    // At that limit it goes to a person, with the reason.
+    await s.t.run((ctx) => ctx.db.insert("agentRuntimeSettings", { companyId: s.companyId, agent: "recruiter", enabled: true, dailySendCap: 1, updatedAt: Date.now() }));
+    const second = await s.apply("capped@example.test", {}, { without: ["jobsPerWeek"], name: "Nia Cole" });
+    await s.settle();
+    expect(await routeState(s, second.applicationId)).toMatchObject({ state: "exception", code: "cannot_ask", who: "office" });
+    expect((await openTasks(s)).map((row) => row.openQuestion).join(" ")).toContain("as many messages as you allow it in a day");
+    vi.unstubAllEnvs();
+  });
+
   it("asks once for a missing answer, then offers when it arrives", async () => {
     const s = await ready();
     await s.as.mutation(api.permissions.set, { companyId: s.companyId, action: "recruiter.acknowledge_and_collect", level: "execute" });

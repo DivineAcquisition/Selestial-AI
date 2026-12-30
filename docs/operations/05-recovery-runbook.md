@@ -128,9 +128,14 @@ npx convex run restoration:status
 
 ### Messages that lost their timers
 
-Each message is sent by its own scheduled timer. A restore brings back the rows but not the timers, and no
-sweep re-sends `queued` or `held` messages: sending something hours or days late, after a restore, is worse
-than not sending it. So:
+Each message is sent by its own scheduled timer. A restore brings back the rows but not the timers, and nothing
+re-sends a restored `queued` or `held` message: it may have gone after the backup was taken, and sending something
+hours or days late is worse than not sending it.
+
+On an ordinary day `messaging:sweepWaiting` gives a `queued` message that lost its timer another try within the hour, and
+closes it after that. It does nothing while a lock-down is open, and after `restoration:release` it still leaves alone every
+message that was due before the release. So lock down first, before the restored deployment's own schedule runs (it runs every
+five minutes), and settle these rows by hand whether before or after releasing:
 
 - `restoration:status` returns `stuckMessages` (up to 100): messages `queued` for more than two hours, and
   scheduled (`held`) messages whose time passed more than two hours ago, with their company and purpose.

@@ -13,14 +13,15 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { bookingSettingsOf } from "./lib/booking/settings";
 import { isClosing, publicQuery, serverMutation } from "./lib/builders";
 import { linksConfigured, tokenFor } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { askPerson, isActive } from "./lib/recruiter/applications";
 import { grantApplicationEmail } from "./lib/recruiter/consent";
 import { formForNeed, presentation } from "./lib/recruiter/forms";
@@ -55,6 +56,33 @@ async function sameNameForRole(ctx: QueryCtx, companyId: Doc<"companies">["_id"]
   }
   return null;
 }
+
+/** Asks a person whether someone who just applied is someone already on file. They stay two people until one says so. */
+async function askIfSame(ctx: MutationCtx, application: Doc<"applications">, name: string, by: "email" | "name"): Promise<void> {
+  await askPerson(ctx, application, {
+    what: "duplicate",
+    title: `Is ${name} already on file?`,
+    question: `${name} applied on your public page. Someone with the same ${by === "email" ? "email address" : "name"} is already on file${by === "email" ? "" : " for this role, from a job board"}. They were kept as two people. Check, and merge them only if they are the same person.`,
+    dueAt: application.createdAt + 2 * DAY,
+    completionCondition: "A person confirmed whether these are the same person",
+    actor: SYSTEM,
+  });
+}
+
+/** Right after someone starts: whether a job board already sent the company someone of that name for this role. */
+export const sameName = internalMutation({
+  args: { applicationId: v.id("applications") },
+  handler: async (ctx, args): Promise<null> => {
+    const application = await ctx.db.get(args.applicationId);
+    const applicant = application ? await ctx.db.get(application.applicantId) : null;
+    if (!application?.needId || !isActive(application) || !applicant?.name || applicant.possibleDuplicateOf) return null;
+    const maybe = await sameNameForRole(ctx, application.companyId, application.needId, applicant.name);
+    if (!maybe || maybe._id === applicant._id) return null;
+    await ctx.db.patch(applicant._id, { possibleDuplicateOf: maybe._id });
+    await askIfSame(ctx, application, applicant.name, "name");
+    return null;
+  },
+});
 
 const CHECK_EMAIL = "Thanks. If this email address already has an application with us, we've sent it a link to continue. Check your inbox.";
 
@@ -123,7 +151,9 @@ export const start = serverMutation({
     if (!company || !need) throw userError("This role isn't taking applications here right now.", "not_found");
     if (args.website.trim()) return { checkEmail: CHECK_EMAIL };
     if (!(await allow(ctx, `apply-start:${args.visitorKey.slice(0, 80)}`, 8, 60 * 60_000))) return { refused: "Too many applications started from here. Please try again later." };
-    if (!(await allow(ctx, `apply-start-role:${need._id}`, 300, 60 * 60_000))) return { refused: "This page is busy. Please try again in a few minutes." };
+    // Everyone who presses Start on this role shares this ceiling, so it is kept in several rows: in one, the people of a
+    // busy moment would each undo the other's start, and most would be shown an error.
+    if (!(await allowShared(ctx, `apply-start-role:${need._id}`, 300, 60 * 60_000))) return { refused: "This page is busy. Please try again in a few minutes." };
     if (!linksConfigured()) return { refused: "Online applications aren't available right now. Please contact the company." };
     const name = text(args.name, "Your name", 80);
     const address = email(args.email, "Your email address");
@@ -157,7 +187,9 @@ export const start = serverMutation({
     // A new person, always, never merged without a person. One with the same address, or with the same name and an
     // open application for this role that came without their own address (a job board's), may be the same person:
     // marked, and a person is asked (platform review P2-009).
-    const maybe = sameAddress[0] ?? (await sameNameForRole(ctx, company._id, need._id, name));
+    // The name is looked for right after (sameName below): that reads the role's other applications, so inside this click
+    // everyone who started in the same moment would undo each other's start.
+    const maybe = sameAddress[0];
     const applicantId = await ctx.db.insert("applicants", { companyId: company._id, name, email: address, ...(maybe ? { possibleDuplicateOf: maybe._id } : {}), createdAt: now });
     const { pin } = await formForNeed(ctx, need);
     const expiresAt = now + settings.linkTtlDays * DAY;
@@ -182,9 +214,10 @@ export const start = serverMutation({
     const token = link ? await tokenFor(link) : null;
     if (!link || !token) throw userError("Online applications aren't available right now. Please contact the company.");
     await ctx.db.insert("formSessions", { companyId: company._id, applicationId, answers: { fullName: name, email: address }, ...(await pinsFor(ctx, company, need, pin)), startedAt: now, savedAt: now, rev: 1 });
-    await recordEvent(ctx, { companyId: company._id, type: "application.received", actor: SYSTEM, subject: { table: "applications", id: applicationId }, data: { source: "website", contact: "direct", matchedRole: true } });
+    await recordEvent(ctx, { companyId: company._id, type: "application.received", actor: SYSTEM, subject: { table: "applications", id: applicationId }, data: { source: "website", contact: "direct", matchedRole: true }, runAfter: true });
     await syncSearch(ctx, applicationId);
-    if (maybe) await askPerson(ctx, application, { what: "duplicate", title: `Is ${name} already on file?`, question: `${name} applied on your public page. Someone with the same ${sameAddress[0] ? "email address" : "name"} is already on file${sameAddress[0] ? "" : " for this role, from a job board"}. They were kept as two people. Check, and merge them only if they are the same person.`, dueAt: now + 2 * DAY, completionCondition: "A person confirmed whether these are the same person", actor: SYSTEM });
+    if (maybe) await askIfSame(ctx, application, name, "email");
+    else await ctx.scheduler.runAfter(0, internal.applyPublic.sameName, { applicationId });
     return { token };
   },
 });
