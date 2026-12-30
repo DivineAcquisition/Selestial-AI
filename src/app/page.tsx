@@ -9,6 +9,7 @@ import { loadFoundingView } from "@/lib/founding/status";
 import { hostMap } from "@/lib/hosts";
 import { FAQ, SITE_DESCRIPTION, TAGLINE } from "@/lib/marketing/content";
 import { loadPricingView } from "@/lib/pricing/load";
+import { saleOf } from "@/lib/pricing/sale";
 import { faqPage, organization, software, website } from "@/lib/seo/structured-data";
 import { loadPublicTrust } from "@/lib/trust/public";
 
@@ -33,7 +34,7 @@ export default async function Home() {
   const [trust, { holiday }, pricing] = await Promise.all([loadPublicTrust(), loadFoundingView(), loadPricingView()]);
   const origin = hostMap(process.env).public ?? SITE_ORIGIN;
   return (
-    <PublicPage trust={trust} onHome offer="platform" holiday={holiday}>
+    <PublicPage trust={trust} onHome offer="platform" holiday={holiday} sale={saleOf(pricing)}>
       <JsonLd graph={[organization(origin), website(origin), software(origin, pricing), faqPage(`${origin}/`, FAQ.items)]} />
       <LandingPage trustSection={<TrustSection trust={trust} />} pricing={pricing} />
     </PublicPage>

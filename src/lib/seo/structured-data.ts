@@ -9,9 +9,9 @@
 import { servicePagePath, type ServicePage } from "../marketing/service-pages";
 import { AUDIENCE_INFO, type DocPage } from "../../../convex/lib/docs/model";
 import { pagePath } from "../../../convex/lib/docs/catalog";
-import { AGENT_PAGES, agentPagePath, type AgentPage } from "../marketing/agent-pages";
-import { COMPARE_HUB, COMPARE_PATH, compareFaq, comparePath, type Competitor } from "../marketing/compare";
-import { availabilityOf, type AgentId } from "../marketing/catalog";
+import { AGENT_PAGES, agentHeading, agentPagePath, type AgentPage } from "../marketing/agent-pages";
+import { COMPARE_HUB, COMPARE_PATH, compareDescription, compareFaq, comparePath, type Competitor } from "../marketing/compare";
+import { availabilityOf, type AgentId, type Sale } from "../marketing/catalog";
 import { SITE_DESCRIPTION } from "../marketing/content";
 import type { PricingView } from "../pricing/view";
 import { resourcePath, RESOURCES_HUB, RESOURCES_PATH, type Resource } from "../resources/content";
@@ -68,7 +68,7 @@ export function software(origin: string, view: PricingView | null): Json {
     name: "Selestial",
     url: `${origin}/`,
     applicationCategory: "BusinessApplication",
-    applicationSubCategory: "AI operations platform for cleaning companies",
+    applicationSubCategory: "AI office software for cleaning companies",
     operatingSystem: "Web",
     description: SITE_DESCRIPTION,
     publisher: { "@id": ids(origin).organization },
@@ -94,7 +94,8 @@ export function webPage(url: string, origin: string, page: { name: string; descr
 export function agentPageGraph(agent: AgentPage, origin: string): Json[] {
   const url = `${origin}${agentPagePath(agent.id)}`;
   return [
-    webPage(url, origin, { name: `${agent.name}${agent.status === "coming_soon" ? " (coming soon)" : ""}: AI agent for cleaning companies`, description: agent.pitch }),
+    // The heading and introduction the page shows, whichever kind of heading it has.
+    webPage(url, origin, { name: agent.heading ? agentHeading(agent) : `${agent.name}${agent.status === "coming_soon" ? " (coming soon)" : ""}: AI agent for cleaning companies`, description: agent.intro ?? agent.pitch }),
     breadcrumbs([
       { name: "Agents", url: `${origin}/agents` },
       { name: agent.name, url },
@@ -115,15 +116,15 @@ export function compareHubGraph(origin: string): Json[] {
 }
 
 /** /compare/<product>: the page, its breadcrumb and the questions it answers on the page. */
-export function compareGraph(c: Competitor, origin: string): Json[] {
+export function compareGraph(c: Competitor, origin: string, sale?: Sale): Json[] {
   const url = `${origin}${comparePath(c.id)}`;
   return [
-    webPage(url, origin, { name: `Selestial vs ${c.name}`, description: `Selestial's AI agents for cleaning companies compared with ${c.name}.` }),
+    webPage(url, origin, { name: `Selestial vs ${c.name}`, description: compareDescription(c) }),
     breadcrumbs([
       { name: "Compare", url: `${origin}${COMPARE_PATH}` },
       { name: `Selestial vs ${c.name}`, url },
     ]),
-    faqPage(url, compareFaq(c.id)),
+    faqPage(url, compareFaq(c.id, sale)),
   ];
 }
 

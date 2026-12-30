@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 
 import { Star } from "@/components/app/billing/paywall-art";
 import { agentPortrait } from "@/components/app/agent";
-import { CheckCircle2, Mail, Phone } from "@/components/icons";
+import { CalendarCheckIcon, CheckCircle2, Phone } from "@/components/icons";
 import { EveningPaths, EveningStreet } from "@/components/marketing/evening-street";
 import { HERO_JOB } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
@@ -77,7 +77,7 @@ export function HeroJob({ className }: { className?: string }) {
         </li>
 
         <li className="relative xl:absolute xl:top-[45%] xl:left-[73%] xl:w-[18.5rem] xl:-translate-y-full">
-          <Note icon={<Mail className={mark} aria-hidden />} from={result.to} when={result.when} className="evening-3">
+          <Note icon={<CalendarCheckIcon className={mark} aria-hidden />} from={result.to} when={result.when} className="evening-3">
             <p className="mt-1.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] text-[#211a35]">{HERO_JOB.title}</p>
             <p className="mt-1 text-[13px] leading-snug text-[#505766]">{result.text}</p>
           </Note>

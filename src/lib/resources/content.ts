@@ -147,7 +147,7 @@ export const RESOURCES: Record<ResourceId, Resource> = {
       { q: "How many backups do I need?", a: "Enough that one “no” doesn’t end the search. Write down two people for each day you work, and check each week that they’re still willing." },
     ],
     related: ["cleaning-checklists", "house-cleaning-price-calculator"],
-    selestial: { title: "Dispatch can find the cover", body: "Dispatch ranks who can take the job by your rules, texts them one offer at a time, and moves to the next if there’s no answer." },
+    selestial: { title: "Dispatch can find the cover", body: "Dispatch checks who’s free and qualified, lines up one text at a time for your yes, and moves to the next if there’s no answer. If nobody accepts, the visit comes back to you." },
     sources: [
       { publisher: "US Department of Labor", label: "Sick leave", url: "https://www.dol.gov/general/topic/workhours/sickleave", says: "There is no federal requirement for paid sick leave.", checkedOn: CHECKED },
     ],
@@ -210,7 +210,7 @@ export const RESOURCES: Record<ResourceId, Resource> = {
       { q: "Do you keep the scores?", a: "No. They stay on this page and clear when you close it. Print the scorecard if you want to keep it." },
     ],
     related: ["cleaner-call-out-plan", "cleaning-checklists"],
-    selestial: { title: "Recruiter can fill the interview list", body: "Recruiter checks applications against your requirements and books interviews from your open times. You decide what a role requires and what it offers." },
+    selestial: { title: "Recruiter can fill the interview list", body: "Recruiter checks applications against your requirements, follows up on missing answers and books interviews from your open times. You approve offers and decide who’s ready for work." },
     sources: [
       { publisher: "US Equal Employment Opportunity Commission", label: "What can’t I ask when hiring?", url: "https://www.eeoc.gov/employers/small-business/4-what-cant-i-ask-when-hiring", says: "Before an offer you can’t ask about disability. You can ask someone to describe or show how they’d do a task.", checkedOn: CHECKED },
       { publisher: "US Equal Employment Opportunity Commission", label: "Prohibited employment policies and practices", url: "https://www.eeoc.gov/prohibited-employment-policiespractices", says: "Keep to what shows someone is qualified. Race, sex, national origin, age and religion aren’t relevant.", checkedOn: CHECKED },

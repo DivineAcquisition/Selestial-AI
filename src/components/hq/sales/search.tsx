@@ -11,8 +11,11 @@
  *  - Visits from search engines and AI assistants the web server could attribute, by source and section: a floor.
  *  - Paying companies whose first campaign touch names one of those sources (Growth finance only).
  *
- * What it never shows, because nobody can see it from here: whether an AI assistant cited Selestial, rankings, or
- * verified crawler visits. Every read and write is checked again on the server (convex/searchVisibility.ts).
+ *  - AI recommendations: what assistants answered when one of us asked, recorded by hand (ai-recommendations.tsx).
+ *
+ * What it never shows, because nobody can see it from here: what an assistant says in other people's conversations,
+ * rankings, or verified crawler visits. Every read and write is checked again on the server (convex/searchVisibility.ts,
+ * convex/aiRecommendations.ts).
  */
 import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
@@ -22,6 +25,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, FilterTabs, ListSkeleton, StatTile, formatWhen } from "@/components/staff/ui";
+import { AiRecommendations } from "@/components/hq/sales/ai-recommendations";
 import { FormVerification } from "@/components/hq/sales/form-verification";
 import type { Crawler } from "@/lib/seo/crawlers";
 
@@ -74,8 +78,9 @@ function Limits() {
           addresses at the firewall.
         </li>
         <li>
-          <span className="font-medium text-strong">Citations and rankings</span> aren’t visible from here. Whether ChatGPT, Claude, Perplexity, Gemini or Copilot mention
-          Selestial happens inside their conversations. Google Search Console and Bing Webmaster Tools report search impressions.
+          <span className="font-medium text-strong">Citations and rankings</span> aren’t visible from here. What ChatGPT, Claude, Perplexity, Gemini or Copilot tell people
+          about Selestial happens inside their conversations; AI recommendations above holds only the answers one of us asked for and wrote down. Google Search Console
+          and Bing Webmaster Tools report search impressions.
         </li>
       </ul>
     </Panel>
@@ -378,6 +383,7 @@ export function GrowthSearch({ policy, origin }: { policy: CrawlerPolicy; origin
               The audit of {formatWhen(lastFailed.requestedAt)} stopped: {lastFailed.error ?? "no reason recorded"}.
             </p>
           ) : null}
+          <AiRecommendations />
           <FormVerification />
           <Limits />
           <Policy policy={policy} latest={lastDone} />

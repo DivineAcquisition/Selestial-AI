@@ -170,5 +170,5 @@ line, with a link to it. It adds no new rule. The only structured condition on a
     needs a new published version, which counsel should review.
 - **Per-action history.** It reads the last 30 days of events, up to 2,000 events, and says so when
   that cap is hit.
-- **Interview scheduling.** It doesn't check a calendar for conflicts. The interview action's note says
-  so.
+- **Interview scheduling.** Times offered to applicants leave out busy time on the Google calendars the Owner chose
+  (`convex/lib/recruiter/interviews.ts` openSlots). Without a connected calendar nothing is checked.
