@@ -18,7 +18,7 @@
 | Visit cancelled | Nothing, on any path but Care's | Preview and choice; if it can't go, the cancellation stands and one to-do is made | Release |
 | Plan skipped, paused, resumed, ended, re-timed (both plan systems) | "Nobody is messaged. Tell the client yourself." | One message for the whole change, shown first | Release |
 | Reminders | Only from a published workflow | Early (one-time), day before, morning (only if none is known to have arrived), arrival window | Switch |
-| On the way | None | Only from the cleaner's own word, in time for the window; "one of your 2 cleaners" on a crew | Switch |
+| On the way | None | Only from the cleaner's own word, in time for the window; "one of your 2 cleaners" on a crew. While it is on, their job page has "I'm on my way" from four hours before | Switch |
 | Running late | A draft inside a to-do; Dispatch's permission was never read | Ask first / act and report / act alone, passed on before the window ends | Switch |
 | The cleaner whose arrival time they were given can't come | If a draft was open, the to-do says to tell them who comes instead. If the client had already been told, nothing | The same, and a to-do when they had been told | Switch |
 | Arrived | None | Once, from the first check-in | Switch |

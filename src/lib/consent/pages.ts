@@ -9,7 +9,7 @@ const ALLOWED_EXACT = new Set(["/", "/resources", "/ai-team", "/ai-team/book", "
 const ALLOWED_PREFIXES = ["/agents/", "/compare/", "/resources/"];
 
 /** Query parameters that may carry a secret. An address with any of them is never tracked. */
-const SECRET_PARAMS = /(^|[?&])(token|t|code|key|secret|ticket|__clerk[^=]*|invite|sig|signature|handoff|claim|email|phone|previewId|invitee_[a-z_]*|ghl_contact|contact_id)=/i;
+const SECRET_PARAMS = /(^|[?&])(token|t|code|key|secret|ticket|__clerk[^=]*|invite|sig|signature|handoff|claim|email|phone|previewId|invitee_[a-z_]*|ghl_contact|contact_id|cid)=/i
 
 export function trackingAllowedOn(pathname: string, search = ""): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";

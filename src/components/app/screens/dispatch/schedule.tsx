@@ -15,7 +15,7 @@ import { useNow } from "@/components/app/use-now";
 import { ChevronRight, Plus, TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { commitmentsOn, daysOf, dayWords, fillWords, hourWords, isBad, loadWords, minuteOf, planOf, problemsFor, scheduleTitle, shortestDay, spanWords, weekdayName, type Cleaner, type Commitment, type Day, type DayPlan, type Load } from "@/lib/app/dispatch-day";
+import { commitmentsOn, dayWords, daysOf, fillWords, hourWords, isBad, isShort, loadWords, minuteOf, planOf, problemsFor, scheduleTitle, shortestDay, spanWords, weekdayName, type Cleaner, type Commitment, type Day, type DayPlan, type Load } from "@/lib/app/dispatch-day";
 import { clock, localDate, longDay } from "@/lib/app/format";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
@@ -98,7 +98,7 @@ function DayLanes({ data, day, timezone, onOpen }: { data: Data; day: Day; timez
   };
   const hours = Array.from({ length: span / 60 + 1 }, (_, index) => first + index * 60);
   const jobById = new Map(jobs.map((row) => [row.jobId, row]));
-  const short = jobs.filter((row) => row.status === "scheduled" && row.openPlaces > 0);
+  const short = jobs.filter(isShort);
   const label = (row: JobRow) => `${row.customer ?? "Unknown customer"} · ${row.serviceType} · ${clock(row.startsAt, timezone)} to ${clock(row.endsAt, timezone)}`;
 
   const lines = hours.slice(1, -1).map(pos);

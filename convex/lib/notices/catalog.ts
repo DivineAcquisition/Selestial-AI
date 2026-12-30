@@ -266,7 +266,7 @@ export const RULES: Record<RuleKey, RuleInfo> = {
     variables: ["first_name", "company", "who", "arrival", "eta", "window"],
     required: ["company", "who"],
     words: { sms: `${HI} {who} on the way and should arrive {arrival}.`, subject: "", preheader: "", email: "", action: "" },
-    notes: ["Only from a cleaner's own word that they left. A schedule is never read as a departure.", "On a crew it says one of them is on the way, never all of them.", "Not sent once anyone has checked in, or when the cleaner was replaced."],
+    notes: ["Only from a cleaner's own word that they left. A schedule is never read as a departure.", "While this is on, a cleaner's job page has an \u201cI'm on my way\u201d button from four hours before the visit.", "On a crew it says one of them is on the way, never all of them.", "Not sent once anyone has checked in, or when the cleaner was replaced."],
   },
   running_late: {
     audience: "customer",

@@ -25,6 +25,7 @@ import { agentSender } from "../messaging/sender";
 import { whenWords } from "../dispatch/workflow";
 import { notFound, userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { running } from "../notices/settings";
 import { placeLines } from "../properties/requirements";
 import { isPreserved } from "../quality/cases";
 import { qualityOnEvidence } from "../quality/hooks";
@@ -112,6 +113,8 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
   // A photos link opens its photos only: the crew's answers are the checklist's.
   const showsChecklist = !focus || focus.purpose === "checklist";
   const gaps = await completionGapList(ctx, { assignment, job: jobDoc, company });
+  // Asked for by Dispatch, or needed by the client's "on the way" notice, which only a cleaner's own word can start.
+  const saysLeft = policy.departureLeadMinutes > 0 || (await running(ctx, company._id, "on_the_way")) !== null;
   return {
     serviceType: jobDoc.serviceType,
     /** The clock this visit runs on: the building's, or the company's. Every time on the page is said on it. */
@@ -151,8 +154,8 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
       onTheWayAt: assignment.departed?.at ?? null,
       /** The company asks for a reconfirmation the day before, so the page offers it from then. */
       canReconfirm: policy.reconfirmLeadMinutes > 0 && !assignment.checkIn && !assignment.reconfirmed && !assignment.departed && !assignment.late && jobDoc.startsAt > Date.now(),
-      /** The company asks if they are on the way, so the page offers it from a few hours before. */
-      canSayOnTheWay: policy.departureLeadMinutes > 0 && !assignment.checkIn && !assignment.departed && jobDoc.startsAt - EARLY_DEPARTURE_MINUTES * MINUTE <= Date.now(),
+      /** The company asks if they are on the way, or tells the client when they are, so the page offers it from a few hours before. */
+      canSayOnTheWay: saysLeft && !assignment.checkIn && !assignment.departed && jobDoc.startsAt - EARLY_DEPARTURE_MINUTES * MINUTE <= Date.now(),
     },
     completion: assignment.completion ?? null,
     // The office's note when it sent the report back, until this cleaner reports again.

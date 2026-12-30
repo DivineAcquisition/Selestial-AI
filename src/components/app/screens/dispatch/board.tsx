@@ -16,7 +16,7 @@ import { FunnelIcon, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/app/agreement-words";
-import { boardTitle, clashesIn, flagsOf, spanWords, standingOf, yourMoveOrder, type Move, type Standing } from "@/lib/app/dispatch-day";
+import { boardTitle, clashesIn, flagsOf, isShort, spanWords, standingOf, yourMoveOrder, type Move, type Standing } from "@/lib/app/dispatch-day";
 import { dayName } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -132,13 +132,13 @@ export function DispatchBoardScreen() {
   const shown = jobs
     .filter((row) => only.service === "all" || row.serviceType === only.service)
     .filter((row) => only.cleaner === "all" || [...row.crew, ...row.offers].some((person) => person.cleanerId === only.cleaner))
-    .filter((row) => only.soon === "all" || (row.status === "scheduled" && row.openPlaces > 0 && row.startsAt - now < DAY));
+    .filter((row) => only.soon === "all" || (isShort(row) && row.startsAt - now < DAY));
   const narrowed = Object.values(only).some((value) => value !== "all");
   // Clashes are read from every visit loaded, so narrowing the board never hides one.
   const clashes = clashesIn(jobs, timezone);
-  const cards = shown.map((row): Card => ({ row, standing: standingOf(row, clashes.get(row.jobId), timezone) }));
+  const cards = shown.map((row): Card => ({ row, standing: standingOf(row, clashes.get(row.jobId), timezone, now) }));
   const of = (move: Move) => cards.filter((card) => card.standing.move === move).sort((a, b) => (move === "yours" ? yourMoveOrder(a.row, b.row) : a.row.startsAt - b.row.startsAt));
-  const yours = jobs.filter((row) => standingOf(row, clashes.get(row.jobId), timezone).move === "yours").length;
+  const yours = jobs.filter((row) => standingOf(row, clashes.get(row.jobId), timezone, now).move === "yours").length;
   const finished = of("finished");
   const firstId = of("yours")[0]?.row.jobId ?? null;
   const dated = range.mode === "week";
