@@ -11,6 +11,7 @@
  *   last-dollar  $0.10 is left under the limit; 100 different calls of up to $0.03 arrive together: at most three may go
  *   duplicates   the same piece of work asked for by many workers at once is sent once
  *   boundary     exactly the room left is allowed; one millionth more is not
+ *   everyday     25 companies with two calls each in the air: what the ledger adds to a call when nothing is unusual
  *   tenants      25 companies, 100 jobs each at once, with failures and lost answers mixed in
  */
 import { fork } from "node:child_process";
@@ -142,6 +143,20 @@ const scenarios = {
     check("exactly the room left goes out once", tally(exact.results).completed === 1, JSON.stringify(tally(exact.results)));
     const { exposure } = agrees("the ledger agrees", await month(companyId), companyId);
     return { exposure };
+  },
+  async everyday() {
+    const companies = await Promise.all(Array.from({ length: 25 }, (_, i) => made(`e${i}`)));
+    await Promise.all(companies.map((companyId) => call("ceilingSandbox:spent", { companyId, micros: 1_000_000 })));
+    const all = [];
+    for (let round = 0; round < 8; round += 1) all.push(...(await together(companies.flatMap((companyId, c) => [0, 1].map((i) => ({ id: `e${round}-${c}-${i}`, companyId, agent: "sales", kind: "claude", maxTokens: 500, waitMs: 8_000 }))))).results);
+    const outcomes = tally(all);
+    check("every call finished", outcomes.completed === all.length, JSON.stringify(outcomes));
+    const states = await Promise.all(companies.map(month));
+    check("25 ledgers agree", states.every((state, i) => agrees(`everyday ${i}`, state, companies[i], true).problems.length === 0));
+    const waits = all.map((row) => row.ms);
+    const facts = { jobs: all.length, outcomes, latencyMs: { p50: percentile(waits, 0.5), p95: percentile(waits, 0.95), max: percentile(waits, 1) } };
+    console.log(`  ${JSON.stringify(facts)}`);
+    return facts;
   },
   async tenants() {
     const companies = await Promise.all(Array.from({ length: 25 }, (_, i) => made(`t${i}`)));

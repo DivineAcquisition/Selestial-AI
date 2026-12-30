@@ -7,7 +7,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
-import { budgetDenial } from "../../../lib/aiBudget/paid";
+import { budgetDenial, LEDGER_WAIT_MS } from "../../../lib/aiBudget/paid";
 import { nativeClaudeId } from "../../../lib/ai/claude";
 import { sandboxRefusal } from "../../../lib/presenter/sandboxAi";
 import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
@@ -68,7 +68,7 @@ function providerSays(error: InstanceType<typeof Anthropic.APIError>): string {
 }
 
 export function anthropicProvider(options: Options): LLMProvider {
-  const client = new Anthropic({ apiKey: options.apiKey, timeout: options.timeoutMs, maxRetries: 2, fetch: options.fetch });
+  const client = new Anthropic({ apiKey: options.apiKey, timeout: options.timeoutMs + LEDGER_WAIT_MS, maxRetries: 2, fetch: options.fetch });
   return {
     name: "anthropic",
     model: options.model,

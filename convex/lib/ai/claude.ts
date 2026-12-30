@@ -19,7 +19,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
-import { DENIED_HEADER, type PaidAi } from "../aiBudget/paid";
+import { DENIED_HEADER, LEDGER_WAIT_MS, type PaidAi } from "../aiBudget/paid";
 import { openRouterMaxPrice } from "../aiBudget/tariffs";
 import { claudeRoute, openRouterKey, openRouterModelId } from "./claudeRoute";
 
@@ -116,7 +116,10 @@ type ClientOptions = NonNullable<ConstructorParameters<typeof Anthropic>[0]> & {
 export function claudeClient(options: ClientOptions, env: Env = process.env): Anthropic {
   const { spend, ...sdk } = options;
   // Closest to the network, so the SDK's retries and the stand-in each ask for their own permission.
-  const paid = spend.messagesFetch(sdk.fetch);
+  const paid = spend.messagesFetch(sdk.fetch, { timeoutMs: sdk.timeout ?? undefined });
+  // `timeout` is the provider's time to answer, and is kept by the send itself. The SDK's own clock starts earlier, before
+  // the ledger has been asked, so it is given that much longer.
+  if (sdk.timeout) sdk.timeout += LEDGER_WAIT_MS;
   if (claudeRoute(env) !== "openrouter") {
     const standIn = openRouterKey(env);
     return new Anthropic({ ...sdk, fetch: standIn ? anthropicWithStandIn(standIn, paid) : paid });

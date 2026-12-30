@@ -41,7 +41,7 @@ export function agentProvider(env: Record<string, string | undefined> = process.
     const model = nativeClaudeId(env.AGENT_LLM_MODEL?.trim() || entry.model);
     // OpenRouter answers a step Anthropic can't answer now, when its key is set (lib/ai/claude.ts).
     const standIn = openRouterKey(env);
-    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model), fetch: standIn ? anthropicWithStandIn(standIn, spend.messagesFetch()) : spend.messagesFetch() }) };
+    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model), fetch: standIn ? anthropicWithStandIn(standIn, spend.messagesFetch(undefined, { timeoutMs: entry.timeoutMs })) : spend.messagesFetch(undefined, { timeoutMs: entry.timeoutMs }) }) };
   }
   if (name === "openrouter") {
     const agentKey = env.AGENT_LLM_API_KEY?.trim();

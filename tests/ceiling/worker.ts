@@ -35,7 +35,7 @@ async function run(job: Job): Promise<Result> {
       return done("completed");
     }
     const network = ((_input: unknown, init?: RequestInit) => fetch(`${PROVIDER}/messages`, { method: "POST", body: init?.body, signal: init?.signal, headers: { "x-owner": job.companyId, "x-attempt": String((init as Record<symbol, unknown>)[Symbol.for("selestial.ai.authorized")] ?? "none") } })) as typeof fetch;
-    const claude = claudeClient({ apiKey: "sk-ant-sandbox", maxRetries: 1, spend, fetch: network, timeout: 4_000 }, { ANTHROPIC_API_KEY: "sk-ant-sandbox" });
+    const claude = claudeClient({ apiKey: "sk-ant-sandbox", maxRetries: 1, spend, fetch: network, timeout: 45_000 }, { ANTHROPIC_API_KEY: "sk-ant-sandbox" });
     await claude.messages.create({ model: "claude-sonnet-5-5", max_tokens: job.maxTokens ?? 500, messages: [{ role: "user", content: `Synthetic job ${job.id}` }] });
     return done("completed");
   } catch (error) {

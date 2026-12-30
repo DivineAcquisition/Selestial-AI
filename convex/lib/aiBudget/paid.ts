@@ -16,6 +16,8 @@ import { messagesCost, turnedAway, type Used } from "./settle";
 import { tariffFor, tokenMicros } from "./tariffs";
 
 const MINUTE = 60_000;
+/** The most the ledger may take around one send: waiting for room, and writing the cost down. SDK clocks are given this much longer. */
+export const LEDGER_WAIT_MS = 30_000;
 
 /** Marks a request the ledger has allowed. The backend's own fetch refuses any billable request without it (lib/presenter/identity.ts). */
 export const AUTHORIZED: unique symbol = Symbol.for("selestial.ai.authorized") as never;
@@ -60,9 +62,9 @@ export type PaidAi = {
   /** Why the last send wasn't allowed, for the words a person reads. Null once one is. */
   readonly denied: BudgetDenied | null;
   /** Asks for one send. Throws BudgetDenied when it isn't allowed. */
-  attempt: (bound: Bound, options?: { leaseMs?: number }) => Promise<Ticket>;
+  attempt: (bound: Bound, options?: { leaseMs?: number; signal?: AbortSignal | null }) => Promise<Ticket>;
   /** `inner` for an Anthropic-shaped endpoint: every request to it is allowed, sent and counted. */
-  messagesFetch: (inner?: typeof fetch) => typeof fetch;
+  messagesFetch: (inner?: typeof fetch, options?: { timeoutMs?: number }) => typeof fetch;
 };
 declare const PAID: unique symbol;
 
@@ -114,7 +116,7 @@ export function paidAi(ctx: Runner, input: PaidWork): PaidAi {
     throw denied;
   };
 
-  const attempt = async (bound: Bound, options: { leaseMs?: number; fingerprint?: string } = {}): Promise<Ticket> => {
+  const attempt = async (bound: Bound, options: { leaseMs?: number; fingerprint?: string; signal?: AbortSignal | null } = {}): Promise<Ticket> => {
     if (!bound.ok) return refuse("blocked", bound, `${bound.code}: ${bound.why}`);
     sends += 1;
     const ask: Omit<ReserveInput, "payer"> & { payer: Payer } = {
@@ -134,13 +136,17 @@ export function paidAi(ctx: Runner, input: PaidWork): PaidAi {
       leaseMs: options.leaseMs ?? lease,
     };
     const until = Date.now() + (input.waitMs ?? 10_000);
+    // A database that is only busy is waited for a little longer than room is: the answer may well be yes.
+    const patience = Date.now() + LEDGER_WAIT_MS - 5_000;
     for (let turn = 0; ; turn += 1) {
+      // Whoever asked has given up, so there is nothing left to ask permission for.
+      if (options.signal?.aborted) throw abortedError(options.signal);
       let answer: Reserved;
       try {
         answer = await ctx.runMutation(internal.aiBudget.reserve, ask);
       } catch (error) {
         // Many calls landing on one company at once can make the database give up on one of them. That is not a yes.
-        if (Date.now() < until && turn < 8) {
+        if (Date.now() < patience && turn < 12) {
           await sleep(100 * 2 ** Math.min(turn, 5) * (0.5 + Math.random()));
           continue;
         }
@@ -149,7 +155,13 @@ export function paidAi(ctx: Runner, input: PaidWork): PaidAi {
       }
       if (answer.ok) {
         denied = null;
-        return ticket(answer.attemptId, bound.micros);
+        const pass = ticket(answer.attemptId, bound.micros);
+        // Given up while the ledger was answering: nothing was sent, so nothing can have been billed.
+        if (options.signal?.aborted) {
+          await pass.release("never_sent");
+          throw abortedError(options.signal);
+        }
+        return pass;
       }
       if (answer.reason === "reconciling" && answer.detail === "counting") {
         if ((await ctx.runMutation(internal.aiBudget.countStep, { payer: input.payer })) !== "held") continue;
@@ -182,7 +194,7 @@ export function paidAi(ctx: Runner, input: PaidWork): PaidAi {
     release: (evidence) => write(() => ctx.runMutation(internal.aiBudget.release, { attemptId, evidence })),
   });
 
-  const messagesFetch = (inner?: typeof fetch): typeof fetch => {
+  const messagesFetch = (inner?: typeof fetch, options: { timeoutMs?: number } = {}): typeof fetch => {
     const send = inner ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
     return async (request, init) => {
       const url = new URL(urlOf(request));
@@ -207,18 +219,22 @@ export function paidAi(ctx: Runner, input: PaidWork): PaidAi {
       }
       let pass: Ticket;
       try {
-        pass = await attempt(boundMessages(provider, body, Date.now(), counted), { fingerprint });
+        pass = await attempt(boundMessages(provider, body, Date.now(), counted), { fingerprint, signal: init?.signal });
       } catch (error) {
         if (error instanceof BudgetDenied) return deniedResponse(error);
         throw error;
       }
       const model = (body as { model: string }).model;
       let response: Response;
+      // The provider's time is counted from the send, not from when the ledger was first asked.
+      const limit = timed(init?.signal, options.timeoutMs);
       try {
-        response = await send(request, markAuthorized(init, pass.attemptId));
+        response = await send(request, markAuthorized({ ...init, ...(limit.signal ? { signal: limit.signal } : {}) }, pass.attemptId));
       } catch (error) {
         await pass.leave(init?.signal?.aborted ? "aborted_before_answer" : "no_answer");
         throw error;
+      } finally {
+        limit.stop();
       }
       const requestId = response.headers.get("request-id") ?? response.headers.get("x-request-id") ?? undefined;
       if (!response.ok) {
@@ -228,14 +244,20 @@ export function paidAi(ctx: Runner, input: PaidWork): PaidAi {
       }
       const type = response.headers.get("content-type") ?? "";
       if (type.includes("text/event-stream") && response.body) return countedStream(response, provider, model, (body as { max_tokens: number }).max_tokens, pass, requestId);
-      const answer: unknown = await response
-        .clone()
-        .json()
-        .catch(() => null);
+      // Read whole before anything is written down: the work is paid for by now, so giving up while the ledger is busy
+      // must not lose it.
+      let answered: string;
+      try {
+        answered = await response.text();
+      } catch (error) {
+        await pass.leave("answer_broke", { requestId });
+        throw error;
+      }
+      const answer = parsed(answered);
       const cost = messagesCost(provider, model, answer);
       if (cost) await pass.settle(cost.micros, "usage_reported", { used: cost.used, requestId });
       else await pass.leave("no_usage_reported", { requestId });
-      return response;
+      return whole(answered, response);
     };
   };
 
@@ -246,6 +268,35 @@ export function paidAi(ctx: Runner, input: PaidWork): PaidAi {
     attempt,
     messagesFetch,
   } as PaidAi;
+}
+
+const abortedError = (signal: AbortSignal): unknown => signal.reason ?? new DOMException("This operation was aborted", "AbortError");
+
+/** One signal for a send: the caller's own, and a time limit that ends once the answer begins. */
+function timed(from: AbortSignal | null | undefined, timeoutMs: number | undefined): { signal: AbortSignal | undefined; stop: () => void } {
+  if (!timeoutMs) return { signal: from ?? undefined, stop: () => undefined };
+  const own = new AbortController();
+  const timer = setTimeout(() => own.abort(new DOMException("The provider took too long to answer.", "TimeoutError")), timeoutMs);
+  // The caller may still stop a streamed answer after it has begun, so this one stays.
+  if (from?.aborted) own.abort(from.reason);
+  else from?.addEventListener("abort", () => own.abort(from.reason), { once: true });
+  return { signal: own.signal, stop: () => clearTimeout(timer) };
+}
+
+export function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** The answer again, already read, so nothing that happens to the connection can take it away. */
+export function whole(text: string | ArrayBuffer, from: Response): Response {
+  const headers = new Headers(from.headers);
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  return new Response(text, { status: from.status, statusText: from.statusText, headers });
 }
 
 /** The provider's own count of a request, which it gives free of charge. Null when it can't be had; the request is then taken as the largest it could be. */

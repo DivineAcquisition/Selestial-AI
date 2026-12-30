@@ -30,7 +30,7 @@ describe("only approved adapters can reach a provider that bills", () => {
     expect(where(/new Anthropic\s*\(/)).toEqual(["convex/agents/runtime/providers/anthropic.ts", "convex/lib/ai/claude.ts"]);
     // The runtime's adapter can't be made without a fetch, and the only code that makes it hands over the paid one.
     expect(where(/anthropicProvider\s*\(\{/)).toEqual(["convex/agents/runtime/providers/index.ts"]);
-    expect(code("convex/agents/runtime/providers/index.ts")).toMatch(/anthropicWithStandIn\(standIn, spend\.messagesFetch\(\)\) : spend\.messagesFetch\(\)/);
+    expect(code("convex/agents/runtime/providers/index.ts")).toMatch(/anthropicWithStandIn\(standIn, spend\.messagesFetch\(undefined, \{ timeoutMs: entry\.timeoutMs \}\)\) : spend\.messagesFetch\(undefined, \{ timeoutMs: entry\.timeoutMs \}\)/);
   });
 
   test("a provider's address appears only in its adapter", () => {

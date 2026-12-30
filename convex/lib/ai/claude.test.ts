@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { claudeClient, claudeKey, claudeRoute, nativeClaudeId, openRouterModelId } from "./claude";
 import { usageMeter } from "./meter";
 import { providerConfigured } from "./registry";
+import { openRouterMaxPrice } from "../aiBudget/tariffs";
 import { allowed } from "../../../tests/paid";
 
 afterEach(() => {
@@ -58,7 +59,8 @@ describe("Claude's route", () => {
     expect(seen[0].headers.get("anthropic-beta")).toBeNull();
     expect(seen[0].body).toMatchObject({ model: "anthropic/claude-haiku-5.5", max_tokens: 10 });
     expect(seen[0].body.fallbacks).toBeUndefined();
-    expect(seen[0].body.provider).toEqual({ data_collection: "deny" });
+    // Only hosts that don't keep the data, and none dearer than the price on record.
+    expect(seen[0].body.provider).toEqual({ data_collection: "deny", max_price: openRouterMaxPrice("anthropic/claude-haiku-5.5") });
     expect(meter.calls[0]).toMatchObject({ model: "claude-haiku-5-5", inputTokens: 12, outputTokens: 3, ok: true });
   });
 

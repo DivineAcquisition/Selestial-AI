@@ -4,7 +4,7 @@
  * provider returns as a link is checked against the same list before it is downloaded.
  */
 import type { Bound } from "../aiBudget/bounds";
-import { budgetDenial, markAuthorized, type PaidAi, type Ticket } from "../aiBudget/paid";
+import { budgetDenial, markAuthorized, parsed, whole, type PaidAi, type Ticket } from "../aiBudget/paid";
 import { turnedAway, type Used } from "../aiBudget/settle";
 import { sandboxRefusal } from "../presenter/sandboxAi";
 import { aiError, kindForAnswer } from "./errors";
@@ -63,9 +63,9 @@ export type Charge = {
   cost: (body: unknown) => { micros: number; used?: Partial<Used> & { seconds?: number; characters?: number } } | null;
 };
 
-async function settleAnswer(pass: Ticket, charge: Charge, response: Response): Promise<void> {
+async function settleAnswer(pass: Ticket, charge: Charge, response: Response, bytes: ArrayBuffer): Promise<void> {
   const requestId = response.headers.get("request-id") ?? response.headers.get("x-request-id") ?? undefined;
-  const cost = charge.cost(await response.clone().json().catch(() => null));
+  const cost = charge.cost(parsed(new TextDecoder().decode(bytes)));
   if (cost) await pass.settle(cost.micros, "usage_reported", { ...(cost.used ? { used: cost.used } : {}), requestId });
   else await pass.leave("no_usage_reported", { requestId });
 }
@@ -104,8 +104,12 @@ export async function providerFetch(provider: Provider, url: string, init: Reque
       const request: RequestInit = { ...init, signal: controller.signal, redirect: "error" };
       const response = await fetch(target, pass ? markAuthorized(request, pass.attemptId) : request);
       if (response.ok) {
-        if (pass && init.charge) await settleAnswer(pass, init.charge, response);
-        return response;
+        if (!pass || !init.charge) return response;
+        // Read whole first: it is paid for by now, so our own clock running out while the cost is written down must not lose it.
+        const bytes = await response.arrayBuffer();
+        clearTimeout(timer);
+        await settleAnswer(pass, init.charge, response, bytes);
+        return whole(bytes, response);
       }
       if (pass) await (turnedAway(response.status) ? pass.release(`http_${response.status}`) : pass.leave(`http_${response.status}`));
       const codes = await errorCodes(response);
