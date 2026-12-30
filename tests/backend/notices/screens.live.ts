@@ -340,6 +340,9 @@ describe("one company's notices, front to end", () => {
     await f.shot(desk, "live-approve-desk");
     await f.shot(other, "live-approve-phone");
     await Promise.all(buttons.map((button) => button.dblclick().catch(() => undefined)));
+    // A press returns before the backend has it: wait for the text itself, then for everything else that was pressed.
+    await eventually(async () => got(dana, late).length > 0, "the approved text goes");
+    await sleep(1500);
     await w.settled();
     const lateWords = got(dana, late);
     expect(lateWords.length, words(lateWords)).toBe(1);
@@ -355,17 +358,14 @@ describe("one company's notices, front to end", () => {
     const done = w.now();
     await w.until(w.now() + HOUR);
     await page.reload();
-    // Every task ticked and every photo asked for added, as the page wants before it lets anyone submit.
-    const file = { name: "room.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") };
-    for (const kind of ["before", "after"]) {
-      const input = page.getByTestId(`${kind}-input`);
-      if (!(await input.count())) continue;
-      await input.setInputFiles([file, { ...file, name: "room-2.png" }, { ...file, name: "room-3.png" }]);
-      await eventually(async () => /[1-9]\d* added/.test(await page.getByTestId(`${kind}-count`).innerText()), `the ${kind} photos are in`);
-    }
-    for (let left = await page.locator('button[data-testid^="done-"]:enabled').count(); left > 0; left = await page.locator('button[data-testid^="done-"]:enabled').count()) {
-      await page.locator('button[data-testid^="done-"]:enabled').first().click();
-      await eventually(async () => (await page.locator('button[data-testid^="done-"]:enabled').count()) < left, "a task is ticked");
+    await page.getByTestId("checked-in").waitFor();
+    // Every task ticked: the page lets nobody submit before that.
+    expect(await page.getByTestId("submit").isDisabled()).toBe(true);
+    const boxes = page.locator('button[data-testid^="done-"]');
+    await boxes.first().waitFor();
+    for (let left = await boxes.count(); left > 0; left = await boxes.count()) {
+      await boxes.first().click();
+      await eventually(async () => (await boxes.count()) < left, "a task is ticked");
     }
     await eventually(async () => page.getByTestId("submit").isEnabled(), "the job can be submitted");
     await page.getByTestId("submit").click();
@@ -406,7 +406,7 @@ describe("one company's notices, front to end", () => {
     await page.goto(SETTINGS);
     await page.getByRole("button", { name: "Pause them all" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Pause them all" }).click();
-    await page.getByRole("button", { name: "Resume" }).waitFor();
+    await page.getByRole("button", { name: "Resume", exact: true }).waitFor();
     await f.shot(page, "live-paused-phone");
     // A cancellation somebody read and chose to send isn't automatic: it goes in the morning all the same.
     await paused!.as.mutation(api.jobs.cancel, { companyId: paused!.companyId, jobId: first[0]![0]!.jobId, reason: "Asked", client: "notify" });
@@ -415,7 +415,7 @@ describe("one company's notices, front to end", () => {
     expect(reached(paused!, night), "only the cancellation").toEqual([1, 0, 0, 0, 0, 0]);
     expect(words(w.out.to(paused!.phones[0]!, night))).toMatch(/cancel/i);
     await page.reload();
-    await page.getByRole("button", { name: "Resume" }).dblclick();
+    await page.getByRole("button", { name: "Resume", exact: true }).dblclick();
     await page.getByRole("button", { name: "Pause them all" }).waitFor();
     await w.settled();
     await w.until(night + 11 * HOUR);

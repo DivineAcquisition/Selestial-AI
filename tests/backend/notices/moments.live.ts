@@ -13,6 +13,8 @@
  * them. The sandbox also passes on to production what reaches its web address for somebody there (MOVED_TO). That is left as it
  * is, and never touched: everything here goes through signed-in and private functions, and the web address is never asked.
  */
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
@@ -224,7 +226,9 @@ describe("every moment of a visit at once", () => {
     }
     const after = (await Promise.all(companies.map((c) => w.rows(c.id, "messages")))).flat().length;
     const share = (list: number[], p: number) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * p))];
-    console.log(JSON.stringify({ where: hosted ? "sandbox" : "this machine", companies: companies.length, visits: visits.length, presses: all.length, owed, pressedForMs: pressedFor, messages: before, afterTheNextRound: after, dropped: line.dropped, busy: line.busy, ms: Object.fromEntries(Object.entries(spent).map(([what, list]) => [what, { n: list.length, p50: share(list, 0.5), p95: share(list, 0.95), max: Math.max(...list) }])), broken: bad.length }));
+    const measured = JSON.stringify({ where: hosted ? "sandbox" : "this machine", companies: companies.length, visits: visits.length, presses: all.length, owed, pressedForMs: pressedFor, messages: before, afterTheNextRound: after, dropped: line.dropped, busy: line.busy, ms: Object.fromEntries(Object.entries(spent).map(([what, list]) => [what, { n: list.length, p50: share(list, 0.5), p95: share(list, 0.95), max: Math.max(...list) }])), broken: bad.length });
+    console.log(measured);
+    if (process.env.NOTICE_REPORT) writeFileSync(path.join(process.env.NOTICE_REPORT, `moments-${hosted ? "sandbox" : "local"}.json`), JSON.stringify({ measured: JSON.parse(measured), bad }, null, 1));
     expect(bad).toEqual([]);
     expect(after, "a later round says nothing new").toBe(before);
   });
