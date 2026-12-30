@@ -433,7 +433,7 @@ export const INTEGRATIONS = {
   limitsLabel: "Limits",
   featured: [
     { id: "gmail", stays: "Gmail. Agents reply in the same thread from your address.", limit: "Outlook is not connected yet." },
-    { id: "google-calendar", stays: "Google Calendar. A visit moved there is flagged for you, never changed on its own.", limit: "Busy times are read only from calendars you choose." },
+    { id: "google-calendar", stays: "Google Calendar. A visit moved there is flagged for you, never changed on its own.", limit: "Events and busy times are read only from calendars you choose, and events marked private show only as Busy." },
     { id: "google-drive", stays: "Google Drive. Agents read only the files and folders you pick.", limit: null },
     { id: "google-business-profile", stays: "Google. Nothing is posted until you approve the reply.", limit: "Reply drafts and review invites; no review gating." },
     { id: "google-ads", stays: "Google Ads. Campaigns are launched and paid for in your account.", limit: "Lead forms and conversions only. Selestial changes only campaigns it created for you, inside your ad-spend authorization." },

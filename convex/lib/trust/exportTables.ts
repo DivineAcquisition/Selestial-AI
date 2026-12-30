@@ -651,6 +651,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   googleWatches: "Notification channels with Google, renewed automatically; their secrets must not leave.",
   googleChoices: "A short-lived copy of what Google listed for the Owner to choose from.",
   googleSheetSources: "A working copy of a spreadsheet's worksheet names and first rows, as Google last listed them. What was imported is in the export as records and migration links.",
+  googleEvents: "A short-lived copy of events read from Google Calendar; the calendar itself is the record.",
   googleBusy: "A short-lived copy of busy times read from Google Calendar; the calendar itself is the record.",
   connectorCredentials: "A sealed authorization to the company's Jobber or Housecall Pro account; it opens that account, so a copy must never leave. The connection itself is exported.",
   qualityCredentials: "A sealed key to the company's phone platform; it opens that account, so a copy must never leave. The connection itself is exported.",

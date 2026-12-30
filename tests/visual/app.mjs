@@ -58,6 +58,13 @@ const SCREENS = [
   ["cleaners-open", "/app/cleaners", "cleaners", "open=cleanerjo1"],
   ["cleaners-onboarding", "/app/cleaners/onboarding", "cleaners-onboarding"],
   ["calendar", "/app/calendar", "calendar"],
+  // The whole window, and the other views in the height they are given.
+  ["calendar-whole", "/app/calendar", "calendar", "act=calendar-whole"],
+  ["calendar-month", "/app/calendar", "calendar", "view=month"],
+  ["calendar-day", "/app/calendar", "calendar", "view=day"],
+  ["calendar-event", "/app/calendar", "calendar", "item=googleEvents:g1"],
+  // Which Google calendars show, which are only avoided, and where visits go.
+  ["google-calendars", "/app/settings/integrations", "integrations", "tool=calendar"],
   ["finance", "/app/finance", "finance"],
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
   ["settings-overview", "/app/settings", "settings-overview"],
@@ -444,6 +451,12 @@ const pressed = async (page, name) => {
   await page.waitForTimeout(500);
 };
 const ACTS = {
+  "calendar-whole": async (page) => {
+    // Only a wide window has it: a phone's Calendar is a page.
+    const expand = page.getByRole("button", { name: "Expand", exact: true });
+    if (await expand.isVisible()) await expand.click();
+    await page.waitForTimeout(200);
+  },
   "agreement-narrow": async (page) => pressed(page, "Narrow it"),
   "agreement-kind": async (page) => page.getByRole("button", { name: /^Priya Shah/ }).click(),
   "agreement-kinds": async (page) => {

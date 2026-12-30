@@ -487,6 +487,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleChoices", "Short-lived lists from Google."),
   del("googleSheetSources", "Worksheet names and preview rows read from spreadsheets the Owner picked."),
   del("googleBusy", "Short-lived busy times."),
+  del("googleEvents", "Short-lived copies of events on the Google calendars shown."),
   del("googleAdsSnapshots", "Ads reports."),
   del("googleTravel", "Cached drive times."),
   del("googleDriveTexts", "Text read from Drive files."),

@@ -517,6 +517,13 @@ const calendarItems = [
   calVisit("v6", "Rosa Diaz", "Standard clean · Federal Hill", at(10) + 24 * HOUR, 2, "fully_staffed", "Fully staffed", [bea]),
   calVisit("v7", "Ivy Chen", "Deep clean · Remington", at(13) + 2 * 24 * HOUR, 3, "partly_staffed", "Partly staffed", [ana]),
   { ...calVisit("i1", "Interview: Maria Lopez", "House Cleaner · video call", at(15, 30), 0.5, "scheduled", "Scheduled", []), source: { table: "interviews", id: "i1" }, kind: "interview", layer: "hiring", resources: [], customerId: null, customerName: null, propertyId: null, agent: "recruiter" },
+  // The Owner's own Google calendars, shown beside the work (convex/calendar.ts external).
+  ...([
+    ["g1", "Supplier call: Eco Clean", "Harbor Clean", at(10) + 3 * 24 * HOUR, 1, null],
+    ["g2", "School recital", "Family", at(17) + 24 * HOUR, 1.5, null],
+    ["g3", "Busy", "Family", at(12) + 4 * 24 * HOUR, 1, null],
+    ["g4", "Trade show, Austin", "Harbor Clean", at(0) + 4 * 24 * HOUR, 24, "2026-12-18"],
+  ] as const).map(([id, title, on, start, hours, allDay]) => ({ ...calVisit(id, title, on, start, hours, "google", "In Google Calendar", []), key: `googleEvents:${id}`, source: { table: "googleEvents", id }, kind: "external_event", layer: "external", allDay, customerId: null, customerName: null, propertyId: null, href: title === "Busy" ? null : "https://www.google.com/calendar/event?eid=1" })),
 ];
 const calendarRange = {
   timezone: "America/Chicago",
@@ -531,7 +538,7 @@ const calendarRange = {
     members: [],
   },
   limits: [],
-  external: null,
+  external: { state: "connected", email: "owner@harborclean.example.com", problem: null, fetchedAt: at(8), calendars: [{ label: "Harbor Clean", problem: null }, { label: "Family", problem: null }], covers: { from: at(0) - 31 * 24 * HOUR, to: at(0) + 92 * 24 * HOUR } },
   waiting: { googleChanges: [], interviews: [], corrections: [] },
   bufferMinutes: 30,
   asOf: NOW,
@@ -589,6 +596,24 @@ export const answers: Record<string, unknown> = {
   "finance:overview": financeOverview,
   "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,
+  "google:status": {
+    canManage: true,
+    ready: true,
+    resources: [],
+    tools: ["drive", "sheets", "calendar", "business_profile", "ads", "conversions"].map((feature) => ({
+      feature,
+      label: feature === "calendar" ? "Google Calendar" : feature,
+      does: "",
+      connection: feature === "calendar" ? { id: "gc1", email: "owner@harborclean.example.com", status: "connected", problem: null, connectedAt: at(8), lastRefreshAt: at(8) } : null,
+      granted: feature === "calendar",
+      missing: [],
+      resources: feature !== "calendar" ? [] : ([["r1", "calendar_show", "owner@harborclean.example.com", "Harbor Clean"], ["r2", "calendar_show", "family", "Family"], ["r3", "calendar_busy", "owner@harborclean.example.com", "Harbor Clean"], ["r4", "calendar_sync", "visits", "Visits"]] as const).map(([id, kind, externalId, label]) => ({ id, kind, externalId, label, purpose: null, detail: null, access: "verified", accessNote: null, verifiedAt: at(8) })),
+    })),
+  },
+  "google:choices": { items: [["owner@harborclean.example.com", "Harbor Clean", "owner · primary"], ["family", "Family", "owner"], ["visits", "Visits", "owner"], ["holidays", "Holidays in United States", "reader"]].map(([id, label, detail]) => ({ id, label, detail })), problem: null, fetchedAt: at(8), scope: null },
+  "googleCalendar:busy": [],
+  "googleCalendar:changed": [],
+  "googleCalendar:overBusy": [],
   "workforce:directory": cleanerDirectory,
   "workforce:week": cleanerWeek,
   "workforce:availableIn": cleanerFree,

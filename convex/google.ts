@@ -155,6 +155,14 @@ async function recordConnect(ctx: MutationCtx, args: ConnectInput): Promise<{ ok
   const current = await activeConnection(ctx, args.companyId, args.feature);
   if (current) await stopConnection(ctx, current, "Replaced by a connection to a different Google account.");
   const connectionId = await ctx.db.insert("googleConnections", { companyId: args.companyId, feature: args.feature, googleSub: args.googleSub, email: args.email.toLowerCase(), status: "connected", grantedScopes: args.scopes, connectedBy: args.memberId, connectedAt: now, lastRefreshAt: now });
+  // The confirmation the Owner just gave says it (FEATURE_INFO): the account's own calendar shows on Calendar from the
+  // start. A Google account's main calendar has the account's address as its id. Others are the Owner's to add, and this
+  // one theirs to turn off.
+  if (args.feature === "calendar" && enabled.length > 0) {
+    const email = args.email.toLowerCase();
+    const resourceId = await ctx.db.insert("googleResources", { companyId: args.companyId, connectionId, kind: "calendar_show", externalId: email, label: email, access: "unverified", addedBy: args.memberId, createdAt: now });
+    await ctx.scheduler.runAfter(0, internal.googleWork.verifyResource, { resourceId });
+  }
   await recordEvent(ctx, { companyId: args.companyId, type: "google.connected", actor: { kind: "member", memberId: args.memberId }, subject: { table: "companies", id: args.companyId }, data: { feature: args.feature, partial: enabled.length === 0 } });
   return { ok: true, connectionId, enabled };
 }
@@ -299,6 +307,11 @@ export const revokePending = internalAction({
 
 // ── Disconnecting ───────────────────────────────────────────────────────────────────────────────
 
+/** Deletes Selestial's copy of a calendar's events, or of every calendar's. */
+async function forgetEvents(ctx: MutationCtx, companyId: Id<"companies">, calendarId?: string) {
+  for (const row of await ctx.db.query("googleEvents").withIndex("by_company_calendar", (q) => (calendarId === undefined ? q.eq("companyId", companyId) : q.eq("companyId", companyId).eq("calendarId", calendarId))).take(100)) await ctx.db.delete(row._id);
+}
+
 async function stopConnection(ctx: MutationCtx, connection: Doc<"googleConnections">, why: string) {
   const db = ctx.db;
   await db.patch(connection._id, { status: "disconnected", disconnectedAt: Date.now(), problem: why });
@@ -314,6 +327,13 @@ async function stopConnection(ctx: MutationCtx, connection: Doc<"googleConnectio
   }
   for (const watch of await db.query("googleWatches").withIndex("by_company", (q) => q.eq("companyId", connection.companyId)).take(100)) if (watch.connectionId === connection._id) await db.delete(watch._id);
   for (const resource of await db.query("googleResources").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(500)) await db.delete(resource._id);
+  // What was read from its calendars goes with it.
+  if (connection.feature === "calendar") {
+    await forgetEvents(ctx, connection.companyId);
+    // The list to choose from was this account's.
+    for (const row of await db.query("googleChoices").withIndex("by_company_kind", (q) => q.eq("companyId", connection.companyId).eq("kind", "calendars")).take(20)) await db.delete(row._id);
+    for (const row of await db.query("googleBusy").withIndex("by_company_calendar", (q) => q.eq("companyId", connection.companyId)).take(100)) await db.delete(row._id);
+  }
   // Company knowledge read from this Drive stops now: its text is purged and entries from it wait for a person.
   await stopDriveConnection(ctx, connection);
   // Spreadsheets chosen for Google Sheets imports are forgotten; worksheets already added to an import stay there.
@@ -438,10 +458,14 @@ const RESOURCE_FEATURE: Record<Doc<"googleResources">["kind"], Feature> = {
   drive_output: "drive",
   calendar_sync: "calendar",
   calendar_busy: "calendar",
+  calendar_show: "calendar",
   business_location: "business_profile",
   ads_account: "ads",
   conversion_destination: "conversions",
 };
+
+/** How many calendars can be shown, or respected as busy. Each is read every ten minutes. */
+const MAX_CALENDARS = 20;
 
 export const addResource = ownerMutation({
   args: { kind: resourceKindValidator, externalId: v.string(), label: v.string(), purpose: v.optional(v.string()), detail: v.optional(v.string()) },
@@ -458,6 +482,10 @@ export const addResource = ownerMutation({
     }
     const existing = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", args.kind)).take(200)).find((r) => r.externalId === externalId && (r.purpose ?? "") === (args.purpose ?? ""));
     if (existing) return existing._id;
+    if (args.kind === "calendar_show" || args.kind === "calendar_busy") {
+      const chosen = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", args.kind)).take(MAX_CALENDARS);
+      if (chosen.length >= MAX_CALENDARS) throw userError(`Choose up to ${MAX_CALENDARS} calendars. Turn one off to add another.`);
+    }
     const id = await ctx.db.insert("googleResources", { companyId: ctx.companyId, connectionId: connection._id, kind: args.kind, externalId, label: args.label.trim().slice(0, 200) || externalId, purpose: args.purpose?.trim().slice(0, 60) || undefined, detail: args.detail?.trim().slice(0, 200) || undefined, access: "unverified", addedBy: ctx.member._id, createdAt: Date.now() });
     // Choosing something is not proof Selestial can reach it: it is checked against Google straight away.
     await ctx.scheduler.runAfter(0, internal.googleWork.verifyResource, { resourceId: id });
@@ -473,6 +501,8 @@ export const removeResource = ownerMutation({
     if (!row || row.companyId !== ctx.companyId) notFound();
     // A Drive file or folder no longer chosen as knowledge: what was read from it is purged now.
     if (row.kind === "drive_source") await stopDriveChoice(ctx, row, "removed", "It is no longer chosen in Google Drive settings.");
+    // A calendar no longer shown: Selestial's copy of its events goes now.
+    if (row.kind === "calendar_show") await forgetEvents(ctx, ctx.companyId, row.externalId);
     await ctx.db.delete(row._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "google.resource_removed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { kind: row.kind } });
     return null;

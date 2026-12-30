@@ -44,7 +44,7 @@ export function subtract(block: Busy, own: Span[]): Busy[] {
  * The busy blocks between two instants from the calendars chosen for availability. Empty when Calendar is not
  * connected, not granted, or no calendar is chosen for busy times.
  */
-export async function calendarBusy(ctx: Ctx, companyId: Id<"companies">, from: number, to: number): Promise<Busy[]> {
+export async function calendarBusy(ctx: Ctx, companyId: Id<"companies">, from: number, to: number, /** Calendars to leave out: the Calendar page already shows their events. Scheduling never leaves one out. */ without?: ReadonlySet<string>): Promise<Busy[]> {
   const connection = await activeConnection(ctx, companyId, "calendar");
   if (!connection || connection.status !== "connected" || !enabledFeatures(connection.grantedScopes).includes("calendar")) return [];
   const chosen = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "calendar_busy")).take(20)).filter((r) => r.access !== "lost" && r.connectionId === connection._id);
@@ -53,6 +53,7 @@ export async function calendarBusy(ctx: Ctx, companyId: Id<"companies">, from: n
   let own: Span[] | null = null;
   const out: Busy[] = [];
   for (const resource of chosen) {
+    if (without?.has(resource.externalId)) continue;
     const row = (await ctx.db.query("googleBusy").withIndex("by_company_calendar", (q) => q.eq("companyId", companyId).eq("calendarId", resource.externalId)).take(1))[0];
     if (!row) continue;
     const blocks = row.busy.filter((b) => b.end > from && b.start < to);
