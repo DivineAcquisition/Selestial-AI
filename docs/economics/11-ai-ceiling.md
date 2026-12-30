@@ -119,6 +119,8 @@ and the ledger never held less than the stand-in provider billed. Figures are in
   sites couldn't be reached from the build environment.
 - Anything that uses a provider key outside this backend. **Set a hard monthly limit in each provider's own console** as the
   last wall: Anthropic, OpenRouter, OpenAI, ElevenLabs, xAI, Google and Higgsfield. Keep each key only in Convex.
+- Who a business is. The same person's workspaces share one limit. Someone who signs up with another login, or comes back after
+  their company was deleted, counts as a new company until staff link the two.
 - A call already running when the limit is lowered finishes and is counted.
 
 ## Reading a month
