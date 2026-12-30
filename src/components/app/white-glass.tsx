@@ -3,26 +3,23 @@
 /**
  * Plain white glass (the owner's choice, December 29, 2026): white boxes with a soft grey shadow, no tint and no glow. One box
  * on a screen, two at most, wears the thin violet outline (TRACE): the one to press next. Violet is for the figure, the main
- * button and what needs a person; red only for what failed or can't happen. The Agreements pages use the same values.
+ * button and what needs a person; red only for what failed or can't happen. The box itself is the Agreements pages' own
+ * (agreements/look.tsx), so there is one of it; the paper, the figure and the calendar leaf are the pay pages'.
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { BIG, FOCUS, IconTile, PRESS, TRACE, WHITE } from "@/components/app/agreements/look";
 import { OpenButton } from "@/components/app/open-button";
 import { ChevronLeft, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-export const WHITE = "border border-white bg-white/75 shadow-[0_0_0_1px_rgb(33_26_53/.075),0_14px_26px_-22px_rgb(33_26_53/.34)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[.045] dark:shadow-none";
-export const TRACE = "shadow-[0_0_0_1.5px_#6838ef,0_14px_26px_-22px_rgb(33_26_53/.34)] dark:border-transparent dark:shadow-[0_0_0_1.5px_#a88dff]";
-export const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
-/** A white box that is itself a press. */
-export const PRESS = cn(WHITE, FOCUS, "transition-[transform,background-color] hover:-translate-y-px hover:bg-white motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:hover:bg-white/[.08]");
+export { BIG, FOCUS, IconTile, PRESS, TRACE, WHITE };
+
 /** A sheet of paper: solid white, squarer than a box. */
 export const PAPER = "rounded-2xl border border-[#e4e0f0] bg-white shadow-[0_22px_40px_-32px_rgb(33_26_53/.42),0_2px_6px_-4px_rgb(33_26_53/.14)] dark:border-white/10 dark:bg-white/[.06] dark:shadow-none";
 /** The tear across a paper. */
 export const TEAR = "border-t-2 border-dashed border-[#cbbcf6] dark:border-brand-400/40";
-/** A headline's size on these pages: 26px on a phone, 32px on a computer. */
-export const BIG = "font-heading text-[1.625rem] leading-[1.08] font-semibold tracking-[-0.04em] text-balance text-strong @2xl/main:text-[2rem]";
 /** An amount: what a box is about. */
 export const FIGURE = "font-heading font-semibold leading-none tracking-[-0.045em] tabular-nums text-[#4a20c8] dark:text-brand-200";
 
@@ -57,11 +54,6 @@ export function Answer({ over, title, back, actions }: { over?: ReactNode; title
     </header>
   );
 }
-
-/** An icon in its soft square. */
-export const IconTile = ({ icon: Icon, className }: { icon: LucideIcon; className?: string }) => (
-  <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-xl bg-brand-500/[.07] text-brand-300 dark:bg-brand-500/20", className)}><Icon className="size-5" /></span>
-);
 
 /** A way in: what is behind it right now. */
 export function Way({ picture, title, detail, onPress, className }: { picture: ReactNode; title: ReactNode; detail?: ReactNode; onPress: () => void; className?: string }) {

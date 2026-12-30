@@ -224,6 +224,13 @@ check("Jobs: the tabs count and list each state, an approved job can be undone, 
   }
 }, { at: "&view=check" });
 
+check("Jobs on a phone: pressing one further down brings it into view", "connectMonth", async (page) => {
+  const last = page.getByRole("list", { name: "Jobs" }).getByRole("listitem").last();
+  await last.scrollIntoViewIfNeeded();
+  await last.getByRole("button").click();
+  await page.waitForFunction(() => { const r = document.querySelector("section[aria-label^='Mia Kerr']")?.getBoundingClientRect(); return r && r.top >= 0 && r.top < innerHeight / 2; });
+}, { at: "&view=check", viewport: PHONE, reducedMotion: "reduce" });
+
 // ── Who gets paid ────────────────────────────────────────────────────────────────────────────────
 
 check("Who gets paid: ready people are ticked, the rest say why, and unticking counts again without sending", "crew", async (page) => {
@@ -429,6 +436,31 @@ check("History: each run says how it went, and what can be done about it is on i
   const fee = batch((b) => b.run?.startedAt && !b.run.actualFees);
   same((await act(fee, "Enter from statement", async (d) => { await d.getByLabel("Stripe fees").fill("1.50"); await d.getByLabel("From").fill("March statement"); }, "Save", "payAch:recordFees")).cents, 150, "the fee in cents");
 }, { at: "&view=runs" });
+check("A run that stopped by itself says nobody was paid and why, never that someone canceled it", "history", async (page) => {
+  const stopped = fixture.history["payRelease:batches"].find((b) => b.run?.stage === "failed");
+  await open(page, "history", `&view=runs&run=${stopped.batchId}`);
+  same(await heading(page), "Nobody was paid.", "the page's answer");
+  has(await page.locator("#root").innerText(), [stopped.run.words], "why");
+  await page.getByRole("button", { name: "Review it again" }).click();
+  await page.waitForFunction(() => new URLSearchParams(location.search).get("view") === "run");
+}, { at: "&view=runs" });
+check("Canceled after the bank was charged: it says so, and that the money comes back", "connectCanceled", async (page) => {
+  const text = await page.getByRole("list", { name: "Past runs" }).innerText();
+  truthy(/Canceled/.test(text) && !/You confirmed it|got it/.test(text), `the card says: ${text}`);
+  await page.getByRole("button", { name: /^Open the run/ }).click();
+  await page.getByRole("heading", { name: "This run was canceled." }).waitFor();
+  has(await page.locator("#root").innerText(), [/goes back to you once it clears/], "where the money is");
+  // Stripe refused Ben: their link can't help, so it isn't offered.
+  await open(page, "connectCanceled", "&view=bank");
+  has(await page.locator("#root").innerText(), ["Stripe can't pay this person."], "Ben's card");
+  same(await page.getByRole("button", { name: /Send Ben/ }).count(), 0, "ways to send Ben the link");
+}, { at: "&view=runs" });
+check("Selestial Support: every pay page opens without asking how the company's money moves", "connectMonth", async (page) => {
+  for (const at of ["", "&view=check", RUN, "&view=people", "&view=runs", `&cleaner=${idOf("connectMonth", "Rosa Mendez")}`]) {
+    await open(page, "connectMonth", `${at}&support`);
+    same(await more(page).getByRole("button", { name: /Bank transfers|Autopay/ }).count(), 0, `the Owner's own parts at ${at || "home"}`);
+  }
+}, { at: "&support" });
 check("Past runs: a paper each, who has it, and asking the one who hasn't said", "connectMonth", async (page) => {
   has(await page.getByRole("list", { name: "Past runs" }).innerText(), ["$490", "$1,180", /Mia hasn't said yet/], "the runs");
   await page.getByRole("button", { name: "Ask Mia" }).click();
@@ -479,6 +511,41 @@ check("One person: pausing asks why, a pause can be ended, and their statement a
   await page.getByLabel("What was resolved").fill("Hours agreed");
   await dialog.getByRole("button", { name: "Resume", exact: true }).click();
   await page.waitForFunction(() => window.__calls.some((c) => c.name === "payRelease:resume"));
+}, { at: `&cleaner=${idOf("crew", "Rosa Mendez")}` });
+
+check("One person: a run opened for them is for them, whatever days were open and whoever was left out", "connectMonth", async (page) => {
+  const rosa = idOf("connectMonth", "Rosa Mendez");
+  await page.getByRole("checkbox", { name: /Pay Rosa Mendez/ }).click();
+  await page.getByRole("list", { name: "Who gets paid" }).getByRole("button", { name: /Rosa Mendez/ }).click();
+  await page.getByRole("button", { name: "Pay Rosa $255" }).click();
+  await page.getByRole("heading", { name: "Pay Rosa?" }).waitFor();
+  same(new URL(page.url()).searchParams.get("from"), null, "the older days are let go");
+  has(await page.getByRole("region", { name: "What it comes to" }).innerText(), ["$255.00", "Pay Rosa"], "the paper");
+  truthy(await page.getByRole("button", { name: "Pay Rosa" }).isEnabled(), "Rosa can be paid from their own page");
+  // Someone with nothing ready never becomes a run for everyone else.
+  await open(page, "connectMonth", `&view=run&who=${idOf("connectMonth", "Ana Lopez")}`);
+  same(await heading(page), "Ana has nothing ready to pay.", "the page's answer");
+  same([await page.getByRole("checkbox").count(), await page.getByRole("button", { name: /^Pay \d|^Pay Rosa/ }).count(), rosa.length > 0], [0, 0, true], "anyone else offered");
+}, { at: RUN + from("connectMonth") });
+check("One person with many payments: the panel counts every one, and the last card is the rest", "history", async (page) => {
+  const id = idOf("history", "Ana Lopez"), p = fixture.history.people[id], since = `${p.today.slice(0, 7)}-01`, day = (at) => new Date(at).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const mine = p.payments.filter((x) => x.status === "started" || (x.status === "paid" && x.stage !== "returned" && (x.paidOn ?? day(x.startedAt)) >= since));
+  truthy(mine.length > 3, `more than three payments to count: ${mine.length}`);
+  const total = p.owedCents + p.rows.filter((r) => r.status === "calculated" || r.status === "needs_review").reduce((s, r) => s + (r.totalCents ?? 0), 0) + mine.reduce((s, x) => s + x.amountCents, 0);
+  await page.getByText(usd(total), { exact: true }).first().waitFor();
+  has(await page.getByRole("list", { name: "Where Ana's pay is" }).innerText(), [`${mine.length - 2} more`], "the cards");
+}, { at: `&cleaner=${idOf("history", "Ana Lopez")}` });
+check("The clock moves on: nothing being typed is lost", "crew", async (page) => {
+  await page.getByRole("button", { name: "Pause their pay" }).click();
+  const box = page.getByRole("dialog").getByLabel("Reason, as it will stay on the record");
+  await box.fill("Half a sentence");
+  // Convex answers a question it hasn't been asked before a moment later: until then there is no answer.
+  await page.evaluate(() => {
+    const at = Date.now();
+    for (const name of ["payRelease:view", "payAch:setup", "payAutopay:panel", "connectPay:setup"]) { const known = window.__answers[name]; window.__answers[name] = (args) => (args.asOf > at ? undefined : typeof known === "function" ? known(args) : known); }
+  });
+  await page.clock.runFor(130_000);
+  same(await box.inputValue(), "Half a sentence", "what was typed, two minutes later");
 }, { at: `&cleaner=${idOf("crew", "Rosa Mendez")}` });
 
 // ── Bank transfers ───────────────────────────────────────────────────────────────────────────────

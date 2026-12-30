@@ -31,10 +31,19 @@ function note(name: string, args: unknown) {
   ((w.__asked ??= {})[name] ??= []).push(args);
 }
 
+// The server answers for the days it was asked about. The same days give the same object, as a real query does.
+const views = new Map<string, unknown>();
+function viewFor({ from, to }: { from: string; to: string }) {
+  const key = `${from} ${to}`;
+  if (!views.has(key)) views.set(key, { ...(chosen["payRelease:view"] as object), period: { from, to } });
+  return views.get(key);
+}
+
 w.__answers = {
   // Bank transfers over Stripe Connect are open only to the companies in the connect sets.
   "connectPay:setup": { open: false, words: { words: "", next: "" } },
   ...chosen,
+  "payRelease:view": viewFor,
   // A review answers for what was asked: now, a scheduled time, or paying them yourself.
   "payRelease:preview": (args: { route: string; scheduledLocal?: unknown }) => (note("payRelease:preview", args), args.route !== "live_provider" && args.route !== "connect" ? chosen.previews.outside : args.scheduledLocal ? chosen.previews.later : chosen.previews.now),
   "payAutopay:review": reviewFor,
@@ -46,11 +55,15 @@ w.__answers = {
   "members:list": [{ id: "m1", name: "Owner", role: "owner", status: "active" }],
 };
 
+// Selestial Support may not open how the company's money moves: the server refuses, so these pages must not ask.
+const support = asked.has("support") ? (true as const) : undefined;
+if (support) for (const name of ["payAch:setup", "payAutopay:panel", "connectPay:setup"]) delete w.__answers[name];
+
 createRoot(document.getElementById("root")!).render(
   asked.has("portal") ? (
     <PortalPage token="t" />
   ) : (
-    <CompanyProvider company={{ companyId: "c" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role: "owner" }}>
+    <CompanyProvider company={{ companyId: "c" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role: "owner", support }}>
       <FinanceScreen />
     </CompanyProvider>
   ),
