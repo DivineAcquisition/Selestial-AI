@@ -18,7 +18,7 @@ Status: **phases 2 and 3 built (shared connection, reading, setup page), mocked 
 | Records in the first release | **The Owner picks in setup**: texts, emails and call transcripts with their contacts (always), plus opportunities and appointments (optional). |
 | Agents | **All of them**: Sales, Dispatch, Customer Care, Quality, Retention, Recruiter. The Owner can switch each off. Recruiter only ever receives applicant and hiring communications. |
 | History | **30 days, context only.** Imported history informs agents; it never creates tasks, cases or messages. |
-| Contacts that match nobody | **Held for review.** The Owner links, creates or dismisses; the choice is remembered for that HighLevel contact. |
+| Contacts that match nobody | **A text goes to Sales as a new inquiry** (December 30, 2026; until then held for review). Everything else, and a contact matching several records, is held for review: the Owner links or dismisses, and the choice is remembered for that HighLevel contact. |
 | A message sent from HighLevel (person or workflow) | **Agents pause in that conversation until handed back**, and anything queued there is cancelled. Same rule as Quo today (`convex/lib/quo/events.ts`). |
 | HighLevel workflows | **Trust the permission levels.** Selestial cannot see or pause HighLevel workflows; the Owner turns off overlapping ones. Setup says so plainly. |
 | Writes to HighLevel | **Send texts and emails; add notes and tags to contacts; update opportunities; update appointments.** Each is an action in the permission catalog, governed by its level. |
@@ -192,7 +192,9 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
 - **Inbound** (`lib/highlevel/ingest.ts` → `convex/inbound.ts`).
   - A matched contact's text goes through the same router as Telnyx and Quo texts.
   - Only the agents the Owner allowed take it: Sales, Care and Retention are skipped if not allowed, and Dispatch doesn't read a cleaner's text. Their share becomes a task for a person.
-  - History and contacts held for review are never routed. A person's decision releases held texts from the last 24 hours to the agents; older ones stay as context.
+  - **A text from a contact on no record** (`offerToSales` in `convex/highlevelContacts.ts`): HighLevel is asked for their other numbers first. If none is on record, it is Sales' new inquiry and the contact becomes that lead. It waits for a person instead when Sales may not use HighLevel or isn't on the plan, when "treat a first text from an unknown number as an inquiry" is off in Sales' Playbook, when someone texted or spoke with them from HighLevel in the last 30 days, and while the 30-day history is being read. STOP, HELP and START never start one.
+  - A contact known to be a client who texts from a number their record doesn't have: a task for a person that names them, never a new inquiry.
+  - History and other contacts held for review are never routed. A person's decision releases held texts from the last 24 hours to the agents; older ones stay as context.
   - STOP, HELP and START are recorded (suppression, consent). Selestial sends no keyword reply through HighLevel: HighLevel's phone system answers keywords itself (to confirm on the live account).
   - Selestial's own number registration doesn't apply to these texts. As with Quo, registration is the company's own, with HighLevel.
 - **Ownership** (the Owner's choice: pause on people only).
