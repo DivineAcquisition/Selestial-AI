@@ -685,9 +685,9 @@ const orangeOrGreen = (page) =>
     return [...found];
   });
 const PAGES = { home: "", check: "&view=check", run: RUN, yes: YES, runs: "&view=runs", people: "&view=people", bank: "&view=bank" };
-/** Every page a set can show: the seven, its newest run, and one person who can be paid or is waiting. */
+/** Every page a set can show: the seven, its newest run, and the person with the most ready. */
 const pagesOf = (set) => {
-  const f = fixture[set], run = f["payRelease:batches"][0], person = f["payRelease:view"].contractors.find((w) => w.readyCents > 0) ?? f["payRelease:view"].contractors[0];
+  const f = fixture[set], run = f["payRelease:batches"][0], person = [...f["payRelease:view"].contractors].sort((a, b) => b.readyCents - a.readyCents)[0];
   return [...Object.entries(PAGES).map(([name, at]) => [name, at.startsWith(RUN) ? at + from(set) : at]), ...(run ? [["one-run", `&view=runs&run=${run.batchId}`]] : []), ...(person ? [["person", `&cleaner=${person.cleanerId}`]] : []), ...(f["portal:view"] ? [["contractor", "portal"]] : [])];
 };
 const settle = async (page, name) => {
@@ -734,6 +734,8 @@ if (shots) {
       await open(page, set, at);
       await settle(page, name);
       if (dark) await page.evaluate(() => document.documentElement.classList.add("dark"));
+      // The bar at the foot of a contractor's page stays at the foot of the picture.
+      if (name === "contractor") await page.setViewportSize({ width: viewport.width, height: await page.evaluate(() => document.documentElement.scrollHeight) });
       await page.waitForTimeout(300);
       await page.screenshot({ path: path.join(shots, `${set}-${name}-${width}${dark ? "-dark" : ""}.png`), fullPage: true });
       await context.close();
