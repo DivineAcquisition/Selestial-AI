@@ -211,7 +211,9 @@ describe("Sales agent: what must not go wrong", () => {
     await s.text(PROSPECT.phone, "Can you come an hour later on Tuesday?", "evt-1");
     await flush(s.t);
     expect(await s.opportunities()).toHaveLength(0);
-    expect(mockOutbox).toHaveLength(0);
+    // Care answers it, not Sales. The client wrote first, so the answer needs no permission on record.
+    const sent = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => m.to === PROSPECT.phone));
+    expect(sent.map((m) => [m.agent, m.purpose])).toEqual([["customer-care", "client_care_reply"]]);
   });
 
   describe("the AI reader", () => {
