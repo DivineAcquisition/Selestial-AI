@@ -325,3 +325,13 @@ export function workflowsOffByDefault() {
     delete process.env.WORKFLOWS_DEFAULT;
   });
 }
+
+/** The job is lost, the way production loses one: it was scheduled, and its machine stopped before it did anything. `name`: "file:function". */
+export async function loseJob(t: T, name: string): Promise<void> {
+  const lost = await t.run(async (ctx) => {
+    const rows = (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.state.kind === "pending" && row.name === name);
+    for (const row of rows) await ctx.scheduler.cancel(row._id);
+    return rows.length;
+  });
+  if (!lost) throw new Error(`${name} wasn't scheduled, so it can't be lost`);
+}

@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, NOW, person, staffWith, start, type T, TERMS } from "../tests/harness";
+import { addMember, loseJob, NOW, person, staffWith, start, type T, TERMS } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { recordRegistration } from "./acquisition";
 import { api, internal } from "./_generated/api";
@@ -331,6 +331,23 @@ describe("Selestial's acquisition tracking", () => {
       await deliver(t, refund(3900, "evt_ref_2"));
       expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund").map((row) => row.amountCents)).toEqual([1000, 2900]);
       expect((await rows(t, "metaEvents")).map((row) => row.eventName).filter((name) => name === "Purchase")).toHaveLength(1);
+    });
+
+    // Stripe says "paid" once. The job that read the invoice died, so nothing was recorded and a referring partner earned nothing.
+    it("reads a paid invoice again when the job that read it died, and records it once", async () => {
+      const { t, companyId } = await paying();
+      await onPlan(t, companyId, "recruiter_intro");
+      const event = paidEvent(companyId, { id: "in_lost", amount_paid: 2900 });
+      const body = JSON.stringify(event);
+      await t.fetch("/webhooks/stripe-billing", { method: "POST", headers: { "stripe-signature": await signForTests(SECRET, body, Math.floor(Date.now() / 1000)), "content-type": "application/json" }, body });
+      await loseJob(t, "acquisition:invoicePaid");
+      vi.advanceTimersByTime(60 * 60_000);
+      await t.finishInProgressScheduledFunctions();
+      expect(await rows(t, "revenueEvents")).toEqual([]);
+      await settle(t);
+      expect(await rows(t, "revenueEvents")).toMatchObject([{ kind: "first_payment", ref: "in_lost", amountCents: 2900 }]);
+      // Once it is known, nothing goes on looking.
+      expect(await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.state.kind === "pending").length)).toBe(0);
     });
 
     it("records a refund whose charge no longer names its invoice (Stripe API 2025-03-31 and later)", async () => {

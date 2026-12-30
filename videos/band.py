@@ -59,7 +59,7 @@ def captions(lines, vo_at, out="captions"):
     import re, wave
     long = lambda k: (lambda w: w.getnframes() / w.getframerate())(wave.open(f"audio/voice/{k}.wav")); keys = sorted(vo_at, key=vo_at.get); cues = []
     for i, k in enumerate(keys):
-        end = min(vo_at[k] + long(k) + .3, vo_at[keys[i + 1]] - .02 if i + 1 < len(keys) else 1e9); text = lines[k].replace("celestial dot i o, slash recruiter", "selestial.io/recruiter").replace("Celestial", "Selestial").replace("forty-nine dollars", "$49")
+        end = min(vo_at[k] + long(k) + .3, vo_at[keys[i + 1]] - .02 if i + 1 < len(keys) else 1e9); text = lines[k].replace("celestial dot i o, slash recruiter", "selestial.io/recruiter").replace("celestial dot i o", "selestial.io").replace("Celestial", "Selestial").replace("forty-nine dollars", "$49")
         parts = re.split(r"(?<=\.) (?=.{12})", text) if len(text) > 60 else [text]; t = vo_at[k]
         for p in parts: d = (end - vo_at[k]) * len(p) / sum(map(len, parts)); cues.append((t, t + d - (.02 if p != parts[-1] else 0), p)); t += d
     ts = lambda s, c: f"00:{int(s // 60):02}:{s % 60:06.3f}".replace(".", c)
