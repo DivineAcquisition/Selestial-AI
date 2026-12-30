@@ -119,7 +119,7 @@ describe("a plan request whose job died", () => {
     expect(await s.notices()).toHaveLength(1);
   });
 
-  it("does nothing while a restored backup is being checked, and goes on once that ends", async () => {
+  it("does nothing while a restored backup is being checked, and leaves what waited in it to the Owner", async () => {
     const s = await onPlan();
     const id = await s.as.mutation(api.billing.cancelPlan, { companyId: s.companyId });
     await kill(s.t, "billing:runIntent");
@@ -129,8 +129,10 @@ describe("a plan request whose job died", () => {
     expect(updates()).toHaveLength(0);
     await s.t.run((ctx) => ctx.db.patch(lockdown, { releasedAt: Date.now() }));
     await after(s.t, HOUR);
-    expect(await s.intent(id)).toMatchObject({ stage: "done" });
-    expect(updates()).toHaveLength(1);
+    // It may have been done after the backup was taken, and nobody here can tell.
+    expect(await s.intent(id)).toMatchObject({ stage: "failed" });
+    expect(await s.notices()).toEqual(["Your plan may still renew"]);
+    expect(updates()).toHaveLength(0);
   });
 });
 

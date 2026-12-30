@@ -395,6 +395,8 @@ export const complianceTables = {
     scope: suppressionScopeValidator,
     reason: suppressionReasonValidator,
     at: v.number(),
+    /** When they last asked for it again while it stood. A START written before that doesn't lift it. */
+    askedAt: v.optional(v.number()),
     /** The first 200 characters of what the person wrote, with any link taken out. */
     sourceMessage: v.optional(v.string()),
     note: v.optional(v.string()),

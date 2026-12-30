@@ -17,7 +17,7 @@ import { ingestHighLevel } from "../quality/comms/ingest";
 import { qualitySettings } from "../quality/settings";
 import { classify, receiveSms } from "../../inbound";
 import { receive as careReceive } from "../clientCare/intake";
-import { activeSuppressions, addSuppression, currentPermission, excerpt, liftSuppression, setPermission, withdrawChannel } from "../compliance/permissions";
+import { activeSuppressions, addSuppression, currentPermission, excerpt, lastAsked, liftSuppression, setPermission, withdrawChannel } from "../compliance/permissions";
 import { CATEGORIES } from "../compliance/schema";
 import { allow } from "../rateLimit";
 import { enqueueRun as enqueueRetention } from "../retention/runs";
@@ -239,7 +239,7 @@ export async function laterChoice(ctx: MutationCtx, companyId: Id<"companies">, 
     .query("suppressions")
     .withIndex("by_company_channel_address", (q) => q.eq("companyId", companyId).eq("channel", "sms").eq("address", address))
     .take(50);
-  return stops.some((row) => row.at > at || (row.liftedAt ?? 0) > at);
+  return stops.some((row) => lastAsked(row) > at || (row.liftedAt ?? 0) > at);
 }
 
 /**

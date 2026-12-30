@@ -13,7 +13,7 @@ import { stopWords } from "./achWords";
 import { bankDaysAfter } from "./bankDays";
 import { MONTHLY_CENTS, runFee } from "./connectFees";
 import { bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./connectWords";
-import { connectPlatform, connectReady, type Mode, type Platform } from "./stripeConnectPay";
+import { besideBilling, connectPlatform, connectReady, type Mode, type Platform } from "./stripeConnectPay";
 
 type Ctx = QueryCtx | MutationCtx;
 type Batch = Doc<"payReleaseBatches">;
@@ -246,4 +246,33 @@ export function connectTimeline(batch: Batch): { cents: number; feeCents: number
   if (c.returned) steps.push({ id: "returned", label: `${money(c.returned.cents + (c.returnedBefore ?? 0))} back to your bank`, at: c.returned.at, done: c.returned.state === "succeeded", words: c.returned.state === "failed" ? "Stripe couldn't return it. Selestial has to send it another way." : c.returned.state === "succeeded" ? null : "On its way back." });
   else if (batch.undo && !c.bounced && c.intent) steps.push({ id: "returned", label: "Back to your bank", at: null, done: false, words: null });
   return { cents: c.cents, feeCents: feesOf(c), bank: `${c.bankName} ending ${c.last4}`, payFrom: c.payFrom ?? null, about: aboutWhen(c.askedAt ?? batch.scheduledFor), steps };
+}
+
+// ── What of the balance is contractors' ──────────────────────────────────────────────────────────
+
+/** What of a run really went back to the company's bank. A return Stripe refused, or never made, didn't. */
+export const wentBack = (c: NonNullable<Batch["collection"]>) => (c.returnedBefore ?? 0) + (c.returned?.ref !== undefined && c.returned.state !== "failed" ? c.returned.cents : 0);
+export const outCents = (rows: readonly Payment[]) => rows.filter((p) => wentOut(p) && p.provider!.state !== "returned").reduce((sum, p) => sum + p.amountCents, 0);
+
+/**
+ * Money companies were charged for contractor pay that is on its way into the Stripe balance or waiting in it: to be paid, or
+ * to go back. It isn't Selestial's, so nobody may withdraw it or pay anything else with it. It counts from the moment the bank
+ * is asked, because Stripe may have the money hours before Selestial hears, and only what Stripe confirmed has left is taken
+ * off: this may say too much is contractors', never too little. The fees, once cleared, are Selestial's.
+ * It is read from the runs themselves: with the contractor pay key pulled, replaced or refused, the money is still theirs.
+ */
+export async function setAsideCents(ctx: Ctx): Promise<number> {
+  let cents = 0;
+  for (const state of ["asked", "processing", "held", "paying", "returning"] as const)
+    for await (const batch of ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state))) {
+      const c = batch.collection!;
+      if (c.bounced || !besideBilling({ mode: c.mode, account: c.stripeAccount })) continue;
+      let out = wentBack(c);
+      for (const r of batch.recipients) {
+        const sent = (await ctx.db.get(r.paymentId))?.provider;
+        if (sent?.ref !== undefined && sent.state !== "returned") out += r.amountCents;
+      }
+      cents += Math.max(0, c.cents - feesOf(c) - out);
+    }
+  return cents;
 }

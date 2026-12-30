@@ -25,7 +25,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { serverMutation, signedInAction, signedInMutation, signedInQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
-import { accountFacts, createAccountLink, createPartnerAccount, createTransfer, invoiceOfCharge, listTransfersByGroup, retrieveAccount, stripeConfig } from "./lib/finance/stripe";
+import { setAsideCents } from "./lib/finance/connectRuns";
+import { accountFacts, createAccountLink, createPartnerAccount, createTransfer, invoiceOfCharge, listTransfersByGroup, platformAvailableCents, retrieveAccount, stripeConfig } from "./lib/finance/stripe";
 import { billingState } from "./lib/billing/access";
 import { PARTNER_CHANNELS, DESTINATION_KEYS } from "./lib/partners/schema";
 import { balances, chooseAttribution, DAY_MS, decideCommission, nextPayoutDate, normalizeCampaign, normalizeCode, payoutCheck, reversalCents, RULES_V1, type ProgramRules } from "./lib/partners/rules";
@@ -1266,13 +1267,44 @@ export const payoutForSend = internalMutation({
         await setPayoutStatus(ctx, payout, "failed", { problem: why });
         return null;
       }
-      await setPayoutStatus(ctx, payout, "processing", { attempts: payout.attempts + 1, cents });
-      return { ...payout, cents, attempts: payout.attempts + 1, stop: null };
+      const go = await lookAtBalance(ctx);
+      await setPayoutStatus(ctx, payout, "processing", { attempts: payout.attempts + 1, cents, sendingAt: go.sendingAt });
+      return { ...payout, ...go, cents, attempts: payout.attempts + 1, stop: null };
     }
     // A retry after a lost answer: the amount was fixed with the idempotency key on the first try.
     // Held or paused since then: it is only looked up at Stripe, and sent no more if it never went out (sendPayout).
-    await ctx.db.patch(payout._id, { attempts: payout.attempts + 1, updatedAt: Date.now() });
-    return { ...payout, attempts: payout.attempts + 1, stop: reason };
+    const go = await lookAtBalance(ctx);
+    // One already let go stays counted until Stripe has been asked about it.
+    await ctx.db.patch(payout._id, { attempts: payout.attempts + 1, updatedAt: Date.now(), sendingAt: go.sendingAt ?? payout.sendingAt });
+    return { ...payout, ...go, attempts: payout.attempts + 1, stop: reason };
+  },
+});
+
+/** Contractors' money in the same Stripe balance, just before that balance is read. With none, a payout is let go at once. */
+async function lookAtBalance(ctx: MutationCtx): Promise<{ theirs: number; askedAt: number; sendingAt: number | undefined }> {
+  const theirs = await setAsideCents(ctx);
+  return { theirs, askedAt: Date.now(), sendingAt: theirs > 0 ? undefined : Date.now() };
+}
+
+/** Backends' clocks may differ by this much. */
+const CLOCKS_MS = 10_000;
+
+/**
+ * Lets a payout go only if Selestial's own money covers it, beside contractors' and every other payout that may be on its way.
+ * `have` was read from Stripe after `askedAt`, so a payout answered since then may still be in it and counts too. One that is
+ * waiting isn't let go, so it never counts: two that would each fit go one after the other. This may say too much, never too little.
+ */
+export const payoutFits = internalMutation({
+  args: { payoutId: v.id("partnerPayouts"), have: v.number(), theirs: v.number(), askedAt: v.number() },
+  handler: async (ctx, args): Promise<boolean> => {
+    const payout = await ctx.db.get(args.payoutId);
+    if (payout?.status !== "processing") return false;
+    const since = (status: "processing" | "transferred" | "paid", from: number) => ctx.db.query("partnerPayouts").withIndex("by_status", (q) => q.eq("status", status).gte("updatedAt", from)).collect();
+    const [asked, ...answered] = await Promise.all([since("processing", 0), since("transferred", args.askedAt - CLOCKS_MS), since("paid", args.askedAt - CLOCKS_MS)]);
+    const leaving = [...asked.filter((p) => p.sendingAt !== undefined && p._id !== payout._id), ...answered.flat()].reduce((sum, p) => sum + p.cents, 0);
+    const fits = args.have - Math.max(args.theirs, await setAsideCents(ctx)) - leaving >= payout.cents;
+    await ctx.db.patch(payout._id, { sendingAt: fits ? Date.now() : undefined });
+    return fits;
   },
 });
 
@@ -1290,7 +1322,7 @@ export const payoutResult = internalMutation({
       await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: payout.partnerId, kind: "payout_failed", payoutId: payout._id });
     } else {
       // Lost answer: stay processing and reconcile by asking Stripe, never by sending under a new key.
-      await ctx.db.patch(payout._id, { problem: "Waiting to confirm with Stripe.", updatedAt: Date.now() });
+      await ctx.db.patch(payout._id, { problem: args.problem ?? "Waiting to confirm with Stripe.", updatedAt: Date.now() });
       if (payout.attempts < 6) await ctx.scheduler.runAfter(Math.min(3_600_000, 60_000 * 2 ** payout.attempts), internal.partners.sendPayout, { payoutId: payout._id });
     }
   },
@@ -1319,6 +1351,13 @@ export const sendPayout = internalAction({
         await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "failed", problem: payout.stop });
         return;
       }
+    }
+    // Contractors' money may wait in the same Stripe balance. A partner is only ever paid from what is Selestial's own.
+    if (payout.theirs > 0) {
+      const have = await platformAvailableCents();
+      if (have === null) return void (await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "unknown" }));
+      const fits = await ctx.runMutation(internal.partners.payoutFits, { payoutId: payout._id, have, theirs: payout.theirs, askedAt: payout.askedAt });
+      if (!fits) return void (await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "unknown", problem: "Waiting: the rest of the Stripe balance is contractors' pay. It goes when Selestial's own money covers it." }));
     }
     const answer = await createTransfer({ payoutId: payout._id, accountId: payout.stripeAccountId, cents: payout.cents, idempotencyKey: payout.idempotencyKey });
     if (answer.kind === "ok") await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "transferred", transferId: answer.data.id });

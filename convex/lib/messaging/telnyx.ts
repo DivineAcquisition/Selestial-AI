@@ -12,6 +12,8 @@
  * here whatever the number's messaging profile points at. Texts coming IN go to the profile's webhook,
  * so the company's number needs a profile whose webhook is https://<deployment>.convex.site/webhooks/telnyx.
  */
+import { v } from "convex/values";
+
 import { sendBlocked } from "../environment";
 import type { MessagingProvider, SendInput, SendResult } from "./provider";
 
@@ -142,6 +144,22 @@ export async function verifyTelnyx(input: { publicKey: string; signature: string
 
 /** A picture or file that came with an inbound text. Telnyx keeps it at `url` for a limited time only, so it is fetched and kept at once (convex/inboxMedia.ts). */
 export type InboundMedia = { url: string; contentType: string; size: number | null };
+
+/** A text as Telnyx's webhook reports it, without the event's id. Kept on its receipt until it is handled (convex/inbound.ts). */
+export const waitingText = {
+  to: v.string(),
+  from: v.string(),
+  body: v.string(),
+  receivedAt: v.number(),
+  providerMessageId: v.optional(v.string()),
+  parts: v.optional(v.number()),
+  media: v.optional(v.number()),
+  mediaItems: v.optional(v.array(v.object({ url: v.string(), contentType: v.string(), size: v.union(v.number(), v.null()) }))),
+  autoresponseType: v.optional(v.union(v.literal("stop"), v.literal("start"), v.literal("help"))),
+  messagingProfileId: v.optional(v.string()),
+};
+const waitingTextValidator = v.object(waitingText);
+export type WaitingText = typeof waitingTextValidator.type;
 
 export type TelnyxEvent =
   /**

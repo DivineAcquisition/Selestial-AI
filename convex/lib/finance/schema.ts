@@ -213,6 +213,8 @@ export const connectCollectionValidator = v.object({
   returnedBefore: v.optional(v.number()),
   /** One worker at a time: a later token makes an earlier worker's answer worthless. */
   token: v.number(), leaseUntil: v.number(), nextAt: v.number(), checkedAt: v.optional(v.number()),
+  /** Since when Stripe has said that account pays out by itself while this run's money waits in it. Staff are told. */
+  payoutsAutoAt: v.optional(v.number()),
 });
 
 export const financeTables = {
@@ -1042,7 +1044,8 @@ export const financeTables = {
     .index("by_company_clientKey", ["companyId", "clientKey"])
     .index("by_company_status", ["companyId", "status", "scheduledFor"])
     .index("by_company_approved", ["companyId", "approvedAt"])
-    .index("by_collection", ["collection.state", "collection.nextAt"]),
+    .index("by_collection", ["collection.state", "collection.nextAt"])
+    .index("by_charge", ["collection.charge"]),
 
   /**
    * Recurring autopay, one per company: where it stands and the next payday. `nextAt` is indexed, so a payday is found

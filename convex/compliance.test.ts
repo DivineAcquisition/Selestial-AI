@@ -133,6 +133,8 @@ describe("Messaging consent and the sending policy", () => {
     expect(await inbound(s, "Start")).toEqual({ kind: "ignored", replied: false });
 
     await inbound(s, "STOP");
+    await flush(s.t);
+    vi.setSystemTime(Date.now() + 1_000);
     await inbound(s, "START");
     await flush(s.t);
     const view = await s.as.query(api.consent.forRecipient, { companyId: s.companyId, recipient: lena(s) });

@@ -122,14 +122,21 @@ export function blockingSuppression(rows: Doc<"suppressions">[], category: Categ
   return rows.find((row) => row.liftedAt === undefined && (row.scope === "all" || row.scope === category)) ?? null;
 }
 
-/** Adds a suppression unless an identical one is already in force. Answers with the one in force and whether it is new. */
+/** When a stop was last asked for: one asked for again while it stands counts from the later time. */
+export const lastAsked = (row: Doc<"suppressions">): number => row.askedAt ?? row.at;
+
+/** Adds a suppression unless an identical one is already in force, which then keeps when it was asked for again. Answers with the one in force and whether it is new. */
 export async function addSuppression(
   ctx: MutationCtx,
   input: { companyId: Id<"companies">; channel: Channel; address: string; scope: SuppressionScope; reason: SuppressionReason; sourceMessage?: string; note?: string; at: number; actor: Actor },
 ): Promise<{ suppression: Doc<"suppressions">; created: boolean }> {
   const active = await activeSuppressions(ctx, input.companyId, input.channel, input.address);
   const same = active.find((row) => row.scope === input.scope && row.reason === input.reason);
-  if (same) return { suppression: same, created: false };
+  if (same) {
+    if (input.at <= lastAsked(same)) return { suppression: same, created: false };
+    await ctx.db.patch(same._id, { askedAt: input.at });
+    return { suppression: { ...same, askedAt: input.at }, created: false };
+  }
   const id = await ctx.db.insert("suppressions", {
     companyId: input.companyId,
     channel: input.channel,

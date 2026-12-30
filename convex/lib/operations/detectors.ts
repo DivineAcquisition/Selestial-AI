@@ -918,6 +918,9 @@ const contractorPay: Detector = {
   async scan(ctx) {
     const banks = (await ctx.db.query("connectBanks").withIndex("by_owed", (q) => q.gt("owedCents", 0)).take(100)).map((row) => ref("connectBanks", row._id));
     const runs = [];
+    const now = Date.now();
+    // One stopped because the account pays out by itself: nobody was charged, and nobody can be until it is put right.
+    for (const row of await ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", "failed")).order("desc").take(100)) if (row.stopped?.code === "payouts_automatic" && now - row.stopped.at < 3 * DAY) runs.push(row);
     for (const state of ["asked", "processing", "held", "paying", "returning"] as const) runs.push(...(await ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state)).take(100)));
     return [...banks, ...runs.map((row) => ref("payReleaseBatches", row._id))];
   },
@@ -930,6 +933,8 @@ const contractorPay: Detector = {
     const run = await load(ctx, "payReleaseBatches", source);
     const c = run?.collection;
     if (!run || !c) return null;
+    if ((c.payoutsAutoAt !== undefined && c.state !== "done" && c.state !== "failed") || (run.stopped?.code === "payouts_automatic" && now - run.stopped.at < 3 * DAY))
+      return { key: "contractor_pay_payouts_automatic", kind: "contractor_pay_payouts_automatic", area: "billing", companyId: run.companyId, provider: "stripe", severity: "critical", state: "needs_staff", title: "Contractors' money could leave Selestial's Stripe account by itself", impact: "Stripe says this account pays out automatically, so money waiting for contractors could go to Selestial's bank. No new pay run can charge a bank until this is fixed.", nextAction: "In Stripe, open Settings, Payouts, and set the schedule to manual. Then check that no payout has gone out since contractors' money arrived.", source: ref("payReleaseBatches", run._id), since: c.payoutsAutoAt ?? run.stopped!.at, attempts: 0 };
     if (c.state === "returning" && c.returned?.state === "failed" && !c.bounced)
       return { key: `contractor_pay_return_failed:${run._id}`, kind: "contractor_pay_return_failed", area: "billing", companyId: run.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "Money collected for contractor pay wasn't returned", impact: `${centsText(c.returned.cents)} belongs to this company and is still in Selestial's contractor pay account.`, nextAction: "Check the charge's refunds in Stripe. If none is there, return it by hand and tell the company (docs/finance/connect-pay.md).", source, since: c.returned.at, attempts: 1 };
     // Money that should have moved: no answer about the charge for an hour, about ten bank days on its way, or two days past the day contractors were due.
