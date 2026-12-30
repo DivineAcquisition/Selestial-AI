@@ -22,8 +22,8 @@ Nothing below has been done. Each step needs the Owner's yes.
 | 3 | `npx convex run aiBudget:prepare` | How many months are open and how many are held. Enter a cost for each held one, or its AI stays paused | none needed: it only counts |
 | 4 | Link the workspaces of people who already had several (Platform economics lists them) | each shares one room | staff can't undo this by a button: ask engineering |
 | 5 | Watch for a week: denials, open amounts, the daily comparison | no `ledger_mismatch`, no `overrun` | stop one model or provider |
-| 6 | First provider invoice: `aiBudget:enterInvoice` | under $1 plus 2% apart | find the missing sends first |
-| 7 | Approved offer limits (13): `aiBudget:setLimit` | trials and free offers stop at theirs | set it back; the old value is kept |
+| 6 | First provider invoice: enter it in Platform economics › Limits, invoices and shared workspaces | under $1 plus 2% apart | find the missing sends first |
+| 7 | Approved offer limits (13), in the same place | trials and free offers stop at theirs | set it back; the old value is kept |
 
 If step 2 lands late in a month, some companies will already be past $45 and their AI stops that day. The 1st to the 5th is safest.
 

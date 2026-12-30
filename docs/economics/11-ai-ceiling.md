@@ -124,5 +124,5 @@ and the ledger never held less than the stand-in provider billed. Figures are in
 ## Reading a month
 
 `settled` is what providers said. `open` is calls running now. `unresolved` is calls whose cost nobody knows, at the most they
-could have cost. Enter a provider's invoice with `aiBudget:enterInvoice`: a difference over $1 plus 2% opens an incident and
+could have cost. Enter a provider's invoice in Platform economics: a difference over $1 plus 2% opens an incident and
 changes nothing by itself.

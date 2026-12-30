@@ -294,6 +294,7 @@ export function CompanyEconomics({ month }: { month: string }) {
           </ul>
         </div>
       </Panel>
+      <Controls data={ceiling} month={month} />
       <Sheet open={open !== null} onOpenChange={(on) => (on ? null : setOpenId(null))}>
         <SheetPopup side="right" className="sm:max-w-xl">
           {open ? <CompanyDetail row={open} month={month} ceiling={ceiling} /> : null}
@@ -376,6 +377,7 @@ function CompanyDetail({ row, month, ceiling }: { row: Row; month: string; ceili
           <Skeleton className="h-40" />
         ) : more === null ? null : (
           <>
+            <Lines title="By kind of work" rows={more.work.slice(0, 12).map((one) => [`${words(one.what)}, ${one.sends} ${one.sends === 1 ? "call" : "calls"}`, `${micros(one.micros)}, ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 4 }).format(one.micros / one.sends / 1_000_000)} each`])} empty="None." />
             <Lines title="Dearest single pieces of work" rows={more.dearest.map((one) => [`${words(one.what)}, ${one.sends} ${one.sends === 1 ? "call" : "calls"}`, micros(one.micros)])} empty="None." />
             {more.repeated.length ? <Lines title="Work sent again and again" rows={more.repeated.map((one) => [words(one.what), `${one.sends} calls, ${micros(one.micros)}`])} empty="" /> : null}
             <Lines title="Didn't start" rows={more.denied.slice(0, 20).map((one) => [`${words(one.what)}: ${DENIED[one.reason] ?? words(one.reason)}`, when(one.at)])} empty="Nothing was refused." />
@@ -392,6 +394,7 @@ function CompanyDetail({ row, month, ceiling }: { row: Row; month: string; ceili
             ) : null}
           </>
         )}
+        {row.state === "held" ? <Held periodId={ceiling.owners.find((one) => one.companyId === row.id)?.periodId ?? null} /> : null}
         <p className="text-xs text-muted-foreground">{row.reconciledAt ? `Compared with the usage record ${when(row.reconciledAt)}.` : "Not compared with the usage record yet."}</p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" aria-expanded={act === "limit"} onClick={() => setAct(act === "limit" ? null : "limit")}>
@@ -415,6 +418,116 @@ function CompanyDetail({ row, month, ceiling }: { row: Row; month: string; ceili
         ) : null}
       </SheetPanel>
     </>
+  );
+}
+
+/** Earlier calls this month had no known cost, so nothing starts until someone says what to count for them. */
+function Held({ periodId }: { periodId: Id<"aiBudgetPeriods"> | null }) {
+  const settle = useMutation(api.aiBudget.settleStart);
+  const [amount, setAmount] = useState("");
+  if (!periodId) return null;
+  return (
+    <section className="rounded-xl border border-warning/50 px-3 py-2">
+      <h3 className="text-sm font-semibold text-strong">Its AI waits for you</h3>
+      <p className="text-xs text-muted-foreground">Some of its calls from before the limit began have no known cost. Enter what they cost together, from the provider&apos;s usage report.</p>
+      <Dollars label="What they cost, in dollars" value={amount} onChange={setAmount} />
+      <ReasonForm label="Where that figure is from" action="Count it and start" onSend={(evidence) => settle({ periodId, micros: Math.ceil(Number(amount || "NaN") * 1_000_000), evidence })} />
+    </section>
+  );
+}
+
+function Dollars({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="mt-2 grid gap-1 text-xs text-muted-foreground">
+      {label}
+      <TextInput inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
+}
+
+const SCOPES: [string, string][] = [["offer:trial", "Trials"], ["offer:free", "Recruiter Free"], ["offer:partner", "Founding Partners"], ["plan:recruiter", "Recruiter"], ["plan:essentials", "Launch"], ["plan:operate", "Operate"], ["plan:expand", "Expand"]];
+
+/** Limits for a whole plan or offer, providers' invoices, and people with several workspaces. Rarely needed, so closed until asked for. */
+function Controls({ data, month }: { data: Ceiling; month: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Panel
+      title="Limits, invoices and shared workspaces"
+      action={
+        <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Close" : "Open"}
+        </Button>
+      }
+    >
+      {open ? <ControlsBody data={data} month={month} /> : <p className="text-sm text-muted-foreground">Lower limits for a plan or an offer, check a provider&apos;s invoice, and link the workspaces of one business.</p>}
+    </Panel>
+  );
+}
+
+function ControlsBody({ data, month }: { data: Ceiling; month: string }) {
+  const setLimit = useMutation(api.aiBudget.setLimit);
+  const enter = useMutation(api.aiBudget.enterInvoice);
+  const share = useMutation(api.aiBudget.shareBudget);
+  const owners = useQuery(api.aiBudget.sharedOwners, {});
+  const [scope, setScope] = useState(SCOPES[0]![0]);
+  const [limit, setLimitText] = useState("");
+  const providers = Object.keys(data.byProvider).sort();
+  const [provider, setProvider] = useState("");
+  const [billed, setBilled] = useState("");
+  const named = (id: string) => SCOPES.find(([value]) => value === id)?.[1] ?? id;
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <section className="min-w-0">
+        <Lines title="Lower limits" rows={data.limits.map((row) => [named(row.scope), `${micros(row.limitMicros)} a month`])} empty={`None. Everyone has ${micros(data.operatingLimitMicros)}.`} />
+        <label className="mt-2 grid gap-1 text-xs text-muted-foreground">
+          For
+          <select className={field} value={scope} onChange={(event) => setScope(event.target.value)}>
+            {SCOPES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Dollars label={`Dollars a month, up to ${micros(data.operatingLimitMicros)}`} value={limit} onChange={setLimitText} />
+        <ReasonForm label="Who approved it" action="Save limit" onSend={(note) => setLimit({ scope, limitMicros: Math.round(Number(limit || "NaN") * 1_000_000), note })} />
+      </section>
+      <section className="min-w-0">
+        <Lines title={`Counted in ${month}`} rows={providers.map((name) => { const bill = data.invoices.filter((row) => row.provider === name).at(-1); return [words(name), bill ? `${micros(data.byProvider[name]!)}, billed ${micros(bill.micros)}` : micros(data.byProvider[name]!)]; })} empty="Nothing yet." />
+        {providers.length ? (
+          <>
+            <label className="mt-2 grid gap-1 text-xs text-muted-foreground">
+              Provider
+              <select className={field} value={provider || providers[0]} onChange={(event) => setProvider(event.target.value)}>
+                {providers.map((name) => (
+                  <option key={name} value={name}>
+                    {words(name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Dollars label="What its invoice says, in dollars" value={billed} onChange={setBilled} />
+            <ReasonForm label="Invoice number or link" action="Compare" onSend={(source) => enter({ provider: provider || providers[0]!, month, micros: Math.round(Number(billed || "NaN") * 1_000_000), source })} />
+          </>
+        ) : null}
+      </section>
+      <section className="min-w-0">
+        <h3 className="text-xs font-semibold text-strong">People with several workspaces</h3>
+        <p className="text-xs text-muted-foreground">New ones share one limit by themselves. These were made before that.</p>
+        {owners === undefined ? <Skeleton className="mt-2 h-16" /> : null}
+        {owners?.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">None.</p> : null}
+        <ul className="mt-1 divide-y divide-border/60 text-sm">
+          {owners?.flatMap(([first, ...rest]) =>
+            rest.map((row) => (
+              <li key={row.companyId} className="py-2">
+                {row.name} <span className="text-muted-foreground">{row.shares ? `shares ${first!.name}'s limit` : `after ${first!.name}, with a limit of its own`}</span>
+                {row.shares ? null : <ReasonForm label="Why they are one business" action="Share one limit" onSend={(reason) => share({ companyId: row.companyId, rootId: first!.companyId, reason })} />}
+              </li>
+            )),
+          )}
+        </ul>
+      </section>
+    </div>
   );
 }
 

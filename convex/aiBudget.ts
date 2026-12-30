@@ -502,6 +502,8 @@ export const overview = staffQuery({
       stops: await Promise.all(stops.map(async (row) => ({ stopId: row._id, scope: row.scope, reason: row.reason, bySystem: row.startedBy === "system", at: row.at, company: row.scope.startsWith("company:") ? await nameOf(ctx.db.normalizeId("companies", row.scope.slice(8)) ?? undefined) : null }))),
       incidents: await Promise.all(incidents.map(async (row) => ({ incidentId: row._id, kind: row.kind, severity: row.severity, title: row.title, detail: row.detail, next: row.next, amountMicros: row.amountMicros ?? null, count: row.count, lastAt: row.lastAt, month: row.month, companyId: row.companyId ?? null, company: await nameOf(row.companyId) }))),
       invoices,
+      byProvider: rows.reduce<Record<string, number>>((all, row) => Object.entries(row.byProvider).reduce((sum, [key, micros]) => ({ ...sum, [key]: (sum[key] ?? 0) + micros }), all), {}),
+      limits: (await ctx.db.query("aiBudgetLimits").take(500)).filter((row) => !row.scope.startsWith("company:")).map((row) => ({ scope: row.scope, limitMicros: row.limitMicros, rolling: row.rolling === true, note: row.note, at: row.at })),
       tariffs: [...TOKEN_TARIFFS.map((row) => ({ id: `${row.provider} ${row.model}`, verifiedOn: row.verifiedOn, fresh: isFresh(row.verifiedOn, now), source: row.source })), ...UNIT_TARIFFS.map((row) => ({ id: row.id.replaceAll(":", " "), verifiedOn: row.verifiedOn, fresh: isFresh(row.verifiedOn, now), source: row.source }))],
       complete: rows.length < 2_000 && denials.length < 5_000,
     };

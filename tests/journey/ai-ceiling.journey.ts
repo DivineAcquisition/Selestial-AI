@@ -173,6 +173,15 @@ describe("the monthly AI limit", () => {
     await page.getByRole("button", { name: "Start again" }).click();
     await page.getByText("AI is stopped for Tidewater Office Care").waitFor({ state: "detached" });
 
+    // A limit for everyone on a trial, kept with who approved it.
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await page.getByLabel(/^Dollars a month/).fill("12");
+    await page.getByLabel("Who approved it").fill("The Owner, December 30");
+    await page.getByRole("button", { name: "Save limit" }).click();
+    await page.getByText("$12.00 a month").waitFor();
+    await sound(page, "limits and invoices");
+    await shot(page, "staff-controls-desk");
+
     await page.getByRole("button", { name: "Customers", exact: true }).click();
     await page.getByRole("heading", { name: "How customers do" }).waitFor();
     await sound(page, "customers");
