@@ -312,11 +312,26 @@ export async function checkWorkspaces({ check, base, shots }) {
         await show("running", [...work, { kind: "text", text: long(210) }], steps);
         await page.getByText("Line 210.").waitFor({ state: "attached" });
         assert.equal(await page.locator("[data-reading]").evaluate((box) => box.scrollTop), place);
-        await page.getByRole("button", { name: "Latest" }).click();
+        // Back at the end by hand after a long stretch arrived, then up again: still the person's place, not the end's.
+        const latest = page.getByRole("button", { name: "Latest" });
+        await show("running", [...work, { kind: "text", text: long(260) }], steps);
+        await page.getByText("Line 260.").waitFor({ state: "attached" });
+        await page.locator("[data-reading]").hover();
+        await page.mouse.wheel(0, 20000);
+        await latest.waitFor({ state: "detached" });
+        await page.waitForTimeout(300);
+        await page.mouse.wheel(0, -400);
+        await latest.waitFor();
+        await page.waitForTimeout(300);
+        const again = await page.locator("[data-reading]").evaluate((box) => box.scrollTop);
+        await show("running", [...work, { kind: "text", text: long(264) }], steps);
+        await page.getByText("Line 264.").waitFor({ state: "attached" });
+        assert.equal(await page.locator("[data-reading]").evaluate((box) => box.scrollTop), again);
+        await latest.click();
         await page.getByRole("button", { name: "Latest" }).waitFor({ state: "detached" });
         assert.ok((await rest()) < 2);
 
-        await show("completed", [...work, { kind: "text", text: long(210) }], steps);
+        await show("completed", [...work, { kind: "text", text: long(264) }], steps);
         await page.getByRole("button", { name: "Copy" }).last().waitFor();
         await stops(page);
         await capture(page, "chat-done" + (still ? "-still" : ""));
