@@ -1056,13 +1056,26 @@ export function listPlatformPaidInvoices(fromMs: number, toMs: number, startingA
   });
 }
 
-export type RawBalanceTransaction = { id: string; type: string; reporting_category?: string; amount: number; fee: number; net: number; currency: string; created: number };
+export type RawBalanceTransaction = { id: string; type: string; reporting_category?: string; amount: number; fee: number; net: number; currency: string; created: number; /** What moved the money: a charge, or a refund or dispute that names its charge. */ source?: { id?: string; object?: string; charge?: string | { id?: string } | null } | string | null };
+/** The charge a balance movement belongs to, when Stripe says. */
+export function chargeOfMovement({ source }: Pick<RawBalanceTransaction, "source">): string | null {
+  if (!source || typeof source === "string") return null;
+  if (source.object === "charge") return source.id ?? null;
+  return typeof source.charge === "string" ? source.charge : (source.charge?.id ?? null);
+}
+
+/** What Selestial can spend now, in US cents. */
+export async function platformAvailableCents(): Promise<number | null> {
+  const answer = await call<{ available?: { amount: number; currency: string }[] }>("GET", "/v1/balance", {});
+  return answer.kind === "ok" ? (answer.data.available ?? []).filter((b) => b.currency === "usd").reduce((sum, b) => sum + b.amount, 0) : null;
+}
 
 /** Money movements on Selestial's own balance in [from, to): charges, refunds, dispute withdrawals and their fees. */
 export function listPlatformBalanceTransactions(fromMs: number, toMs: number, startingAfter: string | null) {
   return call<{ data: RawBalanceTransaction[]; has_more: boolean }>("GET", "/v1/balance_transactions", {
     created: { gte: Math.floor(fromMs / 1000), lt: Math.floor(toMs / 1000) },
     limit: 100,
+    expand: ["data.source"],
     ...(startingAfter ? { starting_after: startingAfter } : {}),
   });
 }

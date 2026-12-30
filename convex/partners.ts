@@ -25,7 +25,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { serverMutation, signedInAction, signedInMutation, signedInQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
-import { accountFacts, createAccountLink, createPartnerAccount, createTransfer, invoiceOfCharge, listTransfersByGroup, retrieveAccount, stripeConfig } from "./lib/finance/stripe";
+import { accountFacts, createAccountLink, createPartnerAccount, createTransfer, invoiceOfCharge, listTransfersByGroup, platformAvailableCents, retrieveAccount, stripeConfig } from "./lib/finance/stripe";
 import { billingState } from "./lib/billing/access";
 import { PARTNER_CHANNELS, DESTINATION_KEYS } from "./lib/partners/schema";
 import { balances, chooseAttribution, DAY_MS, decideCommission, nextPayoutDate, normalizeCampaign, normalizeCode, payoutCheck, reversalCents, RULES_V1, type ProgramRules } from "./lib/partners/rules";
@@ -1290,7 +1290,7 @@ export const payoutResult = internalMutation({
       await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: payout.partnerId, kind: "payout_failed", payoutId: payout._id });
     } else {
       // Lost answer: stay processing and reconcile by asking Stripe, never by sending under a new key.
-      await ctx.db.patch(payout._id, { problem: "Waiting to confirm with Stripe.", updatedAt: Date.now() });
+      await ctx.db.patch(payout._id, { problem: args.problem ?? "Waiting to confirm with Stripe.", updatedAt: Date.now() });
       if (payout.attempts < 6) await ctx.scheduler.runAfter(Math.min(3_600_000, 60_000 * 2 ** payout.attempts), internal.partners.sendPayout, { payoutId: payout._id });
     }
   },
@@ -1319,6 +1319,13 @@ export const sendPayout = internalAction({
         await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "failed", problem: payout.stop });
         return;
       }
+    }
+    // Contractors' money may wait in the same Stripe balance. A partner is only ever paid from what is Selestial's own.
+    const theirs = await ctx.runQuery(internal.connectPay.setAside, {});
+    if (theirs > 0) {
+      const have = await platformAvailableCents();
+      if (have === null) return void (await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "unknown" }));
+      if (have - theirs < payout.cents) return void (await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "unknown", problem: "Waiting: the rest of the Stripe balance is contractors' pay. It goes when Selestial's own money covers it." }));
     }
     const answer = await createTransfer({ payoutId: payout._id, accountId: payout.stripeAccountId, cents: payout.cents, idempotencyKey: payout.idempotencyKey });
     if (answer.kind === "ok") await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "transferred", transferId: answer.data.id });

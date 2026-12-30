@@ -25,7 +25,7 @@ import { achAlert, refuseImpersonation } from "./lib/finance/achRuns";
 import { stopWords } from "./lib/finance/achWords";
 import { requireFinance } from "./lib/finance/authority";
 import { bankDaysAfter } from "./lib/finance/bankDays";
-import { addFeesDue, bankRow, countMonth, expectedDates, feesOf, HOLD_BANK_DAYS, monthCovered, payeeRow, payoutMonth, sameSetup, usableBank, usablePayee, wentOut } from "./lib/finance/connectRuns";
+import { addFeesDue, bankRow, countMonth, expectedDates, feesOf, HOLD_BANK_DAYS, monthCovered, outCents, payeeRow, payoutMonth, sameSetup, setAsideCents, usableBank, usablePayee, wentBack } from "./lib/finance/connectRuns";
 import { REFUSED_CENTS, TAKEN_BACK_CENTS } from "./lib/finance/connectFees";
 import { bankIsStopped, bankWords, bounceWords, payeeCanFinish, payeeWords, PLATFORM_WORDS } from "./lib/finance/connectWords";
 import { AchError } from "./lib/finance/stripeAch";
@@ -352,10 +352,6 @@ async function paymentsOf(ctx: MutationCtx, batch: Batch): Promise<Payment[]> {
   for (const r of batch.recipients) rows.push((await ctx.db.get(r.paymentId))!);
   return rows;
 }
-/** What of this return really left for the company's bank. One Stripe refused, or never made, didn't. */
-const wentBack = (c: Collection) => (c.returnedBefore ?? 0) + (c.returned?.ref !== undefined && c.returned.state !== "failed" ? c.returned.cents : 0);
-const outCents = (rows: readonly Payment[]) => rows.filter((p) => wentOut(p) && p.provider!.state !== "returned").reduce((sum, p) => sum + p.amountCents, 0);
-
 /** What must still be true before the company's bank is charged: Selestial's setup, the approval, the bank, and everyone in the run. */
 async function startProblem(ctx: MutationCtx, batch: Batch, c: Collection): Promise<string | null> {
   const ready = stripe.connectReady(batch.companyId);
@@ -469,20 +465,20 @@ const holding = (batch: Batch | null, token: number): batch is Batch & { collect
 
 /** The last check before the bank is charged, in the transaction that writes down that it was asked. */
 export const authorizeCharge = internalMutation({
-  args: { batchId: v.id("payReleaseBatches"), token: v.number(), payees: v.array(v.object({ cleanerId: v.id("cleaners"), account: v.string(), answer: v.union(v.null(), payeeAnswer) })) },
+  args: { batchId: v.id("payReleaseBatches"), token: v.number(), payees: v.array(v.object({ cleanerId: v.id("cleaners"), account: v.string(), answer: v.union(v.null(), payeeAnswer) })), /** Whether the account keeps its balance until someone sends it on. Null: Stripe didn't say. */ manual: v.union(v.boolean(), v.null()) },
   handler: async (ctx, args): Promise<boolean> => {
     const batch = await ctx.db.get(args.batchId);
     if (!holding(batch, args.token) || batch.collection.state !== "ready" || batch.status !== "scheduled") return false;
     const c = batch.collection;
     const now = Date.now();
     for (const r of args.payees) if (r.answer) await storePayee(ctx, batch.companyId, r.cleanerId, r.account, r.answer);
-    const problem = await startProblem(ctx, batch, c);
+    const problem = (await startProblem(ctx, batch, c)) ?? (args.manual === false ? "payouts_automatic" : null);
     if (problem) {
       await stopRun(ctx, batch, problem);
       return false;
     }
-    if (args.payees.some((r) => !r.answer)) {
-      // Stripe didn't answer about somebody. Nobody is charged on a guess: it is tried again until the run's hour is up.
+    if (args.manual === null || args.payees.some((r) => !r.answer)) {
+      // Stripe didn't answer about somebody, or about its own payouts. Nobody is charged on a guess: it is tried again until the run's hour is up.
       await ctx.db.patch(batch._id, { collection: { ...c, leaseUntil: 0, nextAt: now + 2 * MINUTE } });
       await ctx.scheduler.runAfter(2 * MINUTE, internal.connectPay.step, { batchId: batch._id });
       return false;
@@ -558,8 +554,8 @@ export const step = internalAction({
       return !answer ? UNKNOWN : "made" in answer ? { kind: "charge", charge: answer.made, reversed: [] } : { kind: "not_charged", code: answer.refused === "never_made" ? "never_charged" : "charge_refused" };
     };
     if (work.do === "start") {
-      const payees = await askPayees(t.company as Id<"companies">, work.payees);
-      if (await ctx.runMutation(internal.connectPay.authorizeCharge, { batchId, token, payees })) await say(await charging(true, Date.now(), true, false));
+      const [payees, manual] = await Promise.all([askPayees(t.company as Id<"companies">, work.payees), stripe.payoutsAreManual().catch(() => null)]);
+      if (await ctx.runMutation(internal.connectPay.authorizeCharge, { batchId, token, payees, manual })) await say(await charging(true, Date.now(), true, false));
       return;
     }
     if (work.do === "collect") return say(await charging(false, work.askedAt, work.ask, work.giveUp));
@@ -580,6 +576,8 @@ export const step = internalAction({
     const charge = await stripe.readCollect(t, work.intent).catch(() => null);
     if (!charge) return say(UNKNOWN);
     if (work.do === "read") {
+      const manual = await stripe.payoutsAreManual().catch(() => null);
+      if (manual !== null) await ctx.runMutation(internal.connectPay.payoutsSeen, { batchId, manual });
       const there = work.paid.length && charge.state === "cleared" ? await stripe.findPaid(t.run, work.paid).catch(() => null) : null;
       return say({ kind: "charge", charge, reversed: work.paid.filter((p) => (there?.get(p.key)?.reversedCents ?? 0) >= p.cents).map((p) => p.paymentId) });
     }
@@ -593,6 +591,36 @@ export const step = internalAction({
     }
     const answer = await once({ find: async () => (await stripe.findPaid(t.run, [pay])).get(pay.key) ?? null, ask: () => stripe.payFrom(pay), first: !work.again, may: work.ask && charge.state === "cleared", giveUp: work.giveUp || charge.state === "bounced" });
     return say(!answer ? UNKNOWN : "made" in answer ? { kind: "paid", paymentId: pay.paymentId, ref: answer.made.ref } : { kind: "not_paid", paymentId: pay.paymentId, code: "payout_refused" });
+  },
+});
+
+/** Whether contractors' money that is waiting could leave by itself. Writes only what changed. */
+export const payoutsSeen = internalMutation({
+  args: { batchId: v.id("payReleaseBatches"), manual: v.boolean() },
+  handler: async (ctx, { batchId, manual }): Promise<void> => {
+    const c = (await ctx.db.get(batchId))?.collection;
+    // Only while money of theirs is on its way in or waiting. A finished run has nothing left to lose.
+    const waiting = c !== undefined && ["processing", "held", "paying", "returning"].includes(c.state);
+    if (c && (waiting || c.payoutsAutoAt !== undefined) && (manual || !waiting) === (c.payoutsAutoAt !== undefined)) await ctx.db.patch(batchId, { collection: { ...c, payoutsAutoAt: manual || !waiting ? undefined : Date.now() } });
+  },
+});
+
+/** How much of Selestial's own Stripe balance is contractors' money. Zero where contractor pay has an account of its own. */
+export const setAside = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const found = stripe.connectPlatform();
+    return found.ok && found.platform.shared ? setAsideCents(ctx, found.platform.mode) : 0;
+  },
+});
+
+/** Which of these charges were for contractor pay. They are no income of Selestial's, and no plan payment was disputed. */
+export const contractorCharges = internalQuery({
+  args: { charges: v.array(v.string()) },
+  handler: async (ctx, args): Promise<string[]> => {
+    const out: string[] = [];
+    for (const id of new Set(args.charges)) if (await ctx.db.query("payReleaseBatches").withIndex("by_charge", (q) => q.eq("collection.charge", id)).first()) out.push(id);
+    return out;
   },
 });
 

@@ -24,7 +24,9 @@ import { categoryOf, invoiceRow, type InvoiceCategory } from "./lib/billing/work
 import { staffMutation, staffQuery } from "./lib/builders";
 import { MONTH_RE, monthRange } from "./lib/economics/costs";
 import { userError } from "./lib/errors";
-import { getPlatformTaxSettings, listPlatformBalanceTransactions, listPlatformPaidInvoices, listPlatformTaxRegistrations } from "./lib/finance/stripe";
+import { setAsideCents } from "./lib/finance/connectRuns";
+import { connectPlatform } from "./lib/finance/stripeConnectPay";
+import { chargeOfMovement, getPlatformTaxSettings, listPlatformBalanceTransactions, listPlatformPaidInvoices, listPlatformTaxRegistrations } from "./lib/finance/stripe";
 
 const DAY = 86_400_000;
 /** Pages of 100 read from Stripe per month: past this, the month is marked partial. */
@@ -101,9 +103,12 @@ export const overview = staffQuery({
       return names.get(id)!;
     };
 
+    const pay = connectPlatform();
     return {
       connected: true as const,
       env,
+      /** Contractors' money on its way into Selestial's own Stripe balance or waiting in it: never to be withdrawn. Null where contractor pay isn't in it. */
+      contractorPayCents: pay.ok && pay.platform.shared ? await setAsideCents(ctx, pay.platform.mode) : null,
       subscriptions: {
         mrrCents,
         arrCents: mrrCents * 12,
@@ -227,7 +232,10 @@ export const read = internalAction({
         partial = true;
         break;
       }
+      // Contractor pay passes through this balance and is no income of Selestial's: its charges, returns and chargebacks are left out.
+      const theirs = new Set(await ctx.runQuery(internal.connectPay.contractorCharges, { charges: answer.data.data.flatMap((row) => chargeOfMovement(row) ?? []) }));
       for (const row of answer.data.data) {
+        if (theirs.has(chargeOfMovement(row) ?? "")) continue;
         const category = row.reporting_category ?? row.type;
         if (category === "charge" || row.type === "charge" || row.type === "payment") balance.charges += row.amount;
         else if (category === "refund" || row.type === "refund" || row.type === "payment_refund") balance.refunds += -row.amount;

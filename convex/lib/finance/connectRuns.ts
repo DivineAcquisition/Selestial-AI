@@ -247,3 +247,31 @@ export function connectTimeline(batch: Batch): { cents: number; feeCents: number
   else if (batch.undo && !c.bounced && c.intent) steps.push({ id: "returned", label: "Back to your bank", at: null, done: false, words: null });
   return { cents: c.cents, feeCents: feesOf(c), bank: `${c.bankName} ending ${c.last4}`, payFrom: c.payFrom ?? null, about: aboutWhen(c.askedAt ?? batch.scheduledFor), steps };
 }
+
+// ── What of the balance is contractors' ──────────────────────────────────────────────────────────
+
+/** What of a run really went back to the company's bank. A return Stripe refused, or never made, didn't. */
+export const wentBack = (c: NonNullable<Batch["collection"]>) => (c.returnedBefore ?? 0) + (c.returned?.ref !== undefined && c.returned.state !== "failed" ? c.returned.cents : 0);
+export const outCents = (rows: readonly Payment[]) => rows.filter((p) => wentOut(p) && p.provider!.state !== "returned").reduce((sum, p) => sum + p.amountCents, 0);
+
+/**
+ * Money companies were charged for contractor pay that is on its way into the Stripe balance or waiting in it: to be paid, or
+ * to go back. It isn't Selestial's, so nobody may withdraw it or pay anything else with it. It counts from the moment the bank
+ * is asked, because Stripe may have the money hours before Selestial hears, and only what Stripe confirmed has left is taken
+ * off: this may say too much is contractors', never too little. The fees, once cleared, are Selestial's.
+ */
+export async function setAsideCents(ctx: Ctx, mode: Mode): Promise<number> {
+  let cents = 0;
+  for (const state of ["asked", "processing", "held", "paying", "returning"] as const)
+    for await (const batch of ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state))) {
+      const c = batch.collection!;
+      if (c.mode !== mode || c.bounced) continue;
+      let out = wentBack(c);
+      for (const r of batch.recipients) {
+        const sent = (await ctx.db.get(r.paymentId))?.provider;
+        if (sent?.ref !== undefined && sent.state !== "returned") out += r.amountCents;
+      }
+      cents += Math.max(0, c.cents - feesOf(c) - out);
+    }
+  return cents;
+}
