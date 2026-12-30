@@ -22,7 +22,7 @@ import { finish } from "./agents/runtime/finish";
 import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
 import { pendingLabels, stepWords, type StepWords } from "./agents/runtime/stepWords";
-import type { Display } from "./agents/runtime/tool";
+import { wholeOf, type Display } from "./agents/runtime/tool";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { checkedContext } from "./lib/chat/context";
 import { AGENT_PROFILES } from "./lib/departments";
@@ -157,7 +157,7 @@ type Step = {
   output: string | null;
   display: (Exclude<Display, { kind: "images" }> | { kind: "images"; title?: string; urls: string[] })[];
   /** `carriedOut` is what came of an approved proposal: null while it is still to happen, which is not the same as done. */
-  approval: { id: Id<"approvals">; status: string; summary: string; carriedOut: { ok: boolean; detail: string } | null } | null;
+  approval: { id: Id<"approvals">; status: string; summary: string; /** Everything it approves, when that is more than the summary (an email in full). */ whole: string | null; carriedOut: { ok: boolean; detail: string } | null } | null;
   at: number;
   /** A tool step in plain words (stepWords.ts); null for a model turn or a note. */
   words: StepWords | null;
@@ -202,7 +202,7 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
     let approval: Step["approval"] = null;
     if (step.approvalId) {
       const row = await ctx.db.get(step.approvalId);
-      if (row) approval = { id: row._id, status: row.status, summary: row.summary, carriedOut: row.carriedOut ? { ok: row.carriedOut.ok, detail: row.carriedOut.detail } : null };
+      if (row) approval = { id: row._id, status: row.status, summary: row.summary, whole: wholeOf(row.authorizes), carriedOut: row.carriedOut ? { ok: row.carriedOut.ok, detail: row.carriedOut.detail } : null };
     }
     steps.push({
       id: step._id,

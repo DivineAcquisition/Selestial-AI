@@ -1030,6 +1030,7 @@ import type * as lib_prospector_replies from "../lib/prospector/replies.js";
 import type * as lib_prospector_research from "../lib/prospector/research.js";
 import type * as lib_prospector_runs from "../lib/prospector/runs.js";
 import type * as lib_prospector_schedule from "../lib/prospector/schedule.js";
+import type * as lib_prospector_service from "../lib/prospector/service.js";
 import type * as lib_prospector_settings from "../lib/prospector/settings.js";
 import type * as lib_prospector_spec from "../lib/prospector/spec.js";
 import type * as lib_prospector_strategy from "../lib/prospector/strategy.js";
@@ -2643,6 +2644,7 @@ declare const fullApi: ApiFromModules<{
   "lib/prospector/research": typeof lib_prospector_research;
   "lib/prospector/runs": typeof lib_prospector_runs;
   "lib/prospector/schedule": typeof lib_prospector_schedule;
+  "lib/prospector/service": typeof lib_prospector_service;
   "lib/prospector/settings": typeof lib_prospector_settings;
   "lib/prospector/spec": typeof lib_prospector_spec;
   "lib/prospector/strategy": typeof lib_prospector_strategy;

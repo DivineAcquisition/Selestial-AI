@@ -53,7 +53,7 @@ export async function requestApproval(
     action: def.key,
     summary: text(input.summary, "The summary", 1000),
     reason: text(input.reason, "The reason", 2000),
-    authorizes: optionalText(input.authorizes, "What this authorizes", 2000),
+    authorizes: optionalText(input.authorizes, "What this authorizes", 6100),
     ifWaiting: optionalText(input.ifWaiting, "What happens while waiting", 2000),
     proposal: input.proposal,
     about: input.about,

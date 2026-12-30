@@ -159,6 +159,8 @@ export const PUBLISH_SERVICE = defineAction({
       ...changes.slice(0, 8),
       ...prices.slice(0, 8),
       `Price: ${priceSummary(draft.spec)}`,
+      // A first version is read whole: nothing about it has been seen by customers or crews yet.
+      ...(live ? [] : [...(draft.spec.summary ? [`Customers read: ${draft.spec.summary}`] : []), `Includes: ${draft.spec.included.map((item) => item.label).join("; ") || "nothing listed yet"}.`, ...(draft.spec.excluded.length ? [`Not included: ${draft.spec.excluded.join("; ")}.`] : [])]),
       ...impact,
       `Reason: ${reason}`,
       ...(tell ? [`Customers should be told: ${String(input.customerNote ?? "").trim() || "(no note)"}. Selestial doesn't message them for this.`] : []),

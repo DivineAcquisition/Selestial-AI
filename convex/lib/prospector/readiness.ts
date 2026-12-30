@@ -32,7 +32,7 @@ import { spendOf } from "./credits";
 import { mailboxView, offeredMailboxOf, otherInboxWords } from "./mailbox";
 import { providerViews, sourcesFor } from "./providers/index";
 import { replyAddressFor } from "./replies";
-import { COMMERCIAL_CATEGORIES } from "./settings";
+import { NO_SERVICE, servicesToOffer } from "./settings";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -120,16 +120,12 @@ export async function readinessOf(
 
   // ── Drafting ──
   const identity = Boolean(settings?.senderName?.trim() && (settings?.postalAddress?.trim().length ?? 0) >= 10);
-  let commercial = 0;
-  for (const id of settings?.serviceIds ?? []) {
-    const row = await ctx.db.get(id);
-    if (row && row.companyId === company._id && row.status === "active" && (COMMERCIAL_CATEGORIES as readonly string[]).includes(row.category)) commercial += 1;
-  }
+  const commercial = settings ? (await servicesToOffer(ctx, company._id, settings)).length : 0;
   const aiPrice = card ? priceOf(card, "prospector_message_draft", 1) : null;
   const aiNote = aiPrice === null ? "Emails are written by Prospector's rules from approved material. AI writing switches on once Selestial approves its price." : "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.";
   if (!settings) add("drafting", "needs_setup", "Start a campaign to choose what Prospector may offer.", "manager", { label: "Start outreach", href: "/app/agents/prospector" });
   else if (!identity) add("drafting", "needs_setup", "Add your business name and a postal address. Every prospecting email must carry them.", "owner", { label: "Add them", href: withReturn("/app/agents/prospector/strategy", input.back) });
-  else if (!commercial) add("drafting", "needs_setup", "Choose at least one published commercial service Prospector may offer. Nothing else is ever offered.", "manager", { label: "Choose services", href: withReturn("/app/agents/prospector/strategy", input.back) });
+  else if (!commercial) add("drafting", "needs_setup", NO_SERVICE, "owner", { label: "Open Services", href: withReturn("/app/services", input.back) });
   else add("drafting", "ready", `Emails offer your ${commercial} published commercial service${commercial === 1 ? "" : "s"} and use one researched fact when there is one.`, "nobody", null, aiNote);
 
   // ── Sending ──

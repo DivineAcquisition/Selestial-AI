@@ -130,6 +130,8 @@ export type ChatTool = {
   confirm?: boolean;
   /** For a `confirm` tool: what approving will do, bound to the state it was shown for. */
   preview?: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<Outcome>;
+  /** The approval is of the whole preview (an email as it will go): an agent's approval card never cuts it short. */
+  wholePreview?: true;
   run: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<Outcome>;
 };
 
