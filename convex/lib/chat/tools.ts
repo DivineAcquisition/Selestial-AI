@@ -25,7 +25,6 @@ import { runTool as dispatchTool, type ToolInput as DispatchInput, type ToolName
 import { currentCoverAction } from "../dispatch/workflow";
 import { jobAssignments } from "../dispatch/facts";
 import { money } from "../dispatch/pay";
-import { userError } from "../errors";
 import type { Actor } from "../events";
 import { runTool as recruiterTool, type ToolInput as RecruiterInput, type ToolName as RecruiterToolName } from "../recruiter/tools";
 import { isManager, type Role } from "../roles";
@@ -35,7 +34,7 @@ import { assistantAuthor, chatRecord } from "./origin";
 export { assistantAuthor, chatRecord };
 export { describeRecord, type RecordTable } from "./describe";
 import { liveTaskByKey, openTask } from "../taskState";
-import { addLocalDays, atLocalMinute, clock } from "../time";
+import { addLocalDays, clock } from "../time";
 import { createArtifact, readableArtifact, reviseArtifact, setArtifactState, STATE_WORDS, unresolvedFields, versionOf } from "./artifacts";
 import { CalcError, evaluate } from "./calc";
 import { check, jsonSchema, stableHash, type Field } from "./fields";
@@ -65,9 +64,13 @@ import { PLAN_TOOLS } from "./planTools";
 import { OPERATIONS_TOOLS } from "./operationsTools";
 import { APPLICANT_BRIEF_TOOLS } from "./applicantBriefTools";
 import { AGENT_TEAM_TOOLS } from "./agentTeamTools";
+import { CONTROL_TOOLS } from "./controlTools";
+import { MONEY_TOOLS } from "./moneyTools";
+import { RECORD_TOOLS } from "./recordTools";
+import { VISIT_TOOLS } from "./visitTools";
 import { LAUNCH_TOOLS } from "./launchTools";
 import { OBJECTIVE_TOOLS } from "./objectiveTools";
-import { localDay } from "./localDay";
+import { localDay, localInstant } from "./localDay";
 import { ARTIFACT_KINDS, ARTIFACT_STATES, type ArtifactKind, type ArtifactState, type Link, type RecordRef } from "./schema";
 import type { Work } from "./work";
 import { featureOn, ownedAsset, queueGeneration, settingFor, capabilityFor, checkedParams } from "../ai/media";
@@ -146,19 +149,6 @@ const DAY = 24 * 60 * 60 * 1000;
 // ── Small helpers ────────────────────────────────────────────────────────────────────────────────
 
 export { localDay };
-
-/** "2027-03-02" or "2027-03-02T15:30" on the company's clock. */
-function localInstant(value: string, timezone: string): number {
-  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(value.trim());
-  if (!match) throw userError(`"${value}" is not a date (YYYY-MM-DD, optionally THH:MM).`);
-  const day = localDay(match[1], timezone);
-  if (!match[2]) return atLocalMinute(day, 17 * 60, timezone);
-  const [hour, minute] = [Number(match[2]), Number(match[3])];
-  // A time that does not exist ("25:30") is refused, and the time is read on the company's clock even on the day
-  // the clocks change, not added to midnight as a plain number of hours (platform review P3-055).
-  if (hour > 23 || minute > 59) throw userError(`"${value}" is not a time of day (HH:MM, 00:00 to 23:59).`);
-  return atLocalMinute(day, hour * 60 + minute, timezone);
-}
 
 function idOf<T extends "customers" | "cleaners" | "jobs" | "tasks" | "applications" | "hiringNeeds" | "properties">(ctx: ToolCtx, table: T, value: unknown): Id<T> | null {
   return typeof value === "string" ? ctx.db.normalizeId(table, value) : null;
@@ -414,11 +404,9 @@ const TOOLS: ChatTool[] = [
       const match = (value: string | undefined) => (value ?? "").toLowerCase().includes(query);
       let found: Record<string, unknown>[] = [];
       if (args.kind === "customers") {
-        const rows = await ctx.db
-          .query("customers")
-          .withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", "active"))
-          .take(1000);
-        found = rows.filter((row) => match(row.name)).map((row) => ({ id: row._id, table: "customers", name: row.name, kind: row.kind }));
+        const rows = [];
+        for (const status of ["active", "archived"] as const) rows.push(...(await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(1000)));
+        found = rows.filter((row) => match(row.name)).map((row) => ({ id: row._id, table: "customers", name: row.name, kind: row.kind, ...(row.status === "archived" ? { archived: true } : {}) }));
       } else if (args.kind === "cleaners") {
         const rows = [];
         for (const status of ["ready", "onboarding", "paused"] as const) rows.push(...(await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(500)));
@@ -510,8 +498,8 @@ const TOOLS: ChatTool[] = [
       const crew = await accepted(ctx, job);
       const action = await currentCoverAction(ctx, job, crew.assignments);
       const authority = await authorityFor(ctx, ctx.company._id, action);
-      if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Dispatch", authority.by)} ${authority.by === "run" ? "Ask Dispatch in its own chat, or offer" : "You can offer"} the visit yourself on the Dispatch Board.`);
-      if (authority.kind !== "level" || authority.level === "off") return refused(`Dispatch is not allowed to do this right now (${authority.kind === "paused" ? "Dispatch is paused" : "the permission is off"}).`);
+      if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Dispatch", authority.by)} ${authority.by === "run" ? "Offer" : "You can still offer"} it yourself with change_visit_crew.`);
+      if (authority.kind !== "level" || authority.level === "off") return refused(authority.kind === "paused" ? "Dispatch is paused. The Owner can turn it back on with resume_agent, or offer the visit yourself with change_visit_crew." : `The permission is off (${action}). The Owner can change it with set_agent_permission, or offer the visit yourself with change_visit_crew.`);
       const effect = authority.level === "propose" ? "Dispatch puts an approval in the Approvals queue. Nothing is sent to the cleaner until an Owner or Manager approves it there." : `Dispatch texts the offer to ${cleaner.name} now, because its permission for this is ${authority.level.replace(/_/g, " ")}.`;
       return {
         status: "needs_approval",
@@ -573,7 +561,7 @@ const TOOLS: ChatTool[] = [
       if (prepared.outcome === "refused") return refused(String(prepared.result.why));
       const authority = await authorityFor(ctx, ctx.company._id, "recruiter.send_invitation");
       if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Recruiter", authority.by)} ${authority.by === "run" ? "Ask Recruiter in its own chat, or send" : "You can send"} the link yourself from the applicant's page.`);
-      if (authority.kind !== "level" || authority.level === "off") return refused("Recruiter is not allowed to invite applicants right now.");
+      if (authority.kind !== "level" || authority.level === "off") return refused(authority.kind === "paused" ? "Recruiter is paused. The Owner can turn it back on with resume_agent." : "The permission is off (recruiter.send_invitation). The Owner can change it with set_agent_permission.");
       const blocked = prepared.result.blockedBy as string | null;
       return {
         status: "needs_approval",
@@ -937,7 +925,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...SCREENING_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...SCREENING_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS, ...RECORD_TOOLS, ...VISIT_TOOLS, ...MONEY_TOOLS, ...CONTROL_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 

@@ -215,12 +215,15 @@ describe("Company Chat", () => {
     expect(await t.run((ctx) => ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")))).toEqual([]);
   });
 
-  it("gives advice on an unbuilt specialist's topic, and says plainly which of its actions cannot run", async () => {
+  it("gives advice on a specialist's topic, and says plainly which action cannot run", async () => {
     const { t, as, companyId } = await setup();
     mockChat.script = [{ text: "Here is a spring promotion plan…" }, { toolCalls: [{ name: "launch_campaign", input: { name: "Spring" } }] }, { text: "Launching isn't available yet." }];
     const conversationId = await ask(t, as, companyId, "Plan a spring promotion.");
     expect(replyText(await thread(as, companyId, conversationId))).toContain("spring promotion plan");
-    expect(mockChat.seen[0].system).toMatch(/Not built yet as working agents: Marketing/);
+    // Every agent works now, so none is said not to; a refusal is something to clear, not the end.
+    expect(mockChat.seen[0].system).toMatch(/Built and working: .*Marketing/);
+    expect(mockChat.seen[0].system).not.toMatch(/Not built yet/);
+    expect(mockChat.seen[0].system).toMatch(/A refusal is usually something missing/);
     await ask(t, as, companyId, "Launch it.", { conversationId });
     expect(steps(await thread(as, companyId, conversationId)).at(-1)).toMatchObject({ tool: "launch_campaign", status: "unavailable" });
   });

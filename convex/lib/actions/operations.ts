@@ -174,7 +174,7 @@ export const SET_EMAIL_IDENTITY = defineAction({
   },
   preview: async (ctx, input) => {
     const settings = await emailSettingsOf(ctx, ctx.company._id);
-    if (!settings) return { ok: false, why: "Business email isn't turned on yet. The Owner turns it on in Settings › Messaging first." };
+    if (!settings) return { ok: false, why: "Business email isn't turned on yet. The Owner can turn it on here with turn_on_business_email." };
     const next = check(() => emailIdentityPatch(settings, identityArgs(input)));
     if (!next.ok) return next;
     const labels = next.value.patch.labels ?? settings.labels ?? {};

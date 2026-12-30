@@ -32,8 +32,8 @@ async function paced(ctx: ToolCtx, what: string): Promise<boolean> {
 
 async function agentMay(ctx: ToolCtx, action: string, agentName: string): Promise<Outcome | null> {
   const authority = await authorityFor(ctx, ctx.company._id, action);
-  if (authority.kind === "paused") return refused(`${agentName} is paused, so it cannot do this now.`);
-  if (authority.kind !== "level" || authority.level === "off") return refused(`${agentName} is not allowed to do this (the permission is off in Agent permissions).`);
+  if (authority.kind === "paused") return refused(`${agentName} is paused, so it cannot do this now. The Owner can turn it back on with resume_agent.`);
+  if (authority.kind !== "level" || authority.level === "off") return refused(`${agentName} is not allowed to do this: the permission is off (${action}). The Owner can change it with set_agent_permission.`);
   return null;
 }
 

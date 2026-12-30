@@ -211,7 +211,7 @@ export const DISPATCH_TOOLS: AgentTool[] = [
       const job = await ctx.db.get(assignment.jobId);
       if (!job) return { ok: false, why: "The visit no longer exists." };
       const lost = assignment.status === "cancelled" && (assignment.endCause === "dropped" || assignment.endCause === "no_show" || assignment.endCause === "released") && assignment.respondedAt !== undefined;
-      if (!lost) return { ok: false, why: "This cleaner is still on the visit, or never accepted it. Taking a confirmed cleaner off a visit is a person's decision: use propose_reassignment." };
+      if (!lost) return { ok: false, why: "This cleaner is still on the visit, or never accepted it. If the cleaner told the person asking that they can't come, record it with use_app_action change_visit_crew (cannot_come), which starts cover itself. Replacing them for any other reason is a person's decision: use propose_reassignment." };
       const requestId = await openCoverageRequest(ctx, { job, from: assignment, cause: assignment.endCause === "no_show" ? "no_show" : assignment.endCause === "released" ? "released" : "drop", detail: input.detail as string | undefined, actor: DISPATCH });
       return { ok: true, summary: "Coverage request opened.", result: { coverageRequestId: requestId } };
     },

@@ -237,9 +237,37 @@ export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): R
   } as any) as RegisteredQuery<"public", CompanyArgs<V>, R>;
 }
 
+/** Everything a member's write passes before its handler, the same whether they pressed it on a screen or asked for it in chat. */
+async function runAsMember<V extends AnyValidators, R>(def: MutationDef<V, R>, ctx: MutationCtx, access: Omit<MemberAccess, "role" | "support">, rest: Record<string, unknown>, viewBranchId?: Id<"branches">): Promise<R> {
+  const { companyId } = access;
+  // No write runs for a company being deleted, not even one allowed while locked.
+  refuseWhileClosing(access.company, false);
+  refuseWhileLocked(access.company, def.whileLocked);
+  refuseOutsidePlan(access.company, def.fullPlan);
+  refuseSupervisor(roleOf(access.member.role), def.supervisor);
+  refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
+  const reach = reachOf(ctx.db, access.member);
+  if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
+  await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
+  await reach?.checkArgs(rest);
+  return def.handler({ ...ctx, ...(reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {}), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+}
+
+/** A member's write as chat runs it, kept on the registered function by `companyMutation`. */
+export type AsMember = (ctx: MutationCtx, access: { member: Doc<"members">; company: Doc<"companies"> }, args: Record<string, unknown>) => Promise<unknown>;
+
+/**
+ * The screen's own write, for a member chat already knows (convex/chatScreens.ts): the same refusals and the same
+ * handler. There is no sign-in to read there, so `identity` names the member and nothing that needs a fresh sign-in
+ * may be opened this way.
+ */
+export function asMemberOf(registered: unknown): AsMember | null {
+  return (registered as { asMember?: AsMember }).asMember ?? null;
+}
+
 /** A write inside a company. Any active member: Office works the queue, so day-to-day records are theirs too. */
 export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, R>): RegisteredMutation<"public", CompanyArgs<V>, R> {
-  return mutation({
+  const registered = mutation({
     args: { companyId: v.id("companies"), ...SUPPORT_ARG, ...VIEW_ARG, ...def.args },
     handler: async (ctx: MutationCtx, args: { companyId: Id<"companies">; supportSessionId?: Id<"supportSessions">; viewBranchId?: Id<"branches"> }) => {
       const { companyId, supportSessionId, viewBranchId, ...rest } = args;
@@ -257,20 +285,11 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
         await recordSupportChange(ctx, support, def.support, rest);
         return result;
       }
-      const access = await requireMember(ctx, companyId);
-      // No write runs for a company being deleted, not even one allowed while locked.
-      refuseWhileClosing(access.company, false);
-      refuseWhileLocked(access.company, def.whileLocked);
-      refuseOutsidePlan(access.company, def.fullPlan);
-      refuseSupervisor(roleOf(access.member.role), def.supervisor);
-      refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
-      const reach = reachOf(ctx.db, access.member);
-      if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
-      await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
-      await reach?.checkArgs(rest);
-      return def.handler({ ...ctx, ...(reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {}), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+      return runAsMember(def, ctx, await requireMember(ctx, companyId), rest, viewBranchId);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
+  const asMember: AsMember = (ctx, { member, company }, args) => runAsMember(def, ctx, { identity: { subject: `chat:${member._id}`, issuer: "chat", tokenIdentifier: `chat|${member._id}`, email: member.email, name: member.name } as UserIdentity, member, company, companyId: company._id }, args);
+  return Object.assign(registered, { asMember });
 }
 
 /**

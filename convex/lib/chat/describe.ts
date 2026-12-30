@@ -59,7 +59,7 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
       const contacts = await ctx.db.query("clientContacts").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20);
       const plans = await ctx.db.query("servicePlans").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20);
       const planRows = [];
-      for (const plan of plans.filter((p) => p.state !== "ended")) planRows.push({ service: (await ctx.db.get(plan.serviceId))?.name ?? "A service", kind: plan.kind, state: plan.state, cadence: plan.cadence, price: plan.priceCents === null ? "set per visit" : money(plan.priceCents), bookedThrough: plan.bookedThrough ?? null });
+      for (const plan of plans.filter((p) => p.state !== "ended")) planRows.push({ planId: plan._id, service: (await ctx.db.get(plan.serviceId))?.name ?? "A service", kind: plan.kind, state: plan.state, cadence: plan.cadence, price: plan.priceCents === null ? "set per visit" : money(plan.priceCents), bookedThrough: plan.bookedThrough ?? null });
       const deals = (await ctx.db.query("salesOpportunities").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20)).filter((d) => d.stage !== "won" && d.stage !== "lost");
       const salesPlans = (await ctx.db.query("recurringPlans").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20)).filter((p) => p.status !== "ended");
       const openTasks = await visibleTasks(ctx, (await ctx.db.query("tasks").withIndex("by_company_about", (q) => q.eq("companyId", ctx.company._id).eq("about.id", customer._id)).take(30)).filter((t) => t.status !== "done" && t.status !== "cancelled"));
@@ -77,11 +77,11 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
           phone: customer.phone ?? null,
           communication: customer.communication ?? null,
           preferences: customer.preferences ?? null,
-          contacts: contacts.filter((c) => c.status === "active").map((c) => ({ name: c.name, title: c.title ?? null, roles: c.roles, email: c.email ?? null, phone: c.phone ?? null })),
+          contacts: contacts.filter((c) => c.status === "active").map((c) => ({ contactId: c._id, name: c.name, title: c.title ?? null, roles: c.roles, email: c.email ?? null, phone: c.phone ?? null })),
           properties: properties.map((p) => ({ propertyId: p._id, label: p.label ?? null, kind: p.kind, city: p.address.city, postalCode: p.address.postalCode, status: p.status })),
           plans: planRows,
           salesPlans: salesPlans.map((p) => ({ planId: p._id, status: p.status, startDate: p.startDate, endDate: p.endDate ?? null, billing: p.billing, managedIn: "Sales" })),
-          openDeals: deals.map((d) => ({ title: d.title, stage: d.stage, milestone: d.milestone ?? null, nextAction: d.nextAction ?? null, nextActionAt: d.nextActionAt ? when(d.nextActionAt, tz) : null })),
+          openDeals: deals.map((d) => ({ opportunityId: d._id, title: d.title, stage: d.stage, milestone: d.milestone ?? null, nextAction: d.nextAction ?? null, nextActionAt: d.nextActionAt ? when(d.nextActionAt, tz) : null })),
           openTasks: openTasks.map((t) => ({ taskId: t._id, title: t.title, status: t.status, nextAction: t.nextAction ?? null })),
           recentVisits: jobs.map((job) => ({ jobId: job._id, when: when(job.startsAt, tz), service: job.serviceType, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents) })),
           conversation: customer.conversationHeld ? "A person has taken over this client's conversation: do not draft agent follow-ups." : null,
@@ -96,13 +96,14 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
       // Access instructions (codes, keys, alarms) and office notes never go into Chat, for any role.
       return {
         label: `property ${property.label ?? property.address.line1}`,
-        data: { propertyId: property._id, customer: await nameOf(ctx, property.customerId), address: property.address, kind: property.kind, details: property.details ?? null, parking: property.parking ?? null, crewNotes: property.crewNotes ?? null, clientNotes: property.clientNotes ?? null, accessDetails: property.accessInstructions ? "On file. Kept on the property page for Owners and Managers; never shared in Chat." : "None on file." },
+        data: { propertyId: property._id, customerId: property.customerId, customer: await nameOf(ctx, property.customerId), address: property.address, kind: property.kind, details: property.details ?? null, parking: property.parking ?? null, crewNotes: property.crewNotes ?? null, clientNotes: property.clientNotes ?? null, accessDetails: property.accessInstructions ? "On file. Kept on the property page for Owners and Managers; never shared in Chat." : "None on file." },
         link: { href: `/app/clients/${property.customerId}/properties/${property._id}`, label: "Open the property" },
       };
     }
     case "cleaners": {
       const cleaner = row as Doc<"cleaners">;
       const windows = await ctx.db.query("availabilityWindows").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.company._id).eq("cleanerId", cleaner._id)).take(30);
+      const away = await ctx.db.query("timeOff").withIndex("by_company_cleaner_end", (q) => q.eq("companyId", ctx.company._id).eq("cleanerId", cleaner._id).gt("endsAt", Date.now())).take(20);
       return {
         label: `cleaner ${cleaner.name}`,
         data: {
@@ -113,6 +114,7 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
           skills: cleaner.skills,
           serviceAreas: cleaner.serviceAreas,
           availability: windows.map((w) => ({ weekday: w.weekday, from: w.startMinute, to: w.endMinute })),
+          timeAway: away.map((row) => ({ timeOffId: row._id, from: when(row.startsAt, tz), until: when(row.endsAt, tz) })),
           // Pay is the Owner's to see.
           pay: isOwner(ctx.role) ? (cleaner.pay ?? null) : "Shown to the Owner only.",
         },
@@ -122,11 +124,11 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
     case "jobs": {
       const job = row as Doc<"jobs">;
       const assignments = await jobAssignments(ctx, job);
-      const crew = await Promise.all(assignments.map(async (a) => ({ cleaner: await nameOf(ctx, a.cleanerId), status: a.status })));
+      const crew = await Promise.all(assignments.map(async (a) => ({ assignmentId: a._id, cleanerId: a.cleanerId, cleaner: await nameOf(ctx, a.cleanerId), status: a.status })));
       const task = await liveTaskByKey(ctx, ctx.company._id, coverKey(job._id));
       return {
         label: `the visit on ${when(job.startsAt, tz)}`,
-        data: { jobId: job._id, when: when(job.startsAt, tz), ends: clock(job.endsAt, tz), customer: await nameOf(ctx, job.customerId), service: job.serviceType, scope: job.scope, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents), requiredCrew: job.requiredCrew ?? 1, crew, coverageTask: task ? { status: task.status, nextAction: task.nextAction ?? null } : null },
+        data: { jobId: job._id, customerId: job.customerId, propertyId: job.propertyId, when: when(job.startsAt, tz), ends: clock(job.endsAt, tz), customer: await nameOf(ctx, job.customerId), service: job.serviceType, scope: job.scope, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents), requiredCrew: job.requiredCrew ?? 1, crew, coverageTask: task ? { status: task.status, nextAction: task.nextAction ?? null } : null },
         record: { kind: "job", id: job._id },
       };
     }
