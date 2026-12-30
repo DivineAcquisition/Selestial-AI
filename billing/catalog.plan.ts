@@ -41,8 +41,8 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, AUTUMN_FEA
  *   Made in live Autumn the same day (docs/billing/09-catalog-process.md).
  * 2026-12-30.1: the Owner's decision of December 30, 2026: "recruiter" $69 (was $49). Its 500 credits and the $39
  *   introductory month don't change. The early-user price of Operate is $249 for new companies, as a new plan,
- *   "operate_early_249"; "operate_early" stays at $199 for the companies already on it. **Planned only** until plans.update sets it in live Autumn, which decides what a
- *   customer pays (docs/billing/09-catalog-process.md, "Next run").
+ *   "operate_early_249"; "operate_early" stays at $199 for the companies already on it. Both made in live Autumn the
+ *   same day (docs/billing/09-catalog-process.md).
  */
 export const CATALOG_VERSION = "2026-12-30.1";
 

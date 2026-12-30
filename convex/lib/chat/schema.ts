@@ -191,7 +191,7 @@ export const chatTables = {
     error: v.optional(v.string()),
     /** The run this one retries. Tool calls it already carried out are not carried out again. */
     retryOf: v.optional(v.id("chatRuns")),
-    /** The run this one goes on from, once its approvals were decided or it reached its limit (start.ts). Not charged again. */
+    /** The run this one goes on from, once its approvals were decided or it reached its limit (start.ts). An answer of its own, with its own credits. */
     continues: v.optional(v.id("chatRuns")),
     /** How many runs in a row went on only because the one before reached its limit. */
     carried: v.optional(v.number()),

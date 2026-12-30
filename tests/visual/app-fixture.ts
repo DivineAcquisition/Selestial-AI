@@ -622,6 +622,19 @@ export const answers: Record<string, unknown> = {
   "sales:drafts": [],
   "proposals:list": proposals,
   "applications:list": applicantRows,
+  "recruiter:staffingRequests": [
+    { taskId: "task_urgent", kind: "urgent_hire", title: "Urgent hire: nobody can cover Tuesday’s deep clean", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, about: null },
+    { taskId: "task_gap", kind: "staffing_gap", title: "Staffing gap: Friday mornings", what: "Three weekly visits have one cleaner between them.", dueAt: NOW - 2 * HOUR, about: null },
+  ],
+  "recruiter:urgentRequest": {
+    title: "Urgent hire: nobody can cover Tuesday’s deep clean", kind: "urgent_hire", status: "needs_decision", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, postalCode: "78701",
+    outreach: { a3: "pending", a5: "approved" },
+    candidates: [
+      { applicationId: "a5", name: "Ava Chen", role: "House Cleaner", stage: "offer_sent", coversArea: true, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"offer sent\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a3", name: "Lee Wong", role: "House Cleaner", stage: "interview", coversArea: false, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"interview\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a4", name: "Sam Ortiz with a much longer name than usual", role: "House Cleaner", stage: "invited", coversArea: null, qualificationGaps: ["Has not submitted the application."], readinessGaps: ["Not hired: the application is at \"invited\". A person's decision, an approved offer and its acceptance come first."] },
+    ],
+  },
   // Dana, who is waiting on the owner: what Recruiter's panel at the top of Applicants reads about them.
   "applications:get": { ...applicantRows[0], conversation: [], attachments: [], interviews: [], offers: [], decisions: [], form: null, handoff: null, remindersSent: 0, contactEvidence: "Applied on the company's form", screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
   "notifications:mine": myNotifications,

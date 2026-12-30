@@ -72,6 +72,7 @@ const SCREENS = [
   ["google-calendars", "/app/settings/integrations", "integrations", "tool=calendar"],
   ["finance", "/app/finance", "finance"],
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
+  ["recruiter-staffing", "/app/agents/recruiter/staffing", "recruiter-staffing"],
   ["settings-overview", "/app/settings", "settings-overview"],
   ["settings-overview-needs", "/app/settings", "settings-overview", "shows=needs"],
   ["settings-overview-done", "/app/settings", "settings-overview", "shows=done"],

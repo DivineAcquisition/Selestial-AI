@@ -7,8 +7,9 @@
  *   Long work   a run that reached its limit is followed by the next one, at most MAX_CARRIED times in a row.
  *   Meanwhile   a message sent while an answer is being written is kept, and answered as soon as that one ends.
  *
- * Going on is part of the answer already paid for: no more credits are held for it. It only ever starts from a person's
- * press or within MAX_CARRIED, so it can't run on by itself. Everything a tool checks is checked again.
+ * Every answer uses the company's credits, one that goes on too (the Owner's decision of December 30, 2026), and is charged
+ * only once it is given. Going on only ever starts from a person's press or within MAX_CARRIED, so it can't run on by itself.
+ * Without the credits for it nothing more is done, and the chat says so. Everything a tool checks is checked again.
  */
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -31,29 +32,26 @@ export async function startAnswer(
 ): Promise<Started> {
   const { company, conversation, userMessageId, retryOf } = input;
   const now = Date.now();
-  let executionId: Id<"aiExecutions"> | undefined;
-  if (!input.continues) {
-    // One answer is one billable unit, priced by the model's cost class. Refused here, nothing is saved.
-    const option = chatModelOption(conversation.modelKey ?? DEFAULT_CHAT_MODEL) ?? chatModelOption(DEFAULT_CHAT_MODEL)!;
-    const opened = await openExecution(ctx, {
-      company,
-      key: `chat:${userMessageId}:${retryOf ?? "first"}`,
-      // The setup workspace is Recruiter's own work, so it is priced and allowed as Recruiter's: it works on the Recruiter plan and never needs Company Chat.
-      // Marketing's chat is Marketing's work in the same way.
-      agent: conversation.origin?.kind === "recruiter_setup" ? "recruiter" : conversation.origin?.kind === "marketing" ? "marketing" : "chat",
-      task: option.cost === "Higher cost" ? "chat_response_advanced" : "chat_response_standard",
-      units: 1,
-      autonomous: false,
-      memberId: input.memberId,
-      source: { table: "chatMessages", id: userMessageId },
-      origin: "chat",
-      link: { label: "Chat conversation", path: chatLink({ kind: "general", id: conversation._id }) },
-      // The initial Recruiter setup is free, within a fixed, audited allowance (lib/billing/allowance.ts).
-      ...(conversation.origin?.kind === "recruiter_setup" ? { allowance: "recruiter_setup" as const } : {}),
-    });
-    if (!opened.ok) return { ok: false, message: opened.message };
-    executionId = opened.executionId;
-  }
+  // One answer is one billable unit, priced by the model's cost class, whoever or whatever started it: one that goes on
+  // from another is an answer of its own. Refused here, nothing is saved.
+  const option = chatModelOption(conversation.modelKey ?? DEFAULT_CHAT_MODEL) ?? chatModelOption(DEFAULT_CHAT_MODEL)!;
+  const opened = await openExecution(ctx, {
+    company,
+    key: `chat:${userMessageId}:${retryOf ?? (input.continues ? `after:${input.continues}` : "first")}`,
+    // The setup workspace is Recruiter's own work, so it is priced and allowed as Recruiter's: it works on the Recruiter plan and never needs Company Chat.
+    // Marketing's chat is Marketing's work in the same way.
+    agent: conversation.origin?.kind === "recruiter_setup" ? "recruiter" : conversation.origin?.kind === "marketing" ? "marketing" : "chat",
+    task: option.cost === "Higher cost" ? "chat_response_advanced" : "chat_response_standard",
+    units: 1,
+    autonomous: false,
+    memberId: input.memberId,
+    source: { table: "chatMessages", id: userMessageId },
+    origin: "chat",
+    link: { label: "Chat conversation", path: chatLink({ kind: "general", id: conversation._id }) },
+    // The initial Recruiter setup is free, within a fixed, audited allowance (lib/billing/allowance.ts).
+    ...(conversation.origin?.kind === "recruiter_setup" ? { allowance: "recruiter_setup" as const } : {}),
+  });
+  if (!opened.ok) return { ok: false, message: opened.message };
   const seq = (await lastSeq(ctx, conversation)) + 1;
   const assistantMessageId = await ctx.db.insert("chatMessages", { companyId: company._id, conversationId: conversation._id, seq, role: "assistant", status: "streaming", parts: [], createdAt: now });
   const runId = await ctx.db.insert("chatRuns", {
@@ -70,7 +68,7 @@ export async function startAnswer(
     heartbeatAt: now,
     retryOf,
     ...(input.continues ? { continues: input.continues, carried: input.carried ?? 0 } : {}),
-    executionId,
+    executionId: opened.executionId,
     startedAt: now,
   });
   await ctx.db.patch(assistantMessageId, { runId });
@@ -84,7 +82,16 @@ async function goOnFrom(ctx: MutationCtx, run: Doc<"chatRuns">, carried: number)
   const company = await ctx.db.get(run.companyId);
   const conversation = await ctx.db.get(run.conversationId);
   if (!company || !conversation || conversation.shelf === "deleted" || !(await currentMember(ctx, run.initiatedBy, run.companyId))) return false;
-  return (await startAnswer(ctx, { company, memberId: run.initiatedBy, conversation, userMessageId: run.userMessageId, continues: run._id, carried })).ok;
+  const started = await startAnswer(ctx, { company, memberId: run.initiatedBy, conversation, userMessageId: run.userMessageId, continues: run._id, carried });
+  if (!started.ok) await sayNotStarted(ctx, conversation, `What was done so far is kept, but I couldn't go on with the rest. ${started.message}`);
+  return started.ok;
+}
+
+/** Why no answer follows, said in the chat: never silence. */
+async function sayNotStarted(ctx: MutationCtx, conversation: Doc<"conversations">, text: string): Promise<void> {
+  const now = Date.now();
+  await ctx.db.insert("chatMessages", { companyId: conversation.companyId, conversationId: conversation._id, seq: (await lastSeq(ctx, conversation)) + 1, role: "assistant", status: "failed", parts: [{ kind: "notice", tone: "error", text }], createdAt: now });
+  await ctx.db.patch(conversation._id, { state: "failed", updatedAt: now, messageCount: conversation.messageCount + 1 });
 }
 
 /** Once nothing in the run waits for a decision any more, the work goes on, unless every answer was no. */
@@ -117,10 +124,7 @@ export async function afterAnswer(ctx: MutationCtx, run: Doc<"chatRuns">, option
     const company = await ctx.db.get(run.companyId);
     if (!company || !(await currentMember(ctx, run.initiatedBy, run.companyId))) return;
     const started = await startAnswer(ctx, { company, memberId: run.initiatedBy, conversation, userMessageId: asked._id });
-    if (!started.ok) {
-      await ctx.db.insert("chatMessages", { companyId: run.companyId, conversationId: conversation._id, seq: (await lastSeq(ctx, conversation)) + 1, role: "assistant", status: "failed", parts: [{ kind: "notice", tone: "error", text: started.message }], createdAt: Date.now() });
-      await ctx.db.patch(conversation._id, { state: "failed", updatedAt: Date.now(), messageCount: conversation.messageCount + 1 });
-    }
+    if (!started.ok) await sayNotStarted(ctx, conversation, started.message);
     return;
   }
   if (options.more) await goOnFrom(ctx, run, (run.carried ?? 0) + 1);

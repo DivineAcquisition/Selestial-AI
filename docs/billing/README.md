@@ -4,8 +4,8 @@
 
 The Owner's December 2026 repricing (Scenario B, with the Owner's December 17 choices for Operate's credits and the
 early-user price; docs/economics/08-pricing-recommendations.md). Launch and Operate went live in Autumn on December 17,
-Recruiter and Expand on December 18. Recruiter is $69 from December 30 by the Owner's decision; live Autumn was last
-recorded at $49 and must match before this is what customers pay ([09-catalog-process.md](09-catalog-process.md), "Next run").
+Recruiter and Expand on December 18. Recruiter went to
+$69 on December 30, with Operate's early-user price at $249 for new companies ([09-catalog-process.md](09-catalog-process.md)).
 
 | Plan | Price a month | Credits a month | Autumn plan id |
 | --- | --- | --- | --- |

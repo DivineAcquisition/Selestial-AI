@@ -125,8 +125,9 @@ never changed**, so what they approve is what is sent.
 | A chosen model that isn't available gave no answer | The usual model answers, and says so |
 | Marketing's chat refused anything else | It does whatever Chat does, where the plan has Company Chat |
 
-Going on is part of the answer already paid for: it holds no more credits. It costs Selestial model time, bounded by a person's
-own press or by `MAX_CARRIED`.
+Every answer uses the company's credits, and one that goes on is an answer of its own (the Owner's decision of December 30,
+2026): held before the model is asked, charged once it is given, and released if it fails or is stopped. Without the credits
+nothing more is done, and the chat says so and keeps what was done.
 
 **What still stops something, on purpose:** the Owner's say over what is theirs, consent and STOP, quiet hours, ad spend, the
 plan and its credits, and the "Stop all agents" switch. Recruiter's free setup chat stays with hiring.
