@@ -232,9 +232,11 @@ export function connectRunStage(batch: Batch, stages: readonly Stage[], schedule
   return count("receipt_confirmed") === stages.length ? { stage: "receipt_confirmed", words: "You confirmed every contractor received it." } : { stage: "sent", words: "Everyone is paid. Confirm each one when it arrives." };
 }
 
+const aboutWhen = (charge: number) => { const { clears, pays } = expectedDates(charge); return { clears, pays }; };
+
 export type TimelineStep = { id: "charged" | "cleared" | "paid" | "returned" | "bounced"; label: string; at: number | null; done: boolean; words: string | null };
 /** The company's money in order: charged, cleared, paid out, and anything that went back. Only what is known, never a guess. */
-export function connectTimeline(batch: Batch): { cents: number; feeCents: number; bank: string; payFrom: number | null; steps: TimelineStep[] } {
+export function connectTimeline(batch: Batch): { cents: number; feeCents: number; bank: string; payFrom: number | null; /** About when it clears and when contractors are paid. An estimate, for the steps still to come. */ about: { clears: number; pays: number }; steps: TimelineStep[] } {
   const c = batch.collection!;
   const past = (states: string[]) => states.includes(c.state);
   const steps: TimelineStep[] = [{ id: "charged", label: `${money(c.cents)} charged`, at: c.intent ? c.askedAt ?? null : null, done: c.intent !== undefined, words: null }];
@@ -243,5 +245,5 @@ export function connectTimeline(batch: Batch): { cents: number; feeCents: number
   if (!c.bounced && !batch.undo) steps.push({ id: "paid", label: "Contractors paid", at: null, done: past(["returning", "done"]), words: null });
   if (c.returned) steps.push({ id: "returned", label: `${money(c.returned.cents + (c.returnedBefore ?? 0))} back to your bank`, at: c.returned.at, done: c.returned.state === "succeeded", words: c.returned.state === "failed" ? "Stripe couldn't return it. Selestial has to send it another way." : c.returned.state === "succeeded" ? null : "On its way back." });
   else if (batch.undo && !c.bounced && c.intent) steps.push({ id: "returned", label: "Back to your bank", at: null, done: false, words: null });
-  return { cents: c.cents, feeCents: feesOf(c), bank: `${c.bankName} ending ${c.last4}`, payFrom: c.payFrom ?? null, steps };
+  return { cents: c.cents, feeCents: feesOf(c), bank: `${c.bankName} ending ${c.last4}`, payFrom: c.payFrom ?? null, about: aboutWhen(c.askedAt ?? batch.scheduledFor), steps };
 }

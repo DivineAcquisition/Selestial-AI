@@ -19,6 +19,7 @@ import { CentsField, Disclosure, TimezoneNote, useConfirm } from "@/components/u
 import { Checkbox, RadioGroup, SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientKey, moment, usd } from "@/lib/app/finance";
+import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -41,7 +42,7 @@ const addDays = (date: string, days: number) => {
 export function Autopay() {
   const { companyId, timezone } = useCompany();
   const now = useNow();
-  const data = useQuery(api.payAutopay.panel, now ? { companyId, asOf: now } : "skip");
+  const data = useStableQuery(api.payAutopay.panel, now ? { companyId, asOf: now } : "skip");
   const pause = useMutation(api.payAutopay.pause);
   const cancel = useMutation(api.payAutopay.cancel);
   const skip = useMutation(api.payAutopay.skipNext);

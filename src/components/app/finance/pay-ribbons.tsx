@@ -58,13 +58,13 @@ export function useCardBoxes(shown: string) {
 
 const layer = "pointer-events-none absolute inset-0 overflow-visible";
 
-export function Ribbons({ at, from, flows }: { at: Measured; from: string; flows: readonly RibbonFor[] }) {
+export function Ribbons({ at, from, flows, falling }: { at: Measured; from: string; flows: readonly RibbonFor[]; /** Always from the panel down, however narrow: the cards sit side by side even on a phone. */ falling?: boolean }) {
   const id = useId().replace(/\W/g, "");
   const panel = at.box[from];
   if (!at.w || !panel) return null;
   const items: FlowItem[] = flows.flatMap((f) => (at.box[f.id] && f.cents > 0 ? [{ id: f.id, cents: f.cents, box: at.box[f.id] }] : []));
   const look = new Map(flows.map((f, i) => [f.id, { look: f.look, hue: hueOf(f.look, i), i }]));
-  if (at.w < NARROW) {
+  if (at.w < NARROW && !falling) {
     const trunk = trunkRibbons(panel, items.filter((i) => look.get(i.id)!.look !== "rest"), GUTTER);
     return (
       <>
