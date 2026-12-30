@@ -11,7 +11,7 @@ describe("the GoHighLevel chat widget", () => {
   it("keeps the snippet Malik gave, character for character", () => {
     expect(GHL_CHAT_SRC).toBe("https://widgets.leadconnectorhq.com/loader.js");
     expect(GHL_CHAT_RESOURCES_URL).toBe("https://widgets.leadconnectorhq.com/chat-widget/loader.js");
-    expect(GHL_CHAT_WIDGET_ID).toBe("6b354fe2455e0a90c9e8d7cd");
+    expect(GHL_CHAT_WIDGET_ID).toBe("6b3569784dc41ad87274deeb");
     const widget = read("../../components/marketing/ghl-chat-widget.tsx");
     expect(widget).toContain("data-resources-url={GHL_CHAT_RESOURCES_URL}");
     expect(widget).toContain("data-widget-id={GHL_CHAT_WIDGET_ID}");

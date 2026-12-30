@@ -4,6 +4,8 @@ import { addMember, company, JOB_END, JOB_START, loseJob, NOW, refusal, start, s
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockChat } from "./lib/chat/model";
+import type { RawArrangement } from "./lib/services/arrange";
+import { setArrangerForTests } from "./lib/services/arranger";
 import { blankSpec, type Spec } from "./lib/services/spec";
 
 vi.mock("./lib/services/webResearch", () => ({
@@ -510,6 +512,108 @@ describe("Services", () => {
       const noNames = await as.mutation(api.servicesImports.create, { companyId, kind: "text", name: "notes", source: "We are a small team.\nCall us for prices." });
       expect(noNames.state).toBe("failed");
       expect((await as.query(api.services.catalog, { companyId })).services).toEqual([]);
+    });
+
+    /** A grid of sizes and frequencies: the kind of list that makes nonsense when every row is its own service. */
+    const GRID = "UNDER 1000 sq ft,,Add on items\nWEEKLY,$97.50,Oven $30\nONE TIME,$225.31,\n1001-1400 sq ft,,\nWEEKLY,$115.94,\nONE TIME,$235.09,Mystery $12";
+    const part = { category: "residential", summary: "", method: "size_bands", price: "", unitWord: "", minimumHours: "", rooms: [], schedule: "", discounts: [], included: [], excluded: [], unclear: [] };
+    const organized = (): RawArrangement => ({
+      services: [
+        { ...part, name: "Weekly cleaning", schedule: "every_7_days", bands: [{ from: "", to: "n1", price: "n2" }, { from: "n5", to: "n6", price: "n7" }] },
+        { ...part, name: "One-time cleaning", bands: [{ from: "", to: "n1", price: "n4" }, { from: "n5", to: "n6", price: "n8" }] },
+      ],
+      extras: [{ label: "Inside the oven", price: "n3", per: "visit", itemWord: "", services: [0, 1] }],
+      left: [],
+      questions: ["What is the mystery amount?"],
+    });
+    afterEach(() => setArrangerForTests(null));
+
+    it("organizes a price grid into services a person checks, then drafts them with every size and extra", async () => {
+      const { t, as, companyId } = await setup();
+      setArrangerForTests(async () => ({ ok: true, raw: organized() }));
+      const { importId } = await as.mutation(api.servicesImports.create, { companyId, kind: "csv", name: "prices.csv", source: GRID });
+      expect((await as.query(api.servicesImports.get, { companyId, importId })).arrangement?.state).toBe("working");
+      await t.action(internal.servicesImports.runArranging, { importId, run: 1 });
+      const read = await as.query(api.servicesImports.get, { companyId, importId });
+      expect(read.arrangement).toMatchObject({ state: "ready", missed: [{ text: "$12", ref: "Row 6, column C" }] });
+      expect((await as.query(api.services.catalog, { companyId })).services).toEqual([]);
+
+      const services = read.arrangement!.services.map((s) => ({ id: s.id, name: s.name, category: s.category }));
+      expect(await as.mutation(api.servicesImports.acceptArranged, { companyId, importId, run: 1, services, extras: ["x1"], replace: true })).toEqual({ made: 2, removed: 0 });
+      const after = await as.query(api.servicesImports.get, { companyId, importId });
+      expect(after.state).toBe("done");
+      expect(after.rows.some((r) => r.decision === "pending")).toBe(false);
+      const weekly = await as.query(api.services.service, { companyId, serviceId: after.arrangement!.services[0].serviceId! });
+      expect(weekly.live).toBeNull();
+      expect(weekly.draft!.spec).toMatchObject({
+        name: "Weekly cleaning",
+        illustrative: false,
+        pricing: { method: "size_bands", bands: [{ from: 0, to: 1001, amountCents: 9750 }, { from: 1001, to: 1401, amountCents: 11594 }] },
+        modifiers: { recurring: { enabled: true, options: [{ schedule: "every_7_days", discount: { kind: "percent", value: 0 } }] } },
+        addOns: [{ label: "Inside the oven", priceCents: 3000 }],
+      });
+    });
+
+    it("organizes an import read before, and swaps only the untouched one-row drafts for the real services", async () => {
+      const { t, as, companyId } = await setup();
+      const { importId } = await as.mutation(api.servicesImports.create, { companyId, kind: "csv", name: "prices.csv", source: GRID });
+      const before = await as.query(api.servicesImports.get, { companyId, importId });
+      expect(before).toMatchObject({ arrangement: null, canArrange: false });
+      const [untouched, edited] = await Promise.all([before.rows[1], before.rows[2]].map((row) => as.mutation(api.servicesImports.decide, { companyId, importId, rowId: row.id, decision: "draft" })));
+      const mine = await as.query(api.services.service, { companyId, serviceId: edited.serviceId! });
+      await as.mutation(api.services.saveDraft, { companyId, serviceId: edited.serviceId!, expectedRevision: 1, spec: { ...mine.draft!.spec, name: "My own clean" }, step: "basics" });
+      const { serviceId: other } = await as.mutation(api.services.startDraft, { companyId, category: "residential", spec: { ...blankSpec("residential"), name: "Something else" }, origin: "manual" });
+
+      setArrangerForTests(async () => ({ ok: true, raw: organized() }));
+      await as.mutation(api.servicesImports.arrange, { companyId, importId });
+      await t.action(internal.servicesImports.runArranging, { importId, run: 1 });
+      const read = await as.query(api.servicesImports.get, { companyId, importId });
+      expect(read.replaceable).toBe(1);
+      const [weekly] = read.arrangement!.services;
+      expect(await as.mutation(api.servicesImports.acceptArranged, { companyId, importId, run: 1, services: [{ id: weekly.id, name: "Weekly", category: "residential" }], extras: [], replace: true })).toEqual({ made: 1, removed: 1 });
+      const catalog = await as.query(api.services.catalog, { companyId });
+      expect(catalog.services.map((s) => s.name).sort()).toEqual(["My own clean", "Something else", "Weekly"]);
+      expect(catalog.services.some((s) => s.id === untouched.serviceId)).toBe(false);
+      expect(catalog.services.some((s) => s.id === other)).toBe(true);
+      // The one left out still waits, and a drafted one is never drafted twice.
+      const after = await as.query(api.servicesImports.get, { companyId, importId });
+      expect(after.state).toBe("review");
+      expect(await refusal(as.mutation(api.servicesImports.acceptArranged, { companyId, importId, run: 1, services: [{ id: weekly.id, name: "Weekly", category: "residential" }], extras: [], replace: false }))).toContain("already a draft");
+      expect(await refusal(as.mutation(api.servicesImports.arrange, { companyId, importId }))).toContain("already drafts");
+    });
+
+    it("keeps the rows when organizing fails, ignores a late answer, and asks whose hour an hourly price is", async () => {
+      const { t, as, companyId } = await setup();
+      setArrangerForTests(async () => ({ ok: false, why: "Selestial is busy right now." }));
+      const { importId } = await as.mutation(api.servicesImports.create, { companyId, kind: "text", name: "Pasted", source: "Help $60 per hour" });
+      await t.action(internal.servicesImports.runArranging, { importId, run: 1 });
+      const failed = await as.query(api.servicesImports.get, { companyId, importId });
+      expect(failed).toMatchObject({ state: "review", canArrange: true, arrangement: { state: "failed", problem: "Selestial is busy right now." } });
+      expect(failed.rows).toHaveLength(1);
+
+      const hourly: RawArrangement = { services: [{ ...part, name: "Help", method: "hourly_unclear", price: "n1", bands: [] }], extras: [], left: [], questions: [] };
+      await as.mutation(api.servicesImports.arrange, { companyId, importId });
+      await t.mutation(internal.servicesImports.finishArranging, { importId, run: 1, answer: JSON.stringify(hourly) });
+      expect((await as.query(api.servicesImports.get, { companyId, importId })).arrangement?.state).toBe("working");
+      setArrangerForTests(async () => ({ ok: true, raw: hourly }));
+      await t.action(internal.servicesImports.runArranging, { importId, run: 2 });
+      const pick = { id: "s1", name: "Help", category: "residential" as const };
+      expect(await refusal(as.mutation(api.servicesImports.acceptArranged, { companyId, importId, run: 1, services: [pick], extras: [], replace: false }))).toContain("organized again");
+      expect(await refusal(as.mutation(api.servicesImports.acceptArranged, { companyId, importId, run: 2, services: [pick], extras: [], replace: false }))).toContain("per cleaner or for the crew");
+      await as.mutation(api.servicesImports.acceptArranged, { companyId, importId, run: 2, services: [{ ...pick, hourly: "hourly_per_crew" }], extras: [], replace: false });
+      const { arrangement } = await as.query(api.servicesImports.get, { companyId, importId });
+      expect((await as.query(api.services.service, { companyId, serviceId: arrangement!.services[0].serviceId! })).draft?.spec.pricing).toMatchObject({ method: "hourly_per_crew", rateCents: 6000 });
+    });
+
+    it("keeps another company, and Office, out of an organized list", async () => {
+      const { t, as, companyId } = await setup();
+      setArrangerForTests(async () => ({ ok: true, raw: organized() }));
+      const { importId } = await as.mutation(api.servicesImports.create, { companyId, kind: "csv", name: "prices.csv", source: GRID });
+      const other = await company(t, "other-owner", "Other Cleaning");
+      expect(await refusal(other.as.mutation(api.servicesImports.arrange, { companyId: other.companyId, importId }))).toBe("Not found.");
+      expect(await refusal(other.as.mutation(api.servicesImports.acceptArranged, { companyId: other.companyId, importId, run: 1, services: [], extras: [], replace: false }))).toBe("Not found.");
+      const office = await addMember(t, as, companyId, "office-import", "office");
+      expect(await refusal(office.mutation(api.servicesImports.arrange, { companyId, importId }))).not.toBe("");
     });
 
     it("drafts a reviewed row with its source attached, and never publishes it", async () => {

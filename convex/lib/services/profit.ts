@@ -61,13 +61,6 @@ export function emptyCosts(): Costs {
   };
 }
 
-export const DEFINITIONS = {
-  margin: "Margin is the share of the price left after direct costs: (price − direct costs) ÷ price.",
-  markup: "Markup compares the same amount to the costs instead: (price − direct costs) ÷ direct costs. A 50% markup is a 33.3% margin.",
-  contribution: "Contribution is what remains after this visit's direct costs. It is not net profit: overhead, taxes and the owner's pay still come out of it.",
-  afterOverhead: "Estimated operating profit before taxes: contribution minus the overhead you allocated to each visit.",
-} as const;
-
 export type CostLine = { key: string; label: string; cents: number; detail: string };
 
 export type Profitability = {

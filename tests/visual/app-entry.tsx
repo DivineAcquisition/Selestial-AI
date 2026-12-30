@@ -129,6 +129,7 @@ import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
 import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, teamState, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
 import { buildingAnswers, buildingCalls, buildingIds } from "./buildings-fixture";
+import { serviceAnswers, serviceCalls, ServicesApp, softLinks } from "./services-fixture";
 import { clientAnswers, clientCalls, clientIds } from "./clients-fixture";
 import { agreementAnswers, agreementCalls, agreementIds, agreementTemplates, signingAnswer } from "./agreements-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
@@ -495,6 +496,11 @@ if (screen.startsWith("client")) Object.assign((window as HarnessWindow).__answe
 // Buildings, as the test backend answered them (./buildings-fixture.ts).
 if (screen.startsWith("building")) Object.assign((window as HarnessWindow).__answers!, buildingAnswers(role, params));
 const buildingPlace = buildingIds.places[params.get("place") ?? ""] ?? buildingIds.propertyId;
+// Services, as the test backend answered them (./services-fixture.tsx).
+if (screen === "services") {
+  Object.assign((window as HarnessWindow).__answers!, serviceAnswers(role, params));
+  softLinks();
+}
 // The Supervisor's workspace shows the same buildings, as a Supervisor is answered.
 if (screen.startsWith("branch-supervisor")) {
   const read = buildingAnswers("office", new URLSearchParams("at=supervisor"));
@@ -688,6 +694,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
   "clients-all": () => <EveryoneScreen />,
+  "services": () => <ServicesApp />,
   "buildings": () => <BuildingsScreen />,
   "buildings-contracts": () => <ContractsScreen />,
   "building": () => <ClientProfileScreen customerId={buildingIds.customerId} tab="properties" propertyId={buildingPlace} />,
@@ -775,6 +782,7 @@ function SiteButtons() {
   ...(screen.startsWith("agreement") ? agreementCalls : {}),
   ...(screen.startsWith("client") ? clientCalls : {}),
   ...(screen.startsWith("building") ? buildingCalls : {}),
+  ...(screen === "services" ? serviceCalls : {}),
   "bookingExperiences:startTest": () => ({ token: null }),
   "prospectorTouches:record": (_answers: unknown, args: { outcome: string }) => ({ opportunityId: args.outcome === "walkthrough" ? "opp1" : null, againAt: null }),
 };
