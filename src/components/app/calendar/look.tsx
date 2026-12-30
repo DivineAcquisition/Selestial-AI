@@ -26,7 +26,7 @@ export const LAYER_LOOK: Record<LayerId, { swatch: string; block: string; edge: 
   business: { swatch: "bg-pink-500", block: "bg-pink-500/12 text-strong hover:bg-pink-500/18", edge: "border-l-pink-500" },
   availability: { swatch: "bg-muted-foreground/50", block: "text-strong/70 hover:text-strong", edge: "border-l-muted-foreground/40" },
   deadlines: { swatch: "bg-foreground/60", block: "bg-card text-strong hover:bg-muted", edge: "border-l-foreground/40" },
-  external: { swatch: "bg-muted-foreground/40", block: "text-strong/70", edge: "border-l-muted-foreground/30" },
+  external: { swatch: "bg-lime-600", block: "bg-lime-600/12 text-strong hover:bg-lime-600/18", edge: "border-l-lime-600" },
 };
 
 /** Hatching for time that is not working time: someone's time off, a busy block. */

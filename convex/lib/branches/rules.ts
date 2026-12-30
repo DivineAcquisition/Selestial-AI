@@ -227,7 +227,7 @@ export const CUSTOM = ["agreements", "cleaners", "crews", "customers", "properti
 export const READABLE = [
   "acquisitionJourneys", "activationTasks", "activations", "agentDailyUsage", "agreementAcceptances", "allowanceDays", "billingAccounts",
   "billingAllowances", "billingDunning", "connectorConnections", "controlChanges", "costGovernorMonths", "earlyOffers", "enterpriseContracts",
-  "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleTravel", "highlevelConnections", "inboxSavedReplies",
+  "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleEvents", "googleTravel", "highlevelConnections", "inboxSavedReplies",
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
   "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
   "prospectorSettings", "qualityConnections", "quickbooksConnections", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",

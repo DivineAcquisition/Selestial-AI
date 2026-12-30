@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The command palette: one box for getting around, opened from the header, the sidebar's Search row, or Cmd/Ctrl+K.
+ * The command palette: one box for getting around, opened from the header or with Cmd/Ctrl+K.
  * It opens pages and records and leaves words in the assistant's composer for the person to read and send. Choosing
  * something here never sends, publishes, charges, assigns or approves anything.
  *
