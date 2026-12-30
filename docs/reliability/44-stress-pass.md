@@ -423,6 +423,26 @@ Messages left "queued" or "held" are fixed separately, in `convex/messaging.ts`.
 for signature, Jobber follow-ups and changes, Selestial's own text alerts, Founding Partner invitations, a customer's photo, a newly added Quo
 number, and screens that go on saying "working" (Marketing drafts, Knowledge drafting, receipts, company deletion).
 
+### Busy moments on a real backend (December 30, 2026)
+
+Vitest runs one transaction at a time, so it can't show two people writing the same row. These ran on Convex's own backend program on
+the test machine, sealed from the internet and without keys, one connection per person, made-up companies only.
+
+| The moment | Before | Now |
+| --- | --- | --- |
+| 30 cleaners accept, open the job, say on my way, check in, check out, each all at once | 30 of 30 | no change needed |
+| 20 pay pages opened; 20 payments landing together, each reported twice | all; each invoice paid once | no change needed |
+| 50 people text one company, some of them STOP | 32 of 50; the rest answered with an error | 50 of 50; every STOP holds at once |
+| One person sends 12 texts in a burst | 7 to 11 of 12 | 12 of 12 |
+| 20 Google leads to one company; then 50 | 18 of 20 | 50 of 50 |
+| All of the texts and leads delivered a second time | | none taken twice |
+
+Convex gives up on a webhook's writes when many change the same rows, but goes on trying a scheduled job. So a text or a lead is now written
+down in a step that shares nothing with the others, with a STOP recorded there, and the rest is a job
+(`convex/inbound.ts` `telnyxArrived`, `convex/googleAds.ts` `keepLead`). Handling 50 texts took 8 seconds there, on four processors that
+also ran the test; how fast it is in production wasn't measured. Texts through Quo and HighLevel use their own way in and were not
+run this way. Neither were Meta leads, which were already written down first.
+
 ## 9. Carrying on
 
 1. Malik answers question 3 in section 6. It has one place to change: `convex/lib/clientCare/` reading replies.

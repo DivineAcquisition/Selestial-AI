@@ -11,6 +11,7 @@ import { agreementTables } from "./lib/agreements/schema";
 import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
+import { waitingText } from "./lib/messaging/telnyx";
 import { aiTables } from "./lib/ai/schema";
 import { creativeTables } from "./lib/creative/schema";
 import { governorTables } from "./lib/economics/schema";
@@ -1526,9 +1527,21 @@ export default defineSchema({
         appliedAt: v.optional(v.number()),
       }),
     ),
+    /**
+     * A text that was taken in and is still to be handled (convex/inbound.ts): when it came, the text itself, and the stop it
+     * asked for when it was one. Taken off as soon as it is handled.
+     */
+    waiting: v.optional(
+      v.object({
+        since: v.number(),
+        text: v.object(waitingText),
+        stop: v.optional(v.object({ suppressionId: v.id("suppressions"), created: v.boolean() })),
+      }),
+    ),
   })
     .index("by_provider_event", ["provider", "eventId"])
-    .index("by_provider_early", ["provider", "early.providerMessageId"]),
+    .index("by_provider_early", ["provider", "early.providerMessageId"])
+    .index("by_waiting", ["waiting.since"]),
 
   /**
    * A link that lets one cleaner do named things for one assignment without signing in. The token is

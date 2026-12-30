@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
-import { HOUR, refusal } from "../tests/harness";
+import { HOUR, loseJob, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { Actor } from "./lib/events";
@@ -74,6 +74,57 @@ describe("SMS foundation", () => {
     await s.t.mutation(internal.inbound.telnyx, { eventId: "in-2", to: s.smsNumber, from: s.phone.Rosa, body: "STOP", receivedAt: Date.now() });
     await flush(s.t);
     expect(await replies(s)).toHaveLength(1);
+  });
+
+  // On a real backend 18 of 50 texts to one company at once were answered with an error, STOPs among them. Taking one in now
+  // writes nothing that two texts share, and a STOP holds from that moment (convex/inbound.ts telnyxArrived).
+  const arrive = (s: Awaited<ReturnType<typeof setup>>, eventId: string, from: string, body: string) => s.t.mutation(internal.inbound.telnyxArrived, { eventId, to: s.smsNumber, from, body, receivedAt: Date.now() });
+  const waiting = (s: Awaited<ReturnType<typeof setup>>) => s.t.run(async (ctx) => (await ctx.db.query("providerReceipts").collect()).filter((row) => row.waiting).length);
+
+  it("holds a STOP from the moment it is taken in, before the rest of the text is handled, and answers it once", async () => {
+    const s = await setup(["Rosa"]);
+    expect(await arrive(s, "a-1", s.phone.Rosa, "STOP")).toBe("taken");
+    expect(await suppressionsAt(s, s.phone.Rosa)).toEqual([expect.objectContaining({ reason: "stop_keyword" })]);
+    // Delivered again before the job ran, and after.
+    expect(await arrive(s, "a-1", s.phone.Rosa, "STOP")).toBe("duplicate");
+    await flush(s.t);
+    expect(await arrive(s, "a-1", s.phone.Rosa, "STOP")).toBe("duplicate");
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(1);
+    expect(await replies(s)).toHaveLength(1);
+    // Someone the company doesn't know, asking in their own words.
+    await arrive(s, "a-2", BLOCKED, "please stop texting me");
+    expect(await suppressionsAt(s, BLOCKED)).toEqual([expect.objectContaining({ reason: "natural_language" })]);
+  });
+
+  it("a START handled before the STOP it answers still ends with texts on", async () => {
+    const s = await setup(["Rosa"]);
+    await arrive(s, "b-1", s.phone.Rosa, "STOP");
+    await loseJob(s.t, "inbound:telnyxWaiting");
+    vi.setSystemTime(Date.now() + 60_000);
+    await arrive(s, "b-2", s.phone.Rosa, "START");
+    await flush(s.t);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 25 * 60_000);
+    await s.t.mutation(internal.stuckWork.sweep, {});
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(0);
+  });
+
+  it.each([[25, "soon"], [3 * 24 * 60, "days later"]] as const)("a text whose job was lost is found %i minutes on, kept, and put in front of a person", async (minutes, when) => {
+    const s = await setup(["Rosa"]);
+    await arrive(s, "c-1", s.phone.Rosa, "I can't find the key");
+    await loseJob(s.t, "inbound:telnyxWaiting");
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    await s.t.mutation(internal.stuckWork.sweep, {});
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("smsInbound").collect()).length)).toBe(1);
+    expect((await s.tasks("needs_decision")).filter((task) => task.title === "Text from Rosa")).toHaveLength(1);
+    // Days later no agent reads it as if it had just come.
+    if (when === "days later") expect(await s.t.run(async (ctx) => (await ctx.db.query("rateLimits").collect()).filter((row) => row.key.startsWith("reply-read:")).length)).toBe(0);
   });
 
   it("never lifts a STOP on YES; only START or UNSTOP does", async () => {

@@ -1123,7 +1123,7 @@ export function providerWebhook(def: {
     }
     let status: void | number;
     try {
-      status = await def.handler(ctx, body, request);
+      status = await unlessRaced(() => def.handler(ctx, body, request));
     } catch (error) {
       // A verified callback that could not be processed: noted for the operations checks (convex/operations.ts),
       // never with the request's contents, then answered 500 so the provider sends it again.
@@ -1136,6 +1136,22 @@ export function providerWebhook(def: {
     else await acceptedWebhook(ctx, request);
     return new Response(null, { status: typeof status === "number" ? status : 200 });
   });
+}
+
+/**
+ * Runs a webhook's work again, a moment later, when Convex gave up on it because others were writing the same rows. A
+ * provider may deliver anything twice, so every handler already takes the same event once.
+ */
+async function unlessRaced<R>(work: () => Promise<R>): Promise<R> {
+  for (const wait of [200, 1_000]) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!String(error instanceof Error ? error.message : error).includes("OptimisticConcurrencyControlFailure")) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait + Math.random() * wait));
+    }
+  }
+  return work();
 }
 
 const webhookRoute = (request: Request) => `/${new URL(request.url).pathname.split("/").filter(Boolean).slice(0, 2).join("/")}`;

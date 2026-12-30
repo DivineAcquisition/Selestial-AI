@@ -22,6 +22,7 @@ import { noticeInApp } from "./lib/activation/notices";
 import { accountFor, billingState } from "./lib/billing/access";
 import { logged } from "./lib/foundingPartners/grants";
 import { recordTarget, settle, SPENDS } from "./lib/marketing/execution";
+import { restoredAt } from "./lib/operations/restored";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,16 +31,17 @@ const DAY = 24 * HOUR;
 const QUIET = 20 * MINUTE;
 const AT_ONCE = 50;
 
-const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms"] as const;
-const passValidator = v.union(v.literal("contracts"), v.literal("ads"), v.literal("posts"), v.literal("topUps"), v.literal("purchases"), v.literal("cardChecks"), v.literal("taxForms"));
+const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads"] as const;
+const passValidator = v.union(v.literal("contracts"), v.literal("ads"), v.literal("posts"), v.literal("topUps"), v.literal("purchases"), v.literal("cardChecks"), v.literal("taxForms"), v.literal("texts"), v.literal("leads"));
 type Pass = (typeof PASSES)[number];
 
-const lockedDown = async (ctx: MutationCtx) => (await ctx.db.query("lockdowns").withIndex("by_started").order("desc").take(5)).some((row) => row.releasedAt === undefined);
+/** How long ago, for deciding what is old. What waited in a restored backup may have been done since the backup, so it is old whatever its age. */
+const ago = (now: number, at: number, restored: number) => (at <= restored ? Number.POSITIVE_INFINITY : now - at);
 
 export const sweep = internalMutation({
   args: {},
   handler: async (ctx): Promise<null> => {
-    if (await lockedDown(ctx)) return null;
+    if ((await restoredAt(ctx)) === null) return null;
     for (const pass of PASSES) await ctx.scheduler.runAfter(0, internal.stuckWork.look, { pass });
     return null;
   },
@@ -58,8 +60,8 @@ export const look = internalMutation({
 export const one = internalMutation({
   args: { pass: passValidator, id: v.string() },
   handler: async (ctx, args): Promise<null> => {
-    if (await lockedDown(ctx)) return null;
-    await MOVE[args.pass](ctx, args.id, Date.now());
+    const restored = await restoredAt(ctx);
+    if (restored !== null) await MOVE[args.pass](ctx, args.id, Date.now(), restored);
     return null;
   },
 });
@@ -86,6 +88,8 @@ const FIND: Record<Pass, (ctx: MutationCtx, now: number) => Promise<string[]>> =
   purchases: (ctx, now) => intentsAt(ctx, "submitting", now),
   cardChecks: (ctx, now) => intentsAt(ctx, "checking_card", now),
   taxForms: async (ctx, now) => (await ctx.db.query("taxDocuments").withIndex("by_status_updated", (q) => q.eq("status", "preparing").lt("updatedAt", now - QUIET)).take(AT_ONCE)).map((row) => row._id),
+  texts: async (ctx, now) => (await ctx.db.query("providerReceipts").withIndex("by_waiting", (q) => q.gt("waiting.since", 0).lt("waiting.since", now - QUIET)).take(AT_ONCE)).map((row) => row._id),
+  leads: async (ctx, now) => (await ctx.db.query("googleLeads").withIndex("by_filing", (q) => q.gt("filingSince", 0).lt("filingSince", now - QUIET)).take(AT_ONCE)).map((row) => row._id),
 };
 
 async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card", now: number): Promise<string[]> {
@@ -95,11 +99,11 @@ async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card"
   return rows.map((row) => row._id);
 }
 
-const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm };
+const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead };
 
 // ── An ended Enterprise contract Autumn may still be billing (convex/enterprise.ts) ─────────────
 
-async function contract(ctx: MutationCtx, id: string, now: number) {
+async function contract(ctx: MutationCtx, id: string, now: number, restored: number) {
   const row = await ctx.db.get(id as Id<"enterpriseContracts">);
   if (!row || row.state !== "ended") return;
   if (row.cancelState === undefined) {
@@ -107,7 +111,7 @@ async function contract(ctx: MutationCtx, id: string, now: number) {
     const needed = row.activatedAt !== undefined && row.autumnPlanId !== undefined && row.endReason !== "subscription_ended" && row.endReason !== "replaced";
     if (answered || !needed) return void (await ctx.db.patch(row._id, { cancelState: answered ?? "none" }));
   } else if (row.cancelState !== "waiting" || row.updatedAt >= now - QUIET) return;
-  if (now - (row.endedAt ?? row.updatedAt) > DAY)
+  if (ago(now, row.endedAt ?? row.updatedAt, restored) > DAY)
     return void (await ctx.db.patch(row._id, { cancelState: "staff", problem: "Nothing confirms that Autumn ended this subscription. Access has ended here. Check it in Autumn, and cancel it there if it is still running.", updatedAt: now }));
   await ctx.db.patch(row._id, { cancelState: "waiting", updatedAt: now });
   await ctx.scheduler.runAfter(0, internal.enterprise.cancelInAutumn, { contractId: row._id });
@@ -119,10 +123,10 @@ async function contract(ctx: MutationCtx, id: string, now: number) {
 const POST_IN_TIME = 3 * HOUR;
 const SPEND_IN_TIME = HOUR;
 
-async function adStep(ctx: MutationCtx, id: string, now: number) {
+async function adStep(ctx: MutationCtx, id: string, now: number, restored: number) {
   const step = await ctx.db.get(id as Id<"marketingActions">);
   if (!step || step.state !== "queued" || step.updatedAt >= now - QUIET) return;
-  const waited = now - step.updatedAt;
+  const waited = ago(now, step.updatedAt, restored);
   const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
   // A Google step waits in Google's own queue, which looks after it (convex/googleWork.ts).
   if (step.kind !== "publish_post" && !step.metaPlan && campaign?.execution?.platform !== "meta") return;
@@ -141,14 +145,14 @@ async function adStep(ctx: MutationCtx, id: string, now: number) {
 }
 
 /** A post whose worker went quiet: it may be on the page. The platform is looked at before anything is posted again. */
-async function post(ctx: MutationCtx, id: string, now: number) {
+async function post(ctx: MutationCtx, id: string, now: number, restored: number) {
   const step = await ctx.db.get(id as Id<"marketingActions">);
   if (!step || step.state !== "running" || step.kind !== "publish_post" || step.updatedAt >= now - QUIET) return;
   const item = step.contentItemId ? await ctx.db.get(step.contentItemId) : null;
   const heard = new Set((item?.publishing?.results ?? []).filter((row) => row.at >= step.createdAt).map((row) => row.target));
   // Google Business Profile is posted by Google's own queue, which reports back by itself.
   const silent = (step.targets ?? []).filter((target) => target !== "google_business" && !heard.has(target));
-  const inTime = now - step.updatedAt <= POST_IN_TIME;
+  const inTime = ago(now, step.updatedAt, restored) <= POST_IN_TIME;
   for (const target of silent) await recordTarget(ctx, (await ctx.db.get(step._id))!, target, { state: inTime ? "uncertain" : "failed", problem: inTime ? "Selestial stopped before it heard back. It looks for the post first." : "Selestial stopped before it heard back. Check the page before posting it again." });
 }
 
@@ -159,12 +163,12 @@ const TURNING_OFF = 2 * HOUR;
 /** Past its own last wait, so one more unanswered try ends it and the Owner is told it is still on. */
 const LAST_TRY = 99;
 
-async function topUpOff(ctx: MutationCtx, id: string, now: number) {
+async function topUpOff(ctx: MutationCtx, id: string, now: number, restored: number) {
   const account = await ctx.db.get(id as Id<"billingAccounts">);
   const since = account?.messagingControls?.autoTopUp.turningOffAt;
   const state = billingState();
   if (!account || since === undefined || since > now - TURNING_OFF || !state.connected || account.env !== state.env) return;
-  if (now - since > DAY) return void (await ctx.runMutation(internal.messagingFunds.autoTopUpStillOn, { companyId: account.companyId, version: since, attempt: LAST_TRY, refused: true }));
+  if (ago(now, since, restored) > DAY) return void (await ctx.runMutation(internal.messagingFunds.autoTopUpStillOn, { companyId: account.companyId, version: since, attempt: LAST_TRY, refused: true }));
   await ctx.scheduler.runAfter(0, internal.messagingFunds.applyAutoTopUp, { companyId: account.companyId, version: since, attempt: LAST_TRY });
 }
 
@@ -178,7 +182,7 @@ async function topUpOff(ctx: MutationCtx, id: string, now: number) {
 const CHARGE_AGAIN = HOUR;
 const CHARGE_AT_ALL = 6 * HOUR;
 
-async function purchase(ctx: MutationCtx, id: string, now: number) {
+async function purchase(ctx: MutationCtx, id: string, now: number, restored: number) {
   const intent = await ctx.db.get(id as Id<"billingIntents">);
   if (!intent || intent.stage !== "submitting" || intent.updatedAt >= now - QUIET) return;
   const fail = (problem: string) => ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage: "failed", problem });
@@ -191,11 +195,11 @@ async function purchase(ctx: MutationCtx, id: string, now: number) {
     // Billing's own record already says so.
     if (intent.kind === "cancel" ? !account?.plan || ending : !ending && !account?.subscription.scheduledPlan) return void (await ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage: "done" }));
     if (await planRequestReplaced(ctx, intent)) return void (await fail("You made another change to your plan after this one, so this one wasn’t sent."));
-    if (now - intent.createdAt <= DAY && tries < UNKNOWN_RETRY.length) {
+    if (ago(now, intent.createdAt, restored) <= DAY && tries < UNKNOWN_RETRY.length) {
       await ctx.db.patch(intent._id, { attempts: tries + 1, updatedAt: now });
       return void (await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id }));
     }
-  } else if (now - intent.updatedAt <= CHARGE_AGAIN && now - intent.createdAt <= CHARGE_AT_ALL) {
+  } else if (ago(now, intent.updatedAt, restored) <= CHARGE_AGAIN && now - intent.createdAt <= CHARGE_AT_ALL) {
     // The same purchase again, as after any lost answer.
     if (await ctx.runMutation(internal.billing.intentUnknown, { intentId: intent._id })) return;
     return lostPurchase(ctx, intent, now);
@@ -217,13 +221,13 @@ async function lostPurchase(ctx: MutationCtx, intent: Doc<"billingIntents">, now
 }
 
 /** The $1.00 check before a plan starts, stopped part way: read again with its own key, or the plan isn't started. */
-async function cardCheck(ctx: MutationCtx, id: string, now: number) {
+async function cardCheck(ctx: MutationCtx, id: string, now: number, restored: number) {
   const intent = await ctx.db.get(id as Id<"billingIntents">);
   if (!intent || intent.stage !== "checking_card" || intent.updatedAt >= now - QUIET) return;
   const refuse = () => ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage: "failed", problem: UNVERIFIED_WORDS });
   const check = intent.cardCheckId ? await ctx.db.get(intent.cardCheckId) : null;
   // A plan is not started, or charged for, hours after someone pressed the button.
-  if (!check || now - check.createdAt > CHARGE_AT_ALL) return void (await refuse());
+  if (!check || ago(now, check.createdAt, restored) > CHARGE_AT_ALL) return void (await refuse());
   if (check.status === "authenticating") {
     if (now > (check.authExpiresAt ?? check.updatedAt) + QUIET) await ctx.scheduler.runAfter(0, internal.billingCardCheck.authenticationEnded, { checkId: check._id });
     return;
@@ -240,4 +244,20 @@ async function taxForm(ctx: MutationCtx, id: string, now: number) {
   if (!doc || doc.status !== "preparing" || doc.updatedAt >= now - QUIET) return;
   if (now - doc.updatedAt > 2 * HOUR) return void (await ctx.runMutation(internal.cleanerOnboarding.taxPrepared, { docId: doc._id, problem: "The document was never finished. Try again." }));
   await ctx.scheduler.runAfter(0, internal.cleanerOnboarding.prepareTaxDocument, { docId: doc._id });
+}
+
+// ── A text or a Google lead that was taken in and never handled (convex/inbound.ts, convex/googleAds.ts) ─────
+
+/** Within the hour it is handled as if it had just come. Later an answer from an agent would be a surprise, so a person reads it. */
+async function text(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const receipt = await ctx.db.get(id as Id<"providerReceipts">);
+  if (!receipt?.waiting || receipt.waiting.since >= now - QUIET) return;
+  await ctx.scheduler.runAfter(0, internal.inbound.telnyxWaiting, { receiptId: receipt._id, late: ago(now, receipt.waiting.since, restored) > HOUR });
+}
+
+/** A lead is filed however late it is found. After a day Sales doesn't write first: a person decides. */
+async function lead(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"googleLeads">);
+  if (!row || row.filingSince === undefined || row.filingSince >= now - QUIET) return;
+  await ctx.scheduler.runAfter(0, internal.googleAds.fileKept, { leadId: row._id, late: ago(now, row.filingSince, restored) > DAY });
 }
