@@ -94,10 +94,10 @@ What that means for the account that owns the key:
 
 The money companies pay for contractors then waits beside Selestial's own income. What keeps them apart (`convex/lib/finance/connectRuns.ts` `setAsideCents`):
 
-- **What is contractors'** is counted from when a bank is asked until Stripe confirms the money left. It may say too much, never too little. The random-failure test checks this against a stand-in balance after every step.
+- **What is contractors'** is counted from when a bank is asked until Stripe confirms the money left. It may say too much, never too little. The random-failure test checks this against a stand-in balance after every step. It is read from the runs, not from the settings: pulling or changing `CONNECT_PAY_KEY` while money waits doesn't make it look free.
 - **Withdrawing.** Staff, Finance shows "Contractors' money in Stripe". Leave at least that much. Stripe itself won't stop you.
-- **Partner payouts** wait until Selestial's own money covers them.
-- **Revenue.** Contractor pay is left out of the monthly figures.
+- **Partner payouts** wait until Selestial's own money covers them. Released together, each also counts the others that may be on their way (`convex/partners.ts` `payoutFits`), so they go one after the other. One that waits is tried again within minutes at first, then every hour.
+- **Revenue.** Contractor pay is left out of the monthly figures. That needs `STRIPE_SECRET_KEY` to be able to read charges, refunds and disputes. If it can't, the month is still read, and Staff, Finance says that contractor pay's refunds and disputes may be counted.
 - **Chargebacks.** One on contractor pay is the pay run's to deal with. It is never taken for a dispute about a plan.
 
 Two things a separate account would avoid, and this can't: a refund or dispute on a plan can take money from the same balance, and if Stripe ever restricts this account, plans and contractor pay stop together. If a transfer finds too little money, that person isn't paid and is owed again.

@@ -33,6 +33,18 @@ function platformKey(): { key: string; mode: Mode } | null {
   return mode ? { key, mode } : null;
 }
 
+/**
+ * Whether money in this account sits beside Selestial's own income: it is the billing key's account, or nothing says it isn't.
+ * Asked of each run as well as of the setup, so pulling or changing CONNECT_PAY_* never makes contractors' money look free.
+ */
+export function besideBilling(where: { mode: Mode; account: string }): boolean {
+  const billing = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
+  if (!billing) return false;
+  const mode = /^(?:sk|rk)_(test|live)_/.exec(billing)?.[1];
+  const account = accountInStripeKey(billing);
+  return (!mode || mode === where.mode) && (!account || account === where.account);
+}
+
 /** The setup as it stands, or the first thing wrong with it. A code only: no value from the setup is ever returned. */
 export function connectPlatform(): { ok: true; platform: Platform } | { ok: false; problem: PlatformProblem } {
   const no = (problem: PlatformProblem) => ({ ok: false as const, problem });
@@ -51,8 +63,7 @@ export function connectPlatform(): { ok: true; platform: Platform } | { ok: fals
   // One deployment is named as the live one. Test money is refused there, and real money everywhere else.
   if ((found.mode === "live") !== (process.env.CONNECT_PAY_LIVE_URL === deployment)) return no("wrong_deployment");
   const limit = Number(process.env.CONNECT_PAY_MAX_RUN_CENTS ?? DEFAULT_MAX_RUN_CENTS);
-  const other = accountInStripeKey(billing);
-  return { ok: true, platform: { mode: found.mode, account, shared: billing !== "" && (!other || other === account), deployment, maxRunCents: Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_RUN_CENTS } };
+  return { ok: true, platform: { mode: found.mode, account, shared: besideBilling({ mode: found.mode, account }), deployment, maxRunCents: Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_RUN_CENTS } };
 }
 
 /** Whether this company may use it. Opened company by company: CONNECT_PAY_COMPANIES names them, and unset means nobody. */

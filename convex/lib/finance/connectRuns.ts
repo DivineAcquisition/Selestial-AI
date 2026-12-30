@@ -13,7 +13,7 @@ import { stopWords } from "./achWords";
 import { bankDaysAfter } from "./bankDays";
 import { MONTHLY_CENTS, runFee } from "./connectFees";
 import { bankWords, bounceWords, payeeWords, PLATFORM_WORDS } from "./connectWords";
-import { connectPlatform, connectReady, type Mode, type Platform } from "./stripeConnectPay";
+import { besideBilling, connectPlatform, connectReady, type Mode, type Platform } from "./stripeConnectPay";
 
 type Ctx = QueryCtx | MutationCtx;
 type Batch = Doc<"payReleaseBatches">;
@@ -259,13 +259,14 @@ export const outCents = (rows: readonly Payment[]) => rows.filter((p) => wentOut
  * to go back. It isn't Selestial's, so nobody may withdraw it or pay anything else with it. It counts from the moment the bank
  * is asked, because Stripe may have the money hours before Selestial hears, and only what Stripe confirmed has left is taken
  * off: this may say too much is contractors', never too little. The fees, once cleared, are Selestial's.
+ * It is read from the runs themselves: with the contractor pay key pulled, replaced or refused, the money is still theirs.
  */
-export async function setAsideCents(ctx: Ctx, mode: Mode): Promise<number> {
+export async function setAsideCents(ctx: Ctx): Promise<number> {
   let cents = 0;
   for (const state of ["asked", "processing", "held", "paying", "returning"] as const)
     for await (const batch of ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state))) {
       const c = batch.collection!;
-      if (c.mode !== mode || c.bounced) continue;
+      if (c.bounced || !besideBilling({ mode: c.mode, account: c.stripeAccount })) continue;
       let out = wentBack(c);
       for (const r of batch.recipients) {
         const sent = (await ctx.db.get(r.paymentId))?.provider;

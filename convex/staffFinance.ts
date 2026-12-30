@@ -104,11 +104,12 @@ export const overview = staffQuery({
     };
 
     const pay = connectPlatform();
+    const theirs = await setAsideCents(ctx);
     return {
       connected: true as const,
       env,
       /** Contractors' money on its way into Selestial's own Stripe balance or waiting in it: never to be withdrawn. Null where contractor pay isn't in it. */
-      contractorPayCents: pay.ok && pay.platform.shared ? await setAsideCents(ctx, pay.platform.mode) : null,
+      contractorPayCents: theirs > 0 || (pay.ok && pay.platform.shared) ? theirs : null,
       subscriptions: {
         mrrCents,
         arrCents: mrrCents * 12,
@@ -224,9 +225,12 @@ export const read = internalAction({
 
     // The balance: charges, refunds, dispute withdrawals and fees, as Stripe moved the money.
     const balance = { charges: 0, refunds: 0, disputes: 0, fees: 0, net: 0 };
+    let [named, unnamed] = [true, false];
     cursor = null;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const answer = await listPlatformBalanceTransactions(from, to, cursor);
+      let answer = await listPlatformBalanceTransactions(from, to, cursor, named);
+      // A restricted key may not be let read what each movement was for. The figures are read without it, and staff are told.
+      if (answer.kind === "refused" && named) answer = await listPlatformBalanceTransactions(from, to, cursor, (named = false));
       if (answer.kind !== "ok") {
         problems.push(answer.kind === "unavailable" || answer.kind === "refused" ? `Stripe balance: ${answer.message}` : "Stripe's balance could not be read.");
         partial = true;
@@ -235,7 +239,9 @@ export const read = internalAction({
       // Contractor pay passes through this balance and is no income of Selestial's: its charges, returns and chargebacks are left out.
       const theirs = new Set(await ctx.runQuery(internal.connectPay.contractorCharges, { charges: answer.data.data.flatMap((row) => chargeOfMovement(row) ?? []) }));
       for (const row of answer.data.data) {
-        if (theirs.has(chargeOfMovement(row) ?? "")) continue;
+        const charge = chargeOfMovement(row);
+        if (charge && theirs.has(charge)) continue;
+        if (!named && !charge && /refund|dispute|adjustment/.test(`${row.reporting_category} ${row.type}`)) unnamed = true;
         const category = row.reporting_category ?? row.type;
         if (category === "charge" || row.type === "charge" || row.type === "payment") balance.charges += row.amount;
         else if (category === "refund" || row.type === "refund" || row.type === "payment_refund") balance.refunds += -row.amount;
@@ -250,6 +256,8 @@ export const read = internalAction({
       cursor = last.id;
       if (page === MAX_PAGES - 1) partial = true;
     }
+
+    if (unnamed) problems.push("Stripe wouldn't say what each refund and dispute was for, so contractor pay's may be counted. The billing key needs to read charges, refunds and disputes.");
 
     // Stripe Tax: whether it is on, and where Selestial collects.
     const tax = { status: "unknown", registrations: [] as string[], missing: [] as string[] };

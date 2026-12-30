@@ -5,7 +5,7 @@ import { AFTER, approveAll, DAY, directDeposit, HOUR, later, MIN, runDue, worked
 import { connectCompany, paidOut, PAY_KEY, type ConnectCompany } from "../tests/connectPayHarness";
 import type { Behavior } from "../tests/fakeStripeConnect";
 import { fakeStripeConnect } from "../tests/fakeStripeConnect";
-import { dispatchCleaner } from "../tests/harness";
+import { dispatchCleaner, person, staffWith } from "../tests/harness";
 import type { Id } from "./_generated/dataModel";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -193,39 +193,127 @@ describe("in the same Stripe account as Selestial's own money", () => {
     const own = fetch;
     vi.stubEnv("AUTUMN_SECRET_KEY", "am_sk_test_x");
     vi.stubGlobal("fetch", vi.fn(async (target: string, init?: RequestInit) => (String(target).includes("/disputes/") ? Response.json({ id: "dp_1", object: "dispute", charge, amount: 59175, currency: "usd", status: "needs_response", created: 1 }) : own(target, init))));
-    expect(await s.t.action(internal.billingDisputes.received, { eventId: "evt_1", disputeId: "dp_1" })).toMatch(/^(contractor_pay|ignored)$/);
+    expect(await s.t.action(internal.billingDisputes.received, { eventId: "evt_1", disputeId: "dp_1" })).toBe("contractor_pay");
     expect(await s.t.run((ctx) => ctx.db.query("billingDisputes").collect())).toEqual([]);
   });
 
-  it("never pays a partner with contractors' money", async () => {
-    const s = await beside();
-    const { batchId } = await s.approve();
-    await runDue(s.t);
-    await s.clearAndWait(batchId);
-    const payoutId = await s.t.run(async (ctx) => {
-      const by = await ctx.db.insert("staff", { email: "staff@example.com", name: "Sam", role: "admin", status: "active", addedAt: Date.now(), addedBy: "test" } as never);
-      await ctx.db.insert("partnerProgram", { rulesVersion: 1, published: true, updatedAt: Date.now() });
-      const partnerId = await ctx.db.insert("partners", { userId: "u", issuer: "i", email: "p@example.com", name: "Pat", kind: "individual", channels: [], country: "US", code: "pat", source: "external", status: "active", approvedForPayout: true, termsVersion: 1, payoutsEnabled: true, payoutDetailsSubmitted: true, createdAt: Date.now(), updatedAt: Date.now() } as never);
-      const batch = await ctx.db.insert("partnerPayoutBatches", { preparedBy: by, createdAt: Date.now(), status: "released", period: "2027-02" } as never);
-      return ctx.db.insert("partnerPayouts", { partnerId, batchId: batch, cents: 5000, status: "processing", stripeAccountId: "acct_1", attempts: 1, idempotencyKey: "partner-1", createdAt: Date.now(), updatedAt: Date.now() } as never);
+  /** Partners to pay from the same balance, each let go by staff, and what Stripe was really asked to send them. */
+  const partners = async (s: ConnectCompany, cents: number[]) => {
+    const ids = await s.t.run(async (ctx) => {
+      const [at, by] = [Date.now(), await ctx.db.insert("staff", { email: "staff@example.com", name: "Sam", role: "admin", status: "active", addedAt: Date.now(), addedBy: "test" } as never)];
+      await ctx.db.insert("partnerProgram", { rulesVersion: 1, published: true, updatedAt: at });
+      const batchId = await ctx.db.insert("partnerPayoutBatches", { preparedBy: by, createdAt: at, status: "released", period: "2027-02" } as never);
+      return Promise.all(cents.map(async (amount, i) => {
+        const partnerId = await ctx.db.insert("partners", { userId: `u${i}`, issuer: "i", email: `p${i}@example.com`, name: "Pat", kind: "individual", channels: [], country: "US", code: `pat${i}`, source: "external", status: "active", approvedForPayout: true, termsVersion: 1, payoutsEnabled: true, payoutDetailsSubmitted: true, createdAt: at, updatedAt: at } as never);
+        return ctx.db.insert("partnerPayouts", { partnerId, batchId, cents: amount, status: "processing", stripeAccountId: "acct_1", attempts: 1, idempotencyKey: `partner-${i}`, createdAt: at, updatedAt: at } as never);
+      }));
     });
-    // The balance holds $591.75, and $580.00 of it is contractors'. $50.00 for a partner isn't there.
-    const own = fetch, sent = vi.fn();
+    const own = fetch, sent: { id: string; cents: number }[] = [], { world } = s.stripe;
+    /** What happens while the balance is being read: after Stripe looked, before Selestial hears. */
+    const during = { read: null as null | (() => Promise<unknown>), lost: false };
     vi.stubGlobal("fetch", vi.fn(async (target: string, init?: RequestInit) => {
-      if (String(target).endsWith("/v1/balance")) return Response.json({ object: "balance", available: [{ amount: s.stripe.world.balance, currency: "usd" }] });
-      if (String(target).includes("/v1/transfers?") && String(target).includes(payoutId)) return Response.json({ data: [] });
-      if (String(target).endsWith("/v1/transfers") && init?.method === "POST" && String(init.body).includes("selestial_partner_payout")) { sent(); return Response.json({ id: "tr_partner", amount: 5000 }); }
+      const url = new URL(String(target));
+      if (url.pathname === "/v1/balance") {
+        const answer = Response.json({ object: "balance", available: [{ amount: world.balance, currency: "usd" }] });
+        const next = during.read; during.read = null; await next?.();
+        return answer;
+      }
+      if (url.pathname === "/v1/transfers" && (init?.method ?? "GET") === "GET" && ids.some((id) => id === url.searchParams.get("transfer_group"))) return Response.json({ data: sent.filter((t) => t.id === `tr_${url.searchParams.get("transfer_group")}`) });
+      const body = new URLSearchParams(String(init?.body ?? "")), group = body.get("transfer_group") as never;
+      if (url.pathname === "/v1/transfers" && ids.includes(group)) {
+        const cents = Number(body.get("amount"));
+        world.balance -= cents; sent.push({ id: `tr_${group}`, cents });
+        if (during.lost) { during.lost = false; throw new TypeError("fetch failed"); }
+        return Response.json({ id: `tr_${group}`, amount: cents });
+      }
       return own(target, init);
     }));
-    await s.t.action(internal.partners.sendPayout, { payoutId });
-    expect(sent).not.toHaveBeenCalled();
-    const read = async () => { const p = (await s.t.run((ctx) => ctx.db.get(payoutId)))! as { status: string; problem?: string }; return [p.status, p.problem]; };
-    expect(await read()).toEqual(["processing", expect.stringContaining("contractors' pay")]);
-    // Selestial's own money covers it: it goes, by itself.
+    const send = (which = ids) => Promise.all(which.map((payoutId) => s.t.action(internal.partners.sendPayout, { payoutId })));
+    const read = () => s.t.run((ctx) => Promise.all(ids.map(async (id) => { const p = (await ctx.db.get(id))!; return { status: p.status, problem: p.problem }; })));
+    return { ids, sent, during, send, read };
+  };
+  const held = async (s: ConnectCompany) => { const { batchId } = await s.approve(); await runDue(s.t); await s.clearAndWait(batchId); return batchId; };
+
+  it("never pays a partner with contractors' money", async () => {
+    const s = await beside();
+    await held(s);
+    // The balance holds $591.75, and $580.00 of it is contractors'. $50.00 for a partner isn't there.
+    const p = await partners(s, [5000]);
+    await p.send();
+    expect(p.sent).toEqual([]);
+    expect(await p.read()).toEqual([{ status: "processing", problem: expect.stringContaining("contractors' pay") }]);
+    // Selestial's own money covers it: it goes.
     s.stripe.world.balance += 5000;
-    await s.t.action(internal.partners.sendPayout, { payoutId });
-    expect(sent).toHaveBeenCalledOnce();
-    expect((await read())[0]).toBe("transferred");
+    await p.send();
+    expect([p.sent.length, (await p.read())[0].status]).toEqual([1, "transferred"]);
+  });
+
+  it.each([
+    ["the contractor pay key is pulled", () => vi.stubEnv("CONNECT_PAY_KEY", "")],
+    ["that key is now another account's", () => vi.stubEnv("CONNECT_PAY_KEY", "sk_test_5SomeoneElses0000000000000000000000000000")],
+    ["everything about it is unset", () => { for (const name of ["CONNECT_PAY_KEY", "CONNECT_PAY_SEND", "CONNECT_PAY_COMPANIES", "CONNECT_PAY_LIVE_URL"]) vi.stubEnv(name, ""); }],
+    ["the billing key doesn't say whose it is", () => vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_older_key_without_its_account")],
+    ["the billing key is of no kind known", () => vi.stubEnv("STRIPE_SECRET_KEY", "something_else")],
+  ])("still keeps contractors' money apart when %s while it waits", async (_, change) => {
+    const s = await beside();
+    await held(s);
+    change();
+    expect(await setAside(s)).toBe(58000);
+    const p = await partners(s, [5000]);
+    await p.send();
+    expect(p.sent).toEqual([]);
+    await staffWith(s.t, { subject: "staff-a", email: "a@selestial.test", name: "A" }, []);
+    const view = await s.t.withIdentity(person("staff-a", { email: "a@selestial.test" })).query(api.staffFinance.overview, {});
+    expect(view.connected && view.contractorPayCents).toBe(58000);
+  });
+
+  it("counts nothing in a balance contractors' money was never in", async () => {
+    const s = await beside();
+    await held(s);
+    for (const key of ["sk_test_5SomeoneElses0000000000000000000000000000", PAY_KEY.replace("_test_", "_live_"), ""]) {
+      vi.stubEnv("STRIPE_SECRET_KEY", key);
+      expect(await setAside(s)).toBe(0);
+    }
+  });
+
+  it("lets partner payouts started together go only as far as Selestial's own money reaches, then the rest one by one", async () => {
+    const s = await beside();
+    await held(s);
+    const p = await partners(s, Array.from({ length: 10 }, () => 50000));
+    const mine = async () => s.stripe.world.balance - (await setAside(s));
+    s.stripe.world.balance += 60000 - (await mine());
+    await p.send();
+    expect(p.sent).toHaveLength(1);
+    expect(await mine()).toBe(10000);
+    // The nine that wait hold nobody back: as money comes in they go, never past it.
+    for (let gone = 1; gone < 10; gone += 1) {
+      await later(s.t, 15_000);
+      s.stripe.world.balance += 50000 - (await mine());
+      await p.send();
+      expect([p.sent.length, await mine()]).toEqual([gone + 1, 0]);
+    }
+    expect((await p.read()).map((r) => r.status)).toEqual(Array(10).fill("transferred"));
+    expect(new Set(p.sent.map((t) => t.id)).size).toBe(10);
+  });
+
+  it("counts a payout that went while the balance was being read, and one whose answer was lost", async () => {
+    const s = await beside();
+    await held(s);
+    const [p, mine] = [await partners(s, [50000, 50000]), async () => s.stripe.world.balance - (await setAside(s))];
+    const [first, second] = p.ids;
+    s.stripe.world.balance += 50000 - (await mine());
+    // The second hears a balance the first's money is still in.
+    p.during.read = () => p.send([first]);
+    await p.send([second]);
+    expect([p.sent.map((t) => t.id), await mine()]).toEqual([[`tr_${first}`], 0]);
+    // Its own transfer goes through and the answer never comes: it is found, and never sent twice.
+    await later(s.t, 15_000);
+    s.stripe.world.balance += 50000;
+    p.during.lost = true;
+    await p.send([second]);
+    expect((await p.read())[1].status).toBe("processing");
+    await p.send([second]);
+    expect([p.sent.length, (await p.read())[1].status, await mine()]).toEqual([2, "transferred", 0]);
   });
 });
 

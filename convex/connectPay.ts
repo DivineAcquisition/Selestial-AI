@@ -606,13 +606,7 @@ export const payoutsSeen = internalMutation({
 });
 
 /** How much of Selestial's own Stripe balance is contractors' money. Zero where contractor pay has an account of its own. */
-export const setAside = internalQuery({
-  args: {},
-  handler: async (ctx): Promise<number> => {
-    const found = stripe.connectPlatform();
-    return found.ok && found.platform.shared ? setAsideCents(ctx, found.platform.mode) : 0;
-  },
-});
+export const setAside = internalQuery({ args: {}, handler: (ctx): Promise<number> => setAsideCents(ctx) });
 
 /** Which of these charges were for contractor pay. They are no income of Selestial's, and no plan payment was disputed. */
 export const contractorCharges = internalQuery({
