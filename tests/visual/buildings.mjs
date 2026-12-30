@@ -1,5 +1,5 @@
 /**
- * Buildings and the bid, pressed in a real browser: `node tests/visual/buildings.mjs [presses|scans]` (docs/commercial/04-pages.md).
+ * Buildings and the bid, pressed in a real browser: `node tests/visual/buildings.mjs [presses|scans] [name]` (docs/commercial/04-pages.md).
  * Each press sends exactly what the page says it does, a yes takes a held press, nothing beside a change is lost when it is saved,
  * and every page passes an accessibility scan in both themes. The records are a test backend's own answers or made up, and every
  * change is only written to window.__calls: no company, client or provider is reached.
@@ -183,7 +183,8 @@ const PRESSES = [
     await page.keyboard.press("Escape");
     await button(page, "Book a visit").click();
     await dialog(page).getByText("Priced from Services").waitFor();
-    await page.keyboard.press("Escape");
+    await dialog(page).getByRole("button", { name: "Close" }).first().click();
+    await dialog(page).waitFor({ state: "detached" });
     await goes(page, "/app/buildings", () => page.getByRole("link", { name: "Back to buildings" }).click());
   }],
   ["building: putting it away asks first", { address: ONE }, async (page) => {
@@ -461,8 +462,10 @@ const scan = (name, address, dark, width) => [`scan ${dark ? "dark, phone" : "li
   assert.deepEqual(found, []);
 }];
 
+// A third word runs only the checks whose name holds it.
 const want = process.argv[2];
-const queue = [...(want === "scans" ? [] : PRESSES), ...(want === "presses" ? [] : SCANS.flatMap(([name, address]) => [scan(name, address, false, 1440), scan(name, address, true, 390)]))];
+const all = [...(want === "scans" ? [] : PRESSES), ...(want === "presses" ? [] : SCANS.flatMap(([name, address]) => [scan(name, address, false, 1440), scan(name, address, true, 390)]))];
+const queue = process.argv[3] ? all.filter(([name]) => name.includes(process.argv[3])) : all;
 await Promise.all(Array.from({ length: 5 }, async () => { for (let next = queue.shift(); next; next = queue.shift()) await check(...next); }));
 await close();
 for (const [ok, words] of results.sort((a, b) => a[0] - b[0])) console.log(`${ok ? "  ok" : "FAIL"} ${words}`);

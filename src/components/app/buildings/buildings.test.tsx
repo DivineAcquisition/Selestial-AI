@@ -245,6 +245,10 @@ describe("one building", () => {
     const open = (query = "") => text(page(<SupervisorBuilding customerId={records.customerId} propertyId={records.propertyId as never} />, query, "office", true));
     expect(open()).toContain("Hold to ask Mia");
     expect(open()).not.toContain("Book a visit");
+    // Lost monthly work is the office's to decide, so it isn't counted for a Supervisor.
+    at("supervisor", { "commercialContracts:forSetup": { ...(records.shared["commercialContracts:forSetup"] as object), role: "office" } });
+    expect(open()).not.toMatch(/Tasks \d/);
+    at("supervisor");
     expect(open("part=crew")).toContain("Change the crew");
     expect(open("part=access")).toContain("Stay out of the server room");
     for (const part of ["", "part=shifts", "part=access", "part=contract", "part=client", "part=details", fill]) expect(open(part), part).not.toMatch(/\$\d|Codes and keys|Open the client|Open the contract|Open the visit|Renewal talk/);

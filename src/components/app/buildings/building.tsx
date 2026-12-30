@@ -50,7 +50,8 @@ export function BuildingPage({ site: given }: { site: Omit<Site, "waiting" | "no
   const scope = useQuery(api.commercialContracts.forSetup, view.contract ? { companyId, setupId: view.contract.setupId } : "skip");
   const ahead = aheadOf(view.shifts, now);
   const due = dueVisits(checks);
-  const owed = scope ? scope.owed.filter((row) => row.siteKey === view.contract!.siteKey && row.state === "needs_decision").length + scope.changes.filter((row) => row.siteKey === view.contract!.siteKey && row.state === "proposed" && scope.role === "owner").length : 0;
+  // Only what this person may decide: a Supervisor reads the contract as the office does.
+  const owed = scope && scope.role !== "office" ? scope.owed.filter((row) => row.siteKey === view.contract!.siteKey && row.state === "needs_decision").length + scope.changes.filter((row) => row.siteKey === view.contract!.siteKey && row.state === "proposed" && scope.role === "owner").length : 0;
   const site: Site = { ...given, now, waiting: { shifts: given.mayDecide ? ahead.filter((shift) => needsPerson(shift.state)).length : 0, checks: checks?.allowed && checks.canManage ? due.length : 0, work: given.mayDecide && view.contract ? owed + closedDays(given.client?.detail).length : 0 } };
   const asked = params.get("part");
   const part = isPart(asked) ? asked : null;

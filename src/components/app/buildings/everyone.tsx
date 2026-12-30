@@ -144,7 +144,7 @@ function Week({ board, rows }: { board: Board; rows: readonly BoardRow[] }) {
                               <span className="relative">
                                 <Crew people={shift.people} open={shift.state === "later" ? 0 : shift.open} offersOut={shift.offersOut} size="size-8" />
                                 {shift.state === "later" ? <span className="text-xs text-muted-foreground">Later</span> : null}
-                                {needsPerson(shift.state) || shift.state === "waiting" || shift.state === "looking" ? <Agent tone={needsPerson(shift.state) ? "you" : undefined} className="absolute -top-3 -right-3 size-5.5" /> : null}
+                                {needsPerson(shift.state) || shift.state === "waiting" || shift.state === "looking" ? <Agent tone={needsPerson(shift.state) ? "you" : undefined} className="absolute -top-3.5 -right-4 size-5.5" /> : null}
                               </span>
                             </Link>
                           ))}
@@ -173,7 +173,7 @@ function Week({ board, rows }: { board: Board; rows: readonly BoardRow[] }) {
               <button key={day} type="button" aria-pressed={on} aria-label={`${dayOf(day, { weekday: "long" })} ${dayOf(day, { day: "numeric" })}${need ? ", needs someone" : states.length ? "" : ", no shifts"}`} onClick={() => setPicked(day)} className={cn("grid min-h-15 cursor-pointer content-center justify-items-center rounded-2xl", on ? "bg-brand-500 text-white" : WHITE, FOCUS)}>
                 <span className={cn("text-xs", !on && "text-muted-foreground")}>{dayOf(day, { weekday: "short" })}</span>
                 <span className="text-lg leading-tight font-semibold tracking-[-0.03em]">{dayOf(day, { day: "numeric" })}</span>
-                <span aria-hidden className={cn("mt-0.5 size-1.5 rounded-full", need ? (on ? "bg-white" : "bg-brand-500") : "bg-transparent")} />
+                <span aria-hidden className={cn("mt-0.5 size-1.5 rounded-full", need ? (on ? "bg-white dark:bg-white" : "bg-brand-500") : "bg-transparent")} />
               </button>
             );
           })}

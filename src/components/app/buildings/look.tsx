@@ -39,7 +39,7 @@ export function Agent({ agent = "dispatch", tone, className }: { agent?: AgentId
   return (
     <span aria-hidden className={cn("relative inline-flex size-9 shrink-0", className)}>
       <AgentAvatar agent={portrait(agent)} size="lg" className="size-full" />
-      {tone ? <span className={cn("absolute -top-0.5 -right-0.5 z-[1] size-3 rounded-full border-2 border-white dark:border-[#1d1a2a]", tone === "you" ? "bg-brand-500" : tone === "wait" ? "bg-[#a78bfa]" : "bg-[#cfc6ea]")} /> : null}
+      {tone ? <span className={cn("absolute -top-0.5 -right-0.5 z-[1] size-3 rounded-full border-2 border-white dark:border-[#1d1a2a]", tone === "you" ? "bg-brand-500" : tone === "wait" ? "bg-[#a78bfa]" : "bg-[#cfc6ea] dark:bg-[#6d6393]")} /> : null}
     </span>
   );
 }

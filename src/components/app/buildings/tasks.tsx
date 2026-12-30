@@ -182,7 +182,7 @@ function Month({ site, contract, today, first }: { site: ContractSite; contract:
               >
                 <span className="text-base leading-none font-semibold">{number}</span>
                 <span className={cn("mt-1 text-[0.7rem] leading-none", on ? "text-white" : "text-muted-foreground")}>{visit.exception ? "None" : visit.tasks.length}</span>
-                {special && !visit.exception ? <span aria-hidden className={cn("absolute top-1.5 right-1.5 size-1.5 rounded-full", on ? "bg-white" : "bg-brand-500")} /> : null}
+                {special && !visit.exception ? <span aria-hidden className={cn("absolute top-1.5 right-1.5 size-1.5 rounded-full", on ? "bg-white dark:bg-white" : "bg-brand-500")} /> : null}
               </button>
             );
           })}
