@@ -83,6 +83,7 @@ function Subscriptions({ data }: { data: Overview }) {
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Monthly recurring revenue" value={usd(s.mrrCents)} hint={`${usd(s.arrCents)} a year`} />
         <Stat label="Paying plans" value={String(s.paying)} hint={`${s.trialing} in a free trial`} />
+        {data.contractorPayCents !== null ? <Stat label="Contractors' money in Stripe" value={usd(data.contractorPayCents)} hint="Not Selestial's, and counted from when a bank is asked. Leave at least this much when you withdraw." tone={data.contractorPayCents ? "warn" : undefined} /> : null}
         <Stat label="Unpaid plans" value={String(data.unpaid.count)} hint={`${usd(data.unpaid.cents)} owed · ${data.unpaid.locked} locked${data.unpaid.needsAuthentication ? ` · ${data.unpaid.needsAuthentication} waiting for bank approval` : ""}`} tone={data.unpaid.count ? "warn" : undefined} />
         <Stat label="Messaging funds, last 30 days" value={usd(data.messaging.cents)} hint={`${data.messaging.topUps} top-ups, ${data.messaging.automatic} automatic${data.messaging.reversed ? `, ${data.messaging.reversed} refunded or disputed` : ""}`} />
       </dl>

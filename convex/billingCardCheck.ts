@@ -50,7 +50,7 @@ import { authorizePlatformCard, getPlatformCustomerCard, getPlatformPaymentInten
 const MINUTE = 60_000;
 export const CARD_CHECK_CENTS = 100;
 /** Waits between tries while Stripe can't be reached. */
-const RETRY = [1, 5, 15, 60, 180].map((minutes) => minutes * MINUTE);
+export const RETRY = [1, 5, 15, 60, 180].map((minutes) => minutes * MINUTE);
 /** How long a confirmed plan waits for a card to be added. After that it closes, and the Owner starts again at the current price. */
 export const CARD_WAIT_MS = 60 * MINUTE;
 /** How long a new Recruiter start waits for the Owner to approve the hold in their bank's window. */
@@ -231,7 +231,7 @@ export async function checkCardThatPaid(ctx: MutationCtx, input: { intent: Doc<"
 }
 
 /** The check ended: the purchase waiting on it is attached, or refused with the reason. */
-async function continuePurchase(ctx: MutationCtx, row: Doc<"billingCardChecks">, status: Doc<"billingCardChecks">["status"]): Promise<void> {
+export async function continuePurchase(ctx: MutationCtx, row: Doc<"billingCardChecks">, status: Doc<"billingCardChecks">["status"]): Promise<void> {
   const intent = await ctx.db.get(row.intentId);
   if (!intent || intent.stage !== "checking_card" || intent.cardCheckId !== row._id) return;
   const verdict = verdictOf(status, freeStart(intent), row.strict ?? false);

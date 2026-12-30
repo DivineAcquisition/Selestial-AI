@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import type { api } from "../../../../convex/_generated/api";
 import { arrival, Card, day, money, PropertyKindIcon, StaffingLine, when } from "./bits";
 
-type Summary = FunctionReturnType<typeof api.clients.summary>;
+export type Summary = FunctionReturnType<typeof api.clients.summary>;
 type Profile = FunctionReturnType<typeof api.clients.profile>;
 export type Visit = Summary["upcoming"][number];
 export type PropertyRow = Profile["properties"][number];

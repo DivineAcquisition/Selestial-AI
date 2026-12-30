@@ -40,6 +40,8 @@ export const received = internalAction({
     const chargeId = idOf(dispute.data.charge);
     if (!chargeId) return "no_charge";
     const paymentIntentId = idOf(dispute.data.payment_intent) ?? undefined;
+    // A company's bank taking contractor pay back isn't about its Selestial plan: the pay run itself deals with it (convex/connectPay.ts).
+    if ((await ctx.runQuery(internal.connectPay.contractorCharges, { charges: [chargeId] })).length) return "contractor_pay";
     const invoiceId = await invoiceOfCharge(chargeId, paymentIntentId);
     const charge = await getPlatformCharge(chargeId);
     const stripeCustomerId = charge.kind === "ok" ? idOf(charge.data.customer) : null;

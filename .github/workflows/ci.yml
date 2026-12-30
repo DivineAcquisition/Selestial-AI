@@ -6,7 +6,7 @@
 # the build job's first real step fails if either appears. Vercel's own production build remains the only thing
 # that deploys, and it waits for the one aggregate check at the end of this file: "Release readiness".
 #
-# Every check runs as its own job, in parallel, and the tests run in four shards balanced by measured time
+# Every check runs as its own job, in parallel, and the tests run in eight shards balanced by measured time
 # (scripts/test-shards.mjs). Each job first decides whether the change can affect what it checks
 # (.github/actions/scope → scripts/change-scope.mjs): on a pull request a docs-only change skips the checks and
 # a site-only change skips the backend's type check; on `main` and manual runs every job always runs everything.
@@ -108,7 +108,6 @@ jobs:
     outputs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
-      compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
     steps:
       - id: checkout
         uses: actions/checkout@v4
@@ -128,28 +127,15 @@ jobs:
       - id: setup
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup
-      # The compiler's own incremental state (file content hashes and results), never source or secrets. tsc
-      # re-checks every file whose content, or whose dependencies' content, differs from the saved state, so an
-      # older state can only make the check faster, never skip a file that changed. Saved from main only.
-      - id: tsc-cache
+      # TypeScript 7, the native compiler, pinned with its own lockfile (tools/typescript): the whole app in under a
+      # minute and a half instead of up to eleven, so there is no saved state to restore. Next.js, ESLint and Convex keep
+      # the TypeScript they are built for, in the site's own dependencies.
+      - name: Install the compiler
         if: steps.scope.outputs.run == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: tsconfig.tsbuildinfo
-          key: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
-          restore-keys: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+        run: npm ci --prefix tools/typescript --no-audit --no-fund
       - name: Type-check the app
         if: steps.scope.outputs.run == 'true'
-        # A full check (a change to convex/_generated/api.d.ts invalidates most of the saved state) needs about
-        # 4.5 GB of heap, past Node's 4 GB default on this runner (16 GB). Measured December 18, 2026.
-        env:
-          NODE_OPTIONS: --max-old-space-size=7168
-        run: npm run typecheck
-      - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
-        with:
-          path: tsconfig.tsbuildinfo
-          key: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+        run: npx next typegen && tools/typescript/node_modules/.bin/tsc --noEmit --incremental false
 
   typecheck-convex:
     name: Type-check the Convex backend
@@ -158,7 +144,6 @@ jobs:
     outputs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
-      compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
     steps:
       - id: checkout
         uses: actions/checkout@v4
@@ -178,35 +163,22 @@ jobs:
       - id: setup
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup
-      - id: tsc-cache
+      - name: Install the compiler
         if: steps.scope.outputs.run == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: .cache/convex.tsbuildinfo
-          key: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-${{ github.sha }}
-          restore-keys: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-
+        run: npm ci --prefix tools/typescript --no-audit --no-fund
       - name: Type-check the Convex backend
         if: steps.scope.outputs.run == 'true'
-        # A full check uses about 2.4 GB of heap, past the 2 GB default Node picked on this runner (it ran out there
-        # after 2 minutes, with no type error). Main measures the same. Measured December 22, 2026.
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
-        run: npx tsc --noEmit -p convex --incremental --tsBuildInfoFile .cache/convex.tsbuildinfo
-      - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
-        with:
-          path: .cache/convex.tsbuildinfo
-          key: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-${{ github.sha }}
+        run: tools/typescript/node_modules/.bin/tsc --noEmit -p convex
 
   tests:
-    name: Tests (${{ matrix.shard }}/4)
+    name: Tests (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       # Every shard reports, so one failure shows all failures; the aggregate still fails on any of them.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     outputs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
@@ -231,8 +203,8 @@ jobs:
         uses: ./.github/actions/setup
       - name: Tests
         if: steps.scope.outputs.run == 'true'
-        run: npx vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile=vitest-report-${{ matrix.shard }}.json
-      # The shard's report: "Every test file ran" checks all four together, and its per-file durations rebalance
+        run: npx vitest run --shard=${{ matrix.shard }}/8 --reporter=default --reporter=json --outputFile=vitest-report-${{ matrix.shard }}.json
+      # The shard's report: "Every test file ran" checks all eight together, and its per-file durations rebalance
       # the shards (node scripts/test-shards.mjs record vitest-report-*.json).
       - if: always() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@v4
@@ -368,7 +340,7 @@ jobs:
 
   # Vitest fails on no test file at all, not on a file left out or skipped: this fails unless every test file in the
   # repository ran in one of the shards and passed something, nothing is focused with .only, and the total is not far
-  # short (scripts/test-evidence.mjs, on all four shards' reports together).
+  # short (scripts/test-evidence.mjs, on all eight shards' reports together).
   test-evidence:
     name: Every test file ran
     needs: tests
@@ -399,7 +371,7 @@ jobs:
           merge-multiple: true
       - name: Every test file ran
         if: steps.scope.outputs.run == 'true'
-        run: node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json
+        run: node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json vitest-report-5.json vitest-report-6.json vitest-report-7.json vitest-report-8.json
 
   journeys-config:
     name: "Backend journeys: configuration"

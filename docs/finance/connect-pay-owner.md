@@ -4,14 +4,14 @@ For company Owners. Selestial opens this company by company, so you may not see 
 
 ## Set it up once
 
-1. **Connect your bank.** In Finance → Team Pay → Pay run, open **Bank transfers** and press **Connect bank**. You choose a business account on Stripe's own page. Selestial never sees your bank login or account number.
-2. **Your contractors set up their own payouts.** Each one opens their Selestial link, goes to **Pay**, enters the code we send them and presses **Set up my bank**. Stripe asks who they are, their bank and their tax details.
+1. **Connect your bank.** In Finance → Team Pay, open **Bank transfers** and press **Connect bank**. You choose a business account on Stripe's own page. Selestial never sees your bank login or account number.
+2. **Your contractors set up their own payouts.** Each one opens their Selestial link, goes to **Pay**, enters the code we send them and presses **Set up my bank**. Stripe asks who they are, their bank and their tax details. Press **Send Jo the link** beside anyone who hasn't, read the note, and send it.
 
 Someone who isn't ready yet can still be paid your usual way.
 
 ## Pay a run
 
-Press **Pay**, check who is in it, and read the three dates. Tick the box and approve.
+On Team Pay, press **Pay them**. Untick anyone who shouldn't be in it, then press **Pay**. Read it once more, tick the box and approve.
 
 | When | What happens |
 | --- | --- |
@@ -38,4 +38,4 @@ Two contractors owed $580.00 together cost $11.75 the first time in a month and 
 - **Your bank doesn't have enough:** nobody is paid. Make sure the money is there and approve it again.
 - **Your bank takes the money back later:** your contractors keep their pay and your company owes that amount. Contact Selestial Support. No new run can start until it's settled.
 
-"Sent" means it's in the contractor's payout account. Confirm it once they tell you it arrived.
+"Sent" means it's in the contractor's payout account. Choose **It arrived** once they tell you. If they haven't said, **Ask Mia** sends them a note.

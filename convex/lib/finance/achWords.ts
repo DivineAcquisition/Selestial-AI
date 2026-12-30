@@ -59,6 +59,7 @@ export const contractorWords = (code: string): Words => CONTRACTOR_WORDS[code] ?
 export const STOP_WORDS: Record<string, Words> = {
   insufficient_funds: { words: "Your Stripe balance didn't cover the whole run and its fee buffer.", next: "Add cleared funds to your Stripe account, then review the run again." },
   balance_unavailable: { words: "Your Stripe balance couldn't be confirmed.", next: "Check your setup, then review the run again." },
+  payouts_automatic: { words: "Selestial stopped it because its payment account needs a fix first. Your bank wasn't charged.", next: "Selestial has been told. Review the run again later, or pay your team the way you do now." },
   sending_off: { words: "ACH sending was turned off.", next: "Review the run again once sending is back on, or record an outside payment." },
   setup_changed: { words: "Your payout account setup changed after you approved.", next: "Review the run again with the current setup." },
   missed_window: { words: "It couldn't start within an hour of its time.", next: "Review the run again." },

@@ -38,12 +38,15 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
+import { NewClientScreen } from "@/components/app/clients/add-client";
+import { EveryoneScreen } from "@/components/app/clients/everyone";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
+import type { TabId } from "@/lib/app/clients";
 import { CleanerProfileScreen } from "@/components/app/cleaners/profile-screen";
 import { CompanyProvider, type Role } from "@/components/app/company";
 import { LiveRun } from "@/components/app/live-run";
 import { MoneyBand } from "@/components/app/performance/money-flow";
-import { YearRing } from "@/components/art/year-ring";
+import { YearLine } from "@/components/app/clients/year-line";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
@@ -125,6 +128,7 @@ import { QualityInsightsScreen } from "@/components/app/screens/quality/insights
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
 import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, teamState, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { clientAnswers, clientCalls, clientIds } from "./clients-fixture";
 import { agreementAnswers, agreementCalls, agreementIds, agreementTemplates, signingAnswer } from "./agreements-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { PaymentReturn } from "@/components/app/billing/payment-return";
@@ -522,6 +526,8 @@ function AgentArtScreen() {
   );
 }
 
+// Clients, as the test backend answered them (./clients-fixture.ts).
+if (screen.startsWith("client")) Object.assign((window as HarnessWindow).__answers!, clientAnswers(role, params));
 // Agreements, as the test backend answered them (./agreements-fixture.ts).
 if (screen.startsWith("agreement")) Object.assign((window as HarnessWindow).__answers!, agreementAnswers(role, params), { "sign:view": signingAnswer(params) });
 const inAgreements = (page: React.ReactNode) => <AgreementsLayout>{page}</AgreementsLayout>;
@@ -617,12 +623,12 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "commercial-money": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
   "commercial-contracts": () => <ContractsScreen />,
   "branch-settings": () => <PeopleAccess />,
-  "branch-client": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="overview" propertyId={null} />,
+  "branch-client": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="details" propertyId={null} />,
   "expand-supplies": () => <SuppliesScreen />,
   "expand-portfolio": () => <PortfolioScreen />,
   "expand-commitments": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
   "expand-site": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
-  "expand-portal-access": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="overview" propertyId={null} />,
+  "expand-portal-access": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="details" propertyId={null} />,
   "commercial-buildings": () => <BuildingsScreen />,
   "commercial-building": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
   "commercial-building-launch": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
@@ -712,7 +718,15 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "booking-forms": () => <BookingFormsHome />,
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
-  "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
+  "clients-all": () => <EveryoneScreen />,
+  "client-new": () => <NewClientScreen />,
+  // One client: `who` whose page, `part` which part of it (services, conversations, documents, billing, properties, details).
+  "client-profile": () => {
+    const who = clientIds[params.get("who") ?? "hannah"];
+    const part = (params.get("part") ?? "overview") as TabId;
+    const places = (clientAnswers(role, params)["clients:profile"] as (args: object) => { properties: { id: string }[] })({ customerId: who }).properties;
+    return <ClientProfileScreen customerId={who} tab={part} propertyId={part === "properties" && !params.get("list") ? (places[0]?.id ?? null) : null} />;
+  },
   "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={(params.get("section") ?? "overview") as "overview"} />,
   controls: () => <Controls />,
   // The drawings with little to show yet (docs/design-system/06-threads.md): a finished run, a client's first weeks, a period with no quotes.
@@ -723,8 +737,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
     return (
       <div className="grid gap-6">
         <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-5"><LiveRun steps={LIVE_RUN.map((step) => ({ ...step, state: "done" })) as never} /></div>
-        <div className="rounded-2xl border border-border bg-card p-5"><YearRing name="Dana" timezone="America/Chicago" year={{ ...year, visits: [], nextAt: at + 3 * 86_400_000 }} /></div>
-        <div className="rounded-2xl border border-border bg-card p-5"><YearRing name="Dana" timezone="America/Chicago" year={{ ...year, visits: [at - 20 * 86_400_000, at - 6 * 86_400_000], nextAt: null }} /></div>
+        <div className="rounded-2xl border border-border bg-card p-5"><YearLine who="Dana" timezone="America/Chicago" year={{ ...year, visits: [], nextAt: at + 3 * 86_400_000 }} /></div>
+        <div className="rounded-2xl border border-border bg-card p-5"><YearLine who="Dana" timezone="America/Chicago" year={{ ...year, visits: [at - 20 * 86_400_000, at - 6 * 86_400_000], nextAt: null }} /></div>
         <MoneyBand flow={{ quoted: none, booked: none, paid: none, waiting: none, period: { label: "Dec 1–14" } as never, complete: true }} />
       </div>
     );
@@ -787,6 +801,7 @@ function SiteButtons() {
 // The preview's test booking has no server here: it starts with no session, so the draft is drawn on its own.
 (window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = {
   ...(screen.startsWith("agreement") ? agreementCalls : {}),
+  ...(screen.startsWith("client") ? clientCalls : {}),
   "bookingExperiences:startTest": () => ({ token: null }),
   "prospectorTouches:record": (_answers: unknown, args: { outcome: string }) => ({ opportunityId: args.outcome === "walkthrough" ? "opp1" : null, againAt: null }),
 };

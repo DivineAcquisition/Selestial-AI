@@ -21,7 +21,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { cleanerTextWording } from "../../../convex/lib/texting/wording";
 import { ContactPortal } from "./contact-portal";
 import { GuidedOnboarding } from "./guided-onboarding";
-import { PayoutSetup } from "./payout-setup";
+import { MyPay } from "./my-pay";
 import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row } from "./shell";
 import { fmt, useMinute, zoned } from "./time";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
@@ -541,21 +541,13 @@ function Pay({ view, token }: { view: View; token: string }) {
     );
   }
   return (
-    <>
-      <Card title="How you are paid">
-        <p className="text-base font-semibold">{earnings.arrangement}</p>
-      </Card>
-      <PayoutSetup token={token} company={view.company} />
-      <Card title="Your recent jobs">
-        <p className="text-xs text-muted-foreground">{earnings.note}</p>
-        {earnings.jobs.length === 0 ? <p className="text-sm text-muted-foreground">No jobs in the last two months.</p> : null}
-        {earnings.jobs.map((job) => (
-          <Row key={job.id} label={`${fmt(job.startsAt, view.timezone, { month: "short", day: "numeric" })} · ${job.service}`}>
-            ${(job.payCents / 100).toFixed(2)}
-          </Row>
-        ))}
-      </Card>
-    </>
+    <MyPay
+      token={token}
+      company={view.company}
+      timezone={view.timezone}
+      earnings={earnings}
+      wrong={view.allowed.includes("dispute") && view.past.length ? view.past.map((job) => <PastJob key={job.id} job={job} view={view} token={token} />) : null}
+    />
   );
 }
 

@@ -12,15 +12,16 @@
 import { straightQuotes } from "./lib/text";
 import { keepInboundMedia } from "./lib/inbox/media";
 import { REMOVE_ME } from "./lib/messaging/customerWords";
-import type { InboundMedia } from "./lib/messaging/telnyx";
+import { waitingText, type InboundMedia, type WaitingText } from "./lib/messaging/telnyx";
 import { salesInboundSms, salesOptedOut } from "./lib/sales/inbound";
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { startReading } from "./dispatchReplies";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { readProfile } from "./lib/compliance/profile";
-import { activeSuppressions, addSuppression, currentPermission, excerpt, liftSuppression, setPermission, withdrawChannel } from "./lib/compliance/permissions";
+import { activeSuppressions, addSuppression, currentPermission, excerpt, lastAsked, liftSuppression, setPermission, withdrawChannel } from "./lib/compliance/permissions";
 import { normalAddress, recipientsAt, type RecipientRecord } from "./lib/compliance/recipients";
 import { CATEGORIES, categoryValidator, type Recipient } from "./lib/compliance/schema";
 import type { Actor } from "./lib/events";
@@ -32,6 +33,7 @@ import { allow } from "./lib/rateLimit";
 import type { Agent } from "./lib/statuses";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { ensureConversation } from "./lib/quo/route";
+import { firstLook } from "./lib/operations/restored";
 import { platformNumbers } from "./lib/platform/senders";
 import { receiveDemoSms } from "./lib/demo/sequence/inbound";
 import { receiveGrowthSms } from "./lib/growth/inbound";
@@ -103,15 +105,88 @@ export const sms = internalMutation({
  * so a STOP is not confirmed twice and a reply does not open two tasks.
  */
 export const telnyx = internalMutation({
-  args: { eventId: v.string(), to: v.string(), from: v.string(), body: v.string(), receivedAt: v.number(), providerMessageId: v.optional(v.string()), parts: v.optional(v.number()), media: v.optional(v.number()), mediaItems: v.optional(v.array(v.object({ url: v.string(), contentType: v.string(), size: v.union(v.number(), v.null()) }))), autoresponseType: v.optional(v.union(v.literal("stop"), v.literal("start"), v.literal("help"))), messagingProfileId: v.optional(v.string()) },
+  args: { eventId: v.string(), ...waitingText },
   handler: async (ctx, args): Promise<InboundResult> => {
-    const seen = await ctx.db
-      .query("providerReceipts")
-      .withIndex("by_provider_event", (q) => q.eq("provider", "telnyx").eq("eventId", args.eventId))
-      .first();
-    if (seen) return { kind: "duplicate", replied: false };
+    if (await telnyxSeen(ctx, args.eventId)) return { kind: "duplicate", replied: false };
     await ctx.db.insert("providerReceipts", { provider: "telnyx", eventId: args.eventId, receivedAt: Date.now() });
-    return handleSms(ctx, { to: args.to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: `telnyx:${args.eventId}`, billing: { providerMessageId: args.providerMessageId ?? args.eventId, parts: args.parts, mms: (args.media ?? 0) > 0 }, ...(args.mediaItems?.length ? { media: args.mediaItems } : {}), ...(args.autoresponseType ? { answeredBy: args.autoresponseType } : {}), ...(args.messagingProfileId ? { profileId: args.messagingProfileId } : {}) });
+    return handleSms(ctx, fromTelnyx(args.eventId, args));
+  },
+});
+
+const telnyxSeen = (ctx: MutationCtx, eventId: string) => ctx.db.query("providerReceipts").withIndex("by_provider_event", (q) => q.eq("provider", "telnyx").eq("eventId", eventId)).first();
+
+const fromTelnyx = (eventId: string, text: WaitingText): ReceiveSms => ({ to: text.to, from: text.from, body: text.body, receivedAt: text.receivedAt, providerId: `telnyx:${eventId}`, billing: { providerMessageId: text.providerMessageId ?? eventId, parts: text.parts, mms: (text.media ?? 0) > 0 }, ...(text.mediaItems?.length ? { media: text.mediaItems } : {}), ...(text.autoresponseType ? { answeredBy: text.autoresponseType } : {}), ...(text.messagingProfileId ? { profileId: text.messagingProfileId } : {}) });
+
+/**
+ * A text from the webhook, taken in. Handling one touches rows a whole company shares (its balance, its counters, its lists),
+ * and when many people text at once Convex gives up on some of a webhook's own writes: on a real backend 18 of 50 were
+ * answered with an error, STOPs among them, and came again late if the provider sent them again. So this step writes only
+ * rows of its own: the text on its receipt, and a STOP, which holds from this moment. The rest is a job, which Convex
+ * tries until it gets through. If the job itself fails, convex/stuckWork.ts finds the receipt still waiting.
+ */
+export const telnyxArrived = internalMutation({
+  args: { eventId: v.string(), ...waitingText },
+  handler: async (ctx, { eventId, ...text }): Promise<"taken" | "duplicate"> => {
+    if (await telnyxSeen(ctx, eventId)) return "duplicate";
+    const stop = await stopNow(ctx, text);
+    const now = Date.now();
+    const receiptId = await ctx.db.insert("providerReceipts", { provider: "telnyx", eventId, receivedAt: now, waiting: { since: now, lookAt: firstLook(now), text, ...(stop ? { stop } : {}) } });
+    await ctx.scheduler.runAfter(0, internal.inbound.telnyxWaiting, { receiptId });
+    return "taken";
+  },
+});
+
+/** The company a STOP is for, and the stop, recorded. Null for anything else, and for Selestial's own numbers, which keep their own. */
+async function stopNow(ctx: MutationCtx, text: WaitingText): Promise<{ suppressionId: Id<"suppressions">; created: boolean } | null> {
+  const kind = text.autoresponseType ?? classify(text.body);
+  if (kind !== "stop" && kind !== "plain_stop") return null;
+  const to = normalAddress("sms", text.to);
+  const from = normalAddress("sms", text.from);
+  const companyId = to && from && !platformNumbers().includes(to) ? await companyForNumber(ctx, to) : null;
+  if (!companyId || !from) return null;
+  const { suppression, created } = await addSuppression(ctx, { companyId, channel: "sms", address: from, scope: "all", reason: kind === "stop" ? "stop_keyword" : "natural_language", sourceMessage: excerpt(text.body), at: text.receivedAt, actor: SYSTEM });
+  return { suppressionId: suppression._id, created };
+}
+
+/** A STOP may be answered with one confirmation, right after it. The rule (47 CFR 64.1200(a)(12)) takes five minutes as right after. */
+const CONFIRM_WITHIN = 5 * 60_000;
+
+/** Handles one text that was taken in. `late`: found long after it came, so no agent answers it and a person reads it. */
+export const telnyxWaiting = internalMutation({
+  args: { receiptId: v.id("providerReceipts"), late: v.optional(v.boolean()) },
+  handler: async (ctx, args): Promise<null> => {
+    const receipt = await ctx.db.get(args.receiptId);
+    if (!receipt?.waiting) return null;
+    const { text, stop, since } = receipt.waiting;
+    await ctx.db.patch(receipt._id, { waiting: undefined });
+    const confirm = stop?.created === true && Date.now() - since <= CONFIRM_WITHIN;
+    await handleSms(ctx, { ...fromTelnyx(receipt.eventId, text), ...(stop ? { stop: { ...stop, created: confirm } } : {}), ...(args.late ? { late: true } : {}) });
+    return null;
+  },
+});
+
+/**
+ * A text that failed every time it was tried (convex/stuckWork.ts): its words go to a person at the company, in a task of
+ * its own, because nothing else has them. A STOP among them holds already. One to Selestial's own number has no company to
+ * tell: it stays on its receipt, and operations has seen its job fail.
+ */
+export const telnyxUnhandled = internalMutation({
+  args: { receiptId: v.id("providerReceipts") },
+  handler: async (ctx, args): Promise<null> => {
+    const receipt = await ctx.db.get(args.receiptId);
+    if (!receipt?.waiting) return null;
+    const { text, stop } = receipt.waiting;
+    const to = normalAddress("sms", text.to);
+    const companyId = to && !platformNumbers().includes(to) ? await companyForNumber(ctx, to) : null;
+    if (!companyId) return null;
+    const from = normalAddress("sms", text.from) ?? text.from;
+    const said = excerpt(text.body);
+    const now = Date.now();
+    const taskId = await openTask(ctx, { companyId, agent: "sales", title: `Read a text from ${from}`, nextAction: "Read the text and answer it", dueAt: now + HOUR, completionCondition: "A person read the text and dealt with it", key: `inbound.unhandled:${receipt._id}`, actor: SYSTEM });
+    const question = `${from} texted the company: ${said ? `"${said}"` : "a picture with no words"}. Selestial couldn't add it to the conversation, so read it here and answer it yourself.${stop ? " They asked to stop texts, and texts to this number are stopped." : ""}`;
+    await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question, withPersonSince: now }, SYSTEM);
+    await ctx.db.patch(receipt._id, { waiting: undefined });
+    return null;
   },
 });
 
@@ -138,6 +213,10 @@ export type ReceiveSms = {
   answeredBy?: "stop" | "help" | "start";
   /** The Telnyx messaging profile it arrived on. */
   profileId?: string;
+  /** A STOP already recorded when the text was taken in (telnyxArrived), and whether it was the one that began the stop. */
+  stop?: { suppressionId: Id<"suppressions">; created: boolean };
+  /** Found long after it came: kept and put in front of a person, and no agent answers it. */
+  late?: boolean;
 };
 
 /** A text to the company, from either provider. The same handling, whichever carried it. */
@@ -177,7 +256,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     const kind = args.answeredBy ?? classify(args.body);
     const answeredBy = args.highlevel && (kind === "stop" || kind === "help" || kind === "start") ? kind : args.answeredBy;
     // Which agents take it: every one, except for a HighLevel text, where only those the Owner allowed.
-    const allowed = (agent: string) => !args.highlevel || args.highlevel.agents.includes(agent);
+    const allowed = (agent: string) => !args.late && (!args.highlevel || args.highlevel.agents.includes(agent));
     // The conversation, whichever provider carries it: its route is fixed on its first text (lib/quo/route.ts), and
     // every text received is kept with it, so the thread is complete. Received and handled even while agents are paused.
     const conversation = await ensureConversation(ctx, companyId, from, args.highlevel ? { provider: "highlevel", sender: to, highlevelConnectionId: args.highlevel.connectionId, highlevelContactId: args.highlevel.contactId, providerConversationId: args.highlevel.providerConversationId } : args.provider === "quo" && args.quo ? { provider: "quo", sender: to, connectionId: args.quo.connectionId, senderId: args.quo.senderId, providerConversationId: args.quo.providerConversationId } : { provider: "native", sender: to });
@@ -240,9 +319,17 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     const registered = latest && (latest.status === "active" || latest.status === "interrupted") ? latest.drafts : undefined;
     const at = args.receivedAt;
     const byRecipient = { kind: "recipient" as const };
+    // Recorded when the text was taken in. If their START was handled first, it already lifted the stop, and it stays lifted.
+    const recorded = args.stop ? { suppression: (await ctx.db.get(args.stop.suppressionId))!, created: args.stop.created } : null;
+    const lifted = recorded?.suppression.liftedAt !== undefined;
+    const suppress = (reason: "stop_keyword" | "natural_language") => recorded ?? addSuppression(ctx, { companyId, channel: "sms", address: from, scope: "all", reason, sourceMessage: excerpt(args.body), at, actor: SYSTEM });
 
     if (kind === "stop") {
-      const { suppression, created } = await addSuppression(ctx, { companyId, channel: "sms", address: from, scope: "all", reason: "stop_keyword", sourceMessage: excerpt(args.body), at, actor: SYSTEM });
+      const { suppression, created } = await suppress("stop_keyword");
+      if (lifted) {
+        await file("opt_out");
+        return { kind, replied: false };
+      }
       for (const person of people) {
         await withdrawChannel(ctx, { companyId, recipient: asRecipient(person), channel: "sms", source: "text_reply", recordedBy: byRecipient, stopKeyword: true, evidence: "Replied STOP.", actor: SYSTEM, at });
       }
@@ -270,6 +357,11 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       const stops = (await activeSuppressions(ctx, companyId, "sms", from)).filter((row) => row.reason === "stop_keyword" || row.reason === "natural_language" || row.reason === "provider_block");
       // START means something only after a STOP. Otherwise it is an ordinary reply.
       if (stops.length === 0) return ordinary();
+      // They asked to stop again after writing this, and it is only handled now: their last word holds, so nothing changes.
+      if (stops.some((row) => lastAsked(row) >= at)) {
+        await file("opt_in");
+        return { kind, replied: false };
+      }
       for (const row of stops) await liftSuppression(ctx, row, { liftedBy: byRecipient, note: "Replied START.", actor: SYSTEM });
       for (const person of people) {
         for (const category of CATEGORIES) {
@@ -286,7 +378,11 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
 
     // A plain-words request to stop. Texts stop now; a person reads it and confirms what the person wants.
     // Marked as withdrawn by the person's own stop, so their own START gives back exactly this and nothing more.
-    const { suppression } = await addSuppression(ctx, { companyId, channel: "sms", address: from, scope: "all", reason: "natural_language", sourceMessage: excerpt(args.body), at, actor: SYSTEM });
+    const { suppression } = await suppress("natural_language");
+    if (lifted) {
+      await file("opt_out");
+      return { kind, replied: false };
+    }
     for (const person of people) {
       await withdrawChannel(ctx, { companyId, recipient: asRecipient(person), channel: "sms", source: "text_reply", recordedBy: byRecipient, stopKeyword: true, evidence: "Asked in their own words to stop texts.", actor: SYSTEM, at });
     }

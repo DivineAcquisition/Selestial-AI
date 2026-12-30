@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
-import { HOUR, refusal } from "../tests/harness";
+import { HOUR, loseJob, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { Actor } from "./lib/events";
@@ -76,6 +76,134 @@ describe("SMS foundation", () => {
     expect(await replies(s)).toHaveLength(1);
   });
 
+  // On a real backend 18 of 50 texts to one company at once were answered with an error, STOPs among them. Taking one in now
+  // writes nothing that two texts share, and a STOP holds from that moment (convex/inbound.ts telnyxArrived).
+  const arrive = (s: Awaited<ReturnType<typeof setup>>, eventId: string, from: string, body: string) => s.t.mutation(internal.inbound.telnyxArrived, { eventId, to: s.smsNumber, from, body, receivedAt: Date.now() });
+  const waiting = (s: Awaited<ReturnType<typeof setup>>) => s.t.run(async (ctx) => (await ctx.db.query("providerReceipts").collect()).filter((row) => row.waiting).length);
+
+  it("holds a STOP from the moment it is taken in, before the rest of the text is handled, and answers it once", async () => {
+    const s = await setup(["Rosa"]);
+    expect(await arrive(s, "a-1", s.phone.Rosa, "STOP")).toBe("taken");
+    expect(await suppressionsAt(s, s.phone.Rosa)).toEqual([expect.objectContaining({ reason: "stop_keyword" })]);
+    // Delivered again before the job ran, and after.
+    expect(await arrive(s, "a-1", s.phone.Rosa, "STOP")).toBe("duplicate");
+    await flush(s.t);
+    expect(await arrive(s, "a-1", s.phone.Rosa, "STOP")).toBe("duplicate");
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(1);
+    expect(await replies(s)).toHaveLength(1);
+    // Someone the company doesn't know, asking in their own words.
+    await arrive(s, "a-2", BLOCKED, "please stop texting me");
+    expect(await suppressionsAt(s, BLOCKED)).toEqual([expect.objectContaining({ reason: "natural_language" })]);
+  });
+
+  it("a START handled before the STOP it answers still ends with texts on", async () => {
+    const s = await setup(["Rosa"]);
+    await arrive(s, "b-1", s.phone.Rosa, "STOP");
+    await loseJob(s.t, "inbound:telnyxWaiting");
+    vi.setSystemTime(Date.now() + 60_000);
+    await arrive(s, "b-2", s.phone.Rosa, "START");
+    await flush(s.t);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 25 * 60_000);
+    await s.t.mutation(internal.stuckWork.sweep, {});
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(0);
+  });
+
+  it.each([[25, "soon"], [3 * 24 * 60, "days later"]] as const)("a text whose job was lost is found %i minutes on, kept, and put in front of a person", async (minutes, when) => {
+    const s = await setup(["Rosa"]);
+    await arrive(s, "c-1", s.phone.Rosa, "I can't find the key");
+    await loseJob(s.t, "inbound:telnyxWaiting");
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    await s.t.mutation(internal.stuckWork.sweep, {});
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("smsInbound").collect()).length)).toBe(1);
+    expect((await s.tasks("needs_decision")).filter((task) => task.title === "Text from Rosa")).toHaveLength(1);
+    // Days later no agent reads it as if it had just come.
+    if (when === "days later") expect(await s.t.run(async (ctx) => (await ctx.db.query("rateLimits").collect()).filter((row) => row.key.startsWith("reply-read:")).length)).toBe(0);
+  });
+
+  // Found in review: the later STOP was matched to the first one, which the START then lifted, so texts ended on.
+  it.each(["the START's job runs in turn", "the START's job is lost and found after it"])("a STOP sent after a START is their last word: %s", async (how) => {
+    const s = await setup(["Rosa"]);
+    const permission = () => s.t.run(async (ctx) => (await ctx.db.query("contactPermissions").collect()).filter((row) => row.recipient.id === s.cleaners.Rosa && row.channel === "sms").map((row) => row.status));
+    const before = await permission();
+    expect(before).toContain("granted");
+    await arrive(s, "l-1", s.phone.Rosa, "STOP");
+    await flush(s.t);
+    vi.setSystemTime(Date.now() + 5_000);
+    await arrive(s, "l-2", s.phone.Rosa, "START");
+    if (how.includes("lost")) await loseJob(s.t, "inbound:telnyxWaiting");
+    vi.setSystemTime(Date.now() + 5_000);
+    await arrive(s, "l-3", s.phone.Rosa, "STOP");
+    await flush(s.t);
+    vi.setSystemTime(Date.now() + 25 * 60_000);
+    await s.t.mutation(internal.stuckWork.sweep, {});
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(1);
+    expect(await permission()).not.toContain("granted");
+    // The STOP was confirmed once, and nothing told them texts were back on.
+    expect((await replies(s)).map((row) => row.body)).toEqual([expect.stringMatching(/no longer receive texts/)]);
+    // A START after all of it is theirs again.
+    await arrive(s, "l-4", s.phone.Rosa, "START");
+    await flush(s.t);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(0);
+    expect(await permission()).toEqual(before);
+    // Sent in the same moment, the STOP wins.
+    vi.setSystemTime(Date.now() + 60_000);
+    await arrive(s, "l-5", s.phone.Rosa, "START");
+    await arrive(s, "l-6", s.phone.Rosa, "STOP");
+    await flush(s.t);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(1);
+  });
+
+  it("doesn't confirm a STOP long after it came: the stop held all along", async () => {
+    const s = await setup(["Rosa"]);
+    await arrive(s, "m-1", s.phone.Rosa, "STOP");
+    await loseJob(s.t, "inbound:telnyxWaiting");
+    vi.setSystemTime(Date.now() + 25 * 60_000);
+    await s.t.mutation(internal.stuckWork.sweep, {});
+    await flush(s.t);
+    expect(await waiting(s)).toBe(0);
+    expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(1);
+    expect(await replies(s)).toHaveLength(0);
+  });
+
+  it("a text that can't be handled is tried a few times, then a person gets it, and it never hides newer ones", async () => {
+    const s = await setup(["Rosa", "Lena"]);
+    // Two counters where there is only ever one: handling this text fails every time.
+    const key = `inbound-task:${s.companyId}:${s.phone.Rosa}`;
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 2; i += 1) await ctx.db.insert("rateLimits", { key, windowStart: Date.now(), count: 0 });
+    });
+    await arrive(s, "n-1", s.phone.Rosa, "The gate code changed to 4411");
+    await flush(s.t).catch(() => undefined);
+    expect(await waiting(s)).toBe(1);
+    const sweeps = async (n: number) => {
+      for (let i = 0; i < n; i += 1) {
+        vi.setSystemTime(Date.now() + 10 * 60_000);
+        await s.t.mutation(internal.stuckWork.sweep, {});
+        await flush(s.t).catch(() => undefined);
+      }
+    };
+    await sweeps(3);
+    expect(await waiting(s)).toBe(1);
+    await sweeps(5);
+    expect(await waiting(s)).toBe(0);
+    const left = await s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((task) => task.title === `Read a text from ${s.phone.Rosa}`));
+    expect(left).toEqual([expect.objectContaining({ status: "needs_decision", companyId: s.companyId })]);
+    expect(left[0].openQuestion).toContain("The gate code changed to 4411");
+    // Several failures within the hour, which is what tells operations (lib/operations/detectors.ts, scheduled_functions).
+    const failed = await s.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name === "inbound:telnyxWaiting" && job.state.kind === "failed").length);
+    expect(failed).toBeGreaterThanOrEqual(3);
+    expect(failed).toBeLessThanOrEqual(4);
+  });
+
   it("never lifts a STOP on YES; only START or UNSTOP does", async () => {
     const s = await setup(["Lena"]);
     const text = (body: string) => s.t.mutation(internal.inbound.sms, { to: s.smsNumber, from: s.phone.Lena, body, receivedAt: Date.now() });
@@ -83,6 +211,7 @@ describe("SMS foundation", () => {
     expect(await suppressionsAt(s, s.phone.Lena)).toHaveLength(1);
     expect(await text("YES")).toMatchObject({ kind: "ignored" });
     expect(await suppressionsAt(s, s.phone.Lena)).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 1_000);
     expect(await text("UNSTOP")).toMatchObject({ kind: "start" });
     expect(await suppressionsAt(s, s.phone.Lena)).toHaveLength(0);
   });

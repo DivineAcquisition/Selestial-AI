@@ -29,6 +29,8 @@ export function fakeStripeConnect() {
     /** Money sitting in Selestial's contractor pay account. It must never be negative because of a normal run. */
     balance: 0,
     down: false,
+    /** When this account's balance leaves for the bank. Null: Stripe doesn't say. */
+    payouts: "manual" as "manual" | "daily" | null,
     settle: "manual" as "manual" | "cleared",
     customers: new Map<string, Row>(), sessions: new Map<string, Row>(), accounts: new Map<string, Row>(),
     charges: new Map<string, FakeCharge>(), transfers: new Map<string, Row & { cents: number }>(), refunds: new Map<string, Row & { cents: number }>(),
@@ -130,6 +132,7 @@ export function fakeStripeConnect() {
       const row = kind === "payment_intents" ? world.charges.get(one) : kind === "accounts" ? world.accounts.get(one) : world.sessions.get(one);
       return row ? Response.json(kind === "payment_intents" ? chargeView(row as FakeCharge) : row) : no(404, "resource_missing");
     }
+    if (path === "balance_settings") return world.payouts === null ? Response.json({ error: { type: "api_error" } }, { status: 500 }) : Response.json({ object: "balance_settings", payments: { payouts: { schedule: { interval: world.payouts }, status: "enabled" } } });
     if (kind === "payment_intents") return page([...world.charges.values()].filter((c) => c.customer === body.customer).map(chargeView));
     if (kind === "transfers") return page([...world.transfers.values()].filter((t) => t.transfer_group === body.transfer_group));
     if (kind === "refunds") return page([...world.refunds.values()].filter((r) => r.payment_intent === body.payment_intent));

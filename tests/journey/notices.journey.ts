@@ -230,8 +230,7 @@ describe("what customers, contractors and the office are told", () => {
     await flush();
     for (const [size, name] of [[DESK, "1440"], [PHONE, "390"]] as const) {
       const page = await open(`/app/clients/${s.place.customerId}/services?view=plans`, size);
-      await page.locator('button[aria-haspopup="menu"][aria-label^="Change "]').first().click().catch(async (error) => { await shot(page, "debug-plans", true); throw error; });
-      await page.getByRole("menuitem", { name: "Pause" }).click();
+      await page.getByRole("button", { name: "Pause it" }).click().catch(async (error) => { await shot(page, "debug-plans", true); throw error; });
       const dialog = page.getByRole("dialog", { name: "Pause the plan" });
       await dialog.getByText("The text they would get").waitFor();
       expect(await dialog.innerText()).toMatch(/Your service is paused from Tuesday, March 2\. These visits won't happen: Mar 2, Mar 9, Mar 16/);

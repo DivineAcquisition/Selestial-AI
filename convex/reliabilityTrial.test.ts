@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeStripe } from "../tests/fakeStripe";
-import { company, NOW, refusal, start, TERMS, type T } from "../tests/harness";
+import { company, loseJob, NOW, refusal, start, TERMS, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -313,6 +313,28 @@ describe("automatic top-ups when the month turns", () => {
     await sync(s.t, s.companyId);
     await settle(s.t);
     expect(await automatic(s.t)).toHaveLength(1);
+  });
+
+  // convex/stuckWork.ts: the job that buys it died. Whether it was charged isn't known, so nobody is told it wasn't and no other is bought.
+  it("one whose job died is never bought hours late, never called uncharged, and holds back the next", async () => {
+    const s = await setUp(Date.UTC(2027, 2, 10, 12, 0));
+    s.customer.usage = 950;
+    await sync(s.t, s.companyId);
+    await loseJob(s.t, "billing:runIntent");
+    const [{ _id: intentId }] = await automatic(s.t);
+    await s.t.action(internal.billing.runIntent, { intentId });
+    await loseJob(s.t, "billing:runIntent");
+    expect((await automatic(s.t))[0].stage).toBe("submitting");
+    vi.setSystemTime(Date.now() + 5 * 3_600_000);
+    await s.t.mutation(internal.stuckWork.sweep, {});
+    await settle(s.t);
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(attaches()).toHaveLength(0);
+    expect((await automatic(s.t)).map((row) => [row.stage, row.unconfirmed ?? false])).toEqual([["failed", true]]);
+    const told = await s.t.run(async (ctx) => (await ctx.db.query("billingAccounts").first())!.notices.map((row) => row.text).join(" "));
+    expect(told).toMatch(/may or may not have been charged/);
+    expect(told).not.toMatch(/Nothing was charged/);
   });
 });
 

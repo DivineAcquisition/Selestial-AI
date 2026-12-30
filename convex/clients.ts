@@ -20,6 +20,7 @@ import { companyMutation, companyQuery, managerMutation, managerQuery, type Memb
 import { contactsOf, plansOf, possibleDuplicates, propertiesOf, refreshClient, relationshipOf, RELATIONSHIP_WORDS, viewsOf } from "./lib/clients/directory";
 import { CLIENT_VIEWS, clientViewValidator, communicationValidator, CONTACT_ROLES, propertyKindValidator, relationshipValidator, type ClientView } from "./lib/clients/schema";
 import { breaksIn } from "./lib/clients/year";
+import { needRows, type Need } from "./lib/clients/needs";
 import { ATTENTION_WORDS, clientTasks, companyAttention, pendingApprovalFor, taskCard, visitSummary, type AttentionKind } from "./lib/clients/signals";
 import { userError } from "./lib/errors";
 import { describeEvents } from "./lib/eventWords";
@@ -134,7 +135,7 @@ async function directoryRow(ctx: Ctx, row: Doc<"clientViews">, view: ClientView)
     .order("desc")
     .take(5);
   const nameOf = (id: Id<"properties">) => properties.find((p) => p._id === id)?.label ?? properties.find((p) => p._id === id)?.address.line1 ?? "A property";
-  const nextVisit = next ? await visitSummary(ctx, ctx.company, next, nameOf) : null;
+  const nextVisit = next ? await visitSummary(ctx, ctx.company, next, nameOf, false) : null;
   const services = [...new Set([...plans.map((p) => p.serviceId as string), ...recent.map((j) => j.serviceType)])];
   const serviceNames: string[] = [];
   for (const id of services.slice(0, 4)) {
@@ -163,6 +164,19 @@ async function directoryRow(ctx: Ctx, row: Doc<"clientViews">, view: ClientView)
 }
 
 export type DirectoryRow = Awaited<ReturnType<typeof directoryRow>>;
+
+/** Who needs a person now, most pressing first (lib/clients/needs.ts): the headline of Clients and the first rows of its list. */
+export const needYou = companyQuery({
+  args: { view: v.optional(clientViewValidator), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const view = args.view ?? "all";
+    const found = await needRows(ctx, ctx.company, isManager(ctx.role), view);
+    const limit = Math.min(Math.max(1, args.limit ?? 25), 100);
+    const rows: (DirectoryRow & { need: Need })[] = [];
+    for (const { row, need } of found.slice(0, limit)) rows.push({ ...(await directoryRow(ctx, row, view)), need });
+    return { total: found.length, rows };
+  },
+});
 
 /** What the directory's frame shows: view counts, the attention strip, owners to filter by, and whether the directory still needs preparing. */
 export const overview = companyQuery({

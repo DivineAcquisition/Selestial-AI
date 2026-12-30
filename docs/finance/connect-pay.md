@@ -58,7 +58,7 @@ Prices were read on December 29, 2026. Look again if Stripe changes them, and ch
 
 | Name | What it is |
 | --- | --- |
-| `CONNECT_PAY_KEY` | A secret or restricted key of a Stripe account used **only** for contractor pay. A live one is refused if it belongs to the same Stripe account as `STRIPE_SECRET_KEY`. In test mode the two may be the same. A key that doesn't say which account it belongs to is always refused |
+| `CONNECT_PAY_KEY` | A restricted key made **only** for contractor pay. By the owner's decision of December 30, 2026 it may belong to Selestial's main Stripe account. It is never `STRIPE_SECRET_KEY` itself: a live key that is the same one is refused. A key that doesn't say which account it belongs to is always refused |
 | `CONNECT_PAY_COMPANIES` | The company IDs it is open to, separated by commas. Unset: nobody |
 | `CONNECT_PAY_SEND` | `test` or `live`, matching the key. Unset (the default) stops every charge, payment and return at once. Reading carries on |
 | `CONNECT_PAY_LIVE_URL` | The exact URL of the one deployment that may use real money. A test key is refused there and on the production backend, and a live key everywhere else |
@@ -73,7 +73,7 @@ Use a restricted key. From Stripe's permissions reference, for the calls in `str
 | Access | For |
 | --- | --- |
 | Write | Customers, Checkout Sessions, PaymentIntents, Charges (refunds are under it), Transfers, connected accounts, account links, login links (`edit_link_write`) |
-| Read | SetupIntents, PaymentMethods, Balance (what Stripe took for a charge) |
+| Read | SetupIntents, PaymentMethods, Balance (what Stripe took for a charge), and the balance settings (whether payouts are manual) |
 | None | Everything else, payouts above all |
 
 This list hasn't been tried with a real restricted key yet. Try it in the new account's own sandbox first.
@@ -87,16 +87,30 @@ Contractor accounts are made with `fees.payer` and `losses.payments` both `appli
 What that means for the account that owns the key:
 
 - **Its Connect platform profile** must accept responsibility for losses on contractor accounts. Selestial never takes money out of one, which is what would make a loss.
-- **Its payouts must be manual.** The company's money sits in this account for two bank days after it clears. Automatic payouts could send it to Selestial's own bank before contractors are paid or it is returned. Only what is above the runs in progress is Selestial's to take out.
+- **Its payouts must be manual.** The company's money sits in this account for two bank days after it clears. Automatic payouts could send it to Selestial's own bank before contractors are paid or it is returned. Selestial asks Stripe before every charge: if payouts aren't manual the run stops, nobody's bank is charged and staff are told. It keeps asking while money waits.
 - **Stripe doesn't file these contractors' 1099s.** Who does, Selestial or each cleaning company, is a question for an accountant.
+
+## In Selestial's main account
+
+The money companies pay for contractors then waits beside Selestial's own income. What keeps them apart (`convex/lib/finance/connectRuns.ts` `setAsideCents`):
+
+- **What is contractors'** is counted from when a bank is asked until Stripe confirms the money left. It may say too much, never too little. The random-failure test checks this against a stand-in balance after every step. It is read from the runs, not from the settings: pulling or changing `CONNECT_PAY_KEY` while money waits doesn't make it look free.
+- **Withdrawing.** Staff, Finance shows "Contractors' money in Stripe". Leave at least that much. Stripe itself won't stop you.
+- **Partner payouts** wait until Selestial's own money covers them. Released together, each also counts the others that may be on their way (`convex/partners.ts` `payoutFits`), so they go one after the other. One that waits is tried again within minutes at first, then every hour.
+- **Revenue.** Contractor pay is left out of the monthly figures. That needs `STRIPE_SECRET_KEY` to be able to read charges, refunds and disputes. If it can't, the month is still read, and Staff, Finance says that contractor pay's refunds and disputes may be counted.
+- **Chargebacks.** One on contractor pay is the pay run's to deal with. It is never taken for a dispute about a plan.
+
+Two things a separate account would avoid, and this can't: a refund or dispute on a plan can take money from the same balance, and if Stripe ever restricts this account, plans and contractor pay stop together. If a transfer finds too little money, that person isn't paid and is owed again.
 
 ## Before any real company
 
 - [x] Whether passing other companies' payroll money through Selestial needs a license: the owner says it doesn't (December 29, 2026). Nobody else has confirmed it.
 - [x] Whether Stripe allows this use: the owner says Stripe approved it by giving the platform access (December 29, 2026). It isn't in writing here.
 - [x] Who pays the fees: the company does, all of them (above).
-- [ ] A **separate live Stripe account** for contractor pay, with Connect and ACH Direct Debit turned on, and set up as above. Only the owner can open it: Stripe asks for their identity, their bank and their agreement.
-- [ ] Stripe's written approval **for that account**. A new account doesn't inherit any status from another one.
+- [x] Which Stripe account: Selestial's main one, by the owner's decision (December 30, 2026). Read that day in live mode: Connect in use, ACH Direct Debit and transfers active, payouts manual. A separate account still works, and is safer: see below.
+- [ ] A restricted key for it, made by the owner and put in Convex by them. Never sent in a message.
+- [ ] Its business description in Stripe says what Selestial does now, contractor pay included. On December 30 it said "software as a service to concrete businesses".
+- [ ] Stripe's approval of this use, in writing.
 - [ ] Who files the contractors' 1099s. Stripe doesn't.
 - [ ] A full review of the code that collects, pays and returns money, by someone who didn't write it.
 - [ ] Selestial can cover a run that bounces after contractors are paid, and there is an agreement that lets it collect from the company.
@@ -108,6 +122,7 @@ What that means for the account that owns the key:
 | --- | --- |
 | A bank took back contractor pay after it was paid | Agree with the company how it settles. Then run `connectPay:settleOwed` with the company, the exact cents and the evidence. It moves no money and opens the company to new runs |
 | A company's money wasn't returned | Look at the charge's refunds in Stripe. If none is there, and the charge wasn't disputed, return it by hand and tell the company. Then run `connectPay:settleReturn` with the run, the exact cents and the evidence |
+| Contractors' money could leave Stripe by itself | In Stripe, open Settings, Payouts and set the schedule to manual. Check no payout has gone out since the money arrived. The incident closes by itself, and runs can be approved again |
 | A contractor pay run isn't moving | Check `CONNECT_PAY_SEND` and `CONNECT_PAY_KEY` are still set, that the key is still one of the same Stripe account, and Stripe's status. Then search PaymentIntents for `metadata.selestial_run` with the run's ID. Selestial carries on by itself once Stripe answers |
 
 A company can't be deleted while a run is unfinished or it owes money. Neither can be waived.

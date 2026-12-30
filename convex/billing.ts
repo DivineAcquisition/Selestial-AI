@@ -58,6 +58,7 @@ import { appOrigin } from "./lib/invitations";
 import { notifyMembers } from "./lib/notify/route";
 import { allow } from "./lib/rateLimit";
 import { openPlanCancelledWork } from "./lib/texting/offboarding";
+import { noticeInApp } from "./lib/activation/notices";
 import { activationFailed, onGrantSynced } from "./lib/foundingPartners/grants";
 
 const MINUTE = 60_000;
@@ -1078,7 +1079,7 @@ export const dismissIntent = ownerMutation({
 });
 
 /** After a purchase was sent and billing did not answer, it is sent again after these waits, under the same Idempotency-Key. */
-const UNKNOWN_RETRY = [1, 5, 15].map((minutes) => minutes * MINUTE);
+export const UNKNOWN_RETRY = [1, 5, 15].map((minutes) => minutes * MINUTE);
 const UNCONFIRMED_SO_FAR = "We couldn’t confirm this with billing yet, so we don’t know whether it went through. We’re checking again, and you won’t be charged twice for it.";
 const UNCONFIRMED = "We couldn’t confirm whether this went through. Check your invoices on the Billing tab before trying again. If you were charged, it will show here once billing reports it; if it doesn’t, contact Selestial support.";
 
@@ -1087,6 +1088,30 @@ const UNCONFIRMED = "We couldn’t confirm whether this went through. Check your
  * intent stays as it is and is sent again later under the same key, so it can only ever be one purchase.
  * Returns false once the retries are used up; the Owner is then told plainly that it could not be confirmed.
  */
+/** What a request to end or keep a plan says when billing never confirmed it. */
+export const LOST_PLAN_REQUEST: Partial<Record<Doc<"billingIntents">["kind"], string>> = {
+  cancel: "Billing never confirmed this, so your plan may still renew. If it shows no end date, cancel it again.",
+  uncancel: "Billing never confirmed this, so your plan may still end. If it shows an end date, ask to keep it again.",
+};
+
+/** Whether the Owner has asked for something else for their plan since. The later choice stands. */
+export async function planRequestReplaced(ctx: MutationCtx, intent: Doc<"billingIntents">): Promise<boolean> {
+  const since = await ctx.db.query("billingIntents").withIndex("by_company_created", (q) => q.eq("companyId", intent.companyId).gt("createdAt", intent.createdAt)).take(100);
+  return since.some((row) => row.env === intent.env && row.stage !== "failed" && (row.kind === "cancel" || row.kind === "uncancel" || (row.kind === "plan_change" && row.stage !== "previewing" && row.stage !== "awaiting_confirmation")));
+}
+
+async function tellPlanRequestLost(ctx: MutationCtx, intent: Doc<"billingIntents">): Promise<void> {
+  if ((intent.kind !== "cancel" && intent.kind !== "uncancel") || (await planRequestReplaced(ctx, intent))) return;
+  const cancel = intent.kind === "cancel";
+  await noticeInApp(ctx, {
+    companyId: intent.companyId,
+    kind: "needs_information",
+    headline: cancel ? "Your plan may still renew" : "Your plan may still end",
+    summary: cancel ? "You asked to cancel it and billing never confirmed that. Look at Settings › Billing, and cancel it again if it shows no end date." : "You asked to keep it and billing never confirmed that. Look at Settings › Billing, and ask again if it shows an end date.",
+    key: `plan_request_lost:${intent._id}`,
+  });
+}
+
 export const intentUnknown = internalMutation({
   args: { intentId: v.id("billingIntents") },
   handler: async (ctx, args): Promise<boolean> => {
@@ -1095,7 +1120,8 @@ export const intentUnknown = internalMutation({
     const attempts = intent.attempts ?? 0;
     const now = Date.now();
     if (attempts >= UNKNOWN_RETRY.length) {
-      await ctx.db.patch(intent._id, { stage: "failed", unconfirmed: true, problem: UNCONFIRMED, updatedAt: now });
+      await ctx.db.patch(intent._id, { stage: "failed", unconfirmed: true, problem: LOST_PLAN_REQUEST[intent.kind] ?? UNCONFIRMED, updatedAt: now });
+      await tellPlanRequestLost(ctx, intent);
       await recordEvent(ctx, { companyId: intent.companyId, type: `billing.${intent.kind}_failed`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null, unconfirmed: true } });
       if (intent.automatic) {
         const account = await accountFor(ctx, intent.companyId, intent.env);
@@ -1146,6 +1172,8 @@ export const intentAnswered = internalMutation({
     if (args.stage === "payment_needed" && args.url && intent.stage !== "payment_needed") await recordCheckoutOpened(ctx, (await ctx.db.get(intent._id)) ?? intent);
     // A $199 purchase that was refused or never reached billing gives its reserved place back at once.
     if (args.stage === "failed") await releaseReserved(ctx, intent, { early: true, now: Date.now() });
+    // Ended on a try of its own, long after the Owner left the page: they are told, or they'd go on believing it was done.
+    if (args.stage === "failed" && (intent.attempts ?? 0) > 0) await tellPlanRequestLost(ctx, intent);
     // A Founding Partner activation that billing refused goes back to waiting, so the link can be used again.
     if (args.stage === "failed" && intent.offer === "founding_partner") await activationFailed(ctx, intent, args.problem ?? null);
     // The flow's own record of how it ended: canceled once Autumn accepted it; a failure leaves it open to try again.

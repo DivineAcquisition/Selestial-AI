@@ -3,14 +3,19 @@
 import type { Schedule } from "../../../convex/lib/services/spec";
 
 export const CLIENTS_PATH = "/app/clients";
+/** Everyone in one list, with who looks after them. */
+export const EVERYONE_PATH = `${CLIENTS_PATH}/all`;
+export const NEW_CLIENT_PATH = `${CLIENTS_PATH}/new`;
 
+/** The parts of a client's page, each at its own address. The names are the ones on the page; the ids are the addresses, which never change. */
 export const TABS = [
   { id: "overview", label: "Overview" },
-  { id: "properties", label: "Properties" },
-  { id: "services", label: "Services" },
-  { id: "conversations", label: "Conversations" },
-  { id: "documents", label: "Documents" },
-  { id: "billing", label: "Billing" },
+  { id: "services", label: "Visits" },
+  { id: "conversations", label: "Messages" },
+  { id: "documents", label: "Papers" },
+  { id: "billing", label: "Money" },
+  { id: "properties", label: "Home" },
+  { id: "details", label: "Details" },
 ] as const;
 export type TabId = (typeof TABS)[number]["id"];
 
@@ -29,7 +34,7 @@ export const clientPath = (customerId: string, tab?: TabId) => `${CLIENTS_PATH}/
 export const BUILDINGS_PATH = "/app/buildings";
 export const propertyPath = (customerId: string, propertyId: string) => `${CLIENTS_PATH}/${customerId}/properties/${propertyId}`;
 
-/** The Services tab's switch. Each is a view over existing records. */
+/** What the Visits address can show: visits to come, visits done, the plans, and what was quoted (drawn with their papers). */
 export const SERVICE_VIEWS = [
   { id: "upcoming", label: "Upcoming" },
   { id: "history", label: "History" },

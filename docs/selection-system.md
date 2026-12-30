@@ -130,7 +130,7 @@ Every selection control in the app now draws from the shared system:
 | `app/finance/new-invoice.tsx` | 1 |  |  |  |  |  | 1 |  |  |  |  |
 | `app/finance/overview.tsx` | 1 |  |  |  |  |  |  |  |  |  |  |
 | `app/finance/setup.tsx` | 1 | 4 |  |  |  |  |  |  |  |  |  |
-| `app/finance/team-pay.tsx` | 2 | 4 |  | 1 |  |  | 3 |  |  |  |  |
+| `app/finance/pay/dialogs.tsx` | 2 | 4 |  | 1 |  |  | 3 |  |  |  |  |
 | `app/form.tsx` | 2 |  |  |  |  |  |  |  |  |  |  |
 | `app/gate.tsx` |  | 1 |  |  |  |  |  |  |  |  |  |
 | `app/integrations/google-tool.tsx` | 2 | 2 |  |  |  |  |  |  |  |  |  |

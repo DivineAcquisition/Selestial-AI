@@ -38,14 +38,18 @@ export type Contact = { name: string; email?: string; phone?: string };
 
 export type Matched = { state: "matched"; customer: Doc<"customers"> } | { state: "none" } | { state: "needs_review"; candidates: Doc<"customers">[] };
 
+/** A client added this lately is found by its phone key or email alone (lib/compliance/recipients.ts), so inquiries that arrive together don't wait on each other. */
+const JUST_ADDED_MS = 60_000;
+
 /** Who on record this contact is, by their own address. */
 export async function matchCustomer(ctx: Ctx, companyId: Id<"companies">, contact: Contact): Promise<Matched> {
   const email = normalAddress("email", contact.email);
   const phone = normalAddress("sms", contact.phone);
   if (!email && !phone) return { state: "none" };
   // Found by index, so a client past the first few thousand is still recognised (platform review P2-063).
-  const byEmail = email ? await customersAtEmail(ctx, companyId, email) : [];
-  const byPhone = phone ? (await customersAtPhone(ctx, companyId, phone)).filter((row) => !byEmail.some((other) => other._id === row._id)) : [];
+  const before = Date.now() - JUST_ADDED_MS;
+  const byEmail = email ? await customersAtEmail(ctx, companyId, email, before) : [];
+  const byPhone = phone ? (await customersAtPhone(ctx, companyId, phone, before)).filter((row) => !byEmail.some((other) => other._id === row._id)) : [];
   if (byEmail.length === 1) return { state: "matched", customer: byEmail[0] };
   if (byEmail.length > 1) return { state: "needs_review", candidates: byEmail.slice(0, 5) };
   // The same number is the same person only when the name agrees. Otherwise someone decides.
