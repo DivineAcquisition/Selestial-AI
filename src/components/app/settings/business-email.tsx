@@ -49,11 +49,11 @@ const DOMAIN_STATE: Record<string, { label: string; tone: "success" | "warning" 
 };
 const TEAM_WORDS: Record<Team, string> = { hiring: "Hiring email (Recruiter)", team: "Everything else (Sales, Care, Dispatch, Retention, Marketing)" };
 
-function clientKey(): string {
+export function clientKey(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function Said({ error, said }: { error: string | null; said: string | null }) {
+export function Said({ error, said }: { error: string | null; said: string | null }) {
   return (
     <div aria-live="polite">
       {error ? (
@@ -223,7 +223,12 @@ function Branding({ view, owner }: { view: Overview; owner: boolean }) {
   const [signature, setSignature] = useState(view.signature ?? "");
   return (
     <Section title="Branding and signature">
-      <p className="text-sm text-muted-foreground">Emails show your company name and logo from your public profile. The part after the dot says which team is writing.</p>
+      <p className="text-sm text-muted-foreground">
+        Emails show your company name and logo from your public profile. The part after the dot says which team is writing.{" "}
+        <Link href="/app/settings/email-branding" className="font-medium text-strong underline-offset-2 hover:underline">
+          Change the logo, colors and layout
+        </Link>
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Hiring team name" hint="For example: Hiring Team">
           <TextInput value={hiring} onChange={(event) => setHiring(event.target.value)} disabled={!owner} maxLength={30} />

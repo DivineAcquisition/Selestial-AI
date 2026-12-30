@@ -160,6 +160,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "sourceMessages", index: "by_company_received" },
   { table: "emailSenders", index: "by_company" },
   { table: "emailSettings", index: "by_company" },
+  // Email branding (convex/lib/email/brandingSchema.ts): every save of how the company's email looks.
+  { table: "emailBranding", index: "by_company_revision" },
   { table: "emailThreads", index: "by_company_activity", omit: ["replyKey"], why: "A private routing key for replies; it would let anyone who sees it write into the conversation." },
   { table: "emailInbound", index: "by_company_received", omit: ["attachments", "html"], why: "Attachments are files in storage (open each from the Inbox while it is kept); the text of each email is included." },
   { table: "emailDomains", index: "by_company" },

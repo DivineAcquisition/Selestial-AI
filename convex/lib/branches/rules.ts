@@ -238,7 +238,7 @@ export const WHOLE = [
   "branches",
   "agentRuntimeCompany", "agentRuntimeSettings", "agreementTemplateVersions", "agreementTemplates", "bookingExperienceVersions",
   "bookingExperiences", "bookingImages", "bookingSettings", "bookingWaitlist", "checklistTemplates", "collaborationSettings", "companyFacts", "companyKnowledge", "companySetups",
-  "complianceProfiles", "consentDisclosures", "customWorkflowRevisions", "customWorkflows", "emailDomains", "emailSenders", "emailSettings",
+  "complianceProfiles", "consentDisclosures", "customWorkflowRevisions", "customWorkflows", "emailBranding", "emailDomains", "emailSenders", "emailSettings",
   "expenseRules", "financeSettings", "googleSettings", "impactAssumptions", "knowledgeCollections", "knowledgeEntries", "knowledgePassages",
   "knowledgeSources", "knowledgeVersions", "noticeSettings", "noticeTemplates", "objectiveSettings", "onboardingConfigs", "payReleaseSettings", "performanceGoals", "permissions",
   "pricingProfiles", "requirementDefinitions", "serviceChanges", "serviceDraftEdits", "serviceDrafts", "serviceVersions", "services", "supplyItems",
