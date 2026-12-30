@@ -63,11 +63,13 @@ export function Slip({ over, amount, rows, foot, footIcon: Foot, bad, tilt = 0 }
 }
 
 const STEPS = ["Check", "Approve", "Bank", "Paid"] as const;
+/** Paid by the Owner's own hand, no bank here has the money: they pay, and then it is paid. */
+const BY_HAND = ["Check", "Approve", "You pay", "Paid"] as const;
 /** Where this pay is on its way: checked, approved, with the bank, paid. */
-export function StepLine({ at, done: over, className }: { at: 0 | 1 | 2 | 3; /** The last step is finished too. */ done?: boolean; className?: string }) {
+export function StepLine({ at, done: over, byHand, className }: { at: 0 | 1 | 2 | 3; /** The Owner pays these people, not a bank transfer. */ byHand?: boolean; /** The last step is finished too. */ done?: boolean; className?: string }) {
   return (
     <ol aria-label="Where this pay is" className={cn("grid w-full max-w-sm grid-cols-4", className)}>
-      {STEPS.map((step, i) => {
+      {(byHand ? BY_HAND : STEPS).map((step, i) => {
         const done = i < at || (i === at && over), now = i === at && !over;
         return (
           <li key={step} aria-current={now ? "step" : undefined} className="relative grid justify-items-center gap-1.5 text-center">

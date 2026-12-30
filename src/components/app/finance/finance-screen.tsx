@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback } from "react";
+import { Suspense, useCallback, useLayoutEffect, useRef } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/shell";
@@ -143,8 +143,16 @@ function Finance() {
 
 /** Sections are buttons that say which one is open; sections still being built say "Soon" and do nothing. */
 function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab) => void }) {
+  const row = useRef<HTMLElement>(null);
+  // On a phone the row is wider than the page: the open section is brought into view, sideways only.
+  useLayoutEffect(() => {
+    const nav = row.current, tab = nav?.querySelector("[aria-current=page]");
+    if (!nav || !tab) return;
+    const at = tab.getBoundingClientRect(), room = nav.getBoundingClientRect();
+    nav.scrollLeft += at.left - room.left - (room.width - at.width) / 2;
+  }, [active]);
   return (
-    <nav aria-label="Revenue sections" className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] [&::-webkit-scrollbar]:hidden">
+    <nav ref={row} aria-label="Revenue sections" className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] [&::-webkit-scrollbar]:hidden">
       <div className={cn(trayGroup, "max-w-none flex-nowrap min-w-full sm:min-w-0")}>
         {FINANCE_TABS.map((tab) =>
           tab.built ? (

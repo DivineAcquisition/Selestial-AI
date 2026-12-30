@@ -55,7 +55,7 @@ export function RunPage({ batch: b, banner, back, again }: { batch: Batch; banne
         over={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">Pay run, {periodWords(b.period)} {b.testMode ? <Sandbox words={b.run ? "Sandbox" : "Test mode"} /> : null}{b.run?.autopay ? <Chip tone="muted">Autopay</Chip> : null}</span>}
         title={runTitle(b)}
         back={back}
-        actions={<><Faces names={names} />{stages.every((s) => s === "canceled" || s === "failed" || s === "returned") ? null : <StepLine className="hidden w-80 @3xl/main:grid" at={runStep(stages, b.status === "scheduled")} done={over && stages.includes("receipt_confirmed")} />}</>}
+        actions={<><Faces names={names} />{stages.every((s) => s === "canceled" || s === "failed" || s === "returned") ? null : <StepLine byHand={!b.run && b.route === "outside"} className="hidden w-80 @3xl/main:grid" at={runStep(stages, b.status === "scheduled")} done={over && stages.includes("receipt_confirmed")} />}</>}
       />
       {banner}
       <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

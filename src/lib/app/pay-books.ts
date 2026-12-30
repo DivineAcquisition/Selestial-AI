@@ -51,9 +51,9 @@ export function whoGotIt(stages: readonly string[]): { got: number; all: number;
   return { got, all, back, asking, words };
 }
 
-/** How far along a run is: checked, approved, with the bank, paid. */
+/** How far along a run is: checked, approved, with the bank, paid. One the Owner pays by hand is theirs to pay until they say it arrived. */
 export function runStep(stages: readonly string[], scheduled: boolean): 1 | 2 | 3 {
   if (scheduled) return 1;
   const live = stages.filter((s) => s !== "canceled");
-  return live.length > 0 && live.every((s) => s === "receipt_confirmed" || s === "paid" || s === "sent" || s === "started") ? 3 : 2;
+  return live.length > 0 && live.every((s) => s === "receipt_confirmed" || s === "paid" || s === "sent") ? 3 : 2;
 }

@@ -206,6 +206,8 @@ function Sums({ f, chosen, pay, nav, go }: { f: Funding; chosen: Worker[]; pay: 
 
 type Released = { batchId: string; recipients: number; totalCents: number; how: string; words: string };
 type Preview = FunctionReturnType<typeof api.payRelease.preview>;
+/** Ways to pay someone by hand, named as they are beside each person. */
+const BY_HAND: Record<PayView["methods"][number], string> = { zelle: "Zelle", venmo: "Venmo", cash: "Cash", check: "Check", bank_transfer: "Direct deposit", payroll: "Through payroll", other: "Another way" };
 const HOW: Record<Route, string> = {
   connect: "Your company's bank is charged once, and each contractor is paid after it clears.",
   live_provider: "Sent from your company's own Stripe balance, now or at a time you choose.",
@@ -228,7 +230,10 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
   const { routes, methods } = pay.data, period = pay.chosen;
   const [asOf] = useState(() => Date.now());
   const [route, setRoute] = useState<Route>(start ?? (routes.connect.ok ? "connect" : routes.live.ok ? "live_provider" : "outside"));
-  const [method, setMethod] = useState<PayView["methods"][number]>("zelle");
+  // Paying by hand is recorded the way these people are set to be paid. Where they differ, or one has no way set, the Owner says.
+  const ownWays = new Set(chosen.map((w) => w.method?.kind ?? null)), only = ownWays.size === 1 ? [...ownWays][0] : null, shared = only === "payroll" ? null : only;
+  const [picked, setPicked] = useState<PayView["methods"][number] | null>(null);
+  const method = picked ?? shared;
   const [later, setLater] = useState(false);
   const today = todayKey(timezone);
   const [on, setOn] = useState(addDays(today, 1));
@@ -240,7 +245,8 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
   const sandbox = connect ? routes.connectSandbox : routes.sandbox;
   const cleanerIds = chosen.map((w) => w.cleanerId as Id<"cleaners">);
   const preview = useQuery(api.payRelease.preview, { companyId, cleanerIds, ...period, route, asOf, ...(live && later && on && time ? { scheduledLocal: { on, time } } : {}) });
-  const confirmed = !!preview && consent === preview.bindsTo;
+  const yes = preview ? `${preview.bindsTo}|${route === "outside" ? method : ""}` : null;
+  const confirmed = yes !== null && consent === yes;
   const release = useMutation(api.payRelease.release);
   const { busy, error, run } = useRun();
   const again = useAchRefresh();
@@ -253,7 +259,7 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
   const change = (what: () => void) => { setConsent(null); what(); };
   const approve = () => run(async () => {
     const p = preview!;
-    const sent = await release({ companyId, cleanerIds, ...period, route, asOf, ...(p.when.scheduled ? { scheduledFor: p.when.scheduledFor } : {}), method: route === "outside" ? method : undefined, bindsTo: p.bindsTo, clientKey: key, confirmed });
+    const sent = await release({ companyId, cleanerIds, ...period, route, asOf, ...(p.when.scheduled ? { scheduledFor: p.when.scheduledFor } : {}), method: route === "outside" ? method! : undefined, bindsTo: p.bindsTo, clientKey: key, confirmed });
     const when = p.when.scheduled ? p.when.words : null;
     onDone({
       batchId: sent.batchId, recipients: sent.recipients, totalCents: sent.totalCents, how: live ? (when ? "scheduled" : "approved") : "started",
@@ -264,14 +270,15 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
   });
   const p = preview, charge = p?.charge ?? null;
   const go = `${connect ? (later ? "Approve and schedule" : "Approve and charge") : live ? (later ? "Schedule ACH" : "Send ACH now") : "Approve"}${p ? ` ${usd(charge?.cents ?? p.totalCents)}` : ""}`;
-  const blocked = !p || !p.gate.ok || !p.recipients.length;
+  const unsaid = route === "outside" && method === null;
+  const blocked = !p || !p.gate.ok || !p.recipients.length || unsaid;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Answer
         over={<span className="flex flex-wrap items-center gap-2">Pay run, {periodWords(period)} {live && sandbox ? <Sandbox words="Stripe sandbox" /> : route === "test_provider" ? <Sandbox words="Test mode" /> : null}</span>}
         title="Read it once more."
         back={{ label: "Back to who gets paid", go: onBack }}
-        actions={<><Faces names={chosen.map((w) => w.name)} /><StepLine at={1} className="hidden w-80 @3xl/main:grid" /></>}
+        actions={<><Faces names={chosen.map((w) => w.name)} /><StepLine at={1} byHand={route === "outside"} className="hidden w-80 @3xl/main:grid" /></>}
       />
       <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.42fr)]">
         <div className="order-2 grid gap-3.5 @4xl/main:order-1">
@@ -281,7 +288,7 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
               {charge ? `${charge.bank} ending ${charge.last4}` : live ? "Your Stripe balance" : route === "test_provider" ? "Test provider" : "You pay them yourself"}
               <span className="block text-[13px] font-normal text-muted-foreground">{live && sandbox ? "Practice with Stripe's test money. No real money moves." : HOW[route]}</span>
               {ways.length > 1 ? <span className="mt-2.5 block"><SegmentedControl label="How they're paid" hideLabel density="compact" value={route} options={ways} onChange={(next) => change(() => setRoute(next))} /></span> : null}
-              {route === "outside" ? <span className="mt-2.5 block max-w-60"><Field label="Method"><Select value={method} options={methods.filter((m) => m !== "payroll").map((m) => ({ value: m, label: m.replace("_", " ") }))} onValueChange={(next) => next && setMethod(next)} /></Field></span> : null}
+              {route === "outside" ? <span className="mt-2.5 block max-w-60"><Field label="How you pay them"><Select value={method} placeholder="Choose one" options={methods.filter((m) => m !== "payroll").map((m) => ({ value: m, label: BY_HAND[m] }))} onValueChange={(next) => next && change(() => setPicked(next))} /></Field></span> : null}
               {!routes.live.ok && !routes.connect.ok && onSetup ? <button type="button" className={cn(quiet, "mt-2 block text-sm")} onClick={onSetup}>Set up bank transfers</button> : null}
             </Step>
             <Step icon={CalendarIcon} label="When" action={live ? <button type="button" className={cn(quiet, "text-sm")} onClick={() => change(() => setLater(!later))}>{later ? "Today instead" : "Pick a day"}</button> : undefined}>
@@ -322,11 +329,11 @@ function SayYes({ pay, chosen, start, onBack, onSetup, onDone }: { pay: Pay; cho
               ) : null}
               <div className={cn(TEAR, "-mx-5 grid gap-4.5 px-5 pt-5 @2xl/main:-mx-7 @2xl/main:px-7")}>
                 <label className="flex cursor-pointer items-start gap-3.5 text-[0.95rem] leading-relaxed text-strong">
-                  <Checkbox className="mt-1" checked={confirmed} disabled={blocked} onCheckedChange={(checked) => setConsent(checked === true ? p.bindsTo : null)} />
+                  <Checkbox className="mt-1" checked={confirmed} disabled={blocked} onCheckedChange={(checked) => setConsent(checked === true ? yes : null)} />
                   <span>{p.lines.join(" ")}</span>
                 </label>
                 <FormError message={error} />
-                <Button variant={confirmed ? "primary" : "secondary"} size="xl" className="w-full" loading={busy} disabled={blocked || !confirmed} onClick={() => void approve()}>{confirmed || blocked ? go : "Tick the box to approve"}</Button>
+                <Button variant={confirmed ? "primary" : "secondary"} size="xl" className="w-full" loading={busy} disabled={blocked || !confirmed} onClick={() => void approve()}>{unsaid ? "Choose how you pay them first" : confirmed || blocked ? go : "Tick the box to approve"}</Button>
                 <p className="text-center text-xs text-muted-foreground">Approving sets these jobs aside. If anything changes before you approve, it asks you to look again.</p>
               </div>
             </>

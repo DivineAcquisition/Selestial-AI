@@ -200,7 +200,7 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
       engagement: cleaner.engagement,
       route,
       // Status and method name only. The handle, the address and any account detail never leave the payout record.
-      method: payout ? { label: PAY_METHOD_WORDS[payout.method].label, verified: payout.status === "confirmed", id: payout._id as string, recordedAt: payout.recordedAt } : null,
+      method: payout ? { kind: payout.method, label: PAY_METHOD_WORDS[payout.method].label, verified: payout.status === "confirmed", id: payout._id as string, recordedAt: payout.recordedAt } : null,
       eligible: route === "contractor" && reasons.length === 0,
       reasons,
       warnings,

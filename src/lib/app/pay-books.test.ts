@@ -60,6 +60,7 @@ describe("a run in a few words", () => {
     expect(runStep(["collecting", "collecting"], false)).toBe(2);
     expect(runStep(["sent", "processing"], false)).toBe(2);
     expect(runStep(["sent", "canceled"], false)).toBe(3);
+    expect([runStep(["started", "receipt_confirmed"], false), runStep(["receipt_confirmed"], false)]).toEqual([2, 3]);
   });
   it("keeps the capital of a name in a sentence", () => expect(["Zelle", "Check", "Bank transfer"].map(byMethod)).toEqual(["Zelle", "check", "bank transfer"]));
   it("names the month on its own calendar", () => expect(monthName("2026-12-01")).toBe("December"));

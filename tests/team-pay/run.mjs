@@ -166,7 +166,7 @@ check("Home: every card and way opens its own page, and Back returns", "connectM
     await page.waitForFunction((v) => new URLSearchParams(location.search).get("view") === v, view);
     const said = await heading(page);
     truthy(title instanceof RegExp ? title.test(said) : said === title, `${press} opens ${view}: ${said}`);
-    same(await page.getByRole("tablist").count() + await page.getByRole("navigation", { name: "Finance" }).count(), 0, "the row of sections on an inner page");
+    same(await page.getByRole("tablist").count() + await page.getByRole("navigation", { name: "Revenue sections" }).count(), 0, "the row of sections on an inner page");
     await page.goBack();
     await cards.waitFor();
   }
@@ -344,8 +344,36 @@ check("Paying them yourself: no Stripe balance is claimed, and the record says h
   await page.getByRole("button", { name: "Approve $580.00", exact: true }).click();
   await page.getByText(/Pay them now/).waitFor();
   const args = (await calls(page))[0].args;
-  same([args.route, args.method, args.confirmed, args.cleanerIds.length], ["outside", "zelle", true, 2], "what was recorded");
+  same([args.route, args.method, args.confirmed, args.cleanerIds.length], ["outside", "bank_transfer", true, 2], "what was recorded");
 }, { at: RUN + from("outside") });
+check("Paying them yourself: the way they are paid is theirs, changing it takes the yes back, and no bank step is shown", "outside", async (page) => {
+  const way = page.getByRole("combobox", { name: "How you pay them" });
+  same((await way.innerText()).trim(), "Direct deposit", "how both are set to be paid");
+  has(await page.getByRole("list", { name: "Where this pay is" }).innerText(), ["You pay"], "the steps");
+  same(await page.getByRole("list", { name: "Where this pay is" }).getByText("Bank").count(), 0, "a bank step");
+  await page.getByRole("checkbox").click();
+  await way.click();
+  await page.getByRole("option", { name: "Cash" }).click();
+  same(await page.getByRole("checkbox").getAttribute("aria-checked"), "false", "the confirmation after the way changed");
+  await page.getByRole("checkbox").click();
+  await page.getByRole("button", { name: "Approve $580.00", exact: true }).click();
+  await page.getByText(/Pay them now/).waitFor();
+  same((await calls(page))[0].args.method, "cash", "what was recorded");
+}, { at: YES + from("outside") });
+check("Paying them yourself, each their own way: it has to be said before the box can be ticked", "outsideMixed", async (page) => {
+  truthy(await page.getByRole("checkbox").isDisabled(), "the confirmation is off");
+  truthy(await page.getByRole("button", { name: "Choose how you pay them first" }).isDisabled(), "approving is off");
+  await page.getByRole("combobox", { name: "How you pay them" }).click();
+  await page.getByRole("option", { name: "Zelle" }).click();
+  await page.getByRole("checkbox").click();
+  await page.getByRole("button", { name: "Approve $580.00", exact: true }).click();
+  await page.getByText(/Pay them now/).waitFor();
+  same((await calls(page))[0].args.method, "zelle", "what was recorded");
+}, { at: YES + from("outsideMixed") });
+check("Phone: the open section of Revenue is in view", "outside", async (page) => {
+  const seen = await page.getByRole("navigation", { name: "Revenue sections" }).evaluate((nav) => { const t = nav.querySelector("[aria-current=page]").getBoundingClientRect(), r = nav.getBoundingClientRect(); return [t.left >= r.left, t.right <= r.right - r.width * 0.15]; });
+  same(seen, [true, true], "Team Pay's own tab, clear of both edges");
+}, { viewport: PHONE });
 check("By bank: one charge, what it is made of, the day they are paid, and the authorization in full", "connectReady", async (page) => {
   has(await page.getByRole("region", { name: "What it comes to" }).innerText(), ["$1,180.00", "Transfer fee", "$6.00", "Stripe's cost to pay them", "$11.95", "Charged to CHASE 6789", "$1,197.95"], "the paper");
   await page.getByRole("button", { name: "Pay 4 people" }).click();

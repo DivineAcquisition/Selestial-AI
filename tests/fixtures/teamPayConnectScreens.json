@@ -42,6 +42,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -92,6 +93,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -1193,6 +1195,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -1243,6 +1246,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -1293,6 +1297,7 @@
      ],
      "method": {
       "id": "000000000010169payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -1343,6 +1348,7 @@
      ],
      "method": {
       "id": "000000000010145payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -1435,6 +1441,7 @@
      ],
      "method": {
       "id": "000000000010121payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -3843,6 +3850,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -3893,6 +3901,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -3943,6 +3952,7 @@
      ],
      "method": {
       "id": "000000000010169payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -3993,6 +4003,7 @@
      ],
      "method": {
       "id": "000000000010145payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -4085,6 +4096,7 @@
      ],
      "method": {
       "id": "000000000010121payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -6432,6 +6444,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -6482,6 +6495,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -6532,6 +6546,7 @@
      ],
      "method": {
       "id": "000000000010169payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -6582,6 +6597,7 @@
      ],
      "method": {
       "id": "000000000010145payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -6674,6 +6690,7 @@
      ],
      "method": {
       "id": "000000000010121payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -9021,6 +9038,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -9071,6 +9089,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -9121,6 +9140,7 @@
      ],
      "method": {
       "id": "000000000010169payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -9213,6 +9233,7 @@
      ],
      "method": {
       "id": "000000000010121payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -9273,6 +9294,7 @@
      ],
      "method": {
       "id": "000000000010145payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400003,
       "verified": true
@@ -11685,6 +11707,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804773660002,
       "verified": true
@@ -11735,6 +11758,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804773660002,
       "verified": true
@@ -13017,6 +13041,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804774260008,
       "verified": true
@@ -13067,6 +13092,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804774260008,
       "verified": true
@@ -14447,6 +14473,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1805288402010,
       "verified": true
@@ -14497,6 +14524,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1805288402010,
       "verified": true
@@ -15794,6 +15822,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1805288402014,
       "verified": true
@@ -15844,6 +15873,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1805288402014,
       "verified": true
@@ -15894,6 +15924,7 @@
      ],
      "method": {
       "id": "000000000010156payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1805288402016,
       "verified": true
@@ -15986,6 +16017,7 @@
      ],
      "method": {
       "id": "000000000010145payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1805288402016,
       "verified": true
@@ -16078,6 +16110,7 @@
      ],
      "method": {
       "id": "000000000010121payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1805288402016,
       "verified": true

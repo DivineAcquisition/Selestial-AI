@@ -120,6 +120,10 @@ describe("Pay run screens", () => {
     out.outside = await answers(own);
     expect((out.outside as { "payRelease:view": { routes: { live: { ok: boolean } } } })["payRelease:view"].routes.live.ok).toBe(false);
 
+    // The same two, now paid in different ways.
+    await own.t.run(async (ctx) => { for (const row of await ctx.db.query("payoutPreferences").withIndex("by_company_cleaner", (q) => q.eq("companyId", own.companyId).eq("cleanerId", own.ben)).collect()) if (row.status === "confirmed") await ctx.db.patch(row._id, { method: "zelle" }); });
+    out.outsideMixed = await answers(own);
+
     // More people than fit on a row.
     const many = await achCompany({ availableCents: 1_200_000 });
     many.configure({ maxRunCents: 2_000_000 });

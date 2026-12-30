@@ -299,6 +299,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -349,6 +350,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400001,
       "verified": true
@@ -1448,6 +1450,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400002,
       "verified": true
@@ -1498,6 +1501,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400002,
       "verified": true
@@ -2598,6 +2602,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400002,
       "verified": true
@@ -2648,6 +2653,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400002,
       "verified": true
@@ -3758,6 +3764,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400002,
       "verified": true
@@ -3808,6 +3815,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804604400002,
       "verified": true
@@ -4924,6 +4932,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -4974,6 +4983,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -5024,6 +5034,7 @@
      ],
      "method": {
       "id": "000000000010221payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -5074,6 +5085,7 @@
      ],
      "method": {
       "id": "000000000010135payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -5166,6 +5178,7 @@
      ],
      "method": {
       "id": "000000000010112payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -5226,6 +5239,7 @@
      ],
      "method": {
       "id": "000000000010180payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -8162,6 +8176,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -8212,6 +8227,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -8262,6 +8278,7 @@
      ],
      "method": {
       "id": "000000000010221payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -8312,6 +8329,7 @@
      ],
      "method": {
       "id": "000000000010135payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -8404,6 +8422,7 @@
      ],
      "method": {
       "id": "000000000010112payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -8464,6 +8483,7 @@
      ],
      "method": {
       "id": "000000000010180payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605600009,
       "verified": true
@@ -11330,6 +11350,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -11380,6 +11401,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12388,6 +12410,1109 @@
    }
   }
  },
+ "outsideMixed": {
+  "now": 1804605960019,
+  "period": {
+   "from": "2027-03-01",
+   "to": "2027-03-07"
+  },
+  "payRelease:view": {
+   "contractors": [
+    {
+     "bind": "000000000000000000010011cleaners:contractor:000000000010062payoutPreferences:confirmed:bank_transfer:1804605960020:",
+     "blockedCents": 0,
+     "cleanerId": "000000000000000000010011cleaners",
+     "dueOn": "2027-03-16",
+     "eligible": true,
+     "engagement": "contractor",
+     "heldCents": 0,
+     "holds": [],
+     "inFlightCents": 0,
+     "items": [
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804605960020,
+       "baseCents": 35000,
+       "basis": "50% of the $700.00 job price",
+       "bind": "000000000000000000010058earnings:approved:35000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010058earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010036jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 35000,
+       "service": "standard",
+       "state": "ready",
+       "status": "approved",
+       "tipCents": 0,
+       "totalCents": 35000,
+       "why": null
+      }
+     ],
+     "method": {
+      "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
+      "label": "Direct deposit",
+      "recordedAt": 1804605960020,
+      "verified": true
+     },
+     "name": "Ana Lopez",
+     "outstandingCents": 35000,
+     "overdue": false,
+     "paidCents": 0,
+     "pendingReviewCents": 0,
+     "periodCents": 35000,
+     "readyCents": 35000,
+     "reasons": [],
+     "route": "contractor",
+     "warnings": []
+    },
+    {
+     "bind": "000000000000000000010020cleaners:contractor:000000000010063payoutPreferences:confirmed:zelle:1804605960020:",
+     "blockedCents": 0,
+     "cleanerId": "000000000000000000010020cleaners",
+     "dueOn": "2027-03-16",
+     "eligible": true,
+     "engagement": "contractor",
+     "heldCents": 0,
+     "holds": [],
+     "inFlightCents": 0,
+     "items": [
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804605960020,
+       "baseCents": 23000,
+       "basis": "50% of the $460.00 job price",
+       "bind": "000000000000000000010056earnings:approved:23000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010056earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010049jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 23000,
+       "service": "standard",
+       "state": "ready",
+       "status": "approved",
+       "tipCents": 0,
+       "totalCents": 23000,
+       "why": null
+      }
+     ],
+     "method": {
+      "id": "000000000010063payoutPreferences",
+      "kind": "zelle",
+      "label": "Zelle",
+      "recordedAt": 1804605960020,
+      "verified": true
+     },
+     "name": "Ben Ortiz",
+     "outstandingCents": 23000,
+     "overdue": false,
+     "paidCents": 0,
+     "pendingReviewCents": 0,
+     "periodCents": 23000,
+     "readyCents": 23000,
+     "reasons": [],
+     "route": "contractor",
+     "warnings": []
+    }
+   ],
+   "methods": [
+    "zelle",
+    "venmo",
+    "cash",
+    "check",
+    "bank_transfer",
+    "payroll",
+    "other"
+   ],
+   "others": [],
+   "partial": false,
+   "period": {
+    "from": "2027-03-01",
+    "to": "2027-03-07"
+   },
+   "reminder": null,
+   "routes": {
+    "connect": {
+     "ok": false,
+     "words": "Bank transfers aren't open for your company yet. Pay your team the way you do now and record it here."
+    },
+    "connectSandbox": false,
+    "live": {
+     "ok": false,
+     "words": "Sending pay through a provider isn't available. Selestial doesn't hold or move a company's money, and this company needs a configured Stripe Global Payouts account. Record an outside payment instead."
+    },
+    "outside": {
+     "ok": true
+    },
+    "sandbox": false,
+    "test": {
+     "ok": false,
+     "words": "The test payout provider isn't turned on for this deployment. Record an outside payment instead."
+    }
+   },
+   "schedule": {
+    "cadence": "manual",
+    "next": null,
+    "startOn": null,
+    "time": "09:00"
+   },
+   "timezone": "America/Chicago",
+   "totals": {
+    "heldCents": 0,
+    "inFlightCents": 0,
+    "outstandingCents": 58000,
+    "paidCents": 0,
+    "pendingReviewCents": 0,
+    "periodCents": 58000,
+    "readyCents": 58000
+   }
+  },
+  "payAch:setup": {
+   "balance": null,
+   "configured": false,
+   "contractors": [
+    {
+     "bank": null,
+     "checkedAt": null,
+     "cleanerId": "000000000000000000010011cleaners",
+     "name": "Ana Lopez",
+     "next": "Add them as a recipient in your Stripe Dashboard, then ask Selestial Support to link them.",
+     "ready": false,
+     "words": "Not enrolled with Stripe yet."
+    },
+    {
+     "bank": null,
+     "checkedAt": null,
+     "cleanerId": "000000000000000000010020cleaners",
+     "name": "Ben Ortiz",
+     "next": "Add them as a recipient in your Stripe Dashboard, then ask Selestial Support to link them.",
+     "ready": false,
+     "words": "Not enrolled with Stripe yet."
+    }
+   ],
+   "freshForMs": 900000,
+   "limits": null,
+   "pilot": "Pilot setup: Selestial connects your account with you. You are never asked for an API key or a bank number here.",
+   "ready": false,
+   "sandbox": false,
+   "sending": false,
+   "steps": [
+    {
+     "id": "account",
+     "link": {
+      "href": "https://docs.stripe.com/global-payouts",
+      "label": "About Stripe Global Payouts"
+     },
+     "next": "Open your own Stripe account with Global Payouts, then ask Selestial Support to connect it. Never send an API key or bank number in a message.",
+     "state": "action",
+     "title": "Payout account connected",
+     "words": "Your company's payout account isn't connected yet."
+    },
+    {
+     "id": "verified",
+     "link": null,
+     "next": null,
+     "state": "waiting",
+     "title": "Company verified by Stripe",
+     "words": "Checked once your account is connected."
+    },
+    {
+     "id": "sending",
+     "link": null,
+     "next": null,
+     "state": "waiting",
+     "title": "ACH sending",
+     "words": "Turned on after setup is checked."
+    },
+    {
+     "id": "funds",
+     "link": null,
+     "next": null,
+     "state": "waiting",
+     "title": "Cleared funds",
+     "words": "Shown once your account is connected."
+    },
+    {
+     "id": "contractors",
+     "link": {
+      "href": "https://docs.stripe.com/global-payouts/recipient-creation",
+      "label": "Adding recipients in Stripe"
+     },
+     "next": "Each one needs confirmed direct deposit and a bank account enrolled with your Stripe account. See who below.",
+     "state": "action",
+     "title": "Contractors enrolled",
+     "words": "0 of 2 can be paid by ACH."
+    }
+   ]
+  },
+  "payRelease:batches": [],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [],
+   "connected": false,
+   "history": [],
+   "limits": null,
+   "on": false,
+   "plan": null,
+   "sandbox": false,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
+  "overviews": {
+   "review": {
+    "counts": {
+     "all": 2,
+     "approved": 2,
+     "paid": 0,
+     "review": 0,
+     "started": 0
+    },
+    "hasEmployees": false,
+    "noPay": [],
+    "owed": [
+     {
+      "cents": 35000,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "count": 1
+     },
+     {
+      "cents": 23000,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "count": 1
+     }
+    ],
+    "rows": [],
+    "tiers": [],
+    "totals": {
+     "approvedUnpaidCents": 58000,
+     "needsReview": 0,
+     "paidThisMonthCents": 0,
+     "paidThisMonthPeople": 0,
+     "reviewCents": 0,
+     "reviewMissing": 0,
+     "startedCents": 0,
+     "startedPeople": 0
+    }
+   },
+   "approved": {
+    "counts": {
+     "all": 2,
+     "approved": 2,
+     "paid": 0,
+     "review": 0,
+     "started": 0
+    },
+    "hasEmployees": false,
+    "noPay": [],
+    "owed": [
+     {
+      "cents": 35000,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "count": 1
+     },
+     {
+      "cents": 23000,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "count": 1
+     }
+    ],
+    "rows": [
+     {
+      "adjustmentCents": 0,
+      "baseCents": 35000,
+      "basis": "50% of the $700.00 job price",
+      "bindsTo": null,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "customer": "Dana Whitfield",
+      "date": "2027-03-02",
+      "day": "Mar 2",
+      "engagement": "contractor",
+      "flags": [],
+      "id": "000000000000000000010058earnings",
+      "jobId": "0000000000000000000000010036jobs",
+      "lateTipCents": 0,
+      "method": "share",
+      "minutes": 120,
+      "minutesSource": "worked",
+      "owedCents": 35000,
+      "paymentId": null,
+      "service": "standard",
+      "status": "approved",
+      "statusWords": "Approved",
+      "tipCents": 0,
+      "totalCents": 35000
+     },
+     {
+      "adjustmentCents": 0,
+      "baseCents": 23000,
+      "basis": "50% of the $460.00 job price",
+      "bindsTo": null,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "customer": "Dana Whitfield",
+      "date": "2027-03-02",
+      "day": "Mar 2",
+      "engagement": "contractor",
+      "flags": [],
+      "id": "000000000000000000010056earnings",
+      "jobId": "0000000000000000000000010049jobs",
+      "lateTipCents": 0,
+      "method": "share",
+      "minutes": 120,
+      "minutesSource": "worked",
+      "owedCents": 23000,
+      "paymentId": null,
+      "service": "standard",
+      "status": "approved",
+      "statusWords": "Approved",
+      "tipCents": 0,
+      "totalCents": 23000
+     }
+    ],
+    "tiers": [],
+    "totals": {
+     "approvedUnpaidCents": 58000,
+     "needsReview": 0,
+     "paidThisMonthCents": 0,
+     "paidThisMonthPeople": 0,
+     "reviewCents": 0,
+     "reviewMissing": 0,
+     "startedCents": 0,
+     "startedPeople": 0
+    }
+   },
+   "started": {
+    "counts": {
+     "all": 2,
+     "approved": 2,
+     "paid": 0,
+     "review": 0,
+     "started": 0
+    },
+    "hasEmployees": false,
+    "noPay": [],
+    "owed": [
+     {
+      "cents": 35000,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "count": 1
+     },
+     {
+      "cents": 23000,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "count": 1
+     }
+    ],
+    "rows": [],
+    "tiers": [],
+    "totals": {
+     "approvedUnpaidCents": 58000,
+     "needsReview": 0,
+     "paidThisMonthCents": 0,
+     "paidThisMonthPeople": 0,
+     "reviewCents": 0,
+     "reviewMissing": 0,
+     "startedCents": 0,
+     "startedPeople": 0
+    }
+   },
+   "paid": {
+    "counts": {
+     "all": 2,
+     "approved": 2,
+     "paid": 0,
+     "review": 0,
+     "started": 0
+    },
+    "hasEmployees": false,
+    "noPay": [],
+    "owed": [
+     {
+      "cents": 35000,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "count": 1
+     },
+     {
+      "cents": 23000,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "count": 1
+     }
+    ],
+    "rows": [],
+    "tiers": [],
+    "totals": {
+     "approvedUnpaidCents": 58000,
+     "needsReview": 0,
+     "paidThisMonthCents": 0,
+     "paidThisMonthPeople": 0,
+     "reviewCents": 0,
+     "reviewMissing": 0,
+     "startedCents": 0,
+     "startedPeople": 0
+    }
+   },
+   "all": {
+    "counts": {
+     "all": 2,
+     "approved": 2,
+     "paid": 0,
+     "review": 0,
+     "started": 0
+    },
+    "hasEmployees": false,
+    "noPay": [],
+    "owed": [
+     {
+      "cents": 35000,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "count": 1
+     },
+     {
+      "cents": 23000,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "count": 1
+     }
+    ],
+    "rows": [
+     {
+      "adjustmentCents": 0,
+      "baseCents": 35000,
+      "basis": "50% of the $700.00 job price",
+      "bindsTo": null,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "customer": "Dana Whitfield",
+      "date": "2027-03-02",
+      "day": "Mar 2",
+      "engagement": "contractor",
+      "flags": [],
+      "id": "000000000000000000010058earnings",
+      "jobId": "0000000000000000000000010036jobs",
+      "lateTipCents": 0,
+      "method": "share",
+      "minutes": 120,
+      "minutesSource": "worked",
+      "owedCents": 35000,
+      "paymentId": null,
+      "service": "standard",
+      "status": "approved",
+      "statusWords": "Approved",
+      "tipCents": 0,
+      "totalCents": 35000
+     },
+     {
+      "adjustmentCents": 0,
+      "baseCents": 23000,
+      "basis": "50% of the $460.00 job price",
+      "bindsTo": null,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "customer": "Dana Whitfield",
+      "date": "2027-03-02",
+      "day": "Mar 2",
+      "engagement": "contractor",
+      "flags": [],
+      "id": "000000000000000000010056earnings",
+      "jobId": "0000000000000000000000010049jobs",
+      "lateTipCents": 0,
+      "method": "share",
+      "minutes": 120,
+      "minutesSource": "worked",
+      "owedCents": 23000,
+      "paymentId": null,
+      "service": "standard",
+      "status": "approved",
+      "statusWords": "Approved",
+      "tipCents": 0,
+      "totalCents": 23000
+     }
+    ],
+    "tiers": [],
+    "totals": {
+     "approvedUnpaidCents": 58000,
+     "needsReview": 0,
+     "paidThisMonthCents": 0,
+     "paidThisMonthPeople": 0,
+     "reviewCents": 0,
+     "reviewMissing": 0,
+     "startedCents": 0,
+     "startedPeople": 0
+    }
+   }
+  },
+  "earnings": {
+   "000000000000000000010056earnings": {
+    "adjustmentCents": 0,
+    "adjustments": [],
+    "approved": {
+     "at": 1804605960020,
+     "by": "owner-a",
+     "totalCents": 23000
+    },
+    "baseCents": 23000,
+    "basis": "50% of the $460.00 job price",
+    "bindsTo": null,
+    "cleaner": "Ben Ortiz",
+    "cleanerId": "000000000000000000010020cleaners",
+    "currentPay": "50% of each job's price",
+    "customer": "Dana Whitfield",
+    "date": "2027-03-02",
+    "day": "Mar 2",
+    "engagement": "contractor",
+    "facts": {
+     "checkInAt": 1804003500000,
+     "completedAt": 1804010700000,
+     "crewSize": 1,
+     "lead": true,
+     "minutesSource": "worked",
+     "offeredCents": 23000,
+     "paidMinutes": 120,
+     "priceCents": 46000,
+     "scheduledMinutes": 120,
+     "workedMinutes": 120
+    },
+    "flags": [],
+    "hoursCorrection": null,
+    "id": "000000000000000000010056earnings",
+    "jobId": "0000000000000000000000010049jobs",
+    "lateTipCents": 0,
+    "method": "share",
+    "minutes": 120,
+    "minutesSource": "worked",
+    "owedCents": 23000,
+    "payUsedDiffers": false,
+    "payment": null,
+    "paymentId": null,
+    "scheduledDay": "2027-03-02",
+    "service": "standard",
+    "split": {
+     "crew": [
+      {
+       "cents": 23000,
+       "earningId": "000000000000000000010056earnings",
+       "name": "Ben Ortiz"
+      }
+     ],
+     "keepCents": 23000,
+     "priceCents": 46000,
+     "tipCents": 0
+    },
+    "status": "approved",
+    "statusWords": "Approved",
+    "timeline": [
+     {
+      "amountCents": 23000,
+      "at": 1804605960020,
+      "id": "00000000000000000000010061events",
+      "type": "earning.approved"
+     },
+     {
+      "amountCents": 23000,
+      "at": 1804605960020,
+      "id": "00000000000000000000010057events",
+      "type": "earning.calculated"
+     }
+    ],
+    "tipCents": 0,
+    "tips": [],
+    "totalCents": 23000,
+    "voidReason": null
+   },
+   "000000000000000000010058earnings": {
+    "adjustmentCents": 0,
+    "adjustments": [],
+    "approved": {
+     "at": 1804605960020,
+     "by": "owner-a",
+     "totalCents": 35000
+    },
+    "baseCents": 35000,
+    "basis": "50% of the $700.00 job price",
+    "bindsTo": null,
+    "cleaner": "Ana Lopez",
+    "cleanerId": "000000000000000000010011cleaners",
+    "currentPay": "50% of each job's price",
+    "customer": "Dana Whitfield",
+    "date": "2027-03-02",
+    "day": "Mar 2",
+    "engagement": "contractor",
+    "facts": {
+     "checkInAt": 1804003500000,
+     "completedAt": 1804010700000,
+     "crewSize": 1,
+     "lead": true,
+     "minutesSource": "worked",
+     "offeredCents": 35000,
+     "paidMinutes": 120,
+     "priceCents": 70000,
+     "scheduledMinutes": 120,
+     "workedMinutes": 120
+    },
+    "flags": [],
+    "hoursCorrection": null,
+    "id": "000000000000000000010058earnings",
+    "jobId": "0000000000000000000000010036jobs",
+    "lateTipCents": 0,
+    "method": "share",
+    "minutes": 120,
+    "minutesSource": "worked",
+    "owedCents": 35000,
+    "payUsedDiffers": false,
+    "payment": null,
+    "paymentId": null,
+    "scheduledDay": "2027-03-02",
+    "service": "standard",
+    "split": {
+     "crew": [
+      {
+       "cents": 35000,
+       "earningId": "000000000000000000010058earnings",
+       "name": "Ana Lopez"
+      }
+     ],
+     "keepCents": 35000,
+     "priceCents": 70000,
+     "tipCents": 0
+    },
+    "status": "approved",
+    "statusWords": "Approved",
+    "timeline": [
+     {
+      "amountCents": 35000,
+      "at": 1804605960020,
+      "id": "00000000000000000000010060events",
+      "type": "earning.approved"
+     },
+     {
+      "amountCents": 35000,
+      "at": 1804605960020,
+      "id": "00000000000000000000010059events",
+      "type": "earning.calculated"
+     }
+    ],
+    "tipCents": 0,
+    "tips": [],
+    "totalCents": 35000,
+    "voidReason": null
+   }
+  },
+  "people": {
+   "000000000000000000010011cleaners": {
+    "channels": {
+     "email": {
+      "address": null,
+      "ok": false,
+      "words": "Email isn't connected for Selestial yet."
+     },
+     "sms": {
+      "address": null,
+      "ok": false,
+      "words": "Texting isn't connected for Selestial yet."
+     }
+    },
+    "engagement": "contractor",
+    "id": "000000000000000000010011cleaners",
+    "name": "Ana Lopez",
+    "owedCents": 35000,
+    "pay": {
+     "kind": "share",
+     "shareBps": 5000
+    },
+    "payWords": "50% of each job's price",
+    "payments": [],
+    "rows": [
+     {
+      "adjustmentCents": 0,
+      "baseCents": 35000,
+      "basis": "50% of the $700.00 job price",
+      "bindsTo": null,
+      "cleaner": "Ana Lopez",
+      "cleanerId": "000000000000000000010011cleaners",
+      "customer": "Dana Whitfield",
+      "date": "2027-03-02",
+      "day": "Mar 2",
+      "engagement": "contractor",
+      "flags": [],
+      "id": "000000000000000000010058earnings",
+      "jobId": "0000000000000000000000010036jobs",
+      "lateTipCents": 0,
+      "method": "share",
+      "minutes": 120,
+      "minutesSource": "worked",
+      "owedCents": 35000,
+      "paymentId": null,
+      "service": "standard",
+      "status": "approved",
+      "statusWords": "Approved",
+      "tipCents": 0,
+      "totalCents": 35000
+     }
+    ],
+    "statement": {
+     "configured": true,
+     "expiresAt": null,
+     "issuedAt": null,
+     "url": null
+    },
+    "tiers": [],
+    "today": "2027-03-09",
+    "yearCents": 35000
+   },
+   "000000000000000000010020cleaners": {
+    "channels": {
+     "email": {
+      "address": null,
+      "ok": false,
+      "words": "Email isn't connected for Selestial yet."
+     },
+     "sms": {
+      "address": null,
+      "ok": false,
+      "words": "Texting isn't connected for Selestial yet."
+     }
+    },
+    "engagement": "contractor",
+    "id": "000000000000000000010020cleaners",
+    "name": "Ben Ortiz",
+    "owedCents": 23000,
+    "pay": {
+     "kind": "share",
+     "shareBps": 5000
+    },
+    "payWords": "50% of each job's price",
+    "payments": [],
+    "rows": [
+     {
+      "adjustmentCents": 0,
+      "baseCents": 23000,
+      "basis": "50% of the $460.00 job price",
+      "bindsTo": null,
+      "cleaner": "Ben Ortiz",
+      "cleanerId": "000000000000000000010020cleaners",
+      "customer": "Dana Whitfield",
+      "date": "2027-03-02",
+      "day": "Mar 2",
+      "engagement": "contractor",
+      "flags": [],
+      "id": "000000000000000000010056earnings",
+      "jobId": "0000000000000000000000010049jobs",
+      "lateTipCents": 0,
+      "method": "share",
+      "minutes": 120,
+      "minutesSource": "worked",
+      "owedCents": 23000,
+      "paymentId": null,
+      "service": "standard",
+      "status": "approved",
+      "statusWords": "Approved",
+      "tipCents": 0,
+      "totalCents": 23000
+     }
+    ],
+    "statement": {
+     "configured": true,
+     "expiresAt": null,
+     "issuedAt": null,
+     "url": null
+    },
+    "tiers": [],
+    "today": "2027-03-09",
+    "yearCents": 23000
+   }
+  },
+  "payments": {
+   "000000000000000000010011cleaners": {
+    "bindsTo": "81eb7bd31a41dbb0112ebba5",
+    "blocked": null,
+    "employee": false,
+    "lines": [
+     "$350.00 to Ana Lopez for 1 job.",
+     "Selestial doesn't send this money. Pay them the way you usually do, then record it here.",
+     "They can see this on their earnings statement."
+    ],
+    "totalCents": 35000
+   },
+   "000000000000000000010020cleaners": {
+    "bindsTo": "d1868383c5bfe2fe7074ef49",
+    "blocked": null,
+    "employee": false,
+    "lines": [
+     "$230.00 to Ben Ortiz for 1 job.",
+     "Selestial doesn't send this money. Pay them the way you usually do, then record it here.",
+     "They can see this on their earnings statement."
+    ],
+    "totalCents": 23000
+   }
+  },
+  "texts": {
+   "bank:000000000000000000010011cleaners:sms": {
+    "bindsTo": "0884c5a7e788fd73af8293ea",
+    "name": "Ana Lopez",
+    "preview": "Alpha Cleaning: Hi Ana, we can pay you straight to your bank. Add it here, under Pay: [private link] Stripe keeps the number private. We never see it. Reply STOP to stop texts.",
+    "problem": "Bank transfers aren't open to your company yet.",
+    "subject": null,
+    "to": null
+   },
+   "bank:000000000000000000010020cleaners:sms": {
+    "bindsTo": "5e9e5fa97d525021eadd75cf",
+    "name": "Ben Ortiz",
+    "preview": "Alpha Cleaning: Hi Ben, we can pay you straight to your bank. Add it here, under Pay: [private link] Stripe keeps the number private. We never see it. Reply STOP to stop texts.",
+    "problem": "Bank transfers aren't open to your company yet.",
+    "subject": null,
+    "to": null
+   },
+   "bank:000000000000000000010011cleaners:email": {
+    "bindsTo": "a614107a43b0cafd2d6adf65",
+    "name": "Ana Lopez",
+    "preview": "Hi Ana,\n\nWe can pay you straight to your bank. Open your link and choose Pay to add it:\n\n[private link]\n\nStripe, the company that moves the money, asks who you are, your bank and your tax details. We never see your bank login or account number.\n\nThank you,\nAlpha Cleaning",
+    "problem": "Bank transfers aren't open to your company yet.",
+    "subject": "Get paid to your bank by Alpha Cleaning",
+    "to": null
+   },
+   "bank:000000000000000000010020cleaners:email": {
+    "bindsTo": "9e8bf141cc4a3db50b6f5f6f",
+    "name": "Ben Ortiz",
+    "preview": "Hi Ben,\n\nWe can pay you straight to your bank. Open your link and choose Pay to add it:\n\n[private link]\n\nStripe, the company that moves the money, asks who you are, your bank and your tax details. We never see your bank login or account number.\n\nThank you,\nAlpha Cleaning",
+    "problem": "Bank transfers aren't open to your company yet.",
+    "subject": "Get paid to your bank by Alpha Cleaning",
+    "to": null
+   }
+  },
+  "previews": {
+   "now": {
+    "bindsTo": "2b36c4ddc5dd36714397a3d4",
+    "charge": null,
+    "currency": "USD",
+    "excluded": [],
+    "feesCents": 0,
+    "feesWords": "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+    "funding": "Paid by you, outside Selestial, the way you usually pay.",
+    "gate": {
+     "ok": false,
+     "words": "Sending pay through a provider isn't available. Selestial doesn't hold or move a company's money, and this company needs a configured Stripe Global Payouts account. Record an outside payment instead."
+    },
+    "lines": [
+     "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
+    ],
+    "plan": null,
+    "recipients": [
+     {
+      "amountCents": 35000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010011cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 35000,
+        "basis": "50% of the $700.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010058earnings",
+        "lateTipCents": 0,
+        "owedCents": 35000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Direct deposit",
+      "name": "Ana Lopez",
+      "warnings": []
+     },
+     {
+      "amountCents": 23000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010020cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 23000,
+        "basis": "50% of the $460.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010056earnings",
+        "lateTipCents": 0,
+        "owedCents": 23000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Zelle",
+      "name": "Ben Ortiz",
+      "warnings": []
+     }
+    ],
+    "route": "live_provider",
+    "testMode": false,
+    "totalCents": 58000,
+    "when": {
+     "arrival": "When it arrives depends on how you pay. It stays in flight until you confirm they received it.",
+     "scheduled": false,
+     "scheduledFor": 1804605960019,
+     "timezone": "America/Chicago",
+     "words": "Tue, Mar 9, 2027, 9:26 AM CST"
+    }
+   },
+   "later": {
+    "bindsTo": "974622d3b62861cfc02d1fd6",
+    "charge": null,
+    "currency": "USD",
+    "excluded": [],
+    "feesCents": 0,
+    "feesWords": "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+    "funding": "Paid by you, outside Selestial, the way you usually pay.",
+    "gate": {
+     "ok": false,
+     "words": "Sending pay through a provider isn't available. Selestial doesn't hold or move a company's money, and this company needs a configured Stripe Global Payouts account. Record an outside payment instead."
+    },
+    "lines": [
+     "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
+    ],
+    "plan": null,
+    "recipients": [
+     {
+      "amountCents": 35000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010011cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 35000,
+        "basis": "50% of the $700.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010058earnings",
+        "lateTipCents": 0,
+        "owedCents": 35000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Direct deposit",
+      "name": "Ana Lopez",
+      "warnings": []
+     },
+     {
+      "amountCents": 23000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010020cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 23000,
+        "basis": "50% of the $460.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010056earnings",
+        "lateTipCents": 0,
+        "owedCents": 23000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Zelle",
+      "name": "Ben Ortiz",
+      "warnings": []
+     }
+    ],
+    "route": "live_provider",
+    "testMode": false,
+    "totalCents": 58000,
+    "when": {
+     "arrival": "When it arrives depends on how you pay. It stays in flight until you confirm they received it.",
+     "scheduled": true,
+     "scheduledFor": 1804863600000,
+     "timezone": "America/Chicago",
+     "words": "Fri, Mar 12, 2027, 9:00 AM CST"
+    }
+   },
+   "outside": {
+    "bindsTo": "c210e48f27be21b81e5f3521",
+    "charge": null,
+    "currency": "USD",
+    "excluded": [],
+    "feesCents": 0,
+    "feesWords": "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+    "funding": "Paid by you, outside Selestial, the way you usually pay.",
+    "gate": {
+     "ok": true
+    },
+    "lines": [
+     "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
+    ],
+    "plan": null,
+    "recipients": [
+     {
+      "amountCents": 35000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010011cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 35000,
+        "basis": "50% of the $700.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010058earnings",
+        "lateTipCents": 0,
+        "owedCents": 35000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Direct deposit",
+      "name": "Ana Lopez",
+      "warnings": []
+     },
+     {
+      "amountCents": 23000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010020cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 23000,
+        "basis": "50% of the $460.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010056earnings",
+        "lateTipCents": 0,
+        "owedCents": 23000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Zelle",
+      "name": "Ben Ortiz",
+      "warnings": []
+     }
+    ],
+    "route": "outside",
+    "testMode": false,
+    "totalCents": 58000,
+    "when": {
+     "arrival": "When it arrives depends on how you pay. It stays in flight until you confirm they received it.",
+     "scheduled": false,
+     "scheduledFor": 1804605960019,
+     "timezone": "America/Chicago",
+     "words": "Tue, Mar 9, 2027, 9:26 AM CST"
+    }
+   }
+  }
+ },
  "many": {
   "now": 1804605960020,
   "period": {
@@ -12431,6 +13556,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12481,6 +13607,7 @@
      ],
      "method": {
       "id": "000000000010339payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12531,6 +13658,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12581,6 +13709,7 @@
      ],
      "method": {
       "id": "000000000010293payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12631,6 +13760,7 @@
      ],
      "method": {
       "id": "000000000010224payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12681,6 +13811,7 @@
      ],
      "method": {
       "id": "000000000010132payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12731,6 +13862,7 @@
      ],
      "method": {
       "id": "000000000010201payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12781,6 +13913,7 @@
      ],
      "method": {
       "id": "000000000010109payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12831,6 +13964,7 @@
      ],
      "method": {
       "id": "000000000010247payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12881,6 +14015,7 @@
      ],
      "method": {
       "id": "000000000010178payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12931,6 +14066,7 @@
      ],
      "method": {
       "id": "000000000010086payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -12981,6 +14117,7 @@
      ],
      "method": {
       "id": "000000000010270payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -13031,6 +14168,7 @@
      ],
      "method": {
       "id": "000000000010316payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -13081,6 +14219,7 @@
      ],
      "method": {
       "id": "000000000010155payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960020,
       "verified": true
@@ -18221,6 +19360,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960021,
       "verified": true
@@ -18376,6 +19516,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804605960021,
       "verified": true
@@ -21918,6 +23059,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804609740069,
       "verified": true
@@ -21968,6 +23110,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804609740069,
       "verified": true
@@ -23170,6 +24313,7 @@
      ],
      "method": {
       "id": "000000000010062payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804609740069,
       "verified": true
@@ -23220,6 +24364,7 @@
      ],
      "method": {
       "id": "000000000010063payoutPreferences",
+      "kind": "bank_transfer",
       "label": "Direct deposit",
       "recordedAt": 1804609740069,
       "verified": true
