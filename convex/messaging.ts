@@ -590,6 +590,7 @@ export const claim = internalMutation({
     if ((via || hlEmail) && isCustomerNotification(message, sendIntent.conversation)) body = withAttribution(message, body);
     // Email through Selestial's shared sender goes as "{Company} via Selestial", in the company's frame.
     let email: { from: string; html: string; text: string; headers: Record<string, string>; verifiedCustomDomain?: string } | null = null;
+    let brandingId: Id<"emailBranding"> | null = null;
     if (channel === "email" && !via && !hlEmail) {
       const framed = await companyEmail(ctx, message, { fromName, text: body, ...(managed ? { from: managed.from } : {}), ...(optOut ? { unsubscribeUrl: optOut.pageUrl } : {}) });
       if (!framed.ok) {
@@ -601,6 +602,7 @@ export const claim = internalMutation({
         if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");
         return null;
       }
+      brandingId = framed.brandingId;
       email = { from: framed.from, html: framed.html, text: framed.text, headers: { ...(managed?.thread ? threadHeaders(managed.thread) : {}), ...(optOut?.headers ?? {}) }, ...(managed?.customDomain ? { verifiedCustomDomain: managed.customDomain } : {}) };
     }
     // A check with the provider replays the first attempt under the same key. Telnyx answers a different body
@@ -614,7 +616,7 @@ export const claim = internalMutation({
     // The provider is the one this send really uses, so its delivery reports find the message.
     const provider = channel === "email" ? (hlEmail ? "highlevel" : via ? "gmail" : (emailProvider()?.name ?? message.provider)) : quo ? "quo" : hl ? "highlevel" : (messagingProvider()?.name ?? message.provider);
     const attemptedAt = Date.now();
-    await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt, ...(halves ? { body: halves[0], rest: halves[1] } : {}), ...(message.firstAttemptedAt === undefined ? { firstAttemptedAt: message.attemptedAt ?? attemptedAt } : {}), ...(message.sentFingerprint === undefined ? { sentFingerprint: sentAs } : {}), provider, sentVia: provider, holdReason: undefined, refusal: undefined, ...(managed ? { sentFrom: managed.address, ...(managed.replyTo ? { replyTo: managed.replyTo } : {}) } : {}) });
+    await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt, ...(halves ? { body: halves[0], rest: halves[1] } : {}), ...(message.firstAttemptedAt === undefined ? { firstAttemptedAt: message.attemptedAt ?? attemptedAt } : {}), ...(message.sentFingerprint === undefined ? { sentFingerprint: sentAs } : {}), ...(brandingId && message.brandingId !== brandingId ? { brandingId } : {}), provider, sentVia: provider, holdReason: undefined, refusal: undefined, ...(managed ? { sentFrom: managed.address, ...(managed.replyTo ? { replyTo: managed.replyTo } : {}) } : {}) });
     if (managed && attempt === 1) {
       await countSend(ctx, message.companyId, (await ctx.db.get(message.companyId))?.timezone);
       if (managed.thread) await ctx.db.patch(managed.thread._id, { lastOutboundAt: attemptedAt, activityAt: attemptedAt, ...(managed.thread.sentFrom ? {} : { sentFrom: managed.address }), ...(managed.thread.subject ? {} : { subject: message.subject?.slice(0, 200) }) });

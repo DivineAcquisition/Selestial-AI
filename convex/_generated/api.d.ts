@@ -177,6 +177,7 @@ import type * as earlyAccess from "../earlyAccess.js";
 import type * as earlyOffer from "../earlyOffer.js";
 import type * as economics from "../economics.js";
 import type * as emailAdmin from "../emailAdmin.js";
+import type * as emailBranding from "../emailBranding.js";
 import type * as emailDomains from "../emailDomains.js";
 import type * as emailInbound from "../emailInbound.js";
 import type * as enterprise from "../enterprise.js";
@@ -1807,6 +1808,7 @@ declare const fullApi: ApiFromModules<{
   earlyOffer: typeof earlyOffer;
   economics: typeof economics;
   emailAdmin: typeof emailAdmin;
+  emailBranding: typeof emailBranding;
   emailDomains: typeof emailDomains;
   emailInbound: typeof emailInbound;
   enterprise: typeof enterprise;

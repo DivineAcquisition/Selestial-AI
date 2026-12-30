@@ -26,6 +26,7 @@ const HOLDS: Readonly<Record<string, string>> = {
   agents: "What needs your yes first",
   messaging: "Sender, texting, quiet hours",
   integrations: "Google, Gmail and your other tools",
+  "email-branding": "Your logo and colors on email",
   "company-messages": "Every email sent for you",
   developers: "API keys and webhooks",
   assistants: "Use Claude with your records",

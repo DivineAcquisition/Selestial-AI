@@ -38,6 +38,7 @@ const MEANT: Record<string, number> = {
   "app/sales/look.tsx": 1,
   "app/screens/recruiter/applicant-brief.tsx": 1,
   "app/settings/business-email.tsx": 1,
+  "app/settings/email-branding.tsx": 1,
   "app/settings/email-previews.tsx": 1,
   "app/subscriptions/waitlist-card.tsx": 3,
   "app/tutorials/player.tsx": 3,

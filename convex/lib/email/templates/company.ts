@@ -6,7 +6,7 @@
  * When the same message goes from the company's connected Gmail instead, it isn't templated at all:
  * `conversationEmail` writes it as a person would, in the existing thread.
  */
-import { action, amounts, checklist, escapeHtml, facts, FONT, footerText, lead, oneLine, paragraph, renderEmail, signature, textLink, title, TOKENS, type Attribution, type Block, type Identity } from "../kit";
+import { action, amounts, checklist, escapeHtml, facts, FONT, footerText, lead, oneLine, paragraph, renderEmail, safeAccent, signature, textLink, title, TOKENS, type Attribution, type Block, type Identity, type Look } from "../kit";
 import { dayOf, firstName, money, timeOf, when, type Email } from "./shared";
 
 /** The company as its customers know it. Everything here comes from the company's own settings. */
@@ -21,10 +21,14 @@ export type CompanyBrand = {
   website?: string | null;
   /** Its own privacy page, when it has a public one. */
   privacyUrl?: string | null;
+  /** The company's own choices from Email branding (lib/email/branding.ts). Absent: the frame every email has. */
+  look?: Look | null;
+  buttonColor?: string | null;
+  linkColor?: string | null;
 };
 
 function identity(brand: CompanyBrand, attribution: Attribution): Identity {
-  return { kind: "company", name: brand.name, logoUrl: brand.logoUrl, accent: brand.accent, attribution, address: brand.address, supportEmail: brand.email, privacyUrl: brand.privacyUrl };
+  return { kind: "company", name: brand.name, logoUrl: brand.logoUrl, accent: brand.accent, attribution, address: brand.address, supportEmail: brand.email, privacyUrl: brand.privacyUrl, look: brand.look };
 }
 
 function finish(brand: CompanyBrand, input: { subject: string; preheader: string; blocks: Block[]; reason: string; unsubscribeUrl?: string | null; attribution?: Attribution }): Email {
@@ -197,13 +201,14 @@ export function conversationEmail(input: { paragraphs: string[]; link?: { label:
 const URL_IN_TEXT = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
 
 /** One paragraph of a person's text: escaped, line breaks kept, and web addresses made into links. */
-function letterParagraph(text: string): Block {
+function letterParagraph(text: string, linkColor?: string | null): Block {
+  const link = linkColor ? safeAccent(linkColor) : TOKENS.violetDeep;
   let html = "";
   let last = 0;
   for (const match of text.matchAll(URL_IN_TEXT)) {
     const url = match[0];
     html += escapeHtml(text.slice(last, match.index));
-    html += `<a href="${escapeHtml(url)}" target="_blank" style="color:${TOKENS.violetDeep};text-decoration:underline;word-break:break-all;" class="sx-link">${escapeHtml(url)}</a>`;
+    html += `<a href="${escapeHtml(url)}" target="_blank" style="color:${link};text-decoration:underline;word-break:break-all;" class="sx-link">${escapeHtml(url)}</a>`;
     last = (match.index ?? 0) + url.length;
   }
   html += escapeHtml(text.slice(last));
@@ -245,15 +250,15 @@ export function companyLetter(input: {
     const lines = paragraph.split("\n");
     const at = input.action && !pressed ? lines.findIndex((line) => ALONE.test(line.trim())) : -1;
     if (at < 0) {
-      blocks.push(letterParagraph(paragraph));
+      blocks.push(letterParagraph(paragraph, input.brand.linkColor));
       continue;
     }
     pressed = true;
     const before = lines.slice(0, at).join("\n").trim();
     const after = lines.slice(at + 1).join("\n").trim();
-    if (before) blocks.push(letterParagraph(before));
-    blocks.push(action({ label: input.action!, url: lines[at].trim(), accent: input.brand.accent }));
-    if (after) blocks.push(letterParagraph(after));
+    if (before) blocks.push(letterParagraph(before, input.brand.linkColor));
+    blocks.push(action({ label: input.action!, url: lines[at].trim(), accent: input.brand.buttonColor ?? input.brand.accent }));
+    if (after) blocks.push(letterParagraph(after, input.brand.linkColor));
   }
   if (input.facts?.length) blocks.splice(1, 0, facts(input.facts, "Your visit"));
   const shown = blocks.filter((block) => block.html);

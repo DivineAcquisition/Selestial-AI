@@ -17,10 +17,10 @@ type View = "email" | "text";
 
 /**
  * Mail programs that honour dark mode apply the email's own dark rules. The preview can't change the
- * reader's setting, so it applies the same rules directly.
+ * reader's setting, so it applies the same rules directly, or leaves them out for the light view.
  */
-function inScheme(html: string, scheme: Scheme): string {
-  return scheme === "dark" ? html.replace("@media (prefers-color-scheme: dark){", "@media all{") : html;
+export function inScheme(html: string, scheme: Scheme): string {
+  return html.replace("@media (prefers-color-scheme: dark){", scheme === "dark" ? "@media all{" : "@media not all{");
 }
 
 function Toggle<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; icon: React.ComponentType<{ className?: string }> }[]; label: string }) {

@@ -22,6 +22,7 @@ import { AgentChatDock } from "@/components/app/agent-dock";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
 import { Comparison, CurrentPlan, IntentDialog, PlanBilling } from "@/components/app/settings/billing";
+import { EmailBranding } from "@/components/app/settings/email-branding";
 import { SettingsOverview } from "@/components/app/settings/overview";
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -109,6 +110,7 @@ import playbookAnswers from "../fixtures/playbookScreens.json";
 import { bookingData, draftId as bookingDraftId } from "../fixtures/salesBooking";
 import { InternalBookingScreen } from "@/components/app/sales/internal-booking-screen";
 import { BookingFormsHome } from "@/components/app/booking/home";
+import { brandingAnswers } from "./branding-fixture";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
 import { marketingAnswers } from "./marketing-fixture";
 import { RunInMeta } from "@/components/app/marketing/meta-launch";
@@ -245,6 +247,7 @@ if (screen === "settings-overview" && params.get("shows")) {
     },
   });
 }
+if (screen === "settings-email-branding") Object.assign((window as HarnessWindow).__answers!, brandingAnswers(params.get("shows"), params.get("role") ?? "owner"));
 // Settings as cards, and Plan & usage in each state a company's own plan can be in.
 if (screen === "plan-tab") {
   const shown = params.get("shows");
@@ -559,6 +562,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "plan-moments": () => <PlanMomentsScreen />,
   "plan-tab": () => <SettingsLayout><SectionPage id="billing"><PlanBilling /></SectionPage></SettingsLayout>,
+  "settings-email-branding": () => <SettingsLayout><SectionPage id="email-branding"><EmailBranding /></SectionPage></SettingsLayout>,
   "settings-overview": () => <SettingsLayout><SettingsOverview /></SettingsLayout>,
   "limit-popup": () => <LimitPopupScreen />,
   "notices-empty": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><PlanScopeNotice pathname="/app/clients" /><CreditsNotice pathname="/app/clients" /><div className="px-4 sm:px-6"><PageHeader title="Clients" /></div></div>,

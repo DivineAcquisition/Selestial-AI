@@ -9,6 +9,7 @@ import { agentAccessTables } from "./lib/agentAccess/schema";
 import { developerTables } from "./lib/developer/schema";
 import { agreementTables } from "./lib/agreements/schema";
 import { calendarTables } from "./lib/calendar/schema";
+import { emailBrandingTables } from "./lib/email/brandingSchema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { waitingText } from "./lib/messaging/telnyx";
@@ -1354,6 +1355,8 @@ export default defineSchema({
     /** Managed email: the conversation it belongs to (its reply address), and the address it actually went from. */
     emailThreadId: v.optional(v.id("emailThreads")),
     sentFrom: v.optional(v.string()),
+    /** The save of Email branding its first attempt used (convex/lib/email/brandingStore.ts). Every retry uses the same one; absent when the company had set none. */
+    brandingId: v.optional(v.id("emailBranding")),
     applicationId: v.optional(v.id("applications")),
     applicantId: v.optional(v.id("applicants")),
     applicantLinkId: v.optional(v.id("applicantLinks")),
@@ -1834,6 +1837,7 @@ export default defineSchema({
   ...salesTables,
   ...commercialTables,
   ...notifyTables,
+  ...emailBrandingTables,
   ...setupTables,
   // ── Activation: the first batch of agent work an Owner starts, and the in-app notification inbox ──
   ...activationTables,
