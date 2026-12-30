@@ -101,13 +101,23 @@ From HighLevel's OpenAPI specs (github.com/GoHighLevel/highlevel-api-docs) and l
 - **Who sent a message:** `source` is one of workflow, bulk_actions, campaign, api or app; `userId` is set when a
   person sent it. Workflow, bulk and campaign sends count as automation, a named user or `app` as a person, and
   anything else as unknown.
-- **Webhooks:** Ed25519 `X-GHL-Signature`. Up to 12 retries. Duplicate deliveries are recognised by `webhookId`
+- **Webhooks:** Ed25519 `X-GHL-Signature`, by the key named in `X-GHL-Signature-Kid`. HighLevel changed its key on
+  December 21, 2026; Selestial holds the new one and asks HighLevel for any later one by its id (`keyById`). Up to 12 retries. Duplicate deliveries are recognised by `webhookId`
   (`highlevelDeliveries`) and duplicate messages by message id.
 - **Rate limits:** 100 requests per 10 seconds and 200,000 per day, per location. A 429 has no Retry-After; Selestial
   waits 10 seconds, or stops for the day when the daily allowance is spent.
 - **Scopes the app now asks for:** `conversations.readonly`, `conversations/message.readonly`,
   `conversations/message.write`, `contacts.readonly`, `contacts.write`, `locations.readonly`, `opportunities.readonly`,
   `opportunities.write`, `calendars.readonly`, `calendars/events.readonly`, `calendars/events.write`.
+- **An install may be granted less.** HighLevel answers 401 both when access has ended and when an install lacks one
+  scope ("The token is not authorized for this scope."). Only the first asks for a reconnect (`not_permitted` in
+  `lib/highlevel/client.ts`). Without `locations.readonly` the sub-account's name isn't shown, and its number is learned
+  from the first text or call that comes in; agents work all the same. The production app's install link left that
+  scope out in December 2026, and every install was wrongly ended at its first check (`convex/highlevelGrant.test.ts`).
+- **"Check again" after a reconnect is asked for** tries the authorization Selestial still holds; HighLevel's answer
+  decides. It isn't offered once the tokens are gone (the app was removed).
+- **Where fields are:** the messages API puts a call's outcome in `meta.call` and an email's from, to and subject in
+  `meta.email`; webhooks have them at the top. An email webhook has no message id, so emails are read by the ten-minute sync.
 - **Unconfirmed:**
   - whether HighLevel has stopped sending the retired RSA `X-WH-Signature`;
   - which scope enables appointment webhooks;

@@ -11,7 +11,7 @@
  * - Messages: GET /conversations/messages/export (location-wide, cursor; all non-email channels unless one is
  *   named), GET /conversations/{id}/messages ({messages[], lastMessageId, nextPage}), transcription per message.
  *   A message names its `source` (workflow, bulk_actions, campaign, api, app) and, when a person sent it, `userId`.
- * - Webhooks: X-GHL-Signature, Ed25519 over the body. Retries up to 12 times; deliveries carry `webhookId`.
+ * - Webhooks: X-GHL-Signature, Ed25519 over the body, by the key X-GHL-Signature-Kid names. Retries up to 12 times; deliveries carry `webhookId`.
  * - 100 requests per 10 seconds and 200,000 per day per location. A 429 has no Retry-After; the X-RateLimit headers
  *   say which window is spent.
  * NOT yet seen on a live account: the transcription response's top-level shape, and whether a workflow message
@@ -46,8 +46,11 @@ export function versionFor(path: string): string {
   return /^\/(conversations|calendars)\b/.test(path) ? "2021-04-15" : "2021-07-28";
 }
 
-/** HighLevel's published Ed25519 key for `X-GHL-Signature` (webhook integration guide). */
-export const HL_WEBHOOK_PUBLIC_KEY = "MCowBQYDK2VwAyEAi2HR1srL4o18O8BRa7gVJY7G7bupbN3H9AwJrHCDiOg=";
+/**
+ * HighLevel's published Ed25519 key for `X-GHL-Signature` (webhook integration guide, read December 30, 2026): the only
+ * one it signs with since December 21, 2026, 07:30 UTC. A later key is found by its id (`keyById`), with no change here.
+ */
+export const HL_WEBHOOK_PUBLIC_KEY = "MCowBQYDK2VwAyEAzhX2Zu2n99HuGVhwjXS13e9gkypdaI/p6YN8XLpFLOY=";
 
 export type HighLevelApp = { clientId: string; clientSecret: string; installUrl: string; version: string | null };
 
@@ -106,9 +109,17 @@ export async function answerWords(response: Response): Promise<string> {
   }
 }
 
+/**
+ * HighLevel answers 401 both to a token it no longer accepts and to a good token whose install wasn't granted what one
+ * request needs ("The token is not authorized for this scope."). Only the first means the access ended: taking the
+ * second for it disconnected working installs.
+ */
+const missingPermission = (words: string) => /\bscopes?\b/i.test(words);
+
 export class HighLevelError extends Error {
   constructor(
-    public kind: "unauthorized" | "not_found" | "rate_limited" | "unavailable" | "invalid",
+    /** not_permitted: the access works, but this install wasn't granted what the request needs. Never a reason to reconnect by itself. */
+    public kind: "unauthorized" | "not_permitted" | "not_found" | "rate_limited" | "unavailable" | "invalid",
     message: string,
   ) {
     super(message);
@@ -310,14 +321,34 @@ function kindOf(raw: Record<string, unknown>): HighLevelMessage["kind"] {
 
 const plain = (html: string) => html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").trim();
 
-/** A message from the API or a webhook. Email HTML is reduced to its text; the quoted history is removed later. */
+const filled = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value : undefined);
+/** The bare address in "Pat Lee <pat@example.com>", and the first of a list. */
+const mailAddress = (value: unknown): string | undefined => {
+  const first = filled(Array.isArray(value) ? value[0] : value);
+  return first && (/<([^<>]+)>/.exec(first)?.[1] ?? first).trim();
+};
+/** A call's own `status` counts only where it says how the call ended; "delivered" and the like say nothing. */
+const CALL_STATUSES = ["pending", "completed", "answered", "busy", "no-answer", "failed", "canceled", "voicemail"];
+
+/**
+ * A message from the API or a webhook. Email HTML is reduced to its text; the quoted history is removed later.
+ * The two differ in where they put things (HighLevel's spec, December 30, 2026): a webhook has callDuration, callStatus
+ * and an email's from, to and subject at the top; the API has them in meta.call and meta.email.
+ */
 export function parseHighLevelMessage(raw: unknown): HighLevelMessage | null {
   const m = raw as Record<string, unknown>;
   const id = typeof m?.messageId === "string" ? m.messageId : typeof m?.id === "string" ? m.id : null;
   if (!id) return null;
   const kind = kindOf(m);
   const meta = (m.meta ?? {}) as Record<string, unknown>;
-  const duration = Number(m.callDuration ?? meta.callDuration);
+  const call = (meta.call ?? {}) as Record<string, unknown>;
+  const mail = (kind === "email" ? (meta.email ?? {}) : {}) as Record<string, unknown>;
+  const isCall = kind === "call" || kind === "voicemail";
+  const duration = Number(m.callDuration ?? meta.callDuration ?? call.duration);
+  const callStatus = filled(m.callStatus) ?? filled(meta.callStatus) ?? filled(call.status) ?? (isCall && CALL_STATUSES.includes(String(m.status)) ? String(m.status) : undefined);
+  const subject = filled(m.subject) ?? filled(mail.subject);
+  const from = kind === "email" ? mailAddress(m.from ?? mail.from) : filled(m.from);
+  const to = kind === "email" ? mailAddress(m.to ?? mail.to) : filled(m.to);
   const body = typeof m.plainText === "string" ? m.plainText : typeof m.body === "string" ? (kind === "email" ? plain(m.body) : m.body) : "";
   const at = typeof m.dateAdded === "string" ? Date.parse(m.dateAdded) : typeof m.dateAdded === "number" ? m.dateAdded : NaN;
   return {
@@ -325,15 +356,15 @@ export function parseHighLevelMessage(raw: unknown): HighLevelMessage | null {
     kind,
     direction: m.direction === "outbound" || m.direction === "outgoing" ? "outgoing" : "incoming",
     body: body.slice(0, 20_000),
-    ...(typeof m.subject === "string" ? { subject: m.subject.slice(0, 300) } : {}),
+    ...(subject ? { subject: subject.slice(0, 300) } : {}),
     ...(typeof m.contactId === "string" ? { contactId: m.contactId } : {}),
     ...(typeof m.conversationId === "string" ? { conversationId: m.conversationId } : {}),
     ...(typeof m.locationId === "string" ? { locationId: m.locationId } : {}),
     occurredAt: Number.isFinite(at) ? at : Date.now(),
     ...(Number.isFinite(duration) && duration > 0 ? { callDuration: duration } : {}),
-    ...(typeof (m.callStatus ?? meta.callStatus) === "string" ? { callStatus: String(m.callStatus ?? meta.callStatus) } : {}),
-    ...(typeof m.from === "string" ? { from: m.from } : {}),
-    ...(typeof m.to === "string" ? { to: m.to } : {}),
+    ...(callStatus ? { callStatus } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
     ...(typeof m.source === "string" && m.source.length <= 40 ? { source: m.source } : {}),
     ...(typeof m.userId === "string" && m.userId.length <= 80 ? { userId: m.userId } : {}),
   };
@@ -440,7 +471,10 @@ export function highLevelClient(accessToken: string, version: string | null, fet
     } catch {
       return { ok: false, kind: "uncertain", words: `HighLevel didn't answer, so it isn't known whether the ${noun} went.` };
     }
-    if (response.status === 401 || response.status === 403) return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
+    if (response.status === 401 || response.status === 403) {
+      if (missingPermission(await answerWords(response))) return { ok: false, kind: "refused", words: `This HighLevel install doesn't allow Selestial to send, so the ${noun} wasn't sent. The Owner has to install the app again and allow it.` };
+      return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
+    }
     if (response.status === 429) return { ok: false, kind: "rate_limited", words: `HighLevel is limiting requests right now, so the ${noun} waits and is tried again.` };
     if (response.status >= 500) return { ok: false, kind: "uncertain", words: `HighLevel had a problem answering (${response.status}), so it isn't known whether the ${noun} went.` };
     if (!response.ok) return { ok: false, kind: "refused", words: noun === "text" ? `HighLevel didn't accept the text (${response.status}). Check the contact's phone number and Do Not Disturb setting in HighLevel.` : `HighLevel didn't accept the email (${response.status}). Check the contact's email address, Do Not Disturb setting and the sub-account's email setup in HighLevel.` };
@@ -464,7 +498,11 @@ export function highLevelClient(accessToken: string, version: string | null, fet
         await pause(10_000);
         continue;
       }
-      if (response.status === 401 || response.status === 403) throw new HighLevelError("unauthorized", "HighLevel refused Selestial's access. Install the app again.");
+      if (response.status === 401 || response.status === 403) {
+        const words = await answerWords(response);
+        if (missingPermission(words)) throw new HighLevelError("not_permitted", `This HighLevel install doesn't allow Selestial to use ${path.split("?")[0].split("/")[1]}: ${words}`);
+        throw new HighLevelError("unauthorized", `HighLevel refused Selestial's access. Install the app again.${words ? ` HighLevel said: ${words}` : ""}`);
+      }
       if (response.status === 404) throw new HighLevelError("not_found", "HighLevel has no such record.");
       if (!response.ok) {
         const words = await answerWords(response);
@@ -596,7 +634,10 @@ export function highLevelClient(accessToken: string, version: string | null, fet
     } catch {
       return { ok: false, kind: "uncertain", words: "HighLevel didn't answer, so it isn't known whether the change was made." };
     }
-    if (response.status === 401 || response.status === 403) return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
+    if (response.status === 401 || response.status === 403) {
+      if (missingPermission(await answerWords(response))) return { ok: false, kind: "refused", words: "This HighLevel install doesn't allow Selestial to make this change. The Owner has to install the app again and allow it." };
+      return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
+    }
     if (response.status === 404) return { ok: false, kind: "not_found", words: "HighLevel no longer has that record." };
     if (response.status === 429) return { ok: false, kind: "rate_limited", words: "HighLevel is limiting requests right now. Selestial tries again on the next run." };
     if (response.status >= 500) return { ok: false, kind: "uncertain", words: `HighLevel had a problem answering (${response.status}), so it isn't known whether the change was made.` };
@@ -625,17 +666,51 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 /** For tests only: a key pair's public half can stand in for HighLevel's. */
 export const highLevelKeyOverride: { spkiBase64: string | null } = { spkiBase64: null };
 
-/**
- * Whether a delivery carries HighLevel's Ed25519 signature over its exact body. Fails closed: a missing or
- * malformed signature, or a runtime that cannot verify Ed25519, accepts nothing. The older RSA header
- * (`X-WH-Signature`) was retired by HighLevel on September 1, 2026 and is not accepted.
- */
-export async function verifyHighLevel(body: string, signature: string | null): Promise<boolean> {
-  if (!signature || signature.length > 200) return false;
+async function signedWith(spki: string, body: string, signature: string): Promise<boolean> {
   try {
-    const key = await crypto.subtle.importKey("spki", fromBase64(highLevelKeyOverride.spkiBase64 ?? HL_WEBHOOK_PUBLIC_KEY), { name: "Ed25519" }, false, ["verify"]);
+    const key = await crypto.subtle.importKey("spki", fromBase64(spki), { name: "Ed25519" }, false, ["verify"]);
     return await crypto.subtle.verify({ name: "Ed25519" }, key, fromBase64(signature), new TextEncoder().encode(body));
   } catch {
     return false;
   }
+}
+
+/** Keys already fetched, by id. HighLevel never changes a key once issued, so one is kept as long as the process runs. */
+const keysById = new Map<string, string>();
+
+/**
+ * The key HighLevel names in `X-GHL-Signature-Kid`, from HighLevel itself (its verification-key API), or null. This is how
+ * a new signing key is taken up without a release: on December 21, 2026 HighLevel changed keys, and every event was refused.
+ */
+async function keyById(kid: string | null, fetcher: Fetch): Promise<string | null> {
+  if (!kid || !/^[A-Za-z0-9_-]{16}$/.test(kid)) return null;
+  const known = keysById.get(kid);
+  if (known) return known;
+  try {
+    const response = await timed(fetcher, `${HL_BASE}/marketplace/webhook/verification-key/${kid}`, { headers: { Accept: "application/json" } });
+    if (!response.ok) return null;
+    const { algorithm, publicKey } = (await response.json()) as { algorithm?: unknown; publicKey?: unknown };
+    if (algorithm !== "Ed25519" || typeof publicKey !== "string") return null;
+    const spki = publicKey.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
+    keysById.set(kid, spki);
+    return spki;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a delivery carries HighLevel's Ed25519 signature over its exact body, by the published key or, when that one
+ * doesn't match, the key HighLevel says it used. Fails closed: a missing or malformed signature, a key id HighLevel
+ * doesn't know, or a runtime that cannot verify Ed25519, accepts nothing. The older RSA header (`X-WH-Signature`) was
+ * retired by HighLevel on September 1, 2026 and is not accepted.
+ */
+export async function verifyHighLevel(body: string, signature: string | null, kid: string | null = null, fetcher: Fetch = fetch): Promise<boolean> {
+  if (!signature || signature.length > 200) return false;
+  if (await signedWith(highLevelKeyOverride.spkiBase64 ?? HL_WEBHOOK_PUBLIC_KEY, body, signature)) return true;
+  const named = await keyById(kid, fetcher);
+  if (named !== null && (await signedWith(named, body, signature))) return true;
+  // Which key was asked for, never the event: enough to tell a changed key from a forged request.
+  console.warn(`highlevel webhook refused: ${named === null ? "no key found for" : "the signature doesn't match"} key id ${kid && /^[A-Za-z0-9_-]{16}$/.test(kid) ? kid : "(none)"}`);
+  return false;
 }

@@ -30,7 +30,7 @@ const agents = [
   { agent: "recruiter", name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
 ];
 const capabilities = { messages: "available", calls: "available", transcripts: "unknown", contacts: "available", opportunities: "not_used", appointments: "not_used", webhooks: "unknown", send: "not_used" };
-const connection = (fields: Record<string, unknown> = {}) => ({ status: "connected", problem: null, locationName: "Sparkle Cleaning", capabilities, setup: { opportunities: false, appointments: false, history: "30_days", agents: ["sales", "quality"] }, connectedAt: T, lastSuccessAt: T, history: null, contactsToReview: 0, readOnlyGrant: false, ...fields });
+const connection = (fields: Record<string, unknown> = {}) => ({ status: "connected", problem: null, locationName: "Sparkle Cleaning", capabilities, setup: { opportunities: false, appointments: false, history: "30_days", agents: ["sales", "quality"] }, connectedAt: T, lastSuccessAt: T, history: null, contactsToReview: 0, readOnlyGrant: false, canRecheck: true, ...fields });
 
 describe("HighLevel setup screen", () => {
   it("before connecting: the three steps, and only the Owner can connect", () => {
@@ -76,11 +76,15 @@ describe("HighLevel setup screen", () => {
     const checking = html();
     expect(checking).toContain("Checking the sub-account…");
     expect(checking).toContain("Available once Selestial has checked the sub-account.");
-    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ status: "reconnect_required", problem: "The Selestial app was removed in HighLevel. Install it again to keep agents informed." }) };
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ status: "reconnect_required", canRecheck: false, problem: "The Selestial app was removed in HighLevel. Install it again to keep agents informed." }) };
     const gone = html();
     expect(gone).toContain("Reconnect needed");
     expect(gone).toContain("The Selestial app was removed in HighLevel.");
     expect(gone).toContain("Reconnect HighLevel");
+    // Nothing left to try without its tokens; with them, "Check again" is offered beside the reconnect.
+    expect(gone).not.toContain("Check again");
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ status: "reconnect_required" }) };
+    expect(html()).toMatch(/Reconnect HighLevel[\s\S]*Check again/);
   });
 
   it("once on: history progress, contacts to review shown as text, and a manager can review but not change setup", () => {

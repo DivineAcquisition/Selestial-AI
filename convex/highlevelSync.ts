@@ -260,7 +260,7 @@ export const sync = internalAction({
       await ctx.scheduler.runAfter(0, internal.highlevelMirror.run, { connectionId: args.connectionId });
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
-      await ctx.runMutation(internal.highlevelSync.syncFinish, { connectionId: args.connectionId, ok: false, refused, problem: refused ? undefined : "HighLevel could not be reached. Selestial keeps trying." });
+      await ctx.runMutation(internal.highlevelSync.syncFinish, { connectionId: args.connectionId, ok: false, refused, problem: refused ? undefined : error instanceof HighLevelError && error.kind === "not_permitted" ? error.message : "HighLevel could not be reached. Selestial keeps trying." });
     }
     return null;
   },

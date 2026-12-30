@@ -633,7 +633,16 @@ export const check = internalAction({
         return null;
       }
       const api = highLevelClient(found.token, app.version);
-      const location = await api.location(found.locationId);
+      // The sub-account's name and number need a permission of their own, and agents work without them. An install that
+      // wasn't granted it isn't asked and is still a good one: reading the messages below shows the access works.
+      const granted = (await ctx.runQuery(internal.highlevel.connectionFor, { connectionId: args.connectionId }))?.scopes ?? [];
+      const location =
+        granted.length > 0 && !granted.includes("locations.readonly")
+          ? ("not_permitted" as const)
+          : await api.location(found.locationId).catch((error: unknown) => {
+              if (error instanceof HighLevelError && error.kind === "not_permitted") return "not_permitted" as const;
+              throw error;
+            });
       if (!location) {
         await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "wrong_location", problem: "HighLevel didn't let Selestial open this sub-account. Reconnect and choose the sub-account again." });
         return null;
@@ -653,13 +662,17 @@ export const check = internalAction({
           break;
         }
       }
-      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "ok", locationName: location.name, ...(location.phone ? { locationPhone: location.phone } : {}), capabilities: { messages: "available", calls, transcripts, contacts: "available" } });
+      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "ok", ...(location === "not_permitted" ? {} : { locationName: location.name, ...(location.phone ? { locationPhone: location.phone } : {}) }), capabilities: { messages: "available", calls, transcripts, contacts: "available" } });
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
       // What HighLevel said, never a token or message content: the reason is shown to the Owner and kept in the logs.
       const said = error instanceof HighLevelError ? error.message : "Selestial couldn't read HighLevel's answer.";
       console.warn(`highlevel check ${args.connectionId}: ${error instanceof HighLevelError ? error.kind : "error"}: ${said}`);
       if (!refused && args.daily) return null;
+      if (error instanceof HighLevelError && error.kind === "not_permitted") {
+        await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "unreachable", problem: `HighLevel didn't allow Selestial to read this sub-account's messages. Reconnect HighLevel and allow everything it asks for. (${said})`.slice(0, 300) });
+        return null;
+      }
       await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: refused ? "refused" : "unreachable", problem: refused ? `HighLevel ended Selestial's access. Reconnect HighLevel. (${said})`.slice(0, 300) : `HighLevel could not be reached. Selestial tries again shortly. (${said})`.slice(0, 300) });
     }
     return null;
@@ -691,12 +704,18 @@ export const checkSweep = internalMutation({
   },
 });
 
+async function holdsAccess(ctx: { db: QueryCtx["db"] }, connection: Connection): Promise<boolean> {
+  return (await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).first()) !== null;
+}
+
 export const recheck = ownerMutation({
   args: {},
   handler: async (ctx) => {
     const connection = await liveConnection(ctx, ctx.companyId);
     if (!connection) throw userError("HighLevel isn't connected.");
-    if (connection.status === "reconnect_required") throw userError("Reconnect HighLevel first.");
+    // A connection that still holds its authorization may be tried again: HighLevel's answer decides, and a refusal
+    // asks for the reconnect once more. One whose tokens are gone (the app was removed) has nothing to try.
+    if (connection.status === "reconnect_required" && !(await holdsAccess(ctx, connection))) throw userError("Reconnect HighLevel first.");
     await ctx.db.patch(connection._id, { status: "checking" });
     await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId: connection._id });
     return null;
@@ -860,6 +879,8 @@ export const overview = companyQuery({
       connection: {
         status: connection.status,
         problem: connection.problem ?? null,
+        /** "Check again" can work: Selestial still holds an authorization to try. */
+        canRecheck: await holdsAccess(ctx, connection),
         locationName: connection.locationName ?? null,
         capabilities: connection.capabilities,
         setup: connection.setup,

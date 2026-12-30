@@ -199,7 +199,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     path: `${APP_ROOT}/buildings`,
     availability: LIVE,
     minimumRole: "office",
-    accessNote: "Everyone reads the week. Owners and Managers offer shifts and change crews (docs/commercial/03-buildings.md). A plan without building crews says so on the page.",
+    accessNote: "Everyone reads the week and each shift's steps. Owners and Managers say yes, ask someone and change crews (docs/commercial/04-pages.md). A plan without building crews says so on the page.",
   },
   {
     id: "cleaners",
