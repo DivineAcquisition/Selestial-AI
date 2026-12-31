@@ -155,6 +155,7 @@ export const removeControlledTests = internalMutation({
 
 /** A signed-in Owner or Manager joins with what Selestial already knows; they only say why. */
 export const joinFromApp = managerMutation({
+  anyArea: true,
   args: {
     plan: waitlistPlanValidator,
     reasons: v.array(literals(WAITLIST_REASONS)),

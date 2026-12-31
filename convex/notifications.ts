@@ -69,6 +69,7 @@ export const mine = companyQuery({
 });
 
 export const setEmail = companyMutation({
+  anyArea: true,
   args: { category: noticeCategoryValidator, on: v.boolean() },
   handler: async (ctx, args) => {
     const result = await storeEmail(ctx, { companyId: ctx.companyId, member: ctx.member, role: ctx.role, category: args.category, on: args.on, via: "settings", now: Date.now() });
@@ -80,6 +81,7 @@ export const setEmail = companyMutation({
 
 /** How often product news comes, for someone who has it on. It never turns it on: that is the category's own switch. */
 export const setProductNews = companyMutation({
+  anyArea: true,
   args: { frequency: productFrequencyValidator, developers: v.boolean() },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -94,6 +96,7 @@ export const setProductNews = companyMutation({
 
 /** Texts for one category to the person's own confirmed phone (convex/myPhone.ts). Selestial's own texts, never charged to the company. */
 export const setText = companyMutation({
+  anyArea: true,
   args: { category: noticeCategoryValidator, on: v.boolean() },
   handler: async (ctx, args) => {
     const result = await storeSms(ctx, { companyId: ctx.companyId, member: ctx.member, category: args.category, on: args.on, now: Date.now() });
@@ -105,6 +108,7 @@ export const setText = companyMutation({
 
 /** When this person's texts wait until morning (company clock). Critical texts go anyway. */
 export const setTextQuiet = companyMutation({
+  anyArea: true,
   args: { start: v.string(), end: v.string() },
   handler: async (ctx, args) => {
     const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -121,6 +125,7 @@ export const setTextQuiet = companyMutation({
 
 /** The signed-in person says their own address works again. Only their own, and only Selestial's notice block. */
 export const clearBlock = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     const block = await noticeSuppression(ctx, ctx.member.email);
@@ -324,6 +329,7 @@ export const inbox = companyQuery({
 });
 
 export const markRead = companyMutation({
+  anyArea: true,
   args: { noticeId: v.id("memberNotices") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.noticeId);
@@ -335,6 +341,7 @@ export const markRead = companyMutation({
 });
 
 export const markAllRead = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     const rows = await ctx.db

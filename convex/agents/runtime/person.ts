@@ -13,7 +13,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { memberMayUse, type Area } from "../../lib/areas";
+import { memberMayChange, type Area } from "../../lib/areas";
 import { roleOf } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
 
@@ -34,6 +34,6 @@ export async function personStopReason(ctx: QueryCtx | MutationCtx, run: Pick<Do
   // work never outlives the session.
   if (!member || member.companyId !== run.companyId || member.status !== "active") return PERSON_GONE;
   const role = roleOf(member.role);
-  for (const agent of agents) if (!memberMayUse(member, role, AGENT_AREAS[agent])) return PERSON_NO_ACCESS;
+  for (const agent of agents) if (!memberMayChange(member, role, AGENT_AREAS[agent])) return PERSON_NO_ACCESS;
   return null;
 }

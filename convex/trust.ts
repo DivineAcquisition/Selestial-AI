@@ -469,6 +469,7 @@ export const documentNotices = companyQuery({
 
 /** The person closed the notice. Once is enough: a second close changes nothing. */
 export const dismissDocumentNotice = companyMutation({
+  anyArea: true,
   args: { documentId: v.string() },
   whileLocked: true,
   handler: async (ctx, args) => {

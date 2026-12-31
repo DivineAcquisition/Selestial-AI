@@ -158,6 +158,7 @@ export const gateFor = internalQuery({
  * may ask; the file is checked from the start, with its retries, and stays held until the check finishes.
  */
 export const retry = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const row = await ctx.db

@@ -55,12 +55,14 @@ export const get = companyQuery({
 
 /** A blank or pasted document started from the workspace rather than from a chat. */
 export const create = companyMutation({
+  anyArea: true,
   args: { title: v.string(), kind: artifactKindValidator, content: v.string() },
   handler: async (ctx, args) => createArtifact(ctx, { companyId: ctx.companyId, memberId: ctx.member._id, title: args.title, kind: args.kind, content: args.content, author: { kind: "member", memberId: ctx.member._id }, actor: byMember(ctx) }),
 });
 
 /** A person's edit, saved as the next version of the version they were editing. */
 export const save = companyMutation({
+  anyArea: true,
   args: { artifactId: v.string(), baseVersion: v.number(), content: v.string(), title: v.optional(v.string()), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const artifact = await readableArtifact(ctx, ctx.companyId, ctx.member._id, args.artifactId);
@@ -70,6 +72,7 @@ export const save = companyMutation({
 
 /** Owners and Managers record a document's terms approved, sent or signed, for the version on screen. */
 export const setState = managerMutation({
+  anyArea: true,
   args: { artifactId: v.string(), version: v.number(), state: artifactStateValidator, note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const artifact = await readableArtifact(ctx, ctx.companyId, ctx.member._id, args.artifactId);

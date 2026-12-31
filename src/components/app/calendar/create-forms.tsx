@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
-import { useCompany } from "@/components/app/company";
+import { mayUse, useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Plus, Trash2 } from "@/components/icons";
 import { Button, SubmitButton } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { zonedInstant } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { outsideAreaWords } from "../../../../convex/lib/areas";
 import { useRetryKey } from "@/lib/app/retry-key";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -20,7 +21,12 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
  * An interview for an applicant who is waiting for one, through Recruiter's own scheduling step: the
  * interviewer's other interviews are checked and the applicant is sent the time, as from Interviews.
  */
-export function InterviewForm({ day, onDone }: { day: string | null; onDone: () => void }) {
+export function InterviewForm(props: { day: string | null; onDone: () => void }) {
+  // Applicants are hiring's, so someone without it isn't asked to choose one.
+  return mayUse(useCompany(), "recruiting") ? <BookInterview {...props} /> : <p className="text-sm text-muted-foreground">{outsideAreaWords("recruiting")}</p>;
+}
+
+function BookInterview({ day, onDone }: { day: string | null; onDone: () => void }) {
   const { companyId, timezone } = useCompany();
   const board = useQuery(api.interviews.board, { companyId });
   const options = useQuery(api.calendarEvents.options, { companyId });

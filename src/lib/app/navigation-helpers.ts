@@ -289,3 +289,21 @@ export function topBadge(badges: readonly Badge[]): Badge | null {
  */
 const WHOLE_COMPANY = new Set(["chat", "workflows", "marketing", "prospector", "recruiter"]);
 export const forLimited = <T extends { id: string }>(rows: readonly T[], limited: boolean | undefined): readonly T[] => (limited ? rows.filter((row) => !WHOLE_COMPANY.has(row.id)) : rows);
+
+/** What is for doing day-to-day work. Someone who may only look at it keeps the records (clients, cleaners, the calendar) and not these. */
+const DOES_WORK = new Set<string>(["inbox", "workflows", "knowledge", ...AGENTS.map((agent) => agent.id).filter((id) => id !== "recruiter")]);
+/** What the areas the Owner gave someone leave out of their menu and search (convex/lib/areas.ts). No areas set: nothing. */
+export const forAreas = <T extends { id: string }>(rows: readonly T[], areas: readonly string[] | undefined): readonly T[] =>
+  areas ? rows.filter((row) => (row.id === "recruiter" ? areas.includes("recruiting") : row.id === "reports" ? areas.includes("reporting") : areas.includes("operations") || !DOES_WORK.has(row.id))) : rows;
+
+/** The area a page is in, when it is one that can be left out: its reads are refused, so the page says so instead of failing. */
+export function areaOfPath(pathname: string): "recruiting" | "reporting" | null {
+  const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
+  if (["/app/agents/recruiter", "/app/recruiter-setup", "/app/settings/recruiting"].some(under)) return "recruiting";
+  return under("/app/reports") ? "reporting" : null;
+}
+
+/** Pages of day-to-day work, where someone who may only look is told so. */
+export function isWorkPath(pathname: string): boolean {
+  return areaOfPath(pathname) === null && ["/app/agents", "/app/agreements", "/app/buildings", "/app/calendar", "/app/cleaners", "/app/clients", "/app/inbox", "/app/knowledge", "/app/services", "/app/workflows"].some((base) => pathname === base || pathname.startsWith(`${base}/`));
+}

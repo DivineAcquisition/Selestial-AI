@@ -140,6 +140,7 @@ export const welcome = companyQuery({
 
 /** The getting-started video opened by itself for this person. The first time is kept. */
 export const welcomeShown = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     if (!ctx.support && ctx.member.welcomeVideoAt === undefined) await ctx.db.patch(ctx.member._id, { welcomeVideoAt: Date.now() });
@@ -166,6 +167,7 @@ export const progress = companyQuery({
 
 /** Ticks or unticks one written step. Progress from an older version of the steps is started over, not misapplied. */
 export const markStep = companyMutation({
+  anyArea: true,
   args: { tutorialId: v.string(), step: v.number(), done: v.boolean() },
   handler: async (ctx, args) => {
     if (ctx.support) return null;
@@ -199,6 +201,7 @@ export const availability = companyQuery({
 });
 
 export const track = companyMutation({
+  anyArea: true,
   args: { tutorialId: v.string(), kind: tutorialEventValidator, placement: placementValidator },
   handler: async (ctx, args) => {
     if (!tutorialById(args.tutorialId)) throw userError("That tutorial is not in the catalog.");
@@ -211,6 +214,7 @@ export const track = companyMutation({
 
 /** An owner says the steps no longer match. Staff see it; the tutorial is flagged until they review it. */
 export const reportOutdated = companyMutation({
+  anyArea: true,
   args: { tutorialId: v.string(), placement: placementValidator, note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const tutorial = tutorialById(args.tutorialId);

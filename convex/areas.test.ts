@@ -52,7 +52,7 @@ describe("functional areas", () => {
     await manager.query(api.applications.list, { companyId });
     await manager.query(api.jobs.list, { companyId, from: 0, to: Date.now() });
     await owner.mutation(api.members.setAreas, { companyId, memberId: managerId, areas: ["operations"] });
-    expect(await refusal(manager.query(api.applications.list, { companyId }))).toMatch(/doesn't include Recruiting/);
+    expect(await refusal(manager.query(api.applications.list, { companyId }))).toMatch(/doesn't include Hiring/);
     await manager.query(api.jobs.list, { companyId, from: 0, to: Date.now() });
     // The Owner is never limited, and putting the member back restores every area.
     await owner.query(api.applications.list, { companyId });

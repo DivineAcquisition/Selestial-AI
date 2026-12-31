@@ -309,6 +309,7 @@ export const thread = companyQuery({
 // ── Talking ──────────────────────────────────────────────────────────────────────────────────────
 
 export const send = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: {
@@ -337,6 +338,7 @@ export const send = companyMutation({
 
 /** Stops the agent's work on this thread. What it already did stays done. */
 export const stop = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -365,6 +367,7 @@ async function markRead(ctx: MutationCtx & Access, threadId: Id<"agentThreads">,
 }
 
 export const read = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -376,6 +379,7 @@ export const read = companyMutation({
 
 /** Opens (creating if needed) the agent's feed, so the person can read what it did on its own. */
 export const openFeed = companyMutation({
+  anyArea: true,
   args: { agent: agentValidator },
   handler: async (ctx, args) => {
     if (!mayUse(ctx, args.agent) || ctx.role === "office") notFound();
@@ -385,6 +389,7 @@ export const openFeed = companyMutation({
 
 /** The person's own name for one of their chats. Nothing in the conversation or its runs changes. */
 export const rename = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads"), title: v.string() },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -395,6 +400,7 @@ export const rename = companyMutation({
 });
 
 export const setPinned = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads"), pinned: v.boolean() },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -405,6 +411,7 @@ export const setPinned = companyMutation({
 });
 
 export const remove = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -448,6 +455,7 @@ export const remove = companyMutation({
 // ── Pictures ─────────────────────────────────────────────────────────────────────────────────────
 
 export const uploadUrl = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     if (!(await allow(ctx, `agentChat.upload:${ctx.member._id}`, 20, WINDOW_MS))) throw userError("Too many uploads in a few minutes. Wait a moment.", "limit");
@@ -457,6 +465,7 @@ export const uploadUrl = companyMutation({
 
 /** Claims a picture or document just uploaded for this person, after the file checks. Only they can attach it. */
 export const registerUpload = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const existing = await ctx.db
