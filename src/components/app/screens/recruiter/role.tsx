@@ -13,7 +13,7 @@ import { useState } from "react";
 import { MoreMenu } from "@/components/app/agent-operations/layout";
 import { Answer, Choice, WHITE } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
-import { FormError, useRun } from "@/components/app/form";
+import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { BroomIcon, CalendarIcon, CircleDollarSign, ClipboardList, Link2, ListChecks, MapPin, PauseCircleIcon, Play, SignatureIcon, Split, Users, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { slugify } from "../../../../../convex/lib/booking/settings";
 import { filterHref } from "../../../../../convex/lib/recruiter/match/link";
 import { useFound } from "./finder";
 import { PayApproval, type Need } from "./hiring-needs";
@@ -65,6 +66,35 @@ const Fact = ({ icon: Icon, children }: { icon: LucideIcon; children: React.Reac
     <span className="min-w-0">{children}</span>
   </li>
 );
+
+/**
+ * A role made public before the company has a web address has no page to show. The address is asked for here, where the page was
+ * asked for: until December 31, 2026 the menu item said nothing, and a new Owner was left without a page or a reason.
+ */
+function WebAddress() {
+  const { companyId, name } = useCompany();
+  const setHandle = useMutation(api.recruiterOnboarding.setHandle);
+  const { busy, error, run } = useRun();
+  const [handle, setValue] = useState(() => slugify(name));
+  return (
+    <form
+      aria-label="Your web address"
+      className="mt-auto grid gap-3 pt-7"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void run(() => setHandle({ companyId, handle }));
+      }}
+    >
+      <Field label="Your company’s web address" hint={`People apply at …/apply/${handle.trim().toLowerCase() || "your-company"}. Your booking pages use it too.`}>
+        <TextInput value={handle} onChange={(event) => setValue(event.target.value)} maxLength={40} autoCapitalize="none" spellCheck={false} required />
+      </Field>
+      <Button type="submit" size="lg" loading={busy} disabled={handle.trim().length < 3}>
+        Use this address
+      </Button>
+      <FormError message={error} />
+    </form>
+  );
+}
 
 function Poster({ need }: { need: Need }) {
   const { companyId, role } = useCompany();
@@ -129,7 +159,7 @@ function Poster({ need }: { need: Need }) {
       <FormError message={error} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-4 @4xl/main:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]">
         <section aria-label="What people see" className="flex min-w-0 flex-col rounded-2xl bg-white p-6 shadow-[0_0_0_1px_rgb(33_26_53/.08),0_24px_40px_-30px_rgb(33_26_53/.45)] @2xl/main:p-8 dark:bg-[#1c1829] dark:shadow-[0_0_0_1px_rgb(255_255_255/.1)]">
-          <p className="text-sm font-medium text-muted-foreground">{need.status === "open" ? (url ? "Open to anyone with the link" : "Open to people you send it to") : STATUS[need.status]}</p>
+          <p className="text-sm font-medium text-muted-foreground">{need.status === "open" ? (url ? "Open to anyone with the link" : listed?.publicApply ? "Public once your company has a web address" : "Open to people you send it to") : STATUS[need.status]}</p>
           <h2 className="mt-3 text-2xl leading-tight font-semibold tracking-[-0.04em] text-balance text-strong @2xl/main:text-[1.8rem]">{need.title}</h2>
           {pay ? (
             <>
@@ -165,6 +195,8 @@ function Poster({ need }: { need: Need }) {
                 See the page
               </Button>
             </div>
+          ) : listed?.publicApply && owner ? (
+            <WebAddress />
           ) : null}
         </section>
 
