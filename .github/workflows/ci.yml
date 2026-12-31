@@ -441,9 +441,23 @@ jobs:
       - run: npm ci
       - name: Start a throwaway backend
         run: |
-          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
-          echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
+          # GHCR has refused anonymous pulls of this image ("denied"). The GitHub release binary is the
+          # same open-source backend and does not need a registry login.
+          if docker pull ghcr.io/get-convex/convex-backend:latest; then
+            docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
+            for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
+            echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
+          else
+            curl -fsSL -o /tmp/convex-backend.zip https://github.com/get-convex/convex-backend/releases/download/precompiled-2026-12-21-26984c6/convex-local-backend-x86_64-unknown-linux-gnu.zip
+            unzip -o /tmp/convex-backend.zip -d /tmp/convex-backend
+            chmod +x /tmp/convex-backend/convex-local-backend
+            INSTANCE_NAME=ci-throwaway
+            INSTANCE_SECRET=$(openssl rand -hex 32)
+            /tmp/convex-backend/convex-local-backend --instance-name "$INSTANCE_NAME" --instance-secret "$INSTANCE_SECRET" --port 3210 --site-proxy-port 3211 /tmp/convex-ci.sqlite3 > /tmp/convex-backend.log 2>&1 &
+            for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
+            echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(/tmp/convex-backend/convex-local-backend keygen admin-key --instance-name "$INSTANCE_NAME" --instance-secret "$INSTANCE_SECRET")" >> "$GITHUB_ENV"
+          fi
+          curl -sf http://127.0.0.1:3210/version > /dev/null
       - name: Deploy this commit to it
         run: npx convex deploy --yes
       - name: Journeys

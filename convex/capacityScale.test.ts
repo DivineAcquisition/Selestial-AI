@@ -84,6 +84,23 @@ function rowsOf(value: unknown): number | null {
   return null;
 }
 
+it("keeps the main screens inside Convex limits at Operate size", async () => {
+  const t = startWithLimits();
+  const { as, companyId } = await company(t, "capacity-ci", "Capacity CI");
+  const now = Date.now();
+  await seed(t, companyId, SIZES.operate, now - 45 * DAY);
+  const directory = await as.query(api.workforce.directory, { companyId, asOf: now });
+  expect(directory.rows).toHaveLength(SIZES.operate.cleaners);
+  const customers = await as.query(api.customers.list, { companyId });
+  expect(customers).toHaveLength(SIZES.operate.customers);
+  const visits = await as.query(api.jobs.listPage, { companyId, from: now, to: now + 30 * DAY, paginationOpts: { numItems: 100, cursor: null } });
+  expect(visits.page.length).toBeGreaterThan(0);
+  const week = await as.query(api.overview.schedulePage, { companyId, asOf: now, view: "week", paginationOpts: { numItems: 100, cursor: null } });
+  expect(week.page.length).toBeGreaterThan(0);
+  await as.query(api.overview.today, { companyId, asOf: now });
+  await as.query(api.overview.sidebar, { companyId, asOf: now });
+}, 120_000);
+
 it.skipIf(!process.env.CAPACITY_SCALE)("times the main screens at Operate, Expand and large size", async () => {
   const report: Record<string, unknown> = { ranAt: new Date().toISOString(), backend: "convex-test with transactionLimits", sizes: {} };
   const wanted = (process.env.CAPACITY_SIZES ?? "operate,expand,large").split(",").map((s) => s.trim()).filter((s): s is SizeName => s in SIZES);
