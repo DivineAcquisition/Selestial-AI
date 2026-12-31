@@ -17,6 +17,7 @@ import { grantableRoleValidator, roleOf } from "./lib/roles";
 import { type Area, areaValidator, AREAS } from "./lib/areas";
 import { powersOf, WORKFLOW_POWERS, workflowPowerValidator } from "./lib/workflows/powers";
 import { requireRecentSignIn } from "./lib/recentSignIn";
+import { ownerChanged } from "./singleSignOn";
 
 export const list = companyQuery({
   args: {},
@@ -208,6 +209,7 @@ export const acceptOwnership = companyMutation({
     await ctx.db.patch(previous._id, { role: "manager" });
     await ctx.db.patch(ctx.member._id, { role: "owner", areas: undefined, workflowPowers: undefined, scope: undefined });
     await ctx.db.patch(ctx.companyId, { ownershipOffer: undefined });
+    await ownerChanged(ctx, ctx.companyId);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_transferred", actor: byMember(ctx), subject: { table: "members", id: ctx.member._id }, data: { from: previous._id } });
     return null;
   },

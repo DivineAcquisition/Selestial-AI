@@ -862,6 +862,7 @@ function CompanyActions({ company }: { company: PickedCompany }) {
       </div>
       <WorkflowsSwitch companyId={company.id} />
       <AssistantsSwitch companyId={company.id} />
+      <SignOnSwitch companyId={company.id} />
       <ObjectivesSwitch companyId={company.id} />
       <CollaborationSwitch companyId={company.id} />
       <InternalCompanySwitch companyId={company.id} />
@@ -927,6 +928,55 @@ function InternalCompanySwitch({ companyId }: { companyId: Id<"companies"> }) {
             Admins only, with a note; every change is kept. Marked internal, this company&rsquo;s agent work that has no price in production (billing not connected, or no published rate) runs as test work: uncharged, paid by Selestial, and not raised as an unmetered-work alert. Unreleased agents stay unreleased, and a company with billing and a price is charged as usual.
           </p>
           {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
+          <FormError message={error} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Single sign-on for one company: whether it is offered (each connection costs Selestial money), and the way to let a team
+ * back in when its own identity provider has locked everyone out. Admin only, with a reason, recorded.
+ */
+function SignOnSwitch({ companyId }: { companyId: Id<"companies"> }) {
+  const status = useQuery(api.singleSignOn.staffStatus, { companyId });
+  const now = useNow();
+  const setOpen = useMutation(api.singleSignOn.setOpen);
+  const turnOff = useMutation(api.singleSignOn.staffTurnOff);
+  const { busy, error, run } = useRun();
+  const [note, setNote] = useState("");
+  const act = (what: () => Promise<unknown>) => void run(async () => (await what(), setNote("")));
+  return (
+    <section aria-label="Single sign-on">
+      <h3 className="mt-6 mb-3 border-t border-border pt-5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Single sign-on</h3>
+      {status === undefined ? (
+        <Skeleton className="h-16" />
+      ) : (
+        <div className="grid gap-3">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
+            <Badge variant={status.open ? "success" : "outline"} size="sm">
+              {status.open ? "Offered" : "Not offered"}
+            </Badge>
+            <span className="text-muted-foreground">
+              {status.changedAt ? `Changed ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Off until you offer it. Each company's connection counts toward the sign-in service's bill."}
+              {status.connection ? ` ${status.connection.domain}: ${status.connection.onAt ? `on since ${ago(status.connection.onAt, now)}` : status.connection.made ? "connected, off" : status.connection.proved ? "domain proved" : "domain not proved"}.` : ""}
+            </span>
+          </p>
+          {status.connection?.problem ? <p className="text-sm text-strong">{status.connection.problem}</p> : null}
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Why" className="min-w-56 flex-1">
+              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="Who asked, and what was agreed" />
+            </Field>
+            <Button size="sm" variant="outline" loading={busy} disabled={!note.trim()} onClick={() => act(() => setOpen({ companyId, open: !status.open, note: note.trim() }))}>
+              {status.open ? "Stop offering" : "Offer it"}
+            </Button>
+            {status.connection?.onAt ? (
+              <Button size="sm" variant="destructive-outline" loading={busy} disabled={!note.trim()} onClick={() => act(() => turnOff({ companyId, note: note.trim() }))}>
+                Turn it off for them
+              </Button>
+            ) : null}
+          </div>
           <FormError message={error} />
         </div>
       )}

@@ -52,7 +52,9 @@ export type SecurityChange =
   | { kind: "inbox_disconnected"; address: string }
   | { kind: "payout_account_changed"; accountEnding?: string | null }
   | { kind: "deletion_requested"; deleteAfter: number }
-  | { kind: "export_ready"; expiresAt: number };
+  | { kind: "export_ready"; expiresAt: number }
+  | { kind: "sso_on" | "sso_off"; domain: string }
+  | { kind: "sso_certificate"; domain: string; endsAt: number };
 
 function securityWords(change: SecurityChange, by: string, timezone?: string): { subject: string; heading: string; body: string; rows: { label: string; value: string | null }[]; path: string; button: string } {
   switch (change.kind) {
@@ -70,6 +72,12 @@ function securityWords(change: SecurityChange, by: string, timezone?: string): {
       return { subject: "Company deletion was requested", heading: "Your company is scheduled for deletion", body: `${by} asked to delete the company and its records. Until ${dayOf(change.deleteAfter, timezone)}, it can still be stopped.`, rows: [{ label: "Deleted on", value: dayOf(change.deleteAfter, timezone) }], path: "/app/settings/compliance", button: "Review the request" };
     case "export_ready":
       return { subject: "Your data export is ready", heading: "Your data export is ready", body: `The export ${by} asked for is ready to download. The download needs you to be signed in.`, rows: [{ label: "Available until", value: dayOf(change.expiresAt, timezone) }], path: "/app/settings/compliance", button: "Download the export" };
+    case "sso_on":
+      return { subject: `Single sign-on is on for ${change.domain}`, heading: "Single sign-on was turned on", body: `${by} turned on single sign-on. Everyone with an address at ${change.domain} now signs in through your identity provider.`, rows: [{ label: "Domain", value: change.domain }], path: "/app/settings/security", button: "Review sign-in" };
+    case "sso_off":
+      return { subject: `Single sign-on is off for ${change.domain}`, heading: "Single sign-on was turned off", body: `${by} turned off single sign-on. People at ${change.domain} sign in with their email again.`, rows: [{ label: "Domain", value: change.domain }], path: "/app/settings/security", button: "Review sign-in" };
+    case "sso_certificate":
+      return { subject: `Your single sign-on certificate ends ${dayOf(change.endsAt, timezone)}`, heading: "Your single sign-on certificate is ending", body: `The certificate your identity provider signs with ends on ${dayOf(change.endsAt, timezone)}. After that, nobody at ${change.domain} can sign in that way until you give Selestial the new one.`, rows: [{ label: "Domain", value: change.domain }, { label: "Ends on", value: dayOf(change.endsAt, timezone) }], path: "/app/settings/security", button: "Update it" };
   }
 }
 
@@ -77,7 +85,7 @@ export function securityEmail(input: Recipient & { change: SecurityChange; byNam
   const company = oneLine(input.companyName);
   const by = oneLine(input.byName);
   const words = securityWords(input.change, by, input.timezone);
-  const expected = input.change.kind !== "export_ready";
+  const expected = input.change.kind !== "export_ready" && input.change.kind !== "sso_certificate";
   return finish({
     origin: input.origin,
     subject: `Security notice: ${words.subject}`,

@@ -17,6 +17,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { planRequestReplaced, UNKNOWN_RETRY } from "./billing";
+import { JOB_QUIET_MS, lookAgain } from "./singleSignOn";
 import { continuePurchase, RETRY as CARD_RETRY, UNVERIFIED_WORDS } from "./billingCardCheck";
 import { noticeInApp } from "./lib/activation/notices";
 import { carryOn } from "./jobberActions";
@@ -33,7 +34,7 @@ const DAY = 24 * HOUR;
 const QUIET = 20 * MINUTE;
 const AT_ONCE = 50;
 
-const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads", "topUpsOn", "offers", "jobber", "notices", "invitations", "photos", "quo", "replies", "marketing", "drafting", "receipts", "deletions", "requests", "briefs", "looks", "demos", "readings", "starts", "teammates", "files", "websites", "domains"] as const;
+const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads", "topUpsOn", "offers", "jobber", "notices", "invitations", "photos", "quo", "replies", "marketing", "drafting", "receipts", "deletions", "requests", "briefs", "looks", "demos", "readings", "starts", "teammates", "files", "websites", "domains", "signOns"] as const;
 const passValidator = literals(PASSES);
 type Pass = (typeof PASSES)[number];
 
@@ -134,6 +135,7 @@ const FIND: Record<Pass, (ctx: MutationCtx, now: number) => Promise<string[]>> =
     const at = (status: "queued" | "reading") => ctx.db.query("websiteReads").withIndex("by_status_started", (q) => q.eq("status", status).lt("startedAt", now - QUIET)).take(AT_ONCE);
     return ids([...(await at("queued")), ...(await at("reading"))]);
   },
+  signOns: async (ctx, now) => ids(await ctx.db.query("ssoConnections").withIndex("by_job", (q) => q.gt("job.at", 0).lt("job.at", now - JOB_QUIET_MS)).take(AT_ONCE)),
   domains: async (ctx, now) => ids((await ctx.db.query("emailDomains").withIndex("by_status", (q) => q.eq("status", "creating")).take(200)).filter((row) => row.updatedAt < now - ADDING_DOMAIN).slice(0, AT_ONCE)),
   readings: async (ctx, now) => ids(await ctx.db.query("replyReadings").withIndex("by_status_received", (q) => q.eq("status", "reading").lt("receivedAt", now - QUIET)).take(AT_ONCE)),
 };
@@ -147,7 +149,7 @@ async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card"
   return rows.map((row) => row._id);
 }
 
-const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead, topUpsOn: topUpOn, offers: offer, jobber: jobberAction, notices: notice, invitations: invitation, photos: photo, quo: quoWebhook, replies: growthReply, marketing: marketingRun, drafting: knowledgeDraft, receipts: receiptReading, deletions: deletion, requests: requestEmail, briefs: brief, looks: publicLook, demos: demoLook, readings: cleanerReading, starts: agentStart, teammates: teammateInvitation, files: importFile, websites: websiteRead, domains: sendingDomain };
+const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead, topUpsOn: topUpOn, offers: offer, jobber: jobberAction, notices: notice, invitations: invitation, photos: photo, quo: quoWebhook, replies: growthReply, marketing: marketingRun, drafting: knowledgeDraft, receipts: receiptReading, deletions: deletion, requests: requestEmail, briefs: brief, looks: publicLook, demos: demoLook, readings: cleanerReading, starts: agentStart, teammates: teammateInvitation, files: importFile, websites: websiteRead, domains: sendingDomain, signOns: (ctx, id, now) => lookAgain(ctx, id as Id<"ssoConnections">, now) };
 
 // ── An ended Enterprise contract Autumn may still be billing (convex/enterprise.ts) ─────────────
 

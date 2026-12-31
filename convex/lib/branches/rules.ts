@@ -232,7 +232,7 @@ export const READABLE = [
   "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleEvents", "googleTravel", "highlevelConnections", "inboxSavedReplies",
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
   "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
-  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",
+  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "ssoConnections", "stripeAccounts",
   "subcontractors", "supportGrants", "suppressions", "teamSetups", "waitlistEntries", "walkthroughSchedules",
 ] as const;
 

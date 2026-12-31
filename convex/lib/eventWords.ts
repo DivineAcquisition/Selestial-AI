@@ -44,6 +44,21 @@ const ASSISTANT_WORDS: Record<string, string> = {
   "mcp.closed": "closed assistants for the company",
 };
 
+/** How the team signs in (convex/teamSecurity.ts, convex/singleSignOn.ts). */
+const SIGN_IN_WORDS: Record<string, string> = {
+  "security.two_step_required": "required two-step verification for everyone",
+  "security.two_step_optional": "stopped requiring two-step verification",
+  "security.sso_offered": "offered single sign-on to the company",
+  "security.sso_not_offered": "stopped offering single sign-on to the company",
+  "security.sso_started": "started setting up single sign-on",
+  "security.sso_provider_changed": "changed the identity provider for single sign-on",
+  "security.sso_on": "turned on single sign-on",
+  "security.sso_off": "turned off single sign-on",
+  "security.sso_off_asked": "asked for single sign-on to be turned off, to let the team back in",
+  "security.sso_removed": "removed single sign-on",
+  "security.sso_certificate_ending": "warned that the single sign-on certificate is ending",
+};
+
 /** Company Knowledge events, without titles (docs/knowledge/00-architecture.md). */
 const KNOWLEDGE_WORDS: Record<string, string> = {
   "knowledge.entry_created": "started a knowledge entry",
@@ -300,6 +315,8 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
       // Which agents and what became of it; never what was asked or said.
       const to = typeof data.to === "string" && data.to in AGENT_PROFILES ? AGENT_PROFILES[data.to as Agent].name : "another agent";
       text = { needs_person: `needs one answer from a person for a question to ${to}`, blocked: `couldn't get an answer from ${to}`, resolved: "finished work it did with other agents", cancelled: "cancelled work agents were doing together", enabled: "turned on agents working together", disabled: "turned off agents working together", stopped: "switched off agents working together", resumed: "switched agents working together back on" }[what] ?? null;
+    } else if (event.type.startsWith("security.")) {
+      text = SIGN_IN_WORDS[event.type] ?? null;
     } else if (event.type.startsWith("mcp.")) {
       text = ASSISTANT_WORDS[event.type] ?? null;
     } else if (subject.table === "knowledgeEntries" || subject.table === "knowledgeSources" || subject.table === "knowledgeReviews" || subject.table === "knowledgeCollections") {
