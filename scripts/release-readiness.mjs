@@ -31,6 +31,7 @@ export const REQUIRED_JOBS = {
   "test-evidence": "Every test file ran",
   build: "Build (deploys nothing) and smoke",
   interactions: "Interactions in a browser",
+  "browser-journeys": "Browser journeys (owner and booking, all shards)",
 };
 
 /** Job id → the change-scope plan key that may skip it on a pull request (scripts/change-scope.mjs JOBS). */
@@ -42,13 +43,15 @@ export const PLAN_KEYS = {
   "test-evidence": "tests",
   build: "build",
   interactions: "interactions",
+  "browser-journeys": "browser_journeys",
 };
 
 export const JOURNEYS = { id: "journeys", name: "Backend journeys (real sign-in, throwaway backend)" };
 
 /** What no CI job can check. Listed on every run so nobody reads a green run as covering them. */
 export const MANUAL_CHECKS = [
-  ["Browser journeys on stand-ins (first trial, purchase, going live, a customer's booking and payment, crowds): this run does not include them", "Run the Browser journeys workflow by hand, or `npm run test:critical` on a machine with Chromium (docs/launch/release-checks.md › Browser journeys)"],
+  ["Crowds on the booking pages and ten thousand applicants at one company: this run does not include them", "Run the Browser journeys workflow by hand (docs/launch/release-checks.md › Browser journeys)"],
+  ["Real card, text and email providers: the browser journeys use stand-ins for them", "docs/launch/release-checks.md › Before the first pilot company"],
   ["Branch protection on main (required checks, no force push)", "docs/launch/release-checks.md › Branch protection"],
   ["RELEASE_GATE_GITHUB_TOKEN set on Vercel production", "docs/launch/release-checks.md › The release gate"],
   ["Pilot acceptance runs (Stripe test card, messaging funds, texting, Dispatch on a phone)", "docs/launch/release-checks.md › Before the first pilot company"],

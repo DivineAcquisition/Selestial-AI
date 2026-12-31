@@ -54,6 +54,9 @@ export const AGGREGATE_CHECK = "Release readiness";
 /** The test suite runs in this many shards (.github/workflows/ci.yml, `tests` matrix). */
 export const TEST_SHARDS = 8;
 
+/** The browser journeys and how many shards each suite runs in (.github/workflows/ci.yml, `browser-journeys` matrix). */
+export const BROWSER_SHARDS = { owner: 4, booking: 2 };
+
 /**
  * The CI jobs the aggregate check depends on, by their check names. Any of them failing stops the gate at once,
  * before the aggregate has even reported. Kept equal to ci.yml's jobs by scripts/release-gate.test.mjs.
@@ -67,6 +70,7 @@ export const CI_REQUIRED_JOBS = [
   "Every test file ran",
   "Build (deploys nothing) and smoke",
   "Interactions in a browser",
+  ...Object.entries(BROWSER_SHARDS).flatMap(([suite, count]) => Array.from({ length: count }, (_, i) => `Browser journeys (${suite}, ${i + 1}/${count})`)),
   "Backend journeys: configuration",
   // Skipped (no key) is not a failure here; the aggregate decides whether that is allowed.
   "Backend journeys (real sign-in, throwaway backend)",

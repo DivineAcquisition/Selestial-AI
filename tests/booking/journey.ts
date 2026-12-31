@@ -73,7 +73,7 @@ export async function world(options: { square?: "real" } = {}): Promise<World> {
     if (i > 150 || running.exitCode !== null) throw new Error(`The site didn't start:\n${log.slice(-2000)}`);
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  const browser = await chromium.launch({ ...(existsSync(chromium.executablePath()) ? {} : { executablePath: "/opt/pw-browsers/chromium" }), ...(realSquare && process.env.HTTPS_PROXY ? { args: [`--proxy-server=${process.env.HTTPS_PROXY}`, "--proxy-bypass-list=127.0.0.1;localhost"] } : {}) });
+  const browser = await chromium.launch({ ...(process.env.JOURNEY_CHROMIUM ? { executablePath: process.env.JOURNEY_CHROMIUM } : existsSync(chromium.executablePath()) ? {} : { executablePath: "/opt/pw-browsers/chromium" }), ...(realSquare && process.env.HTTPS_PROXY ? { args: [`--proxy-server=${process.env.HTTPS_PROXY}`, "--proxy-bypass-list=127.0.0.1;localhost"] } : {}) });
   const problems: string[] = [];
   const bank: World["bank"] = { answer: "succeeded", notice: "now", confirmed: [] };
   const settle = async () => {

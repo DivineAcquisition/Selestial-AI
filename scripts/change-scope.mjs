@@ -165,7 +165,7 @@ export function classify(changes) {
 
 /** Every validation job CI knows. The names are the `changes` job's outputs. */
 // Backend journeys are not scoped: their own configuration job decides whether they run (scripts/journey-evidence.mjs).
-export const JOBS = ["lint", "typecheck_app", "typecheck_convex", "tests", "build", "interactions"];
+export const JOBS = ["lint", "typecheck_app", "typecheck_convex", "tests", "build", "interactions", "browser_journeys"];
 
 /**
  * Which CI jobs run for a classification. `mode` is "full" (push to main, manual runs, anything uncertain) or
