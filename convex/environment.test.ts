@@ -355,8 +355,12 @@ describe("custom domains", () => {
     expect(verified.reconcileFirst.unconfirmedMessages).toMatchObject([{ status: "unconfirmed", provider: "telnyx", providerMessageId: "tx_1" }]);
     expect(verified.reconcileFirst.stuckMessages).toHaveLength(2);
     expect(verified.problems.join(" ")).toMatch(/2 card payments are in progress.*1 refunds are in progress.*1 messages may or may not have gone.*2 queued or scheduled messages have lost their send timers/);
-    // Ids and states only: no message body, no amount, no address.
-    expect(JSON.stringify(verified.reconcileFirst)).not.toMatch(/See you tomorrow|5125550123|18500/);
+    // Ids and states only: no message body, no amount, no address. Do not search for the bare
+    // amount 18500: that digit run appears inside some millisecond timestamps.
+    const reconcile = JSON.stringify(verified.reconcileFirst);
+    expect(reconcile).not.toContain("See you tomorrow");
+    expect(reconcile).not.toContain("5125550123");
+    expect(reconcile).not.toMatch(/"amountCents"\s*:/);
     // Nothing is sent or scheduled by looking.
     expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).toHaveLength(0);
   });

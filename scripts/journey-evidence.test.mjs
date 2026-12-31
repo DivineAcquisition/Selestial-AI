@@ -130,4 +130,11 @@ describe("the CI workflow", () => {
     expect(journeys).toContain("ghcr.io/convex/convex-backend:latest");
     expect(workflow).not.toContain("ghcr.io/get-convex/convex-backend");
   });
+
+  it("sets CLERK_JWT_ISSUER_DOMAIN before deploying, because a new backend refuses code without it", () => {
+    const setIssuer = journeys.indexOf("npx convex env set CLERK_JWT_ISSUER_DOMAIN none");
+    const deploy = journeys.indexOf("npx convex deploy --yes");
+    expect(setIssuer).toBeGreaterThanOrEqual(0);
+    expect(deploy).toBeGreaterThan(setIssuer);
+  });
 });
